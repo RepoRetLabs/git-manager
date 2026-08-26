@@ -55,8 +55,8 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Line change only hunk rules paint in vspace; one gutter honors Display Line Numbers. P3 still `active` (path + recents open).
 - 2026-08-26 Draft OOO for Line change only hunk rules (snapshot paint, one gutter). P3 still `active`.
-- 2026-08-26 Hunk rules follow scroll; collapsed rows do not stack line numbers. P3 still `active` (path + recents open).
 - 2026-08-26 Line change only: blank + double rule + blank between non-adjacent hunks. P3 still `active` (path + recents open).
 - 2026-08-26 True 50/50 split; line-change-only keeps line numbers; header heights match. P3 still `active` (path + recents open).
 - 2026-08-26 Fixed 50/50 before/after split; Line change only no longer panics. P3 still `active` (path + recents open).
@@ -69,25 +69,6 @@ last_updated: "2026-08-26"
 - 2026-08-26 Preview: line numbers, wrap spacing, aligned red/green diff. P3 still `active` (path + recents open).
 - 2026-08-26 Restore scoped to one local branch (hard reset only if HEAD). P3 still `active` (path + recents open).
 - 2026-08-26 Open-commit accent border is square. P3 still `active` (path + recents open).
-- 2026-08-26 View all: no lane gutter on main/master commits. P3 still `active` (path + recents open).
-- 2026-08-26 Branch chip on the subject line so date/short id stay full width. P3 still `active` (path + recents open).
-- 2026-08-26 View-all: flush lane bar and subtitle-sized branch chip. P3 still `active` (path + recents open).
-- 2026-08-26 Branch list: main/master first; View all with side-branch lanes. P3 still `active` (path + recents open).
-- 2026-08-26 Git History local-branch dropdown (read-only walk). P3 still `active` (path + recents open).
-- 2026-08-26 History commit rows: 1px gap, no separator rules. P3 still `active` (not started).
-- 2026-08-26 Brighter card-surface commit rows; inset open expander so 12px accent corners are not clipped. P3 still `active` (not started).
-- 2026-08-26 History canvas = sidebar panel; commit rows keep view surface; list end-padding for overlay scrollbar. P3 still `active` (not started).
-- 2026-08-26 History list chrome: drop content “Git Manager” title; flatten boxed-list radius; overlay gutter for the open-commit stroke. P3 still `active` (not started).
-- 2026-08-26 Expander chrome: date+id title, subject subtitle; compact files; message meta with copy hash and confirmed Restore. P3 still `active`.
-- 2026-08-26 P2b accordion + per-file before/after (`05d6edb`). P2b `done`; P3 `active`.
-- 2026-08-26 P2 GtkSourceView message+diff preview (`c49aef8`); untrusted as data; no WebKit. P2 `done`; P3 `active`.
-- 2026-08-26 P2 2.5–2.7 UI: row selection loads full message + unified diff in GtkSourceView; empty selection stays “Select a commit”; load errors toast. P2 stays `active` (smoke + board SHA pending).
-- 2026-08-26 P2 2.4: OverlaySplitView list | empty “Select a commit” preview after open. Selection does not load a diff. P2 stays `active`.
-- 2026-08-26 P2 2.2/2.3: git2 full message + first-parent unified diff; fixture pins two→three `note.txt` patch. P2 UI not started; P2 stays `active`.
-- 2026-08-26 P1 local commit list: git2 default-features false, CLI `git-mgr`, walk fixture tests, fmt/clippy/audit/meson. P1 `done`; P2 `active`.
-- 2026-08-26 P0 gates green: fmt, kit clippy, audit, meson compile, window smoke (`timeout` 124). P0 `done`; P1 `active`.
-- 2026-08-25 P0 product copy-out `5aeec47`. `cargo fmt` and `cargo audit` pass. Clippy/meson skipped: no `gtk4.pc` / meson on host. P0 remains `active`.
-- 2026-08-25 Registered **foundations-v1**; P0 `active`.
 
 ---
 

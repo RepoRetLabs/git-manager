@@ -1,8 +1,8 @@
 ---
 title: "Line change only — hunk separators OOO"
 description: Diagnosis and ordered fix for split-view hunk rules (scroll + line numbers) without overlay widgets or dual gutters.
-version: "1.0.0"
-status: draft
+version: "1.1.0"
+status: current
 audience:
   - ai-agents
   - developers
@@ -18,6 +18,8 @@ last_updated: "2026-08-26"
 ---
 
 # Line change only — hunk separators OOO
+
+Shipped: `snapshot_layer` double rule in the vspace band plus one custom gutter (`PreviewDiffView`). Overlay widgets are gone.
 
 Ordered fix for Before/After **Line change only**: one scrolling blank + double rule + blank between non-adjacent hunks, and a **single** line-number painter that honors Preferences.
 
@@ -53,11 +55,11 @@ Ordered fix for Before/After **Line change only**: one scrolling blank + double 
 
 ## 2. Diagnosis
 
-Four read-only probes (overlay scroll, dual gutters, GTK options, QA contracts) agree.
+Four read-only probes (overlay scroll, dual gutters, GTK options, QA contracts) agree. This section is the **overlay-era** failure (commits `613fd54` / `11f2ad6`), not the shipped path.
 
 ### 2.1 Scrolling rules **and** leftover static rules
 
-Current path (`crates/app/src/window.rs`): `pixels_below_lines` (`diff-vspace-*`) opens a blank band; a `GtkBox` with **two** `GtkSeparator`s is `add_overlay`’d and `move_overlay`’d on vscroll using `buffer_to_window_coords`.
+Overlay path (`crates/app/src/window.rs` then): `pixels_below_lines` (`diff-vspace-*`) opens a blank band; a `GtkBox` with **two** `GtkSeparator`s is `add_overlay`’d and `move_overlay`’d on vscroll using `buffer_to_window_coords`.
 
 GTK 4.18 `add_overlay` stores **buffer** coordinates and already subtracts scroll (`y - yoffset`). The code converts to **window** coordinates, so the **tracked** copy is scrolled twice (appears static). `place_hunk_gap_overlays` is called immediately **and** again after 50ms; `align_preview_heights` always places.
 
@@ -167,4 +169,5 @@ Use a file with **two non-adjacent** edits (`note.txt` two→three is a **single
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Shipped S0–S4: snapshot paint, one gutter, `hunk_separator_lines` fixtures |
 | 1.0.0 | Diagnosis from overlay/gutter/GTK/QA probes; winner is snapshot_layer + single custom gutter |

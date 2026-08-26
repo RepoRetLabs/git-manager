@@ -64,17 +64,14 @@ impl VisibleLineNumbers {
     }
 }
 
-/// Hide the built-in line renderer (it still paints collapsed rows) and use ours.
-pub fn install(view: &sourceview5::View) {
+/// Remove the built-in line renderer (`GutterRendererLines` is-a Text) and use ours.
+pub fn install(view: &sourceview5::View) -> VisibleLineNumbers {
     let gutter = sourceview5::prelude::ViewExt::gutter(view, gtk::TextWindowType::Left);
     let mut child = gutter.first_child();
     while let Some(widget) = child {
         let next = widget.next_sibling();
-        if widget
-            .downcast_ref::<sourceview5::GutterRendererText>()
-            .is_some()
-        {
-            widget.set_visible(false);
+        if let Some(builtin) = widget.downcast_ref::<sourceview5::GutterRendererText>() {
+            gutter.remove(builtin);
         }
         child = next;
     }
@@ -84,4 +81,5 @@ pub fn install(view: &sourceview5::View) {
     renderer.set_alignment_mode(sourceview5::GutterRendererAlignmentMode::First);
     renderer.set_xpad(6);
     gutter.insert(&renderer, -30);
+    renderer
 }

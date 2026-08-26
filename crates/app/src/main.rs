@@ -9,6 +9,7 @@ mod git;
 mod identity;
 mod line_gutter;
 mod preferences;
+mod preview_view;
 mod settings;
 mod theme;
 mod window;

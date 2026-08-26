@@ -35,7 +35,7 @@ last_updated: "2026-08-26"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, non-goals, master OOO, verify, risks |
-| [preview-hunk-separators.md](./preview-hunk-separators.md) | Line change only hunk rules + gutter (draft OOO) |
+| [preview-hunk-separators.md](./preview-hunk-separators.md) | Line change only hunk rules + gutter (shipped) |
 
 ## Rules
 

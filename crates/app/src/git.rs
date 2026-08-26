@@ -192,6 +192,16 @@ pub fn changed_hunks(changed: &[bool]) -> Vec<(usize, usize)> {
     hunks
 }
 
+/// Buffer line indices (0-based) that get a space-rule-space gap after them:
+/// the last row of each changed hunk except the final hunk.
+#[must_use]
+pub fn hunk_separator_lines(changed: &[bool]) -> Vec<usize> {
+    changed_hunks(changed)
+        .windows(2)
+        .map(|pair| pair[0].1)
+        .collect()
+}
+
 /// Per-row flags: true when that aligned row has an added or removed span.
 #[must_use]
 pub fn changed_line_flags(aligned: &AlignedSides) -> Vec<bool> {
@@ -1573,6 +1583,69 @@ Binary files /dev/null and b/nul.bin differ
         ));
         assert_eq!(hunk.left, "r1\nr2\n");
         assert_eq!(hunk.right, "a1\na2\n");
+    }
+
+    #[test]
+    fn two_non_adjacent_hunks_get_one_separator() {
+        let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+        let flags = changed_line_flags(&aligned);
+        assert_eq!(flags, vec![false, true, false, false, true, false]);
+        assert_eq!(changed_hunks(&flags), vec![(1, 1), (4, 4)]);
+        assert_eq!(hunk_separator_lines(&flags), vec![1]);
+    }
+
+    #[test]
+    fn hide_in_place_numbers_differ_from_drop() {
+        let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+        let flags = changed_line_flags(&aligned);
+        let hide: Vec<usize> = flags
+            .iter()
+            .enumerate()
+            .filter(|(_, changed)| **changed)
+            .map(|(i, _)| i + 1)
+            .collect();
+        let filtered = keep_changed_lines(aligned);
+        let drop: Vec<usize> = (1..=split_display_lines(&filtered.left).len()).collect();
+        assert_eq!(hide, vec![2, 5]);
+        assert_eq!(drop, vec![1, 2]);
+        assert_ne!(hide, drop);
+    }
+
+    #[test]
+    fn hide_keeps_align_sides_line_count_drop_shortens() {
+        let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+        let aligned_n = split_display_lines(&aligned.left).len();
+        assert_eq!(aligned_n, split_display_lines(&aligned.right).len());
+        let filtered = keep_changed_lines(aligned);
+        let drop_n = split_display_lines(&filtered.left).len();
+        assert_eq!(drop_n, split_display_lines(&filtered.right).len());
+        assert_eq!(aligned_n, 6);
+        assert_eq!(drop_n, 2);
+        assert!(drop_n < aligned_n);
+    }
+
+    #[test]
+    fn no_separator_for_single_or_empty_hunks() {
+        assert_eq!(changed_hunks(&[true, true, true]), vec![(0, 2)]);
+        assert!(hunk_separator_lines(&[true, true, true]).is_empty());
+
+        assert_eq!(changed_hunks(&[false, true, true, false]), vec![(1, 2)]);
+        assert!(hunk_separator_lines(&[false, true, true, false]).is_empty());
+
+        assert_eq!(changed_hunks(&[true, true, true, true]), vec![(0, 3)]);
+        assert!(hunk_separator_lines(&[true, true, true, true]).is_empty());
+
+        assert!(changed_hunks(&[]).is_empty());
+        assert!(hunk_separator_lines(&[]).is_empty());
+    }
+
+    #[test]
+    fn pad_rows_stay_inside_the_hunk() {
+        let uneven = align_sides(Some("keep\nr1\nr2\nr3\n"), Some("keep\na1\n"));
+        let flags = changed_line_flags(&uneven);
+        assert_eq!(flags, vec![false, true, true, true]);
+        assert_eq!(changed_hunks(&flags), vec![(1, 3)]);
+        assert!(hunk_separator_lines(&flags).is_empty());
     }
 
     #[test]
