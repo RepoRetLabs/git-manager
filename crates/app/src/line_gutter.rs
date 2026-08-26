@@ -1,16 +1,26 @@
 //! Line-number renderer that skips collapsed (zero-height) rows.
 
+use std::cell::RefCell;
+
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 use sourceview5::subclass::prelude::*;
 
+/// Markup/text used to measure gutter width. At least two digits, like
+/// GtkSourceGutterRendererLines.
+fn gutter_width_sample(line_count: i32) -> String {
+    line_count.max(99).to_string()
+}
+
 mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct VisibleLineNumbers {}
+    pub struct VisibleLineNumbers {
+        changed_id: RefCell<Option<glib::SignalHandlerId>>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for VisibleLineNumbers {
@@ -21,9 +31,46 @@ mod imp {
 
     impl ObjectImpl for VisibleLineNumbers {}
 
-    impl WidgetImpl for VisibleLineNumbers {}
+    impl WidgetImpl for VisibleLineNumbers {
+        fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
+            if orientation == gtk::Orientation::Vertical {
+                return (0, 0, -1, -1);
+            }
+            let renderer = self.obj();
+            let line_count = renderer
+                .buffer()
+                .map(|buf| buf.line_count())
+                .unwrap_or(1)
+                .max(1);
+            let sample = gutter_width_sample(line_count);
+            let layout = renderer.create_pango_layout(Some(&sample));
+            let (tw, _) = layout.pixel_size();
+            let width = tw + renderer.xpad() * 2;
+            (width, width, -1, -1)
+        }
+    }
 
     impl GutterRendererImpl for VisibleLineNumbers {
+        fn change_buffer(&self, old_buffer: Option<&sourceview5::Buffer>) {
+            if let Some(id) = self.changed_id.borrow_mut().take() {
+                if let Some(old) = old_buffer {
+                    old.disconnect(id);
+                }
+            }
+            self.parent_change_buffer(old_buffer);
+            let renderer = self.obj();
+            if let Some(buf) = renderer.buffer() {
+                let weak = renderer.downgrade();
+                let id = buf.connect_changed(move |_| {
+                    if let Some(r) = weak.upgrade() {
+                        r.queue_resize();
+                    }
+                });
+                *self.changed_id.borrow_mut() = Some(id);
+            }
+            renderer.queue_resize();
+        }
+
         fn snapshot_line(
             &self,
             snapshot: &gtk::Snapshot,
@@ -81,5 +128,19 @@ pub fn install(view: &sourceview5::View) -> VisibleLineNumbers {
     renderer.set_alignment_mode(sourceview5::GutterRendererAlignmentMode::First);
     renderer.set_xpad(6);
     gutter.insert(&renderer, -30);
+    renderer.queue_resize();
     renderer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gutter_width_sample;
+
+    #[test]
+    fn gutter_width_sample_uses_at_least_two_digits() {
+        assert_eq!(gutter_width_sample(1), "99");
+        assert_eq!(gutter_width_sample(50), "99");
+        assert_eq!(gutter_width_sample(100), "100");
+        assert_eq!(gutter_width_sample(1000), "1000");
+    }
 }

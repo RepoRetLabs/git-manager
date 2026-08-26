@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Preview line-number gutter measures digit width so numbers show. P3 still `active` (path + recents open).
 - 2026-08-26 Line change only hunk rules paint in vspace; one gutter honors Display Line Numbers. P3 still `active` (path + recents open).
 - 2026-08-26 Draft OOO for Line change only hunk rules (snapshot paint, one gutter). P3 still `active`.
 - 2026-08-26 Line change only: blank + double rule + blank between non-adjacent hunks. P3 still `active` (path + recents open).

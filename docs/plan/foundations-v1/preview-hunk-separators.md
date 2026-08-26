@@ -1,7 +1,7 @@
 ---
 title: "Line change only — hunk separators OOO"
 description: Diagnosis and ordered fix for split-view hunk rules (scroll + line numbers) without overlay widgets or dual gutters.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - ai-agents
@@ -161,6 +161,7 @@ Use a file with **two non-adjacent** edits (`note.txt` two→three is a **single
 | `snapshot_layer` clip vs gutter | Draw only in text `visible_rect`; never `view.width()` at x=0 overlay |
 | Vspace tag vs snapshot y | Always read `line_yrange` after tags; `queue_draw` |
 | Builtin recreated | Never `set_show_line_numbers(true)` |
+| Custom gutter width 0 | `VisibleLineNumbers` must `Widget::measure` digit width + xpad (GtkSourceGutter sums renderer measures) |
 | Operator reverts again | Do not reintroduce overlays; visual is paint-in-vspace |
 
 ---
@@ -169,5 +170,6 @@ Use a file with **two non-adjacent** edits (`note.txt` two→three is a **single
 
 | Version | Notes |
 |---------|--------|
+| 1.1.1 | Custom gutter must measure digit width or GtkSourceGutter allocates 0 |
 | 1.1.0 | Shipped S0–S4: snapshot paint, one gutter, `hunk_separator_lines` fixtures |
 | 1.0.0 | Diagnosis from overlay/gutter/GTK/QA probes; winner is snapshot_layer + single custom gutter |

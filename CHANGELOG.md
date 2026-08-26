@@ -77,3 +77,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Line change only separates non-adjacent hunks with a blank line, a double rule, and a blank line on both panes.
 - Change-only hunk rules paint in the text vspace (they scroll with the file; no leftover overlay copies).
 - Preview Display Line Numbers drives one custom gutter; off hides digits; visible rows keep original aligned numbers.
+- Preview line numbers show again: the custom gutter now measures digit width instead of allocating a zero-width column.
