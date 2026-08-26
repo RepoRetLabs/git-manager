@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Thin L0 habitat (`AGENTS.md`) for coding-agent discovery
 - Root landing README and GPL-3.0-or-later LICENSE
 - Git recording: default branch `main`, local author identity, kit commit trailers; no remote yet
+- [SECURITY.md](SECURITY.md): privacy-first trust boundary (no app credential store; v1 local-only and read-only)
 
 #### Changed
 

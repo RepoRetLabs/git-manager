@@ -17,6 +17,7 @@ Curated resources for AI: in-repo paths and external citations with purpose.
 | [debian-application-policy.md](./debian-application-policy.md) | Debian application packaging map (not L4 for this product) |
 | [debian-os-policy.md](./debian-os-policy.md) | Debian OS / FHS / archive map (not L4 for this product) |
 | [kit/RULES.md](../../kit/RULES.md) | Maintenance hub / authority map |
+| [SECURITY.md](../../SECURITY.md) | Product trust boundary |
 | [docs/concept/PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) | Planned architecture |
 | [docs/gnome-app-wrapper/README.md](../gnome-app-wrapper/README.md) | GNOME application starter tree |
 

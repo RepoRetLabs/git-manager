@@ -14,6 +14,7 @@ related:
   - UPGRADE.md
   - MARKDOWN-STANDARD.md
   - ../CHANGELOG.md
+  - ../SECURITY.md
   - agents/HABITAT.md
   - rules/hygiene.md
   - rules/authoring-and-style.md
@@ -32,7 +33,7 @@ last_updated: "2026-08-25"
 
 Fundamental rules for maintaining a professional, auditable repository. This file is the **hub**: authority map, kit baseline, and Must / Must not. Domain detail lives in [rules/](./rules/). In this product repo the hub lives at **`kit/RULES.md`**.
 
-**Related:** [README.md](../README.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · [workboard.md](./rules/workboard.md)
+**Related:** [README.md](../README.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/)
 
 ---
 
@@ -72,6 +73,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | Dynamically build and maintain root **`docs/`** AI workspace when research/plan/build context is needed ([ai-docs-workspace](./rules/ai-docs-workspace.md)) | Put project research under `kit/`; use `docs/` as dual home for public contracts; abandon stale critical plans without status |
 | Track **multi-phase** work on `docs/WORKBOARD.md` ([workboard](./rules/workboard.md)) | Start multi-phase work only in chat or unlinked folders; paste live phase tables into PLAN.md |
 | Prefer surgical edits when a [continuity](./rules/continuity.md) overlay is in use | Full-file rewrite of a named protected surface without an explicit restore ask |
+| Keep product trust in [SECURITY.md](../SECURITY.md) (privacy, credentials, v1 local-only, read-only) | Store credentials in the app; silent Git network; execute repo hooks to render history |
 
 **First adopt complete** (SETUP deleted). **Later kit upgrades:** [UPGRADE.md](./UPGRADE.md) (durable). **Agent Instruct:** dormant files under [agents/](./agents/) — **not enabled** (no root `PLAN.md` Agent models; no generated packs). **Operator checklist:** [Operator enforcement](#operator-enforcement). **AI workspace / workboard:** scaffold when needed ([ai-docs-workspace](./rules/ai-docs-workspace.md) · [workboard](./rules/workboard.md)).
 
@@ -142,6 +144,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — not L4 product behavior until crates exist |
+| Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only and read-only |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
 | Debian OS / FHS / archive map (resource, not L4) | [docs/resources/debian-os-policy.md](../docs/resources/debian-os-policy.md) |
@@ -168,7 +171,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Active multi-phase work / next phase | `docs/WORKBOARD.md` — **omit** until multi-phase work starts |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 
-**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `SECURITY.md`, `FILE-CATALOG.md`, `certification/`, GNOME application/OS policy packs, root `PLAN.md`, `docs/WORKBOARD.md`. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
+**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `FILE-CATALOG.md`, `certification/`, GNOME application/OS policy packs, root `PLAN.md`, `docs/WORKBOARD.md`. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -199,6 +202,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
 | Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
+| Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only and read-only |
 
 Do **not** add Python, Rust, or C/C++ style or SAST rows while those surfaces are absent. When Rust is introduced: add **only** that inventory row, copy matching `kit/configs/*` to the product path, and fill Domain B + Domain A commands in the **same change set**.
 
@@ -299,6 +303,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Map [SECURITY.md](../SECURITY.md); Must + verify row for privacy/credentials (2026-08-25) |
 | 2.7.1 | Docs workspace: concept, Debian maps, GNOME wrapper mapped under `docs/` (2026-08-25) |
 | 2.7.1 | Git recording overlay: `main`, local identity, no remote, commit verify row (2026-08-25) |
 | 2.7.1 | First adopt fill for git-manager: authority map, empty inventory, kit baseline 2.8.2, SETUP deleted (2026-08-25) |

@@ -8,7 +8,7 @@
 - Single main window with split layout (left: commit list, right: preview pane).
 - Preview pane uses GtkSourceView for syntax-highlighted diffs and code.
 - Git operations handled via libgit2 (through the `git2` crate).
-- Authentication handled safely by `auth-git2` (delegates to SSH agent / Git credential helper — no custom credential storage in the app).
+- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only and read-only).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
 **Technology stack**:
@@ -125,22 +125,21 @@ anyhow = "1"
 2. Walk commits → populate left list.
 3. On selection → generate diff or show message.
 4. Feed text into `sourceview5::View` with appropriate language.
-5. Push/pull operations use `auth-git2::GitAuthenticator` for credentials.
+5. Push/pull is **not** v1. When added: explicit user action and `auth-git2::GitAuthenticator` — update [SECURITY.md](../../SECURITY.md) in the same change set.
 
 ---
 
 ## 6. Security Model (Credentials)
 
-- **No credentials are stored by the application itself**.
-- `auth-git2` uses:
-  - SSH agent (`ssh-add`)
-  - SSH key files (with optional passphrase prompt)
-  - Git’s configured credential helper (libsecret, store, cache, etc.)
-- This keeps the app simple and inherits the security of the user’s existing Git setup.
+Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
+
+v1: local read-only history; no credential store; no network. `auth-git2` only when fetch/push exists.
 
 ---
 
 ## 7. Recommended Installation Command (all-in-one)
+
+`libsecret-1-dev` and `librust-auth-git2-dev` are for later fetch/push ([SECURITY.md](../../SECURITY.md)), not v1 local history.
 
 ```bash
 sudo apt update
@@ -161,4 +160,4 @@ sudo apt install \
 3. Scaffold a basic `AdwApplication` + `AdwApplicationWindow`.
 4. Implement repository opening and commit walking with `git2`.
 5. Wire a `sourceview5::View` for the preview pane.
-6. Add `auth-git2` only when you implement push/pull.
+6. Add `auth-git2` only when you implement push/pull (same change set as [SECURITY.md](../../SECURITY.md)).

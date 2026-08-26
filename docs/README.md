@@ -18,7 +18,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 
 1. Scaffold **only modules needed** for the current work.
 2. Keep this index accurate when modules change.
-3. Prefer thin notes + links to L4 (`kit/RULES.md`).
+3. Prefer thin notes + links to L4 (`kit/RULES.md`, `SECURITY.md`).
 4. When a finding becomes a product promise, **promote** to the authority-map owner.
 5. Copy [gnome-app-wrapper/tree/](./gnome-app-wrapper/tree/) to the **product root** when instantiating; do not compile this `docs/` tree as the Git Manager binary.
 
@@ -28,6 +28,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 |-----|------|
 | Workspace policy | `kit/rules/ai-docs-workspace.md` |
 | Maintenance hub | `kit/RULES.md` |
+| Trust boundary | `SECURITY.md` |
 | Architecture concept | `docs/concept/PLAN-CONCEPT.md` |
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |

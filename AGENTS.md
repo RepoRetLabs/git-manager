@@ -9,8 +9,9 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
 2. Language surface inventory in that hub — **declared** style and SAST gates only. Empty inventory ⇒ no pylint / rustfmt / clang / Bandit / cargo-audit / cppcheck.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
-4. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not L4 product behavior until crates exist).
-5. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
+4. `SECURITY.md` — privacy, credentials, v1 local-only and read-only. Do not paste the trust table here.
+5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not L4 product behavior until crates exist).
+6. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
 
 ## Working memory
 
@@ -35,9 +36,10 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - Create host trees (`.claude/`, `.cursor/`, Copilot instruction matrices, …) without evidence that host is in use.
 - Claim complete if a **declared** Domain A/B gate was skipped or failed.
 - Treat `docs/resources/debian-*-policy.md`, `docs/concept/PLAN-CONCEPT.md`, or `docs/gnome-app-wrapper/` as shipping product contracts.
+- Store credentials in the app, open Git network in v1, or execute repo hooks to render history.
 
 ## Project
 
 - **Name:** Git Manager
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory)
+- **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory); trust edits also check `SECURITY.md`
