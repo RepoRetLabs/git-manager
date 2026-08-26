@@ -1,0 +1,181 @@
+---
+title: Contracts
+description: What counts as a contract, canonical ownership, co-update rules, fixtures/schema/API, and cross-reference policy.
+version: "1.4.1"
+status: current
+audience:
+  - developers
+  - technical-writers
+  - analysts
+doc_type: other
+related:
+  - ../RULES.md
+  - ./architecture.md
+  - ./versioning-and-git.md
+  - ./verification-and-ops.md
+  - ./ai-docs-workspace.md
+  - ./workboard.md
+  - ../MARKDOWN-STANDARD.md
+last_updated: "2026-08-21"
+---
+
+# Contracts
+
+Stable promises a repository makes—behavior, shapes, exits, fields—and the rules for keeping them honest.
+
+**Related:** [RULES.md](../RULES.md) · [architecture.md](./architecture.md) · [versioning-and-git.md](./versioning-and-git.md) · [verification-and-ops.md](./verification-and-ops.md) · [ai-docs-workspace.md](./ai-docs-workspace.md) · [workboard.md](./workboard.md) · [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
+
+---
+
+## Summary
+
+| Must | Must not |
+|------|----------|
+| Give every contract one **canonical** owner (authority map) | Duplicate full contracts across README / guides; fork a second full statement of an owned rule |
+| Update canonical docs with behavior in the **same change set**; retarget inbound links if an owned heading/path moves | Silently rename public APIs, CLI fields, or schema columns |
+| Cross-link with relative paths and deep anchors; at point of use: one sentence + deep link | Leave contracts empty until “docs later” after behavior ships |
+| Keep 3–7 purpose-labeled peers (`related:` + Related line or lead citations); last citation remains | Delete the last citation of an owner |
+
+**Authority map** answers: *which file owns this concern?*  
+**This file** answers: *what counts as a contract, when it breaks, and what must move together?*
+
+---
+
+## Contents
+
+1. [What counts as a contract](#what-counts-as-a-contract)
+2. [Ownership rules](#ownership-rules)
+3. [Same-change-set rule](#same-change-set-rule)
+4. [Cross-reference rules](#cross-reference-rules)
+5. [Anti-patterns](#anti-patterns)
+6. [Document history](#document-history)
+
+---
+
+## What counts as a contract
+
+| Surface | Typical canonical doc | Examples |
+|---------|----------------------|----------|
+| CLI / automation | `CLI-GUIDE.md` | verbs, flags, exit codes, JSON stdout |
+| Library / API | `API.md` or package README | public functions, types, errors |
+| Schema / data | schema path | names, types, nullability |
+| Methodology / scoring | `METHODOLOGY.md` | formulas, output columns |
+| Security / trust | `SECURITY.md` (when required) | privilege, network, secrets model |
+| Fixtures / golden tests | fixtures path | expected rows/outputs |
+| Style / SAST gates | language inventory + verification | declared tools and pass criteria |
+| Kit / maintenance policy | [RULES.md](../RULES.md) + [rules/](./) | authority map, baseline, gates |
+
+Package structure and runtime boundaries are **architecture** ([architecture.md](./architecture.md)); the promises those packages make are **contracts**.
+
+**Not contracts:**
+
+- Agent Instruct packs under `kit/agents/` are **views** over L4 law (`kit/RULES.md`, `kit/rules/*`, product contracts). They do not own CHANGELOG, SAST, hygiene, or public API promises—see [agents/README.md](../agents/README.md).  
+- Root **`docs/`** AI workspace (research, plan, project_build, resources) is **working memory for AI**—not the canonical home for public product promises. Promote durable findings to authority-map owners ([ai-docs-workspace](./ai-docs-workspace.md)).  
+- **`docs/WORKBOARD.md`** is an **execution contract** (what is open / next / SHA), not a product API/CLI/SECURITY contract. Still update it in the **same change set** as a phase ship ([workboard](./workboard.md)). Do not leave the only copy of a public promise on the board or in an annex.  
+- Root **`AGENTS.md`** and thin host aliases are **L0 discovery**, not product contracts and not a second RULES tree ([HABITAT](../agents/HABITAT.md)).
+
+### Agent Instruct bridge (when in use)
+
+When Agent Instruct is adopted, the primary pack’s `authority_paths` (and Expertise map) **direct** which L4 owners to open—they do **not** replace those owners. Operators still apply this file’s same-change-set rule to the **canonical** docs. Utilization order: [OPS.md](../agents/OPS.md). On feature or surface growth, update contracts **and** evolve agents via PLAN + [BUILD](../agents/BUILD.md) when enablement or authority paths change.
+
+---
+
+## Ownership rules
+
+1. **Schema or API owns definitions** (names, types, nullability, display names). **Samples own example rows.** Headers and field names must match the contract.  
+2. **Field renames and type changes are breaking.** Update together: schema, samples, default config, fixtures, and affected docs.  
+3. **Public automation surfaces** (CLI flags, exit codes, stable output columns, JSON shapes) require guide updates and a version bump when they change.  
+4. **Explainability** (if the product scores, ranks, or attributes metrics): keep intermediate audit fields; do not collapse into a single misleading total without documentation.  
+5. **Fixtures / golden tests** are contracts. Behavior changes must keep validation green or deliberately refresh expected outputs with a documented reason.  
+6. **No real credentials, tokens, regulated personal data, or production dumps** in the repository. Samples are synthetic or non-sensitive illustrations.  
+7. **Regenerable output directories** (e.g. `output/`, build artifacts, diagnostics certificates) are workspace only—not source of truth and not versioned.
+
+Owner paths live in the [authority map](../RULES.md#authority-map). When a concern has no row, add one before shipping the surface.
+
+---
+
+## Same-change-set rule
+
+When behavior or a public contract changes, ship together (as applicable):
+
+1. Code (if any)  
+2. The **canonical** doc from the authority map  
+3. Version bump when a public surface changes  
+4. Project `CHANGELOG.md` when the change is release-worthy  
+
+Details: [versioning-and-git.md](./versioning-and-git.md). Proof before “done”: [verification-and-ops.md](./verification-and-ops.md).
+
+---
+
+## Cross-reference rules
+
+Every substantial markdown file should remain navigable for humans and AI agents.
+
+### Mechanisms
+
+| Mechanism | Use when |
+|-----------|----------|
+| **Authority map** ([hub](../RULES.md#authority-map)) | Establishing *owner path* for a concern |
+| Frontmatter **`related:`** | Peers to **co-update** or **open to apply this file** (3–7), not the entire tree |
+| In-body **Related:** line **or** lead citations | Same peers, human-scannable (not YAML-only) |
+| **Relative links** | Always from *this file’s* directory (`./`, `../`) |
+| **Deep anchors** | Point at a specific rule (e.g. `#same-change-set-rule`) |
+| **One-sentence summary + link** | **Must** at point of use (local consequence + deep link); do not paste another document’s full table |
+
+### Form vs policy
+
+| Doc | Role |
+|-----|------|
+| **This file** | Policy: when/why to cross-link; what must co-update; incorporation |
+| [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md#density-force-and-incorporation) | Form + density: chrome, force, citation floor |
+
+### Incorporation
+
+- A **second full statement** of a rule another file owns is **drift**. Cite the owner; do not reprint.  
+- Removing the **last citation** of an owner is **context loss**. A reprint may go only if a one-sentence citation + deep link remains.  
+- **Inbound same-change-set:** if this file’s owned heading, anchor, or path changes, grep inbound links and retarget in the **same change set**.  
+- Frontmatter `related:` lists peers you must **co-update** or **open to apply this file** (3–7), not the whole tree. Humans see the same peers via a **Related** line **or** lead citations ([density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)).  
+- **Point of use (Must):** when a foreign rule applies, write one sentence of local consequence and a **deep link** to the owner.
+
+### Do not
+
+- Fork a second full copy of a CLI matrix into the root README  
+- Use absolute machine-only paths as the only example  
+- Leave bidirectional pairs one-way for critical peers (hub ↔ domain rules; contracts ↔ versioning/verification)
+
+---
+
+## Anti-patterns
+
+| Avoid | Prefer |
+|-------|--------|
+| README as the only API/CLI contract | Canonical package guide + short README summary |
+| Empty `SECURITY.md` “for the template” | Omit when [security modularity](./security.md#security-documentation-modularity) allows |
+| Code ships, guide “later” | Same change set as the canonical doc |
+| Silent public field or API rename | Coordinated contract bump + fixtures + docs + CHANGELOG |
+| Duplicating full matrices into every doc; second-home reprint of an owned rule | Link + short summary (one sentence + deep link) |
+| Deleting the last citation of an owner | Keep at least one citation; then drop the reprint |
+| Pack redefines CHANGELOG, SAST, hygiene, or public API law | Short procedure + `authority_paths` to L4; fix pack/BUILD if conflict ([agents](../agents/README.md)) |
+| Instruct in use but contracts updated without consulting pack authority_paths | Open primary pack expertise first ([OPS](../agents/OPS.md)); still edit L4 owners |
+| Public API/CLI matrix lives only under `docs/` | Promote to package contract; leave pointer in docs if useful ([ai-docs-workspace](./ai-docs-workspace.md)) |
+| Phase marked done only in chat | Same-change-set `docs/WORKBOARD.md` status + SHA ([workboard](./workboard.md)) |
+| Only explanation of shipped behavior lives in an annex | Promote to L4 owner; archive the annex |
+| Full `kit/rules/*` pasted into `AGENTS.md` / `CLAUDE.md` | Thin pointer to `kit/RULES.md` ([HABITAT](../agents/HABITAT.md)) |
+| Only CLI/API matrix lives in root README Operator prompts | Package guide owns the contract; Operator prompts is a load path |
+| Isolated work marked done only in chat (map/board never opened) | Parent updates L4 + workboard; child reports files and gates ([OPS](../agents/OPS.md#parent--child-when-work-is-isolated)) |
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.4.1 | Density restyle (kit 2.8.0); unique ownership, same-change-set, and incorporation rules unchanged |
+| 1.4.0 | Incorporation + inbound-link duty (kit 2.7.0) |
+| 1.3.2 | Operator prompts is not a product contract (kit 2.6.2) |
+| 1.3.1 | Habitat L0 is not a contract; anti-patterns for RULES-in-AGENTS and chat-only done (kit 2.6.0) |
+| 1.3.0 | Workboard is an execution contract; phase-ship same-change-set (kit 2.4.0) |
+| 1.2.0 | AI docs workspace is not a contract; promotion anti-pattern (kit 2.3.0) |
+| 1.1.0 | Instruct bridge: packs direct owners; co-maintain + lifecycle pointer (kit 2.2.0) |
+| 1.0.1 | Agent Instruct packs are views, not contracts; dual-authority anti-pattern |
+| 1.0.0 | New first-class module for kit 2.0; ownership rules from former “Data and contract rules”; cross-reference policy |

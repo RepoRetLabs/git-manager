@@ -1,0 +1,164 @@
+# Native GNOME Git History Viewer — Architecture & Dependencies
+
+## 1. Fundamental Architecture Concept
+
+**Goal**: A simple, native Debian GNOME application that provides a clean Source Control–style view of Git history (commit list + diff/message preview) with syntax highlighting. Inspired by VS Code Source Control but built as a lightweight GTK4/libadwaita app.
+
+**Core design**:
+- Single main window with split layout (left: commit list, right: preview pane).
+- Preview pane uses GtkSourceView for syntax-highlighted diffs and code.
+- Git operations handled via libgit2 (through the `git2` crate).
+- Authentication handled safely by `auth-git2` (delegates to SSH agent / Git credential helper — no custom credential storage in the app).
+- Native GNOME look & feel via GTK4 + libadwaita.
+
+**Technology stack**:
+- Language: Rust
+- UI toolkit: GTK4 + libadwaita
+- Source highlighting: GtkSourceView 5
+- Git library: libgit2 (via `git2` crate)
+- Auth helper: `auth-git2`
+
+---
+
+## 2. System Dependencies (install via `apt`)
+
+These provide the C libraries and development headers required at build and runtime.
+
+```bash
+sudo apt install \
+  libgtk-4-dev \
+  libadwaita-1-dev \
+  libgtksourceview-5-dev \
+  libgit2-dev \
+  libsecret-1-dev \
+  pkg-config \
+  meson \
+  ninja-build \
+  build-essential
+```
+
+| Package                  | Purpose                                      |
+|--------------------------|----------------------------------------------|
+| `libgtk-4-dev`           | GTK4 core widgets and rendering              |
+| `libadwaita-1-dev`       | GNOME HIG widgets, styling, adaptive layout  |
+| `libgtksourceview-5-dev` | Syntax highlighting widget (GtkSourceView 5) |
+| `libgit2-dev`            | Low-level Git library                        |
+| `libsecret-1-dev`        | Optional: GNOME keyring integration          |
+| `pkg-config`             | Required for discovering library flags       |
+| `meson` / `ninja-build`  | Recommended build system for GNOME apps      |
+| `build-essential`        | Compiler toolchain                           |
+
+---
+
+## 3. Rust Crate Dependencies (via `Cargo.toml`)
+
+Add these to your project’s `Cargo.toml`. Most can also be installed system-wide as Debian packages for offline/reproducible builds.
+
+### Core UI & Application
+| Crate            | Debian package (if available)     | Purpose                              |
+|------------------|-----------------------------------|--------------------------------------|
+| `gtk4`           | `librust-gtk4-dev`                | GTK4 Rust bindings                   |
+| `libadwaita`     | `librust-libadwaita-dev`          | libadwaita bindings (GNOME HIG)      |
+| `sourceview5`    | `librust-sourceview5-dev`         | GtkSourceView 5 bindings             |
+| `glib`           | (pulled in by gtk4)               | GObject / event loop                 |
+| `gio`            | (pulled in by gtk4)               | Application & file I/O helpers       |
+
+### Git Integration
+| Crate            | Debian package                    | Purpose                              |
+|------------------|-----------------------------------|--------------------------------------|
+| `git2`           | `librust-git2-dev`                | libgit2 bindings (history, diffs)    |
+| `auth-git2`      | `librust-auth-git2-dev`           | Safe authentication for git2         |
+
+### Recommended additional crates
+| Crate            | Purpose                                          |
+|------------------|--------------------------------------------------|
+| `anyhow`         | Convenient error handling                        |
+| `thiserror`      | Structured error types                           |
+| `once_cell`      | Lazy statics if needed                           |
+| `log` + `env_logger` | Simple logging                               |
+
+**Minimal `Cargo.toml` example**:
+
+```toml
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_12"] }
+libadwaita = { version = "0.7", features = ["v1_5"] }
+sourceview5 = "0.9"
+git2 = { version = "0.20", features = ["https", "ssh"] }
+auth-git2 = "0.5"
+anyhow = "1"
+```
+
+---
+
+## 4. Optional / Supporting Packages
+
+| Package / Tool       | When to install                                      |
+|----------------------|------------------------------------------------------|
+| `gh` (GitHub CLI)    | Only if you want to fall back to CLI for GitHub auth |
+| `git`                | Always useful; credential helper configuration       |
+| `libssh2-1-dev`      | Usually pulled in by libgit2; explicit if needed     |
+| `openssh-client`     | Required for SSH agent usage                         |
+
+---
+
+## 5. High-Level Component Layout
+
+```
+┌─────────────────────────────────────────────────────┐
+│  AdwApplicationWindow (libadwaita)                  │
+│  ┌──────────────┬─────────────────────────────────┐ │
+│  │              │                                 │ │
+│  │  Commit List │  Preview Pane                   │ │
+│  │  (GtkListBox │  (GtkSourceView)                │ │
+│  │   or         │   - Diff view                   │ │
+│  │   ListView)  │   - Commit message              │ │
+│  │              │   - Syntax highlighted code     │ │
+│  │              │                                 │ │
+│  └──────────────┴─────────────────────────────────┘ │
+│  HeaderBar with repo path / branch / actions        │
+└─────────────────────────────────────────────────────┘
+```
+
+**Data flow**:
+1. Open repository with `git2::Repository`.
+2. Walk commits → populate left list.
+3. On selection → generate diff or show message.
+4. Feed text into `sourceview5::View` with appropriate language.
+5. Push/pull operations use `auth-git2::GitAuthenticator` for credentials.
+
+---
+
+## 6. Security Model (Credentials)
+
+- **No credentials are stored by the application itself**.
+- `auth-git2` uses:
+  - SSH agent (`ssh-add`)
+  - SSH key files (with optional passphrase prompt)
+  - Git’s configured credential helper (libsecret, store, cache, etc.)
+- This keeps the app simple and inherits the security of the user’s existing Git setup.
+
+---
+
+## 7. Recommended Installation Command (all-in-one)
+
+```bash
+sudo apt update
+sudo apt install \
+  libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
+  libgit2-dev libsecret-1-dev \
+  librust-gtk4-dev librust-libadwaita-dev librust-sourceview5-dev \
+  librust-git2-dev librust-auth-git2-dev \
+  pkg-config meson ninja-build build-essential git
+```
+
+---
+
+## 8. Next Practical Steps
+
+1. Create a new Cargo project.
+2. Add the crates listed above.
+3. Scaffold a basic `AdwApplication` + `AdwApplicationWindow`.
+4. Implement repository opening and commit walking with `git2`.
+5. Wire a `sourceview5::View` for the preview pane.
+6. Add `auth-git2` only when you implement push/pull.

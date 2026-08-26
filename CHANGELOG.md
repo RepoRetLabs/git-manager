@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to Git Manager are recorded here.
+
+Kit release history is **not** copied here. The adopted kit version lives in [kit/RULES.md](kit/RULES.md) (Kit baseline).
+
+## Git Manager
+
+### [0.1.0] - 2026-08-25
+
+#### Added
+
+- Adopted repo-kit 2.8.2 from https://github.com/shainemeister/repo-kit (standards under `kit/`)
+- Thin L0 habitat (`AGENTS.md`) for coding-agent discovery
+- Root landing README and GPL-3.0-or-later LICENSE
