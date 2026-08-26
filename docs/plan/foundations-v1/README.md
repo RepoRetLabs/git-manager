@@ -26,7 +26,7 @@ last_updated: "2026-08-26"
 |-------|--------|
 | **Program id** | `foundations-v1` |
 | **Status** | `active` |
-| **Next phase** | P2b |
+| **Next phase** | P3 |
 | **L4 owners to update on ship** | `kit/RULES.md` · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 
 ## Contents of this annex

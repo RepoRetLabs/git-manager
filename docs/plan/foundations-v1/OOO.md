@@ -170,7 +170,7 @@ Board policy defers **implementation coding** until a phase is `active`. This an
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P2b is `active`** (accordion + per-file before/after). **P3 is `open`** until P2b ships. P4–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md). **P0–P2b shipped.** **P3 is `active`.** P4–P5 stay `open`.
 
 ### P0 — Identity and empty shell *(shipped)*
 
@@ -211,13 +211,13 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P2
 **Do not:** WebKit, HTML, auto-open URLs as an in-app browser.  
 **QA:** fixture commit produces a stable diff string (contract). Domain B/A.
 
-### P2b — Accordion + per-file before/after *(active)*
+### P2b — Accordion + per-file before/after *(shipped)*
 
 **Do:** one-line commit summaries; expanding a commit (AdwExpanderRow, system animation) lists changed files then the message in monospace on an isolated background; selecting a file shows **before | after** GtkSourceViews. Treat text as untrusted data.  
 **Do not:** WebKit; use the main split for whole-commit unified diff; start P3 chrome.  
 **QA:** fixture `note.txt` two→three has one file and matching before/after text. Domain B/A.
 
-### P3 — Chrome and recents *(not active)*
+### P3 — Chrome and recents *(active)*
 
 **Do:** HeaderBar repo path + branch; recents in XDG as **paths only**.  
 **Do not:** store file contents, diffs, or credentials.  
