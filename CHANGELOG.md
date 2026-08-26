@@ -38,6 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Branch dropdown defaults to `main`/`master` (listed first); other branches follow creation then name; View all is last. View all indents and color-bars commits not on the trunk.
 - View-all lane bar is flush with the commit card; a subtitle-sized rounded branch chip sits on the subject line.
 - Branch chip sits on the subject line so date and short id are not clipped.
+- View all does not leave a lane-width gap on main/master commits.
 - File selection is not cleared by clicks on the window HeaderBar.
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)

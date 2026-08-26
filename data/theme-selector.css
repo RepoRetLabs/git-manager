@@ -103,6 +103,11 @@ list.boxed-list.history-list > row.expander:first-child > box {
   margin-top: 1px;
 }
 
+/* View all: trunk rows have no empty lane gutter. */
+list.boxed-list.history-list.view-all > row.expander:not(.commit-lane) > box {
+  margin-left: 0;
+}
+
 list.boxed-list.history-list > row.expander.commit-open > box {
   border-color: @accent_bg_color;
   border-radius: 12px;

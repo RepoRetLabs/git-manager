@@ -567,6 +567,11 @@ fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
 }
 
 fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
+    if reload.selected_branch.borrow().as_deref() == Some(VIEW_ALL_LABEL) {
+        reload.list.add_css_class("view-all");
+    } else {
+        reload.list.remove_css_class("view-all");
+    }
     reload.list.remove_all();
     *reload.stored.borrow_mut() = commits.to_vec();
     reload.expanders.borrow_mut().clear();
