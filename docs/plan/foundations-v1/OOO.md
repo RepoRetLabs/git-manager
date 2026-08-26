@@ -275,4 +275,4 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
-| 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P0 active |
+| 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P0 shipped 2026-08-26; P1 active |
