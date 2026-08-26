@@ -69,3 +69,5 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Before/after replacement hunks sit on the same rows instead of stacking deletes then adds.
 - Preview line numbers stay top-aligned when wrap or height-sync pads a row.
 - File selection stays until a click inside Git History (not the preview or other chrome).
+- Before/after split is a fixed 50/50 layout, not a draggable paned.
+- Toggling Line change only no longer panics while a file is open.

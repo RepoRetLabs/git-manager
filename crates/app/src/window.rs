@@ -1138,14 +1138,14 @@ fn build_preview_pane(
         &after_scroll,
         &align,
     );
-    let preview_page = gtk::Paned::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .start_child(&before_col)
-        .end_child(&after_col)
-        .wide_handle(true)
-        .hexpand(true)
-        .vexpand(true)
-        .build();
+    before_col.set_width_request(0);
+    after_col.set_width_request(0);
+    let preview_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    preview_page.set_hexpand(true);
+    preview_page.set_vexpand(true);
+    preview_page.append(&before_col);
+    preview_page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    preview_page.append(&after_col);
 
     let binary = adw::StatusPage::builder()
         .title("Binary file")
@@ -1188,7 +1188,8 @@ fn build_preview_pane(
                 move |settings, _| {
                     pane.line_change_only
                         .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
-                    if let Some(sides) = pane.last_sides.borrow().clone() {
+                    let sides = pane.last_sides.borrow().clone();
+                    if let Some(sides) = sides {
                         pane.show_sides(&sides);
                     }
                 }
