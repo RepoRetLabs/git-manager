@@ -164,7 +164,7 @@ Board policy defers **implementation coding** until a phase is `active`. This an
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0–P1 shipped.** **P2 is `active`.** P3–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P3 is `active`.** P4–P5 stay `open`.
 
 ### P0 — Identity and empty shell *(shipped)*
 
@@ -199,13 +199,13 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0–P1 shipped.** **P2
 **Do not:** fetch, credentials, hooks, write, `https`/`ssh` features.  
 **QA:** Domain B/A as declared; phase smoke = list matches `git log` on the fixture (test or documented probe). `cargo test` stays phase smoke unless later declared.
 
-### P2 — GtkSourceView preview *(active)*
+### P2 — GtkSourceView preview *(shipped)*
 
 **Do:** on selection, show commit message and unified diff in `sourceview5`; treat text as untrusted data.  
 **Do not:** WebKit, HTML, auto-open URLs as an in-app browser.  
 **QA:** fixture commit produces a stable diff string (contract). Domain B/A.
 
-### P3 — Chrome and recents *(not active)*
+### P3 — Chrome and recents *(active)*
 
 **Do:** HeaderBar repo path + branch; recents in XDG as **paths only**.  
 **Do not:** store file contents, diffs, or credentials.  
@@ -275,4 +275,4 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
-| 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P0 shipped 2026-08-26; P1 active |
+| 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P2 shipped 2026-08-26; P3 active |
