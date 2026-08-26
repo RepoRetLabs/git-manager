@@ -616,7 +616,7 @@ fn message_row(message: &str) -> gtk::ListBoxRow {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .selectable(true)
-        .css_classes(["commit-message", "monospace"])
+        .css_classes(["commit-message", "subtitle", "monospace"])
         .build();
     gtk::ListBoxRow::builder()
         .child(&label)
