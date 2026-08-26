@@ -117,7 +117,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .show_separators(true)
+        .show_separators(false)
         .css_classes(["boxed-list", "history-list"])
         .build();
     list.set_hexpand(true);

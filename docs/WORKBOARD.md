@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 History commit rows: 1px gap, no separator rules. P3 still `active` (not started).
 - 2026-08-26 Brighter card-surface commit rows; inset open expander so 12px accent corners are not clipped. P3 still `active` (not started).
 - 2026-08-26 History canvas = sidebar panel; commit rows keep view surface; list end-padding for overlay scrollbar. P3 still `active` (not started).
 - 2026-08-26 History list chrome: drop content “Git Manager” title; flatten boxed-list radius; overlay gutter for the open-commit stroke. P3 still `active` (not started).

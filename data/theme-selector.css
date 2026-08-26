@@ -72,6 +72,7 @@ list.boxed-list.history-list > row.expander {
 
 list.boxed-list.history-list > row.expander row.header {
   background-color: var(--card-bg-color);
+  border-bottom: none;
 }
 
 list.boxed-list.history-list > row,
@@ -82,15 +83,19 @@ list.boxed-list.history-list > row:last-child.expander:not(:checked),
 list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header {
   margin: 0;
   border-radius: 0;
+  border-bottom: none;
 }
 
-/* Inset from the row clip so a 12px open radius is not squared off.
-   Collapsed stroke matches the card fill so the panel does not gap the list. */
+/* 4px side inset so a 12px open radius is not clipped; 1px between rows. */
 list.boxed-list.history-list > row.expander > box {
-  margin: 4px;
+  margin: 0 4px 1px 4px;
   border: 2px solid var(--card-bg-color);
   background-color: var(--card-bg-color);
   border-radius: 0;
+}
+
+list.boxed-list.history-list > row.expander:first-child > box {
+  margin-top: 1px;
 }
 
 list.boxed-list.history-list > row.expander.commit-open > box {

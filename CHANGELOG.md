@@ -33,6 +33,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Content HeaderBar is untitled (window title stays Git Manager); history list is square except the open commit; overlay scrollbar does not cover the accent stroke.
 - History canvas uses the sidebar panel color; commit rows keep the view surface; lists pad at the end for the overlay scrollbar.
 - Commit rows use the lifted card surface; open-commit radius is inset so the accent corners are not clipped.
+- History commit rows have a 1px gap and no boxed-list separator rules.
 - File selection is not cleared by clicks on the window HeaderBar.
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
