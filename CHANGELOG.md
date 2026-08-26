@@ -21,7 +21,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - P1 local read-only commit list; `git2` without `https`/`ssh`; walk fixture in `crates/app/src/git.rs` tests
 - Read-only commit full message and first-parent unified diff via git2 (`CommitPreview`); root commits diff against the empty tree; in-tree fixture pins the `note.txt` two→three patch. No checkout, hooks, or network. Not a UI claim.
 - P2 starts wiring GtkSourceView 5 (`sourceview5` 0.11 `v5_16`; Meson/`run-dev.sh` probe `gtksourceview-5`)
-- After a repository is open, the window splits: commit list sidebar and an empty “Select a commit” preview. Selection does not load a message or diff yet.
+- After a repository is open, the window splits: commit list sidebar and a preview pane. With no selection, the pane is “Select a commit”. Selecting a commit shows the full message and unified diff in GtkSourceView (untrusted data; no WebKit).
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
 

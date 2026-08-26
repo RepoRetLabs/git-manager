@@ -7,7 +7,6 @@
 use std::path::Path;
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 const COMMIT_ID_HEX_LEN: usize = 40;
 
 /// One commit as shown in the history list.
@@ -26,7 +25,6 @@ pub struct CommitInfo {
 /// `message` and `diff` are UTF-8 with lossy replacement (U+FFFD). They are
 /// untrusted data: do not execute them. Binary blobs may appear as git2's
 /// "Binary files … differ" marker rather than a text hunk.
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitPreview {
     pub id: String,
@@ -66,13 +64,11 @@ pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Er
 }
 
 /// Open `path` and load the preview for a full hex object id.
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 pub fn load_commit_preview(path: &Path, id: &str) -> Result<CommitPreview, git2::Error> {
     commit_preview(&open_repository(path)?, parse_object_id(id)?)
 }
 
 /// Full raw message and first-parent unified diff. Root commits use an empty tree.
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 pub fn commit_preview(
     repo: &git2::Repository,
     oid: git2::Oid,
@@ -95,7 +91,6 @@ pub fn commit_preview(
     })
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 fn parse_object_id(id: &str) -> Result<git2::Oid, git2::Error> {
     if id.len() != COMMIT_ID_HEX_LEN {
         return Err(git2::Error::from_str(
@@ -105,7 +100,6 @@ fn parse_object_id(id: &str) -> Result<git2::Oid, git2::Error> {
     git2::Oid::from_str(id)
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // Preview is tests-only until the P2 UI binds it.
 fn format_unified_patch(diff: &git2::Diff<'_>) -> Result<String, git2::Error> {
     let mut out = Vec::new();
     diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
