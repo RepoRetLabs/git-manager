@@ -7,10 +7,10 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 ## Open first
 
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
-2. Language surface inventory in that hub — **declared** style and SAST gates only. Empty inventory ⇒ no pylint / rustfmt / clang / Bandit / cargo-audit / cppcheck.
+2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
 4. `SECURITY.md` — privacy, credentials, v1 local-only and read-only. Do not paste the trust table here.
-5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not L4 product behavior until crates exist).
+5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not a substitute for shipped L4).
 6. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
 
 ## Working memory
@@ -42,5 +42,8 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 ## Project
 
 - **Name:** Git Manager
+- **Application ID / schema / icon:** `io.github.gitmanager.GitManager` (working ID; never `org.gnome.*`)
+- **Binary:** `git-manager`
+- **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory); trust edits also check `SECURITY.md`; certification: `certification/README.md`
+- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `certification/README.md` (no P0 harness; P4)

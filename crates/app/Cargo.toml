@@ -1,0 +1,17 @@
+[package]
+name = "git-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Git Manager — native GNOME Git history viewer (GTK 4 + Libadwaita)"
+publish = false
+
+[[bin]]
+name = "git-manager"
+path = "src/main.rs"
+
+[dependencies]
+adw.workspace = true
+glib.workspace = true
+gtk.workspace = true

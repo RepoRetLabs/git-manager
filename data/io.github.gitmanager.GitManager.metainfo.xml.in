@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@app_id@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Git Manager</name>
+  <summary>A native GNOME application</summary>
+  <description>
+    <p>
+      Starter shell extracted from a GTK 4 + Libadwaita application.
+      Replace this summary before shipping.
+    </p>
+  </description>
+  <launchable type="desktop-id">@app_id@.desktop</launchable>
+  <icon type="stock">@app_id@</icon>
+  <provides>
+    <binary>@binary@</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>GTK</category>
+  </categories>
+  <developer id="io.github.gitmanager">
+    <name>Git Manager contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@version@" date="2026-08-25"/>
+  </releases>
+</component>

@@ -39,13 +39,13 @@ last_updated: "2026-08-25"
 | **Goal** | Native GNOME Git history viewer: empty Adw shell → local commit list → SourceView preview → certify recipes → vendor `.deb` |
 | **L4 docs to update** | `kit/RULES.md` (inventory) · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 | **Optional annex** | [docs/plan/foundations-v1/](./plan/foundations-v1/) |
-| **Smoke / gates** | Author checklist until P0 crates; then Domain B fmt/clippy + Domain A `cargo audit`. Phase smoke is not Domain A/B. |
+| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). Phase smoke is not Domain A/B. |
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | — | Copy-out `docs/gnome-app-wrapper/tree/`; declare Rust |
+| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | — | Product tree at root; clippy/meson blocked (no gtk4.pc / meson) |
 | P1 | Local git2 open + commit list | `open` | — | Read-only; no network; no hooks |
 | P2 | GtkSourceView message + diff preview | `open` | — | Untrusted content as data |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
@@ -54,6 +54,7 @@ last_updated: "2026-08-25"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-25 P0 product copy-out merged. `cargo fmt` and `cargo audit` pass. Clippy/meson skipped: no `gtk4.pc` / meson on host. P0 remains `active` (declared Domain B clippy not green).
 - 2026-08-25 Registered **foundations-v1**; P0 `active`.
 
 ---

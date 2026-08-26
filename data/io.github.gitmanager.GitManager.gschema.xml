@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <!-- Application ID, schema id, desktop file, and icon name stay in lockstep. -->
+  <schema id="io.github.gitmanager.GitManager" path="/io/github/gitmanager/GitManager/">
+    <key name="style-variant" type="s">
+      <choices>
+        <choice value="follow"/>
+        <choice value="light"/>
+        <choice value="dark"/>
+      </choices>
+      <default>'follow'</default>
+      <summary>Style variant</summary>
+      <description>Use the light or dark variant of Adwaita, or follow the system. Same key and mapping as GNOME Text Editor.</description>
+    </key>
+  </schema>
+</schemalist>

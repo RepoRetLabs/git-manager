@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Security and code-validation certification"
 description: Operator guide for tracked pre/post compile self-attestation certificates.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -29,7 +29,7 @@ Concept copied from Markdown Editor: one `certification/` folder, a **pre** pair
 | Product compile (when `run-dev.sh` / Meson exists) | Declared Domain B + Domain A | meson / cargo | Declared hardening (e.g. ELF RELRO) |
 | Installable `.deb` (when `build-deb.sh` exists) | same pre | meson `--prefix=/usr` | hardening + host `lintian` as packaging policy requires |
 
-No compile recipes exist in this repository yet. Do **not** invent `last_certification.*` by hand. When recipes land, they should call a harness (typical: `build-aux/certify.py`) that:
+P0 still has **no certify harness** (that is P4). Do **not** invent `last_certification.*` by hand. When recipes land, they should call a harness (typical: `build-aux/certify.py`) that:
 
 1. Clears `certification/logs/` at the start of **pre**.
 2. Runs declared Domain B then Domain A; writes `last_certification.pre.json` / `.txt` and copies that snapshot to `last_certification.*`.
@@ -38,11 +38,11 @@ No compile recipes exist in this repository yet. Do **not** invent `last_certifi
 
 ## Declared surfaces
 
-Inventory is empty until the first **product** crate at repo root ([RULES](../kit/RULES.md#language-surface-inventory)). Planned when Rust is declared:
+Declared inventory is **Rust** ([RULES](../kit/RULES.md#language-surface-inventory)). P0 still has no certify harness (P4); recipes write the pair later.
 
 | Surface | Domain B | Domain A | Pass |
 |---------|----------|----------|------|
-| Rust | `cargo fmt --check` + kit clippy | `cargo audit` | exit 0 |
+| Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | exit 0 |
 
 Post-compile checks are **not** Domain A/B. Name them on the recipe when packaging exists.
 
@@ -66,4 +66,5 @@ This attests automated checks for one git tree at one time. It does not prove Gi
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Rust surfaces declared; P0 still has no certify harness (P4) |
 | 1.0.0 | Pre/post tracked pair; logs gitignored; recipes deferred until product compile exists |

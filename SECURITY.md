@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.0"
+version: "0.1.1"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Application ID / XDG path is **not locked** yet. Whatever ID is chosen, GSettings and XDG must hold **paths and UI state**, never secrets.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state**, never secrets.
 
 ---
 
@@ -87,7 +87,7 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 
 ## Recommended validation
 
-Declared language inventory is empty until product Rust exists ([RULES](./kit/RULES.md#language-surface-inventory)). Domain A `cargo audit` (and optional Gitleaks) land in the **same change set** as the first product crate. Formal pre/post certificates: [certification/README.md](./certification/README.md) — pair is not generated until compile recipes exist. Until then: [author checklist](./kit/MARKDOWN-STANDARD.md#author-checklist) on this file.
+Declared language inventory is **Rust** ([RULES](./kit/RULES.md#language-surface-inventory)): Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`. Formal pre/post certificates: [certification/README.md](./certification/README.md) — pair is not generated until compile recipes exist (P4). Docs edits: [author checklist](./kit/MARKDOWN-STANDARD.md#author-checklist) on this file.
 
 Primary OS: **Linux (Debian 13)**.
 
@@ -97,4 +97,5 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.1 | Working ID `io.github.gitmanager.GitManager`; GSettings/XDG still hold no secrets; Rust inventory cited |
 | 0.1.0 | Initial trust boundary: privacy-first, no credential store, v1 local-only and read-only; certification operator guide |

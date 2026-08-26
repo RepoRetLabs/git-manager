@@ -41,13 +41,13 @@ Fundamental rules for maintaining a professional, auditable repository. This fil
 
 **RULES.md** is the maintenance policy hub. Detailed contracts live in product guides (outside `kit/`) and in domain modules under [rules/](./rules/). When contracts change, update the **canonical** file in the same change set—see [rules/contracts.md](./rules/contracts.md).
 
-Standards stay under **`kit/`**. Product code and project history stay **outside** `kit/` ([hygiene](./rules/hygiene.md)). Authoring shape: [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md). Filled-map pattern: [examples/docs-only.md](./examples/docs-only.md) until Rust is declared.
+Standards stay under **`kit/`**. Product code and project history stay **outside** `kit/` ([hygiene](./rules/hygiene.md)). Authoring shape: [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md). Filled-map pattern: [examples/rust-library.md](./examples/rust-library.md) (Rust declared at P0).
 
 | Field | Value |
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Docs-only (concept + Debian maps + GNOME wrapper starter). Rust GTK 4 + libadwaita + GtkSourceView 5 is **planned** in [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md), not declared. |
+| Current surface | Rust declared at P0 (empty Adw shell). |
 
 | Must | Must not |
 |------|----------|
@@ -143,9 +143,13 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Root hygiene / packaging (`kit/` vs product) | [rules/hygiene.md](./rules/hygiene.md) |
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
-| Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — not L4 product behavior until crates exist |
+| Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only and read-only |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
+| Product binary crate | `crates/app/` — binary `git-manager` |
+| Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
+| Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo, hicolor icons) |
+| Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
 | Debian OS / FHS / archive map (resource, not L4) | [docs/resources/debian-os-policy.md](../docs/resources/debian-os-policy.md) |
 | Security, inventory, SAST, certification | [rules/security.md](./rules/security.md) |
@@ -158,7 +162,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Filled authority-map examples (kit reference) | [examples/](./examples/) |
 | License | Root [LICENSE](../LICENSE) (GPL-3.0-or-later) |
 | Language surface inventory | [Language surface inventory](#language-surface-inventory) (policy: [security.md](./rules/security.md#language-surface-inventory)) |
-| Language style configs | [configs/](./configs/) — dormant catalog until a language is declared |
+| Language style configs | Repo-root [rustfmt.toml](../rustfmt.toml) + [clippy.toml](../clippy.toml) (copied from [kit/configs](./configs/); edition 2021) |
 | Host always-on / L0 | Project root [AGENTS.md](../AGENTS.md) (thin pointer) — [agents/HABITAT.md](./agents/HABITAT.md). No extra host trees |
 | Agent Instruct (framework, catalog, BUILD, runtime, OPS) | [agents/README.md](./agents/README.md) — files present; **Instruct not enabled** |
 | Agent utilization (order of operations) | [agents/OPS.md](./agents/OPS.md) — required O3 only when Instruct is in use |
@@ -173,7 +177,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
-**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`, compile recipes that write the certificate pair. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
+**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`, compile recipes that write the certificate pair. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary.
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -185,13 +189,13 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
-| *(none — docs-only)* | — | — | Rust GTK 4 is planned ([PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md)). The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not a declared surface. Declare the Rust row in the **same change set** as the first **product** crate at repo root. |
+| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita binary `git-manager`. Wrapper under `docs/` is **not** a declared surface. |
 
-Empty inventory: no language gates. Unused files under [configs/](./configs/) are dormant catalog.
+Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B.
 
 **Secrets:** not declared. `.gitignore` ignores `.env` and `certification/logs/`. Certificate files are tracked when recipes write them.
 
-**Certification:** operator guide [certification/README.md](../certification/README.md). Pair is not generated until product compile recipes exist.
+**Certification:** operator guide [certification/README.md](../certification/README.md). Pair is not generated until product compile recipes exist (P4).
 
 ---
 
@@ -207,10 +211,12 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
 | Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
+| Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
+| Security / SAST (Rust) | `cargo audit` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only and read-only |
-| Formal certification | [certification/README.md](../certification/README.md): recipes write tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. Skip pair generation until compile recipes exist. |
+| Formal certification | [certification/README.md](../certification/README.md): recipes write tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. Skip pair generation until compile recipes exist (P4). |
 
-Do **not** add Python, Rust, or C/C++ style or SAST rows while those surfaces are absent. When Rust is introduced: add **only** that inventory row, copy matching `kit/configs/*` to the product path, and fill Domain B + Domain A commands in the **same change set**.
+Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add Python or C/C++ style or SAST rows while those surfaces are absent. Wrapper under `docs/` is not a declared surface.
 
 ---
 
@@ -309,6 +315,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | P0 overlay: Rust inventory + Domain B/A; lockstep identity `io.github.gitmanager.GitManager`; product crates/data/meson mapped (2026-08-25) |
 | 2.7.1 | Workboard + foundations-v1 annex mapped (2026-08-25) |
 | 2.7.1 | Certification: track pre/post pair; gitignore logs only; operator guide under `certification/` (2026-08-25) |
 | 2.7.1 | Map [SECURITY.md](../SECURITY.md); Must + verify row for privacy/credentials (2026-08-25) |

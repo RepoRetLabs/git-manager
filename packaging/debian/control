@@ -1,0 +1,14 @@
+Package: git-manager
+Source: git-manager
+Version: 0.1.0
+Section: gnome
+Priority: optional
+Architecture: amd64
+Maintainer: Git Manager contributors <gitmanager@users.noreply.github.com>
+Standards-Version: 4.7.4
+Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.7), libc6, hicolor-icon-theme, dconf-gsettings-backend | gsettings-backend
+Description: Native GNOME application (GTK 4 + Libadwaita)
+ Git Manager is a starter shell. Toolkit libraries come from Debian.
+ .
+ This package vendors a single Rust binary. It does not explode a
+ Debian rust-crate source tree.

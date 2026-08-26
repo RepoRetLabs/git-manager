@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Placeholder GNOME app icon. Replace before shipping.
+       Adwaita window language (rounded paper, blue header) without product marks. -->
+  <defs>
+    <clipPath id="window">
+      <path d="M98 16c5.523 0 10 4.477 10 10v76c0 5.523-4.477 10-10 10H30c-5.523 0-10-4.477-10-10V26c0-5.523 4.477-10 10-10z"/>
+    </clipPath>
+  </defs>
+  <path d="M98 16c5.523 0 10 4.477 10 10v76c0 5.523-4.477 10-10 10H30c-5.523 0-10-4.477-10-10V26c0-5.523 4.477-10 10-10z" fill="#f6f5f4"/>
+  <g clip-path="url(#window)">
+    <rect x="20" y="16" width="88" height="20" fill="#1a5fb4"/>
+    <rect x="20" y="16" width="88" height="18" fill="#3584e4"/>
+  </g>
+  <circle cx="64" cy="72" r="18" fill="#3584e4"/>
+  <circle cx="64" cy="72" r="8" fill="#f6f5f4"/>
+</svg>

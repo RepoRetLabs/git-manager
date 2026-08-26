@@ -1,0 +1,62 @@
+//! Header tooltips, primary-menu accel items, shortcuts overlay.
+//!
+//! Extracted from markdown-editor helpers::tooltip_with_shortcut and
+//! window.rs shortcuts / accel_item.
+
+use gtk::gio;
+use gtk::prelude::*;
+
+/// Tooltip with the platform accelerator in parentheses (`New Window (Ctrl+N)`).
+#[must_use]
+pub fn tooltip_with_shortcut(label: &str, accel: &str) -> String {
+    match gtk::accelerator_parse(accel) {
+        Some((key, mods)) => {
+            let shortcut = gtk::accelerator_get_label(key, mods);
+            if shortcut.is_empty() {
+                label.to_string()
+            } else {
+                format!("{label} ({shortcut})")
+            }
+        }
+        None => label.to_string(),
+    }
+}
+
+#[must_use]
+pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
+    let item = gio::MenuItem::new(Some(label), Some(action));
+    item.set_attribute_value("accel", Some(&accel.to_variant()));
+    item
+}
+
+#[allow(deprecated)]
+#[must_use]
+pub fn shortcuts_window() -> gtk::ShortcutsWindow {
+    let general = gtk::ShortcutsGroup::builder().title("General").build();
+    add_shortcut(&general, "New window", "<Ctrl>N");
+    add_shortcut(&general, "Preferences", "<Ctrl>comma");
+    add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");
+    add_shortcut(&general, "Fullscreen", "F11");
+    add_shortcut(&general, "Main menu", "F10");
+    add_shortcut(&general, "About", "F1");
+    add_shortcut(&general, "Quit", "<Ctrl>Q");
+
+    let section = gtk::ShortcutsSection::builder()
+        .section_name("shortcuts")
+        .build();
+    section.add_group(&general);
+
+    let window = gtk::ShortcutsWindow::builder().modal(true).build();
+    window.add_section(&section);
+    window
+}
+
+#[allow(deprecated)]
+fn add_shortcut(group: &gtk::ShortcutsGroup, title: &str, accel: &str) {
+    group.add_shortcut(
+        &gtk::ShortcutsShortcut::builder()
+            .title(title)
+            .accelerator(accel)
+            .build(),
+    );
+}

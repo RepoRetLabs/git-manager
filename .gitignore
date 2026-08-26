@@ -43,7 +43,7 @@ node_modules/
 # Compile fail logs (cleared on the next certify run). Certificates are tracked.
 certification/logs/
 
-# Rust (planned product)
+# Rust
 target/
 
 # Meson (repo-root out-of-tree build)
@@ -56,3 +56,6 @@ debian/files
 debian/*.substvars
 /packaging/.build/
 /packaging/staging/
+
+# Uninstalled GSettings compile output (glib-compile-schemas).
+gschemas.compiled

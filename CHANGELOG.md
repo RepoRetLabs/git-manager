@@ -17,6 +17,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - [SECURITY.md](SECURITY.md): privacy-first trust boundary (no app credential store; v1 local-only and read-only)
 - Certification: pre/post compile pair is **tracked**; gitignore only `certification/logs/` ([certification/README.md](certification/README.md))
 - [docs/WORKBOARD.md](docs/WORKBOARD.md) + [foundations-v1 OOO](docs/plan/foundations-v1/OOO.md) (P0 active)
+- P0 empty Adw shell at repo root (copy-out of `docs/gnome-app-wrapper/tree/`); identity `io.github.gitmanager.GitManager` / binary `git-manager` / GSettings `/io/github/gitmanager/GitManager/`
+- Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
+- Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
 
 #### Changed
 

@@ -1,0 +1,27 @@
+#!/bin/sh
+# Extracted from markdown-editor build-aux/cargo.sh.
+# Meson cargo wrapper. Meson command: is not a shell — keep all steps here.
+# Usage: cargo.sh BUILD_ROOT SOURCE_ROOT OUTPUT BUILDTYPE CARGO_BIN
+set -eu
+
+build_root=$1
+source_root=$2
+output=$3
+buildtype=${4:-debugoptimized}
+cargo_bin=${5:-cargo}
+
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build_root/target}"
+
+# Rename --bin when the Cargo [[bin]] name changes.
+case "$buildtype" in
+  debug)
+    cargo_profile=debug
+    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-manager
+    ;;
+  *)
+    cargo_profile=release
+    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-manager --release
+    ;;
+esac
+
+cp "$CARGO_TARGET_DIR/$cargo_profile/git-manager" "$output"

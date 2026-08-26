@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Git Manager
+GenericName=Git Manager
+Comment=A native GNOME application
+Exec=@binary@ %F
+Icon=@app_id@
+Terminal=false
+Type=Application
+Categories=GNOME;GTK;Utility;
+StartupNotify=true
+StartupWMClass=@app_id@
+Keywords=GNOME;GTK;
