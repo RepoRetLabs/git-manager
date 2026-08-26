@@ -1,10 +1,11 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 //!
 //! Local repository open (folder picker / HANDLES_OPEN) and a read-only
-//! commit list. After open, a split shows the list and a GtkSourceView
-//! preview of the selected commit’s message and unified diff.
+//! commit list. Expanding a commit lists changed files and the message;
+//! selecting a file shows before/after SourceViews.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -12,33 +13,57 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
+use sourceview5::prelude::BufferExt;
 
 use crate::chrome;
-use crate::git::{self, CommitInfo};
+use crate::git::{self, CommitFile, CommitInfo, FileChangeKind, FileSides};
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{self, KEY_STYLE_VARIANT};
 use crate::theme;
 
-/// Read-only SourceView pane. Message and diff buffers hold untrusted repo data.
+/// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
 #[derive(Clone)]
 struct PreviewPane {
     stack: gtk::Stack,
-    message_buf: sourceview5::Buffer,
-    diff_buf: sourceview5::Buffer,
+    before_buf: sourceview5::Buffer,
+    after_buf: sourceview5::Buffer,
+    binary: adw::StatusPage,
 }
 
 impl PreviewPane {
     fn show_none(&self) {
-        self.message_buf.set_text("");
-        self.diff_buf.set_text("");
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
         self.stack.set_visible_child_name("none");
     }
 
-    fn show_preview(&self, message: &str, diff: &str) {
-        self.message_buf.set_text(message);
-        self.diff_buf.set_text(diff);
+    fn show_binary(&self, path: &str) {
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        self.binary
+            .set_description(Some(&format!("{path} is binary and is not shown as text.")));
+        self.stack.set_visible_child_name("binary");
+    }
+
+    fn show_sides(&self, sides: &FileSides) {
+        if sides.binary {
+            self.show_binary(&sides.path);
+            return;
+        }
+        apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
+        self.before_buf
+            .set_text(sides.old_text.as_deref().unwrap_or(""));
+        self.after_buf
+            .set_text(sides.new_text.as_deref().unwrap_or(""));
         self.stack.set_visible_child_name("preview");
     }
+}
+
+fn apply_guessed_language(before: &sourceview5::Buffer, after: &sourceview5::Buffer, path: &str) {
+    let language =
+        sourceview5::LanguageManager::default().guess_language(Some(Path::new(path)), None);
+    before.set_language(language.as_ref());
+    after.set_language(language.as_ref());
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -77,7 +102,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
 
     let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::Single)
+        .selection_mode(gtk::SelectionMode::None)
         .show_separators(true)
         .css_classes(["boxed-list"])
         .build();
@@ -97,8 +122,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
 
     let preview_empty = adw::StatusPage::builder()
-        .title("Select a commit")
-        .description("Select a commit to preview its message and diff.")
+        .title("Select a file")
+        .description("Expand a commit and choose a file to compare before and after.")
         .icon_name("view-paged-symbolic")
         .build();
     let preview = build_preview_pane(preview_empty);
@@ -120,6 +145,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
+    let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
 
     let header = adw::HeaderBar::new();
 
@@ -200,26 +226,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar));
 
-    list.connect_row_selected(clone!(
-        #[strong]
-        opened_repo,
-        #[strong]
-        commits,
-        #[strong]
-        preview,
-        #[strong]
-        toast_overlay,
-        move |_, row| {
-            on_commit_row_selected(row, &opened_repo, &commits, &preview, &toast_overlay);
-        }
-    ));
-
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
         .content(&toast_overlay)
-        .default_width(960)
-        .default_height(560)
+        .default_width(1120)
+        .default_height(640)
         .build();
     #[allow(deprecated)]
     window.set_help_overlay(Some(&chrome::shortcuts_window()));
@@ -269,6 +281,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             commits,
             #[strong]
+            expanders,
+            #[strong]
             preview,
             move |_, _| {
                 pick_repository(
@@ -278,6 +292,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     &toast_overlay,
                     &opened_repo,
                     &commits,
+                    &expanders,
                     &preview,
                 )
             }
@@ -299,6 +314,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             commits,
             #[strong]
+            expanders,
+            #[strong]
             preview,
             move |_, param| {
                 let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
@@ -311,6 +328,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     &toast_overlay,
                     &opened_repo,
                     &commits,
+                    &expanders,
                     &preview,
                 );
             }
@@ -351,6 +369,7 @@ fn pick_repository(
     overlay: &adw::ToastOverlay,
     opened_repo: &Rc<RefCell<Option<PathBuf>>>,
     commits: &Rc<RefCell<Vec<CommitInfo>>>,
+    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: &PreviewPane,
 ) {
     let dialog = gtk::FileDialog::builder()
@@ -373,6 +392,8 @@ fn pick_repository(
             #[strong]
             commits,
             #[strong]
+            expanders,
+            #[strong]
             preview,
             move |result| {
                 match result {
@@ -384,6 +405,7 @@ fn pick_repository(
                             &overlay,
                             &opened_repo,
                             &commits,
+                            &expanders,
                             &preview,
                         ),
                         None => {
@@ -407,16 +429,24 @@ fn load_history(
     list: &gtk::ListBox,
     stack: &gtk::Stack,
     overlay: &adw::ToastOverlay,
-    opened_repo: &RefCell<Option<PathBuf>>,
+    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
     stored: &RefCell<Vec<CommitInfo>>,
+    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: &PreviewPane,
 ) {
     match git::load_commits(path) {
         Ok(commits) => {
-            list.unselect_all();
             preview.show_none();
             *opened_repo.borrow_mut() = Some(path.to_path_buf());
-            replace_rows(list, &commits, stored);
+            replace_rows(
+                list,
+                &commits,
+                stored,
+                expanders,
+                opened_repo,
+                preview,
+                overlay,
+            );
             stack.set_visible_child_name("open");
         }
         Err(err) => {
@@ -427,18 +457,35 @@ fn load_history(
     }
 }
 
-fn replace_rows(list: &gtk::ListBox, commits: &[CommitInfo], stored: &RefCell<Vec<CommitInfo>>) {
-    list.unselect_all();
+fn replace_rows(
+    list: &gtk::ListBox,
+    commits: &[CommitInfo],
+    stored: &RefCell<Vec<CommitInfo>>,
+    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
+    preview: &PreviewPane,
+    overlay: &adw::ToastOverlay,
+) {
     list.remove_all();
     *stored.borrow_mut() = commits.to_vec();
+    expanders.borrow_mut().clear();
+    let filled = Rc::new(RefCell::new(HashSet::<String>::new()));
     for commit in commits {
-        list.append(&commit_row(commit));
+        let row = commit_expander(commit, expanders, &filled, opened_repo, preview, overlay);
+        list.append(&row);
+        expanders.borrow_mut().push(row);
     }
-    list.unselect_all();
 }
 
-fn commit_row(commit: &CommitInfo) -> adw::ActionRow {
-    adw::ActionRow::builder()
+fn commit_expander(
+    commit: &CommitInfo,
+    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    filled: &Rc<RefCell<HashSet<String>>>,
+    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
+    preview: &PreviewPane,
+    overlay: &adw::ToastOverlay,
+) -> adw::ExpanderRow {
+    let row = adw::ExpanderRow::builder()
         .title(commit.subject.as_str())
         .subtitle(format!(
             "{} · {} · {}",
@@ -447,58 +494,213 @@ fn commit_row(commit: &CommitInfo) -> adw::ActionRow {
             format_commit_time(commit.time_seconds)
         ))
         .use_markup(false)
+        .title_lines(1)
+        .subtitle_lines(1)
+        .expanded(false)
+        .enable_expansion(true)
+        .build();
+    let commit_id = commit.id.clone();
+    row.connect_expanded_notify(clone!(
+        #[strong]
+        expanders,
+        #[strong]
+        filled,
+        #[strong]
+        opened_repo,
+        #[strong]
+        preview,
+        #[strong]
+        overlay,
+        #[strong]
+        commit_id,
+        move |row| {
+            if !row.is_expanded() {
+                preview.show_none();
+                return;
+            }
+            for other in expanders.borrow().iter() {
+                if other != row {
+                    other.set_expanded(false);
+                }
+            }
+            fill_expander(row, &commit_id, &filled, &opened_repo, &preview, &overlay);
+        }
+    ));
+    row.set_expanded(false);
+    row
+}
+
+fn fill_expander(
+    row: &adw::ExpanderRow,
+    commit_id: &str,
+    filled: &RefCell<HashSet<String>>,
+    opened_repo: &RefCell<Option<PathBuf>>,
+    preview: &PreviewPane,
+    overlay: &adw::ToastOverlay,
+) {
+    if filled.borrow().contains(commit_id) {
+        return;
+    }
+    let Some(repo_path) = opened_repo.borrow().clone() else {
+        overlay.add_toast(adw::Toast::new("No repository is open."));
+        return;
+    };
+    let files = match git::load_commit_files(&repo_path, commit_id) {
+        Ok(files) => files,
+        Err(err) => {
+            overlay.add_toast(adw::Toast::new(&format!(
+                "Could not list commit files: {err}"
+            )));
+            return;
+        }
+    };
+    let message = match git::load_commit_preview(&repo_path, commit_id) {
+        Ok(preview) => preview.message,
+        Err(err) => {
+            overlay.add_toast(adw::Toast::new(&format!(
+                "Could not load commit message: {err}"
+            )));
+            return;
+        }
+    };
+    for file in files {
+        row.add_row(&file_row(file, commit_id, &repo_path, preview, overlay));
+    }
+    row.add_row(&message_row(&message));
+    filled.borrow_mut().insert(commit_id.to_string());
+}
+
+fn file_row(
+    file: CommitFile,
+    commit_id: &str,
+    repo_path: &Path,
+    preview: &PreviewPane,
+    overlay: &adw::ToastOverlay,
+) -> adw::ActionRow {
+    let path = file.path.clone();
+    let row = adw::ActionRow::builder()
+        .title(file.path.as_str())
+        .subtitle(file_kind_label(file.kind))
+        .use_markup(false)
+        .title_lines(1)
         .activatable(true)
+        .build();
+    let commit_id = commit_id.to_string();
+    let repo_path = repo_path.to_path_buf();
+    row.connect_activated(clone!(
+        #[strong]
+        preview,
+        #[strong]
+        overlay,
+        move |_| match git::load_file_sides(&repo_path, &commit_id, &path) {
+            Ok(sides) => preview.show_sides(&sides),
+            Err(err) => overlay.add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+        }
+    ));
+    row
+}
+
+fn file_kind_label(kind: FileChangeKind) -> &'static str {
+    match kind {
+        FileChangeKind::Added => "Added",
+        FileChangeKind::Deleted => "Deleted",
+        FileChangeKind::Modified => "Modified",
+        FileChangeKind::Renamed => "Renamed",
+        FileChangeKind::Copied => "Copied",
+    }
+}
+
+fn message_row(message: &str) -> gtk::ListBoxRow {
+    let label = gtk::Label::builder()
+        .label(message)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .selectable(true)
+        .css_classes(["commit-message", "monospace"])
+        .build();
+    let frame = gtk::Frame::builder()
+        .child(&label)
+        .css_classes(["card", "commit-message-frame"])
+        .build();
+    gtk::ListBoxRow::builder()
+        .child(&frame)
+        .activatable(false)
+        .selectable(false)
+        .css_classes(["commit-message-row"])
         .build()
 }
 
 fn build_preview_pane(empty: adw::StatusPage) -> PreviewPane {
-    let message_buf = sourceview5::Buffer::builder().enable_undo(false).build();
-    let diff_builder = sourceview5::Buffer::builder().enable_undo(false);
-    let diff_buf = match sourceview5::LanguageManager::default().language("diff") {
-        Some(language) => diff_builder.language(&language).build(),
-        None => diff_builder.build(),
-    };
+    let before_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let after_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    theme::bind_sourceview_scheme(&before_buf);
+    theme::bind_sourceview_scheme(&after_buf);
 
-    theme::bind_sourceview_scheme(&message_buf);
-    theme::bind_sourceview_scheme(&diff_buf);
-
-    let message_view = preview_source_view(&message_buf, gtk::WrapMode::WordChar);
-    let diff_view = preview_source_view(&diff_buf, gtk::WrapMode::None);
-    let message_scroll = gtk::ScrolledWindow::builder()
+    let before_view = preview_source_view(&before_buf, gtk::WrapMode::None);
+    let after_view = preview_source_view(&after_buf, gtk::WrapMode::None);
+    let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .min_content_height(96)
-        .child(&message_view)
-        .build();
-    let diff_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .vexpand(true)
-        .child(&diff_view)
-        .build();
-    let preview_page = gtk::Paned::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .start_child(&message_scroll)
-        .end_child(&diff_scroll)
-        .resize_start_child(false)
-        .wide_handle(true)
-        .position(140)
         .hexpand(true)
         .vexpand(true)
+        .child(&before_view)
+        .build();
+    let after_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .hexpand(true)
+        .vexpand(true)
+        .child(&after_view)
+        .build();
+    let before_col = labeled_pane("Before", &before_scroll);
+    let after_col = labeled_pane("After", &after_scroll);
+    let preview_page = gtk::Paned::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .start_child(&before_col)
+        .end_child(&after_col)
+        .wide_handle(true)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+
+    let binary = adw::StatusPage::builder()
+        .title("Binary file")
+        .description("This path is binary and is not shown as text.")
+        .icon_name("folder-documents-symbolic")
         .build();
 
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("none"));
     stack.add_named(&preview_page, Some("preview"));
+    stack.add_named(&binary, Some("binary"));
     stack.set_visible_child_name("none");
     stack.set_hexpand(true);
     stack.set_vexpand(true);
 
     PreviewPane {
         stack,
-        message_buf,
-        diff_buf,
+        before_buf,
+        after_buf,
+        binary,
     }
+}
+
+fn labeled_pane(title: &str, child: &impl glib::object::IsA<gtk::Widget>) -> gtk::Box {
+    let label = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .margin_start(8)
+        .margin_top(8)
+        .margin_bottom(4)
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    box_.append(&label);
+    box_.append(child);
+    box_.set_hexpand(true);
+    box_.set_vexpand(true);
+    box_
 }
 
 fn preview_source_view(buffer: &sourceview5::Buffer, wrap: gtk::WrapMode) -> sourceview5::View {
@@ -514,45 +716,6 @@ fn preview_source_view(buffer: &sourceview5::Buffer, wrap: gtk::WrapMode) -> sou
         .top_margin(8)
         .bottom_margin(8)
         .build()
-}
-
-fn on_commit_row_selected(
-    row: Option<&gtk::ListBoxRow>,
-    opened_repo: &RefCell<Option<PathBuf>>,
-    commits: &RefCell<Vec<CommitInfo>>,
-    preview: &PreviewPane,
-    overlay: &adw::ToastOverlay,
-) {
-    let Some(row) = row else {
-        preview.show_none();
-        return;
-    };
-    let index = row.index();
-    if index < 0 {
-        preview.show_none();
-        return;
-    }
-    let id = match commits.borrow().get(index as usize) {
-        Some(commit) => commit.id.clone(),
-        None => {
-            preview.show_none();
-            return;
-        }
-    };
-    let Some(path) = opened_repo.borrow().clone() else {
-        preview.show_none();
-        overlay.add_toast(adw::Toast::new("No repository is open."));
-        return;
-    };
-    match git::load_commit_preview(&path, &id) {
-        Ok(loaded) => preview.show_preview(&loaded.message, &loaded.diff),
-        Err(err) => {
-            overlay.add_toast(adw::Toast::new(&format!(
-                "Could not load commit preview: {err}"
-            )));
-            preview.show_none();
-        }
-    }
 }
 
 fn format_commit_time(seconds: i64) -> String {

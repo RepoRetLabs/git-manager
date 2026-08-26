@@ -105,26 +105,23 @@ anyhow = "1"
 ## 5. High-Level Component Layout
 
 ```
-┌─────────────────────────────────────────────────────┐
-│  AdwApplicationWindow (libadwaita)                  │
-│  ┌──────────────┬─────────────────────────────────┐ │
-│  │              │                                 │ │
-│  │  Commit List │  Preview Pane                   │ │
-│  │  (GtkListBox │  (GtkSourceView)                │ │
-│  │   or         │   - Diff view                   │ │
-│  │   ListView)  │   - Commit message              │ │
-│  │              │   - Syntax highlighted code     │ │
-│  │              │                                 │ │
-│  └──────────────┴─────────────────────────────────┘ │
-│  HeaderBar with repo path / branch / actions        │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  AdwApplicationWindow (libadwaita)                           │
+│  ┌────────────────────┬────────────────────────────────────┐ │
+│  │ Commits (expander) │  Before        │  After            │ │
+│  │  one-line subject  │  (SourceView)  │  (SourceView)     │ │
+│  │  ▾ files…          │  parent blob   │  commit blob      │ │
+│  │  ▾ message (mono)  │                │                   │ │
+│  └────────────────────┴────────────────────────────────────┘ │
+│  HeaderBar with repo path / branch / actions (P3)            │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
-2. Walk commits → populate left list.
-3. On selection → generate diff or show message.
-4. Feed text into `sourceview5::View` with appropriate language.
+2. Walk commits → one-line expander rows (no wrap).
+3. Expand a commit → file list + monospace message (untrusted data).
+4. Select a file → before/after `sourceview5::View` (guessed language).
 5. Push/pull is **not** v1. When added: explicit user action and `auth-git2::GitAuthenticator` — update [SECURITY.md](../../SECURITY.md) in the same change set.
 
 ---

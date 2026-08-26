@@ -32,6 +32,34 @@ pub struct CommitPreview {
     pub diff: String,
 }
 
+/// How a path changed versus the first parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileChangeKind {
+    Added,
+    Deleted,
+    Modified,
+    Renamed,
+    Copied,
+}
+
+/// One path in a commit’s first-parent diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitFile {
+    /// Path to show and to read from the new tree (new name if renamed).
+    pub path: String,
+    pub old_path: Option<String>,
+    pub kind: FileChangeKind,
+}
+
+/// Before/after blob text for one path. Untrusted data; `binary` means do not render bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileSides {
+    pub path: String,
+    pub old_text: Option<String>,
+    pub new_text: Option<String>,
+    pub binary: bool,
+}
+
 /// Open a local repository. Does not create, clone, or discover a parent.
 pub fn open_repository(path: &Path) -> Result<git2::Repository, git2::Error> {
     git2::Repository::open(path)
@@ -74,6 +102,84 @@ pub fn commit_preview(
     oid: git2::Oid,
 ) -> Result<CommitPreview, git2::Error> {
     let commit = repo.find_commit(oid)?;
+    let diff = first_parent_diff(repo, &commit)?;
+    Ok(CommitPreview {
+        id: commit.id().to_string(),
+        message: String::from_utf8_lossy(commit.message_raw_bytes()).into_owned(),
+        diff: format_unified_patch(&diff)?,
+    })
+}
+
+/// Open `path` and list paths changed in `id` versus the first parent.
+pub fn load_commit_files(path: &Path, id: &str) -> Result<Vec<CommitFile>, git2::Error> {
+    commit_files(&open_repository(path)?, parse_object_id(id)?)
+}
+
+/// Paths in the first-parent diff (added/deleted/modified/renamed/copied).
+pub fn commit_files(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+) -> Result<Vec<CommitFile>, git2::Error> {
+    let commit = repo.find_commit(oid)?;
+    let diff = first_parent_diff(repo, &commit)?;
+    let mut files = Vec::new();
+    for delta in diff.deltas() {
+        let Some(kind) = file_change_kind(delta.status()) else {
+            continue;
+        };
+        let new_path = path_from_diff_file(delta.new_file());
+        let old_path = path_from_diff_file(delta.old_file());
+        let path = new_path
+            .clone()
+            .or_else(|| old_path.clone())
+            .unwrap_or_else(|| "(unknown)".to_string());
+        files.push(CommitFile {
+            path,
+            old_path,
+            kind,
+        });
+    }
+    Ok(files)
+}
+
+/// Open `path` and load before/after text for `file_path` in commit `id`.
+pub fn load_file_sides(path: &Path, id: &str, file_path: &str) -> Result<FileSides, git2::Error> {
+    file_sides(&open_repository(path)?, parse_object_id(id)?, file_path)
+}
+
+/// Before (first parent) and after (commit tree) text for one path.
+pub fn file_sides(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+    file_path: &str,
+) -> Result<FileSides, git2::Error> {
+    let files = commit_files(repo, oid)?;
+    let file = files
+        .iter()
+        .find(|file| file.path == file_path || file.old_path.as_deref() == Some(file_path))
+        .ok_or_else(|| git2::Error::from_str("path not in commit diff"))?;
+    let commit = repo.find_commit(oid)?;
+    let new_tree = commit.tree()?;
+    let parent_tree = if commit.parent_count() == 0 {
+        None
+    } else {
+        Some(commit.parent(0)?.tree()?)
+    };
+    let old_lookup = file.old_path.as_deref().unwrap_or(file.path.as_str());
+    let (old_binary, old_text) = blob_text_at(repo, parent_tree.as_ref(), old_lookup)?;
+    let (new_binary, new_text) = blob_text_at(repo, Some(&new_tree), file.path.as_str())?;
+    Ok(FileSides {
+        path: file.path.clone(),
+        old_text,
+        new_text,
+        binary: old_binary || new_binary,
+    })
+}
+
+fn first_parent_diff<'repo>(
+    repo: &'repo git2::Repository,
+    commit: &git2::Commit<'repo>,
+) -> Result<git2::Diff<'repo>, git2::Error> {
     let new_tree = commit.tree()?;
     let parent_tree = if commit.parent_count() == 0 {
         None
@@ -81,14 +187,51 @@ pub fn commit_preview(
         Some(commit.parent(0)?.tree()?)
     };
     let mut opts = git2::DiffOptions::new();
-    // Full blob ids so patches do not depend on `core.abbrev`.
     opts.context_lines(3).id_abbrev(COMMIT_ID_HEX_LEN as u16);
-    let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&new_tree), Some(&mut opts))?;
-    Ok(CommitPreview {
-        id: commit.id().to_string(),
-        message: String::from_utf8_lossy(commit.message_raw_bytes()).into_owned(),
-        diff: format_unified_patch(&diff)?,
-    })
+    repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&new_tree), Some(&mut opts))
+}
+
+fn file_change_kind(status: git2::Delta) -> Option<FileChangeKind> {
+    match status {
+        git2::Delta::Added => Some(FileChangeKind::Added),
+        git2::Delta::Deleted => Some(FileChangeKind::Deleted),
+        git2::Delta::Modified | git2::Delta::Typechange => Some(FileChangeKind::Modified),
+        git2::Delta::Renamed => Some(FileChangeKind::Renamed),
+        git2::Delta::Copied => Some(FileChangeKind::Copied),
+        _ => None,
+    }
+}
+
+fn path_from_diff_file(file: git2::DiffFile<'_>) -> Option<String> {
+    file.path()
+        .map(|path| path.to_string_lossy().into_owned())
+        .filter(|path| !path.is_empty())
+}
+
+fn blob_text_at(
+    repo: &git2::Repository,
+    tree: Option<&git2::Tree<'_>>,
+    path: &str,
+) -> Result<(bool, Option<String>), git2::Error> {
+    let Some(tree) = tree else {
+        return Ok((false, None));
+    };
+    match tree.get_path(Path::new(path)) {
+        Ok(entry) => {
+            let object = entry.to_object(repo)?;
+            let blob = object.peel_to_blob()?;
+            if blob.is_binary() {
+                Ok((true, None))
+            } else {
+                Ok((
+                    false,
+                    Some(String::from_utf8_lossy(blob.content()).into_owned()),
+                ))
+            }
+        }
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok((false, None)),
+        Err(err) => Err(err),
+    }
 }
 
 fn parse_object_id(id: &str) -> Result<git2::Oid, git2::Error> {
@@ -458,5 +601,62 @@ Binary files /dev/null and b/nul.bin differ
         let commits = list_commits(&repo).expect("walk fixture");
         drop(repo);
         assert!(load_commit_preview(tmp.path(), &commits[0].short_id).is_err());
+    }
+
+    #[test]
+    fn newest_commit_files_and_sides_match_note_txt() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let commits = list_commits(&repo).expect("walk fixture");
+        let files =
+            commit_files(&repo, parse_object_id(&commits[0].id).expect("id")).expect("files");
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "note.txt");
+        assert_eq!(files[0].kind, FileChangeKind::Modified);
+        let sides = file_sides(
+            &repo,
+            parse_object_id(&commits[0].id).expect("id"),
+            "note.txt",
+        )
+        .expect("sides");
+        drop(repo);
+        assert_eq!(sides.old_text.as_deref(), Some("two\n"));
+        assert_eq!(sides.new_text.as_deref(), Some("three\n"));
+        assert!(!sides.binary);
+        let loaded = load_file_sides(tmp.path(), &commits[0].id, "note.txt").expect("load sides");
+        assert_eq!(loaded, sides);
+    }
+
+    #[test]
+    fn root_commit_file_is_added_note_txt() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let commits = list_commits(&repo).expect("walk fixture");
+        let files =
+            commit_files(&repo, parse_object_id(&commits[2].id).expect("id")).expect("files");
+        assert_eq!(files[0].path, "note.txt");
+        assert_eq!(files[0].kind, FileChangeKind::Added);
+        let sides = file_sides(
+            &repo,
+            parse_object_id(&commits[2].id).expect("id"),
+            "note.txt",
+        )
+        .expect("sides");
+        assert!(sides.old_text.is_none());
+        assert_eq!(sides.new_text.as_deref(), Some("one\n"));
+        assert!(!sides.binary);
+    }
+
+    #[test]
+    fn nul_bin_file_sides_marked_binary() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = init_repo(tmp.path());
+        let oid = write_nul_bin_commit(&repo);
+        let files = commit_files(&repo, oid).expect("files");
+        assert!(files.iter().any(|file| file.path == "nul.bin"));
+        let sides = file_sides(&repo, oid, "nul.bin").expect("sides");
+        assert!(sides.binary);
+        assert!(sides.old_text.is_none());
+        assert!(sides.new_text.is_none());
     }
 }

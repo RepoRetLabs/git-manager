@@ -49,3 +49,11 @@ checkbutton.theme-selector radio:checked {
   background-color: @theme_selected_bg_color;
   color: @theme_selected_fg_color;
 }
+
+.commit-message-frame {
+  margin: 6px 8px 10px 8px;
+}
+
+.commit-message {
+  padding: 10px 12px;
+}

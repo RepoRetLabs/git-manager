@@ -118,6 +118,7 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 | **P0** | Wrapper copy-out, lockstep IDs, empty Adw window, Rust inventory + fmt/clippy/audit | git2, SourceView, network, packaging polish, compiling `docs/` tree |
 | **P1** | Local `git2::Repository`, commit walk, list UI, fixture repo tests | Preview, write ops, hooks, `https`/`ssh` features, `auth-git2` |
 | **P2** | GtkSourceView, commit message, unified diff, language spec for diff | WebKit, HTML render, fetch |
+| **P2b** | Accordion commit list; per-file before/after SourceView split | WebKit, HTML, whole-commit unified as the main split |
 | **P3** | HeaderBar path/branch, XDG recents (paths) | Storing file contents or credentials in GSettings |
 | **P4** | `certify.py` + wire `run-dev.sh`; track pre/post pair | Inventing certificate files by hand; product binary reading `certification/` |
 | **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload |
@@ -139,6 +140,10 @@ P2 Preview pane
    → selection shows message + unified diff in GtkSourceView
         │
         ▼
+P2b File split layout
+   → one-line accordion commits; file before/after SourceViews
+        │
+        ▼
 P3 Chrome and recents
    → HeaderBar path/branch; recents are XDG paths only
         │
@@ -155,7 +160,8 @@ P5 Desktop ship
 |-------|--------|----------------|----------------|
 | **P0** | Scaffold | IDs and build graph before Git | Window runs; About shows lockstep ID; Rust inventory declared |
 | **P1** | History | Cannot preview what you cannot list | Fixture repo lists commits; `git2` has no https/ssh features |
-| **P2** | Preview | Needs a selected commit from P1 | Message + diff in SourceView; no WebKit |
+| **P2** | Preview | Needs a selected commit from P1 | Message + diff API; no WebKit |
+| **P2b** | Layout | Operator: split is per-file before/after, not list vs unified | Accordion + file sides; P3 still path/branch |
 | **P3** | Session | Needs a real open-repo path from P1 | Recents replay a path; no secrets in GSettings |
 | **P4** | Attest | Needs a compile recipe from P0 | Tracked pre/post pair; `OverallPass`; logs gitignored |
 | **P5** | Ship | Needs ID from P0 and a window that works | `apt install` local `.deb`; man page present |
@@ -164,7 +170,7 @@ Board policy defers **implementation coding** until a phase is `active`. This an
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P3 is `active`.** P4–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P2b is `active`** (accordion + per-file before/after). **P3 is `open`** until P2b ships. P4–P5 stay `open`.
 
 ### P0 — Identity and empty shell *(shipped)*
 
@@ -205,7 +211,13 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0–P2 shipped.** **P3
 **Do not:** WebKit, HTML, auto-open URLs as an in-app browser.  
 **QA:** fixture commit produces a stable diff string (contract). Domain B/A.
 
-### P3 — Chrome and recents *(active)*
+### P2b — Accordion + per-file before/after *(active)*
+
+**Do:** one-line commit summaries; expanding a commit (AdwExpanderRow, system animation) lists changed files then the message in monospace on an isolated background; selecting a file shows **before | after** GtkSourceViews. Treat text as untrusted data.  
+**Do not:** WebKit; use the main split for whole-commit unified diff; start P3 chrome.  
+**QA:** fixture `note.txt` two→three has one file and matching before/after text. Domain B/A.
+
+### P3 — Chrome and recents *(not active)*
 
 **Do:** HeaderBar repo path + branch; recents in XDG as **paths only**.  
 **Do not:** store file contents, diffs, or credentials.  
@@ -248,6 +260,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | **P0** | `kit/RULES.md` inventory + verify · `README.md` identity · `SECURITY.md` (XDG/ID note) · `CHANGELOG.md` |
 | **P1** | `SECURITY.md` if Git surface wording changes · `CHANGELOG.md` · fixture path on authority map |
 | **P2** | `CHANGELOG.md` · PLAN-CONCEPT if preview contract hardens |
+| **P2b** | `CHANGELOG.md` · PLAN-CONCEPT layout · `SECURITY.md` if preview wording changes |
 | **P3** | `SECURITY.md` recents · `CHANGELOG.md` |
 | **P4** | `certification/README.md` (recipes exist) · `CHANGELOG.md` |
 | **P5** | packaging README · `README.md` install · `CHANGELOG.md` · lockstep versions |

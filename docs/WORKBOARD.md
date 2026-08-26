@@ -47,13 +47,15 @@ last_updated: "2026-08-26"
 |----|------|--------|--------|-------|
 | P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke |
 | P1 | Local git2 open + commit list | `done` | `9bcc4c7` | git2 no https/ssh; CLI `git-mgr`; fixture tests |
-| P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | GtkSourceView message+diff; untrusted as data |
-| P3 | HeaderBar path/branch; XDG recents (paths only) | `active` | — | No secrets in GSettings |
+| P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | git2 message + unified diff API |
+| P2b | Accordion commits + per-file before/after | `active` | — | One-line expanders; file split; park P3 until this ships |
+| P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | After P2b; no secrets in GSettings |
 | P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
 | P5 | Metainfo, man page, vendor `.deb` | `open` | — | Policy when producing `.deb` |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 P2b active: one-line accordion commits, per-file before/after SourceView split; P3 parked `open`.
 - 2026-08-26 P2 GtkSourceView message+diff preview (`c49aef8`); untrusted as data; no WebKit. P2 `done`; P3 `active`.
 - 2026-08-26 P2 2.5–2.7 UI: row selection loads full message + unified diff in GtkSourceView; empty selection stays “Select a commit”; load errors toast. P2 stays `active` (smoke + board SHA pending).
 - 2026-08-26 P2 2.4: OverlaySplitView list | empty “Select a commit” preview after open. Selection does not load a diff. P2 stays `active`.

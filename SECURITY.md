@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.3"
+version: "0.1.4"
 status: current
 audience:
   - security
@@ -55,7 +55,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | **Network** | **v1 local-only.** Opening a repo, walking commits, and showing diffs must not open sockets. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
 | **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. `libsecret` may be used by **Git’s** credential helper; this app must not write its own secret items. When network Git exists: SSH agent, SSH keys (optional passphrase prompt), or the configured Git helper via `auth-git2`. |
 | **Writes** | **v1 read-only.** No commit, checkout, reset, merge, or hook execution. |
-| **Untrusted content** | Commit messages and diffs are **data**. Render in GtkSourceView. Never execute hooks, smudge/clean filters, or `.git/` scripts to show history. |
+| **Untrusted content** | Commit messages and file before/after text are **data**. Render in GtkSourceView (or monospace labels). Never execute hooks, smudge/clean filters, or `.git/` scripts to show history. |
 
 Kit baseline for privilege / network / secrets: [security.md](./kit/rules/security.md#security-baseline). Distro shared libraries (libgit2, GTK) receive Debian security updates — [debian-os-policy.md](./docs/resources/debian-os-policy.md).
 
@@ -97,6 +97,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.4 | Per-file before/after preview; messages and file text still untrusted data |
 | 0.1.3 | Commit preview: full message + first-parent unified diff via git2; still local and read-only |
 | 0.1.2 | P1 opens local repos read-only for the commit list; does not fetch |
 | 0.1.1 | Working ID `io.github.gitmanager.GitManager`; GSettings/XDG still hold no secrets; Rust inventory cited |
