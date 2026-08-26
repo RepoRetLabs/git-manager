@@ -14,7 +14,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{SettingsExt, TextBufferExt, TextViewExt};
+use gtk::prelude::{AdjustmentExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt};
 use sourceview5::prelude::{BufferExt, ViewExt};
 
 use crate::chrome;
@@ -32,7 +32,11 @@ struct PreviewPane {
     stack: gtk::Stack,
     before_buf: sourceview5::Buffer,
     after_buf: sourceview5::Buffer,
+    before_view: sourceview5::View,
+    after_view: sourceview5::View,
     binary: adw::StatusPage,
+    align_busy: Rc<Cell<bool>>,
+    align_pending: Rc<Cell<bool>>,
 }
 
 impl PreviewPane {
@@ -62,6 +66,12 @@ impl PreviewPane {
         apply_diff_tags(&self.before_buf, &aligned.left_marks);
         apply_diff_tags(&self.after_buf, &aligned.right_marks);
         self.stack.set_visible_child_name("preview");
+        schedule_preview_height_align(
+            &self.before_view,
+            &self.after_view,
+            &self.align_busy,
+            &self.align_pending,
+        );
     }
 }
 
@@ -1039,6 +1049,8 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
     let after_view = preview_source_view(&after_buf);
     bind_preview_display(&before_view, settings);
     bind_preview_display(&after_view, settings);
+    let align_busy = Rc::new(Cell::new(false));
+    let align_pending = Rc::new(Cell::new(false));
     let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -1055,6 +1067,15 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         .build();
     let before_col = labeled_pane("Before", &before_scroll);
     let after_col = labeled_pane("After", &after_scroll);
+    bind_preview_scroll(&before_scroll, &after_scroll);
+    connect_preview_height_align(
+        &before_view,
+        &after_view,
+        &before_scroll,
+        &after_scroll,
+        &align_busy,
+        &align_pending,
+    );
     let preview_page = gtk::Paned::builder()
         .orientation(gtk::Orientation::Horizontal)
         .start_child(&before_col)
@@ -1082,7 +1103,11 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         stack,
         before_buf,
         after_buf,
+        before_view,
+        after_view,
         binary,
+        align_busy,
+        align_pending,
     }
 }
 
@@ -1194,6 +1219,195 @@ fn apply_diff_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
         let start = buffer.iter_at_offset(mark.start as i32);
         let end = buffer.iter_at_offset(mark.end as i32);
         buffer.apply_tag_by_name(name, &start, &end);
+    }
+}
+
+fn bind_preview_scroll(before: &gtk::ScrolledWindow, after: &gtk::ScrolledWindow) {
+    let busy = Rc::new(Cell::new(false));
+    let before_adj = before.vadjustment();
+    let after_adj = after.vadjustment();
+    before_adj.connect_value_changed(clone!(
+        #[weak]
+        after_adj,
+        #[strong]
+        busy,
+        move |adj| {
+            if busy.get() {
+                return;
+            }
+            busy.set(true);
+            after_adj.set_value(adj.value());
+            busy.set(false);
+        }
+    ));
+    after_adj.connect_value_changed(clone!(
+        #[weak]
+        before_adj,
+        #[strong]
+        busy,
+        move |adj| {
+            if busy.get() {
+                return;
+            }
+            busy.set(true);
+            before_adj.set_value(adj.value());
+            busy.set(false);
+        }
+    ));
+}
+
+fn connect_preview_height_align(
+    before: &sourceview5::View,
+    after: &sourceview5::View,
+    before_scroll: &gtk::ScrolledWindow,
+    after_scroll: &gtk::ScrolledWindow,
+    busy: &Rc<Cell<bool>>,
+    pending: &Rc<Cell<bool>>,
+) {
+    let schedule = Rc::new({
+        let before = before.clone();
+        let after = after.clone();
+        let busy = busy.clone();
+        let pending = pending.clone();
+        move || {
+            schedule_preview_height_align(&before, &after, &busy, &pending);
+        }
+    });
+    before_scroll.hadjustment().connect_notify_local(
+        Some("page-size"),
+        clone!(
+            #[strong]
+            schedule,
+            move |_, _| schedule()
+        ),
+    );
+    after_scroll.hadjustment().connect_notify_local(
+        Some("page-size"),
+        clone!(
+            #[strong]
+            schedule,
+            move |_, _| schedule()
+        ),
+    );
+    before.connect_notify_local(
+        Some("wrap-mode"),
+        clone!(
+            #[strong]
+            schedule,
+            move |_, _| schedule()
+        ),
+    );
+    after.connect_notify_local(
+        Some("wrap-mode"),
+        clone!(
+            #[strong]
+            schedule,
+            move |_, _| schedule()
+        ),
+    );
+}
+
+fn schedule_preview_height_align(
+    before: &sourceview5::View,
+    after: &sourceview5::View,
+    busy: &Rc<Cell<bool>>,
+    pending: &Rc<Cell<bool>>,
+) {
+    if pending.get() {
+        return;
+    }
+    pending.set(true);
+    let before = before.clone();
+    let after = after.clone();
+    let busy = busy.clone();
+    let pending = pending.clone();
+    glib::idle_add_local_once(move || {
+        pending.set(false);
+        align_preview_heights(&before, &after, &busy);
+    });
+}
+
+fn align_preview_heights(before: &sourceview5::View, after: &sourceview5::View, busy: &Cell<bool>) {
+    if busy.get() || !before.is_realized() || !after.is_realized() {
+        return;
+    }
+    busy.set(true);
+    let bbuf = before.buffer();
+    let abuf = after.buffer();
+    clear_vspace_tags(&bbuf);
+    clear_vspace_tags(&abuf);
+    let lines = bbuf.line_count().min(abuf.line_count());
+    let mut extras = Vec::new();
+    for line in 0..lines {
+        let Some(before_iter) = bbuf.iter_at_line(line) else {
+            continue;
+        };
+        let Some(after_iter) = abuf.iter_at_line(line) else {
+            continue;
+        };
+        let (_, before_h) = before.line_yrange(&before_iter);
+        let (_, after_h) = after.line_yrange(&after_iter);
+        if before_h <= 0 || after_h <= 0 || before_h == after_h {
+            continue;
+        }
+        if before_h < after_h {
+            extras.push((true, line, after_h - before_h));
+        } else {
+            extras.push((false, line, before_h - after_h));
+        }
+    }
+    for (on_before, line, extra) in extras {
+        let buffer = if on_before { &bbuf } else { &abuf };
+        apply_vspace_tag(buffer, line, extra);
+    }
+    busy.set(false);
+}
+
+fn clear_vspace_tags(buffer: &gtk::TextBuffer) {
+    let table = buffer.tag_table();
+    let start = buffer.start_iter();
+    let end = buffer.end_iter();
+    let mut tags = Vec::new();
+    table.foreach(|tag| {
+        if tag
+            .name()
+            .is_some_and(|name| name.starts_with("diff-vspace-"))
+        {
+            tags.push(tag.clone());
+        }
+    });
+    for tag in tags {
+        buffer.remove_tag(&tag, &start, &end);
+    }
+}
+
+fn apply_vspace_tag(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
+    let extra = extra.clamp(1, 8000);
+    let name = format!("diff-vspace-{extra}");
+    let table = buffer.tag_table();
+    let tag = match table.lookup(&name) {
+        Some(tag) => tag,
+        None => {
+            let tag = gtk::TextTag::builder()
+                .name(&name)
+                .pixels_below_lines(extra)
+                .build();
+            table.add(&tag);
+            tag
+        }
+    };
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start != end {
+        buffer.apply_tag(&tag, &start, &end);
     }
 }
 
