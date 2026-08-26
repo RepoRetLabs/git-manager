@@ -28,6 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Expanded-commit border uses accent and wraps header through Restore; file accent clears on click-away; hash/Restore match username size.
 - Expanded-commit border rounds under Restore; file list shows basename; meta order is short id, username, Restore.
 - Expander accent border is reserved when collapsed so opening does not shift layout; file rows have more padding; username is centered between hash and Restore.
+- Git History sidebar title and header toggle (F9); tighter same-width commit rows; hide/show does not clear selection.
 - File selection is not cleared by clicks on the window HeaderBar.
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)

@@ -118,22 +118,34 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(true)
-        .css_classes(["boxed-list"])
+        .css_classes(["boxed-list", "history-list"])
         .build();
     let clamp = adw::Clamp::builder()
         .maximum_size(320)
         .tightening_threshold(240)
         .child(&list)
         .build();
-    clamp.set_margin_top(12);
-    clamp.set_margin_bottom(12);
-    clamp.set_margin_start(12);
-    clamp.set_margin_end(12);
+    clamp.set_margin_top(6);
+    clamp.set_margin_bottom(6);
+    clamp.set_margin_start(6);
+    clamp.set_margin_end(6);
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
         .child(&clamp)
         .build();
+    let history_title = gtk::Label::builder()
+        .label("Git History")
+        .css_classes(["heading"])
+        .build();
+    let history_bar = adw::HeaderBar::builder()
+        .title_widget(&history_title)
+        .show_start_title_buttons(false)
+        .show_end_title_buttons(false)
+        .build();
+    let history_pane = adw::ToolbarView::new();
+    history_pane.add_top_bar(&history_bar);
+    history_pane.set_content(Some(&scrolled));
 
     let preview_empty = adw::StatusPage::builder()
         .title("Select a file")
@@ -142,12 +154,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let preview = build_preview_pane(preview_empty);
     let split = adw::OverlaySplitView::builder()
-        .sidebar(&scrolled)
+        .sidebar(&history_pane)
         .content(&preview.stack)
-        .min_sidebar_width(280.0)
-        .max_sidebar_width(360.0)
-        .sidebar_width_fraction(0.35)
+        .min_sidebar_width(268.0)
+        .max_sidebar_width(340.0)
+        .sidebar_width_fraction(0.32)
         .sidebar_width_unit(adw::LengthUnit::Px)
+        .show_sidebar(true)
         .vexpand(true)
         .hexpand(true)
         .build();
@@ -221,6 +234,29 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .has_frame(false)
         .visible(false)
         .build();
+    let history_toggle = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut("Git History", "F9"))
+        .active(true)
+        .build();
+    history_toggle.connect_toggled(clone!(
+        #[strong]
+        split,
+        move |button| {
+            if split.shows_sidebar() != button.is_active() {
+                split.set_show_sidebar(button.is_active());
+            }
+        }
+    ));
+    split.connect_show_sidebar_notify(clone!(
+        #[weak]
+        history_toggle,
+        move |split| {
+            if history_toggle.is_active() != split.shows_sidebar() {
+                history_toggle.set_active(split.shows_sidebar());
+            }
+        }
+    ));
     let open = gtk::Button::builder()
         .icon_name("document-open-symbolic")
         .tooltip_text(chrome::tooltip_with_shortcut(
@@ -229,6 +265,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ))
         .action_name("win.open-repository")
         .build();
+    header.pack_start(&history_toggle);
     header.pack_start(&open);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
@@ -355,6 +392,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         ));
         window.add_action(&open_path);
+    }
+    {
+        let toggle_history = gio::SimpleAction::new("toggle-history", None);
+        toggle_history.connect_activate(clone!(
+            #[strong]
+            split,
+            move |_, _| split.set_show_sidebar(!split.shows_sidebar())
+        ));
+        window.add_action(&toggle_history);
     }
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);

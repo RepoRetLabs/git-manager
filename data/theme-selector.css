@@ -50,15 +50,22 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Reserve a 2px border on every expander so opening does not shift layout.
-   Only the color changes when the commit is open. */
-.boxed-list > row.expander > box {
-  border: 2px solid transparent;
-  border-radius: 12px;
+/* One continuous history column (not separate cards). */
+.boxed-list.history-list > row {
+  margin: 0;
+  border-radius: 0;
 }
 
-.boxed-list > row.expander.commit-open > box {
+/* Reserve a 2px border on every expander so opening does not shift layout.
+   Only the color changes when the commit is open. */
+.boxed-list.history-list > row.expander > box {
+  border: 2px solid transparent;
+  border-radius: 0;
+}
+
+.boxed-list.history-list > row.expander.commit-open > box {
   border-color: @accent_bg_color;
+  border-radius: 12px;
   overflow: hidden;
 }
 
