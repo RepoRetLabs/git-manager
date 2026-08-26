@@ -35,3 +35,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
+| Line change only hunk OOO | `docs/plan/foundations-v1/preview-hunk-separators.md` |
