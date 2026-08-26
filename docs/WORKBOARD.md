@@ -46,7 +46,7 @@ last_updated: "2026-08-26"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke |
-| P1 | Local git2 open + commit list | `done` | — | git2 no https/ssh; CLI `git-mgr`; fixture tests; SHA after commit |
+| P1 | Local git2 open + commit list | `done` | `9bcc4c7` | git2 no https/ssh; CLI `git-mgr`; fixture tests |
 | P2 | GtkSourceView message + diff preview | `active` | — | Untrusted content as data |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
 | P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
