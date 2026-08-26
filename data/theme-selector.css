@@ -50,17 +50,15 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Accent border around the whole expanded commit (header through Restore).
-   Overflow must be visible on the row so boxed-list does not clip the bottom
-   corners; the inner box clips children to the radius. */
-.boxed-list > row.expander.commit-open {
-  overflow: visible;
-  padding: 3px;
+/* Reserve a 2px border on every expander so opening does not shift layout.
+   Only the color changes when the commit is open. */
+.boxed-list > row.expander > box {
+  border: 2px solid transparent;
+  border-radius: 12px;
 }
 
 .boxed-list > row.expander.commit-open > box {
-  border: 2px solid @accent_bg_color;
-  border-radius: 12px;
+  border-color: @accent_bg_color;
   overflow: hidden;
 }
 

@@ -664,8 +664,8 @@ fn file_row(
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     box_.set_margin_start(4);
     box_.set_margin_end(8);
-    box_.set_margin_top(2);
-    box_.set_margin_bottom(2);
+    box_.set_margin_top(6);
+    box_.set_margin_bottom(6);
     box_.append(&file_mime_icon(&file.path));
     box_.append(&name);
     let row = gtk::ListBoxRow::builder()
@@ -787,16 +787,19 @@ fn meta_row(
         reload,
         move |button| confirm_restore(button, &repo_path, &commit_id, &reload)
     ));
-    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    spacer.set_hexpand(true);
+    let left = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    left.set_hexpand(true);
+    let right = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    right.set_hexpand(true);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     box_.set_margin_start(8);
     box_.set_margin_end(8);
     box_.set_margin_top(4);
     box_.set_margin_bottom(4);
     box_.append(&hash);
+    box_.append(&left);
     box_.append(&user);
-    box_.append(&spacer);
+    box_.append(&right);
     box_.append(&restore);
     gtk::ListBoxRow::builder()
         .child(&box_)
