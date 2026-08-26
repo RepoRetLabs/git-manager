@@ -114,13 +114,22 @@ list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
   border-bottom-right-radius: 10px;
 }
 
-/* View all: indent non-main commits; inset bar spans the 1px row gap. */
-list.boxed-list.history-list > row.expander.commit-lane > box {
-  margin-left: 12px;
+/* View all: lane bar flush with the card; chip matches expander subtitle size. */
+.commit-lane-chip {
+  font-size: smaller;
+  font-weight: 400;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-end: 2px;
 }
 
 list.boxed-list.history-list > row.expander.commit-lane-0 {
   box-shadow: inset 4px 0 0 0 #62a0ea;
+}
+
+.commit-lane-chip-0 {
+  background-color: #62a0ea;
+  color: #fff;
 }
 
 list.boxed-list.history-list > row.expander.commit-lane-1 {
@@ -149,6 +158,41 @@ list.boxed-list.history-list > row.expander.commit-lane-6 {
 
 list.boxed-list.history-list > row.expander.commit-lane-7 {
   box-shadow: inset 4px 0 0 0 #99c1f1;
+}
+
+.commit-lane-chip-1 {
+  background-color: #57e389;
+  color: #1c1c1c;
+}
+
+.commit-lane-chip-2 {
+  background-color: #ffa348;
+  color: #1c1c1c;
+}
+
+.commit-lane-chip-3 {
+  background-color: #c061cb;
+  color: #fff;
+}
+
+.commit-lane-chip-4 {
+  background-color: #ed333b;
+  color: #fff;
+}
+
+.commit-lane-chip-5 {
+  background-color: #5bc8af;
+  color: #1c1c1c;
+}
+
+.commit-lane-chip-6 {
+  background-color: #f8e45c;
+  color: #1c1c1c;
+}
+
+.commit-lane-chip-7 {
+  background-color: #99c1f1;
+  color: #1c1c1c;
 }
 
 /* Compact file rows; no extra indent. Hold accent while selected. */

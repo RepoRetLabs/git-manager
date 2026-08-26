@@ -31,8 +31,15 @@ pub struct CommitInfo {
     pub subject: String,
     pub author_name: String,
     pub time_seconds: i64,
-    /// View-all only: side-branch color index when the commit is not on main/master.
-    pub lane: Option<u8>,
+    /// View-all only: side-branch color when the commit is not on main/master.
+    pub lane: Option<CommitLane>,
+}
+
+/// Color index and local branch name for a View-all side-branch commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitLane {
+    pub index: u8,
+    pub branch: String,
 }
 
 /// Full commit message and unified diff versus the first parent.
@@ -207,7 +214,10 @@ pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo
             info.lane = side_ids
                 .iter()
                 .position(|ids| ids.contains(&info.id))
-                .map(|index| (index as u8) % LANE_COUNT);
+                .map(|index| CommitLane {
+                    index: (index as u8) % LANE_COUNT,
+                    branch: side_names[index].to_string(),
+                });
         }
         commits.push(info);
     }
@@ -810,7 +820,11 @@ Binary files /dev/null and b/nul.bin differ
         let all = list_all_branch_commits(&repo).expect("view all");
         assert_eq!(all.len(), 4);
         assert_eq!(all[0].subject, "topic: side work");
-        assert_eq!(all[0].lane, Some(0));
+        assert_eq!(all[0].lane.as_ref().map(|lane| lane.index), Some(0));
+        assert_eq!(
+            all[0].lane.as_ref().map(|lane| lane.branch.as_str()),
+            Some("topic")
+        );
         assert!(all[1].lane.is_none());
         assert!(all[2].lane.is_none());
         assert!(all[3].lane.is_none());

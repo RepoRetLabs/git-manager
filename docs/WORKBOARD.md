@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 View-all: flush lane bar and subtitle-sized branch chip. P3 still `active` (path + recents open).
 - 2026-08-26 Branch list: main/master first; View all with side-branch lanes. P3 still `active` (path + recents open).
 - 2026-08-26 Git History local-branch dropdown (read-only walk). P3 still `active` (path + recents open).
 - 2026-08-26 History commit rows: 1px gap, no separator rules. P3 still `active` (not started).

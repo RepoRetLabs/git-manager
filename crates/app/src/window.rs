@@ -596,9 +596,21 @@ fn commit_expander(
         .expanded(false)
         .enable_expansion(true)
         .build();
-    if let Some(lane) = commit.lane {
+    if let Some(lane) = &commit.lane {
         row.add_css_class("commit-lane");
-        row.add_css_class(&format!("commit-lane-{lane}"));
+        row.add_css_class(&format!("commit-lane-{}", lane.index));
+        let chip = gtk::Label::builder()
+            .label(lane.branch.as_str())
+            .valign(gtk::Align::End)
+            .halign(gtk::Align::End)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .single_line_mode(true)
+            .css_classes([
+                "commit-lane-chip",
+                &format!("commit-lane-chip-{}", lane.index),
+            ])
+            .build();
+        row.add_suffix(&chip);
     }
     let commit_id = commit.id.clone();
     let author_name = commit.author_name.clone();
