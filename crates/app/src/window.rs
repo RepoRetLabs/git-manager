@@ -125,6 +125,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
         .hexpand(true)
+        .css_classes(["history-scroll"])
         .child(&list)
         .build();
     let history_title = gtk::Label::builder()

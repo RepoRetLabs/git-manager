@@ -50,16 +50,25 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Flat history column: square rows, not a boxed-list card. Overlay scrolling
-   stays on; margin-end is the slider strip so the open-commit stroke is not
-   painted under the overlay. Rounding is only on the selected expander. */
+/* Canvas matches the Git History panel. Commit rows keep the previous list
+   surface (view/card) so they read as items. padding-end is the overlay
+   slider gutter for this list and nested file/message rows. */
+scrolledwindow.history-scroll {
+  background-color: var(--sidebar-bg-color);
+}
+
 list.boxed-list.history-list {
   margin: 0;
-  margin-end: 8px;
   padding: 0;
+  padding-end: 8px;
   border: none;
   border-radius: 0;
   box-shadow: none;
+  background-color: var(--sidebar-bg-color);
+}
+
+list.boxed-list.history-list > row.expander row.header {
+  background-color: @view_bg_color;
 }
 
 list.boxed-list.history-list > row,
@@ -73,9 +82,10 @@ list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header 
 }
 
 /* Reserve a 2px border on every expander so opening does not shift layout.
-   Only the color changes when the commit is open. */
+   Collapsed stroke matches the row fill so panel color does not gap the list. */
 list.boxed-list.history-list > row.expander > box {
-  border: 2px solid transparent;
+  border: 2px solid @view_bg_color;
+  background-color: @view_bg_color;
   border-radius: 0;
 }
 
