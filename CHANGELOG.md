@@ -64,3 +64,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Expander file rows use MIME icons, one-line names, and a continuous indented list; commit message uses caption/dim-label on `@view_bg_color`
 - Restored nested expander list background; file icon/text match the commit title line; message uses caption-size dim text like the expander subtitle
 - Preview height sync no longer oscillates with wrap or scrollbar width.
+- Before/after replacement hunks sit on the same rows instead of stacking deletes then adds.

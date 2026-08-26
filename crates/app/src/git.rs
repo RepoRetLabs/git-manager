@@ -124,31 +124,23 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
                 right.push_plain(new_lines[bi]);
                 i += 1;
             }
-            DiffOp::Delete(ai) => {
-                if let Some(DiffOp::Insert(bi)) = ops.get(i + 1).copied() {
-                    let old_line = old_lines[ai];
-                    let new_line = new_lines[bi];
-                    if old_line == new_line {
-                        left.push_plain(old_line);
-                        right.push_plain(new_line);
-                    } else if lines_are_similar(old_line, new_line) {
-                        left.push_spans(&inline_left(old_line, new_line));
-                        right.push_spans(&inline_right(old_line, new_line));
-                    } else {
-                        left.push_marked(old_line, AlignKind::Removed);
-                        right.push_marked(new_line, AlignKind::Added);
+            DiffOp::Delete(_) | DiffOp::Insert(_) => {
+                let mut dels = Vec::new();
+                let mut ins = Vec::new();
+                while i < ops.len() {
+                    match ops[i] {
+                        DiffOp::Delete(ai) => dels.push(ai),
+                        DiffOp::Insert(bi) => ins.push(bi),
+                        DiffOp::Equal(_, _) => break,
                     }
-                    i += 2;
-                } else {
-                    left.push_marked(old_lines[ai], AlignKind::Removed);
-                    right.push_pad();
                     i += 1;
                 }
-            }
-            DiffOp::Insert(bi) => {
-                left.push_pad();
-                right.push_marked(new_lines[bi], AlignKind::Added);
-                i += 1;
+                let rows = dels.len().max(ins.len());
+                for row in 0..rows {
+                    let old_line = dels.get(row).copied().map(|ai| old_lines[ai]);
+                    let new_line = ins.get(row).copied().map(|bi| new_lines[bi]);
+                    push_change_row(&mut left, &mut right, old_line, new_line);
+                }
             }
         }
     }
@@ -237,6 +229,37 @@ impl SideBuf {
 
     fn finish(self) -> (String, Vec<TextMark>) {
         (self.text, self.marks)
+    }
+}
+
+fn push_change_row(
+    left: &mut SideBuf,
+    right: &mut SideBuf,
+    old_line: Option<&str>,
+    new_line: Option<&str>,
+) {
+    match (old_line, new_line) {
+        (Some(old), Some(new)) if old == new => {
+            left.push_plain(old);
+            right.push_plain(new);
+        }
+        (Some(old), Some(new)) if lines_are_similar(old, new) => {
+            left.push_spans(&inline_left(old, new));
+            right.push_spans(&inline_right(old, new));
+        }
+        (Some(old), Some(new)) => {
+            left.push_marked(old, AlignKind::Removed);
+            right.push_marked(new, AlignKind::Added);
+        }
+        (Some(old), None) => {
+            left.push_marked(old, AlignKind::Removed);
+            right.push_pad();
+        }
+        (None, Some(new)) => {
+            left.push_pad();
+            right.push_marked(new, AlignKind::Added);
+        }
+        (None, None) => {}
     }
 }
 
@@ -1366,6 +1389,49 @@ Binary files /dev/null and b/nul.bin differ
         );
         assert!(extra.right_marks.is_empty());
         assert_eq!(extra.right, "a\n\n");
+    }
+
+    #[test]
+    fn align_sides_pairs_replacement_hunks() {
+        let aligned = align_sides(
+            Some("keep\nr1\nr2\nr3\nr4\nafter\n"),
+            Some("keep\na1\na2\na3\na4\nafter\n"),
+        );
+        assert_eq!(aligned.left, "keep\nr1\nr2\nr3\nr4\nafter\n");
+        assert_eq!(aligned.right, "keep\na1\na2\na3\na4\nafter\n");
+        assert_eq!(
+            marked(&aligned.left, &aligned.left_marks),
+            vec![
+                (AlignKind::Removed, "r1".into()),
+                (AlignKind::Removed, "r2".into()),
+                (AlignKind::Removed, "r3".into()),
+                (AlignKind::Removed, "r4".into()),
+            ]
+        );
+        assert_eq!(
+            marked(&aligned.right, &aligned.right_marks),
+            vec![
+                (AlignKind::Added, "a1".into()),
+                (AlignKind::Added, "a2".into()),
+                (AlignKind::Added, "a3".into()),
+                (AlignKind::Added, "a4".into()),
+            ]
+        );
+        let uneven = align_sides(Some("keep\nr1\nr2\nr3\n"), Some("keep\na1\n"));
+        assert_eq!(uneven.left, "keep\nr1\nr2\nr3\n");
+        assert_eq!(uneven.right, "keep\na1\n\n\n");
+        assert_eq!(
+            marked(&uneven.left, &uneven.left_marks),
+            vec![
+                (AlignKind::Removed, "r1".into()),
+                (AlignKind::Removed, "r2".into()),
+                (AlignKind::Removed, "r3".into()),
+            ]
+        );
+        assert_eq!(
+            marked(&uneven.right, &uneven.right_marks),
+            vec![(AlignKind::Added, "a1".into())]
+        );
     }
 
     #[test]
