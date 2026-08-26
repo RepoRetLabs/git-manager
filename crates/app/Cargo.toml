@@ -17,6 +17,7 @@ glib.workspace = true
 gtk.workspace = true
 git2 = { workspace = true, default-features = false }
 libgit2-sys = { workspace = true, default-features = false }
+sourceview5.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

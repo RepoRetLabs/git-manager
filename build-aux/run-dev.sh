@@ -39,12 +39,18 @@ if [ "$do_build" = 1 ]; then
     check_pc gtk4 libgtk-4-dev
     check_pc libadwaita-1 libadwaita-1-dev
     check_pc libgit2 libgit2-dev
+    check_pc gtksourceview-5 libgtksourceview-5-dev
     if [ -n "$missing_pc" ]; then
         echo "git-manager: pkg-config cannot find:${missing_pc}" >&2
         echo "Install:${missing_deb}" >&2
         case " ${missing_pc} " in
             *" libgit2 "*)
                 echo "libgit2.so (runtime) does not provide libgit2.pc; install libgit2-dev." >&2
+                ;;
+        esac
+        case " ${missing_pc} " in
+            *" gtksourceview-5 "*)
+                echo "libgtksourceview-5.so (runtime) does not provide gtksourceview-5.pc; install libgtksourceview-5-dev." >&2
                 ;;
         esac
         exit 1
