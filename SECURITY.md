@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state**, never secrets.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap), never secrets.
 
 ---
 

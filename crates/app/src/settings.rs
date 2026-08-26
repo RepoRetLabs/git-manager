@@ -13,6 +13,8 @@ use gtk::gio::prelude::*;
 use crate::identity::APP_ID;
 
 pub const KEY_STYLE_VARIANT: &str = "style-variant";
+pub const KEY_SHOW_LINE_NUMBERS: &str = "show-line-numbers";
+pub const KEY_WRAP_TEXT: &str = "wrap-text";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 

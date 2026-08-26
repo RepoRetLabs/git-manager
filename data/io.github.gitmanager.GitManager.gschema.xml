@@ -12,5 +12,15 @@
       <summary>Style variant</summary>
       <description>Use the light or dark variant of Adwaita, or follow the system. Same key and mapping as GNOME Text Editor.</description>
     </key>
+    <key name="show-line-numbers" type="b">
+      <default>true</default>
+      <summary>Display Line Numbers</summary>
+      <description>Whether line numbers should be displayed next to each line in the before/after preview. Same key as GNOME Text Editor; default on for review.</description>
+    </key>
+    <key name="wrap-text" type="b">
+      <default>true</default>
+      <summary>Text Wrapping</summary>
+      <description>Whether preview text should wrap. Same key and default as GNOME Text Editor.</description>
+    </key>
   </schema>
 </schemalist>

@@ -14,15 +14,16 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use sourceview5::prelude::BufferExt;
+use gtk::prelude::{SettingsExt, TextBufferExt, TextViewExt};
+use sourceview5::prelude::{BufferExt, ViewExt};
 
 use crate::chrome;
-use crate::git::{self, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
 use crate::identity::{APP_ID, APP_NAME};
-use crate::settings::{self, KEY_STYLE_VARIANT};
+use crate::settings::{self, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT, KEY_WRAP_TEXT};
 use crate::theme;
 
 /// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
@@ -55,10 +56,11 @@ impl PreviewPane {
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
-        self.before_buf
-            .set_text(sides.old_text.as_deref().unwrap_or(""));
-        self.after_buf
-            .set_text(sides.new_text.as_deref().unwrap_or(""));
+        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        self.before_buf.set_text(&aligned.left);
+        self.after_buf.set_text(&aligned.right);
+        apply_diff_tags(&self.before_buf, &aligned.left_kind);
+        apply_diff_tags(&self.after_buf, &aligned.right_kind);
         self.stack.set_visible_child_name("preview");
     }
 }
@@ -164,7 +166,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .description("Expand a commit and choose a file to compare before and after.")
         .icon_name("view-paged-symbolic")
         .build();
-    let preview = build_preview_pane(preview_empty);
+    let preview = build_preview_pane(preview_empty, settings.as_ref());
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
         .content(&preview.stack)
@@ -1025,14 +1027,18 @@ fn reload_history_scope(path: &Path, reload: &HistoryReload) {
     }
 }
 
-fn build_preview_pane(empty: adw::StatusPage) -> PreviewPane {
+fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) -> PreviewPane {
     let before_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     let after_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     theme::bind_sourceview_scheme(&before_buf);
     theme::bind_sourceview_scheme(&after_buf);
+    ensure_diff_tags(&before_buf);
+    ensure_diff_tags(&after_buf);
 
-    let before_view = preview_source_view(&before_buf, gtk::WrapMode::None);
-    let after_view = preview_source_view(&after_buf, gtk::WrapMode::None);
+    let before_view = preview_source_view(&before_buf);
+    let after_view = preview_source_view(&after_buf);
+    bind_preview_display(&before_view, settings);
+    bind_preview_display(&after_view, settings);
     let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -1097,12 +1103,13 @@ fn labeled_pane(title: &str, child: &impl glib::object::IsA<gtk::Widget>) -> gtk
     box_
 }
 
-fn preview_source_view(buffer: &sourceview5::Buffer, wrap: gtk::WrapMode) -> sourceview5::View {
+fn preview_source_view(buffer: &sourceview5::Buffer) -> sourceview5::View {
     sourceview5::View::builder()
         .buffer(buffer)
         .editable(false)
         .monospace(true)
-        .wrap_mode(wrap)
+        .show_line_numbers(true)
+        .wrap_mode(gtk::WrapMode::WordChar)
         .cursor_visible(true)
         .enable_snippets(false)
         .left_margin(8)
@@ -1110,6 +1117,104 @@ fn preview_source_view(buffer: &sourceview5::Buffer, wrap: gtk::WrapMode) -> sou
         .top_margin(8)
         .bottom_margin(8)
         .build()
+}
+
+fn bind_preview_display(view: &sourceview5::View, settings: Option<&gio::Settings>) {
+    let show_numbers = settings
+        .map(|settings| settings.boolean(KEY_SHOW_LINE_NUMBERS))
+        .unwrap_or(true);
+    let wrap = settings
+        .map(|settings| settings.boolean(KEY_WRAP_TEXT))
+        .unwrap_or(true);
+    view.set_show_line_numbers(show_numbers);
+    apply_preview_wrap(view, wrap);
+    let Some(settings) = settings.cloned() else {
+        return;
+    };
+    settings.connect_changed(
+        Some(KEY_SHOW_LINE_NUMBERS),
+        clone!(
+            #[weak]
+            view,
+            move |settings, _| {
+                view.set_show_line_numbers(settings.boolean(KEY_SHOW_LINE_NUMBERS));
+            }
+        ),
+    );
+    settings.connect_changed(
+        Some(KEY_WRAP_TEXT),
+        clone!(
+            #[weak]
+            view,
+            move |settings, _| {
+                apply_preview_wrap(&view, settings.boolean(KEY_WRAP_TEXT));
+            }
+        ),
+    );
+}
+
+fn apply_preview_wrap(view: &sourceview5::View, wrap: bool) {
+    if wrap {
+        view.set_wrap_mode(gtk::WrapMode::WordChar);
+        view.set_pixels_inside_wrap(8);
+    } else {
+        view.set_wrap_mode(gtk::WrapMode::None);
+        view.set_pixels_inside_wrap(0);
+    }
+}
+
+fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
+    let table = buffer.tag_table();
+    if table.lookup("diff-removed").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-removed")
+            .background_rgba(&gtk::gdk::RGBA::new(0.96, 0.38, 0.32, 0.28))
+            .build();
+        table.add(&tag);
+    }
+    if table.lookup("diff-added").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-added")
+            .background_rgba(&gtk::gdk::RGBA::new(0.34, 0.89, 0.54, 0.28))
+            .build();
+        table.add(&tag);
+    }
+    if table.lookup("diff-pad").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-pad")
+            .background_rgba(&gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12))
+            .build();
+        table.add(&tag);
+    }
+}
+
+fn apply_diff_tags(buffer: &sourceview5::Buffer, kinds: &[AlignKind]) {
+    if kinds.is_empty() {
+        return;
+    }
+    let mut iter = buffer.start_iter();
+    for kind in kinds {
+        let line_start = iter;
+        if !iter.ends_line() {
+            iter.forward_to_line_end();
+        }
+        let mut line_end = iter;
+        if !line_end.is_end() {
+            line_end.forward_char();
+        }
+        let tag = match kind {
+            AlignKind::Removed => Some("diff-removed"),
+            AlignKind::Added => Some("diff-added"),
+            AlignKind::Pad => Some("diff-pad"),
+            AlignKind::Context => None,
+        };
+        if let Some(name) = tag {
+            buffer.apply_tag_by_name(name, &line_start, &line_end);
+        }
+        if !iter.forward_line() {
+            break;
+        }
+    }
 }
 
 fn format_commit_time(seconds: i64) -> String {

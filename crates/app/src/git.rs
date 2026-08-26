@@ -83,6 +83,163 @@ pub struct FileSides {
     pub binary: bool,
 }
 
+/// One aligned row in a side-by-side file compare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlignKind {
+    Context,
+    Removed,
+    Added,
+    Pad,
+}
+
+/// Line-aligned before/after text so unique lines leave a spacer on the other side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlignedSides {
+    pub left: String,
+    pub right: String,
+    pub left_kind: Vec<AlignKind>,
+    pub right_kind: Vec<AlignKind>,
+}
+
+/// Pair old/new file text like a side-by-side editor (pad where the other side changed).
+#[must_use]
+pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
+    let old_lines = split_display_lines(old.unwrap_or(""));
+    let new_lines = split_display_lines(new.unwrap_or(""));
+    let ops = line_diff(&old_lines, &new_lines);
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    let mut left_kind = Vec::new();
+    let mut right_kind = Vec::new();
+    let mut i = 0;
+    while i < ops.len() {
+        match ops[i] {
+            DiffOp::Equal(ai, bi) => {
+                left.push(old_lines[ai]);
+                right.push(new_lines[bi]);
+                left_kind.push(AlignKind::Context);
+                right_kind.push(AlignKind::Context);
+                i += 1;
+            }
+            DiffOp::Delete(_) | DiffOp::Insert(_) => {
+                let mut dels = Vec::new();
+                let mut ins = Vec::new();
+                while i < ops.len() {
+                    match ops[i] {
+                        DiffOp::Delete(ai) => {
+                            dels.push(ai);
+                            i += 1;
+                        }
+                        DiffOp::Insert(bi) => {
+                            ins.push(bi);
+                            i += 1;
+                        }
+                        DiffOp::Equal(_, _) => break,
+                    }
+                }
+                let pairs = dels.len().min(ins.len());
+                for k in 0..pairs {
+                    left.push(old_lines[dels[k]]);
+                    right.push(new_lines[ins[k]]);
+                    left_kind.push(AlignKind::Removed);
+                    right_kind.push(AlignKind::Added);
+                }
+                for &ai in &dels[pairs..] {
+                    left.push(old_lines[ai]);
+                    right.push("");
+                    left_kind.push(AlignKind::Removed);
+                    right_kind.push(AlignKind::Pad);
+                }
+                for &bi in &ins[pairs..] {
+                    left.push("");
+                    right.push(new_lines[bi]);
+                    left_kind.push(AlignKind::Pad);
+                    right_kind.push(AlignKind::Added);
+                }
+            }
+        }
+    }
+    AlignedSides {
+        left: join_display_lines(&left),
+        right: join_display_lines(&right),
+        left_kind,
+        right_kind,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum DiffOp {
+    Equal(usize, usize),
+    Delete(usize),
+    Insert(usize),
+}
+
+fn split_display_lines(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    lines
+}
+
+fn join_display_lines(lines: &[&str]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+fn line_diff(a: &[&str], b: &[&str]) -> Vec<DiffOp> {
+    let n = a.len();
+    let m = b.len();
+    if n == 0 && m == 0 {
+        return Vec::new();
+    }
+    if n.saturating_mul(m) > 250_000 {
+        let mut ops = Vec::with_capacity(n + m);
+        for i in 0..n {
+            ops.push(DiffOp::Delete(i));
+        }
+        for j in 0..m {
+            ops.push(DiffOp::Insert(j));
+        }
+        return ops;
+    }
+    let mut dp = vec![vec![0u32; m + 1]; n + 1];
+    for i in 0..n {
+        for j in 0..m {
+            dp[i + 1][j + 1] = if a[i] == b[j] {
+                dp[i][j] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+    let mut ops = Vec::new();
+    let mut i = n;
+    let mut j = m;
+    while i > 0 || j > 0 {
+        if i > 0 && j > 0 && a[i - 1] == b[j - 1] {
+            ops.push(DiffOp::Equal(i - 1, j - 1));
+            i -= 1;
+            j -= 1;
+        } else if j > 0 && (i == 0 || dp[i][j - 1] >= dp[i - 1][j]) {
+            ops.push(DiffOp::Insert(j - 1));
+            j -= 1;
+        } else {
+            ops.push(DiffOp::Delete(i - 1));
+            i -= 1;
+        }
+    }
+    ops.reverse();
+    ops
+}
+
 /// Open a local repository. Does not create, clone, or discover a parent.
 pub fn open_repository(path: &Path) -> Result<git2::Repository, git2::Error> {
     git2::Repository::open(path)
@@ -1005,6 +1162,11 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(sides.old_text.as_deref(), Some("two\n"));
         assert_eq!(sides.new_text.as_deref(), Some("three\n"));
         assert!(!sides.binary);
+        let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        assert_eq!(aligned.left, "two\n");
+        assert_eq!(aligned.right, "three\n");
+        assert_eq!(aligned.left_kind, [AlignKind::Removed]);
+        assert_eq!(aligned.right_kind, [AlignKind::Added]);
         let loaded = load_file_sides(tmp.path(), &commits[0].id, "note.txt").expect("load sides");
         assert_eq!(loaded, sides);
     }
@@ -1027,6 +1189,22 @@ Binary files /dev/null and b/nul.bin differ
         assert!(sides.old_text.is_none());
         assert_eq!(sides.new_text.as_deref(), Some("one\n"));
         assert!(!sides.binary);
+        let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        assert_eq!(aligned.left_kind, [AlignKind::Pad]);
+        assert_eq!(aligned.right_kind, [AlignKind::Added]);
+    }
+
+    #[test]
+    fn align_sides_pads_unique_lines() {
+        let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
+        assert_eq!(aligned.left, "keep\ngone\n");
+        assert_eq!(aligned.right, "keep\nnew\n");
+        assert_eq!(aligned.left_kind, [AlignKind::Context, AlignKind::Removed]);
+        assert_eq!(aligned.right_kind, [AlignKind::Context, AlignKind::Added]);
+        let extra = align_sides(Some("a\nb\n"), Some("a\n"));
+        assert_eq!(extra.left_kind, [AlignKind::Context, AlignKind::Removed]);
+        assert_eq!(extra.right_kind, [AlignKind::Context, AlignKind::Pad]);
+        assert_eq!(extra.right, "a\n\n");
     }
 
     #[test]

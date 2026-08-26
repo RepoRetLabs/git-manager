@@ -1,27 +1,46 @@
-//! `AdwPreferencesDialog` stub.
-//!
-//! Extracted from markdown-editor crates/md-app/src/preferences.rs.
-//! Add groups bound to GSettings keys in the same change as the schema.
+//! `AdwPreferencesDialog` following GNOME Text Editor’s Display / Line Wrap groups.
 
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::object::IsA;
+use gtk::prelude::SettingsExtManual;
+
+use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
-pub fn present(parent: &impl IsA<gtk::Widget>, _settings: &gio::Settings) {
+pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     let dialog = adw::PreferencesDialog::new();
     dialog.add_css_class("preferences");
 
     let page = adw::PreferencesPage::builder()
-        .title("General")
-        .icon_name("preferences-system-symbolic")
+        .title("Appearance")
+        .icon_name("preferences-desktop-display-symbolic")
         .build();
 
-    let group = adw::PreferencesGroup::builder()
+    let theme = adw::PreferencesGroup::builder()
         .title("Appearance")
         .description("Light, Dark, and Follow System are in the primary menu.")
         .build();
-    page.add(&group);
+    page.add(&theme);
+
+    let display = adw::PreferencesGroup::builder().title("Display").build();
+    let line_numbers = adw::SwitchRow::builder()
+        .title("Display Line Numbers")
+        .subtitle("Show line numbers next to each line")
+        .build();
+    settings
+        .bind(KEY_SHOW_LINE_NUMBERS, &line_numbers, "active")
+        .build();
+    display.add(&line_numbers);
+    page.add(&display);
+
+    let wrap = adw::PreferencesGroup::builder().title("Line Wrap").build();
+    let wrap_lines = adw::SwitchRow::builder()
+        .title("Wrap Lines Automatically")
+        .build();
+    settings.bind(KEY_WRAP_TEXT, &wrap_lines, "active").build();
+    wrap.add(&wrap_lines);
+    page.add(&wrap);
 
     dialog.add(&page);
     dialog.present(Some(parent));
