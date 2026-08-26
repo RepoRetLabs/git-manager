@@ -50,9 +50,8 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Canvas matches the Git History panel. Commit rows keep the previous list
-   surface (view/card) so they read as items. padding-end is the overlay
-   slider gutter for this list and nested file/message rows. */
+/* Canvas matches the Git History panel. Commit rows use the lifted card
+   surface. padding-end is the overlay slider gutter. */
 scrolledwindow.history-scroll {
   background-color: var(--sidebar-bg-color);
 }
@@ -67,8 +66,12 @@ list.boxed-list.history-list {
   background-color: var(--sidebar-bg-color);
 }
 
+list.boxed-list.history-list > row.expander {
+  overflow: visible;
+}
+
 list.boxed-list.history-list > row.expander row.header {
-  background-color: @view_bg_color;
+  background-color: var(--card-bg-color);
 }
 
 list.boxed-list.history-list > row,
@@ -81,11 +84,12 @@ list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header 
   border-radius: 0;
 }
 
-/* Reserve a 2px border on every expander so opening does not shift layout.
-   Collapsed stroke matches the row fill so panel color does not gap the list. */
+/* Inset from the row clip so a 12px open radius is not squared off.
+   Collapsed stroke matches the card fill so the panel does not gap the list. */
 list.boxed-list.history-list > row.expander > box {
-  border: 2px solid @view_bg_color;
-  background-color: @view_bg_color;
+  margin: 4px;
+  border: 2px solid var(--card-bg-color);
+  background-color: var(--card-bg-color);
   border-radius: 0;
 }
 
