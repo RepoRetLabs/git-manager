@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Expander chrome: date+id title, subject subtitle; compact files; message meta with copy hash and confirmed Restore. P3 still `active`.
 - 2026-08-26 P2b accordion + per-file before/after (`05d6edb`). P2b `done`; P3 `active`.
 - 2026-08-26 P2 GtkSourceView message+diff preview (`c49aef8`); untrusted as data; no WebKit. P2 `done`; P3 `active`.
 - 2026-08-26 P2 2.5–2.7 UI: row selection loads full message + unified diff in GtkSourceView; empty selection stays “Select a commit”; load errors toast. P2 stays `active` (smoke + board SHA pending).

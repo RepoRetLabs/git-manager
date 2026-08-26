@@ -1,13 +1,14 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 //!
-//! Local repository open (folder picker / HANDLES_OPEN) and a read-only
-//! commit list. Expanding a commit lists changed files and the message;
-//! selecting a file shows before/after SourceViews.
+//! Local repository open (folder picker / HANDLES_OPEN). Expanding a commit
+//! lists changed files, the message, and Restore. Selecting a file shows
+//! before/after SourceViews.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -64,6 +65,18 @@ fn apply_guessed_language(before: &sourceview5::Buffer, after: &sourceview5::Buf
         sourceview5::LanguageManager::default().guess_language(Some(Path::new(path)), None);
     before.set_language(language.as_ref());
     after.set_language(language.as_ref());
+}
+
+/// Widgets needed to reload history after Restore.
+#[derive(Clone)]
+struct HistoryReload {
+    list: gtk::ListBox,
+    stack: gtk::Stack,
+    overlay: adw::ToastOverlay,
+    opened_repo: Rc<RefCell<Option<PathBuf>>>,
+    stored: Rc<RefCell<Vec<CommitInfo>>>,
+    expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    preview: PreviewPane,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -430,7 +443,7 @@ fn load_history(
     stack: &gtk::Stack,
     overlay: &adw::ToastOverlay,
     opened_repo: &Rc<RefCell<Option<PathBuf>>>,
-    stored: &RefCell<Vec<CommitInfo>>,
+    stored: &Rc<RefCell<Vec<CommitInfo>>>,
     expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: &PreviewPane,
 ) {
@@ -438,15 +451,16 @@ fn load_history(
         Ok(commits) => {
             preview.show_none();
             *opened_repo.borrow_mut() = Some(path.to_path_buf());
-            replace_rows(
-                list,
-                &commits,
-                stored,
-                expanders,
-                opened_repo,
-                preview,
-                overlay,
-            );
+            let reload = HistoryReload {
+                list: list.clone(),
+                stack: stack.clone(),
+                overlay: overlay.clone(),
+                opened_repo: opened_repo.clone(),
+                stored: stored.clone(),
+                expanders: expanders.clone(),
+                preview: preview.clone(),
+            };
+            replace_rows(&commits, &reload);
             stack.set_visible_child_name("open");
         }
         Err(err) => {
@@ -457,42 +471,30 @@ fn load_history(
     }
 }
 
-fn replace_rows(
-    list: &gtk::ListBox,
-    commits: &[CommitInfo],
-    stored: &RefCell<Vec<CommitInfo>>,
-    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
-    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
-    preview: &PreviewPane,
-    overlay: &adw::ToastOverlay,
-) {
-    list.remove_all();
-    *stored.borrow_mut() = commits.to_vec();
-    expanders.borrow_mut().clear();
+fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
+    reload.list.remove_all();
+    *reload.stored.borrow_mut() = commits.to_vec();
+    reload.expanders.borrow_mut().clear();
     let filled = Rc::new(RefCell::new(HashSet::<String>::new()));
     for commit in commits {
-        let row = commit_expander(commit, expanders, &filled, opened_repo, preview, overlay);
-        list.append(&row);
-        expanders.borrow_mut().push(row);
+        let row = commit_expander(commit, &filled, reload);
+        reload.list.append(&row);
+        reload.expanders.borrow_mut().push(row);
     }
 }
 
 fn commit_expander(
     commit: &CommitInfo,
-    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
     filled: &Rc<RefCell<HashSet<String>>>,
-    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
-    preview: &PreviewPane,
-    overlay: &adw::ToastOverlay,
+    reload: &HistoryReload,
 ) -> adw::ExpanderRow {
     let row = adw::ExpanderRow::builder()
-        .title(commit.subject.as_str())
-        .subtitle(format!(
-            "{} · {} · {}",
-            commit.short_id,
-            commit.author_name,
-            format_commit_time(commit.time_seconds)
+        .title(format!(
+            "{}  {}",
+            format_commit_time(commit.time_seconds),
+            commit.short_id
         ))
+        .subtitle(commit.subject.as_str())
         .use_markup(false)
         .title_lines(1)
         .subtitle_lines(1)
@@ -500,30 +502,30 @@ fn commit_expander(
         .enable_expansion(true)
         .build();
     let commit_id = commit.id.clone();
+    let author_name = commit.author_name.clone();
+    let short_id = commit.short_id.clone();
     row.connect_expanded_notify(clone!(
-        #[strong]
-        expanders,
         #[strong]
         filled,
         #[strong]
-        opened_repo,
-        #[strong]
-        preview,
-        #[strong]
-        overlay,
+        reload,
         #[strong]
         commit_id,
+        #[strong]
+        author_name,
+        #[strong]
+        short_id,
         move |row| {
             if !row.is_expanded() {
-                preview.show_none();
+                reload.preview.show_none();
                 return;
             }
-            for other in expanders.borrow().iter() {
+            for other in reload.expanders.borrow().iter() {
                 if other != row {
                     other.set_expanded(false);
                 }
             }
-            fill_expander(row, &commit_id, &filled, &opened_repo, &preview, &overlay);
+            fill_expander(row, &commit_id, &short_id, &author_name, &filled, &reload);
         }
     ));
     row.set_expanded(false);
@@ -533,22 +535,24 @@ fn commit_expander(
 fn fill_expander(
     row: &adw::ExpanderRow,
     commit_id: &str,
+    short_id: &str,
+    author_name: &str,
     filled: &RefCell<HashSet<String>>,
-    opened_repo: &RefCell<Option<PathBuf>>,
-    preview: &PreviewPane,
-    overlay: &adw::ToastOverlay,
+    reload: &HistoryReload,
 ) {
     if filled.borrow().contains(commit_id) {
         return;
     }
-    let Some(repo_path) = opened_repo.borrow().clone() else {
-        overlay.add_toast(adw::Toast::new("No repository is open."));
+    let Some(repo_path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No repository is open."));
         return;
     };
     let files = match git::load_commit_files(&repo_path, commit_id) {
         Ok(files) => files,
         Err(err) => {
-            overlay.add_toast(adw::Toast::new(&format!(
+            reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not list commit files: {err}"
             )));
             return;
@@ -557,16 +561,29 @@ fn fill_expander(
     let message = match git::load_commit_preview(&repo_path, commit_id) {
         Ok(preview) => preview.message,
         Err(err) => {
-            overlay.add_toast(adw::Toast::new(&format!(
+            reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not load commit message: {err}"
             )));
             return;
         }
     };
     for file in files {
-        row.add_row(&file_row(file, commit_id, &repo_path, preview, overlay));
+        row.add_row(&file_row(
+            file,
+            commit_id,
+            &repo_path,
+            &reload.preview,
+            &reload.overlay,
+        ));
     }
     row.add_row(&message_row(&message));
+    row.add_row(&meta_row(
+        commit_id,
+        short_id,
+        author_name,
+        &repo_path,
+        reload,
+    ));
     filled.borrow_mut().insert(commit_id.to_string());
 }
 
@@ -576,19 +593,30 @@ fn file_row(
     repo_path: &Path,
     preview: &PreviewPane,
     overlay: &adw::ToastOverlay,
-) -> adw::ActionRow {
+) -> gtk::ListBoxRow {
     let path = file.path.clone();
-    let row = adw::ActionRow::builder()
-        .title(file.path.as_str())
-        .use_markup(false)
-        .title_lines(1)
+    let name = gtk::Label::builder()
+        .label(file.path.as_str())
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["commit-file-name"])
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    box_.set_margin_start(8);
+    box_.set_margin_end(8);
+    box_.set_margin_top(4);
+    box_.set_margin_bottom(4);
+    box_.append(&file_mime_icon(&file.path));
+    box_.append(&name);
+    let row = gtk::ListBoxRow::builder()
+        .child(&box_)
         .activatable(true)
         .css_classes(["commit-file"])
         .build();
-    row.add_prefix(&file_mime_icon(&file.path));
     let commit_id = commit_id.to_string();
     let repo_path = repo_path.to_path_buf();
-    row.connect_activated(clone!(
+    row.connect_activate(clone!(
         #[strong]
         preview,
         #[strong]
@@ -624,6 +652,125 @@ fn message_row(message: &str) -> gtk::ListBoxRow {
         .selectable(false)
         .css_classes(["commit-message-row"])
         .build()
+}
+
+fn meta_row(
+    commit_id: &str,
+    short_id: &str,
+    author_name: &str,
+    repo_path: &Path,
+    reload: &HistoryReload,
+) -> gtk::ListBoxRow {
+    let user = gtk::Label::builder()
+        .label(author_name)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let hash = gtk::Button::builder()
+        .label(short_id)
+        .has_frame(false)
+        .css_classes(["flat", "commit-hash", "monospace"])
+        .tooltip_text("Copy commit id")
+        .build();
+    let full_id = commit_id.to_string();
+    let short = short_id.to_string();
+    hash.connect_clicked(move |button| {
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(&full_id);
+        }
+        button.set_label("Copied");
+        button.add_css_class("copied");
+        let button = button.clone();
+        let short = short.clone();
+        glib::timeout_add_local_once(Duration::from_millis(900), move || {
+            button.set_label(&short);
+            button.remove_css_class("copied");
+        });
+    });
+    let restore = gtk::Button::builder()
+        .label("Restore")
+        .css_classes(["commit-restore"])
+        .tooltip_text("Discard later commits and reset the working tree to this commit")
+        .build();
+    let commit_id = commit_id.to_string();
+    let repo_path = repo_path.to_path_buf();
+    restore.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| confirm_restore(button, &repo_path, &commit_id, &reload)
+    ));
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    box_.set_margin_start(8);
+    box_.set_margin_end(8);
+    box_.set_margin_top(4);
+    box_.set_margin_bottom(4);
+    box_.append(&user);
+    box_.append(&hash);
+    box_.append(&spacer);
+    box_.append(&restore);
+    gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(false)
+        .selectable(false)
+        .css_classes(["commit-meta"])
+        .build()
+}
+
+fn confirm_restore(
+    trigger: &gtk::Button,
+    repo_path: &Path,
+    commit_id: &str,
+    reload: &HistoryReload,
+) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Restore this commit?")
+        .body(
+            "All later commits will be discarded and the working tree will match this commit. This cannot be undone from Git Manager.",
+        )
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("restore", "Restore");
+    dialog.set_response_appearance("restore", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let repo_path = repo_path.to_path_buf();
+    let commit_id = commit_id.to_string();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "restore" {
+                    return;
+                }
+                match git::restore_to_commit(&repo_path, &commit_id) {
+                    Ok(()) => {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Restored working tree to this commit."));
+                        load_history(
+                            &repo_path,
+                            &reload.list,
+                            &reload.stack,
+                            &reload.overlay,
+                            &reload.opened_repo,
+                            &reload.stored,
+                            &reload.expanders,
+                            &reload.preview,
+                        );
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not restore: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
 }
 
 fn build_preview_pane(empty: adw::StatusPage) -> PreviewPane {

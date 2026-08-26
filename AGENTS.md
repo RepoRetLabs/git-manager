@@ -9,7 +9,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
 2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
-4. `SECURITY.md` — privacy, credentials, v1 local-only and read-only. Do not paste the trust table here.
+4. `SECURITY.md` — privacy, credentials, v1 local-only; Restore is confirmed. Do not paste the trust table here.
 5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not a substitute for shipped L4).
 6. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
 

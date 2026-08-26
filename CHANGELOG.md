@@ -23,6 +23,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - P2 starts wiring GtkSourceView 5 (`sourceview5` 0.11 `v5_16`; Meson/`run-dev.sh` probe `gtksourceview-5`)
 - After a repository is open, the window splits: commit list sidebar and a preview pane. With no selection, the pane is “Select a commit”. Selecting a commit shows the full message and unified diff in GtkSourceView (untrusted data; no WebKit).
 - Commit list uses one-line `AdwExpanderRow`s (system expand animation). Expanding a commit lists changed files, then the message in monospace on an isolated background. Selecting a file shows before/after GtkSourceViews (not a whole-commit unified split).
+- Expander title is date/time then short id; subtitle is the commit subject. Username and short id sit under the message with copy-on-click (Copied flash) and a Restore action (confirmed destructive hard reset).
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
 

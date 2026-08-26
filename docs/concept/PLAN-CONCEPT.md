@@ -8,7 +8,7 @@
 - Single main window with split layout (left: commit list, right: preview pane).
 - Preview pane uses GtkSourceView for syntax-highlighted diffs and code.
 - Git operations handled via libgit2 (through the `git2` crate).
-- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only and read-only).
+- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only; Restore is confirmed).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
 **Technology stack**:
@@ -109,9 +109,10 @@ anyhow = "1"
 │  AdwApplicationWindow (libadwaita)                           │
 │  ┌────────────────────┬────────────────────────────────────┐ │
 │  │ Commits (expander) │  Before        │  After            │ │
-│  │  one-line subject  │  (SourceView)  │  (SourceView)     │ │
-│  │  ▾ files…          │  parent blob   │  commit blob      │ │
-│  │  ▾ message (mono)  │                │                   │ │
+│  │  date + short id   │  (SourceView)  │  (SourceView)     │ │
+│  │  subject           │  parent blob   │  commit blob      │ │
+│  │  ▾ files…          │                │                   │ │
+│  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
 │  HeaderBar with repo path / branch / actions (P3)            │
 └──────────────────────────────────────────────────────────────┘
@@ -130,7 +131,7 @@ anyhow = "1"
 
 Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
 
-v1: local read-only history; no credential store; no network. `auth-git2` only when fetch/push exists.
+v1: local history; no credential store; no network. Restore is a confirmed hard reset. `auth-git2` only when fetch/push exists.
 
 ---
 

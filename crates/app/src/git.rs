@@ -1,8 +1,8 @@
-//! Local read-only Git history.
+//! Local Git history (read plus explicit Restore).
 //!
 //! Product code opens with [`git2::Repository::open`] and walks commits.
-//! It does not clone, fetch, push, checkout, merge, reset, or run hooks.
-//! Listing does not compute diffs; preview is a separate lookup by full id.
+//! It does not clone, fetch, push, merge, or run hooks. Restore is an
+//! explicit hard reset after a confirmation dialog.
 
 use std::path::Path;
 
@@ -174,6 +174,16 @@ pub fn file_sides(
         new_text,
         binary: old_binary || new_binary,
     })
+}
+
+/// Move HEAD, index, and worktree to `id`. Discards later commits. No hooks.
+pub fn restore_to_commit(path: &Path, id: &str) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let oid = parse_object_id(id)?;
+    let object = repo.find_object(oid, Some(git2::ObjectType::Commit))?;
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().disable_filters(true);
+    repo.reset(&object, git2::ResetType::Hard, Some(&mut checkout))
 }
 
 fn first_parent_diff<'repo>(
@@ -658,5 +668,20 @@ Binary files /dev/null and b/nul.bin differ
         assert!(sides.binary);
         assert!(sides.old_text.is_none());
         assert!(sides.new_text.is_none());
+    }
+
+    #[test]
+    fn restore_to_oldest_drops_later_commits() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let commits = list_commits(&repo).expect("walk fixture");
+        assert_eq!(commits.len(), 3);
+        let oldest = commits[2].id.clone();
+        drop(repo);
+        restore_to_commit(tmp.path(), &oldest).expect("restore");
+        let after = load_commits(tmp.path()).expect("reload");
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].id, oldest);
+        assert_eq!(after[0].subject, "first: initial commit");
     }
 }

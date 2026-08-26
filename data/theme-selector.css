@@ -53,11 +53,15 @@ checkbutton.theme-selector radio:checked {
 /* Keep Adwaita’s nested expander list background (do not flatten to transparent). */
 .boxed-list > row.expander list > row.commit-file {
   padding-left: 12px;
-  min-height: 36px;
+  min-height: 0;
 }
 
 .boxed-list > row.expander list > row.commit-file image.commit-file-icon {
   -gtk-icon-size: 14px;
+}
+
+.boxed-list > row.expander list > row.commit-file .commit-file-name {
+  font-size: smaller;
 }
 
 /* Same size/weight as expander subtitle (short id · author · time). */
@@ -71,4 +75,15 @@ checkbutton.theme-selector radio:checked {
   font-size: 0.833em;
   font-weight: 400;
   color: alpha(@window_fg_color, 0.55);
+}
+
+/* Below the message: slightly darker than the file list, with a top rule. */
+.boxed-list > row.expander list > row.commit-meta {
+  background-color: color-mix(in srgb, @view_bg_color 82%, @window_fg_color 18%);
+  border-top: 1px solid alpha(@window_fg_color, 0.16);
+  min-height: 0;
+}
+
+.commit-hash.copied {
+  opacity: 0.45;
 }

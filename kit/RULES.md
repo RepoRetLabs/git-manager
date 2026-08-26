@@ -47,7 +47,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Rust declared; P1 local git2 commit list (read-only). |
+| Current surface | Rust declared; local git2 history plus confirmed Restore (hard reset). |
 
 | Must | Must not |
 |------|----------|
@@ -73,7 +73,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | Dynamically build and maintain root **`docs/`** AI workspace when research/plan/build context is needed ([ai-docs-workspace](./rules/ai-docs-workspace.md)) | Put project research under `kit/`; use `docs/` as dual home for public contracts; abandon stale critical plans without status |
 | Track **multi-phase** work on `docs/WORKBOARD.md` ([workboard](./rules/workboard.md)) | Start multi-phase work only in chat or unlinked folders; paste live phase tables into PLAN.md |
 | Prefer surgical edits when a [continuity](./rules/continuity.md) overlay is in use | Full-file rewrite of a named protected surface without an explicit restore ask |
-| Keep product trust in [SECURITY.md](../SECURITY.md) (privacy, credentials, v1 local-only, read-only) | Store credentials in the app; silent Git network; execute repo hooks to render history |
+| Keep product trust in [SECURITY.md](../SECURITY.md) (privacy, credentials, v1 local-only; Restore is confirmed) | Store credentials in the app; silent Git network; execute repo hooks to render history |
 
 **First adopt complete** (SETUP deleted). **Later kit upgrades:** [UPGRADE.md](./UPGRADE.md) (durable). **Agent Instruct:** dormant files under [agents/](./agents/) — **not enabled** (no root `PLAN.md` Agent models; no generated packs). **Operator checklist:** [Operator enforcement](#operator-enforcement). **AI workspace / workboard:** scaffold when needed ([ai-docs-workspace](./rules/ai-docs-workspace.md) · [workboard](./rules/workboard.md)).
 
@@ -144,7 +144,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
-| Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only and read-only |
+| Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
 | Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
@@ -215,7 +215,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
 | Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
 | Security / SAST (Rust) | `cargo audit` |
-| Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only and read-only |
+| Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
 | Formal certification | [certification/README.md](../certification/README.md): recipes write tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. Skip pair generation until compile recipes exist (P4). |
 
 Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add Python or C/C++ style or SAST rows while those surfaces are absent. Wrapper under `docs/` is not a declared surface.

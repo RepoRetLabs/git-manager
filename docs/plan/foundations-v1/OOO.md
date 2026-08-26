@@ -57,7 +57,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | Item | Why |
 |------|-----|
 | Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program |
-| Commit, checkout, reset, merge | v1 read-only |
+| Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed hard reset only |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri / GTK 3 | GtkSourceView only |
 | `org.gnome.*` application ID | Not official GNOME core |
@@ -70,7 +70,7 @@ Phased execution for the first implementation program. Live status lives on the 
 ### Invariants (hard)
 
 ```text
-SECURITY.md v1: current user; local-only; read-only; no app credential store.
+SECURITY.md v1: current user; local-only; no app credential store; Restore is confirmed hard reset only.
 Do not construct WebKit. Diffs and messages render in GtkSourceView.
 Application ID, GSettings schema, desktop file, and icon name stay in lockstep.
 Do not enable git2 network features (https/ssh) in this program.
@@ -248,7 +248,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | **P1–P3** | Declared Domain B/A; phase fixture/probe as named in that phase brief |
 | **P4** | Domain B/A + tracked pre/post pair; do not stage `logs/` |
 | **P5** | Domain B/A; `desktop-file-validate`; `lintian` on `.deb` (packaging, not Domain A/B) |
-| **Every phase** | [SECURITY.md](../../../SECURITY.md) still matches (local-only, read-only, no credential store) |
+| **Every phase** | [SECURITY.md](../../../SECURITY.md) still matches (local-only, no credential store; Restore is confirmed) |
 | **Tests / fixtures** | Same change set as the behavior they pin (qa-rules). No coverage number until RULES declares one |
 
 ---
