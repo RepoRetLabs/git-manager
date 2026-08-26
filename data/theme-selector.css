@@ -59,6 +59,15 @@ checkbutton.theme-selector radio:checked {
   border-left: 1px solid @borders;
 }
 
+.preview-hunk-gap {
+  background-color: transparent;
+}
+
+.preview-hunk-gap separator.preview-hunk-rule {
+  min-height: 1px;
+  background-color: @borders;
+}
+
 /* Canvas matches the Git History panel. Commit rows use the lifted card
    surface. padding-end is the overlay slider gutter. */
 scrolledwindow.history-scroll {

@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Line change only: blank + double rule + blank between non-adjacent hunks. P3 still `active` (path + recents open).
 - 2026-08-26 True 50/50 split; line-change-only keeps line numbers; header heights match. P3 still `active` (path + recents open).
 - 2026-08-26 Fixed 50/50 before/after split; Line change only no longer panics. P3 still `active` (path + recents open).
 - 2026-08-26 Split view: keep file selection outside History; After Open; line-change-only. P3 still `active` (path + recents open).

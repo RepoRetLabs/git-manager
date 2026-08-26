@@ -172,6 +172,26 @@ fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
     }
 }
 
+/// Inclusive `[start, end]` runs of consecutive changed rows.
+#[must_use]
+pub fn changed_hunks(changed: &[bool]) -> Vec<(usize, usize)> {
+    let mut hunks = Vec::new();
+    let mut i = 0;
+    while i < changed.len() {
+        if !changed[i] {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        i += 1;
+        while i < changed.len() && changed[i] {
+            i += 1;
+        }
+        hunks.push((start, i - 1));
+    }
+    hunks
+}
+
 /// Per-row flags: true when that aligned row has an added or removed span.
 #[must_use]
 pub fn changed_line_flags(aligned: &AlignedSides) -> Vec<bool> {
@@ -1517,6 +1537,16 @@ Binary files /dev/null and b/nul.bin differ
     fn changed_line_flags_marks_only_change_rows() {
         let aligned = align_sides(Some("keep\ngone\nafter\n"), Some("keep\nnew\nafter\n"));
         assert_eq!(changed_line_flags(&aligned), vec![false, true, false]);
+    }
+
+    #[test]
+    fn changed_hunks_groups_consecutive_change_rows() {
+        assert!(changed_hunks(&[]).is_empty());
+        assert_eq!(changed_hunks(&[true, true, true]), vec![(0, 2)]);
+        assert_eq!(
+            changed_hunks(&[false, true, true, false, false, true, false]),
+            vec![(1, 2), (5, 5)]
+        );
     }
 
     #[test]
