@@ -120,7 +120,11 @@ list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
   font-weight: 400;
   padding: 1px 6px;
   border-radius: 6px;
-  margin-end: 2px;
+  margin-end: 0;
+}
+
+.commit-lane-subtitle {
+  min-width: 0;
 }
 
 list.boxed-list.history-list > row.expander.commit-lane-0 {

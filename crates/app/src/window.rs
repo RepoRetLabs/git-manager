@@ -601,16 +601,18 @@ fn commit_expander(
         row.add_css_class(&format!("commit-lane-{}", lane.index));
         let chip = gtk::Label::builder()
             .label(lane.branch.as_str())
-            .valign(gtk::Align::End)
             .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
+            .hexpand(false)
             .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(14)
             .single_line_mode(true)
             .css_classes([
                 "commit-lane-chip",
                 &format!("commit-lane-chip-{}", lane.index),
             ])
             .build();
-        row.add_suffix(&chip);
+        attach_chip_on_subtitle(&row, &chip);
     }
     let commit_id = commit.id.clone();
     let author_name = commit.author_name.clone();
@@ -643,6 +645,46 @@ fn commit_expander(
     ));
     row.set_expanded(false);
     row
+}
+
+fn attach_chip_on_subtitle(row: &adw::ExpanderRow, chip: &gtk::Label) {
+    let Some(title_box) = find_css_box(row.upcast_ref(), "title") else {
+        return;
+    };
+    let Some(subtitle) = title_box.last_child() else {
+        return;
+    };
+    if !subtitle.has_css_class("subtitle") {
+        return;
+    }
+    title_box.remove(&subtitle);
+    subtitle.set_hexpand(true);
+    subtitle.set_halign(gtk::Align::Start);
+    let line = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .hexpand(true)
+        .css_classes(["commit-lane-subtitle"])
+        .build();
+    line.append(&subtitle);
+    line.append(chip);
+    title_box.append(&line);
+}
+
+fn find_css_box(widget: &gtk::Widget, class: &str) -> Option<gtk::Box> {
+    if widget.has_css_class(class) {
+        if let Ok(box_) = widget.clone().downcast::<gtk::Box>() {
+            return Some(box_);
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if let Some(found) = find_css_box(&node, class) {
+            return Some(found);
+        }
+        child = node.next_sibling();
+    }
+    None
 }
 
 fn fill_expander(
