@@ -604,7 +604,7 @@ fn file_row(
 fn file_mime_icon(path: &str) -> gtk::Image {
     let (content_type, _) = gio::content_type_guess(Some(Path::new(path)), None::<&[u8]>);
     let image = gtk::Image::from_gicon(&gio::content_type_get_icon(&content_type));
-    image.set_pixel_size(16);
+    image.set_pixel_size(14);
     image.add_css_class("commit-file-icon");
     image
 }
@@ -616,7 +616,7 @@ fn message_row(message: &str) -> gtk::ListBoxRow {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .selectable(true)
-        .css_classes(["commit-message", "monospace", "caption", "dim-label"])
+        .css_classes(["commit-message", "monospace"])
         .build();
     gtk::ListBoxRow::builder()
         .child(&label)
