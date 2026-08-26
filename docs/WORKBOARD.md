@@ -45,7 +45,7 @@ last_updated: "2026-08-25"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | — | Product tree at root; clippy/meson blocked (no gtk4.pc / meson) |
+| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | `5aeec47` | Product tree at root; clippy/meson blocked (no gtk4.pc / meson) |
 | P1 | Local git2 open + commit list | `open` | — | Read-only; no network; no hooks |
 | P2 | GtkSourceView message + diff preview | `open` | — | Untrusted content as data |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
@@ -54,7 +54,7 @@ last_updated: "2026-08-25"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-25 P0 product copy-out merged. `cargo fmt` and `cargo audit` pass. Clippy/meson skipped: no `gtk4.pc` / meson on host. P0 remains `active` (declared Domain B clippy not green).
+- 2026-08-25 P0 product copy-out `5aeec47`. `cargo fmt` and `cargo audit` pass. Clippy/meson skipped: no `gtk4.pc` / meson on host. P0 remains `active`.
 - 2026-08-25 Registered **foundations-v1**; P0 `active`.
 
 ---
