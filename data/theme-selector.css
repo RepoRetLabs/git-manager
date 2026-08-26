@@ -50,10 +50,16 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Keep Adwaita’s nested expander list background (do not flatten to transparent). */
+/* Outline the whole expanded commit, header through Restore. */
+.boxed-list > row.expander.commit-open {
+  box-shadow: inset 0 0 0 2px alpha(@window_fg_color, 0.35);
+  border-radius: 12px;
+}
+
+/* Compact file rows; no extra indent. Hold accent while selected. */
 .boxed-list > row.expander list > row.commit-file {
-  padding-left: 12px;
   min-height: 0;
+  padding-left: 0;
 }
 
 .boxed-list > row.expander list > row.commit-file image.commit-file-icon {
@@ -62,6 +68,15 @@ checkbutton.theme-selector radio:checked {
 
 .boxed-list > row.expander list > row.commit-file .commit-file-name {
   font-size: smaller;
+}
+
+.boxed-list > row.expander list > row.commit-file.selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.boxed-list > row.expander list > row.commit-file.selected .commit-file-name {
+  color: @accent_fg_color;
 }
 
 /* Same size/weight as expander subtitle (short id · author · time). */
@@ -82,6 +97,11 @@ checkbutton.theme-selector radio:checked {
   background-color: color-mix(in srgb, @view_bg_color 82%, @window_fg_color 18%);
   border-top: 1px solid alpha(@window_fg_color, 0.16);
   min-height: 0;
+}
+
+.commit-hash,
+.commit-restore {
+  font-size: 0.833em;
 }
 
 .commit-hash.copied {

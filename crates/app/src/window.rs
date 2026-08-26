@@ -77,6 +77,7 @@ struct HistoryReload {
     stored: Rc<RefCell<Vec<CommitInfo>>>,
     expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: PreviewPane,
+    selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -459,6 +460,7 @@ fn load_history(
                 stored: stored.clone(),
                 expanders: expanders.clone(),
                 preview: preview.clone(),
+                selected_file: Rc::new(RefCell::new(None)),
             };
             replace_rows(&commits, &reload);
             stack.set_visible_child_name("open");
@@ -517,9 +519,11 @@ fn commit_expander(
         short_id,
         move |row| {
             if !row.is_expanded() {
+                row.remove_css_class("commit-open");
                 reload.preview.show_none();
                 return;
             }
+            row.add_css_class("commit-open");
             for other in reload.expanders.borrow().iter() {
                 if other != row {
                     other.set_expanded(false);
@@ -568,20 +572,20 @@ fn fill_expander(
         }
     };
     for file in files {
-        row.add_row(&file_row(
-            file,
-            commit_id,
-            &repo_path,
-            &reload.preview,
-            &reload.overlay,
-        ));
+        row.add_row(&file_row(file, commit_id, &repo_path, reload));
     }
     row.add_row(&message_row(&message));
+    let is_head = reload
+        .stored
+        .borrow()
+        .first()
+        .is_some_and(|commit| commit.id == commit_id);
     row.add_row(&meta_row(
         commit_id,
         short_id,
         author_name,
         &repo_path,
+        is_head,
         reload,
     ));
     filled.borrow_mut().insert(commit_id.to_string());
@@ -591,8 +595,7 @@ fn file_row(
     file: CommitFile,
     commit_id: &str,
     repo_path: &Path,
-    preview: &PreviewPane,
-    overlay: &adw::ToastOverlay,
+    reload: &HistoryReload,
 ) -> gtk::ListBoxRow {
     let path = file.path.clone();
     let name = gtk::Label::builder()
@@ -603,29 +606,51 @@ fn file_row(
         .css_classes(["commit-file-name"])
         .build();
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    box_.set_margin_start(8);
+    box_.set_margin_start(4);
     box_.set_margin_end(8);
-    box_.set_margin_top(4);
-    box_.set_margin_bottom(4);
+    box_.set_margin_top(2);
+    box_.set_margin_bottom(2);
     box_.append(&file_mime_icon(&file.path));
     box_.append(&name);
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
         .activatable(true)
+        .selectable(true)
         .css_classes(["commit-file"])
         .build();
     let commit_id = commit_id.to_string();
     let repo_path = repo_path.to_path_buf();
-    row.connect_activate(clone!(
+    let select = Rc::new(clone!(
         #[strong]
-        preview,
+        reload,
         #[strong]
-        overlay,
-        move |_| match git::load_file_sides(&repo_path, &commit_id, &path) {
-            Ok(sides) => preview.show_sides(&sides),
-            Err(err) => overlay.add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+        row,
+        move || {
+            if let Some(previous) = reload.selected_file.borrow_mut().take() {
+                previous.remove_css_class("selected");
+            }
+            row.add_css_class("selected");
+            *reload.selected_file.borrow_mut() = Some(row.clone());
+            match git::load_file_sides(&repo_path, &commit_id, &path) {
+                Ok(sides) => reload.preview.show_sides(&sides),
+                Err(err) => reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+            }
         }
     ));
+    row.connect_activate(clone!(
+        #[strong]
+        select,
+        move |_| select()
+    ));
+    let click = gtk::GestureClick::new();
+    click.connect_released(clone!(
+        #[strong]
+        select,
+        move |_, _, _, _| select()
+    ));
+    row.add_controller(click);
     row
 }
 
@@ -659,6 +684,7 @@ fn meta_row(
     short_id: &str,
     author_name: &str,
     repo_path: &Path,
+    is_head: bool,
     reload: &HistoryReload,
 ) -> gtk::ListBoxRow {
     let user = gtk::Label::builder()
@@ -670,7 +696,7 @@ fn meta_row(
     let hash = gtk::Button::builder()
         .label(short_id)
         .has_frame(false)
-        .css_classes(["flat", "commit-hash", "monospace"])
+        .css_classes(["flat", "commit-hash", "monospace", "caption"])
         .tooltip_text("Copy commit id")
         .build();
     let full_id = commit_id.to_string();
@@ -690,8 +716,13 @@ fn meta_row(
     });
     let restore = gtk::Button::builder()
         .label("Restore")
-        .css_classes(["commit-restore"])
-        .tooltip_text("Discard later commits and reset the working tree to this commit")
+        .css_classes(["destructive-action", "commit-restore", "caption"])
+        .tooltip_text(if is_head {
+            "Already the latest commit"
+        } else {
+            "Discard later commits and reset the working tree to this commit"
+        })
+        .sensitive(!is_head)
         .build();
     let commit_id = commit_id.to_string();
     let repo_path = repo_path.to_path_buf();
