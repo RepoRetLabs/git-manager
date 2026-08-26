@@ -11,17 +11,19 @@ buildtype=${4:-debugoptimized}
 cargo_bin=${5:-cargo}
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build_root/target}"
+# Fail the build instead of statically linking a vendored libgit2.
+export LIBGIT2_NO_VENDOR="${LIBGIT2_NO_VENDOR:-1}"
 
 # Rename --bin when the Cargo [[bin]] name changes.
 case "$buildtype" in
   debug)
     cargo_profile=debug
-    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-manager
+    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-mgr
     ;;
   *)
     cargo_profile=release
-    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-manager --release
+    "$cargo_bin" build --manifest-path "$source_root/Cargo.toml" --bin git-mgr --release
     ;;
 esac
 
-cp "$CARGO_TARGET_DIR/$cargo_profile/git-manager" "$output"
+cp "$CARGO_TARGET_DIR/$cargo_profile/git-mgr" "$output"

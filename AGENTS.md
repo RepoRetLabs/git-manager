@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. Continue the `active` phase. Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. Continue the `active` phase (P1: local git2 commit list, no network). Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 
@@ -43,7 +43,8 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 
 - **Name:** Git Manager
 - **Application ID / schema / icon:** `io.github.gitmanager.GitManager` (working ID; never `org.gnome.*`)
-- **Binary:** `git-manager`
+- **Project:** `git-manager`  
+- **CLI binary:** `git-mgr`
 - **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
 - **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `certification/README.md` (no P0 harness; P4)

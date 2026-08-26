@@ -103,7 +103,7 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 
 | Surface | Paths (from authority map) |
 |---------|----------------------------|
-| Product crates | `crates/app/` (binary `git-manager`) — **never** under `kit/` or `docs/` |
+| Product crates | `crates/app/` (crate `git-manager`, CLI `git-mgr`) — **never** under `kit/` or `docs/` |
 | Meson / data | `meson.build` · `data/` · `build-aux/` |
 | Kit overlay (P0 crates) | `kit/RULES.md` inventory + verify; copy `kit/configs/rustfmt.toml` + `clippy.toml` to product root |
 | Trust | [SECURITY.md](../../../SECURITY.md) |
@@ -128,7 +128,7 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 
 ```text
 P0 Identity and empty shell
-   → meson compile && git-manager shows an Adw window with lockstep app ID
+   → meson compile && git-mgr shows an Adw window with lockstep app ID
         │
         ▼
 P1 Local history list
@@ -164,7 +164,7 @@ Board policy defers **implementation coding** until a phase is `active`. This an
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0 shipped.** **P1 is `active`.** P2–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md). **P0–P1 shipped.** **P2 is `active`.** P3–P5 stay `open`.
 
 ### P0 — Identity and empty shell *(shipped)*
 
@@ -172,7 +172,7 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0 shipped.** **P1 is `
 
 - Copy `docs/gnome-app-wrapper/tree/` to the **product root** (Meson, Cargo workspace, `crates/app`, `data/`, `build-aux/`). Do not compile the tree under `docs/`.
 - Replace dummy identity everywhere (`io.example`, `example-app`, `Example App`). Keep **four strings equal**: application ID, GSettings schema id, desktop `Icon`, icon filename.
-- Working ID (replace when a real GitHub/GitLab owner exists): **`io.github.gitmanager.GitManager`**. Binary: **`git-manager`**. Display name: **Git Manager**. GSettings path: `/io/github/gitmanager/GitManager/`. Never `org.gnome.*`.
+- Working ID (replace when a real GitHub/GitLab owner exists): **`io.github.gitmanager.GitManager`**. Project: **`git-manager`**. CLI binary: **`git-mgr`**. Display name: **Git Manager**. GSettings path: `/io/github/gitmanager/GitManager/`. Never `org.gnome.*`.
 - Record those four strings in root `README.md` and a one-line note in `SECURITY.md` (XDG/GSettings still hold no secrets).
 - `AdwApplication` + `AdwApplicationWindow` + `AdwToolbarView`; About dialog shows display name + application ID.
 - Placeholder hicolor icons (replace later; do not ship as final art).
@@ -193,13 +193,13 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0 shipped.** **P1 is `
 - Phase smoke: `meson setup` / `meson compile` (or wrapper `run-dev.sh`); window appears. **Not** Domain A/B.
 - No coverage threshold until one is declared in RULES.
 
-### P1 — Local git2 open + commit list *(active)*
+### P1 — Local git2 open + commit list *(shipped)*
 
 **Do:** local `git2::Repository::open`; walk commits into a list (GtkListView/ListBox); error toast on non-repo; **in-tree git fixture** for the walk (qa-rules: fixture is a contract, same change set).  
 **Do not:** fetch, credentials, hooks, write, `https`/`ssh` features.  
 **QA:** Domain B/A as declared; phase smoke = list matches `git log` on the fixture (test or documented probe). `cargo test` stays phase smoke unless later declared.
 
-### P2 — GtkSourceView preview *(not active)*
+### P2 — GtkSourceView preview *(active)*
 
 **Do:** on selection, show commit message and unified diff in `sourceview5`; treat text as untrusted data.  
 **Do not:** WebKit, HTML, auto-open URLs as an in-app browser.  

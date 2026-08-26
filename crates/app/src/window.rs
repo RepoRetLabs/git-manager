@@ -1,8 +1,9 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 //!
-//! Extracted from markdown-editor crates/md-app/src/window.rs (Markdown
-//! tabs, Index, preview, and modes stripped). Replace the StatusPage with
-//! the new app’s content.
+//! Local repository open (folder picker / HANDLES_OPEN) and a read-only
+//! commit list. Empty state until a repository is opened.
+
+use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use gtk::gio;
@@ -10,6 +11,7 @@ use gtk::glib;
 use gtk::glib::clone;
 
 use crate::chrome;
+use crate::git::{self, CommitInfo};
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{self, KEY_STYLE_VARIANT};
 use crate::theme;
@@ -19,7 +21,7 @@ pub fn present(app: &adw::Application, files: &[gio::File]) {
     if let Some(existing) = app.active_window() {
         if let Ok(window) = existing.downcast::<adw::ApplicationWindow>() {
             if !files.is_empty() {
-                toast_open(&window, files);
+                open_files(&window, files);
             }
             window.present();
             return;
@@ -36,11 +38,43 @@ pub fn open_new_window(app: &adw::Application) {
 fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let settings = settings::load();
 
+    let empty_open = gtk::Button::builder()
+        .label("Open Repository…")
+        .halign(gtk::Align::Center)
+        .action_name("win.open-repository")
+        .css_classes(["pill", "suggested-action"])
+        .build();
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
-        .description("Replace this page with the application content.")
+        .description("Open a local Git repository to list commits.")
         .icon_name(format!("{APP_ID}-symbolic"))
+        .child(&empty_open)
         .build();
+
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .show_separators(true)
+        .css_classes(["boxed-list"])
+        .build();
+    let clamp = adw::Clamp::builder()
+        .maximum_size(720)
+        .tightening_threshold(480)
+        .child(&list)
+        .build();
+    clamp.set_margin_top(12);
+    clamp.set_margin_bottom(12);
+    clamp.set_margin_start(12);
+    clamp.set_margin_end(12);
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&clamp)
+        .build();
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&empty, Some("empty"));
+    stack.add_named(&scrolled, Some("list"));
+    stack.set_visible_child_name("empty");
 
     let header = adw::HeaderBar::new();
 
@@ -50,6 +84,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     theme_item.set_attribute_value("custom", Some(&"theme".to_variant()));
     theme_section.append_item(&theme_item);
     menu.append_section(None, &theme_section);
+
+    let file_section = gio::Menu::new();
+    file_section.append_item(&chrome::accel_item(
+        "_Open Repository…",
+        "win.open-repository",
+        "<Control>o",
+    ));
+    menu.append_section(None, &file_section);
 
     let window_section = gio::Menu::new();
     window_section.append_item(&chrome::accel_item(
@@ -93,13 +135,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .has_frame(false)
         .visible(false)
         .build();
+    let open = gtk::Button::builder()
+        .icon_name("document-open-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Open Repository",
+            "<Control>o",
+        ))
+        .action_name("win.open-repository")
+        .build();
+    header.pack_start(&open);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&empty));
+    toolbar.set_content(Some(&stack));
 
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar));
@@ -143,26 +194,155 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ));
         window.add_action(&preferences);
     }
+    {
+        let open_repository = gio::SimpleAction::new("open-repository", None);
+        open_repository.connect_activate(clone!(
+            #[strong]
+            window,
+            #[strong]
+            list,
+            #[strong]
+            stack,
+            #[strong]
+            toast_overlay,
+            move |_, _| pick_repository(&window, &list, &stack, &toast_overlay)
+        ));
+        window.add_action(&open_repository);
+    }
+    {
+        let open_path =
+            gio::SimpleAction::new("open-repository-path", Some(&String::static_variant_type()));
+        open_path.connect_activate(clone!(
+            #[strong]
+            list,
+            #[strong]
+            stack,
+            #[strong]
+            toast_overlay,
+            move |_, param| {
+                let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
+                    return;
+                };
+                load_history(Path::new(&path), &list, &stack, &toast_overlay);
+            }
+        ));
+        window.add_action(&open_path);
+    }
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
     if !files.is_empty() {
-        let n = files.len();
-        toast_overlay.add_toast(adw::Toast::new(&format!(
-            "Opened {n} file{}",
-            if n == 1 { "" } else { "s" }
-        )));
+        open_files(&window, files);
     }
 
     window.present();
 }
 
-fn toast_open(window: &adw::ApplicationWindow, files: &[gio::File]) {
-    let n = files.len();
-    let toast = adw::Toast::new(&format!("Opened {n} file{}", if n == 1 { "" } else { "s" }));
+fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {
+    let Some(path) = first_local_directory(files) else {
+        add_window_toast(window, "Open a local Git repository folder.");
+        return;
+    };
+    if let Some(action) = window.lookup_action("open-repository-path") {
+        action.activate(Some(&path.to_string_lossy().as_ref().to_variant()));
+    }
+}
+
+fn first_local_directory(files: &[gio::File]) -> Option<PathBuf> {
+    files.iter().find_map(|file| {
+        let path = file.path()?;
+        path.is_dir().then_some(path)
+    })
+}
+
+fn pick_repository(
+    window: &adw::ApplicationWindow,
+    list: &gtk::ListBox,
+    stack: &gtk::Stack,
+    overlay: &adw::ToastOverlay,
+) {
+    let dialog = gtk::FileDialog::builder()
+        .title("Open Repository")
+        .modal(true)
+        .accept_label("Open")
+        .build();
+    dialog.select_folder(
+        Some(window),
+        gio::Cancellable::NONE,
+        clone!(
+            #[strong]
+            list,
+            #[strong]
+            stack,
+            #[strong]
+            overlay,
+            move |result| {
+                match result {
+                    Ok(file) => match file.path() {
+                        Some(path) => load_history(&path, &list, &stack, &overlay),
+                        None => {
+                            overlay.add_toast(adw::Toast::new("Only local folders can be opened."))
+                        }
+                    },
+                    Err(err) if is_dialog_dismissed(&err) => {}
+                    Err(err) => overlay.add_toast(adw::Toast::new(&err.to_string())),
+                }
+            }
+        ),
+    );
+}
+
+fn is_dialog_dismissed(err: &glib::Error) -> bool {
+    err.matches(gtk::DialogError::Dismissed) || err.matches(gtk::DialogError::Cancelled)
+}
+
+fn load_history(path: &Path, list: &gtk::ListBox, stack: &gtk::Stack, overlay: &adw::ToastOverlay) {
+    match git::load_commits(path) {
+        Ok(commits) => {
+            replace_rows(list, &commits);
+            stack.set_visible_child_name("list");
+        }
+        Err(err) => {
+            overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+        }
+    }
+}
+
+fn replace_rows(list: &gtk::ListBox, commits: &[CommitInfo]) {
+    list.remove_all();
+    for commit in commits {
+        list.append(&commit_row(commit));
+    }
+}
+
+fn commit_row(commit: &CommitInfo) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .title(commit.subject.as_str())
+        .subtitle(format!(
+            "{} · {} · {}",
+            commit.short_id,
+            commit.author_name,
+            format_commit_time(commit.time_seconds)
+        ))
+        .use_markup(false)
+        .activatable(false)
+        .build()
+}
+
+fn format_commit_time(seconds: i64) -> String {
+    glib::DateTime::from_unix_local(seconds)
+        .ok()
+        .and_then(|dt| dt.format("%Y-%m-%d %H:%M").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| seconds.to_string())
+}
+
+fn add_window_toast(window: &adw::ApplicationWindow, message: &str) {
     if let Some(child) = window.content() {
         if let Ok(overlay) = child.downcast::<adw::ToastOverlay>() {
-            overlay.add_toast(toast);
+            overlay.add_toast(adw::Toast::new(message));
         }
     }
 }

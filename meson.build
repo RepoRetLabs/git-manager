@@ -16,14 +16,15 @@ gnome = import('gnome')
 
 application_id = 'io.github.gitmanager.GitManager'
 
-# Probe toolkit .pc files. Cargo links gtk4 and libadwaita;
+# Probe toolkit .pc files. Cargo links gtk4, libadwaita, and libgit2;
 # Meson does not compile Rust itself.
 dependency('gtk4', version: '>= 4.18')
 dependency('libadwaita-1', version: '>= 1.7')
+dependency('libgit2')
 
 conf = configuration_data()
 conf.set('app_id', application_id)
-conf.set('binary', meson.project_name())
+conf.set('binary', 'git-mgr')
 conf.set('version', meson.project_version())
 
 subdir('data')
@@ -32,8 +33,8 @@ cargo = find_program('cargo', required: true)
 cargo_wrapper = find_program('build-aux/cargo.sh', required: true)
 
 custom_target(
-  'git-manager',
-  output: meson.project_name(),
+  'git-mgr',
+  output: 'git-mgr',
   console: true,
   build_always_stale: true,
   build_by_default: true,
@@ -49,7 +50,7 @@ custom_target(
   ],
 )
 
-# Uninstalled `meson devenv -C build ./git-manager` (or build-aux/run-dev.sh).
+# Uninstalled `meson devenv -C build ./git-mgr` (or build-aux/run-dev.sh).
 devenv = environment()
 devenv.prepend('XDG_DATA_DIRS', meson.project_source_root() / 'data')
 devenv.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')

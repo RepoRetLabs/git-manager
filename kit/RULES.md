@@ -26,7 +26,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-08-25"
+last_updated: "2026-08-26"
 ---
 
 # Repository Maintenance Rules
@@ -47,7 +47,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Rust declared at P0 (empty Adw shell). |
+| Current surface | Rust declared; P1 local git2 commit list (read-only). |
 
 | Must | Must not |
 |------|----------|
@@ -146,8 +146,10 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only and read-only |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
-| Product binary crate | `crates/app/` — binary `git-manager` |
+| Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
+| Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
+| Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo, hicolor icons) |
 | Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
@@ -189,7 +191,7 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
-| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita binary `git-manager`. Wrapper under `docs/` is **not** a declared surface. |
+| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita; crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
 
 Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B.
 
@@ -315,6 +317,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | P1: map commit-walk fixture `crates/app/tests/` (not Domain A/B) (2026-08-26) |
 | 2.7.1 | P0 overlay: Rust inventory + Domain B/A; lockstep identity `io.github.gitmanager.GitManager`; product crates/data/meson mapped (2026-08-25) |
 | 2.7.1 | Workboard + foundations-v1 annex mapped (2026-08-25) |
 | 2.7.1 | Certification: track pre/post pair; gitignore logs only; operator guide under `certification/` (2026-08-25) |

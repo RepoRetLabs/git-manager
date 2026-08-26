@@ -18,10 +18,10 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
         .build();
     dialog.add_acknowledgement_section(
         Some("Linked at runtime, not bundled"),
-        &["GTK 4", "Libadwaita"],
+        &["GTK 4", "Libadwaita", "libgit2"],
     );
     dialog.add_legal_section(
-        "GTK 4, Libadwaita",
+        "GTK 4, Libadwaita, libgit2",
         None,
         gtk::License::Custom,
         Some("Linked at runtime from the distro, not bundled (GNU LGPL 2.1+)."),

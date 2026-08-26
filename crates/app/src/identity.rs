@@ -12,7 +12,7 @@ pub const APP_ID: &str = "io.github.gitmanager.GitManager";
 pub const APP_NAME: &str = "Git Manager";
 
 /// Installed binary name.
-pub const BINARY: &str = "git-manager";
+pub const BINARY: &str = "git-mgr";
 
 /// Visible About comments; includes the application ID.
 #[must_use]

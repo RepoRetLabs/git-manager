@@ -4,14 +4,15 @@ Native GNOME Git history viewer for Debian — a split commit list and syntax-hi
 
 ## Overview
 
-Git Manager (`git-manager`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, lists commits, and previews messages and diffs. Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md). P0 is an empty Adwaita shell.
+Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, lists commits, and previews messages and diffs. Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md). P1 lists commits from a local repository (read-only).
 
 Working identity (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`):
 
 | Field | Value |
 |-------|--------|
 | Application ID / schema / icon | `io.github.gitmanager.GitManager` |
-| Binary | `git-manager` |
+| Project / full name | `git-manager` |
+| CLI binary | `git-mgr` |
 | Display name | Git Manager |
 | GSettings path | `/io/github/gitmanager/GitManager/` |
 
@@ -39,7 +40,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Path | Role |
 |------|------|
 | `SECURITY.md` | Privacy and trust boundary (L4) |
-| `crates/app/` | Product binary `git-manager` |
+| `crates/app/` | Product crate `git-manager`; CLI binary `git-mgr` |
 | `data/` | Desktop, gschema, metainfo, icons (`io.github.gitmanager.GitManager.*`) |
 | `rustfmt.toml` / `clippy.toml` | Domain B style configs (edition 2021) |
 | `kit/` | Portable standards (RULES hub, domain modules, templates) |
@@ -50,7 +51,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 
 ### Quick start
 
-Uninstalled developer run (when `build-aux/run-dev.sh` is in the tree):
+Uninstalled developer run. Needs Debian `-dev` packages including `libgit2-dev` (CLI binary is `git-mgr`):
 
 ```bash
 ./build-aux/run-dev.sh

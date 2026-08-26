@@ -5,6 +5,7 @@
 
 mod about;
 mod chrome;
+mod git;
 mod identity;
 mod preferences;
 mod settings;
@@ -62,6 +63,7 @@ fn on_startup(app: &adw::Application) {
     app.add_action(&new_window);
 
     app.set_accels_for_action("app.new-window", &["<Control>n"]);
+    app.set_accels_for_action("win.open-repository", &["<Control>o"]);
     app.set_accels_for_action("win.preferences", &["<Control>comma"]);
     app.set_accels_for_action("win.toggle-fullscreen", &["F11"]);
     app.set_accels_for_action("win.show-primary-menu", &["F10"]);

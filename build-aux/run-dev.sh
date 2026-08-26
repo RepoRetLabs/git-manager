@@ -25,9 +25,9 @@ fi
 PATH="$HOME/.cargo/bin:$PATH"
 export PATH
 
-if ! pkg-config --exists gtk4 libadwaita-1 2>/dev/null; then
-    echo "git-manager: GTK 4 / Libadwaita pkg-config files not found." >&2
-    echo "Install libgtk-4-dev libadwaita-1-dev" >&2
+if ! pkg-config --exists gtk4 libadwaita-1 libgit2 2>/dev/null; then
+    echo "git-manager: GTK 4 / Libadwaita / libgit2 pkg-config files not found." >&2
+    echo "Install libgtk-4-dev libadwaita-1-dev libgit2-dev" >&2
     exit 1
 fi
 
@@ -43,9 +43,9 @@ if [ "$do_build" = 1 ]; then
     "$meson_bin" compile -C "$root/build"
 fi
 
-bin=$root/build/git-manager
+bin=$root/build/git-mgr
 if [ ! -x "$bin" ]; then
-    echo "git-manager: missing $bin (omit --no-build, or run: meson compile -C build)." >&2
+    echo "git-mgr: missing $bin (omit --no-build, or run: meson compile -C build)." >&2
     exit 1
 fi
 

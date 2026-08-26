@@ -22,4 +22,4 @@ Daily tests stay uninstalled (`./build-aux/run-dev.sh`). Debian Policy and FHS a
 
 Fill a later `packaging/debian/build-deb.sh` (Meson `--prefix=/usr`, strip, gzip changelog, `DEBIAN/md5sums`). Do not call `gnome.post_install` in Meson; installed schema, desktop, and icon caches are dpkg triggers.
 
-Ship under `/usr`: binary `/usr/bin/git-manager`, schema under `share/glib-2.0/schemas`, desktop under `share/applications`, metainfo under `share/metainfo`, icons in hicolor.
+Ship under `/usr`: binary `/usr/bin/git-mgr`, schema under `share/glib-2.0/schemas`, desktop under `share/applications`, metainfo under `share/metainfo`, icons in hicolor.
