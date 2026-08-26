@@ -35,8 +35,17 @@ struct PreviewPane {
     before_view: sourceview5::View,
     after_view: sourceview5::View,
     binary: adw::StatusPage,
-    align_busy: Rc<Cell<bool>>,
-    align_pending: Rc<Cell<bool>>,
+    align: Rc<PreviewAlign>,
+}
+
+struct PreviewAlign {
+    busy: Cell<bool>,
+    pending: Cell<bool>,
+    /// Ignore wrap-width notifies while just-applied padding is laying out.
+    settling: Cell<bool>,
+    extras: RefCell<Vec<(i32, i32)>>,
+    last_before_w: Cell<i32>,
+    last_after_w: Cell<i32>,
 }
 
 impl PreviewPane {
@@ -66,12 +75,9 @@ impl PreviewPane {
         apply_diff_tags(&self.before_buf, &aligned.left_marks);
         apply_diff_tags(&self.after_buf, &aligned.right_marks);
         self.stack.set_visible_child_name("preview");
-        schedule_preview_height_align(
-            &self.before_view,
-            &self.after_view,
-            &self.align_busy,
-            &self.align_pending,
-        );
+        self.align.extras.borrow_mut().clear();
+        self.align.settling.set(false);
+        schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
     }
 }
 
@@ -1049,11 +1055,18 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
     let after_view = preview_source_view(&after_buf);
     bind_preview_display(&before_view, settings);
     bind_preview_display(&after_view, settings);
-    let align_busy = Rc::new(Cell::new(false));
-    let align_pending = Rc::new(Cell::new(false));
+    let align = Rc::new(PreviewAlign {
+        busy: Cell::new(false),
+        pending: Cell::new(false),
+        settling: Cell::new(false),
+        extras: RefCell::new(Vec::new()),
+        last_before_w: Cell::new(0),
+        last_after_w: Cell::new(0),
+    });
     let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(true)
         .child(&before_view)
@@ -1061,6 +1074,7 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
     let after_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(true)
         .child(&after_view)
@@ -1073,8 +1087,7 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         &after_view,
         &before_scroll,
         &after_scroll,
-        &align_busy,
-        &align_pending,
+        &align,
     );
     let preview_page = gtk::Paned::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -1106,8 +1119,7 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         before_view,
         after_view,
         binary,
-        align_busy,
-        align_pending,
+        align,
     }
 }
 
@@ -1261,40 +1273,39 @@ fn connect_preview_height_align(
     after: &sourceview5::View,
     before_scroll: &gtk::ScrolledWindow,
     after_scroll: &gtk::ScrolledWindow,
-    busy: &Rc<Cell<bool>>,
-    pending: &Rc<Cell<bool>>,
+    align: &Rc<PreviewAlign>,
 ) {
     let schedule = Rc::new({
         let before = before.clone();
         let after = after.clone();
-        let busy = busy.clone();
-        let pending = pending.clone();
+        let align = align.clone();
         move || {
-            schedule_preview_height_align(&before, &after, &busy, &pending);
+            schedule_preview_height_align(&before, &after, &align);
         }
     });
-    before_scroll.hadjustment().connect_notify_local(
-        Some("page-size"),
-        clone!(
-            #[strong]
-            schedule,
-            move |_, _| schedule()
-        ),
-    );
-    after_scroll.hadjustment().connect_notify_local(
-        Some("page-size"),
-        clone!(
-            #[strong]
-            schedule,
-            move |_, _| schedule()
-        ),
-    );
+    connect_wrap_width_notify(&before_scroll.hadjustment(), align, true, schedule.clone());
+    connect_wrap_width_notify(&after_scroll.hadjustment(), align, false, schedule.clone());
+    before.connect_realize(clone!(
+        #[strong]
+        schedule,
+        move |_| schedule()
+    ));
+    after.connect_realize(clone!(
+        #[strong]
+        schedule,
+        move |_| schedule()
+    ));
     before.connect_notify_local(
         Some("wrap-mode"),
         clone!(
             #[strong]
             schedule,
-            move |_, _| schedule()
+            #[strong]
+            align,
+            move |_, _| {
+                align.settling.set(false);
+                schedule();
+            }
         ),
     );
     after.connect_notify_local(
@@ -1302,7 +1313,46 @@ fn connect_preview_height_align(
         clone!(
             #[strong]
             schedule,
-            move |_, _| schedule()
+            #[strong]
+            align,
+            move |_, _| {
+                align.settling.set(false);
+                schedule();
+            }
+        ),
+    );
+}
+
+fn connect_wrap_width_notify<F: Fn() + 'static>(
+    adj: &gtk::Adjustment,
+    align: &Rc<PreviewAlign>,
+    before_side: bool,
+    schedule: Rc<F>,
+) {
+    adj.connect_notify_local(
+        Some("page-size"),
+        clone!(
+            #[strong]
+            align,
+            #[strong]
+            schedule,
+            move |adj, _| {
+                let width = adj.page_size() as i32;
+                let last = if before_side {
+                    &align.last_before_w
+                } else {
+                    &align.last_after_w
+                };
+                if align.busy.get() || align.settling.get() {
+                    last.set(width);
+                    return;
+                }
+                if (width - last.get()).abs() < 8 {
+                    return;
+                }
+                last.set(width);
+                schedule();
+            }
         ),
     );
 }
@@ -1310,81 +1360,130 @@ fn connect_preview_height_align(
 fn schedule_preview_height_align(
     before: &sourceview5::View,
     after: &sourceview5::View,
-    busy: &Rc<Cell<bool>>,
-    pending: &Rc<Cell<bool>>,
+    align: &Rc<PreviewAlign>,
 ) {
-    if pending.get() {
+    if align.pending.get() {
         return;
     }
-    pending.set(true);
+    align.pending.set(true);
     let before = before.clone();
     let after = after.clone();
-    let busy = busy.clone();
-    let pending = pending.clone();
+    let align = align.clone();
     glib::idle_add_local_once(move || {
-        pending.set(false);
-        align_preview_heights(&before, &after, &busy);
+        align.pending.set(false);
+        align_preview_heights(&before, &after, &align);
     });
 }
 
-fn align_preview_heights(before: &sourceview5::View, after: &sourceview5::View, busy: &Cell<bool>) {
-    if busy.get() || !before.is_realized() || !after.is_realized() {
+fn natural_line_height(measured: i32, extra: i32) -> i32 {
+    if measured <= 0 {
+        return 0;
+    }
+    if extra > 0 && measured > extra {
+        measured - extra
+    } else {
+        measured
+    }
+}
+
+fn align_preview_heights(
+    before: &sourceview5::View,
+    after: &sourceview5::View,
+    align: &Rc<PreviewAlign>,
+) {
+    if align.busy.get() || !before.is_realized() || !after.is_realized() {
         return;
     }
-    busy.set(true);
+    align.busy.set(true);
     let bbuf = before.buffer();
     let abuf = after.buffer();
-    clear_vspace_tags(&bbuf);
-    clear_vspace_tags(&abuf);
     let lines = bbuf.line_count().min(abuf.line_count());
-    let mut extras = Vec::new();
-    for line in 0..lines {
-        let Some(before_iter) = bbuf.iter_at_line(line) else {
+    let n = lines.max(0) as usize;
+    let mut previous = align.extras.borrow().clone();
+    previous.resize(n, (0, 0));
+    let mut next = vec![(0i32, 0i32); n];
+    for (line, extra) in next.iter_mut().enumerate() {
+        let Some(before_iter) = bbuf.iter_at_line(line as i32) else {
+            *extra = previous[line];
             continue;
         };
-        let Some(after_iter) = abuf.iter_at_line(line) else {
+        let Some(after_iter) = abuf.iter_at_line(line as i32) else {
+            *extra = previous[line];
             continue;
         };
         let (_, before_h) = before.line_yrange(&before_iter);
         let (_, after_h) = after.line_yrange(&after_iter);
-        if before_h <= 0 || after_h <= 0 || before_h == after_h {
+        if before_h <= 0 || after_h <= 0 {
+            *extra = previous[line];
             continue;
         }
-        if before_h < after_h {
-            extras.push((true, line, after_h - before_h));
-        } else {
-            extras.push((false, line, before_h - after_h));
+        let (prev_b, prev_a) = previous[line];
+        let natural_b = natural_line_height(before_h, prev_b);
+        let natural_a = natural_line_height(after_h, prev_a);
+        if natural_b <= 0 || natural_a <= 0 {
+            *extra = previous[line];
+            continue;
+        }
+        let target = natural_b.max(natural_a);
+        *extra = (target - natural_b, target - natural_a);
+    }
+    let stable = next
+        .iter()
+        .zip(previous.iter())
+        .all(|(now, was)| (now.0 - was.0).abs() <= 1 && (now.1 - was.1).abs() <= 1);
+    if stable {
+        align.busy.set(false);
+        return;
+    }
+    for (line, (now, was)) in next.iter().zip(previous.iter()).enumerate() {
+        if now.0 != was.0 {
+            set_line_vspace(&bbuf, line as i32, now.0);
+        }
+        if now.1 != was.1 {
+            set_line_vspace(&abuf, line as i32, now.1);
         }
     }
-    for (on_before, line, extra) in extras {
-        let buffer = if on_before { &bbuf } else { &abuf };
-        apply_vspace_tag(buffer, line, extra);
-    }
-    busy.set(false);
+    *align.extras.borrow_mut() = next;
+    align.settling.set(true);
+    let align_clear = align.clone();
+    glib::timeout_add_local_once(Duration::from_millis(50), move || {
+        align_clear.settling.set(false);
+    });
+    align.busy.set(false);
 }
 
-fn clear_vspace_tags(buffer: &gtk::TextBuffer) {
+fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start == end {
+        return;
+    }
     let table = buffer.tag_table();
-    let start = buffer.start_iter();
-    let end = buffer.end_iter();
-    let mut tags = Vec::new();
+    let mut old = Vec::new();
     table.foreach(|tag| {
         if tag
             .name()
             .is_some_and(|name| name.starts_with("diff-vspace-"))
         {
-            tags.push(tag.clone());
+            old.push(tag.clone());
         }
     });
-    for tag in tags {
+    for tag in old {
         buffer.remove_tag(&tag, &start, &end);
     }
-}
-
-fn apply_vspace_tag(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
+    if extra <= 0 {
+        return;
+    }
     let extra = extra.clamp(1, 8000);
     let name = format!("diff-vspace-{extra}");
-    let table = buffer.tag_table();
     let tag = match table.lookup(&name) {
         Some(tag) => tag,
         None => {
@@ -1396,19 +1495,7 @@ fn apply_vspace_tag(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
             tag
         }
     };
-    let Some(start) = buffer.iter_at_line(line) else {
-        return;
-    };
-    let mut end = start;
-    if !end.ends_line() {
-        end.forward_to_line_end();
-    }
-    if !end.is_end() {
-        end.forward_char();
-    }
-    if start != end {
-        buffer.apply_tag(&tag, &start, &end);
-    }
+    buffer.apply_tag(&tag, &start, &end);
 }
 
 fn format_commit_time(seconds: i64) -> String {
