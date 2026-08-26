@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Open-commit accent border is square. P3 still `active` (path + recents open).
 - 2026-08-26 View all: no lane gutter on main/master commits. P3 still `active` (path + recents open).
 - 2026-08-26 Branch chip on the subject line so date/short id stay full width. P3 still `active` (path + recents open).
 - 2026-08-26 View-all: flush lane bar and subtitle-sized branch chip. P3 still `active` (path + recents open).
