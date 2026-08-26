@@ -5,7 +5,7 @@ use gtk::gio;
 use gtk::glib::object::IsA;
 use gtk::prelude::SettingsExtManual;
 
-use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
 pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
@@ -32,6 +32,14 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
         .bind(KEY_SHOW_LINE_NUMBERS, &line_numbers, "active")
         .build();
     display.add(&line_numbers);
+    let change_only = adw::SwitchRow::builder()
+        .title("Line change only")
+        .subtitle("Hide unchanged lines in the before/after preview")
+        .build();
+    settings
+        .bind(KEY_LINE_CHANGE_ONLY, &change_only, "active")
+        .build();
+    display.add(&change_only);
     page.add(&display);
 
     let wrap = adw::PreferencesGroup::builder().title("Line Wrap").build();

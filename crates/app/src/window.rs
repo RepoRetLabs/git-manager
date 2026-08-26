@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -23,7 +23,9 @@ use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides}
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
 use crate::identity::{APP_ID, APP_NAME};
-use crate::settings::{self, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT, KEY_WRAP_TEXT};
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT, KEY_WRAP_TEXT,
+};
 use crate::theme;
 
 /// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
@@ -36,6 +38,11 @@ struct PreviewPane {
     after_view: sourceview5::View,
     binary: adw::StatusPage,
     align: Rc<PreviewAlign>,
+    opened_repo: Rc<RefCell<Option<PathBuf>>>,
+    open_button: gtk::Button,
+    current_path: Rc<RefCell<Option<String>>>,
+    last_sides: Rc<RefCell<Option<FileSides>>>,
+    line_change_only: Rc<Cell<bool>>,
 }
 
 struct PreviewAlign {
@@ -52,6 +59,9 @@ impl PreviewPane {
     fn show_none(&self) {
         self.before_buf.set_text("");
         self.after_buf.set_text("");
+        self.current_path.borrow_mut().take();
+        self.last_sides.borrow_mut().take();
+        self.open_button.set_sensitive(false);
         self.stack.set_visible_child_name("none");
     }
 
@@ -64,12 +74,18 @@ impl PreviewPane {
     }
 
     fn show_sides(&self, sides: &FileSides) {
+        *self.last_sides.borrow_mut() = Some(sides.clone());
+        *self.current_path.borrow_mut() = Some(sides.path.clone());
+        self.refresh_open_button();
         if sides.binary {
             self.show_binary(&sides.path);
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
-        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        let mut aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        if self.line_change_only.get() {
+            aligned = git::keep_changed_lines(aligned);
+        }
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
         apply_diff_tags(&self.before_buf, &aligned.left_marks);
@@ -78,6 +94,17 @@ impl PreviewPane {
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
         schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+    }
+
+    fn refresh_open_button(&self) {
+        let ok = match (
+            self.opened_repo.borrow().as_ref(),
+            self.current_path.borrow().as_deref(),
+        ) {
+            (Some(repo), Some(rel)) => worktree_file_to_open(repo, rel).is_some(),
+            _ => false,
+        };
+        self.open_button.set_sensitive(ok);
     }
 }
 
@@ -174,6 +201,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     history_bar.pack_start(&history_title);
     history_bar.pack_end(&branch_dropdown);
     let history_pane = adw::ToolbarView::new();
+    history_pane.add_css_class("history-panel");
     history_pane.add_top_bar(&history_bar);
     history_pane.set_content(Some(&scrolled));
 
@@ -182,7 +210,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .description("Expand a commit and choose a file to compare before and after.")
         .icon_name("view-paged-symbolic")
         .build();
-    let preview = build_preview_pane(preview_empty, settings.as_ref());
+    let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
+    let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
         .content(&preview.stack)
@@ -200,7 +229,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     stack.add_named(&split, Some("open"));
     stack.set_visible_child_name("empty");
 
-    let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
     let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
@@ -448,7 +476,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             let Some(picked) = stack.pick(x, y, gtk::PickFlags::DEFAULT) else {
                 return;
             };
-            if widget_is_or_inside_file(&picked) {
+            if widget_has_css_ancestor(&picked, "commit-file") {
+                return;
+            }
+            if !widget_has_css_ancestor(&picked, "history-panel") {
                 return;
             }
             clear_file_selection(&selected_file, &preview);
@@ -463,10 +494,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.present();
 }
 
-fn widget_is_or_inside_file(widget: &gtk::Widget) -> bool {
+fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {
-        if node.has_css_class("commit-file") {
+        if node.has_css_class(class) {
             return true;
         }
         current = node.parent();
@@ -1043,7 +1074,11 @@ fn reload_history_scope(path: &Path, reload: &HistoryReload) {
     }
 }
 
-fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) -> PreviewPane {
+fn build_preview_pane(
+    empty: adw::StatusPage,
+    settings: Option<&gio::Settings>,
+    opened_repo: Rc<RefCell<Option<PathBuf>>>,
+) -> PreviewPane {
     let before_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     let after_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     theme::bind_sourceview_scheme(&before_buf);
@@ -1079,8 +1114,22 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         .vexpand(true)
         .child(&after_view)
         .build();
-    let before_col = labeled_pane("Before", &before_scroll);
-    let after_col = labeled_pane("After", &after_scroll);
+    let current_path = Rc::new(RefCell::new(None::<String>));
+    let open_button = gtk::Button::builder()
+        .label("Open")
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .tooltip_text("Open this file in the default application")
+        .build();
+    open_button.connect_clicked(clone!(
+        #[strong]
+        opened_repo,
+        #[strong]
+        current_path,
+        move |button| open_worktree_file(button, &opened_repo, &current_path)
+    ));
+    let before_col = labeled_pane("Before", &before_scroll, None);
+    let after_col = labeled_pane("After", &after_scroll, Some(open_button.upcast_ref()));
     bind_preview_scroll(&before_scroll, &after_scroll);
     connect_preview_height_align(
         &before_view,
@@ -1112,7 +1161,7 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
     stack.set_hexpand(true);
     stack.set_vexpand(true);
 
-    PreviewPane {
+    let pane = PreviewPane {
         stack,
         before_buf,
         after_buf,
@@ -1120,24 +1169,130 @@ fn build_preview_pane(empty: adw::StatusPage, settings: Option<&gio::Settings>) 
         after_view,
         binary,
         align,
+        opened_repo,
+        open_button,
+        current_path,
+        last_sides: Rc::new(RefCell::new(None)),
+        line_change_only: Rc::new(Cell::new(
+            settings
+                .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
+                .unwrap_or(false),
+        )),
+    };
+    if let Some(settings) = settings.cloned() {
+        settings.connect_changed(
+            Some(KEY_LINE_CHANGE_ONLY),
+            clone!(
+                #[strong]
+                pane,
+                move |settings, _| {
+                    pane.line_change_only
+                        .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
+                    if let Some(sides) = pane.last_sides.borrow().clone() {
+                        pane.show_sides(&sides);
+                    }
+                }
+            ),
+        );
     }
+    pane
 }
 
-fn labeled_pane(title: &str, child: &impl glib::object::IsA<gtk::Widget>) -> gtk::Box {
+fn labeled_pane(
+    title: &str,
+    child: &impl glib::object::IsA<gtk::Widget>,
+    trailing: Option<&gtk::Widget>,
+) -> gtk::Box {
     let label = gtk::Label::builder()
         .label(title)
         .xalign(0.0)
+        .hexpand(true)
         .css_classes(["heading"])
-        .margin_start(8)
-        .margin_top(8)
-        .margin_bottom(4)
         .build();
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.set_margin_start(8);
+    header.set_margin_end(8);
+    header.set_margin_top(8);
+    header.set_margin_bottom(4);
+    header.append(&label);
+    if let Some(trailing) = trailing {
+        header.append(trailing);
+    }
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    box_.append(&label);
+    box_.append(&header);
     box_.append(child);
     box_.set_hexpand(true);
     box_.set_vexpand(true);
     box_
+}
+
+fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.components().any(|part| {
+        matches!(
+            part,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        return None;
+    }
+    let joined = repo.join(rel_path);
+    let repo = repo.canonicalize().ok()?;
+    let file = joined.canonicalize().ok()?;
+    if !file.starts_with(&repo) || !file.is_file() {
+        return None;
+    }
+    Some(file)
+}
+
+fn open_worktree_file(
+    button: &gtk::Button,
+    opened_repo: &RefCell<Option<PathBuf>>,
+    current_path: &RefCell<Option<String>>,
+) {
+    let toast = |message: &str| {
+        if let Some(root) = button.root() {
+            if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
+                add_window_toast(&window, message);
+            }
+        }
+    };
+    let Some(repo) = opened_repo.borrow().clone() else {
+        toast("Open a repository first.");
+        return;
+    };
+    let Some(rel) = current_path.borrow().clone() else {
+        return;
+    };
+    let Some(path) = worktree_file_to_open(&repo, &rel) else {
+        toast("This file is not in the working tree.");
+        return;
+    };
+    let file = gio::File::for_path(&path);
+    let launcher = gtk::FileLauncher::new(Some(&file));
+    let parent = button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    launcher.launch(
+        parent.as_ref(),
+        None::<&gio::Cancellable>,
+        clone!(
+            #[weak]
+            button,
+            move |result| {
+                if let Err(err) = result {
+                    if let Some(root) = button.root() {
+                        if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
+                            add_window_toast(&window, &format!("Could not open file: {err}"));
+                        }
+                    }
+                }
+            }
+        ),
+    );
 }
 
 fn preview_source_view(buffer: &sourceview5::Buffer) -> sourceview5::View {

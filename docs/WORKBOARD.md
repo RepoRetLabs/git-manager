@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Split view: keep file selection outside History; After Open; line-change-only. P3 still `active` (path + recents open).
 - 2026-08-26 Top-align preview line numbers on wrapped and height-padded rows. P3 still `active` (path + recents open).
 - 2026-08-26 Pair replacement hunks on the same before/after rows. P3 still `active` (path + recents open).
 - 2026-08-26 Stabilize before/after height sync (no wrap flicker). P3 still `active` (path + recents open).

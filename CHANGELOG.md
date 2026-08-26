@@ -45,6 +45,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Diff colors apply only to added/removed text; inline edits highlight changed tokens, not whole unchanged lines.
 - Before/after line heights stay in sync, including wrapped lines and one-sided inserts.
 - File selection is not cleared by clicks on the window HeaderBar.
+- After-bar **Open** launches the selected path in the default application (worktree file).
+- Preferences Display **Line change only** hides unchanged before/after rows (default off).
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
 
@@ -66,3 +68,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Preview height sync no longer oscillates with wrap or scrollbar width.
 - Before/after replacement hunks sit on the same rows instead of stacking deletes then adds.
 - Preview line numbers stay top-aligned when wrap or height-sync pads a row.
+- File selection stays until a click inside Git History (not the preview or other chrome).

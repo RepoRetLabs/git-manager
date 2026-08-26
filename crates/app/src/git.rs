@@ -154,6 +154,81 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     }
 }
 
+/// Drop context rows so only added/removed (and their pads) remain.
+#[must_use]
+pub fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
+    let flags = changed_line_flags(&aligned);
+    if !flags.iter().any(|changed| *changed) {
+        return aligned;
+    }
+    let (left, left_marks) = filter_side(&aligned.left, &aligned.left_marks, &flags);
+    let (right, right_marks) = filter_side(&aligned.right, &aligned.right_marks, &flags);
+    AlignedSides {
+        left,
+        right,
+        left_marks,
+        right_marks,
+    }
+}
+
+fn changed_line_flags(aligned: &AlignedSides) -> Vec<bool> {
+    let n = split_display_lines(&aligned.left)
+        .len()
+        .max(split_display_lines(&aligned.right).len());
+    let mut flags = vec![false; n];
+    paint_changed(&aligned.left, &aligned.left_marks, &mut flags);
+    paint_changed(&aligned.right, &aligned.right_marks, &mut flags);
+    flags
+}
+
+fn paint_changed(text: &str, marks: &[TextMark], flags: &mut [bool]) {
+    for mark in marks {
+        if let Some(i) = line_index_at_char(text, mark.start) {
+            if let Some(flag) = flags.get_mut(i) {
+                *flag = true;
+            }
+        }
+    }
+}
+
+fn line_index_at_char(text: &str, offset: usize) -> Option<usize> {
+    let mut start = 0;
+    for (i, line) in split_display_lines(text).into_iter().enumerate() {
+        let end = start + line.chars().count() + 1;
+        if offset < end {
+            return Some(i);
+        }
+        start = end;
+    }
+    None
+}
+
+fn filter_side(text: &str, marks: &[TextMark], flags: &[bool]) -> (String, Vec<TextMark>) {
+    let mut out = String::new();
+    let mut out_marks = Vec::new();
+    let mut src = 0;
+    let mut dst = 0;
+    for (i, line) in split_display_lines(text).into_iter().enumerate() {
+        let len = line.chars().count() + 1;
+        if flags.get(i).copied().unwrap_or(true) {
+            for mark in marks {
+                if mark.start >= src && mark.start < src + len {
+                    out_marks.push(TextMark {
+                        start: mark.start - src + dst,
+                        end: mark.end - src + dst,
+                        kind: mark.kind,
+                    });
+                }
+            }
+            out.push_str(line);
+            out.push('\n');
+            dst += len;
+        }
+        src += len;
+    }
+    (out, out_marks)
+}
+
 #[derive(Clone, Copy)]
 enum DiffOp {
     Equal(usize, usize),
@@ -1432,6 +1507,32 @@ Binary files /dev/null and b/nul.bin differ
             marked(&uneven.right, &uneven.right_marks),
             vec![(AlignKind::Added, "a1".into())]
         );
+    }
+
+    #[test]
+    fn keep_changed_lines_drops_context_rows() {
+        let aligned = align_sides(Some("keep\ngone\nafter\n"), Some("keep\nnew\nafter\n"));
+        let filtered = keep_changed_lines(aligned);
+        assert_eq!(filtered.left, "gone\n");
+        assert_eq!(filtered.right, "new\n");
+        assert_eq!(
+            marked(&filtered.left, &filtered.left_marks),
+            vec![(AlignKind::Removed, "gone".into())]
+        );
+        assert_eq!(
+            marked(&filtered.right, &filtered.right_marks),
+            vec![(AlignKind::Added, "new".into())]
+        );
+        let same = align_sides(Some("a\nb\n"), Some("a\nb\n"));
+        let kept = keep_changed_lines(same);
+        assert_eq!(kept.left, "a\nb\n");
+        assert_eq!(kept.right, "a\nb\n");
+        let hunk = keep_changed_lines(align_sides(
+            Some("keep\nr1\nr2\nafter\n"),
+            Some("keep\na1\na2\nafter\n"),
+        ));
+        assert_eq!(hunk.left, "r1\nr2\n");
+        assert_eq!(hunk.right, "a1\na2\n");
     }
 
     #[test]

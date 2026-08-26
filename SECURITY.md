@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.8"
+version: "0.1.9"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap), never secrets.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only), never secrets.
 
 ---
 
@@ -55,6 +55,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | **Network** | **v1 local-only.** Opening a repo, listing local branches, walking commits (main/master by default, a selected local ref, or View all), and showing diffs must not open sockets. The branch dropdown does not checkout or fetch. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
 | **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. `libsecret` may be used by **Git’s** credential helper; this app must not write its own secret items. When network Git exists: SSH agent, SSH keys (optional passphrase prompt), or the configured Git helper via `auth-git2`. |
 | **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. No silent reset, no merge, no commit creation, no hook execution. |
+| **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Untrusted content** | Commit messages and file before/after text are **data**. Render in GtkSourceView (or monospace labels). Never execute hooks, smudge/clean filters, or `.git/` scripts to show history. |
 
 Kit baseline for privilege / network / secrets: [security.md](./kit/rules/security.md#security-baseline). Distro shared libraries (libgit2, GTK) receive Debian security updates — [debian-os-policy.md](./docs/resources/debian-os-policy.md).
@@ -97,6 +98,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.9 | After-bar Open launches the default handler for a worktree path; GSettings may store line-change-only |
 | 0.1.8 | Restore is scoped to one local branch; hard reset only when that branch is HEAD |
 | 0.1.7 | Default history is main/master; View all walks local refs only |
 | 0.1.6 | Local branch dropdown walks a ref; does not checkout or fetch |

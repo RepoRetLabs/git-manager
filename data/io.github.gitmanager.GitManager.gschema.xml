@@ -22,5 +22,10 @@
       <summary>Text Wrapping</summary>
       <description>Whether preview text should wrap. Same key and default as GNOME Text Editor.</description>
     </key>
+    <key name="line-change-only" type="b">
+      <default>false</default>
+      <summary>Line change only</summary>
+      <description>Whether the before/after preview hides unchanged lines and shows only added or removed rows.</description>
+    </key>
   </schema>
 </schemalist>
