@@ -8,10 +8,10 @@ audience:
   - maintainers
 doc_type: other
 related:
-  - README.md
+  - ../README.md
   - debian-application-policy.md
-  - gnome-os-policy.md
-  - gnome-application-policy.md
+  - ../../README.md
+  - ../../kit/RULES.md
 last_updated: "2026-08-25"
 ---
 
@@ -752,11 +752,11 @@ https://wiki.debian.org/ReproducibleBuilds/Howto
 AppStream (Debian)
 https://wiki.debian.org/AppStream/Guidelines
 
-Sister packs
+Sister packs (this repo)
 ./debian-application-policy.md
-./gnome-os-policy.md
-./gnome-application-policy.md
-./README.md
+../README.md
+../../README.md
+../../kit/RULES.md
 
 ------------------------------------------------------------------------
 Document history

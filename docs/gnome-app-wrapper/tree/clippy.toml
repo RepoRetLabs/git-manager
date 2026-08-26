@@ -1,0 +1,9 @@
+# Developer tooling only — not a product runtime dependency.
+# Copied from kit/configs/clippy.toml for the declared Rust inventory.
+#
+#   cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity
+
+cognitive-complexity-threshold = 40
+too-many-arguments-threshold = 8
+too-many-lines-threshold = 200
+type-complexity-threshold = 500

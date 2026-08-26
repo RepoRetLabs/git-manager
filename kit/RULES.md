@@ -10,7 +10,7 @@ audience:
 doc_type: other
 related:
   - ../README.md
-  - ../PLAN-CONCEPT.md
+  - ../docs/concept/PLAN-CONCEPT.md
   - UPGRADE.md
   - MARKDOWN-STANDARD.md
   - ../CHANGELOG.md
@@ -32,7 +32,7 @@ last_updated: "2026-08-25"
 
 Fundamental rules for maintaining a professional, auditable repository. This file is the **hub**: authority map, kit baseline, and Must / Must not. Domain detail lives in [rules/](./rules/). In this product repo the hub lives at **`kit/RULES.md`**.
 
-**Related:** [README.md](../README.md) · [PLAN-CONCEPT.md](../PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · [workboard.md](./rules/workboard.md)
+**Related:** [README.md](../README.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · [workboard.md](./rules/workboard.md)
 
 ---
 
@@ -46,7 +46,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Docs-only (concept + Debian policy maps). Rust GTK 4 + libadwaita + GtkSourceView 5 is **planned** in [PLAN-CONCEPT.md](../PLAN-CONCEPT.md), not declared. |
+| Current surface | Docs-only (concept + Debian maps + GNOME wrapper starter). Rust GTK 4 + libadwaita + GtkSourceView 5 is **planned** in [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md), not declared. |
 
 | Must | Must not |
 |------|----------|
@@ -86,7 +86,7 @@ Standing checklist for AI and humans **maintaining this repository**. Domain det
 | 1 | **Verify the user request** and comply with this hub + domain modules | Open the [authority map](#authority-map); do not invent policy outside L4 |
 | 2 | **Validate the procedure** before execution | When Instruct: [OPS O3](./agents/OPS.md). Always: declared gates and completion ([verification-and-ops](./rules/verification-and-ops.md)) |
 | 3 | **Apply the appropriate Agent / Persona** for the task | When Instruct is in use: one primary expert pack ([OPS](./agents/OPS.md), [When Instruct is in use](#when-agent-instruct-is-in-use)). Bare adopt: this hub + domain modules only |
-| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **`docs/WORKBOARD.md`** ([workboard](./rules/workboard.md)) before phase code — **not scaffolded**. Concept lives in [PLAN-CONCEPT.md](../PLAN-CONCEPT.md). Research → `docs/research/` when that module is created ([ai-docs-workspace](./rules/ai-docs-workspace.md)). Skip for trivial single-step replies |
+| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **`docs/WORKBOARD.md`** ([workboard](./rules/workboard.md)) before phase code — **not scaffolded**. Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Wrapper: [gnome-app-wrapper](../docs/gnome-app-wrapper/README.md). Index: [docs/README.md](../docs/README.md). Skip for trivial single-step replies |
 | 5 | **Git format + confirm complete** | Conventional commits match staged files ([versioning-and-git](./rules/versioning-and-git.md)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
 | 6 | **Progress Tracker** at the end of each reply that advances work | Ordered tasks with status; **commit SHA** for each completed task that was committed; `—` if not committed. Durable notes belong in `docs/`, not only the tracker |
 
@@ -141,9 +141,10 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Root hygiene / packaging (`kit/` vs product) | [rules/hygiene.md](./rules/hygiene.md) |
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
-| Architecture concept (planned product) | Root [PLAN-CONCEPT.md](../PLAN-CONCEPT.md) — not L4 product behavior until crates exist |
-| Debian application packaging map (resource, not L4) | Root [debian-application-policy.md](../debian-application-policy.md) |
-| Debian OS / FHS / archive map (resource, not L4) | Root [debian-os-policy.md](../debian-os-policy.md) |
+| Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — not L4 product behavior until crates exist |
+| GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
+| Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
+| Debian OS / FHS / archive map (resource, not L4) | [docs/resources/debian-os-policy.md](../docs/resources/debian-os-policy.md) |
 | Security, inventory, SAST, certification | [rules/security.md](./rules/security.md) |
 | Versioning, CHANGELOG rules, git | [rules/versioning-and-git.md](./rules/versioning-and-git.md) |
 | Git recording (this repo) | [Git recording](#git-recording-this-repository) — default branch, identity, remotes; commit law stays in [versioning-and-git](./rules/versioning-and-git.md) |
@@ -161,12 +162,13 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Project agent control surface | Root `PLAN.md` (**Agent models**) — **omit** until Instruct is enabled ([PLAN-HOOK](./agents/PLAN-HOOK.md)) |
 | Generated agent packs | [agents/generated/](./agents/generated/) — empty (`.gitkeep` only) |
 | AI docs workspace policy | [rules/ai-docs-workspace.md](./rules/ai-docs-workspace.md) |
-| AI docs workspace (index) | Project root `docs/README.md` — **omit** until the workspace is scaffolded |
+| AI docs workspace (index) | Project root [docs/README.md](../docs/README.md) |
+| Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | `docs/WORKBOARD.md` — **omit** until multi-phase work starts |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 
-**Omitted until the surface exists:** product crates, `data/`, Meson/Cargo, `packaging/debian/`, `SECURITY.md`, `FILE-CATALOG.md`, `certification/`, GNOME application/OS policy packs, root `PLAN.md`.
+**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `SECURITY.md`, `FILE-CATALOG.md`, `certification/`, GNOME application/OS policy packs, root `PLAN.md`, `docs/WORKBOARD.md`. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -178,7 +180,7 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
-| *(none — docs-only)* | — | — | Rust GTK 4 is planned ([PLAN-CONCEPT.md](../PLAN-CONCEPT.md)). Declare the Rust row in the **same change set** as the first crate. |
+| *(none — docs-only)* | — | — | Rust GTK 4 is planned ([PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md)). The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not a declared surface. Declare the Rust row in the **same change set** as the first **product** crate at repo root. |
 
 Empty inventory: no language gates. Unused files under [configs/](./configs/) are dormant catalog. No `certification/` folder.
 
@@ -297,6 +299,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Docs workspace: concept, Debian maps, GNOME wrapper mapped under `docs/` (2026-08-25) |
 | 2.7.1 | Git recording overlay: `main`, local identity, no remote, commit verify row (2026-08-25) |
 | 2.7.1 | First adopt fill for git-manager: authority map, empty inventory, kit baseline 2.8.2, SETUP deleted (2026-08-25) |
 | 2.7.1 | Hub chrome (identity echo, Contents); Must index unchanged so the map stays complete (kit 2.8.0) |

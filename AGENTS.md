@@ -9,13 +9,14 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
 2. Language surface inventory in that hub — **declared** style and SAST gates only. Empty inventory ⇒ no pylint / rustfmt / clang / Bandit / cargo-audit / cppcheck.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
-4. `PLAN-CONCEPT.md` — planned architecture (not L4 product behavior until crates exist).
+4. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not L4 product behavior until crates exist).
+5. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
 
 ## Working memory
 
 - Multi-phase work: `docs/WORKBOARD.md` **if that file exists**. It does not exist yet. Do not keep the only plan in chat.
-- Research / build notes: root `docs/` when needed (`kit/rules/ai-docs-workspace.md`). Promote durable promises to L4 owners.
-- Debian maps at the repo root (`debian-application-policy.md`, `debian-os-policy.md`) are resources, not L4.
+- Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
+- Debian maps under `docs/resources/` are resources, not L4.
 
 ## Agent Instruct (only if present)
 
@@ -33,7 +34,7 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - Paste `kit/rules/*` or pack bodies into this file.
 - Create host trees (`.claude/`, `.cursor/`, Copilot instruction matrices, …) without evidence that host is in use.
 - Claim complete if a **declared** Domain A/B gate was skipped or failed.
-- Treat `debian-*-policy.md` or `PLAN-CONCEPT.md` as shipping product contracts.
+- Treat `docs/resources/debian-*-policy.md`, `docs/concept/PLAN-CONCEPT.md`, or `docs/gnome-app-wrapper/` as shipping product contracts.
 
 ## Project
 

@@ -1,0 +1,27 @@
+# docs/resources/
+
+Curated resources for AI: in-repo paths and external citations with purpose.
+
+**Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md)
+
+## Conventions
+
+- Prefer few high-signal links over large dumps.
+- External URLs are **citations (guidance only)**—L4 wins on conflict.
+- No secrets; no remote overlays as law.
+
+## In-repo
+
+| Path | Purpose |
+|------|---------|
+| [debian-application-policy.md](./debian-application-policy.md) | Debian application packaging map (not L4 for this product) |
+| [debian-os-policy.md](./debian-os-policy.md) | Debian OS / FHS / archive map (not L4 for this product) |
+| [kit/RULES.md](../../kit/RULES.md) | Maintenance hub / authority map |
+| [docs/concept/PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) | Planned architecture |
+| [docs/gnome-app-wrapper/README.md](../gnome-app-wrapper/README.md) | GNOME application starter tree |
+
+## External (citations)
+
+| URL | Purpose | Trust note |
+|-----|---------|------------|
+| https://www.debian.org/doc/debian-policy/ | Debian Policy Manual | Guidance; packs above cite specific chapters |

@@ -8,10 +8,10 @@ audience:
   - maintainers
 doc_type: other
 related:
-  - README.md
+  - ../README.md
   - debian-os-policy.md
-  - gnome-os-policy.md
-  - gnome-application-policy.md
+  - ../../README.md
+  - ../../kit/RULES.md
 last_updated: "2026-08-25"
 ---
 
@@ -651,7 +651,7 @@ You remain the listed Maintainer. Sponsors upload. You fix bugs.
 
 Getting into Debian does not make the app a GNOME Circle or Core app.
 Getting into Circle does not put the app in apt.
-[README.md](README.md) composition table.
+[docs/README.md](../README.md) composition table.
 
 ------------------------------------------------------------------------
 10. WHAT REVIEWERS TYPICALLY LOOK FOR
@@ -872,11 +872,11 @@ https://wiki.debian.org/AppStream/Guidelines
 Packages search
 https://packages.debian.org/
 
-Sister packs
+Sister packs (this repo)
 ./debian-os-policy.md
-./gnome-application-policy.md
-./gnome-os-policy.md
-./README.md
+../README.md
+../../README.md
+../../kit/RULES.md
 
 ------------------------------------------------------------------------
 Document history

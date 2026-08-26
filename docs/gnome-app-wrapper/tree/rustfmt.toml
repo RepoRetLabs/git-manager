@@ -1,0 +1,7 @@
+# Developer tooling only — not a product runtime dependency.
+# Copied from kit/configs/rustfmt.toml for the declared Rust inventory.
+
+edition = "2021"
+max_width = 100
+use_small_heuristics = "Default"
+newline_style = "Unix"
