@@ -1,9 +1,13 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 //!
 //! Local repository open (folder picker / HANDLES_OPEN) and a read-only
-//! commit list. Empty state until a repository is opened.
+//! commit list. Empty state until a repository is opened. After open, a
+//! split shows the list and an empty commit preview (selection does not
+//! load a diff yet).
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -57,8 +61,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["boxed-list"])
         .build();
     let clamp = adw::Clamp::builder()
-        .maximum_size(720)
-        .tightening_threshold(480)
+        .maximum_size(320)
+        .tightening_threshold(240)
         .child(&list)
         .build();
     clamp.set_margin_top(12);
@@ -71,10 +75,29 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .child(&clamp)
         .build();
 
+    let preview_empty = adw::StatusPage::builder()
+        .title("Select a commit")
+        .description("Select a commit to preview its message and diff.")
+        .icon_name("view-paged-symbolic")
+        .build();
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&scrolled)
+        .content(&preview_empty)
+        .min_sidebar_width(280.0)
+        .max_sidebar_width(360.0)
+        .sidebar_width_fraction(0.35)
+        .sidebar_width_unit(adw::LengthUnit::Px)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("empty"));
-    stack.add_named(&scrolled, Some("list"));
+    stack.add_named(&split, Some("open"));
     stack.set_visible_child_name("empty");
+
+    // Last successful open path; P2 2.5 will load previews from it.
+    let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
 
     let header = adw::HeaderBar::new();
 
@@ -159,7 +182,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .application(app)
         .title(APP_NAME)
         .content(&toast_overlay)
-        .default_width(800)
+        .default_width(960)
         .default_height(560)
         .build();
     #[allow(deprecated)]
@@ -205,7 +228,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             stack,
             #[strong]
             toast_overlay,
-            move |_, _| pick_repository(&window, &list, &stack, &toast_overlay)
+            #[strong]
+            opened_repo,
+            move |_, _| pick_repository(&window, &list, &stack, &toast_overlay, &opened_repo)
         ));
         window.add_action(&open_repository);
     }
@@ -219,11 +244,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             stack,
             #[strong]
             toast_overlay,
+            #[strong]
+            opened_repo,
             move |_, param| {
                 let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
                     return;
                 };
-                load_history(Path::new(&path), &list, &stack, &toast_overlay);
+                load_history(
+                    Path::new(&path),
+                    &list,
+                    &stack,
+                    &toast_overlay,
+                    &opened_repo,
+                );
             }
         ));
         window.add_action(&open_path);
@@ -260,6 +293,7 @@ fn pick_repository(
     list: &gtk::ListBox,
     stack: &gtk::Stack,
     overlay: &adw::ToastOverlay,
+    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
 ) {
     let dialog = gtk::FileDialog::builder()
         .title("Open Repository")
@@ -276,10 +310,12 @@ fn pick_repository(
             stack,
             #[strong]
             overlay,
+            #[strong]
+            opened_repo,
             move |result| {
                 match result {
                     Ok(file) => match file.path() {
-                        Some(path) => load_history(&path, &list, &stack, &overlay),
+                        Some(path) => load_history(&path, &list, &stack, &overlay, &opened_repo),
                         None => {
                             overlay.add_toast(adw::Toast::new("Only local folders can be opened."))
                         }
@@ -296,11 +332,18 @@ fn is_dialog_dismissed(err: &glib::Error) -> bool {
     err.matches(gtk::DialogError::Dismissed) || err.matches(gtk::DialogError::Cancelled)
 }
 
-fn load_history(path: &Path, list: &gtk::ListBox, stack: &gtk::Stack, overlay: &adw::ToastOverlay) {
+fn load_history(
+    path: &Path,
+    list: &gtk::ListBox,
+    stack: &gtk::Stack,
+    overlay: &adw::ToastOverlay,
+    opened_repo: &RefCell<Option<PathBuf>>,
+) {
     match git::load_commits(path) {
         Ok(commits) => {
+            *opened_repo.borrow_mut() = Some(path.to_path_buf());
             replace_rows(list, &commits);
-            stack.set_visible_child_name("list");
+            stack.set_visible_child_name("open");
         }
         Err(err) => {
             overlay.add_toast(adw::Toast::new(&format!(
@@ -315,6 +358,7 @@ fn replace_rows(list: &gtk::ListBox, commits: &[CommitInfo]) {
     for commit in commits {
         list.append(&commit_row(commit));
     }
+    list.unselect_all();
 }
 
 fn commit_row(commit: &CommitInfo) -> adw::ActionRow {

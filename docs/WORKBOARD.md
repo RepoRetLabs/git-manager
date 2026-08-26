@@ -47,13 +47,14 @@ last_updated: "2026-08-26"
 |----|------|--------|--------|-------|
 | P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke |
 | P1 | Local git2 open + commit list | `done` | `9bcc4c7` | git2 no https/ssh; CLI `git-mgr`; fixture tests |
-| P2 | GtkSourceView message + diff preview | `active` | — | git2 message+diff + fixture (2.2/2.3); UI not started |
+| P2 | GtkSourceView message + diff preview | `active` | — | git2 message+diff (2.2/2.3); 2.4 split + empty preview; selection does not load SourceView yet |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
 | P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
 | P5 | Metainfo, man page, vendor `.deb` | `open` | — | Policy when producing `.deb` |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 P2 2.4: OverlaySplitView list | empty “Select a commit” preview after open. Selection does not load a diff. P2 stays `active`.
 - 2026-08-26 P2 2.2/2.3: git2 full message + first-parent unified diff; fixture pins two→three `note.txt` patch. P2 UI not started; P2 stays `active`.
 - 2026-08-26 P1 local commit list: git2 default-features false, CLI `git-mgr`, walk fixture tests, fmt/clippy/audit/meson. P1 `done`; P2 `active`.
 - 2026-08-26 P0 gates green: fmt, kit clippy, audit, meson compile, window smoke (`timeout` 124). P0 `done`; P1 `active`.
