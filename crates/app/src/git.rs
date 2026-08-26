@@ -83,22 +83,29 @@ pub struct FileSides {
     pub binary: bool,
 }
 
-/// One aligned row in a side-by-side file compare.
+/// Highlight kind for a span of before/after text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlignKind {
-    Context,
     Removed,
     Added,
-    Pad,
+    Context,
 }
 
-/// Line-aligned before/after text so unique lines leave a spacer on the other side.
+/// Character offsets (GTK text offsets) of added or removed content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextMark {
+    pub start: usize,
+    pub end: usize,
+    pub kind: AlignKind,
+}
+
+/// Line-aligned before/after text. Marks cover only added/removed spans, not context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlignedSides {
     pub left: String,
     pub right: String,
-    pub left_kind: Vec<AlignKind>,
-    pub right_kind: Vec<AlignKind>,
+    pub left_marks: Vec<TextMark>,
+    pub right_marks: Vec<TextMark>,
 }
 
 /// Pair old/new file text like a side-by-side editor (pad where the other side changed).
@@ -107,63 +114,51 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     let old_lines = split_display_lines(old.unwrap_or(""));
     let new_lines = split_display_lines(new.unwrap_or(""));
     let ops = line_diff(&old_lines, &new_lines);
-    let mut left = Vec::new();
-    let mut right = Vec::new();
-    let mut left_kind = Vec::new();
-    let mut right_kind = Vec::new();
+    let mut left = SideBuf::default();
+    let mut right = SideBuf::default();
     let mut i = 0;
     while i < ops.len() {
         match ops[i] {
             DiffOp::Equal(ai, bi) => {
-                left.push(old_lines[ai]);
-                right.push(new_lines[bi]);
-                left_kind.push(AlignKind::Context);
-                right_kind.push(AlignKind::Context);
+                left.push_plain(old_lines[ai]);
+                right.push_plain(new_lines[bi]);
                 i += 1;
             }
-            DiffOp::Delete(_) | DiffOp::Insert(_) => {
-                let mut dels = Vec::new();
-                let mut ins = Vec::new();
-                while i < ops.len() {
-                    match ops[i] {
-                        DiffOp::Delete(ai) => {
-                            dels.push(ai);
-                            i += 1;
-                        }
-                        DiffOp::Insert(bi) => {
-                            ins.push(bi);
-                            i += 1;
-                        }
-                        DiffOp::Equal(_, _) => break,
+            DiffOp::Delete(ai) => {
+                if let Some(DiffOp::Insert(bi)) = ops.get(i + 1).copied() {
+                    let old_line = old_lines[ai];
+                    let new_line = new_lines[bi];
+                    if old_line == new_line {
+                        left.push_plain(old_line);
+                        right.push_plain(new_line);
+                    } else if lines_are_similar(old_line, new_line) {
+                        left.push_spans(&inline_left(old_line, new_line));
+                        right.push_spans(&inline_right(old_line, new_line));
+                    } else {
+                        left.push_marked(old_line, AlignKind::Removed);
+                        right.push_marked(new_line, AlignKind::Added);
                     }
+                    i += 2;
+                } else {
+                    left.push_marked(old_lines[ai], AlignKind::Removed);
+                    right.push_pad();
+                    i += 1;
                 }
-                let pairs = dels.len().min(ins.len());
-                for k in 0..pairs {
-                    left.push(old_lines[dels[k]]);
-                    right.push(new_lines[ins[k]]);
-                    left_kind.push(AlignKind::Removed);
-                    right_kind.push(AlignKind::Added);
-                }
-                for &ai in &dels[pairs..] {
-                    left.push(old_lines[ai]);
-                    right.push("");
-                    left_kind.push(AlignKind::Removed);
-                    right_kind.push(AlignKind::Pad);
-                }
-                for &bi in &ins[pairs..] {
-                    left.push("");
-                    right.push(new_lines[bi]);
-                    left_kind.push(AlignKind::Pad);
-                    right_kind.push(AlignKind::Added);
-                }
+            }
+            DiffOp::Insert(bi) => {
+                left.push_pad();
+                right.push_marked(new_lines[bi], AlignKind::Added);
+                i += 1;
             }
         }
     }
+    let (left_text, left_marks) = left.finish();
+    let (right_text, right_marks) = right.finish();
     AlignedSides {
-        left: join_display_lines(&left),
-        right: join_display_lines(&right),
-        left_kind,
-        right_kind,
+        left: left_text,
+        right: right_text,
+        left_marks,
+        right_marks,
     }
 }
 
@@ -185,12 +180,146 @@ fn split_display_lines(text: &str) -> Vec<&str> {
     lines
 }
 
-fn join_display_lines(lines: &[&str]) -> String {
-    if lines.is_empty() {
-        return String::new();
+#[derive(Default)]
+struct SideBuf {
+    text: String,
+    marks: Vec<TextMark>,
+    chars: usize,
+}
+
+impl SideBuf {
+    fn push_plain(&mut self, line: &str) {
+        self.text.push_str(line);
+        self.chars += line.chars().count();
+        self.text.push('\n');
+        self.chars += 1;
     }
-    let mut out = lines.join("\n");
-    out.push('\n');
+
+    fn push_pad(&mut self) {
+        self.text.push('\n');
+        self.chars += 1;
+    }
+
+    fn push_marked(&mut self, line: &str, kind: AlignKind) {
+        if !line.is_empty() {
+            let start = self.chars;
+            self.text.push_str(line);
+            self.chars += line.chars().count();
+            self.marks.push(TextMark {
+                start,
+                end: self.chars,
+                kind,
+            });
+        }
+        self.text.push('\n');
+        self.chars += 1;
+    }
+
+    fn push_spans(&mut self, pieces: &[(AlignKind, &str)]) {
+        for &(kind, piece) in pieces {
+            if piece.is_empty() {
+                continue;
+            }
+            let start = self.chars;
+            self.text.push_str(piece);
+            self.chars += piece.chars().count();
+            if matches!(kind, AlignKind::Removed | AlignKind::Added) {
+                self.marks.push(TextMark {
+                    start,
+                    end: self.chars,
+                    kind,
+                });
+            }
+        }
+        self.text.push('\n');
+        self.chars += 1;
+    }
+
+    fn finish(self) -> (String, Vec<TextMark>) {
+        (self.text, self.marks)
+    }
+}
+
+fn lines_are_similar(a: &str, b: &str) -> bool {
+    if a == b || a.is_empty() || b.is_empty() {
+        return a == b;
+    }
+    let max = a.chars().count().max(b.chars().count());
+    let min = a.chars().count().min(b.chars().count());
+    if max > 2000 {
+        return false;
+    }
+    let common = char_lcs_len(a, b);
+    common * 2 >= max && common * 5 >= min * 2
+}
+
+fn char_lcs_len(a: &str, b: &str) -> usize {
+    let ac: Vec<char> = a.chars().collect();
+    let bc: Vec<char> = b.chars().collect();
+    let n = ac.len();
+    let m = bc.len();
+    if n.saturating_mul(m) > 80_000 {
+        return 0;
+    }
+    let mut prev = vec![0usize; m + 1];
+    let mut cur = vec![0usize; m + 1];
+    for ch in ac {
+        for (j, other) in bc.iter().enumerate() {
+            cur[j + 1] = if ch == *other {
+                prev[j] + 1
+            } else {
+                prev[j + 1].max(cur[j])
+            };
+        }
+        std::mem::swap(&mut prev, &mut cur);
+        cur.fill(0);
+    }
+    prev[m]
+}
+
+fn tokenize(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut last = 0;
+    let mut prev_word: Option<bool> = None;
+    for (i, c) in s.char_indices() {
+        let is_word = c.is_alphanumeric() || c == '_';
+        if prev_word.is_some_and(|prev| prev != is_word) {
+            out.push(&s[last..i]);
+            last = i;
+        }
+        prev_word = Some(is_word);
+    }
+    if last < s.len() {
+        out.push(&s[last..]);
+    }
+    out
+}
+
+fn inline_left<'a>(old: &'a str, new: &str) -> Vec<(AlignKind, &'a str)> {
+    let ot = tokenize(old);
+    let nt = tokenize(new);
+    let mut out = Vec::new();
+    for op in line_diff(&ot, &nt) {
+        match op {
+            DiffOp::Equal(i, _) => out.push((AlignKind::Context, ot[i])),
+            DiffOp::Delete(i) => out.push((AlignKind::Removed, ot[i])),
+            DiffOp::Insert(_) => {}
+        }
+    }
+    out
+}
+
+fn inline_right<'a>(old: &str, new: &'a str) -> Vec<(AlignKind, &'a str)> {
+    let ot = tokenize(old);
+    let nt = tokenize(new);
+    let mut out = Vec::new();
+    for op in line_diff(&ot, &nt) {
+        match op {
+            DiffOp::Equal(_, j) => out.push((AlignKind::Context, nt[j])),
+            DiffOp::Insert(j) => out.push((AlignKind::Added, nt[j])),
+            DiffOp::Delete(_) => {}
+        }
+    }
     out
 }
 
@@ -734,6 +863,20 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    fn marked(text: &str, marks: &[TextMark]) -> Vec<(AlignKind, String)> {
+        marks
+            .iter()
+            .map(|mark| {
+                let piece: String = text
+                    .chars()
+                    .skip(mark.start)
+                    .take(mark.end.saturating_sub(mark.start))
+                    .collect();
+                (mark.kind, piece)
+            })
+            .collect()
+    }
+
     /// Oldest-first creation order. Walk / `git log` must reverse this.
     const FIXTURE_OLDEST_FIRST: [FixtureSpec; 3] = [
         FixtureSpec {
@@ -1165,8 +1308,14 @@ Binary files /dev/null and b/nul.bin differ
         let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         assert_eq!(aligned.left, "two\n");
         assert_eq!(aligned.right, "three\n");
-        assert_eq!(aligned.left_kind, [AlignKind::Removed]);
-        assert_eq!(aligned.right_kind, [AlignKind::Added]);
+        assert_eq!(
+            marked(&aligned.left, &aligned.left_marks),
+            vec![(AlignKind::Removed, "two".into())]
+        );
+        assert_eq!(
+            marked(&aligned.right, &aligned.right_marks),
+            vec![(AlignKind::Added, "three".into())]
+        );
         let loaded = load_file_sides(tmp.path(), &commits[0].id, "note.txt").expect("load sides");
         assert_eq!(loaded, sides);
     }
@@ -1190,8 +1339,11 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(sides.new_text.as_deref(), Some("one\n"));
         assert!(!sides.binary);
         let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
-        assert_eq!(aligned.left_kind, [AlignKind::Pad]);
-        assert_eq!(aligned.right_kind, [AlignKind::Added]);
+        assert!(aligned.left_marks.is_empty());
+        assert_eq!(
+            marked(&aligned.right, &aligned.right_marks),
+            vec![(AlignKind::Added, "one".into())]
+        );
     }
 
     #[test]
@@ -1199,12 +1351,39 @@ Binary files /dev/null and b/nul.bin differ
         let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
         assert_eq!(aligned.left, "keep\ngone\n");
         assert_eq!(aligned.right, "keep\nnew\n");
-        assert_eq!(aligned.left_kind, [AlignKind::Context, AlignKind::Removed]);
-        assert_eq!(aligned.right_kind, [AlignKind::Context, AlignKind::Added]);
+        assert_eq!(
+            marked(&aligned.left, &aligned.left_marks),
+            vec![(AlignKind::Removed, "gone".into())]
+        );
+        assert_eq!(
+            marked(&aligned.right, &aligned.right_marks),
+            vec![(AlignKind::Added, "new".into())]
+        );
         let extra = align_sides(Some("a\nb\n"), Some("a\n"));
-        assert_eq!(extra.left_kind, [AlignKind::Context, AlignKind::Removed]);
-        assert_eq!(extra.right_kind, [AlignKind::Context, AlignKind::Pad]);
+        assert_eq!(
+            marked(&extra.left, &extra.left_marks),
+            vec![(AlignKind::Removed, "b".into())]
+        );
+        assert!(extra.right_marks.is_empty());
         assert_eq!(extra.right, "a\n\n");
+    }
+
+    #[test]
+    fn align_sides_inline_only_changed_tokens() {
+        let aligned = align_sides(Some("hello world\n"), Some("hello earth\n"));
+        assert_eq!(aligned.left, "hello world\n");
+        assert_eq!(aligned.right, "hello earth\n");
+        assert_eq!(
+            marked(&aligned.left, &aligned.left_marks),
+            vec![(AlignKind::Removed, "world".into())]
+        );
+        assert_eq!(
+            marked(&aligned.right, &aligned.right_marks),
+            vec![(AlignKind::Added, "earth".into())]
+        );
+        let same = align_sides(Some("unchanged\nsecond\n"), Some("unchanged\nsecond\n"));
+        assert!(same.left_marks.is_empty());
+        assert!(same.right_marks.is_empty());
     }
 
     #[test]

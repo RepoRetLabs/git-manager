@@ -59,8 +59,8 @@ impl PreviewPane {
         let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
-        apply_diff_tags(&self.before_buf, &aligned.left_kind);
-        apply_diff_tags(&self.after_buf, &aligned.right_kind);
+        apply_diff_tags(&self.before_buf, &aligned.left_marks);
+        apply_diff_tags(&self.after_buf, &aligned.right_marks);
         self.stack.set_visible_child_name("preview");
     }
 }
@@ -1179,41 +1179,21 @@ fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
             .build();
         table.add(&tag);
     }
-    if table.lookup("diff-pad").is_none() {
-        let tag = gtk::TextTag::builder()
-            .name("diff-pad")
-            .background_rgba(&gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12))
-            .build();
-        table.add(&tag);
-    }
 }
 
-fn apply_diff_tags(buffer: &sourceview5::Buffer, kinds: &[AlignKind]) {
-    if kinds.is_empty() {
-        return;
-    }
-    let mut iter = buffer.start_iter();
-    for kind in kinds {
-        let line_start = iter;
-        if !iter.ends_line() {
-            iter.forward_to_line_end();
+fn apply_diff_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
+    for mark in marks {
+        if mark.start >= mark.end {
+            continue;
         }
-        let mut line_end = iter;
-        if !line_end.is_end() {
-            line_end.forward_char();
-        }
-        let tag = match kind {
-            AlignKind::Removed => Some("diff-removed"),
-            AlignKind::Added => Some("diff-added"),
-            AlignKind::Pad => Some("diff-pad"),
-            AlignKind::Context => None,
+        let name = match mark.kind {
+            AlignKind::Removed => "diff-removed",
+            AlignKind::Added => "diff-added",
+            AlignKind::Context => continue,
         };
-        if let Some(name) = tag {
-            buffer.apply_tag_by_name(name, &line_start, &line_end);
-        }
-        if !iter.forward_line() {
-            break;
-        }
+        let start = buffer.iter_at_offset(mark.start as i32);
+        let end = buffer.iter_at_offset(mark.end as i32);
+        buffer.apply_tag_by_name(name, &start, &end);
     }
 }
 
