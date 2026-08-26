@@ -45,7 +45,7 @@ last_updated: "2026-08-26"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke; SHA filled after commit |
+| P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke |
 | P1 | Local git2 open + commit list | `active` | — | Read-only; no network; no hooks |
 | P2 | GtkSourceView message + diff preview | `open` | — | Untrusted content as data |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
