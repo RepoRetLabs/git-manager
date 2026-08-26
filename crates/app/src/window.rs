@@ -15,7 +15,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{AdjustmentExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt};
-use sourceview5::prelude::{BufferExt, ViewExt};
+use sourceview5::prelude::{BufferExt, GutterRendererExt, ViewExt};
 
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
@@ -1141,7 +1141,7 @@ fn labeled_pane(title: &str, child: &impl glib::object::IsA<gtk::Widget>) -> gtk
 }
 
 fn preview_source_view(buffer: &sourceview5::Buffer) -> sourceview5::View {
-    sourceview5::View::builder()
+    let view = sourceview5::View::builder()
         .buffer(buffer)
         .editable(false)
         .monospace(true)
@@ -1153,7 +1153,21 @@ fn preview_source_view(buffer: &sourceview5::Buffer) -> sourceview5::View {
         .right_margin(8)
         .top_margin(8)
         .bottom_margin(8)
-        .build()
+        .build();
+    top_align_line_numbers(&view);
+    view
+}
+
+fn top_align_line_numbers(view: &sourceview5::View) {
+    let gutter = ViewExt::gutter(view, gtk::TextWindowType::Left);
+    let mut child = gutter.first_child();
+    while let Some(widget) = child {
+        if let Some(renderer) = widget.downcast_ref::<sourceview5::GutterRenderer>() {
+            renderer.set_yalign(0.0);
+            renderer.set_alignment_mode(sourceview5::GutterRendererAlignmentMode::First);
+        }
+        child = widget.next_sibling();
+    }
 }
 
 fn bind_preview_display(view: &sourceview5::View, settings: Option<&gio::Settings>) {

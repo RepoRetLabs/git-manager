@@ -65,3 +65,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Restored nested expander list background; file icon/text match the commit title line; message uses caption-size dim text like the expander subtitle
 - Preview height sync no longer oscillates with wrap or scrollbar width.
 - Before/after replacement hunks sit on the same rows instead of stacking deletes then adds.
+- Preview line numbers stay top-aligned when wrap or height-sync pads a row.
