@@ -39,3 +39,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - `run-dev.sh` reports which pkg-config module is missing (`libgit2.pc` vs GTK) and skips the `-dev` probe on `--no-build`
 - `build-aux/cargo.sh` installs `git-mgr` via temp+`mv` so a rebuild does not fail with ETXTBSY while the app is running
 - GtkSourceView commit preview uses Adwaita / Adwaita-dark to match follow / light / dark (not a fixed light scheme)
+- Expander file rows use MIME icons, one-line names, and a continuous indented list; commit message uses caption/dim-label on `@view_bg_color`

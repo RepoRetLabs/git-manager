@@ -16,7 +16,7 @@ use gtk::glib::clone;
 use sourceview5::prelude::BufferExt;
 
 use crate::chrome;
-use crate::git::{self, CommitFile, CommitInfo, FileChangeKind, FileSides};
+use crate::git::{self, CommitFile, CommitInfo, FileSides};
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{self, KEY_STYLE_VARIANT};
 use crate::theme;
@@ -580,11 +580,12 @@ fn file_row(
     let path = file.path.clone();
     let row = adw::ActionRow::builder()
         .title(file.path.as_str())
-        .subtitle(file_kind_label(file.kind))
         .use_markup(false)
         .title_lines(1)
         .activatable(true)
+        .css_classes(["commit-file"])
         .build();
+    row.add_prefix(&file_mime_icon(&file.path));
     let commit_id = commit_id.to_string();
     let repo_path = repo_path.to_path_buf();
     row.connect_activated(clone!(
@@ -600,14 +601,12 @@ fn file_row(
     row
 }
 
-fn file_kind_label(kind: FileChangeKind) -> &'static str {
-    match kind {
-        FileChangeKind::Added => "Added",
-        FileChangeKind::Deleted => "Deleted",
-        FileChangeKind::Modified => "Modified",
-        FileChangeKind::Renamed => "Renamed",
-        FileChangeKind::Copied => "Copied",
-    }
+fn file_mime_icon(path: &str) -> gtk::Image {
+    let (content_type, _) = gio::content_type_guess(Some(Path::new(path)), None::<&[u8]>);
+    let image = gtk::Image::from_gicon(&gio::content_type_get_icon(&content_type));
+    image.set_pixel_size(16);
+    image.add_css_class("commit-file-icon");
+    image
 }
 
 fn message_row(message: &str) -> gtk::ListBoxRow {
@@ -617,14 +616,10 @@ fn message_row(message: &str) -> gtk::ListBoxRow {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .selectable(true)
-        .css_classes(["commit-message", "monospace"])
-        .build();
-    let frame = gtk::Frame::builder()
-        .child(&label)
-        .css_classes(["card", "commit-message-frame"])
+        .css_classes(["commit-message", "monospace", "caption", "dim-label"])
         .build();
     gtk::ListBoxRow::builder()
-        .child(&frame)
+        .child(&label)
         .activatable(false)
         .selectable(false)
         .css_classes(["commit-message-row"])
