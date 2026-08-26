@@ -39,7 +39,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Replace this page with the application content.")
-        .icon_name(&format!("{APP_ID}-symbolic"))
+        .icon_name(format!("{APP_ID}-symbolic"))
         .build();
 
     let header = adw::HeaderBar::new();

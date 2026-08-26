@@ -12,12 +12,12 @@ related:
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
-last_updated: "2026-08-25"
+last_updated: "2026-08-26"
 ---
 
 # Workboard
 
-**Updated:** 2026-08-25  
+**Updated:** 2026-08-26  
 **Primary program:** foundations-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -45,8 +45,8 @@ last_updated: "2026-08-25"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | `5aeec47` | Product tree at root; clippy/meson blocked (no gtk4.pc / meson) |
-| P1 | Local git2 open + commit list | `open` | — | Read-only; no network; no hooks |
+| P0 | Identity + wrapper instantiate + empty Adw shell | `done` | — | fmt/clippy/audit/meson/window smoke; SHA filled after commit |
+| P1 | Local git2 open + commit list | `active` | — | Read-only; no network; no hooks |
 | P2 | GtkSourceView message + diff preview | `open` | — | Untrusted content as data |
 | P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
 | P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
@@ -54,6 +54,7 @@ last_updated: "2026-08-25"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 P0 gates green: fmt, kit clippy, audit, meson compile, window smoke (`timeout` 124). P0 `done`; P1 `active`.
 - 2026-08-25 P0 product copy-out `5aeec47`. `cargo fmt` and `cargo audit` pass. Clippy/meson skipped: no `gtk4.pc` / meson on host. P0 remains `active`.
 - 2026-08-25 Registered **foundations-v1**; P0 `active`.
 

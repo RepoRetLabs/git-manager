@@ -14,7 +14,7 @@ related:
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ../../../kit/rules/verification-and-ops.md
-last_updated: "2026-08-25"
+last_updated: "2026-08-26"
 ---
 
 # Foundations v1 — order of operations
@@ -164,9 +164,9 @@ Board policy defers **implementation coding** until a phase is `active`. This an
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0 is `active`.** P1–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md). **P0 shipped.** **P1 is `active`.** P2–P5 stay `open`.
 
-### P0 — Identity and empty shell *(active)*
+### P0 — Identity and empty shell *(shipped)*
 
 **Do**
 
@@ -193,7 +193,7 @@ Live status is on the [workboard](../../WORKBOARD.md). **P0 is `active`.** P1–
 - Phase smoke: `meson setup` / `meson compile` (or wrapper `run-dev.sh`); window appears. **Not** Domain A/B.
 - No coverage threshold until one is declared in RULES.
 
-### P1 — Local git2 open + commit list *(not active)*
+### P1 — Local git2 open + commit list *(active)*
 
 **Do:** local `git2::Repository::open`; walk commits into a list (GtkListView/ListBox); error toast on non-repo; **in-tree git fixture** for the walk (qa-rules: fixture is a contract, same change set).  
 **Do not:** fetch, credentials, hooks, write, `https`/`ssh` features.  
