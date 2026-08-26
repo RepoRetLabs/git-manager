@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.2"
+version: "0.1.3"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-08-26"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. v1 does **not** use the network and does **not** write to repositories. P1 opens **local** repositories read-only for the commit list and does not fetch.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. v1 does **not** use the network and does **not** write to repositories. P1 opens **local** repositories read-only for the commit list and does not fetch. Commit preview loads the full message and a first-parent unified diff via git2 without checkout, hooks, or network.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -97,6 +97,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.3 | Commit preview: full message + first-parent unified diff via git2; still local and read-only |
 | 0.1.2 | P1 opens local repos read-only for the commit list; does not fetch |
 | 0.1.1 | Working ID `io.github.gitmanager.GitManager`; GSettings/XDG still hold no secrets; Rust inventory cited |
 | 0.1.0 | Initial trust boundary: privacy-first, no credential store, v1 local-only and read-only; certification operator guide |

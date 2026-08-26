@@ -19,6 +19,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - [docs/WORKBOARD.md](docs/WORKBOARD.md) + [foundations-v1 OOO](docs/plan/foundations-v1/OOO.md) (P0 active)
 - P0 empty Adw shell at repo root (copy-out of `docs/gnome-app-wrapper/tree/`); identity `io.github.gitmanager.GitManager` / CLI `git-mgr` / GSettings `/io/github/gitmanager/GitManager/`
 - P1 local read-only commit list; `git2` without `https`/`ssh`; walk fixture in `crates/app/src/git.rs` tests
+- Read-only commit full message and first-parent unified diff via git2 (`CommitPreview`); root commits diff against the empty tree; in-tree fixture pins the `note.txt` two→three patch. No checkout, hooks, or network. Not a UI claim.
 - P2 starts wiring GtkSourceView 5 (`sourceview5` 0.11 `v5_16`; Meson/`run-dev.sh` probe `gtksourceview-5`)
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
