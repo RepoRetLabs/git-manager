@@ -26,4 +26,9 @@ case "$buildtype" in
     ;;
 esac
 
-cp "$CARGO_TARGET_DIR/$cargo_profile/git-mgr" "$output"
+# mv over a running git-mgr (Linux keeps the old inode). In-place cp hits ETXTBSY.
+src="$CARGO_TARGET_DIR/$cargo_profile/git-mgr"
+tmp="$output.tmp.$$"
+cp "$src" "$tmp"
+chmod +x "$tmp"
+mv -f "$tmp" "$output"
