@@ -160,6 +160,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
+    let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
 
     let header = adw::HeaderBar::new();
 
@@ -297,6 +298,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             expanders,
             #[strong]
+            selected_file,
+            #[strong]
             preview,
             move |_, _| {
                 pick_repository(
@@ -307,6 +310,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     &opened_repo,
                     &commits,
                     &expanders,
+                    &selected_file,
                     &preview,
                 )
             }
@@ -330,6 +334,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             expanders,
             #[strong]
+            selected_file,
+            #[strong]
             preview,
             move |_, param| {
                 let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
@@ -343,6 +349,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     &opened_repo,
                     &commits,
                     &expanders,
+                    &selected_file,
                     &preview,
                 );
             }
@@ -352,11 +359,50 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
+    let deselect = gtk::GestureClick::new();
+    deselect.set_propagation_phase(gtk::PropagationPhase::Capture);
+    deselect.connect_pressed(clone!(
+        #[strong]
+        window,
+        #[strong]
+        selected_file,
+        #[strong]
+        preview,
+        move |_, _, x, y| {
+            let Some(picked) = window.pick(x, y, gtk::PickFlags::DEFAULT) else {
+                return;
+            };
+            if widget_is_or_inside_file(&picked) {
+                return;
+            }
+            clear_file_selection(&selected_file, &preview);
+        }
+    ));
+    window.add_controller(deselect);
+
     if !files.is_empty() {
         open_files(&window, files);
     }
 
     window.present();
+}
+
+fn widget_is_or_inside_file(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        if node.has_css_class("commit-file") {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+fn clear_file_selection(selected_file: &RefCell<Option<gtk::ListBoxRow>>, preview: &PreviewPane) {
+    if let Some(row) = selected_file.borrow_mut().take() {
+        row.remove_css_class("selected");
+    }
+    preview.show_none();
 }
 
 fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {
@@ -384,6 +430,7 @@ fn pick_repository(
     opened_repo: &Rc<RefCell<Option<PathBuf>>>,
     commits: &Rc<RefCell<Vec<CommitInfo>>>,
     expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    selected_file: &Rc<RefCell<Option<gtk::ListBoxRow>>>,
     preview: &PreviewPane,
 ) {
     let dialog = gtk::FileDialog::builder()
@@ -408,6 +455,8 @@ fn pick_repository(
             #[strong]
             expanders,
             #[strong]
+            selected_file,
+            #[strong]
             preview,
             move |result| {
                 match result {
@@ -420,6 +469,7 @@ fn pick_repository(
                             &opened_repo,
                             &commits,
                             &expanders,
+                            &selected_file,
                             &preview,
                         ),
                         None => {
@@ -446,6 +496,7 @@ fn load_history(
     opened_repo: &Rc<RefCell<Option<PathBuf>>>,
     stored: &Rc<RefCell<Vec<CommitInfo>>>,
     expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    selected_file: &Rc<RefCell<Option<gtk::ListBoxRow>>>,
     preview: &PreviewPane,
 ) {
     match git::load_commits(path) {
@@ -460,7 +511,7 @@ fn load_history(
                 stored: stored.clone(),
                 expanders: expanders.clone(),
                 preview: preview.clone(),
-                selected_file: Rc::new(RefCell::new(None)),
+                selected_file: selected_file.clone(),
             };
             replace_rows(&commits, &reload);
             stack.set_visible_child_name("open");
@@ -696,7 +747,7 @@ fn meta_row(
     let hash = gtk::Button::builder()
         .label(short_id)
         .has_frame(false)
-        .css_classes(["flat", "commit-hash", "monospace", "caption"])
+        .css_classes(["flat", "commit-hash", "monospace"])
         .tooltip_text("Copy commit id")
         .build();
     let full_id = commit_id.to_string();
@@ -716,7 +767,7 @@ fn meta_row(
     });
     let restore = gtk::Button::builder()
         .label("Restore")
-        .css_classes(["destructive-action", "commit-restore", "caption"])
+        .css_classes(["destructive-action", "commit-restore"])
         .tooltip_text(if is_head {
             "Already the latest commit"
         } else {
@@ -791,6 +842,7 @@ fn confirm_restore(
                             &reload.opened_repo,
                             &reload.stored,
                             &reload.expanders,
+                            &reload.selected_file,
                             &reload.preview,
                         );
                     }
