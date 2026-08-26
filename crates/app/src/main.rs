@@ -7,6 +7,7 @@ mod about;
 mod chrome;
 mod git;
 mod identity;
+mod line_gutter;
 mod preferences;
 mod settings;
 mod theme;

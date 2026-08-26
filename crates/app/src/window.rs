@@ -15,7 +15,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{AdjustmentExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt};
-use sourceview5::prelude::{BufferExt, GutterRendererExt, ViewExt};
+use sourceview5::prelude::{BufferExt, ViewExt};
 
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
@@ -56,7 +56,14 @@ struct PreviewAlign {
     last_after_w: Cell<i32>,
     change_only: Cell<bool>,
     hunk_ends: RefCell<Vec<usize>>,
-    gap_overlays: RefCell<Vec<gtk::Widget>>,
+    gap_px: Cell<i32>,
+    gap_overlays: RefCell<Vec<GapOverlay>>,
+}
+
+struct GapOverlay {
+    widget: gtk::Widget,
+    line: i32,
+    before_side: bool,
 }
 
 impl PreviewPane {
@@ -1114,6 +1121,7 @@ fn build_preview_pane(
         last_after_w: Cell::new(0),
         change_only: Cell::new(false),
         hunk_ends: RefCell::new(Vec::new()),
+        gap_px: Cell::new(0),
         gap_overlays: RefCell::new(Vec::new()),
     });
     let before_scroll = gtk::ScrolledWindow::builder()
@@ -1332,20 +1340,8 @@ fn preview_source_view(buffer: &sourceview5::Buffer) -> sourceview5::View {
         .top_margin(8)
         .bottom_margin(8)
         .build();
-    top_align_line_numbers(&view);
+    crate::line_gutter::install(&view);
     view
-}
-
-fn top_align_line_numbers(view: &sourceview5::View) {
-    let gutter = ViewExt::gutter(view, gtk::TextWindowType::Left);
-    let mut child = gutter.first_child();
-    while let Some(widget) = child {
-        if let Some(renderer) = widget.downcast_ref::<sourceview5::GutterRenderer>() {
-            renderer.set_yalign(0.0);
-            renderer.set_alignment_mode(sourceview5::GutterRendererAlignmentMode::First);
-        }
-        child = widget.next_sibling();
-    }
 }
 
 fn bind_preview_display(view: &sourceview5::View, settings: Option<&gio::Settings>) {
@@ -1521,6 +1517,22 @@ fn connect_preview_height_align(
     });
     connect_wrap_width_notify(&before_scroll.hadjustment(), align, true, schedule.clone());
     connect_wrap_width_notify(&after_scroll.hadjustment(), align, false, schedule.clone());
+    let relocate = Rc::new({
+        let before = before.clone();
+        let after = after.clone();
+        let align = align.clone();
+        move || relocate_hunk_gap_overlays(&before, &after, &align)
+    });
+    before_scroll.vadjustment().connect_value_changed(clone!(
+        #[strong]
+        relocate,
+        move |_| relocate()
+    ));
+    after_scroll.vadjustment().connect_value_changed(clone!(
+        #[strong]
+        relocate,
+        move |_| relocate()
+    ));
     before.connect_realize(clone!(
         #[strong]
         schedule,
@@ -1692,12 +1704,13 @@ fn align_preview_heights(
             align_clear.settling.set(false);
         });
     }
-    place_hunk_gap_overlays(before, after, align, gap);
+    align.gap_px.set(gap);
+    place_hunk_gap_overlays(before, after, align);
     let before_later = before.clone();
     let after_later = after.clone();
     let align_later = align.clone();
     glib::timeout_add_local_once(Duration::from_millis(50), move || {
-        place_hunk_gap_overlays(&before_later, &after_later, &align_later, gap);
+        place_hunk_gap_overlays(&before_later, &after_later, &align_later);
     });
     align.busy.set(false);
 }
@@ -1778,11 +1791,11 @@ fn clear_hunk_gap_overlays(
 ) {
     let before_w = before.upcast_ref::<gtk::Widget>().clone();
     let after_w = after.upcast_ref::<gtk::Widget>().clone();
-    for child in align.gap_overlays.borrow_mut().drain(..) {
-        if child.parent().as_ref() == Some(&before_w) {
-            before.remove(&child);
-        } else if child.parent().as_ref() == Some(&after_w) {
-            after.remove(&child);
+    for overlay in align.gap_overlays.borrow_mut().drain(..) {
+        if overlay.widget.parent().as_ref() == Some(&before_w) {
+            before.remove(&overlay.widget);
+        } else if overlay.widget.parent().as_ref() == Some(&after_w) {
+            after.remove(&overlay.widget);
         }
     }
 }
@@ -1791,42 +1804,78 @@ fn place_hunk_gap_overlays(
     before: &sourceview5::View,
     after: &sourceview5::View,
     align: &PreviewAlign,
-    gap: i32,
 ) {
     clear_hunk_gap_overlays(before, after, align);
+    let gap = align.gap_px.get();
     if !align.change_only.get() || gap <= 0 {
         return;
     }
     let line_space = ((gap - HUNK_RULE_PX) / 2).max(8);
-    let bbuf = before.buffer();
-    let abuf = after.buffer();
     let mut overlays = align.gap_overlays.borrow_mut();
     for &line in align.hunk_ends.borrow().iter() {
-        place_gap_on_view(before, &bbuf, line as i32, line_space, gap, &mut overlays);
-        place_gap_on_view(after, &abuf, line as i32, line_space, gap, &mut overlays);
+        let line = line as i32;
+        if let Some(marker) = add_gap_on_view(before, line, line_space, gap) {
+            overlays.push(GapOverlay {
+                widget: marker,
+                line,
+                before_side: true,
+            });
+        }
+        if let Some(marker) = add_gap_on_view(after, line, line_space, gap) {
+            overlays.push(GapOverlay {
+                widget: marker,
+                line,
+                before_side: false,
+            });
+        }
     }
 }
 
-fn place_gap_on_view(
+fn add_gap_on_view(
     view: &sourceview5::View,
-    buffer: &gtk::TextBuffer,
     line: i32,
     line_space: i32,
     gap: i32,
-    overlays: &mut Vec<gtk::Widget>,
-) {
-    let Some(iter) = buffer.iter_at_line(line) else {
-        return;
-    };
+) -> Option<gtk::Widget> {
+    let (wx, wy, width) = gap_overlay_pos(view, line, gap)?;
+    let marker = hunk_gap_marker(line_space, gap);
+    marker.set_size_request(width, gap);
+    view.add_overlay(&marker, wx, wy);
+    Some(marker.upcast())
+}
+
+fn gap_overlay_pos(view: &sourceview5::View, line: i32, gap: i32) -> Option<(i32, i32, i32)> {
+    let buffer = view.buffer();
+    let iter = buffer.iter_at_line(line)?;
     let (y, height) = view.line_yrange(&iter);
     if height <= gap {
+        return None;
+    }
+    let buf_y = y + height - gap;
+    let (wx, wy) = view.buffer_to_window_coords(gtk::TextWindowType::Text, 0, buf_y);
+    let width = view.visible_rect().width().max(1);
+    Some((wx, wy, width))
+}
+
+fn relocate_hunk_gap_overlays(
+    before: &sourceview5::View,
+    after: &sourceview5::View,
+    align: &PreviewAlign,
+) {
+    let gap = align.gap_px.get();
+    if gap <= 0 {
         return;
     }
-    let marker = hunk_gap_marker(line_space, gap);
-    let width = view.width().max(1);
-    marker.set_size_request(width, gap);
-    view.add_overlay(&marker, 0, y + height - gap);
-    overlays.push(marker.upcast());
+    for overlay in align.gap_overlays.borrow().iter() {
+        let view = if overlay.before_side { before } else { after };
+        let Some((wx, wy, width)) = gap_overlay_pos(view, overlay.line, gap) else {
+            overlay.widget.set_visible(false);
+            continue;
+        };
+        overlay.widget.set_visible(true);
+        overlay.widget.set_size_request(width, gap);
+        view.move_overlay(&overlay.widget, wx, wy);
+    }
 }
 
 fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {

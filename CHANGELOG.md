@@ -75,3 +75,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Line change only keeps original line numbers by hiding context instead of dropping rows.
 - Before and After heading rows share the same height when Open is present.
 - Line change only separates non-adjacent hunks with a blank line, a double rule, and a blank line on both panes.
+- Change-only hunk rules scroll with the text and do not stack line numbers.
