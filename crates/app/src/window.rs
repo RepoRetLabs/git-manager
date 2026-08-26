@@ -649,11 +649,16 @@ fn file_row(
     reload: &HistoryReload,
 ) -> gtk::ListBoxRow {
     let path = file.path.clone();
+    let display = Path::new(&file.path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(file.path.as_str());
     let name = gtk::Label::builder()
-        .label(file.path.as_str())
+        .label(display)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .xalign(0.0)
         .hexpand(true)
+        .tooltip_text(file.path.as_str())
         .css_classes(["commit-file-name"])
         .build();
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -789,8 +794,8 @@ fn meta_row(
     box_.set_margin_end(8);
     box_.set_margin_top(4);
     box_.set_margin_bottom(4);
-    box_.append(&user);
     box_.append(&hash);
+    box_.append(&user);
     box_.append(&spacer);
     box_.append(&restore);
     gtk::ListBoxRow::builder()

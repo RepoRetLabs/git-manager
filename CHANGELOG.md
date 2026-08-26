@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Expander title is date/time then short id; subtitle is the commit subject. Username and short id sit under the message with copy-on-click (Copied flash) and a Restore action (confirmed destructive hard reset).
 - Expanded commit is outlined; file rows have no extra indent, click-to-select with accent hold; Restore is destructive, caption-sized, and disabled on HEAD.
 - Expanded-commit border uses accent and wraps header through Restore; file accent clears on click-away; hash/Restore match username size.
+- Expanded-commit border rounds under Restore; file list shows basename; meta order is short id, username, Restore.
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)
 
