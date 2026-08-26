@@ -363,13 +363,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     deselect.set_propagation_phase(gtk::PropagationPhase::Capture);
     deselect.connect_pressed(clone!(
         #[strong]
-        window,
+        stack,
         #[strong]
         selected_file,
         #[strong]
         preview,
         move |_, _, x, y| {
-            let Some(picked) = window.pick(x, y, gtk::PickFlags::DEFAULT) else {
+            let Some(picked) = stack.pick(x, y, gtk::PickFlags::DEFAULT) else {
                 return;
             };
             if widget_is_or_inside_file(&picked) {
@@ -378,7 +378,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             clear_file_selection(&selected_file, &preview);
         }
     ));
-    window.add_controller(deselect);
+    stack.add_controller(deselect);
 
     if !files.is_empty() {
         open_files(&window, files);
