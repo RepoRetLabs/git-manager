@@ -38,4 +38,5 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 ## Project
 
 - **Name:** Git Manager
+- **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
 - **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory)

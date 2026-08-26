@@ -118,11 +118,12 @@ Do not invent commit SHAs. Do not require a commit for every tracker row.
 2. [Authority map](#authority-map)
 3. [Language surface inventory](#language-surface-inventory)
 4. [Verification before ship](#verification-before-ship)
-5. [Domain modules](#domain-modules)
-6. [When Agent Instruct is in use](#when-agent-instruct-is-in-use)
-7. [Kit baseline](#kit-baseline)
-8. [Upgrading the kit](#upgrading-the-kit)
-9. [Document history](#document-history)
+5. [Git recording (this repository)](#git-recording-this-repository)
+6. [Domain modules](#domain-modules)
+7. [When Agent Instruct is in use](#when-agent-instruct-is-in-use)
+8. [Kit baseline](#kit-baseline)
+9. [Upgrading the kit](#upgrading-the-kit)
+10. [Document history](#document-history)
 
 ---
 
@@ -145,6 +146,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Debian OS / FHS / archive map (resource, not L4) | Root [debian-os-policy.md](../debian-os-policy.md) |
 | Security, inventory, SAST, certification | [rules/security.md](./rules/security.md) |
 | Versioning, CHANGELOG rules, git | [rules/versioning-and-git.md](./rules/versioning-and-git.md) |
+| Git recording (this repo) | [Git recording](#git-recording-this-repository) — default branch, identity, remotes; commit law stays in [versioning-and-git](./rules/versioning-and-git.md) |
 | Verification, completion, checklist | [rules/verification-and-ops.md](./rules/verification-and-ops.md) |
 | Project history (**required**) | Project root [CHANGELOG.md](../CHANGELOG.md) |
 | Kit version history (upstream) | [CHANGELOG.md](./CHANGELOG.md) under `## repo-kit` |
@@ -194,8 +196,23 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.8.2 — **do not** paste kit release history |
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
+| Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
 
 Do **not** add Python, Rust, or C/C++ style or SAST rows while those surfaces are absent. When Rust is introduced: add **only** that inventory row, copy matching `kit/configs/*` to the product path, and fill Domain B + Domain A commands in the **same change set**.
+
+---
+
+## Git recording (this repository)
+
+Policy owner: [versioning-and-git](./rules/versioning-and-git.md). This table is **this repo’s** recording. Do not reprint commit-message or trailer law here.
+
+| Field | Value |
+|-------|--------|
+| Default branch | `main` |
+| Author identity | Local `git config user.name` (`shainemeister`). Resolve `Instructed-by` from that value on every AI-assisted commit. |
+| Remote | None. Optional when added ([remotes](./rules/versioning-and-git.md#remotes)). |
+| Commit messages | Conventional Commits; AI-assisted commits require `Assisted-by` / `Compliance` / `Instructed-by` ([disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)). No `Directed-by`. |
+| History | Root [CHANGELOG.md](../CHANGELOG.md). Do not rewrite published shared history. |
 
 ---
 
@@ -280,6 +297,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Git recording overlay: `main`, local identity, no remote, commit verify row (2026-08-25) |
 | 2.7.1 | First adopt fill for git-manager: authority map, empty inventory, kit baseline 2.8.2, SETUP deleted (2026-08-25) |
 | 2.7.1 | Hub chrome (identity echo, Contents); Must index unchanged so the map stays complete (kit 2.8.0) |
 | 2.7.0 | Density + incorporation: unique rules only; cite don’t reprint; last citation remains (kit 2.7.0) |
