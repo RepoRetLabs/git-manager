@@ -9,6 +9,14 @@ use std::path::Path;
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
 const COMMIT_ID_HEX_LEN: usize = 40;
 
+/// A local branch name. Listing does not checkout or fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Short name (`main`), not `refs/heads/main`.
+    pub name: String,
+    pub is_head: bool,
+}
+
 /// One commit as shown in the history list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitInfo {
@@ -70,6 +78,48 @@ pub fn load_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
     list_commits(&open_repository(path)?)
 }
 
+/// Open `path` and list local branches. Does not checkout or fetch.
+pub fn load_local_branches(path: &Path) -> Result<Vec<BranchInfo>, git2::Error> {
+    list_local_branches(&open_repository(path)?)
+}
+
+/// Local `refs/heads/*`, HEAD first then name. Empty if none exist.
+pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, git2::Error> {
+    let mut branches = Vec::new();
+    for branch in repo.branches(Some(git2::BranchType::Local))? {
+        let (branch, _) = branch?;
+        let Some(name) = branch.name()? else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        branches.push(BranchInfo {
+            name: name.to_string(),
+            is_head: branch.is_head(),
+        });
+    }
+    branches.sort_by(|a, b| b.is_head.cmp(&a.is_head).then_with(|| a.name.cmp(&b.name)));
+    Ok(branches)
+}
+
+/// Open `path` and list commits reachable from local branch `name`.
+pub fn load_commits_for_branch(path: &Path, name: &str) -> Result<Vec<CommitInfo>, git2::Error> {
+    list_commits_for_branch(&open_repository(path)?, name)
+}
+
+/// Walk a local branch like `git log <name>` (newest first). Empty if unborn.
+pub fn list_commits_for_branch(
+    repo: &git2::Repository,
+    name: &str,
+) -> Result<Vec<CommitInfo>, git2::Error> {
+    let branch = repo.find_branch(name, git2::BranchType::Local)?;
+    let Some(oid) = branch.get().target() else {
+        return Ok(Vec::new());
+    };
+    list_commits_from_oid(repo, oid)
+}
+
 /// Walk commits like `git log` (HEAD, newest first). Empty if HEAD is unborn.
 pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
     let head_oid = match repo.head() {
@@ -80,9 +130,16 @@ pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Er
     let Some(head_oid) = head_oid else {
         return Ok(Vec::new());
     };
+    list_commits_from_oid(repo, head_oid)
+}
+
+fn list_commits_from_oid(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+) -> Result<Vec<CommitInfo>, git2::Error> {
     let mut walk = repo.revwalk()?;
     walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
-    walk.push(head_oid)?;
+    walk.push(oid)?;
     let mut commits = Vec::new();
     for oid in walk {
         let commit = repo.find_commit(oid?)?;
@@ -495,6 +552,38 @@ Binary files /dev/null and b/nul.bin differ
         let repo = init_repo(tmp.path());
         let commits = list_commits(&repo).expect("unborn walk");
         assert!(commits.is_empty());
+    }
+
+    #[test]
+    fn local_branches_list_head_and_side_branch_without_checkout() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let commits = list_commits(&repo).expect("walk fixture");
+        let oldest = repo
+            .find_commit(git2::Oid::from_str(&commits[2].id).expect("oldest oid"))
+            .expect("oldest commit");
+        repo.branch("topic", &oldest, false)
+            .expect("create side branch");
+
+        let branches = list_local_branches(&repo).expect("list branches");
+        let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
+        assert_eq!(names, ["main", "topic"]);
+        assert!(branches[0].is_head);
+        assert!(!branches[1].is_head);
+        assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+
+        let topic = list_commits_for_branch(&repo, "topic").expect("topic walk");
+        assert_eq!(topic.len(), 1);
+        assert_eq!(topic[0].subject, "first: initial commit");
+        assert_eq!(list_commits(&repo).expect("head walk").len(), 3);
+    }
+
+    #[test]
+    fn unborn_repo_lists_no_local_branches() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = init_repo(tmp.path());
+        let branches = list_local_branches(&repo).expect("unborn branches");
+        assert!(branches.is_empty());
     }
 
     #[test]

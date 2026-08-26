@@ -4,7 +4,7 @@
 //! lists changed files, the message, and Restore. Selecting a file shows
 //! before/after SourceViews.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -67,7 +67,7 @@ fn apply_guessed_language(before: &sourceview5::Buffer, after: &sourceview5::Buf
     after.set_language(language.as_ref());
 }
 
-/// Widgets needed to reload history after Restore.
+/// Widgets needed to reload history after Restore or a branch change.
 #[derive(Clone)]
 struct HistoryReload {
     list: gtk::ListBox,
@@ -78,6 +78,9 @@ struct HistoryReload {
     expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: PreviewPane,
     selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,
+    branches: gtk::DropDown,
+    selected_branch: Rc<RefCell<Option<String>>>,
+    ignore_branch: Rc<Cell<bool>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -140,7 +143,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .show_start_title_buttons(false)
         .show_end_title_buttons(false)
         .build();
+    let branch_dropdown = gtk::DropDown::builder()
+        .model(&gtk::StringList::new(&[]))
+        .enable_search(true)
+        .valign(gtk::Align::Center)
+        .tooltip_text("Local branches")
+        .css_classes(["history-branch"])
+        .build();
     history_bar.pack_start(&history_title);
+    history_bar.pack_end(&branch_dropdown);
     let history_pane = adw::ToolbarView::new();
     history_pane.add_top_bar(&history_bar);
     history_pane.set_content(Some(&scrolled));
@@ -278,6 +289,49 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar));
 
+    let selected_branch = Rc::new(RefCell::new(None::<String>));
+    let ignore_branch = Rc::new(Cell::new(false));
+    let reload = HistoryReload {
+        list: list.clone(),
+        stack: stack.clone(),
+        overlay: toast_overlay.clone(),
+        opened_repo: opened_repo.clone(),
+        stored: commits.clone(),
+        expanders: expanders.clone(),
+        preview: preview.clone(),
+        selected_file: selected_file.clone(),
+        branches: branch_dropdown.clone(),
+        selected_branch: selected_branch.clone(),
+        ignore_branch: ignore_branch.clone(),
+    };
+    branch_dropdown.connect_selected_notify(clone!(
+        #[strong]
+        reload,
+        move |dropdown| {
+            if reload.ignore_branch.get() {
+                return;
+            }
+            let Some(name) = dropdown_branch_name(dropdown) else {
+                return;
+            };
+            if reload.selected_branch.borrow().as_deref() == Some(name.as_str()) {
+                return;
+            }
+            let Some(path) = reload.opened_repo.borrow().clone() else {
+                return;
+            };
+            match git::load_commits_for_branch(&path, &name) {
+                Ok(commits) => {
+                    *reload.selected_branch.borrow_mut() = Some(name);
+                    replace_rows(&commits, &reload);
+                }
+                Err(err) => reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not list branch: {err}"))),
+            }
+        }
+    ));
+
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
@@ -323,34 +377,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             window,
             #[strong]
-            list,
-            #[strong]
-            stack,
-            #[strong]
-            toast_overlay,
-            #[strong]
-            opened_repo,
-            #[strong]
-            commits,
-            #[strong]
-            expanders,
-            #[strong]
-            selected_file,
-            #[strong]
-            preview,
-            move |_, _| {
-                pick_repository(
-                    &window,
-                    &list,
-                    &stack,
-                    &toast_overlay,
-                    &opened_repo,
-                    &commits,
-                    &expanders,
-                    &selected_file,
-                    &preview,
-                )
-            }
+            reload,
+            move |_, _| pick_repository(&window, &reload)
         ));
         window.add_action(&open_repository);
     }
@@ -359,36 +387,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             gio::SimpleAction::new("open-repository-path", Some(&String::static_variant_type()));
         open_path.connect_activate(clone!(
             #[strong]
-            list,
-            #[strong]
-            stack,
-            #[strong]
-            toast_overlay,
-            #[strong]
-            opened_repo,
-            #[strong]
-            commits,
-            #[strong]
-            expanders,
-            #[strong]
-            selected_file,
-            #[strong]
-            preview,
+            reload,
             move |_, param| {
                 let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
                     return;
                 };
-                load_history(
-                    Path::new(&path),
-                    &list,
-                    &stack,
-                    &toast_overlay,
-                    &opened_repo,
-                    &commits,
-                    &expanders,
-                    &selected_file,
-                    &preview,
-                );
+                load_history(Path::new(&path), &reload);
             }
         ));
         window.add_action(&open_path);
@@ -468,17 +472,7 @@ fn first_local_directory(files: &[gio::File]) -> Option<PathBuf> {
     })
 }
 
-fn pick_repository(
-    window: &adw::ApplicationWindow,
-    list: &gtk::ListBox,
-    stack: &gtk::Stack,
-    overlay: &adw::ToastOverlay,
-    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
-    commits: &Rc<RefCell<Vec<CommitInfo>>>,
-    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
-    selected_file: &Rc<RefCell<Option<gtk::ListBoxRow>>>,
-    preview: &PreviewPane,
-) {
+fn pick_repository(window: &adw::ApplicationWindow, reload: &HistoryReload) {
     let dialog = gtk::FileDialog::builder()
         .title("Open Repository")
         .modal(true)
@@ -489,41 +483,17 @@ fn pick_repository(
         gio::Cancellable::NONE,
         clone!(
             #[strong]
-            list,
-            #[strong]
-            stack,
-            #[strong]
-            overlay,
-            #[strong]
-            opened_repo,
-            #[strong]
-            commits,
-            #[strong]
-            expanders,
-            #[strong]
-            selected_file,
-            #[strong]
-            preview,
+            reload,
             move |result| {
                 match result {
                     Ok(file) => match file.path() {
-                        Some(path) => load_history(
-                            &path,
-                            &list,
-                            &stack,
-                            &overlay,
-                            &opened_repo,
-                            &commits,
-                            &expanders,
-                            &selected_file,
-                            &preview,
-                        ),
-                        None => {
-                            overlay.add_toast(adw::Toast::new("Only local folders can be opened."))
-                        }
+                        Some(path) => load_history(&path, &reload),
+                        None => reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Only local folders can be opened.")),
                     },
                     Err(err) if is_dialog_dismissed(&err) => {}
-                    Err(err) => overlay.add_toast(adw::Toast::new(&err.to_string())),
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
                 }
             }
         ),
@@ -534,40 +504,58 @@ fn is_dialog_dismissed(err: &glib::Error) -> bool {
     err.matches(gtk::DialogError::Dismissed) || err.matches(gtk::DialogError::Cancelled)
 }
 
-fn load_history(
-    path: &Path,
-    list: &gtk::ListBox,
-    stack: &gtk::Stack,
-    overlay: &adw::ToastOverlay,
-    opened_repo: &Rc<RefCell<Option<PathBuf>>>,
-    stored: &Rc<RefCell<Vec<CommitInfo>>>,
-    expanders: &Rc<RefCell<Vec<adw::ExpanderRow>>>,
-    selected_file: &Rc<RefCell<Option<gtk::ListBoxRow>>>,
-    preview: &PreviewPane,
-) {
+fn load_history(path: &Path, reload: &HistoryReload) {
     match git::load_commits(path) {
         Ok(commits) => {
-            preview.show_none();
-            *opened_repo.borrow_mut() = Some(path.to_path_buf());
-            let reload = HistoryReload {
-                list: list.clone(),
-                stack: stack.clone(),
-                overlay: overlay.clone(),
-                opened_repo: opened_repo.clone(),
-                stored: stored.clone(),
-                expanders: expanders.clone(),
-                preview: preview.clone(),
-                selected_file: selected_file.clone(),
-            };
-            replace_rows(&commits, &reload);
-            stack.set_visible_child_name("open");
+            reload.preview.show_none();
+            *reload.opened_repo.borrow_mut() = Some(path.to_path_buf());
+            replace_rows(&commits, reload);
+            fill_branch_dropdown(path, reload);
+            reload.stack.set_visible_child_name("open");
         }
         Err(err) => {
-            overlay.add_toast(adw::Toast::new(&format!(
+            reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
             )));
         }
     }
+}
+
+fn fill_branch_dropdown(path: &Path, reload: &HistoryReload) {
+    match git::load_local_branches(path) {
+        Ok(branches) => {
+            reload.ignore_branch.set(true);
+            let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
+            reload
+                .branches
+                .set_model(Some(&gtk::StringList::new(&names)));
+            if let Some(index) = branches.iter().position(|branch| branch.is_head) {
+                *reload.selected_branch.borrow_mut() = Some(branches[index].name.clone());
+                reload.branches.set_selected(index as u32);
+            } else {
+                *reload.selected_branch.borrow_mut() = None;
+                reload.branches.set_selected(gtk::INVALID_LIST_POSITION);
+            }
+            reload.branches.set_sensitive(!names.is_empty());
+            reload.ignore_branch.set(false);
+        }
+        Err(err) => {
+            reload.ignore_branch.set(true);
+            reload.branches.set_model(Some(&gtk::StringList::new(&[])));
+            reload.branches.set_sensitive(false);
+            reload.ignore_branch.set(false);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list branches: {err}")));
+        }
+    }
+}
+
+fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
+    dropdown
+        .selected_item()
+        .and_then(|item| item.downcast::<gtk::StringObject>().ok())
+        .map(|item| item.string().as_str().to_string())
 }
 
 fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
@@ -888,17 +876,7 @@ fn confirm_restore(
                         reload
                             .overlay
                             .add_toast(adw::Toast::new("Restored working tree to this commit."));
-                        load_history(
-                            &repo_path,
-                            &reload.list,
-                            &reload.stack,
-                            &reload.overlay,
-                            &reload.opened_repo,
-                            &reload.stored,
-                            &reload.expanders,
-                            &reload.selected_file,
-                            &reload.preview,
-                        );
+                        load_history(&repo_path, &reload);
                     }
                     Err(err) => reload
                         .overlay

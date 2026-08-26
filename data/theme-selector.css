@@ -50,6 +50,11 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
+.history-branch {
+  margin-end: 6px;
+  min-width: 72px;
+}
+
 /* Canvas matches the Git History panel. Commit rows use the lifted card
    surface. padding-end is the overlay slider gutter. */
 scrolledwindow.history-scroll {

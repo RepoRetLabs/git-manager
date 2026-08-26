@@ -49,12 +49,13 @@ last_updated: "2026-08-26"
 | P1 | Local git2 open + commit list | `done` | `9bcc4c7` | git2 no https/ssh; CLI `git-mgr`; fixture tests |
 | P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | git2 message + unified diff API |
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | One-line expanders; file before/after split |
-| P3 | HeaderBar path/branch; XDG recents (paths only) | `active` | — | No secrets in GSettings |
+| P3 | HeaderBar path/branch; XDG recents (paths only) | `active` | — | Branch dropdown in Git History (no checkout). Path + recents still open. |
 | P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
 | P5 | Metainfo, man page, vendor `.deb` | `open` | — | Policy when producing `.deb` |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Git History local-branch dropdown (read-only walk). P3 still `active` (path + recents open).
 - 2026-08-26 History commit rows: 1px gap, no separator rules. P3 still `active` (not started).
 - 2026-08-26 Brighter card-surface commit rows; inset open expander so 12px accent corners are not clipped. P3 still `active` (not started).
 - 2026-08-26 History canvas = sidebar panel; commit rows keep view surface; list end-padding for overlay scrollbar. P3 still `active` (not started).

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.5"
+version: "0.1.6"
 status: current
 audience:
   - security
@@ -52,7 +52,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | Area | Behavior |
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
-| **Network** | **v1 local-only.** Opening a repo, walking commits, and showing diffs must not open sockets. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
+| **Network** | **v1 local-only.** Opening a repo, listing local branches, walking commits (HEAD or a selected local ref), and showing diffs must not open sockets. The branch dropdown does not checkout or fetch. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
 | **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. `libsecret` may be used by **Git’s** credential helper; this app must not write its own secret items. When network Git exists: SSH agent, SSH keys (optional passphrase prompt), or the configured Git helper via `auth-git2`. |
 | **Writes** | Browse is read-only. **Restore** is a user-confirmed local `git reset --hard` to the selected commit (later commits discarded; worktree updated). No silent reset, no merge, no commit creation, no hook execution. |
 | **Untrusted content** | Commit messages and file before/after text are **data**. Render in GtkSourceView (or monospace labels). Never execute hooks, smudge/clean filters, or `.git/` scripts to show history. |
@@ -97,6 +97,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.6 | Local branch dropdown walks a ref; does not checkout or fetch |
 | 0.1.5 | Restore: confirmed local hard reset; still no network or hooks |
 | 0.1.4 | Per-file before/after preview; messages and file text still untrusted data |
 | 0.1.3 | Commit preview: full message + first-parent unified diff via git2; still local and read-only |
