@@ -61,7 +61,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | When a coding agent is used: establish thin L0 habitat (`AGENTS.md`) and map it ([HABITAT](./agents/HABITAT.md)) | Invent host folder trees; paste `kit/rules/*` into `AGENTS.md` / `CLAUDE.md` |
 | Fill [language surface inventory](#language-surface-inventory); run declared style + SAST before complete | Paste the full multi-language SAST table without inventory evidence |
 | Verify before sharing contract or behavior changes ([verification-and-ops](./rules/verification-and-ops.md)) | Claim complete when a **declared** style or SAST gate was skipped or failed |
-| Regenerate `certification/` outputs when that folder is maintained | Commit `last_certification.*` or treat certification as a product launcher gate |
+| When `certification/` is maintained: regenerate the pair **before and after** compile from the build recipes; **track** `last_certification.json` / `.txt` (and `.pre.*`); gitignore only `certification/logs/` | Gitignore the certificate pair; treat certification as a product launcher / install gate |
 | Keep the root `README.md` on the [landing](./MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter) shape: **Overview** then **Operator prompts** (no frontmatter) | Put Overview/Operator prompts on package READMEs; paste `kit/rules/*` or upstream kit adopt fences into a product landing |
 | Unique rules only; cite, don’t reprint; last citation remains; `doc_type` set stays ([density](./MARKDOWN-STANDARD.md#density-force-and-incorporation) · [contracts](./rules/contracts.md#incorporation)) | Delete the last citation of an owner; fork a second full statement of an owned rule |
 | Fill authority map + verification from project interest at start | Leave contracts empty until “docs later” after behavior ships |
@@ -170,8 +170,9 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | `docs/WORKBOARD.md` — **omit** until multi-phase work starts |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
+| Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
-**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `FILE-CATALOG.md`, `certification/`, GNOME application/OS policy packs, root `PLAN.md`, `docs/WORKBOARD.md`. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
+**Omitted until the surface exists:** product crates at repo root, product `data/`, Meson/Cargo at repo root, `packaging/debian/` for Git Manager, `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`, `docs/WORKBOARD.md`, compile recipes that write the certificate pair. The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not the product binary.
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -185,9 +186,11 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 |---------|----------------------|---------------------|--------|
 | *(none — docs-only)* | — | — | Rust GTK 4 is planned ([PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md)). The wrapper under `docs/gnome-app-wrapper/tree/` is a starter, not a declared surface. Declare the Rust row in the **same change set** as the first **product** crate at repo root. |
 
-Empty inventory: no language gates. Unused files under [configs/](./configs/) are dormant catalog. No `certification/` folder.
+Empty inventory: no language gates. Unused files under [configs/](./configs/) are dormant catalog.
 
-**Secrets:** not declared. `.gitignore` ignores `.env`.
+**Secrets:** not declared. `.gitignore` ignores `.env` and `certification/logs/`. Certificate files are tracked when recipes write them.
+
+**Certification:** operator guide [certification/README.md](../certification/README.md). Pair is not generated until product compile recipes exist.
 
 ---
 
@@ -203,6 +206,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
 | Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only and read-only |
+| Formal certification | [certification/README.md](../certification/README.md): recipes write tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. Skip pair generation until compile recipes exist. |
 
 Do **not** add Python, Rust, or C/C++ style or SAST rows while those surfaces are absent. When Rust is introduced: add **only** that inventory row, copy matching `kit/configs/*` to the product path, and fill Domain B + Domain A commands in the **same change set**.
 
@@ -303,6 +307,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Certification: track pre/post pair; gitignore logs only; operator guide under `certification/` (2026-08-25) |
 | 2.7.1 | Map [SECURITY.md](../SECURITY.md); Must + verify row for privacy/credentials (2026-08-25) |
 | 2.7.1 | Docs workspace: concept, Debian maps, GNOME wrapper mapped under `docs/` (2026-08-25) |
 | 2.7.1 | Git recording overlay: `main`, local identity, no remote, commit verify row (2026-08-25) |

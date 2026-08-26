@@ -82,7 +82,7 @@ Declare **only** this row when the repo ships Rust. Docs-only inventories stay e
 | Public behavior / exports | `cargo test` (or project test command) |
 | Rust product code style | `cargo fmt --check` + kit clippy command — **required** when Rust is in inventory |
 | Security / SAST (Rust only) | `cargo audit` — **required** when declared |
-| Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |
+| Formal certification | If `certification/` maintained: recipes write pre/post pair; **stage** the pair; do not stage `logs/` |
 | Schema or sample data | Headers/fields match schema; consumers still load samples |
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations remain; consume example in README still runs |
 

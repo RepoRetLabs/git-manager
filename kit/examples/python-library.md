@@ -81,7 +81,7 @@ Optional: methodology template if formulas or scoring are part of the contract.
 | Public behavior / exports | `python -m pytest tests/` (or project test command) |
 | Python product code style | `python -m pylint my_library` — **required** when Python is in inventory |
 | Security / SAST (Python only) | `python -m bandit -r my_library` — **required** when declared; `pip-audit` when deps row exists |
-| Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |
+| Formal certification | If `certification/` maintained: recipes write pre/post pair; **stage** the pair; do not stage `logs/` |
 | Schema or sample data | Headers/fields match schema; consumers still load samples |
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations remain; consume example in README still runs |
 

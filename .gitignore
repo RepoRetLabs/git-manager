@@ -40,9 +40,7 @@ htmlcov/
 # Node (light — mixed or frontend-adjacent repos)
 node_modules/
 
-# Formal security + code-validation certificates (regenerable; see RULES.md)
-certification/last_certification.json
-certification/last_certification.txt
+# Compile fail logs (cleared on the next certify run). Certificates are tracked.
 certification/logs/
 
 # Rust (planned product)

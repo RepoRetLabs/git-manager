@@ -84,7 +84,7 @@ Declare **only** surfaces this CLI ships. Never paste the full kit language tabl
 | Environment / packaging | `python -m my_cli --help` |
 | Product style (Domain B) | Gate for the CLI’s language—**required** when in inventory |
 | Security / SAST (Domain A) | Language-specific SAST for declared surfaces—**required** when declared |
-| Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |
+| Formal certification | If `certification/` maintained: recipes write pre/post pair; **stage** the pair; do not stage `logs/` |
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links from `my-cli/` resolve; last citations remain |
 | New/removed source files | Inventory/catalog updated (if maintained) |
 

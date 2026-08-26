@@ -35,6 +35,7 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - Paste `kit/rules/*` or pack bodies into this file.
 - Create host trees (`.claude/`, `.cursor/`, Copilot instruction matrices, …) without evidence that host is in use.
 - Claim complete if a **declared** Domain A/B gate was skipped or failed.
+- Gitignore `certification/last_certification.*` when the folder is maintained; treat certification as a product launcher.
 - Treat `docs/resources/debian-*-policy.md`, `docs/concept/PLAN-CONCEPT.md`, or `docs/gnome-app-wrapper/` as shipping product contracts.
 - Store credentials in the app, open Git network in v1, or execute repo hooks to render history.
 
@@ -42,4 +43,4 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 
 - **Name:** Git Manager
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory); trust edits also check `SECURITY.md`
+- **Verify (if declared):** author checklist in `kit/MARKDOWN-STANDARD.md` (empty language inventory); trust edits also check `SECURITY.md`; certification: `certification/README.md`

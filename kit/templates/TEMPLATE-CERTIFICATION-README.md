@@ -1,6 +1,6 @@
 ---
 title: "{{PRODUCT_OR_REPO_NAME}} — Security and code-validation certification"
-description: "Operator guide for regenerable self-attestation certificates (security static analysis and code validation)."
+description: "Operator guide for tracked pre/post compile self-attestation certificates (security static analysis and code validation)."
 version: "{{VERSION}}"
 status: draft
 audience:
@@ -55,10 +55,10 @@ This is **not** a third-party audit, SOC 2, or ISO seal.
 
 After any change set that touches product code or declared gates:
 
-1. Run Domain B and Domain A commands for surfaces in the project [language surface inventory](../rules/security.md#language-surface-inventory).  
-2. Write or refresh `last_certification.json` and `last_certification.txt`.  
-3. Confirm `OverallPass` is true when shipping.  
-4. Leave regenerable outputs **untracked** (gitignored).
+1. Run Domain B and Domain A commands for surfaces in the project [language surface inventory](../rules/security.md#language-surface-inventory) (**pre**).  
+2. Compile / package as the recipe defines (**post** checks the project declares).  
+3. Write `last_certification.pre.*` then `last_certification.*`. Confirm `OverallPass` is true when shipping.  
+4. **Track** the pair. Gitignore only `certification/logs/`.
 
 Do not mark the task complete if a **declared** gate was skipped or failed.
 
@@ -76,10 +76,11 @@ Do not mark the task complete if a **declared** gate was skipped or failed.
 
 ## Outputs
 
-| File | Role |
-|------|------|
-| `last_certification.json` | Machine-readable certificate (gitignored) |
-| `last_certification.txt` | Human-readable certificate (gitignored) |
+| File | Git |
+|------|-----|
+| `last_certification.pre.json` / `.txt` | **tracked** — after pre gates |
+| `last_certification.json` / `.txt` | **tracked** — canonical pair (post, or pre if compile never ran) |
+| `logs/` | gitignored; cleared at the start of each pre run |
 
 Illustrative JSON fields: `CertificateType`, `OverallPass`, `GitCommit`, `GitDirty`, `LanguageSurfaces`, `ToolVersions`, `Domains.Security`, `Domains.CodeValidation`, `Checks[]`, `Disclaimer`. Full shape: [Certificate shape](../rules/security.md#certificate-shape-illustrative).
 

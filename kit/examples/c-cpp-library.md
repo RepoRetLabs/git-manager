@@ -82,7 +82,7 @@ Declare **only** this row when the repo ships C / C++ product sources. Docs-only
 | Public behavior / exports | Project test/build command (e.g. `ctest` or `meson test`) |
 | C / C++ product code style | clang-format dry-run + clang-tidy — **required** when C / C++ is in inventory |
 | Security / SAST (C / C++ only) | `cppcheck …` — **required** when declared |
-| Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |
+| Formal certification | If `certification/` maintained: recipes write pre/post pair; **stage** the pair; do not stage `logs/` |
 | Schema or sample data | Headers/fields match schema; consumers still load samples |
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations remain; consume example in README still runs |
 

@@ -1,7 +1,7 @@
 ---
 title: Security Baseline
 description: Trust baseline, security doc modularity, language surface inventory, SAST gates, and certification schema.
-version: "1.1.1"
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ./verification-and-ops.md
   - ../templates/TEMPLATE-SECURITY.md
   - ../templates/TEMPLATE-CERTIFICATION-README.md
-last_updated: "2026-08-21"
+last_updated: "2026-08-25"
 ---
 
 # Security Baseline
@@ -32,7 +32,7 @@ Hard rules for product code and launchers, inventory-driven SAST, and optional f
 | Fill [language surface inventory](#language-surface-inventory) for shipped surfaces; do not paste the full SAST catalog without inventory evidence |
 | Run **declared** Domain A (SAST) gates before complete ([completion](./verification-and-ops.md#completion-rule)); SAST tools are **not** product runtime dependencies |
 | Omit empty SECURITY docs when [modularity](#security-documentation-modularity) allows |
-| Gitignore `last_certification.*`; certification is **not** a product launcher / diagnostics gate |
+| Track `last_certification.json` / `.txt` (and `.pre.*`) when `certification/` is maintained; gitignore **only** `certification/logs/`; certification is **not** a product launcher / diagnostics gate |
 
 ---
 
@@ -154,7 +154,7 @@ Optional formal **developer self-attestation** that, for git commit *C* at time 
 | Self-attestation of automated checks bound to a commit | Third-party certification or compliance logo |
 | Security **and** code validation in one certificate pair | A second product CLI / diagnostics gate for end users |
 | Suitable for IT tickets and pre-ship review packets | Proof of regulated Safe Harbor or data claims |
-| Regenerable, gitignored output under one folder | A substitute for human threat modeling |
+| Regenerable output under one folder; **certificate pair is tracked** | A substitute for human threat modeling |
 
 ### Single-folder rule
 
@@ -162,18 +162,20 @@ When the project maintains formal certificates, **all** of them live under one f
 
 ```text
 certification/
-  README.md                    # operator guide + disclaimer (versioned)
-  last_certification.json      # gitignored, regenerable
-  last_certification.txt       # gitignored, regenerable
-  # optional later: logs/ (gitignored); orchestrator harness (deferred)
+  README.md                       # operator guide + disclaimer (versioned)
+  last_certification.pre.json     # tracked; Domain A/B before compile
+  last_certification.pre.txt
+  last_certification.json         # tracked; post-compile canonical pair
+  last_certification.txt
+  logs/                           # gitignored; cleared at the start of each pre run
 ```
 
 | Rule | Detail |
 |------|--------|
 | One folder | No split `security-cert/` vs `validation-cert/`; no extra root purpose directories |
 | One certificate pair | Both domains appear **inside** the same JSON/TXT |
-| Regenerable | Never commit `last_certification.*` |
-| Optional | Docs-only and early projects may omit the folder until product code warrants it |
+| Regenerable | Re-run recipes rewrite the pair; **commit** the pair; **do not** commit `logs/` |
+| Optional | Docs-only projects may omit the pair until product compile recipes exist |
 
 ### Domains and OverallPass
 
@@ -209,7 +211,7 @@ OverallPass = AND of domains that apply for declared inventory surfaces
 
 ### Certification rule
 
-When the repository maintains `certification/`, regenerate `last_certification.json` and `.txt` after critical gates for the change set; leave regenerable outputs **untracked**. Missing required tools yield `OverallPass = false`, not a silent skip. A future kit harness may automate generation; until then, operators may produce the pair manually or with project scripts that match this schema.
+When the repository maintains `certification/`, compile recipes write a **pre-compile** pair (declared Domain A/B) then a **post-compile** pair (declared hardening / packaging checks). Typical harness: `build-aux/certify.py` called from `run-dev.sh` / `build-deb.sh` when those files exist. Track the pair. On failure, write `certification/logs/` and stop; the next run **deletes** `logs/` and writes a new certificate. Missing required tools yield `OverallPass = false`, not a silent skip. This is **not** a product launcher gate.
 
 **Relationship to package diagnostics:** package probes answer “can **this machine** run the product?” Certification answers “does **this source tree** meet security + validation policy?” Do not merge package diagnostics into `certification/`.
 
@@ -221,6 +223,7 @@ Operator skeleton: [TEMPLATE-CERTIFICATION-README.md](../templates/TEMPLATE-CERT
 
 | Version | Notes |
 |---------|--------|
+| 1.1.2 | Track last_certification pair; gitignore logs only; pre/post compile from recipes (2026-08-25) |
 | 1.1.1 | Density restyle (kit 2.8.0); inventory, SAST, and certification catalogs unchanged |
 | 1.1.0 | Named C/C++ surface (clang-format + clang-tidy / cppcheck); Rust Domain B points at style-gate chapter (kit 2.5.0) |
 | 1.0.0 | Extracted from RULES 1.4.1 for kit 2.0 |

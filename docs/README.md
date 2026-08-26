@@ -29,6 +29,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Workspace policy | `kit/rules/ai-docs-workspace.md` |
 | Maintenance hub | `kit/RULES.md` |
 | Trust boundary | `SECURITY.md` |
+| Certification | `certification/README.md` |
 | Architecture concept | `docs/concept/PLAN-CONCEPT.md` |
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |

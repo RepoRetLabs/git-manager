@@ -49,7 +49,7 @@ Product build and run commands land when Rust crates exist. Language gates stay 
 
 ### For maintainers
 
-Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). Project history: [CHANGELOG.md](./CHANGELOG.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
+Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). Certificates: [certification/README.md](./certification/README.md). Project history: [CHANGELOG.md](./CHANGELOG.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
 
 ---
 

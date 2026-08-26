@@ -13,6 +13,7 @@ related:
   - kit/rules/security.md
   - kit/RULES.md
   - docs/gnome-app-wrapper/README.md
+  - certification/README.md
 last_updated: "2026-08-25"
 ---
 
@@ -22,7 +23,7 @@ Privacy-first **local** Git history viewer on Debian 13. The application does **
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
-**Related:** [README.md](./README.md) · [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) · [kit security](./kit/rules/security.md) · [RULES.md](./kit/RULES.md)
+**Related:** [README.md](./README.md) · [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md)
 
 Inventory and SAST: [kit/rules/security.md](./kit/rules/security.md). Product trust lives **here** — do not reprint the kit SAST catalog.
 
@@ -86,7 +87,7 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 
 ## Recommended validation
 
-Declared language inventory is empty until product Rust exists ([RULES](./kit/RULES.md#language-surface-inventory)). Domain A `cargo audit` (and optional Gitleaks) land in the **same change set** as the first product crate. Until then: [author checklist](./kit/MARKDOWN-STANDARD.md#author-checklist) on this file.
+Declared language inventory is empty until product Rust exists ([RULES](./kit/RULES.md#language-surface-inventory)). Domain A `cargo audit` (and optional Gitleaks) land in the **same change set** as the first product crate. Formal pre/post certificates: [certification/README.md](./certification/README.md) — pair is not generated until compile recipes exist. Until then: [author checklist](./kit/MARKDOWN-STANDARD.md#author-checklist) on this file.
 
 Primary OS: **Linux (Debian 13)**.
 
@@ -96,4 +97,4 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
-| 0.1.0 | Initial trust boundary: privacy-first, no credential store, v1 local-only and read-only |
+| 0.1.0 | Initial trust boundary: privacy-first, no credential store, v1 local-only and read-only; certification operator guide |

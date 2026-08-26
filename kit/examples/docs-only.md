@@ -50,7 +50,7 @@ Omit package CLI, schema, fixtures, Python style, and **Security / trust boundar
 |---------|----------|----------|
 | *(none — docs-only)* | — | — |
 
-Empty inventory: no language gates. No `certification/` folder required.
+Empty inventory: no language gates. No certificate pair required until product compile recipes exist.
 
 ### Sample kit baseline
 

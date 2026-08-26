@@ -1,7 +1,7 @@
 ---
 title: Root Hygiene
 description: Unified packaging—standards under kit/, repository-specific data outside; SETUP and UPGRADE lifecycles.
-version: "1.6.0"
+version: "1.6.1"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ./ai-docs-workspace.md
   - ./workboard.md
   - ../../README.md
-last_updated: "2026-08-19"
+last_updated: "2026-08-25"
 ---
 
 # Root Hygiene
@@ -108,7 +108,7 @@ Keep the repository root **scannable**: entry points and project-specific surfac
 |---------|----------------|
 | Product packages / services | `packages/`, `src/`, or project-chosen layout **outside** `kit/` |
 | Package-level contracts (CLI, SECURITY, methodology) | Inside the package |
-| Formal security + code-validation certificates | `certification/` at repo root (or documented path); regenerable outputs gitignored |
+| Formal security + code-validation certificates | `certification/` at repo root; **track** `last_certification.*`; gitignore `logs/` only |
 | AI research / detailed plans / build notes | Root **`docs/`** — not under `kit/` and not as ad-hoc root `notes.md` sprawl ([ai-docs-workspace](./ai-docs-workspace.md)) |
 | Scripts / helpers | `scripts/` or `tooling/` (keep minimal) |
 | Regenerable output | Never committed |
@@ -153,6 +153,7 @@ Keep the repository root **scannable**: entry points and project-specific surfac
 
 | Version | Notes |
 |---------|--------|
+| 1.6.1 | Track certification pair; gitignore fail logs only (2026-08-25) |
 | 1.6.0 | Restyle to density shape (kit 2.7.0); unique packaging rules unchanged |
 | 1.5.1 | Root README landing shape required (kit 2.6.2) |
 | 1.5.0 | Optional root `AGENTS.md` / thin host alias; regenerable host mirrors (kit 2.6.0) |
