@@ -40,6 +40,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Branch chip sits on the subject line so date and short id are not clipped.
 - View all does not leave a lane-width gap on main/master commits.
 - Open-commit accent border is square.
+- Restore moves only the selected local branch; hard reset of the worktree happens only when that branch is HEAD.
 - File selection is not cleared by clicks on the window HeaderBar.
 - Rust language surface inventory: Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`
 - Repo-root `rustfmt.toml` and `clippy.toml` copied from `kit/configs/` (edition 2021)

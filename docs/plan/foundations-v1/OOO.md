@@ -57,7 +57,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | Item | Why |
 |------|-----|
 | Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program |
-| Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed hard reset only |
+| Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed one-branch move (hard reset only if HEAD) |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri / GTK 3 | GtkSourceView only |
 | `org.gnome.*` application ID | Not official GNOME core |
@@ -70,7 +70,7 @@ Phased execution for the first implementation program. Live status lives on the 
 ### Invariants (hard)
 
 ```text
-SECURITY.md v1: current user; local-only; no app credential store; Restore is confirmed hard reset only.
+SECURITY.md v1: current user; local-only; no app credential store; Restore is confirmed and one-branch.
 Do not construct WebKit. Diffs and messages render in GtkSourceView.
 Application ID, GSettings schema, desktop file, and icon name stay in lockstep.
 Do not enable git2 network features (https/ssh) in this program.

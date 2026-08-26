@@ -731,17 +731,19 @@ fn fill_expander(
         row.add_row(&file_row(file, commit_id, &repo_path, reload));
     }
     row.add_row(&message_row(&message));
-    let is_head = reload
-        .stored
-        .borrow()
-        .first()
-        .is_some_and(|commit| commit.id == commit_id);
+    let branch = restore_target_branch(reload, commit_id);
+    let is_tip = branch.as_ref().is_some_and(|name| {
+        git::branch_tip_id(&repo_path, name)
+            .ok()
+            .is_some_and(|tip| tip == commit_id)
+    });
     row.add_row(&meta_row(
         commit_id,
         short_id,
         author_name,
         &repo_path,
-        is_head,
+        branch,
+        is_tip,
         reload,
     ));
     filled.borrow_mut().insert(commit_id.to_string());
@@ -845,7 +847,8 @@ fn meta_row(
     short_id: &str,
     author_name: &str,
     repo_path: &Path,
-    is_head: bool,
+    branch: Option<String>,
+    is_tip: bool,
     reload: &HistoryReload,
 ) -> gtk::ListBoxRow {
     let user = gtk::Label::builder()
@@ -878,19 +881,15 @@ fn meta_row(
     let restore = gtk::Button::builder()
         .label("Restore")
         .css_classes(["destructive-action", "commit-restore"])
-        .tooltip_text(if is_head {
-            "Already the latest commit"
-        } else {
-            "Discard later commits and reset the working tree to this commit"
-        })
-        .sensitive(!is_head)
+        .tooltip_text(restore_tooltip(branch.as_deref(), is_tip))
+        .sensitive(branch.is_some() && !is_tip)
         .build();
     let commit_id = commit_id.to_string();
     let repo_path = repo_path.to_path_buf();
     restore.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| confirm_restore(button, &repo_path, &commit_id, &reload)
+        move |button| confirm_restore(button, &repo_path, &commit_id, branch.as_deref(), &reload)
     ));
     let left = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     left.set_hexpand(true);
@@ -914,17 +913,62 @@ fn meta_row(
         .build()
 }
 
+fn restore_target_branch(reload: &HistoryReload, commit_id: &str) -> Option<String> {
+    let selected = reload.selected_branch.borrow().clone()?;
+    if selected != VIEW_ALL_LABEL {
+        return Some(selected);
+    }
+    if let Some(branch) = reload
+        .stored
+        .borrow()
+        .iter()
+        .find(|commit| commit.id == commit_id)
+        .and_then(|commit| commit.lane.as_ref().map(|lane| lane.branch.clone()))
+    {
+        return Some(branch);
+    }
+    let path = reload.opened_repo.borrow().clone()?;
+    git::load_local_branches(&path)
+        .ok()
+        .and_then(|branches| git::default_history_branch(&branches).map(str::to_owned))
+}
+
+fn restore_tooltip(branch: Option<&str>, is_tip: bool) -> String {
+    if is_tip {
+        return "Already the latest commit on this branch".to_string();
+    }
+    match branch {
+        Some(name) => format!("Discard later commits on {name} only"),
+        None => "No branch to restore".to_string(),
+    }
+}
+
 fn confirm_restore(
     trigger: &gtk::Button,
     repo_path: &Path,
     commit_id: &str,
+    branch: Option<&str>,
     reload: &HistoryReload,
 ) {
+    let Some(branch) = branch.map(str::to_owned) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No branch to restore."));
+        return;
+    };
+    let on_head = git::branch_is_checked_out(repo_path, &branch).unwrap_or(false);
+    let body = if on_head {
+        format!(
+            "Later commits on {branch} will be discarded and the working tree will match this commit. Other branches are not changed. This cannot be undone from Git Manager."
+        )
+    } else {
+        format!(
+            "Later commits on {branch} will be discarded. Other branches and the working tree are not changed. This cannot be undone from Git Manager."
+        )
+    };
     let dialog = adw::AlertDialog::builder()
         .heading("Restore this commit?")
-        .body(
-            "All later commits will be discarded and the working tree will match this commit. This cannot be undone from Git Manager.",
-        )
+        .body(body)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("restore", "Restore");
@@ -942,12 +986,16 @@ fn confirm_restore(
                 if response != "restore" {
                     return;
                 }
-                match git::restore_to_commit(&repo_path, &commit_id) {
+                match git::restore_branch_to_commit(&repo_path, &branch, &commit_id) {
                     Ok(()) => {
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new("Restored working tree to this commit."));
-                        load_history(&repo_path, &reload);
+                        let toast =
+                            if git::branch_is_checked_out(&repo_path, &branch).unwrap_or(false) {
+                                format!("Restored {branch} and the working tree.")
+                            } else {
+                                format!("Restored branch {branch}.")
+                            };
+                        reload.overlay.add_toast(adw::Toast::new(&toast));
+                        reload_history_scope(&repo_path, &reload);
                     }
                     Err(err) => reload
                         .overlay
@@ -957,6 +1005,24 @@ fn confirm_restore(
         ),
     );
     dialog.present(Some(trigger));
+}
+
+fn reload_history_scope(path: &Path, reload: &HistoryReload) {
+    let name = reload.selected_branch.borrow().clone();
+    let commits = match name.as_deref() {
+        Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(path),
+        Some(branch) => git::load_commits_for_branch(path, branch),
+        None => git::load_commits(path),
+    };
+    match commits {
+        Ok(commits) => {
+            reload.preview.show_none();
+            replace_rows(&commits, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not reload history: {err}"))),
+    }
 }
 
 fn build_preview_pane(empty: adw::StatusPage) -> PreviewPane {

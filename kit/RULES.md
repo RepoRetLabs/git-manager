@@ -47,7 +47,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Rust declared; local git2 history plus confirmed Restore (hard reset). |
+| Current surface | Rust declared; local git2 history plus confirmed Restore (one local branch; hard reset only when that branch is HEAD). |
 
 | Must | Must not |
 |------|----------|

@@ -131,7 +131,7 @@ anyhow = "1"
 
 Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
 
-v1: local history; no credential store; no network. Restore is a confirmed hard reset. `auth-git2` only when fetch/push exists.
+v1: local history; no credential store; no network. Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). `auth-git2` only when fetch/push exists.
 
 ---
 

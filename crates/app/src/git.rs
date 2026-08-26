@@ -1,8 +1,9 @@
 //! Local Git history (read plus explicit Restore).
 //!
 //! Product code opens with [`git2::Repository::open`] and walks commits.
-//! It does not clone, fetch, push, merge, or run hooks. Restore is an
-//! explicit hard reset after a confirmation dialog.
+//! It does not clone, fetch, push, merge, or run hooks. Restore moves one
+//! local branch to a commit; it hard-resets the worktree only when that
+//! branch is HEAD.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -337,14 +338,43 @@ pub fn file_sides(
     })
 }
 
-/// Move HEAD, index, and worktree to `id`. Discards later commits. No hooks.
-pub fn restore_to_commit(path: &Path, id: &str) -> Result<(), git2::Error> {
+/// Tip object id of a local branch.
+pub fn branch_tip_id(path: &Path, branch: &str) -> Result<String, git2::Error> {
+    let repo = open_repository(path)?;
+    let git_branch = repo.find_branch(branch, git2::BranchType::Local)?;
+    git_branch
+        .get()
+        .target()
+        .map(|oid| oid.to_string())
+        .ok_or_else(|| git2::Error::from_str("branch has no tip"))
+}
+
+/// Whether `branch` is the current HEAD.
+pub fn branch_is_checked_out(path: &Path, branch: &str) -> Result<bool, git2::Error> {
+    Ok(open_repository(path)?
+        .find_branch(branch, git2::BranchType::Local)?
+        .is_head())
+}
+
+/// Move local `branch` to `id`. Other branch refs are not changed. No hooks.
+///
+/// If `branch` is HEAD, this is a confirmed-style hard reset (index and
+/// worktree follow). If it is not HEAD, only `refs/heads/<branch>` moves.
+pub fn restore_branch_to_commit(path: &Path, branch: &str, id: &str) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     let oid = parse_object_id(id)?;
-    let object = repo.find_object(oid, Some(git2::ObjectType::Commit))?;
-    let mut checkout = git2::build::CheckoutBuilder::new();
-    checkout.force().disable_filters(true);
-    repo.reset(&object, git2::ResetType::Hard, Some(&mut checkout))
+    let git_branch = repo.find_branch(branch, git2::BranchType::Local)?;
+    if git_branch.is_head() {
+        let object = repo.find_object(oid, Some(git2::ObjectType::Commit))?;
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().disable_filters(true);
+        repo.reset(&object, git2::ResetType::Hard, Some(&mut checkout))?;
+    } else {
+        let refname = format!("refs/heads/{branch}");
+        let mut reference = repo.find_reference(&refname)?;
+        reference.set_target(oid, "git-manager restore")?;
+    }
+    Ok(())
 }
 
 fn first_parent_diff<'repo>(
@@ -1020,10 +1050,42 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(commits.len(), 3);
         let oldest = commits[2].id.clone();
         drop(repo);
-        restore_to_commit(tmp.path(), &oldest).expect("restore");
+        restore_branch_to_commit(tmp.path(), "main", &oldest).expect("restore");
         let after = load_commits(tmp.path()).expect("reload");
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].id, oldest);
         assert_eq!(after[0].subject, "first: initial commit");
+    }
+
+    #[test]
+    fn restore_side_branch_does_not_move_main_or_head() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let main_tip = repo.head().expect("head").peel_to_commit().expect("commit");
+        let main_tip_id = main_tip.id();
+        repo.branch("topic", &main_tip, false).expect("topic");
+        drop(main_tip);
+        let side = FixtureSpec {
+            subject: "topic: side work",
+            author_name: "Dana Example",
+            author_email: "dana@example.test",
+            time: 1_700_000_180,
+            content: "side\n",
+        };
+        write_commit_ref(&repo, &side, Some(main_tip_id), Some("refs/heads/topic"));
+        let main_before = list_commits_for_branch(&repo, "main").expect("main before");
+        assert_eq!(main_before.len(), 3);
+        drop(repo);
+
+        restore_branch_to_commit(tmp.path(), "topic", &main_before[0].id).expect("restore topic");
+
+        let repo = git2::Repository::open(tmp.path()).expect("reopen");
+        assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+        let main_after = list_commits_for_branch(&repo, "main").expect("main after");
+        assert_eq!(main_after.len(), 3);
+        assert_eq!(main_after[0].id, main_before[0].id);
+        let topic = list_commits_for_branch(&repo, "topic").expect("topic after");
+        assert_eq!(topic[0].id, main_before[0].id);
+        assert_eq!(topic[0].subject, "third: add notes");
     }
 }
