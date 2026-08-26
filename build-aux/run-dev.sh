@@ -25,10 +25,30 @@ fi
 PATH="$HOME/.cargo/bin:$PATH"
 export PATH
 
-if ! pkg-config --exists gtk4 libadwaita-1 libgit2 2>/dev/null; then
-    echo "git-manager: GTK 4 / Libadwaita / libgit2 pkg-config files not found." >&2
-    echo "Install libgtk-4-dev libadwaita-1-dev libgit2-dev" >&2
-    exit 1
+# Build needs .pc files (headers + link flags). A runtime .so is not enough.
+# --no-build only launches an already-linked binary.
+if [ "$do_build" = 1 ]; then
+    missing_pc=
+    missing_deb=
+    check_pc() {
+        if ! pkg-config --exists "$1" 2>/dev/null; then
+            missing_pc="${missing_pc} $1"
+            missing_deb="${missing_deb} $2"
+        fi
+    }
+    check_pc gtk4 libgtk-4-dev
+    check_pc libadwaita-1 libadwaita-1-dev
+    check_pc libgit2 libgit2-dev
+    if [ -n "$missing_pc" ]; then
+        echo "git-manager: pkg-config cannot find:${missing_pc}" >&2
+        echo "Install:${missing_deb}" >&2
+        case " ${missing_pc} " in
+            *" libgit2 "*)
+                echo "libgit2.so (runtime) does not provide libgit2.pc; install libgit2-dev." >&2
+                ;;
+        esac
+        exit 1
+    fi
 fi
 
 meson_bin=$(command -v meson) || {

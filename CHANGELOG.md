@@ -32,3 +32,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Dropped unknown `too-many-statements-threshold` from repo-root and `kit/configs/clippy.toml` so Domain B clippy can run
 - Clippy `needless_borrows_for_generic_args` on the P0 StatusPage icon name
+- `run-dev.sh` reports which pkg-config module is missing (`libgit2.pc` vs GTK) and skips the `-dev` probe on `--no-build`
