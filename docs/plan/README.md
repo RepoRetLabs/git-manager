@@ -1,0 +1,19 @@
+# docs/plan/
+
+Detailed execution plans for AI and humans.
+
+**Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md) · [workboard](../../kit/rules/workboard.md)  
+**Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
+**Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).
+
+## Conventions
+
+- Multi-file program annex: `docs/plan/<program-id>/` while **open**; `git mv` to `docs/plan/archive/<program-id>/` on program complete.
+- Do not paste live phase tables into PLAN-CONCEPT.
+- Promote durable promises to L4 on ship.
+
+## Index
+
+| Plan | Status | Summary |
+|------|--------|---------|
+| [foundations-v1](./foundations-v1/) | active | First implementation: shell → history → preview → certify → `.deb` |

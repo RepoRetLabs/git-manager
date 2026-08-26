@@ -155,9 +155,8 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-1. Create a new Cargo project.
-2. Add the crates listed above.
-3. Scaffold a basic `AdwApplication` + `AdwApplicationWindow`.
-4. Implement repository opening and commit walking with `git2`.
-5. Wire a `sourceview5::View` for the preview pane.
-6. Add `auth-git2` only when you implement push/pull (same change set as [SECURITY.md](../../SECURITY.md)).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). Comprehensive OOO: [docs/plan/foundations-v1/OOO.md](../plan/foundations-v1/OOO.md).
+
+P0 instantiates [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as the P0 pin.
+
+`auth-git2` only when fetch/push exists (same change set as [SECURITY.md](../../SECURITY.md)) — **not** this program.

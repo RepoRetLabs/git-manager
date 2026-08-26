@@ -61,4 +61,4 @@ Session load path for **this** repository. Law stays in [kit/RULES.md](./kit/RUL
 2. Use **declared** inventory rows only (empty ⇒ no language gates).
 3. If a coding agent is used: `kit/agents/HABITAT.md` and root `AGENTS.md` (do not clobber a filled file).
 4. If Instruct (PLAN Agent models or `kit/agents/generated/` packs): `kit/agents/OPS.md`. Instruct is **not** enabled.
-5. If multi-phase: `docs/WORKBOARD.md` (not scaffolded yet). Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).
+5. Multi-phase: `docs/WORKBOARD.md` (foundations-v1). Annex OOO: `docs/plan/foundations-v1/OOO.md`. Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).

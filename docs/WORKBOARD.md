@@ -1,0 +1,86 @@
+---
+title: "Git Manager — Active Workboard"
+description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - plan/foundations-v1/OOO.md
+  - ../kit/rules/workboard.md
+  - ../SECURITY.md
+  - ../CHANGELOG.md
+last_updated: "2026-08-25"
+---
+
+# Workboard
+
+**Updated:** 2026-08-25  
+**Primary program:** foundations-v1  
+**Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
+
+| Status | Meaning |
+|--------|---------|
+| `open` | Not started |
+| `active` | Current phase (prefer exactly one) |
+| `blocked` | Waiting on user / decision |
+| `done` | Shipped + verified + L4/CHANGELOG as required |
+| `cancelled` | Explicitly dropped |
+| `deferred` | Parked |
+
+---
+
+## Active program — Foundations v1
+
+| Field | Value |
+|-------|--------|
+| **Goal** | Native GNOME Git history viewer: empty Adw shell → local commit list → SourceView preview → certify recipes → vendor `.deb` |
+| **L4 docs to update** | `kit/RULES.md` (inventory) · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
+| **Optional annex** | [docs/plan/foundations-v1/](./plan/foundations-v1/) |
+| **Smoke / gates** | Author checklist until P0 crates; then Domain B fmt/clippy + Domain A `cargo audit`. Phase smoke is not Domain A/B. |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Identity + wrapper instantiate + empty Adw shell | `active` | — | Copy-out `docs/gnome-app-wrapper/tree/`; declare Rust |
+| P1 | Local git2 open + commit list | `open` | — | Read-only; no network; no hooks |
+| P2 | GtkSourceView message + diff preview | `open` | — | Untrusted content as data |
+| P3 | HeaderBar path/branch; XDG recents (paths only) | `open` | — | No secrets in GSettings |
+| P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
+| P5 | Metainfo, man page, vendor `.deb` | `open` | — | Policy when producing `.deb` |
+
+### Progress log (newest first, max ~15 lines)
+
+- 2026-08-25 Registered **foundations-v1**; P0 `active`.
+
+---
+
+## Deferred
+
+| ID | Note |
+|----|------|
+| fetch-push | Network Git + `auth-git2` — [SECURITY.md](../SECURITY.md); not v1 |
+| official-NEW | Debian NEW / mentors — after a honest `.deb` |
+
+---
+
+## Recently completed (max 5 programs)
+
+| Program | Ended | L4 pointer |
+|---------|-------|------------|
+| — | — | — |
+
+---
+
+## Not on this board
+
+| Concern | Where |
+|---------|--------|
+| Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
+| Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
+| Deep phase history | `docs/plan/archive/` |
+| Release notes | [CHANGELOG.md](../CHANGELOG.md) |
+| Multi-phase policy | [kit/rules/workboard.md](../kit/rules/workboard.md) |

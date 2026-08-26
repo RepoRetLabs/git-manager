@@ -10,8 +10,8 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
-| Workboard | `docs/WORKBOARD.md` | no | Scaffold when multi-phase work starts |
-| Plan | `docs/plan/` | no | Scaffold when execution annexes are needed |
+| Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
+| Plan | `docs/plan/` | yes | Annex [foundations-v1](./plan/foundations-v1/) |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -33,3 +33,5 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Architecture concept | `docs/concept/PLAN-CONCEPT.md` |
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
+| Workboard | `docs/WORKBOARD.md` |
+| Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
