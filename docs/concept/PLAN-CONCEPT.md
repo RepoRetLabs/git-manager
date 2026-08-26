@@ -153,8 +153,8 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). Comprehensive OOO: [docs/plan/foundations-v1/OOO.md](../plan/foundations-v1/OOO.md).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). Comprehensive OOO: [docs/plan/foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). Remaining P3 is window HeaderBar **repo path** and **XDG recents**; branch chrome already lives on the Git History header.
 
-P0 instantiates [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as the P0 pin.
+P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 
 `auth-git2` only when fetch/push exists (same change set as [SECURITY.md](../../SECURITY.md)) — **not** this program.

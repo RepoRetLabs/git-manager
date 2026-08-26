@@ -16,4 +16,4 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [foundations-v1](./foundations-v1/) | active | First implementation: shell → history → preview → certify → `.deb` |
+| [foundations-v1](./foundations-v1/) | active | P3 remaining: HeaderBar path + XDG recents. P0–P2b shipped. Hunk-separator OOO shipped (do not execute). |

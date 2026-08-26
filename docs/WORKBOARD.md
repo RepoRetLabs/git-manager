@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.0.0"
+version: "1.1.0"
 status: current
 audience:
   - ai-agents
@@ -9,6 +9,7 @@ audience:
 doc_type: other
 related:
   - plan/foundations-v1/OOO.md
+  - plan/foundations-v1/preview-hunk-separators.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -45,31 +46,33 @@ last_updated: "2026-08-26"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | fmt/clippy/audit/meson/window smoke |
-| P1 | Local git2 open + commit list | `done` | `9bcc4c7` | git2 no https/ssh; CLI `git-mgr`; fixture tests |
-| P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | git2 message + unified diff API |
-| P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | One-line expanders; file before/after split |
-| P3 | HeaderBar path/branch; XDG recents (paths only) | `active` | — | Branch dropdown + View all. Path + recents still open. |
-| P4 | `run-dev.sh` + certification harness | `open` | — | Tracked pre/post pair |
-| P5 | Metainfo, man page, vendor `.deb` | `open` | — | Policy when producing `.deb` |
+| P0 | Identity + wrapper instantiate + empty Adw shell | `done` | `bcef55e` | Do not re-run |
+| P1 | Local git2 open + commit list | `done` | `9bcc4c7` | Do not re-run |
+| P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | Do not re-run |
+| P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
+| P3 | HeaderBar repo path; XDG recents (paths only) | `active` | — | **Remaining only.** Branch/View all/Restore already shipped |
+| P4 | Certification harness wired from `run-dev.sh` | `open` | — | Launcher exists from P0; remaining is tracked pre/post pair |
+| P5 | Metainfo, man page, vendor `.deb` | `open` | — | Wrapper metainfo stub is not P5 done |
+
+### Already shipped (do not redo)
+
+| Item | SHA | Where |
+|------|-----|--------|
+| Git History branch dropdown | `236f7c2` | P3 chrome, History header |
+| View all + side-branch lanes | `3eb1a31` | P3 chrome |
+| Restore one local branch | `9909dae` | Accordion meta |
+| Line change only hunk rules + one gutter | `8bbeb6f` `cf65981` | [hunk OOO](./plan/foundations-v1/preview-hunk-separators.md) (shipped) |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 Git History commit rows use a quieter sidebar mix so they do not look selected. P3 still `active` (path + recents open).
-- 2026-08-26 Preview line-number gutter measures digit width so numbers show. P3 still `active` (path + recents open).
-- 2026-08-26 Line change only hunk rules paint in vspace; one gutter honors Display Line Numbers. P3 still `active` (path + recents open).
-- 2026-08-26 Draft OOO for Line change only hunk rules (snapshot paint, one gutter). P3 still `active`.
-- 2026-08-26 Line change only: blank + double rule + blank between non-adjacent hunks. P3 still `active` (path + recents open).
-- 2026-08-26 True 50/50 split; line-change-only keeps line numbers; header heights match. P3 still `active` (path + recents open).
-- 2026-08-26 Fixed 50/50 before/after split; Line change only no longer panics. P3 still `active` (path + recents open).
-- 2026-08-26 Split view: keep file selection outside History; After Open; line-change-only. P3 still `active` (path + recents open).
-- 2026-08-26 Top-align preview line numbers on wrapped and height-padded rows. P3 still `active` (path + recents open).
-- 2026-08-26 Pair replacement hunks on the same before/after rows. P3 still `active` (path + recents open).
-- 2026-08-26 Stabilize before/after height sync (no wrap flicker). P3 still `active` (path + recents open).
-- 2026-08-26 Before/after vertical line-height sync (wrap and pads). P3 still `active` (path + recents open).
-- 2026-08-26 Preview colors only added/removed spans; inline token highlights. P3 still `active` (path + recents open).
-- 2026-08-26 Preview: line numbers, wrap spacing, aligned red/green diff. P3 still `active` (path + recents open).
-- 2026-08-26 Restore scoped to one local branch (hard reset only if HEAD). P3 still `active` (path + recents open).
+- 2026-08-26 Planning docs: remaining P3 is HeaderBar path + XDG recents; branch/View all and hunk OOO marked shipped.
+- 2026-08-26 Git History commit rows use a quieter sidebar mix.
+- 2026-08-26 Preview line-number gutter measures digit width (`cf65981`).
+- 2026-08-26 Line change only hunk rules paint in vspace; one gutter (`8bbeb6f`).
+- 2026-08-26 Split view: file selection, After Open, line-change-only hide-in-place.
+- 2026-08-26 Restore scoped to one local branch (`9909dae`).
+- 2026-08-26 Branch dropdown (`236f7c2`); View all + lanes (`3eb1a31`).
+- 2026-08-26 P2b accordion + per-file before/after (`05d6edb`); P3 activated.
 
 ---
 
@@ -96,6 +99,7 @@ last_updated: "2026-08-26"
 |---------|--------|
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
-| Deep phase history | `docs/plan/archive/` |
+| Deep phase history | `docs/plan/archive/` (empty until foundations-v1 completes) |
+| Shipped hunk-separator diagnosis | [preview-hunk-separators.md](./plan/foundations-v1/preview-hunk-separators.md) — not remaining work |
 | Release notes | [CHANGELOG.md](../CHANGELOG.md) |
 | Multi-phase policy | [kit/rules/workboard.md](../kit/rules/workboard.md) |

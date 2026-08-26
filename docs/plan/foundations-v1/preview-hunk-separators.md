@@ -1,7 +1,7 @@
 ---
 title: "Line change only — hunk separators OOO"
-description: Diagnosis and ordered fix for split-view hunk rules (scroll + line numbers) without overlay widgets or dual gutters.
-version: "1.1.1"
+description: Shipped diagnosis for split-view hunk rules (scroll + line numbers) without overlay widgets or dual gutters. Not remaining work.
+version: "1.2.0"
 status: current
 audience:
   - ai-agents
@@ -19,9 +19,11 @@ last_updated: "2026-08-26"
 
 # Line change only — hunk separators OOO
 
-Shipped: `snapshot_layer` double rule in the vspace band plus one custom gutter (`PreviewDiffView`). Overlay widgets are gone.
+**Shipped. Do not execute this OOO.** Remaining program work is on the [workboard](../../WORKBOARD.md) (P3 path + recents). This file is diagnosis plus the as-built contract.
 
-Ordered fix for Before/After **Line change only**: one scrolling blank + double rule + blank between non-adjacent hunks, and a **single** line-number painter that honors Preferences.
+Shipped: `snapshot_layer` double rule in the vspace band plus one custom gutter (`PreviewDiffView`). Overlay widgets are gone (`8bbeb6f`). Gutter measures digit width (`cf65981`).
+
+As-built Before/After **Line change only**: one scrolling blank + double rule + blank between non-adjacent hunks, and a **single** line-number painter that honors Preferences.
 
 **Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
 **Program OOO:** [OOO.md](./OOO.md)  
@@ -100,17 +102,17 @@ That is: **scrolling orphans + static tracked copies**.
 
 ## 4. Master order of operations
 
-Do not start a later step until the previous is in the tree (or explicitly bundled in one commit if small). Prefer **one** ship commit for the visual contract if the diff stays one surface.
+S0–S4 landed in `8bbeb6f` with gutter measure follow-on `cf65981`. Overlay-era commits `613fd54` / `11f2ad6` are historical only.
 
-| Step | Work | Done when |
-|------|------|-----------|
-| **S0 Strip overlays** | Remove `GapOverlay`, `place_*`, `relocate_*`, `hunk_gap_marker`, `add_gap_on_view`, vadjustment relocate. Keep `hunk_ends`, `gap_px`, and adding `gap` into wrap extras / `diff-vspace-*` on hunk-end rows (both panes). | No `add_overlay` in preview; `git grep add_overlay` clean in `window.rs` |
-| **S1 Single gutter** | Build views with `show_line_numbers(false)`. `install()` **remove** or permanently hide builtin; never call `set_show_line_numbers(true)`. Return/store the custom renderer; `KEY_SHOW_LINE_NUMBERS` sets **its** `visible`. Skip `height <= 0` when change-only is on. | Toggle Display Line Numbers hides/shows **one** column; off = no digits |
-| **S2 Snapshot paint** | Subclass `sourceview5::View` (`ViewImpl` / `TextViewImpl`) **or** a focused snapshot hook if one exists without a second View type. On `snapshot_layer(AboveText)`: if change-only, for each hunk-end `line_yrange`; draw **two** 1px (or `HUNK_RULE_PX`) horizontals in the bottom `gap` band (`row + rule + row`), full **text** width (`visible_rect`), buffer x/y. `queue_draw` after vspace. | Rules live in the vspace band; scroll every frame; no leftover widgets |
-| **S3 Sync** | Same `changed_hunks` / `hunk_ends` on both panes. Do not combine overlay + snapshot. Do not insert separator `\n`. | Before and After gaps match |
-| **S4 Contracts** | `git.rs` fixtures (below). CHANGELOG wording. Workboard log. No SECURITY change unless GSettings meaning changes (it does not). | Gates + tests green |
+| Step | Work | Status |
+|------|------|--------|
+| **S0 Strip overlays** | Remove `GapOverlay`, `place_*`, `relocate_*`. Keep vspace on hunk-end rows. | `done` `8bbeb6f` |
+| **S1 Single gutter** | `show_line_numbers(false)`; remove builtin; prefs bind custom `visible`. | `done` `8bbeb6f` |
+| **S2 Snapshot paint** | `PreviewDiffView` `snapshot_layer(AboveText)` double rule in the vspace band. | `done` `8bbeb6f` |
+| **S3 Sync** | Same `hunk_ends` on both panes; no overlay + snapshot; no extra `\n`. | `done` `8bbeb6f` |
+| **S4 Contracts** | `hunk_separator_lines` fixtures; CHANGELOG; custom gutter `Widget::measure`. | `done` `8bbeb6f` / `cf65981` |
 
-Do **not** implement drop-context (F) in the same change set.
+Do **not** reintroduce overlays, `set_show_line_numbers(true)`, or production `keep_changed_lines`.
 
 ---
 
@@ -127,7 +129,7 @@ Declared inventory ([kit/RULES.md](../../../kit/RULES.md)): Domain B and Domain 
 | Environment | `meson compile -C build` | exit 0 |
 | Docs | [author checklist](../../../kit/MARKDOWN-STANDARD.md#author-checklist) if this annex / CHANGELOG / WORKBOARD edited | links resolve |
 
-### Unit (no display) — add in `crates/app/src/git.rs`
+### Unit (no display) — in `crates/app/src/git.rs` *(shipped)*
 
 | Test | Assert |
 |------|--------|
@@ -137,7 +139,7 @@ Declared inventory ([kit/RULES.md](../../../kit/RULES.md)): Domain B and Domain 
 | No separator | consecutive trues; single hunk with context; all-true; empty |
 | Pad rows stay inside the hunk | uneven delete/insert; one hunk, no separator |
 
-Keep `keep_changed_lines_*` as the drop anti-contract.
+Keep `keep_changed_lines_*` as the drop anti-contract. Do not add a second fixture set for this OOO.
 
 ### Smoke (not Domain A/B)
 
@@ -170,6 +172,7 @@ Use a file with **two non-adjacent** edits (`note.txt` two→three is a **single
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Mark S0–S4 shipped with SHAs; this file is archaeology, not remaining P3 (2026-08-26) |
 | 1.1.1 | Custom gutter must measure digit width or GtkSourceGutter allocates 0 |
 | 1.1.0 | Shipped S0–S4: snapshot paint, one gutter, `hunk_separator_lines` fixtures |
 | 1.0.0 | Diagnosis from overlay/gutter/GTK/QA probes; winner is snapshot_layer + single custom gutter |

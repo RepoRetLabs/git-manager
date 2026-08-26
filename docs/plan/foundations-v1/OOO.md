@@ -1,7 +1,7 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.0.0"
+version: "1.1.0"
 status: active
 audience:
   - ai-agents
@@ -9,6 +9,7 @@ audience:
 doc_type: plan
 related:
   - ./README.md
+  - ./preview-hunk-separators.md
   - ../../WORKBOARD.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
@@ -25,7 +26,8 @@ Phased execution for the first implementation program. Live status lives on the 
 **Annex index:** [README.md](./README.md)  
 **Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)
+**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
+**Shipped sidecar:** [preview-hunk-separators.md](./preview-hunk-separators.md) (do not execute)
 
 ## Contents
 
@@ -43,14 +45,14 @@ Phased execution for the first implementation program. Live status lives on the 
 
 ### Goals (must)
 
-| ID | Goal |
-|----|------|
-| G1 | Empty native Adw window on Debian 13 from the GNOME wrapper copy-out |
-| G2 | Open a **local** Git repo and list commits (read-only) |
-| G3 | Preview commit message and unified diff in GtkSourceView |
-| G4 | HeaderBar shows repo path and branch; recents store **paths** only |
-| G5 | Uninstalled run recipe writes tracked pre/post certification pairs |
-| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) |
+| ID | Goal | Status |
+|----|------|--------|
+| G1 | Empty native Adw window on Debian 13 from the GNOME wrapper copy-out | shipped (`bcef55e`) |
+| G2 | Open a **local** Git repo and list commits (read-only) | shipped (`9bcc4c7`) |
+| G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
+| G4 | HeaderBar shows repo path; recents store **paths** only | **remaining** P3. Branch dropdown + View all already shipped (`236f7c2`, `3eb1a31`) |
+| G5 | Uninstalled run recipe writes tracked pre/post certification pairs | P4 `open` |
+| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | P5 `open` |
 
 ### Non-goals (must not in this program)
 
@@ -86,16 +88,17 @@ Link distro libgit2 / GTK. No vendored TLS.
 
 ## 2. Constraint map
 
-Facts that **bound** the OOO (current architecture, not a wish list).
+Facts that **bound** the OOO (as-built architecture, not a wish list).
 
 | Fact | Implication for the OOO |
 |------|-------------------------|
-| Wrapper is the shell | P0 copies [gnome-app-wrapper/tree/](../../gnome-app-wrapper/tree/) to product root; GTK 0.11 / libadwaita 0.9 from the wrapper, **not** the stale 0.9/0.7 example in PLAN-CONCEPT |
-| Dummy identity `io.example.App` | P0 must replace all four lockstep strings |
-| Application ID not locked yet | Working ID allowed; record in README + SECURITY same change set; never `org.gnome.*` |
-| v1 local-only | P1 git2 without `https`/`ssh` crate features |
-| Empty language inventory | P0 first `Cargo.toml` **is** the inventory event |
-| Certification operator guide exists | Pair generation waits for compile recipes (P4) |
+| Wrapper copied at P0 | Product lives at repo root; GTK 0.11 / libadwaita 0.9 from the wrapper, **not** the stale 0.9/0.7 example in PLAN-CONCEPT. Do not copy-out again. |
+| Lockstep identity shipped | `io.github.gitmanager.GitManager` / `git-manager` / `git-mgr` / GSettings `/io/github/gitmanager/GitManager/`. Never `org.gnome.*`. |
+| v1 local-only | `git2` without `https`/`ssh` crate features (P1) |
+| Rust inventory declared | Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit` |
+| Certification operator guide exists | Pair generation still waits for compile recipes (P4) |
+| `run-dev.sh` exists from P0 | P4 remaining work is the certify harness + tracked pair, not inventing the launcher |
+| Metainfo `.in` is a wrapper stub | P5 still owns real summary, man page, vendor `.deb` |
 | No MIME type for “git history” | P5 is desktop launch + man + `.deb`, not a document handler |
 | PATH uniqueness (Debian Policy 10.1) | Binary name must not clash with `/usr/bin` / `/usr/sbin` |
 
@@ -115,11 +118,11 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 
 | Phase | Allow | Deny |
 |-------|--------|------|
-| **P0** | Wrapper copy-out, lockstep IDs, empty Adw window, Rust inventory + fmt/clippy/audit | git2, SourceView, network, packaging polish, compiling `docs/` tree |
-| **P1** | Local `git2::Repository`, commit walk, list UI, fixture repo tests | Preview, write ops, hooks, `https`/`ssh` features, `auth-git2` |
-| **P2** | GtkSourceView, commit message, unified diff, language spec for diff | WebKit, HTML render, fetch |
-| **P2b** | Accordion commit list; per-file before/after SourceView split | WebKit, HTML, whole-commit unified as the main split |
-| **P3** | HeaderBar path/branch, XDG recents (paths) | Storing file contents or credentials in GSettings |
+| **P0** *(shipped)* | — | Do not re-instantiate the wrapper or re-declare inventory |
+| **P1** *(shipped)* | — | Do not re-walk history as a new phase |
+| **P2** *(shipped)* | — | WebKit, HTML render, fetch |
+| **P2b** *(shipped)* | Follow-on preview polish only if the user asks | WebKit; whole-commit unified as the main split; re-run accordion/split as P2b |
+| **P3** *(active)* | Window HeaderBar **repo path**; XDG recents (**paths** only) | Re-doing branch dropdown / View all / Restore scope; storing file contents or credentials in GSettings |
 | **P4** | `certify.py` + wire `run-dev.sh`; track pre/post pair | Inventing certificate files by hand; product binary reading `certification/` |
 | **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload |
 
@@ -128,110 +131,108 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 ## 3. Master order of operations
 
 ```text
-P0 Identity and empty shell
+P0 Identity and empty shell          [done bcef55e]
    → meson compile && git-mgr shows an Adw window with lockstep app ID
         │
         ▼
-P1 Local history list
+P1 Local history list                [done 9bcc4c7]
    → open a fixture git repo; list commits; no sockets; no writes
         │
         ▼
-P2 Preview pane
+P2 Preview pane                      [done c49aef8]
    → selection shows message + unified diff in GtkSourceView
         │
         ▼
-P2b File split layout
+P2b File split layout                [done 05d6edb]
    → one-line accordion commits; file before/after SourceViews
         │
         ▼
-P3 Chrome and recents
-   → HeaderBar path/branch; recents are XDG paths only
+P3 Chrome and recents                [active — remaining: path + recents]
+   → HeaderBar repo path; recents are XDG paths only
         │
         ▼
-P4 Uninstalled certify
+P4 Uninstalled certify               [open]
    → run-dev.sh writes tracked last_certification.pre.* then last_certification.*
         │
         ▼
-P5 Desktop ship
+P5 Desktop ship                      [open]
    → vendor .deb installs; desktop-file-validate; lintian on the .deb
 ```
 
-| Phase | Theme | Why this order | Exit criterion |
-|-------|--------|----------------|----------------|
-| **P0** | Scaffold | IDs and build graph before Git | Window runs; About shows lockstep ID; Rust inventory declared |
-| **P1** | History | Cannot preview what you cannot list | Fixture repo lists commits; `git2` has no https/ssh features |
-| **P2** | Preview | Needs a selected commit from P1 | Message + diff API; no WebKit |
-| **P2b** | Layout | Operator: split is per-file before/after, not list vs unified | Accordion + file sides; P3 still path/branch |
-| **P3** | Session | Needs a real open-repo path from P1 | Recents replay a path; no secrets in GSettings |
-| **P4** | Attest | Needs a compile recipe from P0 | Tracked pre/post pair; `OverallPass`; logs gitignored |
-| **P5** | Ship | Needs ID from P0 and a window that works | `apt install` local `.deb`; man page present |
+| Phase | Theme | Status | Exit criterion |
+|-------|--------|--------|----------------|
+| **P0** | Scaffold | `done` `bcef55e` | Window runs; About shows lockstep ID; Rust inventory declared |
+| **P1** | History | `done` `9bcc4c7` | Fixture repo lists commits; `git2` has no https/ssh features |
+| **P2** | Preview | `done` `c49aef8` | Message + diff API; no WebKit |
+| **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
+| **P3** | Session | `active` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
+| **P4** | Attest | `open` | Tracked pre/post pair; `OverallPass`; logs gitignored |
+| **P5** | Ship | `open` | `apt install` local `.deb`; man page present |
 
-Board policy defers **implementation coding** until a phase is `active`. This annex is the **program’s comprehensive OOO**: later-phase Do lists are **program contracts (not yet active)** — not a license to start those phases.
+Board policy defers **implementation coding** until a phase is `active`. Later-phase Do lists (P4–P5) are **program contracts (not yet active)** — not a license to start those phases. **Do not re-execute shipped phases.**
 
 ### Active phase brief
 
-Live status is on the [workboard](../../WORKBOARD.md). **P0–P2b shipped.** **P3 is `active`.** P4–P5 stay `open`.
+Live status is on the [workboard](../../WORKBOARD.md).
 
-### P0 — Identity and empty shell *(shipped)*
+**P0–P2b shipped. P3 is `active`.** Remaining P3 is only:
 
-**Do**
+1. Window **HeaderBar repo path**
+2. **XDG recents** (paths only)
 
-- Copy `docs/gnome-app-wrapper/tree/` to the **product root** (Meson, Cargo workspace, `crates/app`, `data/`, `build-aux/`). Do not compile the tree under `docs/`.
-- Replace dummy identity everywhere (`io.example`, `example-app`, `Example App`). Keep **four strings equal**: application ID, GSettings schema id, desktop `Icon`, icon filename.
-- Working ID (replace when a real GitHub/GitLab owner exists): **`io.github.gitmanager.GitManager`**. Project: **`git-manager`**. CLI binary: **`git-mgr`**. Display name: **Git Manager**. GSettings path: `/io/github/gitmanager/GitManager/`. Never `org.gnome.*`.
-- Record those four strings in root `README.md` and a one-line note in `SECURITY.md` (XDG/GSettings still hold no secrets).
-- `AdwApplication` + `AdwApplicationWindow` + `AdwToolbarView`; About dialog shows display name + application ID.
-- Placeholder hicolor icons (replace later; do not ship as final art).
-- **Same change set as first product `Cargo.toml`:** add the **Rust** row to [language surface inventory](../../../kit/RULES.md#language-surface-inventory); copy `kit/configs/rustfmt.toml` and `clippy.toml` to the product path; set rustfmt `edition` **2021**; fill Domain B + Domain A in the RULES verify overlay ([Rust style gate](../../../kit/rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy)).
-- Leave GtkSourceView and `git2` **out** of P0 crate deps.
+Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`).
 
-**Do not**
+P4–P5 stay `open`. Line-change-only hunk rules + one gutter are shipped archaeology ([preview-hunk-separators.md](./preview-hunk-separators.md)) — do not execute that OOO.
 
-- Open a Git repository.
-- Construct GtkSourceView or WebKit.
-- Enable `git2` network features or add `auth-git2`.
-- Put product code under `kit/` or `docs/`.
-- Hand-write `last_certification.*`.
+### P0 — Identity and empty shell *(shipped `bcef55e`)*
 
-**QA (P0)**
+Copy-out of `docs/gnome-app-wrapper/tree/` to product root; lockstep ID `io.github.gitmanager.GitManager`; CLI `git-mgr`; Rust inventory + Domain B/A. **Do not re-run.**
 
-- After inventory: `cargo fmt --check`; kit clippy; `cargo audit` (declared Domain B/A).
-- Phase smoke: `meson setup` / `meson compile` (or wrapper `run-dev.sh`); window appears. **Not** Domain A/B.
-- No coverage threshold until one is declared in RULES.
+### P1 — Local git2 open + commit list *(shipped `9bcc4c7`)*
 
-### P1 — Local git2 open + commit list *(shipped)*
+Local `git2::Repository::open`; commit list; in-tree walk fixture; no `https`/`ssh`. **Do not re-run.**
 
-**Do:** local `git2::Repository::open`; walk commits into a list (GtkListView/ListBox); error toast on non-repo; **in-tree git fixture** for the walk (qa-rules: fixture is a contract, same change set).  
-**Do not:** fetch, credentials, hooks, write, `https`/`ssh` features.  
-**QA:** Domain B/A as declared; phase smoke = list matches `git log` on the fixture (test or documented probe). `cargo test` stays phase smoke unless later declared.
+### P2 — GtkSourceView preview *(shipped `c49aef8`)*
 
-### P2 — GtkSourceView preview *(shipped)*
+Commit message and unified diff in `sourceview5`; untrusted text; no WebKit. **Do not re-run.**
 
-**Do:** on selection, show commit message and unified diff in `sourceview5`; treat text as untrusted data.  
-**Do not:** WebKit, HTML, auto-open URLs as an in-app browser.  
-**QA:** fixture commit produces a stable diff string (contract). Domain B/A.
+### P2b — Accordion + per-file before/after *(shipped `05d6edb`)*
 
-### P2b — Accordion + per-file before/after *(shipped)*
-
-**Do:** one-line commit summaries; expanding a commit (AdwExpanderRow, system animation) lists changed files then the message in monospace on an isolated background; selecting a file shows **before | after** GtkSourceViews. Treat text as untrusted data.  
-**Do not:** WebKit; use the main split for whole-commit unified diff; start P3 chrome.  
-**QA:** fixture `note.txt` two→three has one file and matching before/after text. Domain B/A.
+One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` two→three. Follow-on polish (50/50 split, line-change-only hide-in-place, hunk paint, custom gutter) is **in tree** — not remaining P3. **Do not re-run P2b as a phase.**
 
 ### P3 — Chrome and recents *(active)*
 
-**Do:** HeaderBar repo path + branch; recents in XDG as **paths only**.  
-**Do not:** store file contents, diffs, or credentials.  
-**QA:** SECURITY recents row still true.
+**Shipped (do not redo)**
+
+| Item | SHA |
+|------|-----|
+| Git History title + F9 toggle | `5311a46` |
+| Local branch dropdown on the History header | `236f7c2` |
+| Default `main`/`master`; View all + side-branch lanes | `3eb1a31` |
+| Restore moves only the selected local branch | `9909dae` |
+
+**Remaining Do**
+
+- Show the open repository **path** on the window HeaderBar (content chrome; window title may stay Git Manager).
+- Recents in XDG as **paths only**.
+
+**Do not**
+
+- Store file contents, diffs, or credentials.
+- Re-implement branch dropdown, View all, or Restore scoping.
+- Start P4 certification recipes.
+
+**QA:** [SECURITY.md](../../../SECURITY.md) recents row still true after recents ship (paths only; no secrets).
 
 ### P4 — Certification recipes *(not active)*
 
-**Do:** harness (typical `build-aux/certify.py`) from `run-dev.sh`; pre Domain A/B; post declared hardening; track pair; gitignore `logs/` only.  
-**Do not:** invent certificates by hand; make the binary read `certification/`.  
+**Do:** harness (typical `build-aux/certify.py`) from existing `run-dev.sh`; pre Domain A/B; post declared hardening; track pair; gitignore `logs/` only.  
+**Do not:** invent certificates by hand; make the binary read `certification/`; treat P0’s `run-dev.sh` as this phase already done.  
 **QA:** `OverallPass`; pair staged; `logs/` not staged ([certification/README.md](../../../certification/README.md)).
 
 ### P5 — Desktop ship *(not active)*
 
-**Do:** metainfo, man page, `packaging/debian/` vendor `.deb`; `desktop-file-validate`; host `lintian` when producing the `.deb`. Daily tests stay **uninstalled**.  
+**Do:** metainfo (replace wrapper stub), man page, `packaging/debian/` vendor `.deb`; `desktop-file-validate`; host `lintian` when producing the `.deb`. Daily tests stay **uninstalled**.  
 **Do not:** NEW upload; `org.gnome.*`; treat `data/` as FHS.  
 **QA:** packaging README Policy gates; Domain A for the recipe remains `cargo audit`.
 
@@ -243,9 +244,8 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 
 | Phase | Declared gates / checks |
 |-------|-------------------------|
-| **P0 (until first crate)** | [Author checklist](../../../kit/MARKDOWN-STANDARD.md#author-checklist) |
-| **P0 (with crates)** | `cargo fmt --check`; kit clippy; `cargo audit`; meson/window smoke (not Domain A/B) |
-| **P1–P3** | Declared Domain B/A; phase fixture/probe as named in that phase brief |
+| **P0–P2b** *(shipped)* | Already ran Domain B/A at ship; do not re-open as a phase |
+| **P3** | Declared Domain B/A; SECURITY recents row after recents ship |
 | **P4** | Domain B/A + tracked pre/post pair; do not stage `logs/` |
 | **P5** | Domain B/A; `desktop-file-validate`; `lintian` on `.deb` (packaging, not Domain A/B) |
 | **Every phase** | [SECURITY.md](../../../SECURITY.md) still matches (local-only, no credential store; Restore is confirmed) |
@@ -257,10 +257,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 
 | Phase | L4 owners to update |
 |-------|---------------------|
-| **P0** | `kit/RULES.md` inventory + verify · `README.md` identity · `SECURITY.md` (XDG/ID note) · `CHANGELOG.md` |
-| **P1** | `SECURITY.md` if Git surface wording changes · `CHANGELOG.md` · fixture path on authority map |
-| **P2** | `CHANGELOG.md` · PLAN-CONCEPT if preview contract hardens |
-| **P2b** | `CHANGELOG.md` · PLAN-CONCEPT layout · `SECURITY.md` if preview wording changes |
+| **P0–P2b** | Shipped |
 | **P3** | `SECURITY.md` recents · `CHANGELOG.md` |
 | **P4** | `certification/README.md` (recipes exist) · `CHANGELOG.md` |
 | **P5** | packaging README · `README.md` install · `CHANGELOG.md` · lockstep versions |
@@ -271,12 +268,12 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 
 | Risk | Mitigation |
 |------|------------|
+| Re-doing shipped P0–P2b or P3 branch chrome | Remaining P3 is path + recents only; shipped table above |
+| Re-executing hunk-separator S0–S4 | Sidecar is shipped; no overlays; no dual gutters |
 | Inventing `org.gnome.GitManager` | Working ID `io.github.gitmanager.GitManager`; deny `org.gnome.*` |
-| `git2` default features pull HTTPS | Explicit crate features in P1; no `https`/`ssh` this program |
-| Compiling the wrapper under `docs/` | P0 copy-out first; deny in-place `docs/` builds |
+| `git2` default features pull HTTPS | Explicit crate features in P1 (shipped); no `https`/`ssh` this program |
 | Silent network from libgit2 remotes | Do not call fetch/push; no `auth-git2`; SECURITY verify row |
 | Executing hooks via libgit2 | Walk commits with read APIs only; no checkout/merge |
-| Declaring Rust gates without crates | Inventory in the **same** change set as first `Cargo.toml` |
 | Hand-written certificates | P4 harness only; P0–P3 must not invent `last_certification.*` |
 | Coverage number invented in chat | None until RULES inventory/verify declares it |
 
@@ -288,4 +285,5 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Remaining P3 is HeaderBar path + XDG recents; branch/View all and P0–P2b are shipped records, not todos (2026-08-26) |
 | 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P2 shipped 2026-08-26; P3 active |
