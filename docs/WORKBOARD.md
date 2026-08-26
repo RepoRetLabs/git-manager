@@ -55,6 +55,7 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 Git History commit rows use a quieter sidebar mix so they do not look selected. P3 still `active` (path + recents open).
 - 2026-08-26 Preview line-number gutter measures digit width so numbers show. P3 still `active` (path + recents open).
 - 2026-08-26 Line change only hunk rules paint in vspace; one gutter honors Display Line Numbers. P3 still `active` (path + recents open).
 - 2026-08-26 Draft OOO for Line change only hunk rules (snapshot paint, one gutter). P3 still `active`.
@@ -69,7 +70,6 @@ last_updated: "2026-08-26"
 - 2026-08-26 Preview colors only added/removed spans; inline token highlights. P3 still `active` (path + recents open).
 - 2026-08-26 Preview: line numbers, wrap spacing, aligned red/green diff. P3 still `active` (path + recents open).
 - 2026-08-26 Restore scoped to one local branch (hard reset only if HEAD). P3 still `active` (path + recents open).
-- 2026-08-26 Open-commit accent border is square. P3 still `active` (path + recents open).
 
 ---
 

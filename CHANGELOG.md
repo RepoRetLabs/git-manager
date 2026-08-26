@@ -52,6 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.
 - CLI binary is `git-mgr`; project/full name remains `git-manager`
 - Moved architecture concept to `docs/concept/` and Debian policy maps to `docs/resources/`
 - Recorded `docs/gnome-app-wrapper/` as the GNOME application starter (copy-out, not live product)

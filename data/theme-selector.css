@@ -59,13 +59,16 @@ checkbutton.theme-selector radio:checked {
   border-left: 1px solid @borders;
 }
 
-/* Canvas matches the Git History panel. Commit rows use the lifted card
-   surface. padding-end is the overlay slider gutter. */
+/* Canvas matches the Git History panel. Commit rows sit on a quiet
+   sidebar mix so they do not read as selected; open commits keep the
+   accent border. padding-end is the overlay slider gutter. */
 scrolledwindow.history-scroll {
   background-color: var(--sidebar-bg-color);
 }
 
 list.boxed-list.history-list {
+  --history-row-bg: color-mix(in srgb, var(--sidebar-bg-color) 72%, var(--card-bg-color) 28%);
+  --history-row-hover-bg: color-mix(in srgb, var(--sidebar-bg-color) 48%, var(--card-bg-color) 52%);
   margin: 0;
   padding: 0;
   padding-end: 8px;
@@ -75,12 +78,16 @@ list.boxed-list.history-list {
   background-color: var(--sidebar-bg-color);
 }
 
-list.boxed-list.history-list > row.expander {
+list.boxed-list.history-list > row.expander,
+list.boxed-list.history-list > row.expander:hover,
+list.boxed-list.history-list > row.expander:active,
+list.boxed-list.history-list > row.expander:selected {
   overflow: visible;
+  background-color: transparent;
 }
 
 list.boxed-list.history-list > row.expander row.header {
-  background-color: var(--card-bg-color);
+  background-color: var(--history-row-bg);
   border-bottom: none;
 }
 
@@ -95,12 +102,22 @@ list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header 
   border-bottom: none;
 }
 
-/* 4px side inset so a 12px open radius is not clipped; 1px between rows. */
+/* 4px side inset so a 12px open radius is not clipped; 1px between rows.
+   2px border matches the fill until a commit is open (accent, no layout shift). */
 list.boxed-list.history-list > row.expander > box {
   margin: 0 4px 1px 4px;
-  border: 2px solid var(--card-bg-color);
-  background-color: var(--card-bg-color);
+  border: 2px solid var(--history-row-bg);
+  background-color: var(--history-row-bg);
   border-radius: 0;
+}
+
+list.boxed-list.history-list > row.expander:hover row.header {
+  background-color: var(--history-row-hover-bg);
+}
+
+list.boxed-list.history-list > row.expander:hover > box {
+  border-color: var(--history-row-hover-bg);
+  background-color: var(--history-row-hover-bg);
 }
 
 list.boxed-list.history-list > row.expander:first-child > box {
@@ -112,7 +129,8 @@ list.boxed-list.history-list.view-all > row.expander:not(.commit-lane) > box {
   margin-left: 0;
 }
 
-list.boxed-list.history-list > row.expander.commit-open > box {
+list.boxed-list.history-list > row.expander.commit-open > box,
+list.boxed-list.history-list > row.expander.commit-open:hover > box {
   border-color: @accent_bg_color;
   border-radius: 0;
   overflow: hidden;
