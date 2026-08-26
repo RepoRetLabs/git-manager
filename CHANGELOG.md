@@ -71,3 +71,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - File selection stays until a click inside Git History (not the preview or other chrome).
 - Before/after split is a fixed 50/50 layout, not a draggable paned.
 - Toggling Line change only no longer panics while a file is open.
+- Before/after columns share the width equally (true 50/50).
+- Line change only keeps original line numbers by hiding context instead of dropping rows.
+- Before and After heading rows share the same height when Open is present.

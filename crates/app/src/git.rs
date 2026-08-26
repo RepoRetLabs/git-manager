@@ -155,8 +155,9 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
 }
 
 /// Drop context rows so only added/removed (and their pads) remain.
+#[cfg(test)]
 #[must_use]
-pub fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
+fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
     let flags = changed_line_flags(&aligned);
     if !flags.iter().any(|changed| *changed) {
         return aligned;
@@ -171,7 +172,9 @@ pub fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
     }
 }
 
-fn changed_line_flags(aligned: &AlignedSides) -> Vec<bool> {
+/// Per-row flags: true when that aligned row has an added or removed span.
+#[must_use]
+pub fn changed_line_flags(aligned: &AlignedSides) -> Vec<bool> {
     let n = split_display_lines(&aligned.left)
         .len()
         .max(split_display_lines(&aligned.right).len());
@@ -203,6 +206,7 @@ fn line_index_at_char(text: &str, offset: usize) -> Option<usize> {
     None
 }
 
+#[cfg(test)]
 fn filter_side(text: &str, marks: &[TextMark], flags: &[bool]) -> (String, Vec<TextMark>) {
     let mut out = String::new();
     let mut out_marks = Vec::new();
@@ -1507,6 +1511,12 @@ Binary files /dev/null and b/nul.bin differ
             marked(&uneven.right, &uneven.right_marks),
             vec![(AlignKind::Added, "a1".into())]
         );
+    }
+
+    #[test]
+    fn changed_line_flags_marks_only_change_rows() {
+        let aligned = align_sides(Some("keep\ngone\nafter\n"), Some("keep\nnew\nafter\n"));
+        assert_eq!(changed_line_flags(&aligned), vec![false, true, false]);
     }
 
     #[test]

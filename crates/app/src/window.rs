@@ -43,6 +43,7 @@ struct PreviewPane {
     current_path: Rc<RefCell<Option<String>>>,
     last_sides: Rc<RefCell<Option<FileSides>>>,
     line_change_only: Rc<Cell<bool>>,
+    _header_heights: gtk::SizeGroup,
 }
 
 struct PreviewAlign {
@@ -82,14 +83,17 @@ impl PreviewPane {
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
-        let mut aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
-        if self.line_change_only.get() {
-            aligned = git::keep_changed_lines(aligned);
-        }
+        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
         apply_diff_tags(&self.before_buf, &aligned.left_marks);
         apply_diff_tags(&self.after_buf, &aligned.right_marks);
+        apply_change_only_visibility(
+            &self.before_buf,
+            &self.after_buf,
+            &git::changed_line_flags(&aligned),
+            self.line_change_only.get(),
+        );
         self.stack.set_visible_child_name("preview");
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
@@ -1128,8 +1132,12 @@ fn build_preview_pane(
         current_path,
         move |button| open_worktree_file(button, &opened_repo, &current_path)
     ));
-    let before_col = labeled_pane("Before", &before_scroll, None);
-    let after_col = labeled_pane("After", &after_scroll, Some(open_button.upcast_ref()));
+    let (before_col, before_header) = labeled_pane("Before", &before_scroll, None);
+    let (after_col, after_header) =
+        labeled_pane("After", &after_scroll, Some(open_button.upcast_ref()));
+    let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
+    header_heights.add_widget(&before_header);
+    header_heights.add_widget(&after_header);
     bind_preview_scroll(&before_scroll, &after_scroll);
     connect_preview_height_align(
         &before_view,
@@ -1138,14 +1146,13 @@ fn build_preview_pane(
         &after_scroll,
         &align,
     );
-    before_col.set_width_request(0);
-    after_col.set_width_request(0);
-    let preview_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    after_col.add_css_class("preview-after");
+    let preview_page = gtk::Grid::new();
+    preview_page.set_column_homogeneous(true);
     preview_page.set_hexpand(true);
     preview_page.set_vexpand(true);
-    preview_page.append(&before_col);
-    preview_page.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    preview_page.append(&after_col);
+    preview_page.attach(&before_col, 0, 0, 1, 1);
+    preview_page.attach(&after_col, 1, 0, 1, 1);
 
     let binary = adw::StatusPage::builder()
         .title("Binary file")
@@ -1178,6 +1185,7 @@ fn build_preview_pane(
                 .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
                 .unwrap_or(false),
         )),
+        _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {
         settings.connect_changed(
@@ -1203,7 +1211,7 @@ fn labeled_pane(
     title: &str,
     child: &impl glib::object::IsA<gtk::Widget>,
     trailing: Option<&gtk::Widget>,
-) -> gtk::Box {
+) -> (gtk::Box, gtk::Box) {
     let label = gtk::Label::builder()
         .label(title)
         .xalign(0.0)
@@ -1224,7 +1232,7 @@ fn labeled_pane(
     box_.append(child);
     box_.set_hexpand(true);
     box_.set_vexpand(true);
-    box_
+    (box_, header)
 }
 
 fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {
@@ -1385,6 +1393,50 @@ fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
             .background_rgba(&gtk::gdk::RGBA::new(0.34, 0.89, 0.54, 0.28))
             .build();
         table.add(&tag);
+    }
+    if table.lookup("diff-context-hidden").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-context-hidden")
+            .invisible(true)
+            .build();
+        table.add(&tag);
+    }
+}
+
+fn apply_change_only_visibility(
+    before: &sourceview5::Buffer,
+    after: &sourceview5::Buffer,
+    changed: &[bool],
+    enabled: bool,
+) {
+    let tag = "diff-context-hidden";
+    before.remove_tag_by_name(tag, &before.start_iter(), &before.end_iter());
+    after.remove_tag_by_name(tag, &after.start_iter(), &after.end_iter());
+    if !enabled {
+        return;
+    }
+    for (line, is_changed) in changed.iter().enumerate() {
+        if *is_changed {
+            continue;
+        }
+        hide_buffer_line(before, line as i32);
+        hide_buffer_line(after, line as i32);
+    }
+}
+
+fn hide_buffer_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32) {
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start != end {
+        buffer.apply_tag_by_name("diff-context-hidden", &start, &end);
     }
 }
 
