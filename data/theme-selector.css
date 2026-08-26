@@ -50,7 +50,11 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* One continuous history column (not separate cards). */
+/* One continuous history column at full sidebar width. */
+.boxed-list.history-list {
+  margin: 6px 0;
+}
+
 .boxed-list.history-list > row {
   margin: 0;
   border-radius: 0;

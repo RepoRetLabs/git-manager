@@ -120,29 +120,25 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .show_separators(true)
         .css_classes(["boxed-list", "history-list"])
         .build();
-    let clamp = adw::Clamp::builder()
-        .maximum_size(320)
-        .tightening_threshold(240)
-        .child(&list)
-        .build();
-    clamp.set_margin_top(6);
-    clamp.set_margin_bottom(6);
-    clamp.set_margin_start(6);
-    clamp.set_margin_end(6);
+    list.set_hexpand(true);
     let scrolled = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .child(&clamp)
+        .hexpand(true)
+        .child(&list)
         .build();
     let history_title = gtk::Label::builder()
         .label("Git History")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .margin_start(12)
         .css_classes(["heading"])
         .build();
     let history_bar = adw::HeaderBar::builder()
-        .title_widget(&history_title)
         .show_start_title_buttons(false)
         .show_end_title_buttons(false)
         .build();
+    history_bar.pack_start(&history_title);
     let history_pane = adw::ToolbarView::new();
     history_pane.add_top_bar(&history_bar);
     history_pane.set_content(Some(&scrolled));
@@ -156,9 +152,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
         .content(&preview.stack)
-        .min_sidebar_width(268.0)
-        .max_sidebar_width(340.0)
-        .sidebar_width_fraction(0.32)
+        .min_sidebar_width(228.0)
+        .max_sidebar_width(289.0)
+        .sidebar_width_fraction(0.272)
         .sidebar_width_unit(adw::LengthUnit::Px)
         .show_sidebar(true)
         .vexpand(true)
@@ -265,8 +261,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ))
         .action_name("win.open-repository")
         .build();
-    header.pack_start(&history_toggle);
     header.pack_start(&open);
+    header.pack_start(&history_toggle);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
