@@ -74,6 +74,34 @@ fn apply_variant(variant: &str) {
     adw::StyleManager::default().set_color_scheme(color_scheme_for_variant(variant));
 }
 
+/// GtkSourceView 5 GResource schemes. Default (unset) is a light classic palette.
+#[must_use]
+pub fn sourceview_scheme_id(dark: bool) -> &'static str {
+    if dark {
+        "Adwaita-dark"
+    } else {
+        "Adwaita"
+    }
+}
+
+/// Match the preview buffer to [`adw::StyleManager::is_dark`] (follow / light / dark).
+pub fn apply_sourceview_scheme(buffer: &sourceview5::Buffer) {
+    use sourceview5::prelude::BufferExt;
+    let id = sourceview_scheme_id(adw::StyleManager::default().is_dark());
+    let scheme = sourceview5::StyleSchemeManager::default().scheme(id);
+    buffer.set_style_scheme(scheme.as_ref());
+}
+
+/// Apply now and again when the libadwaita dark flag changes.
+pub fn bind_sourceview_scheme(buffer: &sourceview5::Buffer) {
+    apply_sourceview_scheme(buffer);
+    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+        #[weak]
+        buffer,
+        move |_| apply_sourceview_scheme(&buffer)
+    ));
+}
+
 fn style_check(variant: &str, tooltip: &str, css: &str) -> gtk::CheckButton {
     let check = gtk::CheckButton::builder()
         .hexpand(true)
@@ -118,5 +146,11 @@ mod tests {
             color_scheme_for_variant("unknown"),
             adw::ColorScheme::ForceLight
         ));
+    }
+
+    #[test]
+    fn sourceview_scheme_matches_adwaita_light_and_dark() {
+        assert_eq!(sourceview_scheme_id(false), "Adwaita");
+        assert_eq!(sourceview_scheme_id(true), "Adwaita-dark");
     }
 }

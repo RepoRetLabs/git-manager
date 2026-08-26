@@ -459,6 +459,9 @@ fn build_preview_pane(empty: adw::StatusPage) -> PreviewPane {
         None => diff_builder.build(),
     };
 
+    theme::bind_sourceview_scheme(&message_buf);
+    theme::bind_sourceview_scheme(&diff_buf);
+
     let message_view = preview_source_view(&message_buf, gtk::WrapMode::WordChar);
     let diff_view = preview_source_view(&diff_buf, gtk::WrapMode::None);
     let message_scroll = gtk::ScrolledWindow::builder()

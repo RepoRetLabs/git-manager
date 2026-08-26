@@ -37,3 +37,4 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Clippy `needless_borrows_for_generic_args` on the P0 StatusPage icon name
 - `run-dev.sh` reports which pkg-config module is missing (`libgit2.pc` vs GTK) and skips the `-dev` probe on `--no-build`
 - `build-aux/cargo.sh` installs `git-mgr` via temp+`mv` so a rebuild does not fail with ETXTBSY while the app is running
+- GtkSourceView commit preview uses Adwaita / Adwaita-dark to match follow / light / dark (not a fixed light scheme)
