@@ -17,7 +17,10 @@ use gtk::glib::clone;
 use sourceview5::prelude::BufferExt;
 
 use crate::chrome;
-use crate::git::{self, CommitFile, CommitInfo, FileSides};
+use crate::git::{self, BranchInfo, CommitFile, CommitInfo, FileSides};
+
+/// Last item in the Git History branch dropdown. Not a git ref.
+const VIEW_ALL_LABEL: &str = "View all";
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{self, KEY_STYLE_VARIANT};
 use crate::theme;
@@ -320,7 +323,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             let Some(path) = reload.opened_repo.borrow().clone() else {
                 return;
             };
-            match git::load_commits_for_branch(&path, &name) {
+            let commits = if name == VIEW_ALL_LABEL {
+                git::load_all_branch_commits(&path)
+            } else {
+                git::load_commits_for_branch(&path, &name)
+            };
+            match commits {
                 Ok(commits) => {
                     *reload.selected_branch.borrow_mut() = Some(name);
                     replace_rows(&commits, &reload);
@@ -505,12 +513,26 @@ fn is_dialog_dismissed(err: &glib::Error) -> bool {
 }
 
 fn load_history(path: &Path, reload: &HistoryReload) {
-    match git::load_commits(path) {
+    let branches = match git::load_local_branches(path) {
+        Ok(branches) => branches,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+            return;
+        }
+    };
+    let default = git::default_history_branch(&branches).map(str::to_owned);
+    let commits = match default.as_deref() {
+        Some(name) => git::load_commits_for_branch(path, name),
+        None => git::load_commits(path),
+    };
+    match commits {
         Ok(commits) => {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.to_path_buf());
             replace_rows(&commits, reload);
-            fill_branch_dropdown(path, reload);
+            fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
         }
         Err(err) => {
@@ -521,34 +543,20 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     }
 }
 
-fn fill_branch_dropdown(path: &Path, reload: &HistoryReload) {
-    match git::load_local_branches(path) {
-        Ok(branches) => {
-            reload.ignore_branch.set(true);
-            let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
-            reload
-                .branches
-                .set_model(Some(&gtk::StringList::new(&names)));
-            if let Some(index) = branches.iter().position(|branch| branch.is_head) {
-                *reload.selected_branch.borrow_mut() = Some(branches[index].name.clone());
-                reload.branches.set_selected(index as u32);
-            } else {
-                *reload.selected_branch.borrow_mut() = None;
-                reload.branches.set_selected(gtk::INVALID_LIST_POSITION);
-            }
-            reload.branches.set_sensitive(!names.is_empty());
-            reload.ignore_branch.set(false);
-        }
-        Err(err) => {
-            reload.ignore_branch.set(true);
-            reload.branches.set_model(Some(&gtk::StringList::new(&[])));
-            reload.branches.set_sensitive(false);
-            reload.ignore_branch.set(false);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list branches: {err}")));
-        }
-    }
+fn fill_branch_dropdown(branches: &[BranchInfo], selected: Option<&str>, reload: &HistoryReload) {
+    reload.ignore_branch.set(true);
+    let mut names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
+    names.push(VIEW_ALL_LABEL);
+    reload
+        .branches
+        .set_model(Some(&gtk::StringList::new(&names)));
+    let index = selected
+        .and_then(|name| names.iter().position(|item| *item == name))
+        .unwrap_or(0);
+    *reload.selected_branch.borrow_mut() = names.get(index).map(|name| (*name).to_string());
+    reload.branches.set_selected(index as u32);
+    reload.branches.set_sensitive(true);
+    reload.ignore_branch.set(false);
 }
 
 fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
@@ -588,6 +596,10 @@ fn commit_expander(
         .expanded(false)
         .enable_expansion(true)
         .build();
+    if let Some(lane) = commit.lane {
+        row.add_css_class("commit-lane");
+        row.add_css_class(&format!("commit-lane-{lane}"));
+    }
     let commit_id = commit.id.clone();
     let author_name = commit.author_name.clone();
     let short_id = commit.short_id.clone();

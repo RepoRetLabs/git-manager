@@ -4,10 +4,15 @@
 //! It does not clone, fetch, push, merge, or run hooks. Restore is an
 //! explicit hard reset after a confirmation dialog.
 
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::path::Path;
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
 const COMMIT_ID_HEX_LEN: usize = 40;
+
+/// Distinct side-branch colors in the View-all list (wraps).
+const LANE_COUNT: u8 = 8;
 
 /// A local branch name. Listing does not checkout or fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +31,8 @@ pub struct CommitInfo {
     pub subject: String,
     pub author_name: String,
     pub time_seconds: i64,
+    /// View-all only: side-branch color index when the commit is not on main/master.
+    pub lane: Option<u8>,
 }
 
 /// Full commit message and unified diff versus the first parent.
@@ -83,7 +90,27 @@ pub fn load_local_branches(path: &Path) -> Result<Vec<BranchInfo>, git2::Error> 
     list_local_branches(&open_repository(path)?)
 }
 
-/// Local `refs/heads/*`, HEAD first then name. Empty if none exist.
+/// Preferred history default: `main`, else `master`.
+pub fn primary_branch(branches: &[BranchInfo]) -> Option<&BranchInfo> {
+    branches
+        .iter()
+        .find(|branch| branch.name.eq_ignore_ascii_case("main"))
+        .or_else(|| {
+            branches
+                .iter()
+                .find(|branch| branch.name.eq_ignore_ascii_case("master"))
+        })
+}
+
+/// Branch shown when a repo opens: primary, else HEAD, else first listed.
+pub fn default_history_branch(branches: &[BranchInfo]) -> Option<&str> {
+    primary_branch(branches)
+        .or_else(|| branches.iter().find(|branch| branch.is_head))
+        .or_else(|| branches.first())
+        .map(|branch| branch.name.as_str())
+}
+
+/// Local `refs/heads/*`. `main`/`master` first; others by creation then name.
 pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, git2::Error> {
     let mut branches = Vec::new();
     for branch in repo.branches(Some(git2::BranchType::Local))? {
@@ -99,7 +126,14 @@ pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, g
             is_head: branch.is_head(),
         });
     }
-    branches.sort_by(|a, b| b.is_head.cmp(&a.is_head).then_with(|| a.name.cmp(&b.name)));
+    branches.sort_by(|a, b| {
+        primary_rank(&a.name)
+            .cmp(&primary_rank(&b.name))
+            .then_with(|| {
+                branch_created_seconds(repo, &a.name).cmp(&branch_created_seconds(repo, &b.name))
+            })
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
     Ok(branches)
 }
 
@@ -118,6 +152,66 @@ pub fn list_commits_for_branch(
         return Ok(Vec::new());
     };
     list_commits_from_oid(repo, oid)
+}
+
+/// Open `path` and list commits on every local branch (newest first).
+pub fn load_all_branch_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
+    list_all_branch_commits(&open_repository(path)?)
+}
+
+/// Union of local branches. Commits not on main/master get a side-branch lane.
+pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
+    let branches = list_local_branches(repo)?;
+    if branches.is_empty() {
+        return Ok(Vec::new());
+    }
+    let trunk = default_history_branch(&branches);
+    let mut trunk_ids = HashSet::new();
+    if let Some(name) = trunk {
+        for commit in list_commits_for_branch(repo, name)? {
+            trunk_ids.insert(commit.id);
+        }
+    }
+    let side_names: Vec<&str> = branches
+        .iter()
+        .filter(|branch| trunk.is_none_or(|name| branch.name != name))
+        .map(|branch| branch.name.as_str())
+        .collect();
+    let mut side_ids = Vec::new();
+    for name in &side_names {
+        let ids: HashSet<String> = list_commits_for_branch(repo, name)?
+            .into_iter()
+            .map(|commit| commit.id)
+            .collect();
+        side_ids.push(ids);
+    }
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    for branch in &branches {
+        let git_branch = repo.find_branch(&branch.name, git2::BranchType::Local)?;
+        if let Some(oid) = git_branch.get().target() {
+            walk.push(oid)?;
+        }
+    }
+    let mut commits = Vec::new();
+    let mut seen = HashSet::new();
+    for oid in walk {
+        let oid = oid?;
+        let id = oid.to_string();
+        if !seen.insert(id) {
+            continue;
+        }
+        let commit = repo.find_commit(oid)?;
+        let mut info = commit_info(&commit);
+        if !trunk_ids.contains(&info.id) {
+            info.lane = side_ids
+                .iter()
+                .position(|ids| ids.contains(&info.id))
+                .map(|index| (index as u8) % LANE_COUNT);
+        }
+        commits.push(info);
+    }
+    Ok(commits)
 }
 
 /// Walk commits like `git log` (HEAD, newest first). Empty if HEAD is unborn.
@@ -342,6 +436,83 @@ fn commit_info(commit: &git2::Commit<'_>) -> CommitInfo {
         subject: subject_from_message(&message),
         author_name,
         time_seconds: commit.time().seconds(),
+        lane: None,
+    }
+}
+
+fn primary_rank(name: &str) -> u8 {
+    if name.eq_ignore_ascii_case("main") {
+        0
+    } else if name.eq_ignore_ascii_case("master") {
+        1
+    } else {
+        2
+    }
+}
+
+fn branch_created_seconds(repo: &git2::Repository, name: &str) -> i64 {
+    if let Ok(reflog) = repo.reflog(&format!("refs/heads/{name}")) {
+        if let Some(entry) = reflog.len().checked_sub(1).and_then(|i| reflog.get(i)) {
+            return entry.committer().when().seconds();
+        }
+    }
+    repo.find_branch(name, git2::BranchType::Local)
+        .ok()
+        .and_then(|branch| branch.get().target())
+        .and_then(|oid| repo.find_commit(oid).ok())
+        .map(|commit| commit.time().seconds())
+        .unwrap_or(i64::MAX)
+}
+
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let mut a_rest = a;
+    let mut b_rest = b;
+    loop {
+        match (next_name_chunk(&mut a_rest), next_name_chunk(&mut b_rest)) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(NameChunk::Num(left)), Some(NameChunk::Num(right))) => {
+                if left != right {
+                    return left.cmp(&right);
+                }
+            }
+            (Some(NameChunk::Text(left)), Some(NameChunk::Text(right))) => {
+                let order = left.cmp(right);
+                if order != Ordering::Equal {
+                    return order;
+                }
+            }
+            (Some(NameChunk::Num(_)), Some(NameChunk::Text(_))) => return Ordering::Less,
+            (Some(NameChunk::Text(_)), Some(NameChunk::Num(_))) => return Ordering::Greater,
+        }
+    }
+}
+
+enum NameChunk<'a> {
+    Num(u64),
+    Text(&'a str),
+}
+
+fn next_name_chunk<'a>(rest: &mut &'a str) -> Option<NameChunk<'a>> {
+    if rest.is_empty() {
+        return None;
+    }
+    let first = rest.chars().next()?;
+    if first.is_ascii_digit() {
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let num = rest[..end].parse().unwrap_or(0);
+        *rest = &rest[end..];
+        Some(NameChunk::Num(num))
+    } else {
+        let end = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let text = &rest[..end];
+        *rest = &rest[end..];
+        Some(NameChunk::Text(text))
     }
 }
 
@@ -463,6 +634,15 @@ Binary files /dev/null and b/nul.bin differ
         spec: &FixtureSpec,
         parent: Option<git2::Oid>,
     ) -> git2::Oid {
+        write_commit_ref(repo, spec, parent, Some("HEAD"))
+    }
+
+    fn write_commit_ref(
+        repo: &git2::Repository,
+        spec: &FixtureSpec,
+        parent: Option<git2::Oid>,
+        update_ref: Option<&str>,
+    ) -> git2::Oid {
         let workdir = repo.workdir().expect("non-bare fixture");
         std::fs::write(workdir.join("note.txt"), spec.content).expect("write fixture file");
         let mut index = repo.index().expect("fixture index");
@@ -480,7 +660,7 @@ Binary files /dev/null and b/nul.bin differ
         .expect("fixture signature");
         let parent_commit = parent.map(|oid| repo.find_commit(oid).expect("parent commit"));
         let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
-        repo.commit(Some("HEAD"), &sig, &sig, spec.subject, &tree, &parents)
+        repo.commit(update_ref, &sig, &sig, spec.subject, &tree, &parents)
             .expect("create fixture commit")
     }
 
@@ -571,11 +751,70 @@ Binary files /dev/null and b/nul.bin differ
         assert!(branches[0].is_head);
         assert!(!branches[1].is_head);
         assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+        assert_eq!(default_history_branch(&branches), Some("main"));
 
         let topic = list_commits_for_branch(&repo, "topic").expect("topic walk");
         assert_eq!(topic.len(), 1);
         assert_eq!(topic[0].subject, "first: initial commit");
         assert_eq!(list_commits(&repo).expect("head walk").len(), 3);
+
+        repo.set_head("refs/heads/topic")
+            .expect("point HEAD at topic");
+        let switched = list_local_branches(&repo).expect("list after HEAD move");
+        assert_eq!(
+            switched
+                .iter()
+                .map(|branch| branch.name.as_str())
+                .collect::<Vec<_>>(),
+            ["main", "topic"]
+        );
+        assert!(!switched[0].is_head);
+        assert!(switched[1].is_head);
+        assert_eq!(default_history_branch(&switched), Some("main"));
+    }
+
+    #[test]
+    fn primary_branch_stays_first_with_later_branches() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let head = repo.head().expect("head").peel_to_commit().expect("commit");
+        repo.branch("num-10", &head, false).expect("num-10");
+        repo.branch("num-2", &head, false).expect("num-2");
+        let names: Vec<String> = list_local_branches(&repo)
+            .expect("list branches")
+            .into_iter()
+            .map(|branch| branch.name)
+            .collect();
+        assert_eq!(names[0], "main");
+        assert_eq!(names.len(), 3);
+        assert!(names.contains(&"num-10".to_string()));
+        assert!(names.contains(&"num-2".to_string()));
+    }
+
+    #[test]
+    fn view_all_lanes_side_branch_commits_only() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        let head = repo.head().expect("head").peel_to_commit().expect("commit");
+        repo.branch("topic", &head, false).expect("topic");
+        let side = FixtureSpec {
+            subject: "topic: side work",
+            author_name: "Dana Example",
+            author_email: "dana@example.test",
+            time: 1_700_000_180,
+            content: "side\n",
+        };
+        write_commit_ref(&repo, &side, Some(head.id()), Some("refs/heads/topic"));
+        assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+
+        let all = list_all_branch_commits(&repo).expect("view all");
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[0].subject, "topic: side work");
+        assert_eq!(all[0].lane, Some(0));
+        assert!(all[1].lane.is_none());
+        assert!(all[2].lane.is_none());
+        assert!(all[3].lane.is_none());
+        assert_eq!(all[1].subject, "third: add notes");
     }
 
     #[test]

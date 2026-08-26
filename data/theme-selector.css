@@ -114,6 +114,43 @@ list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
   border-bottom-right-radius: 10px;
 }
 
+/* View all: indent non-main commits; inset bar spans the 1px row gap. */
+list.boxed-list.history-list > row.expander.commit-lane > box {
+  margin-left: 12px;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-0 {
+  box-shadow: inset 4px 0 0 0 #62a0ea;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-1 {
+  box-shadow: inset 4px 0 0 0 #57e389;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-2 {
+  box-shadow: inset 4px 0 0 0 #ffa348;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-3 {
+  box-shadow: inset 4px 0 0 0 #c061cb;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-4 {
+  box-shadow: inset 4px 0 0 0 #ed333b;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-5 {
+  box-shadow: inset 4px 0 0 0 #5bc8af;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-6 {
+  box-shadow: inset 4px 0 0 0 #f8e45c;
+}
+
+list.boxed-list.history-list > row.expander.commit-lane-7 {
+  box-shadow: inset 4px 0 0 0 #99c1f1;
+}
+
 /* Compact file rows; no extra indent. Hold accent while selected. */
 .boxed-list > row.expander list > row.commit-file {
   min-height: 0;
