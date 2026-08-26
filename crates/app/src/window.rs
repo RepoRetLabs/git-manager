@@ -135,6 +135,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["heading"])
         .build();
     let history_bar = adw::HeaderBar::builder()
+        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
         .show_start_title_buttons(false)
         .show_end_title_buttons(false)
         .build();
@@ -171,7 +172,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
     let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
 
-    let header = adw::HeaderBar::new();
+    let header = adw::HeaderBar::builder()
+        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
+        .build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();

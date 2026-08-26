@@ -50,30 +50,42 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* One continuous history column at full sidebar width. */
-.boxed-list.history-list {
-  margin: 6px 0;
+/* Flat history column: square rows, not a boxed-list card. Overlay scrolling
+   stays on; margin-end is the slider strip so the open-commit stroke is not
+   painted under the overlay. Rounding is only on the selected expander. */
+list.boxed-list.history-list {
+  margin: 0;
+  margin-end: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.boxed-list.history-list > row {
+list.boxed-list.history-list > row,
+list.boxed-list.history-list > row:first-child,
+list.boxed-list.history-list > row:first-child.expander row.header,
+list.boxed-list.history-list > row:last-child,
+list.boxed-list.history-list > row:last-child.expander:not(:checked),
+list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header {
   margin: 0;
   border-radius: 0;
 }
 
 /* Reserve a 2px border on every expander so opening does not shift layout.
    Only the color changes when the commit is open. */
-.boxed-list.history-list > row.expander > box {
+list.boxed-list.history-list > row.expander > box {
   border: 2px solid transparent;
   border-radius: 0;
 }
 
-.boxed-list.history-list > row.expander.commit-open > box {
+list.boxed-list.history-list > row.expander.commit-open > box {
   border-color: @accent_bg_color;
   border-radius: 12px;
   overflow: hidden;
 }
 
-.boxed-list > row.expander.commit-open list > row:last-child {
+list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
 }
