@@ -181,7 +181,7 @@ Board policy: **do not implement P0–P3** until that phase is `active`. Phase D
 
 ### Active phase brief
 
-**P1 shipped (`641a56a`).** Next is **P2** (`open`). Complete tracker: **[p2.md](./p2.md)**. Do not start P2 widgets in this change set.
+**P2 is `active`.** Complete tracker: **[p2.md](./p2.md)**. Do not start P3 badges in this change set.
 
 ### P0 — Projects-folder grant *(shipped `b2b0c18`)*
 
