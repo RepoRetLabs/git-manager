@@ -55,6 +55,11 @@ checkbutton.theme-selector radio:checked {
   min-width: 72px;
 }
 
+/* Shrink below natural path width so HeaderBar middle-ellipsize can apply. */
+.header-repo-path {
+  min-width: 0;
+}
+
 .preview-after {
   border-left: 1px solid @borders;
 }

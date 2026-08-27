@@ -1,7 +1,7 @@
 ---
 title: "foundations-v1 — program annex"
 description: Optional deep order-of-operations pack. Not active unless linked from the workboard.
-version: "1.2.0"
+version: "1.3.0"
 status: active
 audience:
   - ai-agents
@@ -27,7 +27,7 @@ last_updated: "2026-08-26"
 |-------|--------|
 | **Program id** | `foundations-v1` |
 | **Status** | `active` |
-| **Next phase** | P3 — remaining: HeaderBar repo path + XDG recents (paths only). Three-mode product is [modes-v2](../modes-v2/) (`deferred`) |
+| **Next phase** | P4 — certification harness (`active` on the board, not started). P3 path + recents shipped. Three-mode product is [modes-v2](../modes-v2/) (`deferred`) |
 | **L4 owners to update on ship** | `kit/RULES.md` · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 
 ## Contents of this annex

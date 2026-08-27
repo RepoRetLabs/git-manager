@@ -22,6 +22,7 @@ use sourceview5::prelude::BufferExt;
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
@@ -140,6 +141,9 @@ struct HistoryReload {
     list: gtk::ListBox,
     stack: gtk::Stack,
     overlay: adw::ToastOverlay,
+    path_label: gtk::Label,
+    recent_menu: gio::Menu,
+    settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
     expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
@@ -252,9 +256,17 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
     let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
 
-    let header = adw::HeaderBar::builder()
-        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
+    let path_label = gtk::Label::builder()
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .single_line_mode(true)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["heading", "header-repo-path"])
         .build();
+    let title_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    title_box.set_hexpand(true);
+    title_box.append(&path_label);
+    let header = adw::HeaderBar::builder().title_widget(&title_box).build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
@@ -270,6 +282,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "<Control>o",
     ));
     menu.append_section(None, &file_section);
+    let recent_menu = gio::Menu::new();
+    fill_recent_menu(&recent_menu, settings.as_ref());
+    menu.append_section(Some("Recent"), &recent_menu);
 
     let window_section = gio::Menu::new();
     window_section.append_item(&chrome::accel_item(
@@ -363,6 +378,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         list: list.clone(),
         stack: stack.clone(),
         overlay: toast_overlay.clone(),
+        path_label: path_label.clone(),
+        recent_menu: recent_menu.clone(),
+        settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
         expanders: expanders.clone(),
@@ -599,6 +617,9 @@ fn load_history(path: &Path, reload: &HistoryReload) {
         Ok(commits) => {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.to_path_buf());
+            recents::remember(reload.settings.as_ref(), path);
+            fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
+            show_header_repo_path(&reload.path_label, path);
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
@@ -608,6 +629,25 @@ fn load_history(path: &Path, reload: &HistoryReload) {
                 "Could not open repository: {err}"
             )));
         }
+    }
+}
+
+fn show_header_repo_path(label: &gtk::Label, path: &Path) {
+    label.set_label(&recents::display_path(path));
+    label.set_tooltip_text(Some(&path.display().to_string()));
+    label.set_visible(true);
+}
+
+fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
+    menu.remove_all();
+    for path in recents::load(settings) {
+        let label = recents::display_path(Path::new(&path)).replace('_', "__");
+        let item = gio::MenuItem::new(Some(&label), None);
+        item.set_action_and_target_value(
+            Some("win.open-repository-path"),
+            Some(&path.to_variant()),
+        );
+        menu.append_item(&item);
     }
 }
 

@@ -17,6 +17,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - [SECURITY.md](SECURITY.md): privacy-first trust boundary (no app credential store; v1 local-only and read-only)
 - Certification: pre/post compile pair is **tracked**; gitignore only `certification/logs/` ([certification/README.md](certification/README.md))
 - [docs/WORKBOARD.md](docs/WORKBOARD.md) + [foundations-v1 OOO](docs/plan/foundations-v1/OOO.md) (P0 active)
+- Window HeaderBar shows the open repository path (ellipsized; window title stays Git Manager).
+- Recents in GSettings are repository **paths** only (cap 10); the primary menu replays Open. No contents, diffs, or credentials.
 - P0 empty Adw shell at repo root (copy-out of `docs/gnome-app-wrapper/tree/`); identity `io.github.gitmanager.GitManager` / CLI `git-mgr` / GSettings `/io/github/gitmanager/GitManager/`
 - P1 local read-only commit list; `git2` without `https`/`ssh`; walk fixture in `crates/app/src/git.rs` tests
 - Read-only commit full message and first-parent unified diff via git2 (`CommitPreview`); root commits diff against the empty tree; in-tree fixture pins the `note.txt` two→three patch. No checkout, hooks, or network. Not a UI claim.
@@ -30,7 +32,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Expander accent border is reserved when collapsed so opening does not shift layout; file rows have more padding; username is centered between hash and Restore.
 - Git History sidebar title and header toggle (F9); tighter same-width commit rows; hide/show does not clear selection.
 - Git History title is start-aligned; sidebar toggle follows Open; panel is 15% narrower; commit rows fill the sidebar.
-- Content HeaderBar is untitled (window title stays Git Manager); history list is square except the open commit; overlay scrollbar does not cover the accent stroke.
+- Content HeaderBar is untitled until a repository is open (window title stays Git Manager); history list is square except the open commit; overlay scrollbar does not cover the accent stroke.
 - History canvas uses the sidebar panel color; commit rows keep the view surface; lists pad at the end for the overlay scrollbar.
 - Commit rows use the lifted card surface; open-commit radius is inset so the accent corners are not clipped.
 - History commit rows have a 1px gap and no boxed-list separator rules.

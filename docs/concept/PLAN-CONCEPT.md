@@ -114,11 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar: repo path (P3 remaining) · later mode icons (modes-v2) │
+│  HeaderBar: repo path (P3) · later mode icons (modes-v2)         │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-v1 chrome: Git History sidebar (branch dropdown shipped) + content HeaderBar path/recents (P3 remaining). **Do not** draw the three-mode switcher until [modes-v2](../plan/modes-v2/OOO.md) is `active`. Branch chrome is on the History header, not a second unimplemented P3.
+v1 chrome: Git History sidebar (branch dropdown shipped) + content HeaderBar path (P3 shipped). **Do not** draw the three-mode switcher until [modes-v2](../plan/modes-v2/OOO.md) is `active`.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -155,7 +155,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). Remaining P3 is window HeaderBar **repo path** and **XDG recents**.
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). P3 HeaderBar path and recents (paths only) are shipped; P4 certify is next and not started.
 
 Deferred product modes: [modes-v2/OOO.md](../plan/modes-v2/OOO.md) (after P5). Do **not** start staging, Conflicts, push, or a Files folder-handler in P3–P5. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
 

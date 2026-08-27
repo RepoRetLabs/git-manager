@@ -1,7 +1,7 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.2.0"
+version: "1.3.0"
 status: active
 audience:
   - ai-agents
@@ -50,7 +50,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | G1 | Empty native Adw window on Debian 13 from the GNOME wrapper copy-out | shipped (`bcef55e`) |
 | G2 | Open a **local** Git repo and list commits (read-only) | shipped (`9bcc4c7`) |
 | G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
-| G4 | HeaderBar shows repo path; recents store **paths** only | **remaining** P3. Branch dropdown + View all already shipped (`236f7c2`, `3eb1a31`) |
+| G4 | HeaderBar shows repo path; recents store **paths** only | **shipped** (this phase). Branch dropdown + View all `236f7c2` `3eb1a31` |
 | G5 | Uninstalled run recipe writes tracked pre/post certification pairs | P4 `open` |
 | G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | P5 `open` |
 
@@ -60,7 +60,7 @@ Phased execution for the first implementation program. Live status lives on the 
 |------|-----|
 | Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program ([modes-v2](../modes-v2/OOO.md) M3) |
 | Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed one-branch move (hard reset only if HEAD) |
-| Three-mode switcher (Changes / History / Conflicts) | [modes-v2](../modes-v2/OOO.md) after P5; collides with remaining P3 HeaderBar path |
+| Three-mode switcher (Changes / History / Conflicts) | [modes-v2](../modes-v2/OOO.md) after P5 |
 | Nautilus / `.git` MIME as default folder handler | [modes-v2](../modes-v2/OOO.md) F1; P5 must not set `MimeType=inode/directory` |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri / GTK 3 | GtkSourceView only |
@@ -125,7 +125,7 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | **P1** *(shipped)* | — | Do not re-walk history as a new phase |
 | **P2** *(shipped)* | — | WebKit, HTML render, fetch |
 | **P2b** *(shipped)* | Follow-on preview polish only if the user asks | WebKit; whole-commit unified as the main split; re-run accordion/split as P2b |
-| **P3** *(active)* | Window HeaderBar **repo path**; XDG recents (**paths** only) | Re-doing branch dropdown / View all / Restore scope; storing file contents or credentials in GSettings; **mode switcher** |
+| **P3** *(shipped)* | — | Re-doing path/recents/branch chrome; storing file contents or credentials; **mode switcher** |
 | **P4** | `certify.py` + wire `run-dev.sh`; track pre/post pair | Inventing certificate files by hand; product binary reading `certification/` |
 | **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload; `MimeType=inode/directory`; `mimeapps.list`; Nautilus extension |
 
@@ -150,8 +150,8 @@ P2b File split layout                [done 05d6edb]
    → one-line accordion commits; file before/after SourceViews
         │
         ▼
-P3 Chrome and recents                [active — remaining: path + recents]
-   → HeaderBar repo path; recents are XDG paths only
+P3 Chrome and recents                [done — path + recents]
+   → HeaderBar repo path; recents are GSettings paths only
         │
         ▼
 P4 Uninstalled certify               [open]
@@ -168,7 +168,7 @@ P5 Desktop ship                      [open]
 | **P1** | History | `done` `9bcc4c7` | Fixture repo lists commits; `git2` has no https/ssh features |
 | **P2** | Preview | `done` `c49aef8` | Message + diff API; no WebKit |
 | **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
-| **P3** | Session | `active` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
+| **P3** | Session | `done` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
 | **P4** | Attest | `open` | Tracked pre/post pair; `OverallPass`; logs gitignored |
 | **P5** | Ship | `open` | `apt install` local `.deb`; man page present |
 
@@ -178,14 +178,11 @@ Board policy defers **implementation coding** until a phase is `active`. Later-p
 
 Live status is on the [workboard](../../WORKBOARD.md).
 
-**P0–P2b shipped. P3 is `active`.** Remaining P3 is only:
+**P0–P3 shipped.** P4 is `active` on the board but **not started** in this change set. Do not implement certify recipes here.
 
-1. Window **HeaderBar repo path**
-2. **XDG recents** (paths only)
+Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`), HeaderBar repo path, recents paths only.
 
-Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`).
-
-P4–P5 stay `open`. Line-change-only hunk rules + one gutter are shipped archaeology ([preview-hunk-separators.md](./preview-hunk-separators.md)) — do not execute that OOO.
+P5 stays `open`. Line-change-only hunk rules + one gutter are shipped archaeology ([preview-hunk-separators.md](./preview-hunk-separators.md)) — do not execute that OOO.
 
 Three-mode shell, staging/commit/push, Conflicts, and GNOME Files integration are **[modes-v2](../modes-v2/OOO.md)** (`deferred`). **Do not start them in P3–P5.**
 
@@ -205,7 +202,7 @@ Commit message and unified diff in `sourceview5`; untrusted text; no WebKit. **D
 
 One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` two→three. Follow-on polish (50/50 split, line-change-only hide-in-place, hunk paint, custom gutter) is **in tree** — not remaining P3. **Do not re-run P2b as a phase.**
 
-### P3 — Chrome and recents *(active)*
+### P3 — Chrome and recents *(shipped)*
 
 **Shipped (do not redo)**
 
@@ -215,20 +212,17 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 | Local branch dropdown on the History header | `236f7c2` |
 | Default `main`/`master`; View all + side-branch lanes | `3eb1a31` |
 | Restore moves only the selected local branch | `9909dae` |
-
-**Remaining Do**
-
-- Show the open repository **path** on the window HeaderBar (content chrome; window title may stay Git Manager).
-- Recents in XDG as **paths only**.
+| Window HeaderBar repo path; window title stays Git Manager | this phase |
+| Recents: GSettings paths only; menu replay | this phase |
 
 **Do not**
 
-- Store file contents, diffs, or credentials.
-- Re-implement branch dropdown, View all, or Restore scoping.
+- Store file contents, diffs, or credentials in recents.
+- Re-implement branch dropdown, View all, path, or Restore scoping.
 - Add Changes / History / Conflicts mode buttons (modes-v2 M0).
 - Start P4 certification recipes.
 
-**QA:** [SECURITY.md](../../../SECURITY.md) recents row still true after recents ship (paths only; no secrets).
+**QA:** [SECURITY.md](../../../SECURITY.md) recents row: paths only; no secrets.
 
 ### P4 — Certification recipes *(not active)*
 
@@ -292,6 +286,7 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | P3 HeaderBar path + recents paths-only shipped; P4 not started (2026-08-26) |
 | 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../modes-v2/OOO.md) (2026-08-26) |
 | 1.1.0 | Remaining P3 is HeaderBar path + XDG recents; branch/View all and P0–P2b are shipped records, not todos (2026-08-26) |
 | 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P2 shipped 2026-08-26; P3 active |

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.9"
+version: "0.1.10"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only), never secrets.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**), never secrets, diffs, or file contents.
 
 ---
 
@@ -98,6 +98,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.10 | Recents store repository **paths** only in GSettings (`recent-repositories`); no contents, diffs, or credentials |
 | 0.1.9 | After-bar Open launches the default handler for a worktree path; GSettings may store line-change-only |
 | 0.1.8 | Restore is scoped to one local branch; hard reset only when that branch is HEAD |
 | 0.1.7 | Default history is main/master; View all walks local refs only |

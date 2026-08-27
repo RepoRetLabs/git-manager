@@ -10,6 +10,7 @@ mod identity;
 mod line_gutter;
 mod preferences;
 mod preview_view;
+mod recents;
 mod settings;
 mod theme;
 mod window;

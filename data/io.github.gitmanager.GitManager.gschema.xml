@@ -27,5 +27,10 @@
       <summary>Line change only</summary>
       <description>Whether the before/after preview hides unchanged lines and shows only added or removed rows.</description>
     </key>
+    <key name="recent-repositories" type="as">
+      <default>[]</default>
+      <summary>Recent repository paths</summary>
+      <description>Absolute local filesystem paths of recently opened Git repositories. Paths only; never file contents, diffs, or credentials.</description>
+    </key>
   </schema>
 </schemalist>
