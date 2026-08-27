@@ -48,12 +48,13 @@ last_updated: "2026-08-27"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Projects-folder grant (GSettings + Preferences + honest copy) | `done` | `b2b0c18` | Tracker: [plan/library-v1/p0.md](./plan/library-v1/p0.md) |
-| P1 | `list_worktrees_under` + path jail after canonicalize | `open` | — | Tracker: [plan/library-v1/p1.md](./plan/library-v1/p1.md) |
+| P1 | `list_worktrees_under` + path jail after canonicalize | `active` | — | Tracker: [plan/library-v1/p1.md](./plan/library-v1/p1.md) |
 | P2 | In-app explorer (worktree rows, real paths) | `open` | — | Tracker: [plan/library-v1/p2.md](./plan/library-v1/p2.md) |
 | P3 | Visible-row local needs-work; no fetch | `open` | — | Tracker: [plan/library-v1/p3.md](./plan/library-v1/p3.md) |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-27 **P1** marked `active` (discover + path jail).
 - 2026-08-27 **P0** Projects-folder grant in Preferences (`b2b0c18`).
 - 2026-08-27 **P0** marked `active` (projects-folder grant).
 - 2026-08-27 **library-v1** registered. Complete OOO + P0–P3 trackers. No phase `active`.
