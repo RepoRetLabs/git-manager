@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.7.0"
+version: "1.8.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-08-26"
 
 Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1 + M2 shipped)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1–M3 shipped)  
 **Annex index:** [README.md](./README.md)  
 **History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
@@ -180,7 +180,7 @@ M1 Changes (local commit)        [shipped `3c69137`]
         │                      → conflict fixture; GtkSourceView; no hooks
         │
         ▼
-M3 Fetch / push + live refresh   [was deferred fetch-push]
+M3 Fetch / push + live refresh   [shipped `3741190`]
    → explicit action; auth-git2; local FileMonitor; no silent network
         │
         ▼
@@ -201,7 +201,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### Active phase brief
 
-**M0, home recents, M1, and M2 shipped.** Next is **M3** (`open`, not `active`). Do not start fetch/push or F1 in this change set.
+**M0, home recents, and M1–M3 shipped.** Next is **F1** (`open`, not `active`). Do not start Files discovery in this change set.
 
 ### M0 — Mode shell *(shipped)*
 
@@ -239,9 +239,9 @@ Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12).
 
 **QA (contracts, same change set):** two-file merge fixture; after both resolutions `index.has_conflicts()` is false; merge commit has two parents. Domain B/A.
 
-### M3 — Fetch / push *(not active)*
+### M3 — Fetch / push *(shipped `3741190`)*
 
-Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13). Do not execute until the board row is `active`.
+Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13).
 
 **Do:** HeaderBar Fetch and Push (explicit); `auth-git2`; git2 `https`/`ssh` without vendoring; **live local refresh** (`GFileMonitor` on `.git` + Changes idle status) with **no sockets**; rewrite [SECURITY.md](../../../SECURITY.md) Network + Secrets in the same change set.
 
@@ -315,6 +315,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.8.0 | M3 Fetch/Push + live local refresh shipped `3741190` (2026-08-26) |
 | 1.7.0 | M3 complete Progress Tracker in [m3.md](./m3.md) including live local refresh; M3 still `open` (2026-08-26) |
 | 1.6.0 | M2 Conflicts shipped `55ed57d` (2026-08-26) |
 | 1.5.0 | M2 complete Progress Tracker in [m2.md](./m2.md); M2 still `open` (2026-08-26) |

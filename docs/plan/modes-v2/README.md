@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — program annex"
 description: Three-mode product after History foundations. Live while the workboard Optional annex points here.
-version: "1.7.0"
+version: "1.8.0"
 status: current
 audience:
   - ai-agents
@@ -28,8 +28,8 @@ last_updated: "2026-08-26"
 | Field | Value |
 |-------|--------|
 | **Program id** | `modes-v2` |
-| **Status** | `current` / workboard **primary** (M0 + home recents + M1 + M2 shipped) |
-| **Next phase** | M3 Fetch/push — **not** started until the board marks it `active` |
+| **Status** | `current` / workboard **primary** (M0 + home recents + M1–M3 shipped) |
+| **Next phase** | F1 Files / worktree discovery — **not** started until the board marks it `active` |
 | **L4 owners to update on ship** | M0: `CHANGELOG.md` · PLAN-CONCEPT. Later: `SECURITY.md` · `README.md` · desktop/metainfo when Files integration ships |
 
 ## Contents of this annex
@@ -40,7 +40,7 @@ last_updated: "2026-08-26"
 | [OOO.md](./OOO.md) | Evaluation, collision fence, master OOO, verify, risks |
 | [m1.md](./m1.md) | Complete M1 Progress Tracker (status/stage/commit). Shipped |
 | [m2.md](./m2.md) | Complete M2 Progress Tracker (merge conflicts). Shipped |
-| [m3.md](./m3.md) | Complete M3 Progress Tracker (fetch/push + live refresh). Not a start signal |
+| [m3.md](./m3.md) | Complete M3 Progress Tracker (fetch/push + live refresh). Shipped |
 
 ## Rules
 
