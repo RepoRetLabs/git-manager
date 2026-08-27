@@ -50,7 +50,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | G1 | Empty native Adw window on Debian 13 from the GNOME wrapper copy-out | shipped (`bcef55e`) |
 | G2 | Open a **local** Git repo and list commits (read-only) | shipped (`9bcc4c7`) |
 | G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
-| G4 | HeaderBar shows repo path; recents store **paths** only | **shipped** (this phase). Branch dropdown + View all `236f7c2` `3eb1a31` |
+| G4 | HeaderBar shows repo path; recents store **paths** only | shipped (`2172223`). Branch dropdown + View all `236f7c2` `3eb1a31` |
 | G5 | Uninstalled run recipe writes tracked pre/post certification pairs | P4 `open` |
 | G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | P5 `open` |
 
@@ -168,7 +168,7 @@ P5 Desktop ship                      [open]
 | **P1** | History | `done` `9bcc4c7` | Fixture repo lists commits; `git2` has no https/ssh features |
 | **P2** | Preview | `done` `c49aef8` | Message + diff API; no WebKit |
 | **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
-| **P3** | Session | `done` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
+| **P3** | Session | `done` `2172223` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
 | **P4** | Attest | `open` | Tracked pre/post pair; `OverallPass`; logs gitignored |
 | **P5** | Ship | `open` | `apt install` local `.deb`; man page present |
 
@@ -212,8 +212,8 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 | Local branch dropdown on the History header | `236f7c2` |
 | Default `main`/`master`; View all + side-branch lanes | `3eb1a31` |
 | Restore moves only the selected local branch | `9909dae` |
-| Window HeaderBar repo path; window title stays Git Manager | this phase |
-| Recents: GSettings paths only; menu replay | this phase |
+| Window HeaderBar repo path; window title stays Git Manager | `2172223` |
+| Recents: GSettings paths only; menu replay | `2172223` |
 
 **Do not**
 

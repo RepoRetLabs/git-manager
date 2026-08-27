@@ -50,7 +50,7 @@ last_updated: "2026-08-26"
 | P1 | Local git2 open + commit list | `done` | `9bcc4c7` | Do not re-run |
 | P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | Do not re-run |
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
-| P3 | HeaderBar repo path; XDG recents (paths only) | `done` | — | Path + recents shipped this change set; SHA on the work commit. No mode switcher |
+| P3 | HeaderBar repo path; XDG recents (paths only) | `done` | `2172223` | Path + recents. No mode switcher |
 | P4 | Certification harness wired from `run-dev.sh` | `active` | — | Not started. Launcher exists from P0; remaining is tracked pre/post pair |
 | P5 | Metainfo, man page, vendor `.deb` | `open` | — | No `MimeType=inode/directory`. Wrapper metainfo stub is not P5 done |
 
