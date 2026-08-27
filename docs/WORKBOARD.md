@@ -52,7 +52,7 @@ last_updated: "2026-08-26"
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
 | P3 | HeaderBar repo path; XDG recents (paths only) | `done` | `2172223` | Path + recents. No mode switcher |
 | P4 | Certification harness wired from `run-dev.sh` | `done` | `4895688` | `certify.py` + tracked pair |
-| P5 | Metainfo, man page, vendor `.deb` | `done` | — | `git-mgr(1)` + `build-deb.sh`. No `inode/directory`. SHA on the work commit |
+| P5 | Metainfo, man page, vendor `.deb` | `done` | `1f7150b` | `git-mgr(1)` + `build-deb.sh`. No `inode/directory` |
 
 ### Already shipped (do not redo)
 

@@ -52,7 +52,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
 | G4 | HeaderBar shows repo path; recents store **paths** only | shipped (`2172223`). Branch dropdown + View all `236f7c2` `3eb1a31` |
 | G5 | Uninstalled run recipe writes tracked pre/post certification pairs | shipped (`4895688`) |
-| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | **shipped** (this phase) |
+| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | shipped (`1f7150b`) |
 
 ### Non-goals (must not in this program)
 
@@ -170,7 +170,7 @@ P5 Desktop ship                      [done]
 | **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
 | **P3** | Session | `done` `2172223` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
 | **P4** | Attest | `done` `4895688` | Tracked pre/post pair; `OverallPass`; logs gitignored |
-| **P5** | Ship | `done` | `apt install` local `.deb`; man page present |
+| **P5** | Ship | `done` `1f7150b` | `apt install` local `.deb`; man page present |
 
 Board policy defers **implementation coding** until a phase is `active`. Later-phase Do lists (P4–P5) are **program contracts (not yet active)** — not a license to start those phases. **Do not re-execute shipped phases.**
 
