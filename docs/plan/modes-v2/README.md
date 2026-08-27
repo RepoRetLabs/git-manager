@@ -29,7 +29,7 @@ last_updated: "2026-08-26"
 |-------|--------|
 | **Program id** | `modes-v2` |
 | **Status** | `current` / workboard **primary** (M0 + home recents + M1–M3 shipped) |
-| **Next phase** | F1 Files / worktree discovery — **not** started until the board marks it `active` |
+| **Next phase** | F1 Files / worktree discovery — **`active`** |
 | **L4 owners to update on ship** | M0: `CHANGELOG.md` · PLAN-CONCEPT. Later: `SECURITY.md` · `README.md` · desktop/metainfo when Files integration ships |
 
 ## Contents of this annex
@@ -41,7 +41,7 @@ last_updated: "2026-08-26"
 | [m1.md](./m1.md) | Complete M1 Progress Tracker (status/stage/commit). Shipped |
 | [m2.md](./m2.md) | Complete M2 Progress Tracker (merge conflicts). Shipped |
 | [m3.md](./m3.md) | Complete M3 Progress Tracker (fetch/push + live refresh). Shipped |
-| [f1.md](./f1.md) | Complete F1 Progress Tracker (worktree discovery). Not a start signal |
+| [f1.md](./f1.md) | Complete F1 Progress Tracker (worktree discovery). Board row is `active` |
 
 ## Rules
 

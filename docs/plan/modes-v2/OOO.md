@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.9.0"
+version: "1.10.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-08-26"
 
 Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1–M3 shipped)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1–M3 shipped; F1 `active`)  
 **Annex index:** [README.md](./README.md)  
 **History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
@@ -201,7 +201,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### Active phase brief
 
-**M0, home recents, and M1–M3 shipped.** Next is **F1** (`open`, not `active`). Do not start Files discovery in this change set.
+**M0, home recents, and M1–M3 shipped.** **F1** is `active`. Complete ordered tracker: **[f1.md](./f1.md)**.
 
 ### M0 — Mode shell *(shipped)*
 
@@ -249,9 +249,9 @@ Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13).
 
 **QA:** `file://` fetch/push fixtures (no TCP); Domain B/A; `cargo audit` names git2 features.
 
-### F1 — GNOME Files / worktree discovery *(not active)*
+### F1 — GNOME Files / worktree discovery *(active)*
 
-Complete ordered tracker: **[f1.md](./f1.md)** (F1-0 … F1-11). Do not execute until the board row is `active`.
+Complete ordered tracker: **[f1.md](./f1.md)** (F1-0 … F1-11).
 
 **Do:** `resolve_git_worktree` for CLI / HANDLES_OPEN / Open dialog; optional separate Nautilus package on a **worktree**; map a new package in `kit/RULES.md` if it appears.
 
@@ -313,6 +313,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.10.0 | F1 marked `active` (2026-08-26) |
 | 1.9.0 | F1 complete Progress Tracker in [f1.md](./f1.md); F1 still `open` (2026-08-26) |
 | 1.8.0 | M3 Fetch/Push + live local refresh shipped `3741190` (2026-08-26) |
 | 1.7.0 | M3 complete Progress Tracker in [m3.md](./m3.md) including live local refresh; M3 still `open` (2026-08-26) |
