@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Conflicts mode: list merge-conflicted paths; Ours / Theirs (read-only) and Result (editable) in GtkSourceView; confirmed write and stage. When `MERGE_HEAD` is set, Changes Commit is a two-parent merge commit. No mergetool, silent checkout, or auto-commit.
 - Changes mode: unstaged and staged file lists, whole-file stage/unstage, and a confirmed commit on the current local branch (Git `user.name` / `user.email`). Worktree bytes are data; no hooks, amend, or fetch/push. Conflicts mode stays empty.
 - Empty home StatusPage lists up to five recent repository paths (basename + `~/…` path). Same GSettings store as the primary menu (cap 10). Opening the app does not restore the last session; the user picks Open or a recent row.
 - Window HeaderBar linked icon cluster: Changes · History · Conflicts. History is the default and still shows the OverlaySplitView (accordion + before/after). Changes and Conflicts are StatusPage empty states (“not in this version”). Open, repo path, recents, and the F9 sidebar toggle stay.
@@ -59,7 +60,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Changes mode is live (status / stage / confirmed commit). Conflicts remains “not in this version”. History is still the default.
+- Conflicts mode is live (ours/theirs/result + confirmed write). History is still the default. Fetch/push is not in this version.
 - Planning docs: **modes-v2** is the live program (M0 shipped; home recents on the empty History page). Remaining write ops, Conflicts UI, fetch/push, and Files integration stay later phases. F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
 - Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.

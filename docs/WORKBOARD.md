@@ -49,13 +49,14 @@ last_updated: "2026-08-26"
 | M0 | HeaderBar icon cluster + ViewStack empty states | `done` | `ecec2a3` | History default; Changes/Conflicts StatusPage |
 | Home | Empty History StatusPage lists 5 recents | `done` | `7e11b3e` | Not Restore Session; store still cap 10 |
 | M1 | Changes: local status/stage/confirmed commit | `done` | `3c69137` | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md) |
-| M2 | Conflicts: worktree/index merge UI | `open` | — | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md). Do not start until this row is `active` |
+| M2 | Conflicts: worktree/index merge UI | `active` | — | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md) |
 | M3 | Explicit fetch/push + `auth-git2` | `open` | — | Was deferred fetch-push |
 | F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 **M2 tracker** Complete Conflicts Progress Tracker in `docs/plan/modes-v2/m2.md`. M2 remains `open`.
+- 2026-08-26 **M2** marked `active` (merge conflicts).
+- 2026-08-26 **M2 tracker** Complete Conflicts Progress Tracker in `docs/plan/modes-v2/m2.md`.
 - 2026-08-26 **M1** Changes mode: status, whole-file stage/unstage, confirmed commit (`3c69137`).
 - 2026-08-26 **M1** marked `active` (status/stage/confirmed commit).
 - 2026-08-26 **M1 tracker** Complete Changes Progress Tracker in `docs/plan/modes-v2/m1.md`.

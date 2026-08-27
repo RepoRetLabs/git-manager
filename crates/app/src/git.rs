@@ -1,10 +1,11 @@
-//! Local Git history, Restore, and confirmed Changes-mode commit.
+//! Local Git history, Restore, confirmed commit, and conflict resolution.
 //!
 //! Product code opens with [`git2::Repository::open`] and walks commits.
 //! It does not clone, fetch, push, or run hooks. Restore moves one local
 //! branch to a commit; it hard-resets the worktree only when that branch is
 //! HEAD. Changes mode stages worktree bytes as data and commits the index
-//! after UI confirm.
+//! after UI confirm. Conflicts mode writes a confirmed resolution as data
+//! and stages it; a merge commit uses HEAD plus `MERGE_HEAD`.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -954,6 +955,9 @@ pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
 ///
 /// Refuses an empty message, nothing staged, detached HEAD, a conflicted
 /// index, and a missing Git identity (`repo.signature()`).
+///
+/// When `MERGE_HEAD` exists, this is a merge commit (HEAD + merge head) and
+/// merge state is cleared afterward.
 pub fn commit_index(path: &Path, message: &str) -> Result<String, git2::Error> {
     let message = message.trim();
     if message.is_empty() {
@@ -983,11 +987,177 @@ pub fn commit_index(path: &Path, message: &str) -> Result<String, git2::Error> {
         return Ok(oid.to_string());
     }
     let parent = repo.head()?.peel_to_commit()?;
+    if let Some(merge_oid) = merge_head_oid(&repo)? {
+        let merge_parent = repo.find_commit(merge_oid)?;
+        let oid = repo.commit(
+            Some("HEAD"),
+            &sig,
+            &sig,
+            message,
+            &tree,
+            &[&parent, &merge_parent],
+        )?;
+        repo.cleanup_state()?;
+        return Ok(oid.to_string());
+    }
     if parent.tree_id() == tree_id {
         return Err(git2::Error::from_str("nothing to commit"));
     }
     let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
     Ok(oid.to_string())
+}
+
+/// One conflicted path. Sides are untrusted data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictFile {
+    pub path: String,
+    pub binary: bool,
+}
+
+/// Ours / theirs / ancestor / worktree text for one conflicted path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictSides {
+    pub path: String,
+    pub ours: Option<String>,
+    pub theirs: Option<String>,
+    pub ancestor: Option<String>,
+    pub result: Option<String>,
+    pub binary: bool,
+}
+
+/// Conflicted index paths, sorted. Does not fetch.
+pub fn load_conflicts(path: &Path) -> Result<Vec<ConflictFile>, git2::Error> {
+    let repo = open_repository(path)?;
+    let index = repo.index()?;
+    if !index.has_conflicts() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for conflict in index.conflicts()? {
+        let conflict = conflict?;
+        let Some(rel) = conflict_path(&conflict) else {
+            continue;
+        };
+        let sides = conflict_sides_in(&repo, &rel, &conflict)?;
+        files.push(ConflictFile {
+            path: rel.to_string_lossy().into_owned(),
+            binary: sides.binary,
+        });
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+/// Load ours / theirs / worktree text for one conflicted path.
+pub fn load_conflict_sides(path: &Path, file: &Path) -> Result<ConflictSides, git2::Error> {
+    let repo = open_repository(path)?;
+    let rel = worktree_rel(&repo, file)?;
+    let index = repo.index()?;
+    let conflict = index.conflict_get(&rel)?;
+    conflict_sides_in(&repo, &rel, &conflict)
+}
+
+/// Write a confirmed resolution: worktree bytes as data, then stage and
+/// drop the index conflict. No filters, mergetool, or checkout.
+pub fn write_resolution(path: &Path, file: &Path, bytes: &[u8]) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let rel = worktree_rel(&repo, file)?;
+    let mut index = repo.index()?;
+    index.conflict_get(&rel)?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = workdir.join(&rel);
+    if let Some(parent) = abs.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    }
+    std::fs::write(&abs, bytes).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let meta = std::fs::metadata(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    let entry = buffer_index_entry(&rel, blob_mode(&meta))?;
+    index.add_frombuffer(&entry, bytes)?;
+    index.conflict_remove(&rel)?;
+    index.write()?;
+    Ok(())
+}
+
+/// Whether a merge is in progress (`MERGE_HEAD`).
+pub fn merge_in_progress(path: &Path) -> Result<bool, git2::Error> {
+    Ok(merge_head_oid(&open_repository(path)?)?.is_some())
+}
+
+fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid>, git2::Error> {
+    match repo.find_reference("MERGE_HEAD") {
+        Ok(reference) => Ok(reference.target()),
+        Err(err) if is_unborn_or_missing_head(&err) => Ok(None),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn conflict_path(conflict: &git2::IndexConflict) -> Option<PathBuf> {
+    conflict
+        .our
+        .as_ref()
+        .or(conflict.their.as_ref())
+        .or(conflict.ancestor.as_ref())
+        .and_then(|entry| std::str::from_utf8(&entry.path).ok())
+        .map(PathBuf::from)
+}
+
+fn conflict_sides_in(
+    repo: &git2::Repository,
+    rel: &Path,
+    conflict: &git2::IndexConflict,
+) -> Result<ConflictSides, git2::Error> {
+    let (ours_bin, ours) = blob_from_index(repo, conflict.our.as_ref())?;
+    let (theirs_bin, theirs) = blob_from_index(repo, conflict.their.as_ref())?;
+    let (ancestor_bin, ancestor) = blob_from_index(repo, conflict.ancestor.as_ref())?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let (result_bin, result) = worktree_text(workdir, rel)?;
+    Ok(ConflictSides {
+        path: rel.to_string_lossy().into_owned(),
+        ours,
+        theirs,
+        ancestor,
+        result,
+        binary: ours_bin || theirs_bin || ancestor_bin || result_bin,
+    })
+}
+
+fn blob_from_index(
+    repo: &git2::Repository,
+    entry: Option<&git2::IndexEntry>,
+) -> Result<(bool, Option<String>), git2::Error> {
+    let Some(entry) = entry else {
+        return Ok((false, None));
+    };
+    if entry.id.is_zero() {
+        return Ok((false, None));
+    }
+    let blob = repo.find_blob(entry.id)?;
+    if blob.is_binary() {
+        Ok((true, None))
+    } else {
+        Ok((
+            false,
+            Some(String::from_utf8_lossy(blob.content()).into_owned()),
+        ))
+    }
+}
+
+fn worktree_text(workdir: &Path, rel: &Path) -> Result<(bool, Option<String>), git2::Error> {
+    let abs = workdir.join(rel);
+    if !abs.is_file() {
+        return Ok((false, None));
+    }
+    let bytes = std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    if bytes.contains(&0) {
+        Ok((true, None))
+    } else {
+        Ok((false, Some(String::from_utf8_lossy(&bytes).into_owned())))
+    }
 }
 
 fn worktree_rel(repo: &git2::Repository, file: &Path) -> Result<PathBuf, git2::Error> {
@@ -2210,5 +2380,111 @@ Binary files /dev/null and b/nul.bin differ
         drop(repo);
         let err = commit_index(tmp.path(), "merge").expect_err("conflicts");
         assert!(err.message().contains("conflict"));
+    }
+
+    fn commit_paths(
+        repo: &git2::Repository,
+        files: &[(&str, &str)],
+        subject: &str,
+        parent: Option<git2::Oid>,
+        update_ref: Option<&str>,
+        time: i64,
+    ) -> git2::Oid {
+        let workdir = repo.workdir().expect("workdir");
+        let mut index = repo.index().expect("index");
+        for (path, content) in files {
+            let abs = workdir.join(path);
+            if let Some(dir) = abs.parent() {
+                std::fs::create_dir_all(dir).expect("parent dir");
+            }
+            std::fs::write(&abs, content).expect("write");
+            index.add_path(Path::new(path)).expect("stage");
+        }
+        index.write().expect("write index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = git2::Signature::new("M1 Tester", "m1@example.test", &git2::Time::new(time, 0))
+            .expect("sig");
+        let parent_commit = parent.map(|oid| repo.find_commit(oid).expect("parent"));
+        let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+        repo.commit(update_ref, &sig, &sig, subject, &tree, &parents)
+            .expect("commit")
+    }
+
+    fn two_file_merge_conflict(dir: &Path) -> git2::Repository {
+        let repo = init_repo(dir);
+        set_identity(&repo);
+        let base = commit_paths(
+            &repo,
+            &[("alpha.txt", "base-a\n"), ("beta.txt", "base-b\n")],
+            "base",
+            None,
+            Some("HEAD"),
+            1_700_000_300,
+        );
+        let base_commit = repo.find_commit(base).expect("base commit");
+        repo.branch("topic", &base_commit, false).expect("topic");
+        drop(base_commit);
+        let theirs = commit_paths(
+            &repo,
+            &[("alpha.txt", "theirs-a\n"), ("beta.txt", "theirs-b\n")],
+            "theirs",
+            Some(base),
+            Some("refs/heads/topic"),
+            1_700_000_360,
+        );
+        commit_paths(
+            &repo,
+            &[("alpha.txt", "ours-a\n"), ("beta.txt", "ours-b\n")],
+            "ours",
+            Some(base),
+            Some("HEAD"),
+            1_700_000_420,
+        );
+        let annotated = repo.find_annotated_commit(theirs).expect("annotated");
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout
+            .allow_conflicts(true)
+            .conflict_style_merge(true)
+            .disable_filters(true);
+        repo.merge(&[&annotated], None, Some(&mut checkout))
+            .expect("merge");
+        drop(annotated);
+        assert!(repo.index().expect("index").has_conflicts());
+        repo
+    }
+
+    #[test]
+    fn two_file_merge_resolve_and_merge_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(two_file_merge_conflict(tmp.path()));
+        assert!(merge_in_progress(tmp.path()).expect("merge state"));
+        let files = load_conflicts(tmp.path()).expect("conflicts");
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(paths, ["alpha.txt", "beta.txt"]);
+        assert!(files.iter().all(|file| !file.binary));
+
+        let alpha = load_conflict_sides(tmp.path(), Path::new("alpha.txt")).expect("alpha");
+        assert_eq!(alpha.ours.as_deref(), Some("ours-a\n"));
+        assert_eq!(alpha.theirs.as_deref(), Some("theirs-a\n"));
+        assert!(!alpha.binary);
+
+        write_resolution(tmp.path(), Path::new("alpha.txt"), b"resolved-a\n").expect("alpha");
+        write_resolution(tmp.path(), Path::new("beta.txt"), b"resolved-b\n").expect("beta");
+        let repo = open_repository(tmp.path()).expect("reopen");
+        assert!(!repo.index().expect("index").has_conflicts());
+        drop(repo);
+
+        let oid = commit_index(tmp.path(), "Merge topic").expect("merge commit");
+        let repo = open_repository(tmp.path()).expect("reopen");
+        let commit = repo
+            .find_commit(git2::Oid::from_str(&oid).expect("oid"))
+            .expect("commit");
+        assert_eq!(commit.parent_count(), 2);
+        assert_eq!(commit.summary(), Some("Merge topic"));
+        assert!(!merge_in_progress(tmp.path()).expect("cleaned"));
+        assert_eq!(blob_at_head(&repo, "alpha.txt"), b"resolved-a\n");
+        assert_eq!(blob_at_head(&repo, "beta.txt"), b"resolved-b\n");
+        assert!(load_conflicts(tmp.path()).expect("none").is_empty());
     }
 }

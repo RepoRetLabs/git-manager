@@ -156,6 +156,23 @@ struct HistoryReload {
     selected_branch: Rc<RefCell<Option<String>>>,
     ignore_branch: Rc<Cell<bool>>,
     changes: ChangesPane,
+    conflicts: ConflictsPane,
+}
+
+/// Conflicts mode: conflicted-path list + ours/theirs/result editor.
+#[derive(Clone)]
+struct ConflictsPane {
+    stack: gtk::Stack,
+    list: gtk::ListBox,
+    editor_stack: gtk::Stack,
+    ours_buf: sourceview5::Buffer,
+    theirs_buf: sourceview5::Buffer,
+    result_buf: sourceview5::Buffer,
+    use_ours: gtk::Button,
+    use_theirs: gtk::Button,
+    write: gtk::Button,
+    current: Rc<RefCell<Option<String>>>,
+    last_sides: Rc<RefCell<Option<git::ConflictSides>>>,
 }
 
 /// Changes mode: status lists + commit composer.
@@ -292,17 +309,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     stack.set_visible_child_name("empty");
 
     let changes = build_changes_pane();
-    let conflicts_page = adw::StatusPage::builder()
-        .title("Conflicts")
-        .description(
-            "This mode is not in this version. Merge conflict tools are not available yet.",
-        )
-        .icon_name("dialog-warning-symbolic")
-        .build();
+    let conflicts = build_conflicts_pane();
     let modes = adw::ViewStack::new();
     modes.add_named(&changes.stack, Some("changes"));
     modes.add_named(&stack, Some("history"));
-    modes.add_named(&conflicts_page, Some("conflicts"));
+    modes.add_named(&conflicts.stack, Some("conflicts"));
     modes.set_visible_child_name("history");
 
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
@@ -445,6 +456,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         selected_branch: selected_branch.clone(),
         ignore_branch: ignore_branch.clone(),
         changes: changes.clone(),
+        conflicts: conflicts.clone(),
     };
     header.pack_start(&mode_switcher(&modes, &reload));
     reload.changes.subject.connect_changed(clone!(
@@ -460,6 +472,34 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |_| confirm_commit(&reload)
+    ));
+    reload.conflicts.list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(row) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            let Some(path) = row.subtitle() else {
+                return;
+            };
+            show_conflict_file(&reload, path.as_str());
+        }
+    ));
+    reload.conflicts.use_ours.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| fill_result_from_side(&reload, true)
+    ));
+    reload.conflicts.use_theirs.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| fill_result_from_side(&reload, false)
+    ));
+    reload.conflicts.write.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_write_resolution(&reload)
     ));
     branch_dropdown.connect_selected_notify(clone!(
         #[strong]
@@ -616,7 +656,7 @@ fn mode_switcher(modes: &adw::ViewStack, reload: &HistoryReload) -> gtk::Box {
 
     bind_mode_page(&changes, modes, "changes", Some(reload));
     bind_mode_page(&history, modes, "history", None);
-    bind_mode_page(&conflicts, modes, "conflicts", None);
+    bind_mode_page(&conflicts, modes, "conflicts", Some(reload));
 
     cluster.append(&changes);
     cluster.append(&history);
@@ -752,6 +792,184 @@ fn changes_section(title: &str, list: &gtk::ListBox) -> gtk::Box {
     wrap
 }
 
+fn build_conflicts_pane() -> ConflictsPane {
+    let none_open = gtk::Button::builder()
+        .label("Open Repository…")
+        .halign(gtk::Align::Center)
+        .action_name("win.open-repository")
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    let none = adw::StatusPage::builder()
+        .title("Conflicts")
+        .description("Open a local Git repository to resolve merge conflicts.")
+        .icon_name("dialog-warning-symbolic")
+        .child(&none_open)
+        .build();
+    let clean = adw::StatusPage::builder()
+        .title("No merge conflicts")
+        .description("The index has no conflicted paths.")
+        .icon_name("emblem-ok-symbolic")
+        .build();
+
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list", "history-list"])
+        .build();
+    let list_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&list)
+        .build();
+    let list_title = gtk::Label::builder()
+        .label("Conflicts")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .margin_start(12)
+        .css_classes(["heading"])
+        .build();
+    let list_bar = adw::HeaderBar::builder()
+        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
+        .show_start_title_buttons(false)
+        .show_end_title_buttons(false)
+        .build();
+    list_bar.pack_start(&list_title);
+    let list_pane = adw::ToolbarView::new();
+    list_pane.add_css_class("history-panel");
+    list_pane.add_top_bar(&list_bar);
+    list_pane.set_content(Some(&list_scroll));
+
+    let ours_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let theirs_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
+    theme::bind_sourceview_scheme(&ours_buf);
+    theme::bind_sourceview_scheme(&theirs_buf);
+    theme::bind_sourceview_scheme(&result_buf);
+    let ours_view = conflict_source_view(&ours_buf, false);
+    let theirs_view = conflict_source_view(&theirs_buf, false);
+    let result_view = conflict_source_view(&result_buf, true);
+
+    let sides = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    sides.set_homogeneous(true);
+    sides.set_vexpand(true);
+    sides.append(&labeled_conflict_view("Ours", &ours_view));
+    sides.append(&labeled_conflict_view("Theirs", &theirs_view));
+
+    let use_ours = gtk::Button::builder()
+        .label("Use ours")
+        .css_classes(["flat"])
+        .build();
+    let use_theirs = gtk::Button::builder()
+        .label("Use theirs")
+        .css_classes(["flat"])
+        .build();
+    let write = gtk::Button::builder()
+        .label("Write and stage…")
+        .css_classes(["suggested-action", "pill"])
+        .halign(gtk::Align::End)
+        .hexpand(true)
+        .build();
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    actions.append(&use_ours);
+    actions.append(&use_theirs);
+    actions.append(&write);
+
+    let editor = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    editor.set_margin_start(12);
+    editor.set_margin_end(12);
+    editor.set_margin_top(8);
+    editor.set_margin_bottom(12);
+    editor.append(&sides);
+    editor.append(&labeled_conflict_view("Result", &result_view));
+    editor.append(&actions);
+
+    let pick = adw::StatusPage::builder()
+        .title("Select a file")
+        .description("Choose a conflicted path to compare ours, theirs, and the result.")
+        .icon_name("dialog-warning-symbolic")
+        .build();
+    let binary = adw::StatusPage::builder()
+        .title("Binary file")
+        .description("This conflict is binary and is not shown as text.")
+        .icon_name("dialog-warning-symbolic")
+        .build();
+    let editor_stack = gtk::Stack::new();
+    editor_stack.add_named(&pick, Some("pick"));
+    editor_stack.add_named(&binary, Some("binary"));
+    editor_stack.add_named(&editor, Some("editor"));
+    editor_stack.set_visible_child_name("pick");
+
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&list_pane)
+        .content(&editor_stack)
+        .min_sidebar_width(200.0)
+        .max_sidebar_width(280.0)
+        .sidebar_width_fraction(0.28)
+        .show_sidebar(true)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+
+    let work = adw::ToolbarView::new();
+    work.add_css_class("conflicts-panel");
+    work.set_content(Some(&split));
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&none, Some("none"));
+    stack.add_named(&clean, Some("clean"));
+    stack.add_named(&work, Some("work"));
+    stack.set_visible_child_name("none");
+
+    ConflictsPane {
+        stack,
+        list,
+        editor_stack,
+        ours_buf,
+        theirs_buf,
+        result_buf,
+        use_ours,
+        use_theirs,
+        write,
+        current: Rc::new(RefCell::new(None)),
+        last_sides: Rc::new(RefCell::new(None)),
+    }
+}
+
+fn conflict_source_view(buffer: &sourceview5::Buffer, editable: bool) -> sourceview5::View {
+    let view = sourceview5::View::with_buffer(buffer);
+    view.set_editable(editable);
+    view.set_cursor_visible(editable);
+    view.set_monospace(true);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_hexpand(true);
+    view.set_vexpand(true);
+    view.set_top_margin(8);
+    view.set_bottom_margin(8);
+    view.set_left_margin(8);
+    view.set_right_margin(8);
+    view
+}
+
+fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gtk::Box {
+    let heading = gtk::Label::builder()
+        .label(title)
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(120)
+        .child(view)
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    box_.set_hexpand(true);
+    box_.set_vexpand(true);
+    box_.append(&heading);
+    box_.append(&scroll);
+    box_
+}
+
 fn bind_mode_page(
     button: &gtk::ToggleButton,
     modes: &adw::ViewStack,
@@ -765,9 +983,12 @@ fn bind_mode_page(
         move |button| {
             if button.is_active() {
                 modes.set_visible_child_name(name);
-                if name == "changes" {
-                    if let Some(reload) = &reload {
+                if let Some(reload) = &reload {
+                    if name == "changes" {
                         refresh_changes(reload);
+                    }
+                    if name == "conflicts" {
+                        refresh_conflicts(reload);
                     }
                 }
             }
@@ -1034,6 +1255,184 @@ fn confirm_commit(reload: &HistoryReload) {
     dialog.present(Some(&reload.changes.commit));
 }
 
+fn refresh_conflicts(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload.conflicts.stack.set_visible_child_name("none");
+        clear_conflict_editor(reload);
+        return;
+    };
+    match git::load_conflicts(&path) {
+        Ok(files) => fill_conflicts(&files, reload),
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
+            reload.conflicts.stack.set_visible_child_name("none");
+            clear_conflict_editor(reload);
+        }
+    }
+}
+
+fn fill_conflicts(files: &[git::ConflictFile], reload: &HistoryReload) {
+    clear_listbox(&reload.conflicts.list);
+    let current = reload.conflicts.current.borrow().clone();
+    for file in files {
+        let row = adw::ActionRow::builder()
+            .title(recents::basename_label(Path::new(&file.path)))
+            .subtitle(&file.path)
+            .activatable(true)
+            .build();
+        if file.binary {
+            row.add_suffix(
+                &gtk::Label::builder()
+                    .label("Binary")
+                    .css_classes(["caption", "dim-label"])
+                    .build(),
+            );
+        }
+        reload.conflicts.list.append(&row);
+    }
+    if files.is_empty() {
+        reload.conflicts.stack.set_visible_child_name("clean");
+        clear_conflict_editor(reload);
+        return;
+    }
+    reload.conflicts.stack.set_visible_child_name("work");
+    if let Some(path) = current {
+        if files.iter().any(|file| file.path == path) {
+            show_conflict_file(reload, &path);
+            return;
+        }
+    }
+    clear_conflict_editor(reload);
+}
+
+fn clear_conflict_editor(reload: &HistoryReload) {
+    reload.conflicts.ours_buf.set_text("");
+    reload.conflicts.theirs_buf.set_text("");
+    reload.conflicts.result_buf.set_text("");
+    reload.conflicts.current.replace(None);
+    reload.conflicts.last_sides.replace(None);
+    reload.conflicts.editor_stack.set_visible_child_name("pick");
+}
+
+fn show_conflict_file(reload: &HistoryReload, rel: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::load_conflict_sides(&repo, Path::new(rel)) {
+        Ok(sides) => {
+            reload.conflicts.current.replace(Some(rel.to_string()));
+            reload.conflicts.last_sides.replace(Some(sides.clone()));
+            if sides.binary {
+                reload
+                    .conflicts
+                    .editor_stack
+                    .set_visible_child_name("binary");
+                return;
+            }
+            reload
+                .conflicts
+                .ours_buf
+                .set_text(sides.ours.as_deref().unwrap_or(""));
+            reload
+                .conflicts
+                .theirs_buf
+                .set_text(sides.theirs.as_deref().unwrap_or(""));
+            reload
+                .conflicts
+                .result_buf
+                .set_text(sides.result.as_deref().unwrap_or(""));
+            apply_guessed_language(
+                &reload.conflicts.ours_buf,
+                &reload.conflicts.theirs_buf,
+                rel,
+            );
+            apply_guessed_language(
+                &reload.conflicts.result_buf,
+                &reload.conflicts.result_buf,
+                rel,
+            );
+            reload
+                .conflicts
+                .editor_stack
+                .set_visible_child_name("editor");
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not load conflict: {err}"))),
+    }
+}
+
+fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
+    let Some(sides) = reload.conflicts.last_sides.borrow().clone() else {
+        return;
+    };
+    let text = if ours {
+        sides.ours.as_deref().unwrap_or("")
+    } else {
+        sides.theirs.as_deref().unwrap_or("")
+    };
+    reload.conflicts.result_buf.set_text(text);
+}
+
+fn confirm_write_resolution(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.conflicts.current.borrow().clone() else {
+        return;
+    };
+    let buffer = &reload.conflicts.result_buf;
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Write this resolution?")
+        .body(format!(
+            "Replace {rel} in the working tree and stage it. This cannot be undone from Git Manager."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("write", "Write and stage");
+    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "write" {
+                    return;
+                }
+                match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
+                    Ok(()) => {
+                        refresh_conflicts(&reload);
+                        refresh_changes(&reload);
+                        let remaining = git::load_conflicts(&repo)
+                            .map(|files| files.len())
+                            .unwrap_or(1);
+                        let toast = if remaining == 0 {
+                            if git::merge_in_progress(&repo).unwrap_or(false) {
+                                "Conflicts resolved. Commit the merge in Changes."
+                            } else {
+                                "Conflicts resolved."
+                            }
+                        } else {
+                            "Wrote and staged the resolution."
+                        };
+                        reload.overlay.add_toast(adw::Toast::new(toast));
+                    }
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not write resolution: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.conflicts.write));
+}
+
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {
@@ -1127,6 +1526,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
             refresh_changes(reload);
+            refresh_conflicts(reload);
         }
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -1663,6 +2063,7 @@ fn reload_history_scope(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
             replace_rows(&commits, reload);
             refresh_changes(reload);
+            refresh_conflicts(reload);
         }
         Err(err) => reload
             .overlay
