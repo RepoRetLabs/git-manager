@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.15"
+version: "0.1.16"
 status: current
 audience:
   - security
@@ -57,7 +57,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, or push; no amend; no hook execution. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Untrusted content** | Commit messages, file before/after text, and conflict ours/theirs/result text are **data**. Render in GtkSourceView (or monospace labels). A `.git` **gitdir file** is read as text and resolved to a worktree; it is never executed or sourced. Never execute hooks, smudge/clean filters, mergetool, or `.git/` scripts to show or apply Git. |
-| **Projects folder** | Optional GSettings path (`projects-folder`). A **user grant** for where the in-app library will look (later phases). Empty means no grant yet. Path only. It is **not** a sandbox, kernel confinement, or a substitute for Open / Files. Open, CLI, and Files can still open a repository outside this folder. |
+| **Projects folder** | Optional GSettings path (`projects-folder`). A **user grant** for where the in-app library looks. Listing uses `stat` of `.git` only (no gitdir parse). Open-from-library resolves then refuses a worktree or gitdir target whose canonical path is outside the grant. Empty means no grant yet. Path only. It is **not** a sandbox, kernel confinement, or a substitute for Open / Files. Open, CLI, and Files can still open a repository outside this folder. |
 
 Kit baseline for privilege / network / secrets: [security.md](./kit/rules/security.md#security-baseline). Distro shared libraries (libgit2, GTK) receive Debian security updates — [debian-os-policy.md](./docs/resources/debian-os-policy.md).
 
@@ -99,6 +99,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.16 | Library listing is `stat` of `.git` only; open-from-library jails worktree and gitdir target under the grant |
 | 0.1.15 | Projects folder is a user grant (path only); not a sandbox or kernel confinement |
 | 0.1.14 | Opening a gitdir file is path resolve only (data); never execute `.git` contents |
 | 0.1.13 | Network: explicit Fetch/Push via `auth-git2`; live UI refresh is local only (no sockets). No app credential store |

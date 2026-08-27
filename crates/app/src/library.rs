@@ -1,0 +1,283 @@
+//! List Git worktrees under a user-granted projects folder.
+//!
+//! Listing uses `stat` of `.git` only. It does not parse gitdir files or
+//! open Git. Library-origin open resolves then refuses paths (and gitdir
+//! targets) outside the grant. This is a prefix guardrail, not a sandbox.
+
+#![allow(dead_code)] // Wired in P2 explorer.
+
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::git::{self, ResolveError};
+
+/// Maximum worktree rows returned by [`list_worktrees_under`].
+pub const LIBRARY_ROW_CAP: usize = 200;
+
+/// Why a library list or open failed.
+#[derive(Debug)]
+pub struct LibraryError {
+    message: String,
+}
+
+impl LibraryError {
+    fn outside_grant() -> Self {
+        Self {
+            message: "path is outside the projects folder".into(),
+        }
+    }
+}
+
+impl fmt::Display for LibraryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for LibraryError {}
+
+impl From<ResolveError> for LibraryError {
+    fn from(err: ResolveError) -> Self {
+        Self {
+            message: err.to_string(),
+        }
+    }
+}
+
+/// Worktrees found under a grant, truncated at [`LIBRARY_ROW_CAP`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeList {
+    pub paths: Vec<PathBuf>,
+    pub truncated: bool,
+}
+
+/// `true` if both paths canonicalize and `path` is `root` or a descendant.
+/// `false` if either path is missing, `canonicalize` fails, or `path` escapes
+/// via `..` or a symlink.
+#[must_use]
+pub fn path_is_under_grant(root: &Path, path: &Path) -> bool {
+    let (Ok(root), Ok(path)) = (fs::canonicalize(root), fs::canonicalize(path)) else {
+        return false;
+    };
+    path == root || path.starts_with(&root)
+}
+
+/// A directory that contains `.git` (file or directory) and is not named `.git`.
+#[must_use]
+pub fn is_worktree_dir(path: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    if path.file_name().is_some_and(|name| name == ".git") {
+        return false;
+    }
+    path.join(".git").exists()
+}
+
+/// List worktree directories under `root`.
+///
+/// Depth **1** (default): the grant itself if it is a worktree, plus immediate
+/// child worktrees. Nested repos (`root/a/repo`) are omitted until `root/a` is
+/// listed. Does not parse gitdir or call `git2`.
+#[must_use]
+pub fn list_worktrees_under(root: &Path, depth: u32) -> WorktreeList {
+    let Ok(grant) = fs::canonicalize(root) else {
+        return WorktreeList {
+            paths: Vec::new(),
+            truncated: false,
+        };
+    };
+    let mut paths = Vec::new();
+    if is_worktree_dir(&grant) {
+        paths.push(grant.clone());
+    }
+    if depth >= 1 {
+        collect_child_worktrees(&grant, depth, &grant, &mut paths);
+    }
+    paths.sort_by(|left, right| {
+        let left_name = left.file_name().unwrap_or_default();
+        let right_name = right.file_name().unwrap_or_default();
+        left_name.cmp(right_name).then_with(|| left.cmp(right))
+    });
+    let truncated = paths.len() > LIBRARY_ROW_CAP;
+    paths.truncate(LIBRARY_ROW_CAP);
+    WorktreeList { paths, truncated }
+}
+
+fn collect_child_worktrees(dir: &Path, depth: u32, grant: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let child = entry.path();
+        if child.file_name().is_some_and(|name| name == ".git") {
+            continue;
+        }
+        if !child.is_dir() {
+            continue;
+        }
+        let Ok(canon) = fs::canonicalize(&child) else {
+            continue;
+        };
+        if !path_is_under_grant(grant, &canon) {
+            continue;
+        }
+        if is_worktree_dir(&canon) {
+            out.push(canon);
+            continue;
+        }
+        if depth > 1 {
+            collect_child_worktrees(&canon, depth - 1, grant, out);
+        }
+    }
+}
+
+/// Resolve `path` then refuse it (and a gitdir file target) if it leaves `root`.
+pub fn open_from_library(root: &Path, path: &Path) -> Result<PathBuf, LibraryError> {
+    let resolved = git::resolve_git_worktree(path)?;
+    if !path_is_under_grant(root, &resolved) {
+        return Err(LibraryError::outside_grant());
+    }
+    if let Some(target) = git::worktree_gitdir_target(&resolved)? {
+        if !path_is_under_grant(root, &target) {
+            return Err(LibraryError::outside_grant());
+        }
+    }
+    Ok(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_dir() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "git-manager-lib-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    fn init_repo(dir: &Path) {
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false);
+        opts.initial_head("main");
+        git2::Repository::init_opts(dir, &opts).expect("init");
+    }
+
+    fn same_canon(left: &Path, right: &Path) -> bool {
+        left.canonicalize().ok() == right.canonicalize().ok()
+    }
+
+    fn list_contains(list: &WorktreeList, path: &Path) -> bool {
+        list.paths.iter().any(|entry| same_canon(entry, path))
+    }
+
+    #[test]
+    fn path_is_under_grant_accepts_self_and_child() {
+        let tmp = unique_dir();
+        let child = tmp.join("app");
+        std::fs::create_dir_all(&child).expect("dirs");
+        assert!(path_is_under_grant(&tmp, &tmp));
+        assert!(path_is_under_grant(&tmp, &child));
+        assert!(!path_is_under_grant(&tmp, Path::new("/tmp")));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn path_is_under_grant_rejects_parent_escape() {
+        let tmp = unique_dir();
+        std::fs::create_dir_all(&tmp).expect("dir");
+        let escaped = tmp.join("..").join(".ssh");
+        assert!(!path_is_under_grant(&tmp, &escaped));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn list_child_worktree_omits_plain_and_git_dir_row() {
+        let grant = unique_dir();
+        let app = grant.join("app");
+        let plain = grant.join("notes");
+        std::fs::create_dir_all(&plain).expect("plain");
+        init_repo(&app);
+        let list = list_worktrees_under(&grant, 1);
+        assert!(list_contains(&list, &app));
+        assert!(!list_contains(&list, &plain));
+        assert!(!list_contains(&list, &app.join(".git")));
+        assert!(!list.truncated);
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn list_depth_one_omits_nested_repo() {
+        let grant = unique_dir();
+        let nested = grant.join("a").join("repo");
+        std::fs::create_dir_all(nested.parent().expect("parent")).expect("a");
+        init_repo(&nested);
+        let at_grant = list_worktrees_under(&grant, 1);
+        assert!(!list_contains(&at_grant, &nested));
+        let at_a = list_worktrees_under(&grant.join("a"), 1);
+        assert!(list_contains(&at_a, &nested));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn list_omits_symlink_outside_grant() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        let outside = unique_dir();
+        init_repo(&outside);
+        let link = grant.join("out");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).expect("symlink");
+        let list = list_worktrees_under(&grant, 1);
+        assert!(!list_contains(&list, &outside));
+        assert!(!list.paths.iter().any(|path| same_canon(path, &link)));
+        let _ = std::fs::remove_dir_all(&grant);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn list_includes_grant_when_it_is_a_worktree() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        init_repo(&grant);
+        let list = list_worktrees_under(&grant, 1);
+        assert_eq!(list.paths.len(), 1);
+        assert!(list_contains(&list, &grant));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn gitdir_pointing_outside_is_listed_but_open_fails() {
+        let grant = unique_dir();
+        let child = grant.join("linked");
+        std::fs::create_dir_all(&child).expect("child");
+        let outside = unique_dir();
+        init_repo(&outside);
+        let gitdir = format!("gitdir: {}\n", outside.join(".git").display());
+        std::fs::write(child.join(".git"), gitdir).expect("gitdir file");
+        let list = list_worktrees_under(&grant, 1);
+        assert!(list_contains(&list, &child));
+        let err = open_from_library(&grant, &child).expect_err("jail");
+        assert!(err.to_string().contains("outside"));
+        let _ = std::fs::remove_dir_all(&grant);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn open_from_library_accepts_child_worktree() {
+        let grant = unique_dir();
+        let app = grant.join("app");
+        std::fs::create_dir_all(grant.join("plain")).expect("plain");
+        init_repo(&app);
+        let opened = open_from_library(&grant, &app).expect("open");
+        assert!(same_canon(&opened, &app));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+}

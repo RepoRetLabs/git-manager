@@ -629,6 +629,22 @@ fn validate_gitdir_target(target: &Path) -> Result<(), ResolveError> {
     }
 }
 
+/// Canonical gitdir target when `worktree/.git` is a file. `None` if `.git` is
+/// a directory (the git dir is inside the worktree).
+#[allow(dead_code)] // `library::open_from_library` (P2 wires the UI).
+pub(crate) fn worktree_gitdir_target(worktree: &Path) -> Result<Option<PathBuf>, ResolveError> {
+    let dot_git = worktree.join(".git");
+    if dot_git.is_dir() {
+        return Ok(None);
+    }
+    if !dot_git.is_file() {
+        return Ok(None);
+    }
+    let (target, _) = read_gitdir_pointer(&dot_git)?;
+    let canon_target = fs::canonicalize(&target).map_err(|_| ResolveError::not_a_repository())?;
+    Ok(Some(canon_target))
+}
+
 fn validate_dot_git(dot_git: &Path) -> Result<(), ResolveError> {
     if dot_git.is_dir() {
         if looks_like_git_dir(dot_git) {
