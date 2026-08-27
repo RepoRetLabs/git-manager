@@ -181,7 +181,7 @@ Board policy: **do not implement P0–P3** until that phase is `active`. Phase D
 
 ### Active phase brief
 
-**P2 shipped (`2a194d8`).** Next is **P3** (`open`). Complete tracker: **[p3.md](./p3.md)**. Do not start P3 badges in this change set.
+**P3 is `active`.** Complete tracker: **[p3.md](./p3.md)**. Do not fetch from library refresh.
 
 ### P0 — Projects-folder grant *(shipped `b2b0c18`)*
 
