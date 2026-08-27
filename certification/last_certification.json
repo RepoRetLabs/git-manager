@@ -1,0 +1,99 @@
+{
+  "CertificateType": "SecurityAndCodeValidationCertification",
+  "Phase": "post",
+  "OverallPass": true,
+  "Success": true,
+  "GeneratedAt": "2026-08-27T02:09:44Z",
+  "RepoRoot": ".",
+  "GitCommit": "2a0a88159d19789e49dbf72e95aa96151fa37f5c",
+  "GitBranch": "main",
+  "GitDirty": true,
+  "LanguageSurfaces": [
+    "Rust"
+  ],
+  "ToolVersions": {
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+    "cargo": "cargo 1.98.0 (797e8a9bc 2026-08-05)",
+    "rustfmt": "rustfmt 1.9.0-stable (88d9e12ae1 2026-08-18)",
+    "clippy": "clippy 0.1.98 (88d9e12ae1 2026-08-18)",
+    "cargo-audit": "cargo-audit-audit 0.22.2",
+    "readelf": "GNU readelf (GNU Binutils for Debian) 2.44"
+  },
+  "PassCriteria": {
+    "DomainB": "cargo fmt --check; kit clippy flags exit 0",
+    "DomainA": "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass)",
+    "Hardening": "GNU_RELRO in program headers; BIND_NOW or FLAGS BIND_NOW in dynamic section; ELF Type DYN (PIE)"
+  },
+  "Domains": {
+    "Security": {
+      "OverallPass": true,
+      "CriticalFailed": false
+    },
+    "CodeValidation": {
+      "OverallPass": true,
+      "CriticalFailed": false
+    },
+    "Hardening": {
+      "OverallPass": true,
+      "CriticalFailed": false
+    }
+  },
+  "Checks": [
+    {
+      "Name": "cargo-fmt",
+      "Domain": "CodeValidation",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "exit 0",
+      "DurationMs": 81
+    },
+    {
+      "Name": "cargo-clippy",
+      "Domain": "CodeValidation",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "exit 0",
+      "DurationMs": 91
+    },
+    {
+      "Name": "cargo-audit",
+      "Domain": "Security",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "exit 0; 3 allowed warnings",
+      "DurationMs": 989
+    },
+    {
+      "Name": "elf-gnu-relro",
+      "Domain": "Hardening",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "GNU_RELRO present",
+      "DurationMs": 0
+    },
+    {
+      "Name": "elf-bind-now",
+      "Domain": "Hardening",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "BIND_NOW present",
+      "DurationMs": 0
+    },
+    {
+      "Name": "elf-pie",
+      "Domain": "Hardening",
+      "Language": "Rust",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "ELF Type DYN (PIE)",
+      "DurationMs": 0
+    }
+  ],
+  "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",
+  "Message": "OverallPass"
+}

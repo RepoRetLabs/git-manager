@@ -180,7 +180,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
-**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`, compile recipes that write the certificate pair. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary.
+**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary. Compile recipes that write the certificate pair exist (`build-aux/certify.py`).
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -198,7 +198,7 @@ Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** d
 
 **Secrets:** not declared. `.gitignore` ignores `.env` and `certification/logs/`. Certificate files are tracked when recipes write them.
 
-**Certification:** operator guide [certification/README.md](../certification/README.md). Pair is not generated until product compile recipes exist (P4).
+**Certification:** operator guide [certification/README.md](../certification/README.md). `build-aux/certify.py` + `run-dev.sh` write the tracked pre/post pair.
 
 ---
 
@@ -217,7 +217,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
 | Security / SAST (Rust) | `cargo audit` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
-| Formal certification | [certification/README.md](../certification/README.md): recipes write tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. Skip pair generation until compile recipes exist (P4). |
+| Formal certification | [certification/README.md](../certification/README.md): `build-aux/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
 
 Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add Python or C/C++ style or SAST rows while those surfaces are absent. Wrapper under `docs/` is not a declared surface.
 
@@ -318,6 +318,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Certification recipes exist (`build-aux/certify.py` + `run-dev.sh`) (2026-08-26) |
 | 2.7.1 | Map deferred modes-v2 annex (not Optional annex) (2026-08-26) |
 | 2.7.1 | P2: inventory Notes mention GtkSourceView 5 (same Rust surface) (2026-08-26) |
 | 2.7.1 | P1: map commit-walk fixture `crates/app/tests/` (not Domain A/B) (2026-08-26) |

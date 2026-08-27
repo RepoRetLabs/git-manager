@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.3.0"
+version: "1.4.0"
 status: current
 audience:
   - ai-agents
@@ -51,8 +51,8 @@ last_updated: "2026-08-26"
 | P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | Do not re-run |
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
 | P3 | HeaderBar repo path; XDG recents (paths only) | `done` | `2172223` | Path + recents. No mode switcher |
-| P4 | Certification harness wired from `run-dev.sh` | `active` | — | Not started. Launcher exists from P0; remaining is tracked pre/post pair |
-| P5 | Metainfo, man page, vendor `.deb` | `open` | — | No `MimeType=inode/directory`. Wrapper metainfo stub is not P5 done |
+| P4 | Certification harness wired from `run-dev.sh` | `done` | — | `certify.py` + tracked pair. SHA on the work commit |
+| P5 | Metainfo, man page, vendor `.deb` | `active` | — | Not started. No `MimeType=inode/directory`. Wrapper metainfo stub is not P5 done |
 
 ### Already shipped (do not redo)
 
@@ -65,7 +65,8 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 P3 HeaderBar repo path + GSettings recents (paths only, menu replay). P4 still `open` (not started).
+- 2026-08-26 P4 `certify.py` + `run-dev.sh` write tracked pre/post pair. P5 `active` on the board, not started.
+- 2026-08-26 P3 HeaderBar repo path + GSettings recents (paths only, menu replay).
 - 2026-08-26 Deferred **modes-v2**: Changes / History / Conflicts after P5; Files must not hijack `inode/directory`.
 - 2026-08-26 Planning docs: remaining P3 is HeaderBar path + XDG recents; branch/View all and hunk OOO marked shipped.
 - 2026-08-26 Git History commit rows use a quieter sidebar mix.

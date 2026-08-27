@@ -1,7 +1,7 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.3.0"
+version: "1.4.0"
 status: active
 audience:
   - ai-agents
@@ -51,7 +51,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | G2 | Open a **local** Git repo and list commits (read-only) | shipped (`9bcc4c7`) |
 | G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
 | G4 | HeaderBar shows repo path; recents store **paths** only | shipped (`2172223`). Branch dropdown + View all `236f7c2` `3eb1a31` |
-| G5 | Uninstalled run recipe writes tracked pre/post certification pairs | P4 `open` |
+| G5 | Uninstalled run recipe writes tracked pre/post certification pairs | **shipped** (this phase) |
 | G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | P5 `open` |
 
 ### Non-goals (must not in this program)
@@ -98,8 +98,8 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | Lockstep identity shipped | `io.github.gitmanager.GitManager` / `git-manager` / `git-mgr` / GSettings `/io/github/gitmanager/GitManager/`. Never `org.gnome.*`. |
 | v1 local-only | `git2` without `https`/`ssh` crate features (P1) |
 | Rust inventory declared | Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit` |
-| Certification operator guide exists | Pair generation still waits for compile recipes (P4) |
-| `run-dev.sh` exists from P0 | P4 remaining work is the certify harness + tracked pair, not inventing the launcher |
+| Certification operator guide + harness | `build-aux/certify.py`; `run-dev.sh` runs `--pre` / compile / `--post`. Do not invent the pair by hand |
+| `run-dev.sh` exists from P0 | P4 wired certify around compile; `--no-build` still launch-only |
 | Metainfo `.in` is a wrapper stub | P5 still owns real summary, man page, vendor `.deb` |
 | No MIME type for “git history” | P5 is desktop launch + man + `.deb`, not a document handler. Do **not** add `MimeType=inode/directory` (hijacks GNOME Files). Folder args already work via `%F` |
 | Three-mode product is deferred | [modes-v2](../modes-v2/OOO.md); do not land switcher, staging, or Files plugins in P3–P5 |
@@ -126,7 +126,7 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | **P2** *(shipped)* | — | WebKit, HTML render, fetch |
 | **P2b** *(shipped)* | Follow-on preview polish only if the user asks | WebKit; whole-commit unified as the main split; re-run accordion/split as P2b |
 | **P3** *(shipped)* | — | Re-doing path/recents/branch chrome; storing file contents or credentials; **mode switcher** |
-| **P4** | `certify.py` + wire `run-dev.sh`; track pre/post pair | Inventing certificate files by hand; product binary reading `certification/` |
+| **P4** *(shipped)* | — | Inventing certificate files by hand; product binary reading `certification/`; treating `--no-build` as a certify skip that still must not invent the pair |
 | **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload; `MimeType=inode/directory`; `mimeapps.list`; Nautilus extension |
 
 ---
@@ -154,7 +154,7 @@ P3 Chrome and recents                [done — path + recents]
    → HeaderBar repo path; recents are GSettings paths only
         │
         ▼
-P4 Uninstalled certify               [open]
+P4 Uninstalled certify               [done]
    → run-dev.sh writes tracked last_certification.pre.* then last_certification.*
         │
         ▼
@@ -169,7 +169,7 @@ P5 Desktop ship                      [open]
 | **P2** | Preview | `done` `c49aef8` | Message + diff API; no WebKit |
 | **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
 | **P3** | Session | `done` `2172223` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
-| **P4** | Attest | `open` | Tracked pre/post pair; `OverallPass`; logs gitignored |
+| **P4** | Attest | `done` | Tracked pre/post pair; `OverallPass`; logs gitignored |
 | **P5** | Ship | `open` | `apt install` local `.deb`; man page present |
 
 Board policy defers **implementation coding** until a phase is `active`. Later-phase Do lists (P4–P5) are **program contracts (not yet active)** — not a license to start those phases. **Do not re-execute shipped phases.**
@@ -178,7 +178,7 @@ Board policy defers **implementation coding** until a phase is `active`. Later-p
 
 Live status is on the [workboard](../../WORKBOARD.md).
 
-**P0–P3 shipped.** P4 is `active` on the board but **not started** in this change set. Do not implement certify recipes here.
+**P0–P4 shipped.** P5 is `active` on the board but **not started**. Do not implement `.deb` / metainfo in this change set.
 
 Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`), HeaderBar repo path, recents paths only.
 
@@ -224,10 +224,12 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 
 **QA:** [SECURITY.md](../../../SECURITY.md) recents row: paths only; no secrets.
 
-### P4 — Certification recipes *(not active)*
+### P4 — Certification recipes *(shipped)*
 
-**Do:** harness (typical `build-aux/certify.py`) from existing `run-dev.sh`; pre Domain A/B; post declared hardening; track pair; gitignore `logs/` only.  
-**Do not:** invent certificates by hand; make the binary read `certification/`; treat P0’s `run-dev.sh` as this phase already done.  
+**Do (as-built):** `build-aux/certify.py --pre` then meson compile then `--post` from `run-dev.sh`. Track `last_certification.pre.*` and `last_certification.*`. `--no-build` skips certify.
+
+**Do not:** invent certificates by hand; make the binary read `certification/`; re-declare Python as a product inventory surface for this helper; start P5.
+
 **QA:** `OverallPass`; pair staged; `logs/` not staged ([certification/README.md](../../../certification/README.md)).
 
 ### P5 — Desktop ship *(not active)*
@@ -257,9 +259,8 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 
 | Phase | L4 owners to update |
 |-------|---------------------|
-| **P0–P2b** | Shipped |
-| **P3** | `SECURITY.md` recents · `CHANGELOG.md` |
-| **P4** | `certification/README.md` (recipes exist) · `CHANGELOG.md` |
+| **P0–P3** | Shipped |
+| **P4** | `certification/README.md` (recipes exist) · `CHANGELOG.md` · `kit/RULES.md` verify overlay |
 | **P5** | packaging README · `README.md` install · `CHANGELOG.md` · lockstep versions |
 
 ---
@@ -275,7 +276,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | `git2` default features pull HTTPS | Explicit crate features in P1 (shipped); no `https`/`ssh` this program |
 | Silent network from libgit2 remotes | Do not call fetch/push; no `auth-git2`; SECURITY verify row |
 | Executing hooks via libgit2 | Walk commits with read APIs only; no checkout/merge |
-| Hand-written certificates | P4 harness only; P0–P3 must not invent `last_certification.*` |
+| Hand-written certificates | Only `build-aux/certify.py` writes `last_certification.*` |
 | Coverage number invented in chat | None until RULES inventory/verify declares it |
 
 Rollback: revert the phase commit; board row stays `open`/`active` as appropriate. Do not rewrite published history.
@@ -286,6 +287,7 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.4.0 | P4 certify harness + tracked pair shipped; P5 not started (2026-08-26) |
 | 1.3.0 | P3 HeaderBar path + recents paths-only shipped; P4 not started (2026-08-26) |
 | 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../modes-v2/OOO.md) (2026-08-26) |
 | 1.1.0 | Remaining P3 is HeaderBar path + XDG recents; branch/View all and P0–P2b are shipped records, not todos (2026-08-26) |

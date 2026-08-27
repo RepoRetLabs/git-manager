@@ -1,6 +1,7 @@
 #!/bin/sh
 # Extracted from markdown-editor build-aux/run-dev.sh (uninstalled developer run).
 # Compile (optional) and launch without meson install or dpkg.
+# Certify wraps compile; --no-build skips it.
 #
 #   ./build-aux/run-dev.sh
 #   ./build-aux/run-dev.sh --no-build
@@ -63,10 +64,16 @@ meson_bin=$(command -v meson) || {
 }
 
 if [ "$do_build" = 1 ]; then
+    command -v python3 >/dev/null || {
+        echo "git-manager: python3 not on PATH (required to certify)." >&2
+        exit 1
+    }
+    python3 "$root/build-aux/certify.py" --pre
     if [ ! -f "$root/build/build.ninja" ]; then
         "$meson_bin" setup "$root/build"
     fi
     "$meson_bin" compile -C "$root/build"
+    python3 "$root/build-aux/certify.py" --post --binary "$root/build/git-mgr"
 fi
 
 bin=$root/build/git-mgr

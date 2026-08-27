@@ -1,0 +1,681 @@
+#!/usr/bin/env python3
+"""Pre/post compile self-attestation for Git Manager (kit Domain A/B).
+
+Writes tracked certification/last_certification.pre.* then the canonical
+last_certification.* pair. On failure, writes certification/logs/ and exits 1.
+Pre clears logs/. Python helper only — not a language-inventory surface.
+
+Usage:
+  python3 build-aux/certify.py --pre
+  python3 build-aux/certify.py --post
+  python3 build-aux/certify.py --post --binary build/git-mgr
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+CLIPPY = [
+    "cargo",
+    "clippy",
+    "--all-targets",
+    "--",
+    "-D",
+    "clippy::correctness",
+    "-D",
+    "clippy::suspicious",
+    "-D",
+    "clippy::style",
+    "-A",
+    "clippy::complexity",
+]
+DISCLAIMER = (
+    "Developer self-attestation of automated Domain A (security/SAST) and "
+    "Domain B (code validation) checks, plus post-compile ELF hardening when "
+    "Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product "
+    "launcher."
+)
+CHECK_FIELDS = (
+    "Name",
+    "Domain",
+    "Language",
+    "Passed",
+    "Severity",
+    "Detail",
+    "DurationMs",
+)
+ELF_CHECKS = (
+    "elf-gnu-relro",
+    "elf-bind-now",
+    "elf-pie",
+)
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def cert_dir(root: Path) -> Path:
+    return root / "certification"
+
+
+def logs_dir(root: Path) -> Path:
+    return cert_dir(root) / "logs"
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def bool_txt(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def display_path(root: Path, path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(root.resolve()))
+    except ValueError:
+        return str(path)
+
+
+def git_meta(root: Path) -> dict:
+    def git(*args: str) -> str:
+        try:
+            return subprocess.check_output(
+                ["git", *args],
+                cwd=root,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stderr=subprocess.DEVNULL,
+            ).strip()
+        except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+            return ""
+
+    return {
+        "GitCommit": git("rev-parse", "HEAD") or None,
+        "GitBranch": git("rev-parse", "--abbrev-ref", "HEAD") or None,
+        "GitDirty": bool(git("status", "--porcelain")),
+    }
+
+
+def tool_env() -> dict[str, str]:
+    env = os.environ.copy()
+    cargo_bin = Path.home() / ".cargo" / "bin"
+    if cargo_bin.is_dir():
+        env["PATH"] = str(cargo_bin) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def cargo_env(root: Path) -> dict[str, str]:
+    """Reuse Meson's Cargo dir so clippy does not rebuild a second target/."""
+    env = tool_env()
+    meson_target = root / "build" / "target"
+    if meson_target.is_dir():
+        env.setdefault("CARGO_TARGET_DIR", str(meson_target))
+    return env
+
+
+def which(name: str, env: dict[str, str] | None = None) -> str | None:
+    path = (env or os.environ).get("PATH")
+    return shutil.which(name, path=path)
+
+
+def tool_version(cmd: list[str], env: dict[str, str] | None = None) -> str | None:
+    try:
+        proc = subprocess.run(
+            cmd,
+            env=env or tool_env(),
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+    except (FileNotFoundError, OSError):
+        return None
+    out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if not out:
+        return None
+    return out.splitlines()[0][:200]
+
+
+def find_readelf(env: dict[str, str] | None = None) -> str | None:
+    return which("readelf", env) or which("eu-readelf", env)
+
+
+def normalize_check(check: dict) -> dict:
+    out = {}
+    for key in CHECK_FIELDS:
+        if key in check:
+            out[key] = check[key]
+    out.setdefault("Name", "unknown")
+    out.setdefault("Domain", "CodeValidation")
+    out.setdefault("Language", "Rust")
+    out.setdefault("Passed", False)
+    out["Severity"] = "critical"
+    out.setdefault("Detail", "")
+    out.setdefault("DurationMs", 0)
+    out["Passed"] = bool(out["Passed"])
+    out["DurationMs"] = int(out["DurationMs"])
+    return out
+
+
+def write_log(log_path: Path, body: str) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text(body, encoding="utf-8")
+
+
+def make_check(
+    name: str,
+    domain: str,
+    passed: bool,
+    detail: str,
+    duration_ms: int,
+    language: str = "Rust",
+) -> dict:
+    return {
+        "Name": name,
+        "Domain": domain,
+        "Language": language,
+        "Passed": bool(passed),
+        "Severity": "critical",
+        "Detail": detail,
+        "DurationMs": int(duration_ms),
+    }
+
+
+def missing_cargo_component(
+    env: dict[str, str], component: str, probe: list[str]
+) -> str | None:
+    if which("cargo", env) is None:
+        return "missing tool: cargo"
+    try:
+        proc = subprocess.run(
+            probe,
+            env=env,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return "missing tool: cargo"
+    except OSError as exc:
+        return f"missing tool: {component} ({exc})"
+    out = ((proc.stdout or "") + (proc.stderr or "")).lower()
+    if proc.returncode == 0:
+        return None
+    if (
+        "no such command" in out
+        or "is not installed" in out
+        or "not a command" in out
+        or "could not execute" in out
+    ):
+        return f"missing tool: {component}"
+    return f"missing tool: {component}"
+
+
+def run_logged(
+    name: str,
+    domain: str,
+    cmd: list[str],
+    cwd: Path,
+    log_path: Path,
+    env: dict[str, str],
+) -> dict:
+    start = time.monotonic()
+    print(f"certify: {name}...", flush=True)
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        output = (proc.stdout or "") + (proc.stderr or "")
+        passed = proc.returncode == 0
+        detail = f"exit {proc.returncode}"
+        if name == "cargo-audit" and passed:
+            match = re.search(
+                r"(\d+)\s+allowed warnings?", output, flags=re.IGNORECASE
+            )
+            if match or "allowed warnings" in output.lower():
+                count = match.group(1) if match else None
+                if count:
+                    detail = f"exit 0; {count} allowed warnings"
+                else:
+                    detail = "exit 0; allowed warnings"
+        write_log(log_path, f"$ {' '.join(cmd)}\n{output}")
+        if not passed:
+            rel = display_path(cwd, log_path)
+            detail = f"exit {proc.returncode}; see {rel}"
+            tail = "\n".join(output.strip().splitlines()[-20:])
+            if tail:
+                detail += f"\n{tail[:1500]}"
+    except FileNotFoundError:
+        passed = False
+        detail = f"missing tool: {cmd[0]}"
+        write_log(log_path, f"missing tool: {cmd[0]}\n$ {' '.join(cmd)}\n")
+    duration_ms = int((time.monotonic() - start) * 1000)
+    return make_check(name, domain, passed, detail, duration_ms)
+
+
+def skip_missing(
+    name: str, domain: str, detail: str, log_path: Path, duration_ms: int = 0
+) -> dict:
+    write_log(log_path, f"{detail}\n")
+    print(f"certify: {name}... missing", flush=True)
+    return make_check(name, domain, False, detail, duration_ms)
+
+
+def domain_pass(checks: list[dict], domain: str) -> bool:
+    subset = [c for c in checks if c.get("Domain") == domain]
+    if not subset:
+        return True
+    return all(bool(c.get("Passed")) for c in subset)
+
+
+def collect_tool_versions(
+    env: dict[str, str], readelf_bin: str | None = None
+) -> dict[str, str]:
+    versions = {
+        "rustc": tool_version(["rustc", "--version"], env),
+        "cargo": tool_version(["cargo", "--version"], env),
+        "rustfmt": tool_version(["cargo", "fmt", "--version"], env),
+        "clippy": tool_version(["cargo", "clippy", "--version"], env),
+        "cargo-audit": tool_version(["cargo", "audit", "--version"], env),
+    }
+    if readelf_bin:
+        versions["readelf"] = tool_version(
+            [readelf_bin, "--version"], env
+        ) or tool_version([readelf_bin, "-v"], env)
+    return {key: value for key, value in versions.items() if value}
+
+
+def build_doc(
+    root: Path,
+    phase: str,
+    checks: list[dict],
+    env: dict[str, str],
+    readelf_bin: str | None = None,
+) -> dict:
+    checks = [normalize_check(c) for c in checks]
+    sec = domain_pass(checks, "Security")
+    code = domain_pass(checks, "CodeValidation")
+    hard = domain_pass(checks, "Hardening")
+    overall = bool(checks) and all(bool(c["Passed"]) for c in checks) and sec and code and hard
+    pass_criteria = {
+        "DomainB": "cargo fmt --check; kit clippy flags exit 0",
+        "DomainA": (
+            "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass)"
+        ),
+    }
+    domains = {
+        "Security": {"OverallPass": sec, "CriticalFailed": not sec},
+        "CodeValidation": {"OverallPass": code, "CriticalFailed": not code},
+    }
+    if phase == "post" or any(c.get("Domain") == "Hardening" for c in checks):
+        pass_criteria["Hardening"] = (
+            "GNU_RELRO in program headers; BIND_NOW or FLAGS BIND_NOW in "
+            "dynamic section; ELF Type DYN (PIE)"
+        )
+        domains["Hardening"] = {"OverallPass": hard, "CriticalFailed": not hard}
+    return {
+        "CertificateType": "SecurityAndCodeValidationCertification",
+        "Phase": phase,
+        "OverallPass": overall,
+        "Success": overall,
+        "GeneratedAt": utc_now(),
+        "RepoRoot": ".",
+        **git_meta(root),
+        "LanguageSurfaces": ["Rust"],
+        "ToolVersions": collect_tool_versions(env, readelf_bin),
+        "PassCriteria": pass_criteria,
+        "Domains": domains,
+        "Checks": checks,
+        "Disclaimer": DISCLAIMER,
+        "Message": (
+            "OverallPass"
+            if overall
+            else "One or more critical checks failed; see certification/logs/"
+        ),
+    }
+
+
+def write_pair(path_json: Path, path_txt: Path, doc: dict) -> None:
+    path_json.parent.mkdir(parents=True, exist_ok=True)
+    path_json.write_text(
+        json.dumps(doc, indent=2, sort_keys=False) + "\n", encoding="utf-8"
+    )
+    lines = [
+        "Git Manager — Security and code-validation certification",
+        f"Phase: {doc.get('Phase')}",
+        f"OverallPass: {bool_txt(bool(doc.get('OverallPass')))}",
+        f"GitCommit: {doc.get('GitCommit')}",
+        f"GitBranch: {doc.get('GitBranch')}",
+        f"GeneratedAt: {doc.get('GeneratedAt')}",
+        "",
+        "== Security ==",
+        f"OverallPass: {bool_txt(bool(doc['Domains']['Security']['OverallPass']))}",
+        f"CriticalFailed: {bool_txt(bool(doc['Domains']['Security']['CriticalFailed']))}",
+        "",
+        "== Code validation ==",
+        f"OverallPass: {bool_txt(bool(doc['Domains']['CodeValidation']['OverallPass']))}",
+        (
+            "CriticalFailed: "
+            f"{bool_txt(bool(doc['Domains']['CodeValidation']['CriticalFailed']))}"
+        ),
+    ]
+    if "Hardening" in doc["Domains"]:
+        lines.extend(
+            [
+                "",
+                "== Hardening ==",
+                f"OverallPass: {bool_txt(bool(doc['Domains']['Hardening']['OverallPass']))}",
+                (
+                    "CriticalFailed: "
+                    f"{bool_txt(bool(doc['Domains']['Hardening']['CriticalFailed']))}"
+                ),
+            ]
+        )
+    lines.extend(["", "== Checks =="])
+    for check in doc.get("Checks", []):
+        mark = "PASS" if check["Passed"] else "FAIL"
+        detail = check.get("Detail", "")
+        first = str(detail).splitlines()[0] if detail else ""
+        lines.append(f"- [{mark}] {check['Name']} ({check['Domain']}) {first}")
+    lines.extend(["", "== Disclaimer ==", DISCLAIMER, ""])
+    path_txt.write_text("\n".join(lines), encoding="utf-8")
+
+
+def fail_summary(root: Path, checks: list[dict]) -> None:
+    failed = [c for c in checks if not c["Passed"]]
+    log = logs_dir(root) / "fail.log"
+    lines = ["certify: failed checks", ""]
+    for check in failed:
+        lines.append(f"- {check['Name']}: {check.get('Detail', '')}")
+    lines.append("")
+    write_log(log, "\n".join(lines))
+    print(log.read_text(encoding="utf-8"), end="", file=sys.stderr)
+
+
+def finish(root: Path, doc: dict, checks: list[dict], pre_snapshot: bool) -> int:
+    cdir = cert_dir(root)
+    if pre_snapshot:
+        pre_json = cdir / "last_certification.pre.json"
+        pre_txt = cdir / "last_certification.pre.txt"
+        write_pair(pre_json, pre_txt, doc)
+        shutil.copyfile(pre_json, cdir / "last_certification.json")
+        shutil.copyfile(pre_txt, cdir / "last_certification.txt")
+    else:
+        write_pair(cdir / "last_certification.json", cdir / "last_certification.txt", doc)
+    if not doc["OverallPass"]:
+        fail_summary(root, checks)
+        return 1
+    print(f"certify: {doc['Phase']} OverallPass=true")
+    return 0
+
+
+def phase_pre(root: Path) -> int:
+    logs = logs_dir(root)
+    if logs.exists():
+        shutil.rmtree(logs)
+    logs.mkdir(parents=True, exist_ok=True)
+
+    env = cargo_env(root)
+    checks: list[dict] = []
+
+    fmt_missing = missing_cargo_component(
+        env, "rustfmt (cargo fmt)", ["cargo", "fmt", "--version"]
+    )
+    if fmt_missing:
+        checks.append(
+            skip_missing("cargo-fmt", "CodeValidation", fmt_missing, logs / "cargo-fmt.log")
+        )
+    else:
+        checks.append(
+            run_logged(
+                "cargo-fmt",
+                "CodeValidation",
+                ["cargo", "fmt", "--check"],
+                root,
+                logs / "cargo-fmt.log",
+                env,
+            )
+        )
+
+    clippy_missing = missing_cargo_component(
+        env, "clippy", ["cargo", "clippy", "--version"]
+    )
+    if clippy_missing:
+        checks.append(
+            skip_missing(
+                "cargo-clippy",
+                "CodeValidation",
+                clippy_missing,
+                logs / "cargo-clippy.log",
+            )
+        )
+    else:
+        checks.append(
+            run_logged(
+                "cargo-clippy",
+                "CodeValidation",
+                CLIPPY,
+                root,
+                logs / "cargo-clippy.log",
+                env,
+            )
+        )
+
+    audit_missing = missing_cargo_component(
+        env, "cargo-audit", ["cargo", "audit", "--version"]
+    )
+    if audit_missing:
+        checks.append(
+            skip_missing(
+                "cargo-audit", "Security", audit_missing, logs / "cargo-audit.log"
+            )
+        )
+    else:
+        checks.append(
+            run_logged(
+                "cargo-audit",
+                "Security",
+                ["cargo", "audit"],
+                root,
+                logs / "cargo-audit.log",
+                env,
+            )
+        )
+
+    doc = build_doc(root, "pre", checks, env)
+    return finish(root, doc, checks, pre_snapshot=True)
+
+
+def run_readelf(
+    tool: str, binary: Path, log_path: Path, *flags: str
+) -> tuple[list[str], int, str, bool]:
+    cmd = [tool, *flags, str(binary)]
+    try:
+        proc = subprocess.run(
+            cmd,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        write_log(log_path, f"missing tool: {tool}\n$ {' '.join(cmd)}\n")
+        return cmd, 0, f"missing tool: {tool}", False
+    output = (proc.stdout or "") + (proc.stderr or "")
+    write_log(log_path, f"$ {' '.join(cmd)}\n{output}")
+    return cmd, int((proc.returncode == 0)), output, proc.returncode == 0
+
+
+def program_headers(tool: str, binary: Path, log_path: Path) -> tuple[str, bool]:
+    """Prefer wide program headers (`-W -l`), then `-l`."""
+    for flags in (("-W", "-l"), ("-l",)):
+        _cmd, _ok_unused, output, ok = run_readelf(tool, binary, log_path, *flags)
+        if ok or "GNU_RELRO" in output:
+            return output, True
+        if "unrecognized" in output.lower() or "invalid option" in output.lower():
+            continue
+        return output, ok
+    return "", False
+
+
+def has_elf_type_dyn(text: str) -> bool:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.lower().startswith("type:"):
+            continue
+        rest = stripped.split(":", 1)[1]
+        tokens = re.split(r"\s+", rest.strip())
+        return any(token == "DYN" or token.startswith("DYN") for token in tokens)
+    return False
+
+
+def has_bind_now(text: str) -> bool:
+    if "BIND_NOW" in text:
+        return True
+    for line in text.splitlines():
+        upper = line.upper()
+        if "FLAGS" in upper and re.search(r"\bNOW\b", upper):
+            return True
+    return False
+
+
+def phase_post(root: Path, binary_arg: str) -> int:
+    logs = logs_dir(root)
+    logs.mkdir(parents=True, exist_ok=True)
+    env = tool_env()
+    checks: list[dict] = []
+
+    pre_path = cert_dir(root) / "last_certification.pre.json"
+    if pre_path.is_file():
+        try:
+            pre_doc = json.loads(pre_path.read_text(encoding="utf-8"))
+            for item in pre_doc.get("Checks") or []:
+                if isinstance(item, dict) and item.get("Name"):
+                    checks.append(normalize_check(item))
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    binary = Path(binary_arg)
+    if not binary.is_absolute():
+        binary = root / binary
+    binary_display = display_path(root, binary)
+    readelf_bin = find_readelf(env)
+
+    if not binary.is_file():
+        detail = f"missing binary: {binary_display}"
+        for name in ELF_CHECKS:
+            checks.append(
+                skip_missing(name, "Hardening", detail, logs / f"{name}.log")
+            )
+    elif readelf_bin is None:
+        detail = "missing tool: readelf (or eu-readelf)"
+        for name in ELF_CHECKS:
+            checks.append(
+                skip_missing(name, "Hardening", detail, logs / f"{name}.log")
+            )
+    else:
+        print("certify: elf-gnu-relro...", flush=True)
+        start = time.monotonic()
+        phdr, phdr_ok = program_headers(
+            readelf_bin, binary, logs / "elf-gnu-relro.log"
+        )
+        relro = phdr_ok and "GNU_RELRO" in phdr
+        checks.append(
+            make_check(
+                "elf-gnu-relro",
+                "Hardening",
+                relro,
+                "GNU_RELRO present" if relro else "GNU_RELRO not found in program headers",
+                int((time.monotonic() - start) * 1000),
+            )
+        )
+
+        print("certify: elf-bind-now...", flush=True)
+        start = time.monotonic()
+        _cmd, _flag, dyn, dyn_ok = run_readelf(
+            readelf_bin, binary, logs / "elf-bind-now.log", "-d"
+        )
+        bind = dyn_ok and has_bind_now(dyn)
+        checks.append(
+            make_check(
+                "elf-bind-now",
+                "Hardening",
+                bind,
+                "BIND_NOW present" if bind else "BIND_NOW not found in dynamic section",
+                int((time.monotonic() - start) * 1000),
+            )
+        )
+
+        print("certify: elf-pie...", flush=True)
+        start = time.monotonic()
+        _cmd, _flag, hdr, hdr_ok = run_readelf(
+            readelf_bin, binary, logs / "elf-pie.log", "-h"
+        )
+        pie = hdr_ok and has_elf_type_dyn(hdr)
+        checks.append(
+            make_check(
+                "elf-pie",
+                "Hardening",
+                pie,
+                "ELF Type DYN (PIE)" if pie else "ELF Type is not DYN",
+                int((time.monotonic() - start) * 1000),
+            )
+        )
+
+    doc = build_doc(root, "post", checks, env, readelf_bin)
+    return finish(root, doc, checks, pre_snapshot=False)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    phase = parser.add_mutually_exclusive_group(required=True)
+    phase.add_argument(
+        "--pre",
+        action="store_true",
+        help="Domain B then Domain A; write last_certification.pre.* and copy to last_certification.*",
+    )
+    phase.add_argument(
+        "--post",
+        action="store_true",
+        help="Post-compile ELF hardening on --binary; write canonical last_certification.*",
+    )
+    parser.add_argument(
+        "--binary",
+        default="build/git-mgr",
+        help="ELF to inspect for --post (default: build/git-mgr, relative to repo root)",
+    )
+    args = parser.parse_args()
+    root = repo_root()
+    os.environ["PATH"] = tool_env()["PATH"]
+    if args.pre:
+        return phase_pre(root)
+    return phase_post(root, args.binary)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

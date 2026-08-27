@@ -155,7 +155,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). P3 HeaderBar path and recents (paths only) are shipped; P4 certify is next and not started.
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). P4 certify is shipped; P5 vendor `.deb` is next and not started.
 
 Deferred product modes: [modes-v2/OOO.md](../plan/modes-v2/OOO.md) (after P5). Do **not** start staging, Conflicts, push, or a Files folder-handler in P3–P5. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
 

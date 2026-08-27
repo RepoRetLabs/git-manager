@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. P3 path + recents shipped. P4 certify is `active` on the board but not implemented yet — do not start unless asked. **modes-v2** is `deferred`. Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. P4 certify shipped. P5 desktop/`.deb` is `active` on the board but not implemented yet — do not start unless asked. **modes-v2** is `deferred`. Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 
@@ -47,4 +47,4 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - **CLI binary:** `git-mgr`
 - **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `certification/README.md` (no P0 harness; P4)
+- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `build-aux/certify.py` / [certification/README.md](certification/README.md)
