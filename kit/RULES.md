@@ -176,7 +176,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
-| Modes v2 annex (deferred) | [docs/plan/modes-v2/](../docs/plan/modes-v2/) — three-mode product after P5; **not** the Optional annex |
+| Modes v2 annex | [docs/plan/modes-v2/](../docs/plan/modes-v2/) — Optional annex while modes-v2 is primary (M0 shipped) |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
@@ -318,6 +318,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Map modes-v2 as Optional annex (M0 shipped) (2026-08-26) |
 | 2.7.1 | foundations-v1 complete (P5 vendor `.deb` recipe); annex is archaeology (2026-08-26) |
 | 2.7.1 | Certification recipes exist (`build-aux/certify.py` + `run-dev.sh`) (2026-08-26) |
 | 2.7.1 | Map deferred modes-v2 annex (not Optional annex) (2026-08-26) |

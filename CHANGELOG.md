@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Window HeaderBar linked icon cluster: Changes · History · Conflicts. History is the default and still shows the OverlaySplitView (accordion + before/after). Changes and Conflicts are StatusPage empty states (“not in this version”). Open, repo path, recents, and the F9 sidebar toggle stay.
 - Adopted repo-kit 2.8.2 from https://github.com/shainemeister/repo-kit (standards under `kit/`)
 - Thin L0 habitat (`AGENTS.md`) for coding-agent discovery
 - Root landing README and GPL-3.0-or-later LICENSE
@@ -56,7 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Planning docs add deferred **modes-v2** (Changes · History · Conflicts after P5). Remaining P3 stays HeaderBar path + XDG recents; P5 must not hijack GNOME Files via `inode/directory`.
+- Planning docs: **modes-v2** is the live program (M0 shipped). Remaining write ops, Conflicts UI, fetch/push, and Files integration stay later phases. Do not hijack GNOME Files via `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
 - Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.
 - CLI binary is `git-mgr`; project/full name remains `git-manager`

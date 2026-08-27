@@ -16,5 +16,5 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology; modes-v2 remains deferred. |
-| [modes-v2](./modes-v2/) | draft / deferred | Three-mode shell after P5. Not the Optional annex. Do not execute while foundations-v1 is active. |
+| [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology. |
+| [modes-v2](./modes-v2/) | active (M0 shipped) | Optional annex. M1–F1 wait for the board. |

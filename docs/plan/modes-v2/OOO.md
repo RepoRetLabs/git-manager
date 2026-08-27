@@ -1,8 +1,8 @@
 ---
 title: "modes-v2 — order of operations"
-description: Deferred three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.0.0"
-status: draft
+description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
+version: "1.1.0"
+status: current
 audience:
   - ai-agents
   - developers
@@ -20,11 +20,11 @@ last_updated: "2026-08-26"
 
 # Modes v2 — order of operations
 
-Deferred program. Live execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md) under **foundations-v1** until P5 ships. This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack.
+Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (`deferred`)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 shipped)  
 **Annex index:** [README.md](./README.md)  
-**Current History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md)  
+**History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
 **Desktop/MIME:** [debian-application-policy.md](../../resources/debian-application-policy.md) §7 · [debian-os-policy.md](../../resources/debian-os-policy.md) Policy 9.7
 
@@ -59,7 +59,7 @@ What to keep, what to rename, and what must wait so this does not collide with r
 |----------|------------|
 | Three **menus** on the top toolbar | Use **icon toggle buttons** (or `AdwViewSwitcher`) on the **window** HeaderBar, not menus and not the Git History sidebar header. GNOME pattern: mutually exclusive `GtkToggleButton`s in a group, symbolic icons, tooltips with the mode name. |
 | Icons only | Icon **plus** accessible name / tooltip. Do not rely on unlabeled icons. Custom app icons wait for design; M0 may use Adwaita symbolic names. |
-| Land in remaining P3 | **No.** P3 remaining is HeaderBar **repo path** + XDG recents. A three-button switcher with two empty modes is chrome debt and collides with path placement. M0 starts **after** foundations-v1 P5. |
+| Land in remaining P3 | **No.** P3 was HeaderBar **repo path** + XDG recents. M0 starts **after** foundations-v1 P5. |
 
 ### GNOME Files / `.git` “hyperlink”
 
@@ -91,7 +91,7 @@ What to keep, what to rename, and what must wait so this does not collide with r
 
 | Item | Why |
 |------|-----|
-| Start while foundations-v1 P3–P5 are `active`/`open` | Collision with remaining History chrome, certify, `.deb` |
+| Start while foundations-v1 P3–P5 were `active`/`open` | Collision with remaining History chrome, certify, `.deb` (P5 is shipped) |
 | Re-implement History accordion / before-after / hunk rules | Shipped; do not redo |
 | Mode named “Git Manager” | App name collision; use **Changes** |
 | Chrome acronym “Git CR” | Use **Conflicts** |
@@ -106,7 +106,7 @@ What to keep, what to rename, and what must wait so this does not collide with r
 ### Invariants (hard)
 
 ```text
-Do not start this program until the workboard Optional annex moves here.
+Do not start M1–F1 until that phase is `active` on the workboard.
 SECURITY.md v1 stays local-only read+Restore until M1 (writes) / M3 (network).
 Update SECURITY.md in the same change set as the first write or the first socket.
 Do not construct WebKit. Never execute repo hooks to show or apply Git.
@@ -155,10 +155,10 @@ Core .deb must not steal inode/directory from Nautilus.
 ## 4. Master order of operations
 
 ```text
-foundations-v1 P3 → P4 → P5     [current program — finish first]
+foundations-v1 P3 → P4 → P5     [complete]
         │
         ▼
-M0 Mode shell                    [after P5]
+M0 Mode shell                    [shipped]
    → HeaderBar icons: Changes | History | Conflicts; only History is live
         │
         ▼
@@ -185,13 +185,13 @@ F1 Files integration             [optional package]
 | **M3** | Network | Needs commits to push; SECURITY same change set | Explicit push/fetch; no credential store in-app |
 | **F1** | Files | Needs a shipped `.desktop` (P5) | Right-click worktree opens **History**; Nautilus remains default for folders |
 
-Board policy: **do not implement** until this program is `active`. M1–F1 Do lists are contracts, not a start signal.
+Board policy: **do not implement M1–F1** until that phase is `active`. Those Do lists are contracts, not a start signal.
 
 ### Active phase brief
 
-**None.** Program is `deferred`. Continue foundations-v1 **P3** (path + recents).
+**M0 shipped.** Next is **M1** (`open`, not `active`). Do not start staging/commit in this change set.
 
-### M0 — Mode shell *(not active)*
+### M0 — Mode shell *(shipped)*
 
 **Do:** window HeaderBar cluster of three toggles (Changes, History, Conflicts); `AdwViewStack`; History shows the existing split; other modes `AdwStatusPage` (“not in this version” until M1/M2). Keep P3 path/recents widgets. Symbolic icons + tooltips.
 
@@ -266,7 +266,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 
 | Risk | Mitigation |
 |------|------------|
-| Starting M0 during P3 | Workboard keeps this **`deferred`**; P3 Do-not lists the switcher |
+| Starting M1 during M0 | Workboard keeps M1 **`open`** until explicitly `active` |
 | Empty Changes/Conflicts looking like broken History | StatusPage copy names the future mode; History remains default |
 | `inode/directory` hijacks Files | F1 deny; P5 deny; no `mimeapps.list` |
 | Hidden `.git` as the Files target | Open worktree; extension matches worktree folders |
@@ -282,4 +282,5 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Program `active`; M0 mode shell shipped (2026-08-26) |
 | 1.0.0 | Evaluation of three-mode product + Files launch; deferred until foundations-v1 P5 (2026-08-26) |

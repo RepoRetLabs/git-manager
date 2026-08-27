@@ -2,11 +2,11 @@
 
 ## 1. Fundamental Architecture Concept
 
-**Goal**: A native Debian GNOME Git application. **v1** is a history viewer (commit list + before/after preview). A later **three-mode** shell (Changes · History · Conflicts) is deferred — [modes-v2 OOO](../plan/modes-v2/OOO.md).
+**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/modes-v2/OOO.md). Staging, Conflicts UI, and fetch/push are later phases.
 
 **Core design**:
-- Single main window. v1 split: left commit list, right before/after GtkSourceView.
-- Later HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History stays the default).
+- Single main window. History split: left commit list, right before/after GtkSourceView.
+- HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History is the default). Changes and Conflicts are empty states until M1/M2.
 - Git operations via libgit2 (`git2` crate). v1 is local-only plus confirmed Restore.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only; Restore is confirmed).
 - Native GNOME look & feel via GTK4 + libadwaita.
@@ -114,11 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar: repo path (P3) · later mode icons (modes-v2)         │
+│  HeaderBar: Open · F9 sidebar · mode icons · repo path       │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-v1 chrome: Git History sidebar (branch dropdown shipped) + content HeaderBar path (P3 shipped). **Do not** draw the three-mode switcher until [modes-v2](../plan/modes-v2/OOO.md) is `active`.
+Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). Changes / Conflicts are StatusPage “not in this version”.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -155,9 +155,9 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Next product modes stay deferred: [modes-v2](../plan/modes-v2/OOO.md).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0 shipped; do not start M1 until the board marks it `active`).
 
-Deferred product modes: [modes-v2/OOO.md](../plan/modes-v2/OOO.md) (after P5). Do **not** start staging, Conflicts, push, or a Files folder-handler in P3–P5. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
+Do **not** start staging, Conflicts UI, push, or a Files folder-handler in M0. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
 
 P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 

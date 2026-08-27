@@ -252,6 +252,24 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     stack.add_named(&split, Some("open"));
     stack.set_visible_child_name("empty");
 
+    let changes_page = adw::StatusPage::builder()
+        .title("Changes")
+        .description("This mode is not in this version. Staging and commit are not available yet.")
+        .icon_name("document-edit-symbolic")
+        .build();
+    let conflicts_page = adw::StatusPage::builder()
+        .title("Conflicts")
+        .description(
+            "This mode is not in this version. Merge conflict tools are not available yet.",
+        )
+        .icon_name("dialog-warning-symbolic")
+        .build();
+    let modes = adw::ViewStack::new();
+    modes.add_named(&changes_page, Some("changes"));
+    modes.add_named(&stack, Some("history"));
+    modes.add_named(&conflicts_page, Some("conflicts"));
+    modes.set_visible_child_name("history");
+
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
     let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
@@ -359,15 +377,17 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ))
         .action_name("win.open-repository")
         .build();
+    let mode_cluster = mode_switcher(&modes);
     header.pack_start(&open);
     header.pack_start(&history_toggle);
+    header.pack_start(&mode_cluster);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
+    toolbar.set_content(Some(&modes));
 
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&toolbar));
@@ -529,6 +549,50 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     }
 
     window.present();
+}
+
+/// Linked Changes · History · Conflicts toggles. F9 sidebar toggle is not History mode.
+fn mode_switcher(modes: &adw::ViewStack) -> gtk::Box {
+    let cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    cluster.add_css_class("linked");
+
+    let changes = mode_toggle("document-edit-symbolic", "Changes", false);
+    let history = mode_toggle("document-open-recent-symbolic", "History", true);
+    let conflicts = mode_toggle("dialog-warning-symbolic", "Conflicts", false);
+    history.set_group(Some(&changes));
+    conflicts.set_group(Some(&changes));
+    history.set_active(true);
+
+    bind_mode_page(&changes, modes, "changes");
+    bind_mode_page(&history, modes, "history");
+    bind_mode_page(&conflicts, modes, "conflicts");
+
+    cluster.append(&changes);
+    cluster.append(&history);
+    cluster.append(&conflicts);
+    cluster
+}
+
+fn mode_toggle(icon: &str, label: &'static str, active: bool) -> gtk::ToggleButton {
+    let button = gtk::ToggleButton::builder()
+        .icon_name(icon)
+        .tooltip_text(label)
+        .active(active)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
+fn bind_mode_page(button: &gtk::ToggleButton, modes: &adw::ViewStack, name: &'static str) {
+    button.connect_toggled(clone!(
+        #[strong]
+        modes,
+        move |button| {
+            if button.is_active() {
+                modes.set_visible_child_name(name);
+            }
+        }
+    ));
 }
 
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
