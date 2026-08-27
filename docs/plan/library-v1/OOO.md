@@ -181,7 +181,7 @@ Board policy: **do not implement P0–P3** until that phase is `active`. Phase D
 
 ### Active phase brief
 
-**P2 is `active`.** Complete tracker: **[p2.md](./p2.md)**. Do not start P3 badges in this change set.
+**P2 shipped (`2a194d8`).** Next is **P3** (`open`). Complete tracker: **[p3.md](./p3.md)**. Do not start P3 badges in this change set.
 
 ### P0 — Projects-folder grant *(shipped `b2b0c18`)*
 
@@ -203,7 +203,7 @@ Complete tracker: **[p1.md](./p1.md)**.
 
 **QA (contracts, same change set):** temp tree with (1) worktree child, (2) plain folder, (3) nested repo one level down — depth 1 omits nested, expand lists it, (4) symlink to `/tmp/outside` omitted, (5) gitdir file pointing outside — **listed** as the child folder (stat only) but **open** refuses after resolve+jail. `cargo test --all-targets`.
 
-### P2 — Explorer UI *(open)*
+### P2 — Explorer UI *(shipped `2a194d8`)*
 
 Complete tracker: **[p2.md](./p2.md)**.
 
