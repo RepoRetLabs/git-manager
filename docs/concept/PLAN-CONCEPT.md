@@ -2,13 +2,13 @@
 
 ## 1. Fundamental Architecture Concept
 
-**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/modes-v2/OOO.md). Changes (M1) and Conflicts (M2) are shipped. Fetch/push is later.
+**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/modes-v2/OOO.md). Changes (M1), Conflicts (M2), and explicit Fetch/Push (M3) are shipped. Files discovery is later.
 
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
 - HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History is the default). Changes is local status/stage/confirmed commit. Conflicts is ours/theirs/result plus confirmed write and stage.
-- Git operations via libgit2 (`git2` crate). v1 is local-only plus confirmed Restore, confirmed commit, and confirmed conflict resolution.
-- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only; Restore is confirmed).
+- Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit HeaderBar actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
+- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; fetch/push use Git’s helper / SSH agent).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
 **Technology stack**:
@@ -118,7 +118,7 @@ anyhow = "1"
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). The empty home lists up to five recent repository paths (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result.
+Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + Open / Fetch / Push + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). The empty home lists up to five recent repository paths (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -127,7 +127,7 @@ Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0
 4. Select a file → before/after `sourceview5::View` (guessed language).
 5. Changes: `git2` status, stage worktree bytes as data, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
 6. Conflicts: load index stages, edit Result as data, confirmed write and stage.
-7. Push/pull is **not** v1. When added: explicit user action and `auth-git2::GitAuthenticator` — update [SECURITY.md](../../SECURITY.md) in the same change set.
+7. Fetch/Push: explicit HeaderBar actions and `auth-git2::GitAuthenticator`. Live local refresh does not open sockets.
 
 ---
 
@@ -135,7 +135,7 @@ Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0
 
 Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
 
-v1: local history; no credential store; no network. Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write on the current local branch. Conflict resolution is a confirmed worktree + index write. `auth-git2` only when fetch/push exists.
+Browse and live refresh are local (no sockets). Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write. Conflict resolution is a confirmed worktree + index write. Fetch/Push are explicit and use `auth-git2` (no app secret store).
 
 ---
 
@@ -157,10 +157,10 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0–M2 shipped; do not start M3 until the board marks it `active`).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0–M3 shipped; do not start F1 until the board marks it `active`).
 
-Do **not** start fetch/push or a Files folder-handler until that phase is `active`. GNOME Files must keep Nautilus as `inode/directory`; later F1 is worktree discovery (optional “Open in Git Manager”, gitdir→worktree, in-app picker), not a `.git` document default.
+Do **not** start a Files folder-handler until F1 is `active`. GNOME Files must keep Nautilus as `inode/directory`; later F1 is worktree discovery (optional “Open in Git Manager”, gitdir→worktree, in-app picker), not a `.git` document default.
 
 P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 
-`auth-git2` only when fetch/push exists (same change set as [SECURITY.md](../../SECURITY.md)) — modes-v2 **M3**, not foundations-v1.
+`auth-git2` is used for explicit Fetch/Push ([SECURITY.md](../../SECURITY.md)).

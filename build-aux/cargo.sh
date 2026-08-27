@@ -13,6 +13,8 @@ cargo_bin=${5:-cargo}
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build_root/target}"
 # Fail the build instead of statically linking a vendored libgit2.
 export LIBGIT2_NO_VENDOR="${LIBGIT2_NO_VENDOR:-1}"
+export OPENSSL_NO_VENDOR="${OPENSSL_NO_VENDOR:-1}"
+export LIBSSH2_SYS_USE_PKG_CONFIG="${LIBSSH2_SYS_USE_PKG_CONFIG:-1}"
 
 # Rename --bin when the Cargo [[bin]] name changes.
 case "$buildtype" in

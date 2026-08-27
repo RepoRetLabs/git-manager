@@ -16,9 +16,11 @@ rust-version = "1.83"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 glib = { version = "0.22", features = ["v2_76"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
-# Distro libgit2 via pkg-config. Do not enable https, ssh, or vendored-libgit2.
+# Distro libgit2 via pkg-config. Enable https/ssh for explicit fetch/push (M3).
+# Do not enable vendored-libgit2. Keep LIBGIT2_NO_VENDOR=1.
 # Debian 13 is libgit2 1.9.0; git2 0.20.3+ / libgit2-sys 0.18.2+ require 1.9.1+.
-git2 = { version = "=0.20.2", default-features = false }
+git2 = { version = "=0.20.2", default-features = false, features = ["https", "ssh"] }
 libgit2-sys = { version = "=0.18.1", default-features = false }
+auth-git2 = "0.5.8"
 # Debian 13 GtkSourceView is 5.16.0; do not enable v5_18+.
 sourceview5 = { version = "0.11", features = ["v5_16"] }

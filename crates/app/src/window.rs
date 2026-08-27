@@ -157,6 +157,13 @@ struct HistoryReload {
     ignore_branch: Rc<Cell<bool>>,
     changes: ChangesPane,
     conflicts: ConflictsPane,
+    modes: adw::ViewStack,
+    fetch: gtk::Button,
+    push: gtk::Button,
+    monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    refreshing: Rc<Cell<bool>>,
+    refresh_pending: Rc<Cell<bool>>,
 }
 
 /// Conflicts mode: conflicted-path list + ours/theirs/result editor.
@@ -423,7 +430,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ))
         .action_name("win.open-repository")
         .build();
+    let fetch = gtk::Button::builder()
+        .icon_name("folder-download-symbolic")
+        .tooltip_text("Fetch")
+        .sensitive(false)
+        .build();
+    fetch.update_property(&[gtk::accessible::Property::Label("Fetch")]);
+    let push = gtk::Button::builder()
+        .icon_name("folder-upload-symbolic")
+        .tooltip_text("Push")
+        .sensitive(false)
+        .build();
+    push.update_property(&[gtk::accessible::Property::Label("Push")]);
     header.pack_start(&open);
+    header.pack_start(&fetch);
+    header.pack_start(&push);
     header.pack_start(&history_toggle);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
@@ -457,6 +478,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ignore_branch: ignore_branch.clone(),
         changes: changes.clone(),
         conflicts: conflicts.clone(),
+        modes: modes.clone(),
+        fetch: fetch.clone(),
+        push: push.clone(),
+        monitors: Rc::new(RefCell::new(Vec::new())),
+        debounce: Rc::new(RefCell::new(None)),
+        refreshing: Rc::new(Cell::new(false)),
+        refresh_pending: Rc::new(Cell::new(false)),
     };
     header.pack_start(&mode_switcher(&modes, &reload));
     reload.changes.subject.connect_changed(clone!(
@@ -501,6 +529,31 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| confirm_write_resolution(&reload)
     ));
+    reload.fetch.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| do_fetch(&reload)
+    ));
+    reload.push.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_push(&reload)
+    ));
+    glib::timeout_add_local(
+        Duration::from_secs(1),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if reload.modes.visible_child_name().as_deref() == Some("changes")
+                    && reload.opened_repo.borrow().is_some()
+                {
+                    refresh_changes(&reload);
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
     branch_dropdown.connect_selected_notify(clone!(
         #[strong]
         reload,
@@ -638,6 +691,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     if !files.is_empty() {
         open_files(&window, files);
     }
+
+    window.connect_is_active_notify(clone!(
+        #[strong]
+        reload,
+        move |window| {
+            if window.is_active() && reload.opened_repo.borrow().is_some() {
+                refresh_changes(&reload);
+            }
+        }
+    ));
 
     window.present();
 }
@@ -1433,6 +1496,191 @@ fn confirm_write_resolution(reload: &HistoryReload) {
     dialog.present(Some(&reload.conflicts.write));
 }
 
+fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
+    reload.monitors.borrow_mut().clear();
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let git_dir = repo.path().to_path_buf();
+    drop(repo);
+    let mut holders = Vec::new();
+    attach_watch(&git_dir, true, reload, &mut holders);
+    for rel in git::GIT_WATCH_RELATIVE {
+        let path = git_dir.join(rel);
+        let directory = *rel == "refs";
+        attach_watch(&path, directory, reload, &mut holders);
+        if directory {
+            attach_watch(&path.join("heads"), true, reload, &mut holders);
+            attach_watch(&path.join("remotes"), true, reload, &mut holders);
+        }
+    }
+    *reload.monitors.borrow_mut() = holders;
+}
+
+fn attach_watch(
+    path: &Path,
+    directory: bool,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if directory && !path.is_dir() {
+        return;
+    }
+    if !directory && !path.is_file() {
+        return;
+    }
+    let file = gio::File::for_path(path);
+    let monitor = if directory {
+        file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    } else {
+        file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    };
+    let Ok(monitor) = monitor else {
+        return;
+    };
+    monitor.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_, _, _, _| schedule_local_refresh(&reload)
+    ));
+    holders.push(monitor);
+}
+
+/// Refresh History/Changes/Conflicts from disk. Never fetch.
+fn schedule_local_refresh(reload: &HistoryReload) {
+    if reload.refreshing.get() {
+        reload.refresh_pending.set(true);
+        return;
+    }
+    if let Some(id) = reload.debounce.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        run_local_refresh(&queued);
+    });
+    *reload.debounce.borrow_mut() = Some(id);
+}
+
+fn run_local_refresh(reload: &HistoryReload) {
+    reload.debounce.borrow_mut().take();
+    if reload.refreshing.get() {
+        reload.refresh_pending.set(true);
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    reload.refreshing.set(true);
+    reload_history_scope(&path, reload);
+    reload.refreshing.set(false);
+    if reload.refresh_pending.get() {
+        reload.refresh_pending.set(false);
+        schedule_local_refresh(reload);
+    }
+}
+
+fn do_fetch(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository first."));
+        return;
+    };
+    let remotes = match git::list_remotes(&path) {
+        Ok(remotes) => remotes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            return;
+        }
+    };
+    let Some(name) = git::default_remote_name(&remotes).map(str::to_owned) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No remotes configured."));
+        return;
+    };
+    match git::fetch_remote(&path, &name) {
+        Ok(()) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Fetched from {name}.")));
+            reload_history_scope(&path, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}"))),
+    }
+}
+
+fn confirm_push(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository first."));
+        return;
+    };
+    let remotes = match git::list_remotes(&path) {
+        Ok(remotes) => remotes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            return;
+        }
+    };
+    if remotes.is_empty() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No remotes configured."));
+        return;
+    }
+    let branch = reload
+        .selected_branch
+        .borrow()
+        .clone()
+        .filter(|name| name != VIEW_ALL_LABEL)
+        .unwrap_or_else(|| "HEAD".to_string());
+    let remote = git::default_remote_name(&remotes).unwrap_or("origin");
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Push {branch}?"))
+        .body(format!(
+            "Push the current local branch to {remote}. This is not a force push."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("push", "Push");
+    dialog.set_response_appearance("push", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "push" {
+                    return;
+                }
+                match git::push_current_branch(&path) {
+                    Ok((remote, dst)) => {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new(&format!("Pushed to {remote} ({dst}).")));
+                        reload_history_scope(&path, &reload);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.push));
+}
+
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {
@@ -1525,6 +1773,9 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
+            reload.fetch.set_sensitive(true);
+            reload.push.set_sensitive(true);
+            start_repo_watch(reload, path);
             refresh_changes(reload);
             refresh_conflicts(reload);
         }

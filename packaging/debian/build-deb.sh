@@ -22,6 +22,8 @@ export PATH
 
 # Distro libgit2; cargo.sh also exports this. Do not vendor libgit2.
 export LIBGIT2_NO_VENDOR="${LIBGIT2_NO_VENDOR:-1}"
+export OPENSSL_NO_VENDOR="${OPENSSL_NO_VENDOR:-1}"
+export LIBSSH2_SYS_USE_PKG_CONFIG="${LIBSSH2_SYS_USE_PKG_CONFIG:-1}"
 
 for tool in meson cargo dpkg-deb python3 gzip md5sum; do
     command -v "$tool" >/dev/null || {

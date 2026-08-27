@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.12"
+version: "0.1.13"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-08-26"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. v1 does **not** use the network. History browse is read-only. **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (Conflicts mode) is an explicit, confirmed write of a resolved file plus the index. It does not fetch and does not run repo hooks.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit HeaderBar actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (Conflicts mode) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -52,9 +52,9 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | Area | Behavior |
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
-| **Network** | **v1 local-only.** Opening a repo, listing local branches, walking commits (main/master by default, a selected local ref, or View all), and showing diffs must not open sockets. The branch dropdown does not checkout or fetch. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
-| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. `libsecret` may be used by **Git’s** credential helper; this app must not write its own secret items. When network Git exists: SSH agent, SSH keys (optional passphrase prompt), or the configured Git helper via `auth-git2`. |
-| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). No silent reset, commit, or checkout; no amend; no hook execution; no fetch/push. |
+| **Network** | Opening a repo, listing local branches, walking commits, diffs, live `GFileMonitor` refresh, and Changes status idle **must not** open sockets. **Fetch** and **Push** are explicit HeaderBar actions only (`auth-git2`). They do not run on open, on a timer, or from FileMonitor. Pull (fetch+merge) is not in this version. |
+| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. `libsecret` may be used by **Git’s** helper; this app must not write its own secret items. |
+| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, or push; no amend; no hook execution. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Untrusted content** | Commit messages, file before/after text, and conflict ours/theirs/result text are **data**. Render in GtkSourceView (or monospace labels). Never execute hooks, smudge/clean filters, mergetool, or `.git/` scripts to show or apply Git. |
 
@@ -67,7 +67,7 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 | Pattern | Why sensitive | Status here |
 |---------|---------------|-------------|
 | App-side credential store or custom keyring | Parallel secret store; leak surface | Forbidden |
-| Silent fetch/push on open | Unexpected network and auth | Forbidden in v1 |
+| Silent fetch/push on open | Unexpected network and auth | Forbidden |
 | Execute repo hooks / filters to render | Untrusted code from the opened repo | Forbidden |
 | WebKit / Electron / Tauri for diffs | Extra process and URI surface | Forbidden; GtkSourceView only |
 | Telemetry, crash relays, remote config | Privacy | Forbidden |
@@ -98,6 +98,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.13 | Network: explicit Fetch/Push via `auth-git2`; live UI refresh is local only (no sockets). No app credential store |
 | 0.1.12 | Writes: Restore, confirmed commit (including merge commit), **or** confirmed conflict resolution; still no network, hooks, or app identity store |
 | 0.1.11 | Writes: Restore **or** confirmed local commit from the staged index; still no network, hooks, or app identity store |
 | 0.1.10 | Recents store repository **paths** only in GSettings (`recent-repositories`); no contents, diffs, or credentials |

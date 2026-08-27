@@ -50,12 +50,13 @@ last_updated: "2026-08-26"
 | Home | Empty History StatusPage lists 5 recents | `done` | `7e11b3e` | Not Restore Session; store still cap 10 |
 | M1 | Changes: local status/stage/confirmed commit | `done` | `3c69137` | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md) |
 | M2 | Conflicts: worktree/index merge UI | `done` | `55ed57d` | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md) |
-| M3 | Explicit fetch/push + `auth-git2` + live local refresh | `open` | — | Tracker: [plan/modes-v2/m3.md](./plan/modes-v2/m3.md). Do not start until this row is `active` |
+| M3 | Explicit fetch/push + `auth-git2` + live local refresh | `active` | — | Tracker: [plan/modes-v2/m3.md](./plan/modes-v2/m3.md) |
 | F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 **M3 tracker** Complete Fetch/push + live-refresh Progress Tracker in `docs/plan/modes-v2/m3.md`. M3 remains `open`.
+- 2026-08-26 **M3** marked `active` (fetch/push + live local refresh).
+- 2026-08-26 **M3 tracker** Complete Fetch/push + live-refresh Progress Tracker in `docs/plan/modes-v2/m3.md`.
 - 2026-08-26 **M2** Conflicts mode: ours/theirs/result + confirmed write; merge commit (`55ed57d`).
 - 2026-08-26 **M2** marked `active` (merge conflicts).
 - 2026-08-26 **M2 tracker** Complete Conflicts Progress Tracker in `docs/plan/modes-v2/m2.md`.

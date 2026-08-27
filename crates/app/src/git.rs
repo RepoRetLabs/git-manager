@@ -1,16 +1,19 @@
-//! Local Git history, Restore, confirmed commit, and conflict resolution.
+//! Local Git history, Restore, confirmed commit, conflict resolution, and
+//! explicit fetch/push.
 //!
 //! Product code opens with [`git2::Repository::open`] and walks commits.
-//! It does not clone, fetch, push, or run hooks. Restore moves one local
-//! branch to a commit; it hard-resets the worktree only when that branch is
-//! HEAD. Changes mode stages worktree bytes as data and commits the index
-//! after UI confirm. Conflicts mode writes a confirmed resolution as data
-//! and stages it; a merge commit uses HEAD plus `MERGE_HEAD`.
+//! Restore moves one local branch to a commit; it hard-resets the worktree
+//! only when that branch is HEAD. Changes mode stages worktree bytes as data
+//! and commits the index after UI confirm. Conflicts mode writes a confirmed
+//! resolution as data. Fetch and push run only from explicit UI via
+//! `auth-git2`. Never fetch from open or from file monitors. No hooks.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
+
+use auth_git2::GitAuthenticator;
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
 const COMMIT_ID_HEX_LEN: usize = 40;
@@ -1083,6 +1086,105 @@ pub fn write_resolution(path: &Path, file: &Path, bytes: &[u8]) -> Result<(), gi
 /// Whether a merge is in progress (`MERGE_HEAD`).
 pub fn merge_in_progress(path: &Path) -> Result<bool, git2::Error> {
     Ok(merge_head_oid(&open_repository(path)?)?.is_some())
+}
+
+/// A configured remote. Names and URLs come from local config only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteInfo {
+    pub name: String,
+    pub url: String,
+}
+
+/// Relative paths under `.git/` to watch for live local refresh. Not fetch.
+pub const GIT_WATCH_RELATIVE: &[&str] = &["HEAD", "index", "packed-refs", "MERGE_HEAD", "refs"];
+
+/// Open `path` and list remotes from local config. Does not connect.
+pub fn list_remotes(path: &Path) -> Result<Vec<RemoteInfo>, git2::Error> {
+    remotes_of(&open_repository(path)?)
+}
+
+fn remotes_of(repo: &git2::Repository) -> Result<Vec<RemoteInfo>, git2::Error> {
+    let names = repo.remotes()?;
+    let mut out = Vec::new();
+    for name in names.iter().flatten() {
+        if name.is_empty() {
+            continue;
+        }
+        let remote = repo.find_remote(name)?;
+        out.push(RemoteInfo {
+            name: name.to_string(),
+            url: remote.url().unwrap_or("").to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// `origin` if present, else the first remote.
+#[must_use]
+pub fn default_remote_name(remotes: &[RemoteInfo]) -> Option<&str> {
+    remotes
+        .iter()
+        .find(|remote| remote.name == "origin")
+        .or(remotes.first())
+        .map(|remote| remote.name.as_str())
+}
+
+/// Fetch `remote` using `auth-git2`. Does not merge or checkout.
+pub fn fetch_remote(path: &Path, remote: &str) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let mut remote = repo.find_remote(remote)?;
+    GitAuthenticator::new().fetch(&repo, &mut remote, &[], None)
+}
+
+/// Push the current local branch to its upstream, else `{default}/{branch}`.
+/// No force. Refuses detached HEAD and missing remotes.
+pub fn push_current_branch(path: &Path) -> Result<(String, String), git2::Error> {
+    let repo = open_repository(path)?;
+    if repo.head_detached()? {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head = repo.head()?;
+    if !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
+        .to_string();
+    let remotes = remotes_of(&repo)?;
+    let (remote_name, dst) = push_target(&repo, &branch, &remotes)?;
+    let refspec = format!("refs/heads/{branch}:{dst}");
+    let mut remote = repo.find_remote(&remote_name)?;
+    GitAuthenticator::new().push(&repo, &mut remote, &[&refspec])?;
+    Ok((remote_name, dst))
+}
+
+fn push_target(
+    repo: &git2::Repository,
+    branch: &str,
+    remotes: &[RemoteInfo],
+) -> Result<(String, String), git2::Error> {
+    let local_ref = format!("refs/heads/{branch}");
+    if let (Ok(remote), Ok(upstream)) = (
+        repo.branch_upstream_remote(&local_ref),
+        repo.branch_upstream_name(&local_ref),
+    ) {
+        let remote = remote.as_str().unwrap_or("").to_string();
+        let upstream = upstream.as_str().unwrap_or("");
+        if !remote.is_empty() {
+            let prefix = format!("refs/remotes/{remote}/");
+            let dst = upstream
+                .strip_prefix(&prefix)
+                .map(|rest| format!("refs/heads/{rest}"))
+                .unwrap_or_else(|| format!("refs/heads/{branch}"));
+            return Ok((remote, dst));
+        }
+    }
+    let remote = default_remote_name(remotes)
+        .ok_or_else(|| git2::Error::from_str("no remotes configured"))?
+        .to_string();
+    Ok((remote, format!("refs/heads/{branch}")))
 }
 
 fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid>, git2::Error> {
@@ -2486,5 +2588,101 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(blob_at_head(&repo, "alpha.txt"), b"resolved-a\n");
         assert_eq!(blob_at_head(&repo, "beta.txt"), b"resolved-b\n");
         assert!(load_conflicts(tmp.path()).expect("none").is_empty());
+    }
+
+    fn file_url(dir: &Path) -> String {
+        let abs = dir.canonicalize().expect("canonicalize");
+        format!("file://{}", abs.display())
+    }
+
+    #[test]
+    fn git_watch_relative_lists_git_metadata() {
+        assert_eq!(
+            GIT_WATCH_RELATIVE,
+            ["HEAD", "index", "packed-refs", "MERGE_HEAD", "refs"]
+        );
+    }
+
+    #[test]
+    fn list_remotes_is_local_config_only() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        assert!(list_remotes(tmp.path()).expect("none").is_empty());
+        repo.remote("origin", "file:///tmp/git-manager-no-connect")
+            .expect("remote");
+        repo.remote("other", "file:///tmp/git-manager-other")
+            .expect("other");
+        drop(repo);
+        let remotes = list_remotes(tmp.path()).expect("list");
+        assert_eq!(remotes.len(), 2);
+        assert_eq!(default_remote_name(&remotes), Some("origin"));
+    }
+
+    #[test]
+    fn file_url_fetch_updates_tracking_ref() {
+        let src = tempfile::tempdir().expect("src");
+        let dst = tempfile::tempdir().expect("dst");
+        let src_repo = build_fixture(src.path());
+        set_identity(&src_repo);
+        drop(src_repo);
+        let dst_repo = init_repo(dst.path());
+        dst_repo
+            .remote("origin", &file_url(src.path()))
+            .expect("remote");
+        drop(dst_repo);
+        fetch_remote(dst.path(), "origin").expect("fetch");
+        let repo = open_repository(dst.path()).expect("reopen");
+        let oid = repo
+            .refname_to_id("refs/remotes/origin/main")
+            .expect("origin/main");
+        let src_oid = open_repository(src.path())
+            .expect("src")
+            .refname_to_id("refs/heads/main")
+            .expect("src main");
+        assert_eq!(oid, src_oid);
+    }
+
+    #[test]
+    fn file_url_push_updates_other_repo() {
+        let dest = tempfile::tempdir().expect("dest");
+        let src = tempfile::tempdir().expect("src");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.external_template(false)
+            .bare(true)
+            .initial_head("main");
+        drop(git2::Repository::init_opts(dest.path(), &opts).expect("bare"));
+        let src_repo = build_fixture(src.path());
+        set_identity(&src_repo);
+        src_repo
+            .remote("origin", &file_url(dest.path()))
+            .expect("remote");
+        drop(src_repo);
+        let (remote, dst) = push_current_branch(src.path()).expect("push");
+        assert_eq!(remote, "origin");
+        assert_eq!(dst, "refs/heads/main");
+        let dest_repo = git2::Repository::open(dest.path()).expect("open dest");
+        let dest_oid = dest_repo
+            .refname_to_id("refs/heads/main")
+            .expect("dest main");
+        let src_oid = open_repository(src.path())
+            .expect("src")
+            .refname_to_id("refs/heads/main")
+            .expect("src main");
+        assert_eq!(dest_oid, src_oid);
+    }
+
+    #[test]
+    fn push_detached_head_refuses() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        repo.remote("origin", "file:///tmp/git-manager-no-push")
+            .expect("remote");
+        let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+        repo.set_head_detached(tip.id()).expect("detach");
+        drop(tip);
+        drop(repo);
+        let err = push_current_branch(tmp.path()).expect_err("detached");
+        assert!(err.message().contains("detached"));
     }
 }

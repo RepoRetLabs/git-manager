@@ -10,7 +10,8 @@ git-mgr \- local Git history viewer
 starts Git Manager, a local Git history viewer for GTK 4.
 It walks a repository on this machine, lists commits in an accordion,
 and previews each file before and after.
-It does not use the network: there is no fetch or push.
+Opening a repository does not use the network.
+Fetch and Push are explicit actions in the application.
 .PP
 History browse is read-only.
 Restore of one local branch is confirmed in the application
@@ -19,6 +20,8 @@ A commit of staged files is also confirmed in the application
 and uses the Git user.name / user.email identity.
 Merge-conflict resolution (ours/theirs/result) is confirmed
 in the application; it does not run a mergetool.
+Fetch and Push use Git’s credential helper or the SSH agent
+(not this command line). They do not run on startup.
 .PP
 Each
 .I DIRECTORY
