@@ -47,7 +47,7 @@ last_updated: "2026-08-26"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | M0 | HeaderBar icon cluster + ViewStack empty states | `done` | `ecec2a3` | History default; Changes/Conflicts StatusPage |
-| Home | Empty History StatusPage lists 5 recents | `done` | — | Not Restore Session; store still cap 10. SHA in follow-up |
+| Home | Empty History StatusPage lists 5 recents | `done` | `7e11b3e` | Not Restore Session; store still cap 10 |
 | M1 | Changes: local status/stage/confirmed commit | `open` | — | Do not start until this row is `active` |
 | M2 | Conflicts: worktree/index merge UI | `open` | — | After M1 doctrine |
 | M3 | Explicit fetch/push + `auth-git2` | `open` | — | Was deferred fetch-push |
