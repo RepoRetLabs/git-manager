@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.6.0"
+version: "1.7.0"
 status: current
 audience:
   - ai-agents
@@ -11,8 +11,8 @@ related:
   - ./README.md
   - ./m1.md
   - ./m2.md
+  - ./m3.md
   - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
 last_updated: "2026-08-26"
@@ -154,7 +154,7 @@ Core .deb must not steal inode/directory from Nautilus.
 | **M0** | HeaderBar view switcher; History existing UI; empty-state pages for other modes | Staging, commit, merge, push, Nautilus, stealing P3 path/recents |
 | **M1** | Local status/stage/commit; confirmed dialogs; fixtures | Network; `https`/`ssh` features; hooks; silent commit |
 | **M2** | Merge-conflict file list + GtkSourceView resolve; confirmed stage | Repo-level “conflict” product; rebase UI unless a later slice |
-| **M3** | Explicit fetch/push; `auth-git2`; SECURITY network rewrite | Silent fetch on open; app-side secret store |
+| **M3** | Explicit fetch/push; `auth-git2`; live local FileMonitor refresh; SECURITY network rewrite | Silent fetch on open/timer/monitor; app-side secret store; vendored libgit2 |
 | **F1** | Optional Nautilus action on worktrees; gitdir→worktree; in-app worktree picker | `MimeType=inode/directory`; `mimeapps.list`; `.git` directory as Files default; Restore Session |
 
 ---
@@ -180,8 +180,8 @@ M1 Changes (local commit)        [shipped `3c69137`]
         │                      → conflict fixture; GtkSourceView; no hooks
         │
         ▼
-M3 Fetch / push                  [was deferred fetch-push]
-   → explicit action; auth-git2; no silent network
+M3 Fetch / push + live refresh   [was deferred fetch-push]
+   → explicit action; auth-git2; local FileMonitor; no silent network
         │
         ▼
 F1 Files / discovery             [optional package]
@@ -194,7 +194,7 @@ F1 Files / discovery             [optional package]
 | **Home** | Recents | Empty launch needs replay without Restore Session | StatusPage lists ≤5 existing paths; store cap 10; no auto-open |
 | **M1** | Local writes | Commit before push; trust boundary first | Fixture: modified file → stage → commit; `git log` / git2 walk matches; no sockets |
 | **M2** | Conflicts | Needs index writes from M1 doctrine | Fixture merge conflict resolves; no hook execution |
-| **M3** | Network | Needs commits to push; SECURITY same change set | Explicit push/fetch; no credential store in-app |
+| **M3** | Network + live UI | Needs commits to push; SECURITY same change set | Explicit push/fetch; live local refresh; no credential store in-app |
 | **F1** | Files / discovery | Needs a shipped `.desktop` (P5) | Right-click worktree opens **History**; gitdir args open the worktree; in-app picker finds worktrees; Nautilus remains default for folders |
 
 Board policy: **do not implement M1–F1** until that phase is `active`. Those Do lists are contracts, not a start signal.
@@ -241,11 +241,13 @@ Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12).
 
 ### M3 — Fetch / push *(not active)*
 
-**Do:** absorb workboard `fetch-push`. Explicit buttons. `auth-git2`. Rewrite [SECURITY.md](../../../SECURITY.md) network + secrets rows in the **same change set**.
+Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13). Do not execute until the board row is `active`.
 
-**Do not:** fetch on open; app-side passwords.
+**Do:** HeaderBar Fetch and Push (explicit); `auth-git2`; git2 `https`/`ssh` without vendoring; **live local refresh** (`GFileMonitor` on `.git` + Changes idle status) with **no sockets**; rewrite [SECURITY.md](../../../SECURITY.md) Network + Secrets in the same change set.
 
-**QA:** SECURITY verify row; Domain A `cargo audit` (git2 features named). No fixture that talks to the network in unit tests.
+**Do not:** fetch on open, on a timer, or from FileMonitor; app-side password store; force push; pull/auto-merge; `vendored-libgit2`.
+
+**QA:** `file://` fetch/push fixtures (no TCP); Domain B/A; `cargo audit` names git2 features.
 
 ### F1 — GNOME Files / worktree discovery *(not active)*
 
@@ -313,6 +315,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.7.0 | M3 complete Progress Tracker in [m3.md](./m3.md) including live local refresh; M3 still `open` (2026-08-26) |
 | 1.6.0 | M2 Conflicts shipped `55ed57d` (2026-08-26) |
 | 1.5.0 | M2 complete Progress Tracker in [m2.md](./m2.md); M2 still `open` (2026-08-26) |
 | 1.4.0 | M1 Changes shipped `3c69137` (2026-08-26) |

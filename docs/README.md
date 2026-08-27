@@ -39,3 +39,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Modes v2 OOO | `docs/plan/modes-v2/OOO.md` — live annex; home recents shipped; do not start M1/F1 until the board marks that phase `active` |
 | M1 tracker | `docs/plan/modes-v2/m1.md` — Changes Progress Tracker; M1 shipped `3c69137` |
 | M2 tracker | `docs/plan/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
+| M3 tracker | `docs/plan/modes-v2/m3.md` — fetch/push + live local refresh; M3 still `open` |
