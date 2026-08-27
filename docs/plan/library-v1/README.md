@@ -26,8 +26,8 @@ last_updated: "2026-08-27"
 | Field | Value |
 |-------|--------|
 | **Program id** | `library-v1` |
-| **Status** | `current` / workboard **primary** (no phase `active` until the user starts execution) |
-| **Next phase** | P0 projects-folder grant — **not** started until the board marks it `active` |
+| **Status** | `current` / workboard **primary** (P0 `active`) |
+| **Next phase** | P0 projects-folder grant — **`active`** |
 | **L4 owners to update on ship** | P0: `SECURITY.md` · gschema. P1: none extra if APIs stay crate-private. P2/P3: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `git-mgr(1)` if the home/library is documented |
 
 ## Contents of this annex
