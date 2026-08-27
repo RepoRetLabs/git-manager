@@ -4,7 +4,7 @@ Native GNOME Git history viewer for Debian — accordion commit history and a pe
 
 ## Overview
 
-Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. The home screen lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md).
+Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Changes mode stages whole files and creates a confirmed local commit. The home screen lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md).
 
 Working identity (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`):
 
@@ -29,6 +29,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Use case | What you get | Start here |
 |----------|--------------|------------|
 | Run the empty shell | Uninstalled Adw window | `./build-aux/run-dev.sh` |
+| Commit local changes | Changes mode: stage files, confirm commit | Open a repo, then the Changes icon |
 | Read the concept | Stack, layout, and Git access | [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) |
 | Trust boundary | Privacy, credentials, v1 local-only | [SECURITY.md](./SECURITY.md) |
 | Start from the GNOME shell | Copy-out GTK 4 + libadwaita wrapper | [gnome-app-wrapper](./docs/gnome-app-wrapper/README.md) |

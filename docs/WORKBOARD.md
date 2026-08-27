@@ -40,7 +40,7 @@ last_updated: "2026-08-26"
 | **Goal** | HeaderBar mode shell (Changes · History · Conflicts), home recents, then local commit, merge conflicts, fetch/push, optional Files worktree discovery |
 | **L4 docs to update** | M0: `CHANGELOG.md` · `docs/concept/PLAN-CONCEPT.md`. M1/M3: `SECURITY.md`. F1: desktop/metainfo · `kit/RULES.md` if a package appears |
 | **Optional annex** | [docs/plan/modes-v2/](./plan/modes-v2/) |
-| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). History fixtures + `cargo test --all-targets` on M0. No git-write tests on M0. |
+| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). History fixtures + `cargo test --all-targets`. M1 adds stage/commit fixtures. |
 
 ### Phases
 
@@ -48,14 +48,15 @@ last_updated: "2026-08-26"
 |----|------|--------|--------|-------|
 | M0 | HeaderBar icon cluster + ViewStack empty states | `done` | `ecec2a3` | History default; Changes/Conflicts StatusPage |
 | Home | Empty History StatusPage lists 5 recents | `done` | `7e11b3e` | Not Restore Session; store still cap 10 |
-| M1 | Changes: local status/stage/confirmed commit | `open` | — | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md). Do not start until this row is `active` |
+| M1 | Changes: local status/stage/confirmed commit | `active` | — | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md) |
 | M2 | Conflicts: worktree/index merge UI | `open` | — | After M1 doctrine |
 | M3 | Explicit fetch/push + `auth-git2` | `open` | — | Was deferred fetch-push |
 | F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 **M1 tracker** Complete Changes Progress Tracker in `docs/plan/modes-v2/m1.md`. M1 remains `open`.
+- 2026-08-26 **M1** marked `active` (status/stage/confirmed commit).
+- 2026-08-26 **M1 tracker** Complete Changes Progress Tracker in `docs/plan/modes-v2/m1.md`.
 - 2026-08-26 **Home** Empty StatusPage lists up to five recent repository paths (same GSettings store as the menu). Does not auto-open the last repo.
 - 2026-08-26 **M0** HeaderBar Changes · History · Conflicts icon cluster; History keeps OverlaySplitView; other modes StatusPage “not in this version”.
 - 2026-08-26 Activated **modes-v2** after foundations-v1 P5. Do not start M1 in the M0 change set.

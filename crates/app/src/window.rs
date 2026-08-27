@@ -15,8 +15,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    ActionableExt, AdjustmentExt, Cast, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
-    WidgetExt,
+    ActionableExt, AdjustmentExt, Cast, EditableExt, SettingsExt, TextBufferExt, TextTagExt,
+    TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -155,6 +155,23 @@ struct HistoryReload {
     branches: gtk::DropDown,
     selected_branch: Rc<RefCell<Option<String>>>,
     ignore_branch: Rc<Cell<bool>>,
+    changes: ChangesPane,
+}
+
+/// Changes mode: status lists + commit composer.
+#[derive(Clone)]
+struct ChangesPane {
+    stack: gtk::Stack,
+    unstaged: gtk::ListBox,
+    staged: gtk::ListBox,
+    conflicts: gtk::ListBox,
+    unstaged_wrap: gtk::Box,
+    staged_wrap: gtk::Box,
+    conflicts_wrap: gtk::Box,
+    subject: gtk::Entry,
+    body: gtk::TextView,
+    commit: gtk::Button,
+    last: Rc<RefCell<Option<git::WorktreeStatus>>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -274,11 +291,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     stack.add_named(&split, Some("open"));
     stack.set_visible_child_name("empty");
 
-    let changes_page = adw::StatusPage::builder()
-        .title("Changes")
-        .description("This mode is not in this version. Staging and commit are not available yet.")
-        .icon_name("document-edit-symbolic")
-        .build();
+    let changes = build_changes_pane();
     let conflicts_page = adw::StatusPage::builder()
         .title("Conflicts")
         .description(
@@ -287,7 +300,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .icon_name("dialog-warning-symbolic")
         .build();
     let modes = adw::ViewStack::new();
-    modes.add_named(&changes_page, Some("changes"));
+    modes.add_named(&changes.stack, Some("changes"));
     modes.add_named(&stack, Some("history"));
     modes.add_named(&conflicts_page, Some("conflicts"));
     modes.set_visible_child_name("history");
@@ -399,10 +412,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ))
         .action_name("win.open-repository")
         .build();
-    let mode_cluster = mode_switcher(&modes);
     header.pack_start(&open);
     header.pack_start(&history_toggle);
-    header.pack_start(&mode_cluster);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
@@ -433,7 +444,23 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         branches: branch_dropdown.clone(),
         selected_branch: selected_branch.clone(),
         ignore_branch: ignore_branch.clone(),
+        changes: changes.clone(),
     };
+    header.pack_start(&mode_switcher(&modes, &reload));
+    reload.changes.subject.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(status) = reload.changes.last.borrow().as_ref() {
+                update_commit_sensitive(&reload, status);
+            }
+        }
+    ));
+    reload.changes.commit.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_commit(&reload)
+    ));
     branch_dropdown.connect_selected_notify(clone!(
         #[strong]
         reload,
@@ -576,7 +603,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 }
 
 /// Linked Changes · History · Conflicts toggles. F9 sidebar toggle is not History mode.
-fn mode_switcher(modes: &adw::ViewStack) -> gtk::Box {
+fn mode_switcher(modes: &adw::ViewStack, reload: &HistoryReload) -> gtk::Box {
     let cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cluster.add_css_class("linked");
 
@@ -587,9 +614,9 @@ fn mode_switcher(modes: &adw::ViewStack) -> gtk::Box {
     conflicts.set_group(Some(&changes));
     history.set_active(true);
 
-    bind_mode_page(&changes, modes, "changes");
-    bind_mode_page(&history, modes, "history");
-    bind_mode_page(&conflicts, modes, "conflicts");
+    bind_mode_page(&changes, modes, "changes", Some(reload));
+    bind_mode_page(&history, modes, "history", None);
+    bind_mode_page(&conflicts, modes, "conflicts", None);
 
     cluster.append(&changes);
     cluster.append(&history);
@@ -607,16 +634,404 @@ fn mode_toggle(icon: &str, label: &'static str, active: bool) -> gtk::ToggleButt
     button
 }
 
-fn bind_mode_page(button: &gtk::ToggleButton, modes: &adw::ViewStack, name: &'static str) {
+fn build_changes_pane() -> ChangesPane {
+    let none_open = gtk::Button::builder()
+        .label("Open Repository…")
+        .halign(gtk::Align::Center)
+        .action_name("win.open-repository")
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    let none = adw::StatusPage::builder()
+        .title("Changes")
+        .description("Open a local Git repository to stage files and commit.")
+        .icon_name("document-edit-symbolic")
+        .child(&none_open)
+        .build();
+    let clean = adw::StatusPage::builder()
+        .title("No local changes")
+        .description("The working tree matches the current commit.")
+        .icon_name("emblem-ok-symbolic")
+        .build();
+
+    let unstaged = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let staged = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let conflicts = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let unstaged_wrap = changes_section("Unstaged", &unstaged);
+    let staged_wrap = changes_section("Staged", &staged);
+    let conflicts_wrap = changes_section("Conflicts", &conflicts);
+
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    lists.set_margin_start(18);
+    lists.set_margin_end(18);
+    lists.set_margin_top(12);
+    lists.set_margin_bottom(12);
+    lists.append(&conflicts_wrap);
+    lists.append(&unstaged_wrap);
+    lists.append(&staged_wrap);
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&lists)
+        .build();
+
+    let subject = gtk::Entry::builder()
+        .placeholder_text("Commit subject")
+        .hexpand(true)
+        .build();
+    let body = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .build();
+    body.add_css_class("changes-commit-body");
+    let body_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .min_content_height(72)
+        .css_classes(["card"])
+        .child(&body)
+        .build();
+    let commit = gtk::Button::builder()
+        .label("Commit…")
+        .css_classes(["suggested-action", "pill"])
+        .halign(gtk::Align::End)
+        .sensitive(false)
+        .tooltip_text("Commit staged files")
+        .build();
+    let composer = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    composer.set_margin_start(18);
+    composer.set_margin_end(18);
+    composer.set_margin_top(8);
+    composer.set_margin_bottom(12);
+    composer.append(&subject);
+    composer.append(&body_scroll);
+    composer.append(&commit);
+
+    let work = adw::ToolbarView::new();
+    work.add_css_class("changes-panel");
+    work.set_content(Some(&scrolled));
+    work.add_bottom_bar(&composer);
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&none, Some("none"));
+    stack.add_named(&clean, Some("clean"));
+    stack.add_named(&work, Some("work"));
+    stack.set_visible_child_name("none");
+
+    ChangesPane {
+        stack,
+        unstaged,
+        staged,
+        conflicts,
+        unstaged_wrap,
+        staged_wrap,
+        conflicts_wrap,
+        subject,
+        body,
+        commit,
+        last: Rc::new(RefCell::new(None)),
+    }
+}
+
+fn changes_section(title: &str, list: &gtk::ListBox) -> gtk::Box {
+    let heading = gtk::Label::builder()
+        .label(title)
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    wrap.append(&heading);
+    wrap.append(list);
+    wrap
+}
+
+fn bind_mode_page(
+    button: &gtk::ToggleButton,
+    modes: &adw::ViewStack,
+    name: &'static str,
+    reload: Option<&HistoryReload>,
+) {
+    let reload = reload.cloned();
     button.connect_toggled(clone!(
         #[strong]
         modes,
         move |button| {
             if button.is_active() {
                 modes.set_visible_child_name(name);
+                if name == "changes" {
+                    if let Some(reload) = &reload {
+                        refresh_changes(reload);
+                    }
+                }
             }
         }
     ));
+}
+
+fn refresh_changes(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload.changes.stack.set_visible_child_name("none");
+        reload.changes.commit.set_sensitive(false);
+        reload.changes.last.replace(None);
+        return;
+    };
+    match git::load_status(&path) {
+        Ok(status) => fill_changes(&status, reload),
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            reload.changes.stack.set_visible_child_name("none");
+            reload.changes.commit.set_sensitive(false);
+            reload.changes.last.replace(None);
+        }
+    }
+}
+
+fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    clear_listbox(&reload.changes.unstaged);
+    clear_listbox(&reload.changes.staged);
+    clear_listbox(&reload.changes.conflicts);
+    let mut unstaged_n = 0;
+    let mut staged_n = 0;
+    let mut conflict_n = 0;
+    for entry in &status.entries {
+        if entry.staged == Some(git::StatusKind::Conflicted)
+            || entry.unstaged == Some(git::StatusKind::Conflicted)
+        {
+            append_change_row(
+                &reload.changes.conflicts,
+                &entry.path,
+                git::StatusKind::Conflicted,
+                None,
+                reload,
+            );
+            conflict_n += 1;
+            continue;
+        }
+        if let Some(kind) = entry.unstaged {
+            append_change_row(
+                &reload.changes.unstaged,
+                &entry.path,
+                kind,
+                Some(true),
+                reload,
+            );
+            unstaged_n += 1;
+        }
+        if let Some(kind) = entry.staged {
+            append_change_row(
+                &reload.changes.staged,
+                &entry.path,
+                kind,
+                Some(false),
+                reload,
+            );
+            staged_n += 1;
+        }
+    }
+    reload.changes.conflicts_wrap.set_visible(conflict_n > 0);
+    reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
+    reload.changes.staged_wrap.set_visible(staged_n > 0);
+    if status.is_clean() {
+        reload.changes.stack.set_visible_child_name("clean");
+    } else {
+        reload.changes.stack.set_visible_child_name("work");
+    }
+    reload.changes.last.replace(Some(status.clone()));
+    update_commit_sensitive(reload, status);
+}
+
+fn clear_listbox(list: &gtk::ListBox) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+}
+
+fn append_change_row(
+    list: &gtk::ListBox,
+    path: &str,
+    kind: git::StatusKind,
+    stage: Option<bool>,
+    reload: &HistoryReload,
+) {
+    let row = adw::ActionRow::builder()
+        .title(recents::basename_label(Path::new(path)))
+        .subtitle(path)
+        .activatable(false)
+        .build();
+    let badge = gtk::Label::builder()
+        .label(status_kind_label(kind))
+        .css_classes(["caption", "dim-label"])
+        .build();
+    row.add_suffix(&badge);
+    if let Some(stage) = stage {
+        let button = gtk::Button::builder()
+            .label(if stage { "Stage" } else { "Unstage" })
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let file = path.to_string();
+        button.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                let Some(repo) = reload.opened_repo.borrow().clone() else {
+                    return;
+                };
+                let result = if stage {
+                    git::stage_path(&repo, Path::new(&file))
+                } else {
+                    git::unstage_path(&repo, Path::new(&file))
+                };
+                match result {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+                }
+            }
+        ));
+        row.add_suffix(&button);
+    }
+    list.append(&row);
+}
+
+fn status_kind_label(kind: git::StatusKind) -> &'static str {
+    match kind {
+        git::StatusKind::Untracked => "Untracked",
+        git::StatusKind::Added => "Added",
+        git::StatusKind::Modified => "Modified",
+        git::StatusKind::Deleted => "Deleted",
+        git::StatusKind::Conflicted => "Conflicted",
+    }
+}
+
+fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let subject = reload.changes.subject.text();
+    let ready = !status.has_conflicts()
+        && !status.detached
+        && status.staged_count() > 0
+        && !subject.trim().is_empty();
+    reload.changes.commit.set_sensitive(ready);
+    let tip = if status.detached {
+        "Commit is not available on a detached HEAD."
+    } else if status.has_conflicts() {
+        "Resolve conflicts before committing. Conflicts mode is not in this version."
+    } else if status.staged_count() == 0 {
+        "Stage files to commit."
+    } else {
+        "Commit staged files"
+    };
+    reload.changes.commit.set_tooltip_text(Some(tip));
+}
+
+fn commit_message(reload: &HistoryReload) -> String {
+    let subject = reload.changes.subject.text();
+    let subject = subject.trim().to_string();
+    let buffer = reload.changes.body.buffer();
+    let body = buffer
+        .text(&buffer.start_iter(), &buffer.end_iter(), false)
+        .trim()
+        .to_string();
+    if body.is_empty() {
+        subject
+    } else {
+        format!("{subject}\n\n{body}")
+    }
+}
+
+fn confirm_commit(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let status = match git::load_status(&path) {
+        Ok(status) => status,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            return;
+        }
+    };
+    if status.has_conflicts() {
+        reload.overlay.add_toast(adw::Toast::new(
+            "Index has conflicts. Resolution is not in this version.",
+        ));
+        return;
+    }
+    if status.detached {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Cannot commit on a detached HEAD."));
+        return;
+    }
+    let message = commit_message(reload);
+    if message.trim().is_empty() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Enter a commit subject."));
+        return;
+    }
+    let n = status.staged_count();
+    let branch = status.branch.clone().unwrap_or_else(|| "HEAD".to_string());
+    let heading = if status.unborn {
+        "Create the first commit?".to_string()
+    } else {
+        format!("Commit to {branch}?")
+    };
+    let body = format!(
+        "Create a commit with {n} staged file(s) on {branch}. This writes the index and moves the branch. It cannot be undone from Git Manager."
+    );
+    let dialog = adw::AlertDialog::builder()
+        .heading(&heading)
+        .body(&body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("commit", "Commit");
+    dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "commit" {
+                    return;
+                }
+                match git::commit_index(&path, &message) {
+                    Ok(_) => {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Created a local commit."));
+                        reload.changes.subject.set_text("");
+                        reload.changes.body.buffer().set_text("");
+                        refresh_changes(&reload);
+                        reload_history_scope(&path, &reload);
+                    }
+                    Err(err) => {
+                        let text = err.message().to_string();
+                        let toast = if text.contains("config") || text.contains("signature") {
+                            format!("Could not commit: {err}. Set user.name and user.email in Git.")
+                        } else {
+                            format!("Could not commit: {err}")
+                        };
+                        reload.overlay.add_toast(adw::Toast::new(&toast));
+                    }
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.commit));
 }
 
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
@@ -711,6 +1126,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
+            refresh_changes(reload);
         }
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -1246,6 +1662,7 @@ fn reload_history_scope(path: &Path, reload: &HistoryReload) {
         Ok(commits) => {
             reload.preview.show_none();
             replace_rows(&commits, reload);
+            refresh_changes(reload);
         }
         Err(err) => reload
             .overlay

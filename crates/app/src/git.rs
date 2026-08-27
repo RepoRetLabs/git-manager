@@ -1,13 +1,15 @@
-//! Local Git history (read plus explicit Restore).
+//! Local Git history, Restore, and confirmed Changes-mode commit.
 //!
 //! Product code opens with [`git2::Repository::open`] and walks commits.
-//! It does not clone, fetch, push, merge, or run hooks. Restore moves one
-//! local branch to a commit; it hard-resets the worktree only when that
-//! branch is HEAD.
+//! It does not clone, fetch, push, or run hooks. Restore moves one local
+//! branch to a commit; it hard-resets the worktree only when that branch is
+//! HEAD. Changes mode stages worktree bytes as data and commits the index
+//! after UI confirm.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
 
 /// SHA-1 hex length. [`git2::Oid::from_str`] zero-pads shorter strings.
 const COMMIT_ID_HEX_LEN: usize = 40;
@@ -772,6 +774,275 @@ pub fn branch_is_checked_out(path: &Path, branch: &str) -> Result<bool, git2::Er
     Ok(open_repository(path)?
         .find_branch(branch, git2::BranchType::Local)?
         .is_head())
+}
+
+/// Kind of a staged or unstaged path. Renames may appear as delete+add.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusKind {
+    Untracked,
+    Added,
+    Modified,
+    Deleted,
+    Conflicted,
+}
+
+/// One worktree path as shown in Changes. `path` is relative to the worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusEntry {
+    pub path: String,
+    pub staged: Option<StatusKind>,
+    pub unstaged: Option<StatusKind>,
+}
+
+/// Working-tree status for Changes mode. No remotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeStatus {
+    pub entries: Vec<StatusEntry>,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub unborn: bool,
+}
+
+impl WorktreeStatus {
+    #[must_use]
+    pub fn is_clean(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    #[must_use]
+    pub fn has_conflicts(&self) -> bool {
+        self.entries.iter().any(|entry| {
+            entry.staged == Some(StatusKind::Conflicted)
+                || entry.unstaged == Some(StatusKind::Conflicted)
+        })
+    }
+
+    #[must_use]
+    pub fn staged_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.staged.is_some())
+            .count()
+    }
+}
+
+/// Open `path` and list staged / unstaged / untracked paths. Ignored files
+/// are omitted. Does not fetch.
+pub fn load_status(path: &Path) -> Result<WorktreeStatus, git2::Error> {
+    worktree_status(&open_repository(path)?)
+}
+
+fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus, git2::Error> {
+    let unborn = match repo.head() {
+        Ok(_) => false,
+        Err(err) if is_unborn_or_missing_head(&err) => true,
+        Err(err) => return Err(err),
+    };
+    let detached = if unborn { false } else { repo.head_detached()? };
+    let branch = if unborn || detached {
+        None
+    } else {
+        repo.head()?.shorthand().map(str::to_owned)
+    };
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(false)
+        .include_unmodified(false)
+        .exclude_submodules(true);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut entries = Vec::new();
+    for entry in statuses.iter() {
+        let Some(path) = entry.path() else {
+            continue;
+        };
+        let (staged, unstaged) = status_kinds(entry.status());
+        if staged.is_none() && unstaged.is_none() {
+            continue;
+        }
+        entries.push(StatusEntry {
+            path: path.to_string(),
+            staged,
+            unstaged,
+        });
+    }
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(WorktreeStatus {
+        entries,
+        branch,
+        detached,
+        unborn,
+    })
+}
+
+fn status_kinds(status: git2::Status) -> (Option<StatusKind>, Option<StatusKind>) {
+    let conflicted = status.contains(git2::Status::CONFLICTED);
+    let staged = if conflicted {
+        Some(StatusKind::Conflicted)
+    } else if status.contains(git2::Status::INDEX_NEW) {
+        Some(StatusKind::Added)
+    } else if status.contains(git2::Status::INDEX_DELETED) {
+        Some(StatusKind::Deleted)
+    } else if status.intersects(
+        git2::Status::INDEX_MODIFIED | git2::Status::INDEX_TYPECHANGE | git2::Status::INDEX_RENAMED,
+    ) {
+        Some(StatusKind::Modified)
+    } else {
+        None
+    };
+    let unstaged = if conflicted {
+        Some(StatusKind::Conflicted)
+    } else if status.contains(git2::Status::WT_NEW) {
+        Some(StatusKind::Untracked)
+    } else if status.contains(git2::Status::WT_DELETED) {
+        Some(StatusKind::Deleted)
+    } else if status.intersects(
+        git2::Status::WT_MODIFIED | git2::Status::WT_TYPECHANGE | git2::Status::WT_RENAMED,
+    ) {
+        Some(StatusKind::Modified)
+    } else {
+        None
+    };
+    (staged, unstaged)
+}
+
+/// Stage one worktree path (whole file). Worktree bytes are data; no filters.
+pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
+    let repo = open_repository(repo_path)?;
+    let rel = worktree_rel(&repo, file)?;
+    let mut index = repo.index()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = workdir.join(&rel);
+    if abs.is_dir() {
+        return Err(git2::Error::from_str("path is a directory"));
+    }
+    if abs.is_file() {
+        let bytes = std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        let meta =
+            std::fs::metadata(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        let entry = buffer_index_entry(&rel, blob_mode(&meta))?;
+        index.add_frombuffer(&entry, &bytes)?;
+    } else {
+        index.remove_path(&rel)?;
+    }
+    index.write()?;
+    Ok(())
+}
+
+/// Unstage one path (mixed reset to HEAD, or drop a newly staged path).
+pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
+    let repo = open_repository(repo_path)?;
+    let rel = worktree_rel(&repo, file)?;
+    match repo.head() {
+        Ok(head) => {
+            let object = head.peel(git2::ObjectType::Commit)?;
+            repo.reset_default(Some(&object), std::iter::once(rel.as_path()))?;
+        }
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            let mut index = repo.index()?;
+            let _ = index.remove_path(&rel);
+            index.write()?;
+        }
+        Err(err) => return Err(err),
+    }
+    Ok(())
+}
+
+/// Commit the current index on the current local branch. No hooks.
+///
+/// Refuses an empty message, nothing staged, detached HEAD, a conflicted
+/// index, and a missing Git identity (`repo.signature()`).
+pub fn commit_index(path: &Path, message: &str) -> Result<String, git2::Error> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err(git2::Error::from_str("commit message is empty"));
+    }
+    let repo = open_repository(path)?;
+    let unborn = match repo.head() {
+        Ok(_) => false,
+        Err(err) if is_unborn_or_missing_head(&err) => true,
+        Err(err) => return Err(err),
+    };
+    if !unborn && repo.head_detached()? {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let mut index = repo.index()?;
+    if index.has_conflicts() {
+        return Err(git2::Error::from_str("index has conflicts"));
+    }
+    let tree_id = index.write_tree()?;
+    let tree = repo.find_tree(tree_id)?;
+    let sig = repo.signature()?;
+    if unborn {
+        if tree.is_empty() {
+            return Err(git2::Error::from_str("nothing to commit"));
+        }
+        let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[])?;
+        return Ok(oid.to_string());
+    }
+    let parent = repo.head()?.peel_to_commit()?;
+    if parent.tree_id() == tree_id {
+        return Err(git2::Error::from_str("nothing to commit"));
+    }
+    let oid = repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &[&parent])?;
+    Ok(oid.to_string())
+}
+
+fn worktree_rel(repo: &git2::Repository, file: &Path) -> Result<PathBuf, git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = if file.is_absolute() {
+        file.to_path_buf()
+    } else {
+        workdir.join(file)
+    };
+    let rel = abs
+        .strip_prefix(workdir)
+        .map_err(|_| git2::Error::from_str("path outside worktree"))?;
+    if rel.as_os_str().is_empty()
+        || rel
+            .components()
+            .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    Ok(rel.to_path_buf())
+}
+
+fn blob_mode(meta: &std::fs::Metadata) -> u32 {
+    if meta.permissions().mode() & 0o111 != 0 {
+        0o100755
+    } else {
+        0o100644
+    }
+}
+
+fn buffer_index_entry(rel: &Path, mode: u32) -> Result<git2::IndexEntry, git2::Error> {
+    let path = rel
+        .to_str()
+        .ok_or_else(|| git2::Error::from_str("path is not UTF-8"))?
+        .replace('\\', "/")
+        .into_bytes();
+    if path.contains(&0) {
+        return Err(git2::Error::from_str("path contains NUL"));
+    }
+    Ok(git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id: git2::Oid::zero(),
+        flags: 0,
+        flags_extended: 0,
+        path,
+    })
 }
 
 /// Move local `branch` to `id`. Other branch refs are not changed. No hooks.
@@ -1724,5 +1995,220 @@ Binary files /dev/null and b/nul.bin differ
         let topic = list_commits_for_branch(&repo, "topic").expect("topic after");
         assert_eq!(topic[0].id, main_before[0].id);
         assert_eq!(topic[0].subject, "third: add notes");
+    }
+
+    fn set_identity(repo: &git2::Repository) {
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "M1 Tester").expect("user.name");
+        config
+            .set_str("user.email", "m1@example.test")
+            .expect("user.email");
+    }
+
+    fn blob_at_head(repo: &git2::Repository, path: &str) -> Vec<u8> {
+        let tree = repo
+            .head()
+            .expect("head")
+            .peel_to_commit()
+            .expect("commit")
+            .tree()
+            .expect("tree");
+        let entry = tree.get_path(Path::new(path)).expect("path in tree");
+        repo.find_blob(entry.id()).expect("blob").content().to_vec()
+    }
+
+    fn conflict_index_entry(path: &[u8], id: git2::Oid, stage: u16) -> git2::IndexEntry {
+        git2::IndexEntry {
+            ctime: git2::IndexTime::new(0, 0),
+            mtime: git2::IndexTime::new(0, 0),
+            dev: 0,
+            ino: 0,
+            mode: 0o100644,
+            uid: 0,
+            gid: 0,
+            file_size: 0,
+            id,
+            flags: stage << 12,
+            flags_extended: 0,
+            path: path.to_vec(),
+        }
+    }
+
+    #[test]
+    fn load_status_clean_fixture() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        let status = load_status(tmp.path()).expect("status");
+        assert!(status.is_clean());
+        assert_eq!(status.staged_count(), 0);
+        assert!(!status.has_conflicts());
+        assert!(!status.detached);
+        assert!(!status.unborn);
+        assert_eq!(status.branch.as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn modified_stage_commit_tip_matches() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.entries.len(), 1);
+        assert_eq!(status.entries[0].path, "note.txt");
+        assert_eq!(status.entries[0].unstaged, Some(StatusKind::Modified));
+        assert_eq!(status.entries[0].staged, None);
+
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        let status = load_status(tmp.path()).expect("staged status");
+        assert_eq!(status.staged_count(), 1);
+        assert!(!status.has_conflicts());
+        assert_eq!(status.entries[0].staged, Some(StatusKind::Modified));
+        assert_eq!(status.entries[0].unstaged, None);
+
+        let oid = commit_index(tmp.path(), "fourth: change notes").expect("commit");
+        let after = load_commits(tmp.path()).expect("walk");
+        assert_eq!(after[0].id, oid);
+        assert_eq!(after[0].subject, "fourth: change notes");
+        let repo = open_repository(tmp.path()).expect("reopen");
+        assert_eq!(blob_at_head(&repo, "note.txt"), b"changed\n");
+        assert!(load_status(tmp.path()).expect("clean").is_clean());
+    }
+
+    #[test]
+    fn unstage_returns_modified_worktree() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        unstage_path(tmp.path(), Path::new("note.txt")).expect("unstage");
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.entries[0].unstaged, Some(StatusKind::Modified));
+        assert_eq!(status.entries[0].staged, None);
+    }
+
+    #[test]
+    fn untracked_stage_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.entries[0].path, "extra.txt");
+        assert_eq!(status.entries[0].unstaged, Some(StatusKind::Untracked));
+        stage_path(tmp.path(), Path::new("extra.txt")).expect("stage");
+        commit_index(tmp.path(), "add extra").expect("commit");
+        let repo = open_repository(tmp.path()).expect("reopen");
+        assert_eq!(blob_at_head(&repo, "extra.txt"), b"new\n");
+    }
+
+    #[test]
+    fn deleted_stage_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.entries[0].unstaged, Some(StatusKind::Deleted));
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage delete");
+        commit_index(tmp.path(), "drop note").expect("commit");
+        let repo = open_repository(tmp.path()).expect("reopen");
+        let tree = repo
+            .head()
+            .expect("head")
+            .peel_to_commit()
+            .expect("commit")
+            .tree()
+            .expect("tree");
+        assert!(tree.get_path(Path::new("note.txt")).is_err());
+    }
+
+    #[test]
+    fn unborn_first_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = init_repo(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        std::fs::write(tmp.path().join("note.txt"), "one\n").expect("write");
+        let status = load_status(tmp.path()).expect("status");
+        assert!(status.unborn);
+        assert_eq!(status.entries[0].unstaged, Some(StatusKind::Untracked));
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        commit_index(tmp.path(), "first: initial commit").expect("commit");
+        let commits = load_commits(tmp.path()).expect("walk");
+        assert_eq!(commits.len(), 1);
+        assert_eq!(commits[0].subject, "first: initial commit");
+    }
+
+    #[test]
+    fn empty_message_and_nothing_staged_refuse() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        drop(repo);
+        let err = commit_index(tmp.path(), "   \n").expect_err("empty");
+        assert!(err.message().contains("empty"));
+        let err = commit_index(tmp.path(), "no changes").expect_err("clean");
+        assert!(err.message().contains("nothing to commit"));
+    }
+
+    #[test]
+    fn detached_head_refuses_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+        repo.set_head_detached(tip.id()).expect("detach");
+        drop(tip);
+        drop(repo);
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        let err = commit_index(tmp.path(), "nope").expect_err("detached");
+        assert!(err.message().contains("detached"));
+    }
+
+    #[test]
+    fn missing_signature_refuses_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        let repo = open_repository(tmp.path()).expect("open");
+        if repo.signature().is_ok() {
+            return;
+        }
+        drop(repo);
+        assert!(commit_index(tmp.path(), "nope").is_err());
+    }
+
+    #[test]
+    fn conflicted_index_refuses_commit() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        let ours = repo.blob(b"ours\n").expect("ours blob");
+        let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+        let base = repo.blob(b"base\n").expect("base blob");
+        let mut index = repo.index().expect("index");
+        index
+            .add(&conflict_index_entry(b"note.txt", base, 1))
+            .expect("stage 1");
+        index
+            .add(&conflict_index_entry(b"note.txt", ours, 2))
+            .expect("stage 2");
+        index
+            .add(&conflict_index_entry(b"note.txt", theirs, 3))
+            .expect("stage 3");
+        index.write().expect("write index");
+        assert!(index.has_conflicts());
+        drop(index);
+        drop(repo);
+        let err = commit_index(tmp.path(), "merge").expect_err("conflicts");
+        assert!(err.message().contains("conflict"));
     }
 }

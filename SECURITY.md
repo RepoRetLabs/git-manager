@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.10"
+version: "0.1.11"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-08-26"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. v1 does **not** use the network. History browse is read-only. **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. It does not fetch and does not run repo hooks.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. v1 does **not** use the network. History browse is read-only. **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch. It does not fetch and does not run repo hooks.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -54,7 +54,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
 | **Network** | **v1 local-only.** Opening a repo, listing local branches, walking commits (main/master by default, a selected local ref, or View all), and showing diffs must not open sockets. The branch dropdown does not checkout or fetch. Fetch/push/pull is a later surface: explicit user action, then `auth-git2` — update this file in the same change set. |
 | **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. `libsecret` may be used by **Git’s** credential helper; this app must not write its own secret items. When network Git exists: SSH agent, SSH keys (optional passphrase prompt), or the configured Git helper via `auth-git2`. |
-| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. No silent reset, no merge, no commit creation, no hook execution. |
+| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. Staging copies worktree bytes as data (no smudge/clean). No silent reset or commit, no amend, no merge, no hook execution, no fetch/push. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Untrusted content** | Commit messages and file before/after text are **data**. Render in GtkSourceView (or monospace labels). Never execute hooks, smudge/clean filters, or `.git/` scripts to show history. |
 
@@ -98,6 +98,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.11 | Writes: Restore **or** confirmed local commit from the staged index; still no network, hooks, or app identity store |
 | 0.1.10 | Recents store repository **paths** only in GSettings (`recent-repositories`); no contents, diffs, or credentials |
 | 0.1.9 | After-bar Open launches the default handler for a worktree path; GSettings may store line-change-only |
 | 0.1.8 | Restore is scoped to one local branch; hard reset only when that branch is HEAD |
