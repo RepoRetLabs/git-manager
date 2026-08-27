@@ -183,7 +183,7 @@ Board policy: **do not implement P0–P3** until that phase is `active`. Phase D
 
 **P0 is `active`.** Complete tracker: **[p0.md](./p0.md)**. Do not start P1 walks in this change set.
 
-### P0 — Projects-folder grant *(open)*
+### P0 — Projects-folder grant *(active)*
 
 Complete tracker: **[p0.md](./p0.md)**.
 

@@ -32,5 +32,10 @@
       <summary>Recent repository paths</summary>
       <description>Absolute local filesystem paths of recently opened Git repositories (most recent first, cap 10). The empty home lists up to five. Paths only; never file contents, diffs, or credentials. The application does not restore the last session on launch.</description>
     </key>
+    <key name="projects-folder" type="s">
+      <default>''</default>
+      <summary>Projects folder</summary>
+      <description>Absolute local filesystem path of the folder where Git Manager will list Git worktrees. Empty means no folder is granted yet. Path only; never contents, diffs, or credentials. This is a user grant, not a sandbox. Open and Files can still open a repository outside this folder. The application does not restore the last session on launch.</description>
+    </key>
   </schema>
 </schemalist>

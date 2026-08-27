@@ -16,6 +16,8 @@ pub const KEY_STYLE_VARIANT: &str = "style-variant";
 pub const KEY_SHOW_LINE_NUMBERS: &str = "show-line-numbers";
 pub const KEY_WRAP_TEXT: &str = "wrap-text";
 pub const KEY_LINE_CHANGE_ONLY: &str = "line-change-only";
+/// User-granted directory for the in-app worktree library. Path only; empty if unset.
+pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
@@ -55,6 +57,43 @@ pub fn style_variant(settings: Option<&gio::Settings>) -> String {
         "light" | "dark" | "follow" => value,
         _ => "follow".into(),
     }
+}
+
+/// Canonical absolute directory, or `None` if `opened` is empty, relative,
+/// missing, or not a directory. Does not walk children or open Git.
+#[must_use]
+pub fn normalize_projects_folder(opened: &str) -> Option<PathBuf> {
+    if opened.is_empty() {
+        return None;
+    }
+    let path = Path::new(opened);
+    if !path.is_absolute() {
+        return None;
+    }
+    let stored = path.canonicalize().ok()?;
+    stored.is_dir().then_some(stored)
+}
+
+/// Load the projects-folder grant. `None` if unset or the stored path is no
+/// longer a canonical directory.
+#[must_use]
+pub fn load_projects_folder(settings: Option<&gio::Settings>) -> Option<PathBuf> {
+    let settings = settings?;
+    let raw = settings.string(KEY_PROJECTS_FOLDER);
+    normalize_projects_folder(raw.as_str())
+}
+
+/// Store a grant or clear it (`None` → empty). Relative and missing paths are
+/// ignored (the stored value stays empty).
+pub fn store_projects_folder(settings: Option<&gio::Settings>, path: Option<&Path>) {
+    let Some(settings) = settings else {
+        return;
+    };
+    let value = path
+        .and_then(|path| normalize_projects_folder(&path.to_string_lossy()))
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let _ = settings.set_string(KEY_PROJECTS_FOLDER, &value);
 }
 
 fn compile_if_needed(dir: &Path) {
@@ -98,4 +137,56 @@ fn schema_search_dirs() -> Vec<PathBuf> {
         "/../../data"
     )));
     dirs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_dir() -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "git-manager-projects-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    #[test]
+    fn normalize_empty_and_relative_are_none() {
+        assert!(normalize_projects_folder("").is_none());
+        assert!(normalize_projects_folder("rel").is_none());
+        assert!(normalize_projects_folder("foo/bar").is_none());
+        assert!(normalize_projects_folder("./repo").is_none());
+        assert!(normalize_projects_folder(".").is_none());
+    }
+
+    #[test]
+    fn normalize_absolute_directory_canonicalizes() {
+        let tmp = unique_dir();
+        std::fs::create_dir_all(&tmp).expect("temp projects folder");
+        let stored = normalize_projects_folder(&tmp.to_string_lossy()).expect("dir");
+        assert_eq!(stored, tmp.canonicalize().expect("canon"));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn normalize_missing_path_is_none() {
+        let missing = unique_dir().join("does-not-exist");
+        assert!(missing.is_absolute());
+        assert!(normalize_projects_folder(&missing.to_string_lossy()).is_none());
+    }
+
+    #[test]
+    fn normalize_file_is_none() {
+        let tmp = unique_dir();
+        std::fs::create_dir_all(&tmp).expect("temp");
+        let file = tmp.join("not-a-dir");
+        std::fs::write(&file, b"x\n").expect("file");
+        assert!(normalize_projects_folder(&file.to_string_lossy()).is_none());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

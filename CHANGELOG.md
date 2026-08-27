@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Preferences Library: one **projects folder** grant (GSettings path only). Empty means unset. This is not a sandbox; Open and Files can still open another path. The in-app worktree list is a later phase.
 - Open, HANDLES_OPEN, and CLI arguments resolve a worktree, a `.git` directory, or a `gitdir:` file to the worktree (gitdir is data; never executed).
 - Optional `git-manager-nautilus` GNOME Files action on a worktree; the core `.deb` Suggests it and does not Depends `nautilus`. No `MimeType=inode/directory`.
 - HeaderBar Fetch and Push (explicit; `auth-git2`; no force push; no fetch on open). Live local refresh watches `.git` metadata and refreshes Changes while that mode is visible. No silent network.
