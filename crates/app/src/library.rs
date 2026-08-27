@@ -145,6 +145,53 @@ pub fn open_from_library(root: &Path, path: &Path) -> Result<PathBuf, LibraryErr
     Ok(resolved)
 }
 
+/// Local library badge. Never fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NeedsWorkHint {
+    Clean,
+    Dirty,
+    Conflicted,
+    Detached,
+    Unborn,
+}
+
+impl NeedsWorkHint {
+    /// Conflicted wins over dirty. Unborn wins over detached.
+    #[must_use]
+    pub fn from_status(status: &git::WorktreeStatus) -> Self {
+        if status.unborn {
+            Self::Unborn
+        } else if status.has_conflicts() {
+            Self::Conflicted
+        } else if status.detached {
+            Self::Detached
+        } else if !status.is_clean() {
+            Self::Dirty
+        } else {
+            Self::Clean
+        }
+    }
+
+    #[must_use]
+    pub fn caption(self) -> &'static str {
+        match self {
+            Self::Clean => "Clean",
+            Self::Dirty => "Uncommitted changes",
+            Self::Conflicted => "Conflicts",
+            Self::Detached => "Detached HEAD",
+            Self::Unborn => "No commits yet",
+        }
+    }
+}
+
+/// `load_status` only. Returns `None` if the path is not a readable repo.
+#[must_use]
+pub fn needs_work_hint(path: &Path) -> Option<NeedsWorkHint> {
+    git::load_status(path)
+        .ok()
+        .map(|status| NeedsWorkHint::from_status(&status))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +324,82 @@ mod tests {
         let opened = open_from_library(&grant, &app).expect("open");
         assert!(same_canon(&opened, &app));
         let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    fn commit_file(repo: &git2::Repository, name: &str, content: &str, message: &str) -> git2::Oid {
+        let workdir = repo.workdir().expect("workdir");
+        std::fs::write(workdir.join(name), content).expect("write");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new(name)).expect("stage");
+        index.write().expect("write index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = git2::Signature::now("P3 Tester", "p3@example.test").expect("sig");
+        let parent = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+        let parents: Vec<&git2::Commit<'_>> = parent.iter().collect();
+        repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+            .expect("commit")
+    }
+
+    #[test]
+    fn needs_work_hint_unborn_clean_dirty_detached() {
+        let dir = unique_dir();
+        std::fs::create_dir_all(&dir).expect("dir");
+        let repo = {
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.external_template(false);
+            opts.initial_head("main");
+            git2::Repository::init_opts(&dir, &opts).expect("init")
+        };
+        assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Unborn));
+        let oid = commit_file(&repo, "note.txt", "one\n", "first");
+        assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Clean));
+        std::fs::write(dir.join("note.txt"), "two\n").expect("dirty");
+        assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Dirty));
+        repo.set_head_detached(oid).expect("detach");
+        assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Detached));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn needs_work_hint_conflicted_wins_over_dirty() {
+        let dir = unique_dir();
+        std::fs::create_dir_all(&dir).expect("dir");
+        let repo = {
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.external_template(false);
+            opts.initial_head("main");
+            git2::Repository::init_opts(&dir, &opts).expect("init")
+        };
+        let base = commit_file(&repo, "alpha.txt", "base\n", "base");
+        let base_commit = repo.find_commit(base).expect("base");
+        repo.branch("topic", &base_commit, false).expect("topic");
+        drop(base_commit);
+        repo.set_head("refs/heads/topic").expect("topic head");
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().disable_filters(true);
+        repo.checkout_head(Some(&mut checkout)).expect("topic tree");
+        commit_file(&repo, "alpha.txt", "theirs\n", "theirs");
+        let theirs = repo
+            .head()
+            .expect("topic")
+            .peel_to_commit()
+            .expect("c")
+            .id();
+        repo.set_head("refs/heads/main").expect("main head");
+        checkout.force().disable_filters(true);
+        repo.checkout_head(Some(&mut checkout)).expect("ours tree");
+        commit_file(&repo, "alpha.txt", "ours\n", "ours");
+        let annotated = repo.find_annotated_commit(theirs).expect("annotated");
+        let mut merge_checkout = git2::build::CheckoutBuilder::new();
+        merge_checkout
+            .allow_conflicts(true)
+            .conflict_style_merge(true)
+            .disable_filters(true);
+        repo.merge(&[&annotated], None, Some(&mut merge_checkout))
+            .expect("merge");
+        drop(annotated);
+        assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Conflicted));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

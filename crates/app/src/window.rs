@@ -153,6 +153,9 @@ struct HistoryReload {
     library_banner: gtk::Label,
     library_choose: gtk::Button,
     library_empty: gtk::Label,
+    library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Label)>>>,
     settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
@@ -515,6 +518,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_banner: library_banner.clone(),
         library_choose: library_choose.clone(),
         library_empty: library_empty.clone(),
+        library_monitors: Rc::new(RefCell::new(Vec::new())),
+        library_hint_debounce: Rc::new(RefCell::new(None)),
+        library_hints: Rc::new(RefCell::new(Vec::new())),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
@@ -1851,6 +1857,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
+            reload.library_monitors.borrow_mut().clear();
             reload.fetch.set_sensitive(true);
             reload.push.set_sensitive(true);
             start_repo_watch(reload, &path);
@@ -1921,6 +1928,11 @@ fn fill_library(reload: &HistoryReload) {
     while let Some(row) = reload.library_list.row_at_index(0) {
         reload.library_list.remove(&row);
     }
+    reload.library_hints.borrow_mut().clear();
+    reload.library_monitors.borrow_mut().clear();
+    if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+        id.remove();
+    }
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload.library_banner.set_label(
             "Choose a projects folder. Git Manager will list repositories under it. This is not a sandbox.",
@@ -1979,12 +1991,25 @@ fn fill_library(reload: &HistoryReload) {
             for path in &nested.paths {
                 expander.add_row(&library_worktree_row(path, &grant, reload));
             }
+            expander.connect_notify_local(
+                Some("expanded"),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |_, _| {
+                        schedule_library_hints(&reload);
+                        start_library_watches(&reload);
+                    }
+                ),
+            );
             reload.library_list.append(&expander);
             rows += 1;
         }
     }
     reload.library_list.set_visible(rows > 0);
     reload.library_empty.set_visible(rows == 0);
+    schedule_library_hints(reload);
+    start_library_watches(reload);
 }
 
 fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {
@@ -1995,7 +2020,12 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
         .activatable(true)
         .build();
     row.add_prefix(&gtk::Image::from_icon_name("folder-git-symbolic"));
+    let hint = gtk::Label::builder()
+        .css_classes(["dim-label", "caption"])
+        .build();
+    row.add_suffix(&hint);
     let path = path.to_path_buf();
+    reload.library_hints.borrow_mut().push((path.clone(), hint));
     let grant = grant.to_path_buf();
     row.connect_activated(clone!(
         #[strong]
@@ -2008,6 +2038,100 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
         }
     ));
     row
+}
+
+fn schedule_library_hints(reload: &HistoryReload) {
+    if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        apply_library_hints(&queued);
+    });
+    *reload.library_hint_debounce.borrow_mut() = Some(id);
+}
+
+fn apply_library_hints(reload: &HistoryReload) {
+    reload.library_hint_debounce.borrow_mut().take();
+    for (path, label) in reload.library_hints.borrow().iter() {
+        if !label.is_mapped() {
+            continue;
+        }
+        match library::needs_work_hint(path) {
+            Some(hint) => label.set_label(hint.caption()),
+            None => label.set_label(""),
+        }
+    }
+}
+
+fn start_library_watches(reload: &HistoryReload) {
+    reload.library_monitors.borrow_mut().clear();
+    if reload.stack.visible_child_name().as_deref() != Some("empty") {
+        return;
+    }
+    let paths: Vec<PathBuf> = reload
+        .library_hints
+        .borrow()
+        .iter()
+        .filter(|(_, label)| label.is_mapped())
+        .map(|(path, _)| path.clone())
+        .collect();
+    let mut holders = Vec::new();
+    for path in paths {
+        attach_library_repo_watch(&path, reload, &mut holders);
+    }
+    *reload.library_monitors.borrow_mut() = holders;
+}
+
+fn attach_library_repo_watch(
+    repo_path: &Path,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let git_dir = repo.path().to_path_buf();
+    drop(repo);
+    attach_library_watch(&git_dir, true, reload, holders);
+    for rel in git::GIT_WATCH_RELATIVE {
+        let path = git_dir.join(rel);
+        let directory = *rel == "refs";
+        attach_library_watch(&path, directory, reload, holders);
+        if directory {
+            attach_library_watch(&path.join("heads"), true, reload, holders);
+            attach_library_watch(&path.join("remotes"), true, reload, holders);
+        }
+    }
+}
+
+fn attach_library_watch(
+    path: &Path,
+    directory: bool,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if directory && !path.is_dir() {
+        return;
+    }
+    if !directory && !path.is_file() {
+        return;
+    }
+    let file = gio::File::for_path(path);
+    let monitor = if directory {
+        file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    } else {
+        file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    };
+    let Ok(monitor) = monitor else {
+        return;
+    };
+    monitor.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_, _, _, _| schedule_library_hints(&reload)
+    ));
+    holders.push(monitor);
 }
 
 fn pick_projects_folder_home(reload: &HistoryReload) {

@@ -33,7 +33,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Resolve merge conflicts | Conflicts mode: ours/theirs/result, confirm write | Open a repo, then the Conflicts icon |
 | Fetch or push | Explicit HeaderBar Fetch / Push | Open a repo with a remote |
 | Open from Files | Right-click a worktree → Open in Git Manager | Optional `git-manager-nautilus` package |
-| Browse local projects | Home lists worktrees under a chosen folder | Preferences → Library, or Choose Projects Folder |
+| Browse local projects | Home lists worktrees under a chosen folder, with a local clean/dirty hint | Preferences → Library, or Choose Projects Folder |
 | Read the concept | Stack, layout, and Git access | [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) |
 | Trust boundary | Privacy, credentials, v1 local-only | [SECURITY.md](./SECURITY.md) |
 | Start from the GNOME shell | Copy-out GTK 4 + libadwaita wrapper | [gnome-app-wrapper](./docs/gnome-app-wrapper/README.md) |

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Home library rows show a local needs-work hint (clean, uncommitted, conflicts, detached, unborn). Visible rows only; no fetch.
 - Home lists Git worktrees under the chosen projects folder (basename + path). Click opens History through the path jail. Recents and Open stay. This is not a sandbox.
 - Preferences Library: one **projects folder** grant (GSettings path only). Empty means unset. This is not a sandbox; Open and Files can still open another path.
 - Open, HANDLES_OPEN, and CLI arguments resolve a worktree, a `.git` directory, or a `gitdir:` file to the worktree (gitdir is data; never executed).
