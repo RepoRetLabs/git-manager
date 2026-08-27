@@ -7,6 +7,7 @@ Architecture: amd64
 Maintainer: Git Manager contributors <gitmanager@users.noreply.github.com>
 Standards-Version: 4.7.4
 Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.7), libgtksourceview-5-0 (>= 5.16), libgit2-1.9, libssh2-1, libssl3, libc6, hicolor-icon-theme, dconf-gsettings-backend | gsettings-backend
+Suggests: git-manager-nautilus
 Description: Native GNOME Git history viewer
  Git Manager (CLI git-mgr) walks a local Git repository, expands commits
  to changed files and the message, and previews each file before and

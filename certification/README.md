@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Security and code-validation certification"
 description: Operator guide for tracked pre/post compile self-attestation certificates.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -40,11 +40,12 @@ Do **not** invent `last_certification.*` by hand. Missing required tools fail (`
 
 ## Declared surfaces
 
-Declared inventory is **Rust** ([RULES](../kit/RULES.md#language-surface-inventory)). `certify.py` is a build helper, not a Python product surface.
+Declared inventory is **Rust** and **Python** (Nautilus extension) ([RULES](../kit/RULES.md#language-surface-inventory)). `certify.py` is a build helper, not the Python product surface.
 
 | Surface | Domain B | Domain A | Pass |
 |---------|----------|----------|------|
 | Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` (exit 0; allowed git2 unsound warnings still pass) | exit 0 |
+| Python | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` | `python3 -m bandit -r extensions/nautilus` | pylint 10.00/10; bandit exit 0 |
 
 Post-compile checks are **not** Domain A/B: GNU_RELRO, BIND_NOW, ELF Type DYN (PIE) on `build/git-mgr`.
 
@@ -68,6 +69,7 @@ This attests automated checks for one git tree at one time. It does not prove Gi
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Python Nautilus extension: pylint + bandit in the harness |
 | 1.1.0 | P4: `build-aux/certify.py` + `run-dev.sh` write the tracked pre/post pair |
 | 1.0.1 | Rust surfaces declared; P0 still has no certify harness (P4) |
 | 1.0.0 | Pre/post tracked pair; logs gitignored; recipes deferred until product compile exists |

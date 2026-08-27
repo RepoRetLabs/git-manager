@@ -7,7 +7,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 ## Open first
 
 1. `kit/RULES.md` — authority map, Must / Must not, operator checklist, kit baseline.
-2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
+2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Python (Nautilus extension): pylint + bandit. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
 4. `SECURITY.md` — privacy, credentials, v1 local-only; Restore is confirmed. Do not paste the trust table here.
 5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not a substitute for shipped L4).
@@ -47,4 +47,4 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - **CLI binary:** `git-mgr`
 - **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `build-aux/certify.py` / [certification/README.md](certification/README.md)
+- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`; `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py`; `python3 -m bandit -r extensions/nautilus`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `build-aux/certify.py` / [certification/README.md](certification/README.md)

@@ -193,6 +193,27 @@ def make_check(
     }
 
 
+def missing_python_module(mod: str, env: dict[str, str] | None = None) -> str | None:
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", mod, "--version"],
+            env=env or tool_env(),
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return f"missing tool: {sys.executable}"
+    err = ((proc.stdout or "") + (proc.stderr or "")).lower()
+    if proc.returncode == 0:
+        return None
+    if "no module named" in err:
+        return f"missing tool: {mod}"
+    return f"missing tool: {mod}"
+
+
 def missing_cargo_component(
     env: dict[str, str], component: str, probe: list[str]
 ) -> str | None:
@@ -232,6 +253,7 @@ def run_logged(
     cwd: Path,
     log_path: Path,
     env: dict[str, str],
+    language: str = "Rust",
 ) -> dict:
     start = time.monotonic()
     print(f"certify: {name}...", flush=True)
@@ -271,15 +293,20 @@ def run_logged(
         detail = f"missing tool: {cmd[0]}"
         write_log(log_path, f"missing tool: {cmd[0]}\n$ {' '.join(cmd)}\n")
     duration_ms = int((time.monotonic() - start) * 1000)
-    return make_check(name, domain, passed, detail, duration_ms)
+    return make_check(name, domain, passed, detail, duration_ms, language=language)
 
 
 def skip_missing(
-    name: str, domain: str, detail: str, log_path: Path, duration_ms: int = 0
+    name: str,
+    domain: str,
+    detail: str,
+    log_path: Path,
+    duration_ms: int = 0,
+    language: str = "Rust",
 ) -> dict:
     write_log(log_path, f"{detail}\n")
     print(f"certify: {name}... missing", flush=True)
-    return make_check(name, domain, False, detail, duration_ms)
+    return make_check(name, domain, False, detail, duration_ms, language=language)
 
 
 def domain_pass(checks: list[dict], domain: str) -> bool:
@@ -298,6 +325,8 @@ def collect_tool_versions(
         "rustfmt": tool_version(["cargo", "fmt", "--version"], env),
         "clippy": tool_version(["cargo", "clippy", "--version"], env),
         "cargo-audit": tool_version(["cargo", "audit", "--version"], env),
+        "pylint": tool_version([sys.executable, "-m", "pylint", "--version"], env),
+        "bandit": tool_version([sys.executable, "-m", "bandit", "--version"], env),
     }
     if readelf_bin:
         versions["readelf"] = tool_version(
@@ -319,9 +348,13 @@ def build_doc(
     hard = domain_pass(checks, "Hardening")
     overall = bool(checks) and all(bool(c["Passed"]) for c in checks) and sec and code and hard
     pass_criteria = {
-        "DomainB": "cargo fmt --check; kit clippy flags exit 0",
+        "DomainB": (
+            "cargo fmt --check; kit clippy flags exit 0; "
+            "pylint extensions/nautilus score 10.00/10"
+        ),
         "DomainA": (
-            "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass)"
+            "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); "
+            "bandit -r extensions/nautilus exit 0"
         ),
     }
     domains = {
@@ -342,7 +375,7 @@ def build_doc(
         "GeneratedAt": utc_now(),
         "RepoRoot": ".",
         **git_meta(root),
-        "LanguageSurfaces": ["Rust"],
+        "LanguageSurfaces": ["Rust", "Python"],
         "ToolVersions": collect_tool_versions(env, readelf_bin),
         "PassCriteria": pass_criteria,
         "Domains": domains,
@@ -500,6 +533,68 @@ def phase_pre(root: Path) -> int:
                 root,
                 logs / "cargo-audit.log",
                 env,
+            )
+        )
+
+    pylint_cmd = [
+        sys.executable,
+        "-m",
+        "pylint",
+        "--rcfile=.pylintrc",
+        "extensions/nautilus/git_manager_nautilus.py",
+    ]
+    pylint_missing = missing_python_module("pylint", env)
+    if pylint_missing:
+        checks.append(
+            skip_missing(
+                "pylint",
+                "CodeValidation",
+                pylint_missing,
+                logs / "pylint.log",
+                language="Python",
+            )
+        )
+    else:
+        checks.append(
+            run_logged(
+                "pylint",
+                "CodeValidation",
+                pylint_cmd,
+                root,
+                logs / "pylint.log",
+                env,
+                language="Python",
+            )
+        )
+
+    bandit_cmd = [
+        sys.executable,
+        "-m",
+        "bandit",
+        "-r",
+        "extensions/nautilus",
+    ]
+    bandit_missing = missing_python_module("bandit", env)
+    if bandit_missing:
+        checks.append(
+            skip_missing(
+                "bandit",
+                "Security",
+                bandit_missing,
+                logs / "bandit.log",
+                language="Python",
+            )
+        )
+    else:
+        checks.append(
+            run_logged(
+                "bandit",
+                "Security",
+                bandit_cmd,
+                root,
+                logs / "bandit.log",
+                env,
+                language="Python",
             )
         )
 

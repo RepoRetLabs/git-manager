@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: Maintenance policy hub—authority map, kit baseline, and index to domain rule modules.
-version: "2.7.1"
+version: "2.7.2"
 status: current
 audience:
   - developers
@@ -47,7 +47,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 |-------|--------|
 | Interest | Native GNOME Git history viewer (commit list + syntax-highlighted preview) on Debian. |
 | Primary OS | Linux (Debian 13) |
-| Current surface | Rust declared; local git2 history plus confirmed Restore (one local branch; hard reset only when that branch is HEAD). |
+| Current surface | Rust declared (GTK 4 Git viewer). Python declared for the optional Nautilus extension only. |
 
 | Must | Must not |
 |------|----------|
@@ -151,7 +151,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo, hicolor icons) |
-| Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish |
+| Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish; optional `git-manager-nautilus` |
+| Nautilus Files extension | `extensions/nautilus/` — optional package `git-manager-nautilus`; core `.deb` Suggests only (no Depends `nautilus`) |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
 | Debian OS / FHS / archive map (resource, not L4) | [docs/resources/debian-os-policy.md](../docs/resources/debian-os-policy.md) |
 | Security, inventory, SAST, certification | [rules/security.md](./rules/security.md) |
@@ -164,7 +165,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Filled authority-map examples (kit reference) | [examples/](./examples/) |
 | License | Root [LICENSE](../LICENSE) (GPL-3.0-or-later) |
 | Language surface inventory | [Language surface inventory](#language-surface-inventory) (policy: [security.md](./rules/security.md#language-surface-inventory)) |
-| Language style configs | Repo-root [rustfmt.toml](../rustfmt.toml) + [clippy.toml](../clippy.toml) (copied from [kit/configs](./configs/); edition 2021) |
+| Language style configs | Repo-root [rustfmt.toml](../rustfmt.toml) + [clippy.toml](../clippy.toml) (copied from [kit/configs](./configs/); edition 2021). Python: [`.pylintrc`](../.pylintrc) (Debian 13 / 3.13) |
 | Host always-on / L0 | Project root [AGENTS.md](../AGENTS.md) (thin pointer) — [agents/HABITAT.md](./agents/HABITAT.md). No extra host trees |
 | Agent Instruct (framework, catalog, BUILD, runtime, OPS) | [agents/README.md](./agents/README.md) — files present; **Instruct not enabled** |
 | Agent utilization (order of operations) | [agents/OPS.md](./agents/OPS.md) — required O3 only when Instruct is in use |
@@ -193,8 +194,9 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
 | **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
+| **Python** | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` (exit 0, score **10.00/10**) | `python3 -m bandit -r extensions/nautilus` | Optional Nautilus extension only. Runtime GI is Debian `python3-nautilus` (no pip deps row). `build-aux/certify.py` is a helper, not this surface. |
 
-Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B.
+Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B. No pip-audit row: the extension has no PyPI dependencies.
 
 **Secrets:** not declared. `.gitignore` ignores `.env` and `certification/logs/`. Certificate files are tracked when recipes write them.
 
@@ -215,11 +217,13 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
 | Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
 | Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
+| Python product code style | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` — [Python style gate](./rules/authoring-and-style.md#python-style-gate-pylint) |
 | Security / SAST (Rust) | `cargo audit` |
+| Security / SAST (Python) | `python3 -m bandit -r extensions/nautilus` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
 | Formal certification | [certification/README.md](../certification/README.md): `build-aux/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
 
-Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add Python or C/C++ style or SAST rows while those surfaces are absent. Wrapper under `docs/` is not a declared surface.
+Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add C/C++ style or SAST rows while that surface is absent. Wrapper under `docs/` is not a declared surface. `certify.py` remains a helper (not the Python product row).
 
 ---
 
@@ -318,6 +322,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.2 | Map optional `git-manager-nautilus`; declare Python inventory (pylint + bandit) (2026-08-26) |
 | 2.7.1 | Map modes-v2 as Optional annex (M0 shipped) (2026-08-26) |
 | 2.7.1 | foundations-v1 complete (P5 vendor `.deb` recipe); annex is archaeology (2026-08-26) |
 | 2.7.1 | Certification recipes exist (`build-aux/certify.py` + `run-dev.sh`) (2026-08-26) |

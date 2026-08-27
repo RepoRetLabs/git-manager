@@ -1,0 +1,14 @@
+Package: git-manager-nautilus
+Source: git-manager
+Version: 0.1.0
+Section: gnome
+Priority: optional
+Architecture: all
+Maintainer: Git Manager contributors <gitmanager@users.noreply.github.com>
+Depends: git-manager, python3-nautilus, python3:any
+Enhances: nautilus, git-manager
+Description: GNOME Files Open in Git Manager
+ Adds an Open in Git Manager item on Git worktree folders in GNOME Files
+ (Nautilus). The core git-manager package does not depend on Nautilus.
+ .
+ This does not change the default handler for folders.

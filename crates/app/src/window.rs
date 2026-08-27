@@ -1,6 +1,7 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 //!
-//! Local repository open (folder picker / HANDLES_OPEN). Expanding a commit
+//! Local repository open (folder picker / HANDLES_OPEN, including gitdir).
+//! Expanding a commit
 //! lists changed files, the message, and Restore. Selecting a file shows
 //! before/after SourceViews.
 
@@ -1700,8 +1701,8 @@ fn clear_file_selection(selected_file: &RefCell<Option<gtk::ListBoxRow>>, previe
 }
 
 fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {
-    let Some(path) = first_local_directory(files) else {
-        add_window_toast(window, "Open a local Git repository folder.");
+    let Some(path) = first_local_path(files) else {
+        add_window_toast(window, "Open a local Git repository folder or gitdir.");
         return;
     };
     if let Some(action) = window.lookup_action("open-repository-path") {
@@ -1709,11 +1710,8 @@ fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {
     }
 }
 
-fn first_local_directory(files: &[gio::File]) -> Option<PathBuf> {
-    files.iter().find_map(|file| {
-        let path = file.path()?;
-        path.is_dir().then_some(path)
-    })
+fn first_local_path(files: &[gio::File]) -> Option<PathBuf> {
+    files.iter().find_map(gio::File::path)
 }
 
 fn pick_repository(window: &adw::ApplicationWindow, reload: &HistoryReload) {
@@ -1749,7 +1747,16 @@ fn is_dialog_dismissed(err: &glib::Error) -> bool {
 }
 
 fn load_history(path: &Path, reload: &HistoryReload) {
-    let branches = match git::load_local_branches(path) {
+    let path = match git::resolve_git_worktree(path) {
+        Ok(path) => path,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+            return;
+        }
+    };
+    let branches = match git::load_local_branches(&path) {
         Ok(branches) => branches,
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -1760,22 +1767,22 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     };
     let default = git::default_history_branch(&branches).map(str::to_owned);
     let commits = match default.as_deref() {
-        Some(name) => git::load_commits_for_branch(path, name),
-        None => git::load_commits(path),
+        Some(name) => git::load_commits_for_branch(&path, name),
+        None => git::load_commits(&path),
     };
     match commits {
         Ok(commits) => {
             reload.preview.show_none();
-            *reload.opened_repo.borrow_mut() = Some(path.to_path_buf());
-            recents::remember(reload.settings.as_ref(), path);
+            *reload.opened_repo.borrow_mut() = Some(path.clone());
+            recents::remember(reload.settings.as_ref(), &path);
             refresh_recent_ui(reload);
-            show_header_repo_path(&reload.path_label, path);
+            show_header_repo_path(&reload.path_label, &path);
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
             reload.fetch.set_sensitive(true);
             reload.push.set_sensitive(true);
-            start_repo_watch(reload, path);
+            start_repo_watch(reload, &path);
             refresh_changes(reload);
             refresh_conflicts(reload);
         }

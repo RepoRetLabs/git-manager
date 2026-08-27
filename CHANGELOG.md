@@ -10,6 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Open, HANDLES_OPEN, and CLI arguments resolve a worktree, a `.git` directory, or a `gitdir:` file to the worktree (gitdir is data; never executed).
+- Optional `git-manager-nautilus` GNOME Files action on a worktree; the core `.deb` Suggests it and does not Depends `nautilus`. No `MimeType=inode/directory`.
 - HeaderBar Fetch and Push (explicit; `auth-git2`; no force push; no fetch on open). Live local refresh watches `.git` metadata and refreshes Changes while that mode is visible. No silent network.
 - Conflicts mode: list merge-conflicted paths; Ours / Theirs (read-only) and Result (editable) in GtkSourceView; confirmed write and stage. When `MERGE_HEAD` is set, Changes Commit is a two-parent merge commit. No mergetool, silent checkout, or auto-commit.
 - Changes mode: unstaged and staged file lists, whole-file stage/unstage, and a confirmed commit on the current local branch (Git `user.name` / `user.email`). Worktree bytes are data; no hooks, amend, or fetch/push. Conflicts mode stays empty.
@@ -62,7 +64,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - Fetch and Push are explicit HeaderBar actions. History, Changes, and Conflicts refresh from local `.git` and the worktree without opening sockets.
-- Planning docs: **modes-v2** is the live program (M0 shipped; home recents on the empty History page). Remaining write ops, Conflicts UI, fetch/push, and Files integration stay later phases. F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.
+- Planning docs: **modes-v2** is the live program (M0–M3 and F1). F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
 - Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.
 - CLI binary is `git-mgr`; project/full name remains `git-manager`

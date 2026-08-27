@@ -4,7 +4,7 @@ Native GNOME Git history viewer for Debian — accordion commit history and a pe
 
 ## Overview
 
-Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Changes mode stages whole files and creates a confirmed local commit. Conflicts mode shows ours/theirs/result and writes a confirmed resolution. Fetch and Push are explicit HeaderBar actions (`auth-git2`). History and Changes refresh from local Git state. The home screen lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first; trust boundary: [SECURITY.md](./SECURITY.md).
+Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Open a worktree folder, a `.git` directory, or a gitdir file; the app resolves the worktree and does not execute gitdir contents. Optional GNOME Files “Open in Git Manager” is a separate `git-manager-nautilus` package. Changes mode stages whole files and creates a confirmed local commit. Conflicts mode shows ours/theirs/result and writes a confirmed resolution. Fetch and Push are explicit HeaderBar actions (`auth-git2`). History and Changes refresh from local Git state. The home screen lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first; trust boundary: [SECURITY.md](./SECURITY.md).
 
 Working identity (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`):
 
@@ -32,6 +32,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Commit local changes | Changes mode: stage files, confirm commit | Open a repo, then the Changes icon |
 | Resolve merge conflicts | Conflicts mode: ours/theirs/result, confirm write | Open a repo, then the Conflicts icon |
 | Fetch or push | Explicit HeaderBar Fetch / Push | Open a repo with a remote |
+| Open from Files | Right-click a worktree → Open in Git Manager | Optional `git-manager-nautilus` package |
 | Read the concept | Stack, layout, and Git access | [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) |
 | Trust boundary | Privacy, credentials, v1 local-only | [SECURITY.md](./SECURITY.md) |
 | Start from the GNOME shell | Copy-out GTK 4 + libadwaita wrapper | [gnome-app-wrapper](./docs/gnome-app-wrapper/README.md) |
@@ -45,7 +46,8 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | `SECURITY.md` | Privacy and trust boundary (L4) |
 | `crates/app/` | Product crate `git-manager`; CLI binary `git-mgr` |
 | `data/` | Desktop, gschema, metainfo, icons, `git-mgr(1)` (`io.github.gitmanager.GitManager.*`) |
-| `packaging/debian/` | Vendor `.deb` recipe (`build-deb.sh`); do not commit `.deb` files |
+| `packaging/debian/` | Vendor `.deb` recipe (`build-deb.sh`); optional `git-manager-nautilus`; do not commit `.deb` files |
+| `extensions/nautilus/` | Optional GNOME Files “Open in Git Manager” (separate package) |
 | `rustfmt.toml` / `clippy.toml` | Domain B style configs (edition 2021) |
 | `kit/` | Portable standards (RULES hub, domain modules, templates) |
 | `docs/concept/` | Planned architecture |
@@ -82,7 +84,7 @@ Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURIT
 Session load path for **this** repository. Law stays in [kit/RULES.md](./kit/RULES.md). This section is not a second RULES tree and not a product CLI/API contract.
 
 1. Open `kit/RULES.md` — authority map, inventory, operator checklist.
-2. Use **declared** inventory rows only (Rust: `cargo fmt --check`, kit clippy, `cargo audit`). Do not treat `meson test` / `cargo test` as Domain A/B. Wrapper under `docs/` is not a declared surface.
+2. Use **declared** inventory rows only (Rust: `cargo fmt --check`, kit clippy, `cargo audit`; Python Nautilus extension: pylint + bandit). Do not treat `meson test` / `cargo test` as Domain A/B. Wrapper under `docs/` is not a declared surface.
 3. If a coding agent is used: `kit/agents/HABITAT.md` and root `AGENTS.md` (do not clobber a filled file).
 4. If Instruct (PLAN Agent models or `kit/agents/generated/` packs): `kit/agents/OPS.md`. Instruct is **not** enabled.
-5. Multi-phase: `docs/WORKBOARD.md` (modes-v2 primary; M0 shipped). Annex: `docs/plan/modes-v2/OOO.md`. Foundations archaeology: `docs/plan/foundations-v1/OOO.md`. Do not start M1 unless the board marks it `active`. Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).
+5. Multi-phase: `docs/WORKBOARD.md` (modes-v2 primary; M0–M3 shipped; F1 `active`). Annex: `docs/plan/modes-v2/OOO.md`. Foundations archaeology: `docs/plan/foundations-v1/OOO.md`. Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).

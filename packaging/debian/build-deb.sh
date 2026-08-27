@@ -1,7 +1,8 @@
 #!/bin/sh
-# Build a vendor .deb that ships one Rust binary (git-mgr).
+# Build vendor .debs: core git-mgr binary plus optional Nautilus extension.
 # Usage: packaging/debian/build-deb.sh
-# Output: packaging/git-manager_<version>_<arch>.deb (gitignored).
+# Output: packaging/git-manager_<version>_<arch>.deb and
+# packaging/git-manager-nautilus_<version>_all.deb (gitignored).
 set -eu
 umask 022
 
@@ -10,6 +11,7 @@ packaging="$root/packaging"
 debian="$packaging/debian"
 builddir="$packaging/.build"
 staging="$packaging/staging"
+nstaging="$packaging/staging-nautilus"
 
 cd "$root"
 
@@ -109,6 +111,46 @@ dpkg-deb --root-owner-group --build "$staging" "$pkg"
 echo "Built $pkg"
 dpkg-deb --info "$pkg"
 
+# Optional Files extension: separate package, Architecture: all.
+# Core Suggests this package and does not Depends nautilus.
+nautilus_src="$root/extensions/nautilus/git_manager_nautilus.py"
+nautilus_control="$debian/git-manager-nautilus.control"
+if [ -f "$nautilus_src" ] && [ -f "$nautilus_control" ]; then
+    rm -rf "$nstaging"
+    mkdir -p "$nstaging/usr/share/nautilus-python/extensions"
+    cp "$nautilus_src" "$nstaging/usr/share/nautilus-python/extensions/git_manager_nautilus.py"
+    nname=$(sed -n "s/^Package: //p" "$nautilus_control" | head -n 1)
+    ndocdir="$nstaging/usr/share/doc/$nname"
+    mkdir -p "$ndocdir"
+    cp "$debian/copyright" "$ndocdir/copyright"
+    gzip -9n -c "$debian/changelog" >"$ndocdir/changelog.gz"
+    chmod -R u=rwX,go=rX "$ndocdir"
+    nsize=$(du -sk "$nstaging/usr" | cut -f1)
+    mkdir -p "$nstaging/DEBIAN"
+    awk -v ver="$version" -v arch="all" -v size="$nsize" '
+        BEGIN { seen_size = 0 }
+        /^Version:/ { print "Version: " ver; next }
+        /^Architecture:/ { print "Architecture: " arch; next }
+        /^Standards-Version:/ { next }
+        /^Installed-Size:/ { print "Installed-Size: " size; seen_size = 1; next }
+        /^Description:/ {
+            if (!seen_size) print "Installed-Size: " size
+            print
+            next
+        }
+        { print }
+    ' "$nautilus_control" >"$nstaging/DEBIAN/control"
+    chmod 0644 "$nstaging/DEBIAN/control"
+    ( cd "$nstaging" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 -r md5sum ) >"$nstaging/DEBIAN/md5sums"
+    chmod 0644 "$nstaging/DEBIAN/md5sums"
+    chmod -R u=rwX,go=rX "$nstaging/usr"
+    npkg="$packaging/${nname}_${version}_all.deb"
+    rm -f "$npkg"
+    dpkg-deb --root-owner-group --build "$nstaging" "$npkg"
+    echo "Built $npkg"
+    dpkg-deb --info "$npkg"
+fi
+
 python3 "$root/build-aux/certify.py" --post --binary "$bin"
 
 if command -v lintian >/dev/null 2>&1; then
@@ -116,9 +158,18 @@ if command -v lintian >/dev/null 2>&1; then
         echo "lintian reported errors (E:)" >&2
         exit 1
     }
+    if [ -n "${npkg:-}" ] && [ -f "${npkg:-}" ]; then
+        lintian --fail-on error "$npkg" || {
+            echo "lintian reported errors (E:) on $npkg" >&2
+            exit 1
+        }
+    fi
 else
     echo "note: lintian not on PATH; skipping host check (not a runtime Depends)."
 fi
 
 echo "Install (needs root): dpkg -i $pkg"
+if [ -n "${npkg:-}" ] && [ -f "${npkg:-}" ]; then
+    echo "Optional Files extension: dpkg -i $npkg"
+fi
 echo "Do not commit .deb files."

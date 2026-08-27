@@ -7,13 +7,15 @@
   <summary>Git history viewer</summary>
   <description>
     <p>
-      Git Manager is a local-only Git history viewer. Open a repository
-      folder to browse commits in an accordion list and preview each
-      file before and after in GtkSourceView.
+      Git Manager is a local Git history viewer. Open a repository
+      folder, a .git directory, or a gitdir file to browse commits in
+      an accordion list and preview each file before and after in
+      GtkSourceView. An optional GNOME Files extension can open a
+      worktree; Git Manager is not the default folder handler.
     </p>
     <p>
-      Restore is an explicit, confirmed move of one local branch. The
-      app does not fetch or push, and it is not a full IDE.
+      Restore is an explicit, confirmed move of one local branch.
+      Fetch and Push are explicit actions. It is not a full IDE.
     </p>
   </description>
   <launchable type="desktop-id">@app_id@.desktop</launchable>

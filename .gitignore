@@ -56,6 +56,7 @@ debian/files
 debian/*.substvars
 /packaging/.build/
 /packaging/staging/
+/packaging/staging-nautilus/
 
 # Uninstalled GSettings compile output (glib-compile-schemas).
 gschemas.compiled

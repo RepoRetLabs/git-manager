@@ -2,7 +2,7 @@
 
 ## 1. Fundamental Architecture Concept
 
-**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/modes-v2/OOO.md). Changes (M1), Conflicts (M2), and explicit Fetch/Push (M3) are shipped. Files discovery is later.
+**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/modes-v2/OOO.md). Changes (M1), Conflicts (M2), explicit Fetch/Push (M3), and Files worktree discovery (F1) are shipped.
 
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
@@ -157,9 +157,9 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0–M3 shipped; do not start F1 until the board marks it `active`).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0–M3 and F1).
 
-Do **not** start a Files folder-handler until F1 is `active`. GNOME Files must keep Nautilus as `inode/directory`; later F1 is worktree discovery (optional “Open in Git Manager”, gitdir→worktree, in-app picker), not a `.git` document default.
+F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 
 P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 

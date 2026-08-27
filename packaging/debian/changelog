@@ -2,5 +2,6 @@ git-manager (0.1.0) unstable; urgency=medium
 
   * Initial Git history viewer (accordion commits and per-file before/after
     preview). CLI binary is git-mgr.
+  * Optional git-manager-nautilus GNOME Files extension (separate package).
 
  -- Git Manager contributors <gitmanager@users.noreply.github.com>  Wed, 26 Aug 2026 00:00:00 +0000

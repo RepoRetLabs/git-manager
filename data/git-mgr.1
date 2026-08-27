@@ -4,7 +4,7 @@ git-mgr \- local Git history viewer
 .SH SYNOPSIS
 .B git-mgr
 .RI [ OPTION... ]
-.RI [ DIRECTORY... ]
+.RI [ PATH... ]
 .SH DESCRIPTION
 .B git-mgr
 starts Git Manager, a local Git history viewer for GTK 4.
@@ -24,9 +24,15 @@ Fetch and Push use Git’s credential helper or the SSH agent
 (not this command line). They do not run on startup.
 .PP
 Each
-.I DIRECTORY
-argument is a local Git repository folder to open.
-With no directory, the window starts on the home page
+.I PATH
+argument is a local Git worktree, a
+.B .git
+directory, or a gitdir file
+(the
+.B gitdir:
+pointer).
+The application resolves the worktree and does not execute gitdir contents.
+With no path, the window starts on the home page
 (up to five recent repositories); use Open in the app.
 The application does not restore the last session.
 .SH OPTIONS
@@ -47,7 +53,7 @@ Show GTK options.
 .B \-\-help-gapplication
 Show GIO GApplication options.
 .PP
-Pass one or more local repository folders after the options to open them.
+Pass one or more local worktree or gitdir paths after the options to open them.
 .SH EXIT STATUS
 .TP
 .B 0

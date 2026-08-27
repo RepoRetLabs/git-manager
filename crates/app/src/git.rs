@@ -1,7 +1,8 @@
 //! Local Git history, Restore, confirmed commit, conflict resolution, and
 //! explicit fetch/push.
 //!
-//! Product code opens with [`git2::Repository::open`] and walks commits.
+//! Open paths go through [`resolve_git_worktree`] (gitdir files are data).
+//! Product code then opens with [`git2::Repository::open`] and walks commits.
 //! Restore moves one local branch to a commit; it hard-resets the worktree
 //! only when that branch is HEAD. Changes mode stages worktree bytes as data
 //! and commits the index after UI confirm. Conflicts mode writes a confirmed
@@ -10,6 +11,8 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
+use std::fmt;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -505,6 +508,215 @@ fn line_diff(a: &[&str], b: &[&str]) -> Vec<DiffOp> {
     }
     ops.reverse();
     ops
+}
+
+/// Why [`resolve_git_worktree`] refused a path.
+#[derive(Debug)]
+pub struct ResolveError {
+    message: String,
+}
+
+impl ResolveError {
+    fn not_found() -> Self {
+        Self {
+            message: "path not found".into(),
+        }
+    }
+
+    fn not_a_repository() -> Self {
+        Self {
+            message: "not a Git repository".into(),
+        }
+    }
+
+    fn unsafe_gitdir() -> Self {
+        Self {
+            message: "gitdir pointer is not allowed".into(),
+        }
+    }
+
+    fn io(err: std::io::Error) -> Self {
+        Self {
+            message: err.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ResolveError {}
+
+/// Resolve a CLI / Open / HANDLES_OPEN path to a Git worktree (or a bare repo).
+///
+/// A worktree directory that contains `.git` (dir or file) stays that path.
+/// A `.git` **directory** argument opens its parent. A `.git` **file**
+/// (`gitdir: …`) is read as data and opens the worktree; it is never executed.
+/// Inner `gitdir` files that contain `..` are refused.
+pub fn resolve_git_worktree(path: &Path) -> Result<PathBuf, ResolveError> {
+    if !path.exists() {
+        return Err(ResolveError::not_found());
+    }
+    if path.is_file() {
+        return resolve_git_file(path);
+    }
+    if path.is_dir() {
+        return resolve_git_directory(path);
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn canon(path: &Path) -> Result<PathBuf, ResolveError> {
+    fs::canonicalize(path).map_err(|_| ResolveError::not_found())
+}
+
+fn looks_like_git_dir(path: &Path) -> bool {
+    path.join("HEAD").is_file()
+        && (path.join("objects").is_dir() || path.join("commondir").is_file())
+}
+
+fn path_has_parent_or_prefix(path: &Path) -> bool {
+    path.components()
+        .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
+}
+
+/// Parse a worktree `.git` file. Relative `gitdir:` paths are joined to the
+/// file's parent. NUL bytes are refused. Does not execute the file.
+fn read_gitdir_pointer(file: &Path) -> Result<(PathBuf, bool), ResolveError> {
+    let bytes = fs::read(file).map_err(ResolveError::io)?;
+    if bytes.contains(&0) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("gitdir:") else {
+            return Err(ResolveError::not_a_repository());
+        };
+        let rest = rest.trim();
+        if rest.is_empty() {
+            return Err(ResolveError::unsafe_gitdir());
+        }
+        let raw = Path::new(rest);
+        if raw.as_os_str().is_empty() {
+            return Err(ResolveError::unsafe_gitdir());
+        }
+        let has_parent = path_has_parent_or_prefix(raw);
+        let joined = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else {
+            file.parent()
+                .map(|parent| parent.join(raw))
+                .unwrap_or_else(|| raw.to_path_buf())
+        };
+        return Ok((joined, has_parent));
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn validate_gitdir_target(target: &Path) -> Result<(), ResolveError> {
+    let canon_target = fs::canonicalize(target).map_err(|_| ResolveError::not_a_repository())?;
+    if looks_like_git_dir(&canon_target) {
+        Ok(())
+    } else {
+        Err(ResolveError::not_a_repository())
+    }
+}
+
+fn validate_dot_git(dot_git: &Path) -> Result<(), ResolveError> {
+    if dot_git.is_dir() {
+        if looks_like_git_dir(dot_git) {
+            return Ok(());
+        }
+        return Err(ResolveError::not_a_repository());
+    }
+    if !dot_git.is_file() {
+        return Err(ResolveError::not_a_repository());
+    }
+    let (target, _) = read_gitdir_pointer(dot_git)?;
+    validate_gitdir_target(&target)
+}
+
+fn worktree_from_inner_gitdir(file: &Path) -> Result<PathBuf, ResolveError> {
+    let bytes = fs::read(file).map_err(ResolveError::io)?;
+    if bytes.contains(&0) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let raw = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    if raw.is_empty() {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let pointed = Path::new(raw);
+    if path_has_parent_or_prefix(pointed) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let joined = if pointed.is_absolute() {
+        pointed.to_path_buf()
+    } else {
+        file.parent()
+            .map(|parent| parent.join(pointed))
+            .unwrap_or_else(|| pointed.to_path_buf())
+    };
+    let git_file = canon(&joined)?;
+    let parent = git_file
+        .parent()
+        .ok_or_else(ResolveError::not_a_repository)?;
+    Ok(canon(parent)?)
+}
+
+fn resolve_git_directory(path: &Path) -> Result<PathBuf, ResolveError> {
+    let path = canon(path)?;
+    let dot_git = path.join(".git");
+    if dot_git.exists() {
+        validate_dot_git(&dot_git)?;
+        return Ok(path);
+    }
+    if looks_like_git_dir(&path) {
+        if path.file_name().is_some_and(|name| name == ".git") {
+            let parent = path.parent().ok_or_else(ResolveError::not_a_repository)?;
+            return Ok(canon(parent)?);
+        }
+        let inner = path.join("gitdir");
+        if inner.is_file() {
+            return worktree_from_inner_gitdir(&inner);
+        }
+        return Ok(path);
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn resolve_git_file(path: &Path) -> Result<PathBuf, ResolveError> {
+    let path = canon(path)?;
+    if path.file_name().is_some_and(|name| name == "gitdir") {
+        return worktree_from_inner_gitdir(&path);
+    }
+    let (target, has_parent) = read_gitdir_pointer(&path)?;
+    if has_parent && path.file_name().is_some_and(|name| name != ".git") {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    validate_gitdir_target(&target)?;
+    let parent = path.parent().ok_or_else(ResolveError::not_a_repository)?;
+    let parent_dot = parent.join(".git");
+    let named_dot_git = path.file_name().is_some_and(|name| name == ".git");
+    let is_worktree_git = named_dot_git
+        || fs::canonicalize(&parent_dot)
+            .ok()
+            .is_some_and(|dot| dot == path);
+    if !is_worktree_git {
+        return Err(ResolveError::not_a_repository());
+    }
+    Ok(canon(parent)?)
 }
 
 /// Open a local repository. Does not create, clone, or discover a parent.
@@ -1848,6 +2060,98 @@ Binary files /dev/null and b/nul.bin differ
     fn open_non_repo_errors() {
         let tmp = tempfile::tempdir().expect("temp dir");
         assert!(load_commits(tmp.path()).is_err());
+    }
+
+    fn same_canon(left: &Path, right: &Path) -> bool {
+        left.canonicalize().ok() == right.canonicalize().ok()
+    }
+
+    fn add_linked_worktree(repo: &git2::Repository, dest: &Path, name: &str) {
+        let head = repo.head().expect("head").peel_to_commit().expect("commit");
+        let branch = repo.branch(name, &head, false).expect("worktree branch");
+        let mut opts = git2::WorktreeAddOptions::new();
+        opts.reference(Some(branch.get()));
+        repo.worktree(name, dest, Some(&opts))
+            .expect("add linked worktree");
+    }
+
+    #[test]
+    fn resolve_worktree_dot_git_dir_and_gitdir_file() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = build_fixture(&main);
+        let via_worktree = resolve_git_worktree(&main).expect("worktree");
+        let via_git_dir = resolve_git_worktree(&main.join(".git")).expect(".git directory");
+        assert!(same_canon(&via_worktree, &main));
+        assert!(same_canon(&via_git_dir, &main));
+
+        let linked = tmp.path().join("linked");
+        add_linked_worktree(&repo, &linked, "linked");
+        drop(repo);
+        let via_link = resolve_git_worktree(&linked).expect("linked worktree");
+        let via_git_file = resolve_git_worktree(&linked.join(".git")).expect("gitdir file");
+        assert!(linked.join(".git").is_file());
+        assert!(same_canon(&via_link, &linked));
+        assert!(same_canon(&via_git_file, &linked));
+        assert_eq!(via_worktree, via_git_dir);
+        assert_eq!(via_link, via_git_file);
+    }
+
+    #[test]
+    fn resolve_inner_gitdir_file_opens_linked_worktree() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        let repo = build_fixture(&main);
+        let linked = tmp.path().join("linked");
+        add_linked_worktree(&repo, &linked, "linked");
+        drop(repo);
+        let inner = main.join(".git").join("worktrees").join("linked");
+        let via_inner = resolve_git_worktree(&inner).expect("worktree git dir");
+        let via_gitdir_file = resolve_git_worktree(&inner.join("gitdir")).expect("gitdir file");
+        assert!(same_canon(&via_inner, &linked));
+        assert!(same_canon(&via_gitdir_file, &linked));
+    }
+
+    #[test]
+    fn resolve_rejects_non_repo_and_nul_gitdir() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        assert!(resolve_git_worktree(tmp.path()).is_err());
+        let notes = tmp.path().join("notes.txt");
+        std::fs::write(&notes, "hello\n").expect("notes");
+        assert!(resolve_git_worktree(&notes).is_err());
+
+        let fake = tmp.path().join("fake");
+        std::fs::create_dir(&fake).expect("fake");
+        std::fs::write(fake.join(".git"), b"gitdir: \0/tmp\n").expect("nul gitdir");
+        assert!(resolve_git_worktree(&fake).is_err());
+        assert!(resolve_git_worktree(&fake.join(".git")).is_err());
+    }
+
+    #[test]
+    fn resolve_rejects_inner_gitdir_parent_dir() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let main = tmp.path().join("main");
+        std::fs::create_dir(&main).expect("main");
+        drop(build_fixture(&main));
+        let inner = main.join(".git").join("worktrees").join("evil");
+        std::fs::create_dir_all(&inner).expect("inner");
+        std::fs::write(inner.join("HEAD"), "ref: refs/heads/main\n").expect("HEAD");
+        std::fs::write(inner.join("commondir"), "../..\n").expect("commondir");
+        std::fs::write(inner.join("gitdir"), "../escape/.git\n").expect("gitdir ..");
+        assert!(resolve_git_worktree(&inner.join("gitdir")).is_err());
+    }
+
+    #[test]
+    fn resolve_bare_repo_is_the_git_dir() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let mut opts = git2::RepositoryInitOptions::new();
+        opts.bare(true);
+        opts.external_template(false);
+        git2::Repository::init_opts(tmp.path(), &opts).expect("bare");
+        let resolved = resolve_git_worktree(tmp.path()).expect("bare");
+        assert!(same_canon(&resolved, tmp.path()));
     }
 
     #[test]
