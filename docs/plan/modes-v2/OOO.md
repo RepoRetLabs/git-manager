@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.3.0"
+version: "1.4.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-08-26"
 
 Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents shipped)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1 shipped)  
 **Annex index:** [README.md](./README.md)  
 **History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
@@ -173,7 +173,7 @@ Home recents (5)                 [shipped]
    → Empty History StatusPage lists up to five GSettings paths; not Restore Session
         │
         ▼
-M1 Changes (local commit)        [SECURITY writes]
+M1 Changes (local commit)        [shipped `3c69137`]
    → status + stage + confirmed commit; fixture repo
         │
         ├──────────────────► M2 Conflicts (local merge)
@@ -201,7 +201,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### Active phase brief
 
-**M0 and home recents shipped.** Next is **M1** (`open`, not `active`). Do not start staging/commit or F1 in this change set.
+**M0, home recents, and M1 shipped.** Next is **M2** (`open`, not `active`). Do not start Conflicts UI, fetch/push, or F1 in this change set.
 
 ### M0 — Mode shell *(shipped)*
 
@@ -219,9 +219,9 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 **QA:** `HOME_CAP` + `visible_home_paths` tests; Domain B/A; SECURITY recents row still paths only.
 
-### M1 — Changes *(not active)*
+### M1 — Changes *(shipped `3c69137`)*
 
-Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12). Do not execute until the board row is `active`.
+Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12).
 
 **Do:** working-tree status list; whole-file stage/unstage; commit message + **confirm**; git2 index + commit on the current local branch; [SECURITY.md](../../../SECURITY.md) writes in the same change set.
 
@@ -311,6 +311,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.4.0 | M1 Changes shipped `3c69137` (2026-08-26) |
 | 1.3.0 | M1 complete Progress Tracker in [m1.md](./m1.md); M1 still `open` (2026-08-26) |
 | 1.2.0 | Home recents (5) shipped; F1 expanded to worktree discovery / gitdir hyperlink (2026-08-26) |
 | 1.1.0 | Program `active`; M0 mode shell shipped (2026-08-26) |

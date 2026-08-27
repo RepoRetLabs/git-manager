@@ -37,4 +37,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
 | Line change only hunk OOO (shipped) | `docs/plan/foundations-v1/preview-hunk-separators.md` — archaeology; do not execute |
 | Modes v2 OOO | `docs/plan/modes-v2/OOO.md` — live annex; home recents shipped; do not start M1/F1 until the board marks that phase `active` |
-| M1 tracker | `docs/plan/modes-v2/m1.md` — complete Changes Progress Tracker; M1 still `open` |
+| M1 tracker | `docs/plan/modes-v2/m1.md` — Changes Progress Tracker; M1 shipped `3c69137` |
