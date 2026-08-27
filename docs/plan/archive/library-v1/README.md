@@ -8,26 +8,26 @@ audience:
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-08-27"
 ---
 
 # library-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is the **Optional annex** while library-v1 is primary.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology. Program complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Architecture:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `library-v1` |
-| **Status** | `current` / workboard **primary** (P0–P2 shipped; P3 `active`) |
-| **Next phase** | P3 local needs-work — **`active`** |
+| **Status** | complete / archived (P0–P3 shipped) |
+| **Next phase** | none |
 | **L4 owners to update on ship** | P0: `SECURITY.md` · gschema. P1: none extra if APIs stay crate-private. P2/P3: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `git-mgr(1)` if the home/library is documented |
 
 ## Contents of this annex

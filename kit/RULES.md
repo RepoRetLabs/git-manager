@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: Maintenance policy hub—authority map, kit baseline, and index to domain rule modules.
-version: "2.7.3"
+version: "2.7.4"
 status: current
 audience:
   - developers
@@ -178,7 +178,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
 | Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
-| library-v1 annex | [docs/plan/library-v1/](../docs/plan/library-v1/) — Optional annex while library-v1 is primary (no phase `active`) |
+| library-v1 annex | [docs/plan/archive/library-v1/](../docs/plan/archive/library-v1/) — archaeology (P0–P3 shipped) |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
@@ -323,6 +323,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.4 | Archive library-v1 annex (P0–P3 shipped) (2026-08-27) |
 | 2.7.3 | Map library-v1 Optional annex (projects-folder library) (2026-08-27) |
 | 2.7.2 | Map optional `git-manager-nautilus`; declare Python inventory (pylint + bandit); modes-v2 annex archived (2026-08-26) |
 | 2.7.1 | Map modes-v2 as Optional annex (M0 shipped) (2026-08-26) |

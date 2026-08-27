@@ -10,21 +10,21 @@ doc_type: plan
 related:
   - ./README.md
   - ./p0.md
-  - ../../WORKBOARD.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-08-27"
 ---
 
 # library-v1 — order of operations
 
-Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start P0 code in this change set.
+Archived program. Execution stays on [docs/WORKBOARD.md](../../../WORKBOARD.md). This annex is **not** a second board.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; no phase `active` until the user starts execution)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) (library-v1 complete; no `active` phase)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
-**Shipped discovery:** [F1](../archive/modes-v2/f1.md) — gitdir resolve, Open, optional Nautilus. Do not redo.
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
+**Shipped discovery:** [F1](../modes-v2/f1.md) — gitdir resolve, Open, optional Nautilus. Do not redo.
 
 ## Contents
 
@@ -50,7 +50,7 @@ The user wants a **user-first** library of Git worktrees under a folder they cho
 | **Projects folder** | One absolute directory the user grants (GSettings path only) | **Keep.** Default browse root for the in-app library. Empty = library empty until they pick. |
 | **Worktree row** | A **directory** that contains `.git` (dir or gitdir file) | **Keep.** The selectable object is the project folder (name + real path + Git badge). |
 | **`.git` as the row** | Hidden plumbing / gitdir pointer | **Must not** as the listed document. Listing uses `stat(path/.git)` only. |
-| **Needs-work hint** | Local dirty / conflict / detached / unborn | **P3.** Reuse [load_status](../../../crates/app/src/git.rs) on **visible** rows. No fetch. |
+| **Needs-work hint** | Local dirty / conflict / detached / unborn | **P3.** Reuse [load_status](../../../../crates/app/src/git.rs) on **visible** rows. No fetch. |
 | **Sandbox** | Kernel/Flatpak confinement | **Must not claim.** Path prefix after canonicalize is a **guardrail**. |
 
 ### Discovery that already exists (do not rebuild)
@@ -66,11 +66,11 @@ The user wants a **user-first** library of Git worktrees under a folder they cho
 
 | Approach | Why |
 |----------|-----|
-| `MimeType=inode/directory` or `.git` MIME / `mimeapps.list` | Hijacks Files; maps untrusted gitdir files as documents — [modes-v2 OOO](../archive/modes-v2/OOO.md) |
+| `MimeType=inode/directory` or `.git` MIME / `mimeapps.list` | Hijacks Files; maps untrusted gitdir files as documents — [modes-v2 OOO](../modes-v2/OOO.md) |
 | Fake `git` file in `GtkFileDialog` | Portal/Files owns the listing; cannot inject or hide by child `.git` |
 | Index every `.git` on the machine | Walks outside the grant; gitdir parse on untrusted media |
 | Recursive inotify on the whole projects tree | Noise, network mounts, not a declared need |
-| Silent fetch to show ahead/behind | Violates [SECURITY.md](../../../SECURITY.md) Network |
+| Silent fetch to show ahead/behind | Violates [SECURITY.md](../../../../SECURITY.md) Network |
 | Auto-open last repo | Restore Session — denied |
 
 ---
@@ -120,7 +120,7 @@ Tests/fixtures ship in the same change set as the behavior they pin.
 | Fact | Implication for the OOO |
 |------|-------------------------|
 | History / Changes / Conflicts already open one `opened_repo` | Library **selects** a path; it does not fork a second Git stack |
-| [SECURITY.md](../../../SECURITY.md) browse is local; Fetch/Push explicit | Library refresh must not fetch |
+| [SECURITY.md](../../../../SECURITY.md) browse is local; Fetch/Push explicit | Library refresh must not fetch |
 | `resolve_git_worktree` already exists | P1 jail **wraps** it for library-origin opens; do not rewrite F1 |
 | Recents cap 10 / home 5 | Do not replace recents with the library; they coexist |
 | `GtkFileDialog` is portal-backed | Cannot filter “folders that contain `.git`”; library UI is **ours** |
@@ -134,7 +134,7 @@ Tests/fixtures ship in the same change set as the behavior they pin.
 |---------|--------|
 | Product crate | `crates/app/src/` — git list/jail; window library; preferences; settings |
 | GSettings | `data/io.github.gitmanager.GitManager.gschema.xml` |
-| Trust | [SECURITY.md](../../../SECURITY.md) |
+| Trust | [SECURITY.md](../../../../SECURITY.md) |
 | Landing / history | `README.md` · `CHANGELOG.md` · PLAN-CONCEPT · `data/git-mgr.1` when the library is user-visible |
 
 ### Allow / deny
@@ -181,7 +181,7 @@ Board policy: **do not implement P0–P3** until that phase is `active`. Phase D
 
 ### Active phase brief
 
-**P3 is `active`.** Complete tracker: **[p3.md](./p3.md)**. Do not fetch from library refresh.
+**P3 shipped (`7883afe`).** Program complete. Tracker: **[p3.md](./p3.md)**.
 
 ### P0 — Projects-folder grant *(shipped `b2b0c18`)*
 
@@ -213,7 +213,7 @@ Complete tracker: **[p2.md](./p2.md)**.
 
 **QA:** no GTK in unit tests required; P1 fixtures still pass; Domain B/A; manual: set grant, see rows, click opens History.
 
-### P3 — Local needs-work *(open)*
+### P3 — Local needs-work *(shipped `7883afe`)*
 
 Complete tracker: **[p3.md](./p3.md)**.
 
@@ -227,7 +227,7 @@ Complete tracker: **[p3.md](./p3.md)**.
 
 ## 5. Verification
 
-Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.md#verification-before-ship).
+Do not invent gates that are not in [RULES — Verification](../../../../kit/RULES.md#verification-before-ship).
 
 | Phase | Declared gates / checks |
 |-------|-------------------------|
@@ -235,7 +235,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | **P1** | Domain B/A; **qa-rules:** list/jail fixtures in the same change set; `cargo test --all-targets` |
 | **P2** | Domain B/A; P1 tests still pass |
 | **P3** | Domain B/A; needs-work fixtures; `cargo test --all-targets`; no fetch in library code paths (grep/review) |
-| **Every phase** | [SECURITY.md](../../../SECURITY.md) matches; no hooks; no “sandbox” in shipped copy |
+| **Every phase** | [SECURITY.md](../../../../SECURITY.md) matches; no hooks; no “sandbox” in shipped copy |
 
 `cargo test` is **not** Domain A/B and **must** still run when a phase ships fixtures (qa-rules).
 

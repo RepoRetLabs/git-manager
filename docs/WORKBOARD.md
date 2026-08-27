@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.13.0"
+version: "1.14.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/library-v1/OOO.md
+  - plan/archive/library-v1/OOO.md
   - plan/archive/modes-v2/OOO.md
   - plan/foundations-v1/OOO.md
   - ../kit/rules/workboard.md
@@ -20,7 +20,7 @@ last_updated: "2026-08-27"
 # Workboard
 
 **Updated:** 2026-08-27  
-**Primary program:** library-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,26 +34,22 @@ last_updated: "2026-08-27"
 
 ---
 
-## Active program — library-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | User-chosen projects folder; in-app library of worktrees; local needs-work hints. Guardrail, not a sandbox |
-| **L4 docs to update** | P0: `SECURITY.md` · gschema. P2/P3: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT |
-| **Optional annex** | [docs/plan/library-v1/](./plan/library-v1/) |
-| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit`. P1/P3 fixtures + `cargo test --all-targets` (qa-rules). |
+None. **library-v1** is complete (P0–P3). Annex: [plan/archive/library-v1/](./plan/archive/library-v1/). Next optional work is deferred **official-NEW** — do not start unless the board marks it `active`.
 
-### Phases
+### Last program — library-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Projects-folder grant (GSettings + Preferences + honest copy) | `done` | `b2b0c18` | Tracker: [plan/library-v1/p0.md](./plan/library-v1/p0.md) |
-| P1 | `list_worktrees_under` + path jail after canonicalize | `done` | `641a56a` | Tracker: [plan/library-v1/p1.md](./plan/library-v1/p1.md) |
-| P2 | In-app explorer (worktree rows, real paths) | `done` | `2a194d8` | Tracker: [plan/library-v1/p2.md](./plan/library-v1/p2.md) |
-| P3 | Visible-row local needs-work; no fetch | `active` | — | Tracker: [plan/library-v1/p3.md](./plan/library-v1/p3.md) |
+| P0 | Projects-folder grant (GSettings + Preferences + honest copy) | `done` | `b2b0c18` | Tracker: [archive/library-v1/p0.md](./plan/archive/library-v1/p0.md) |
+| P1 | `list_worktrees_under` + path jail after canonicalize | `done` | `641a56a` | Tracker: [archive/library-v1/p1.md](./plan/archive/library-v1/p1.md) |
+| P2 | In-app explorer (worktree rows, real paths) | `done` | `2a194d8` | Tracker: [archive/library-v1/p2.md](./plan/archive/library-v1/p2.md) |
+| P3 | Visible-row local needs-work; no fetch | `done` | `7883afe` | Tracker: [archive/library-v1/p3.md](./plan/archive/library-v1/p3.md) |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-27 **library-v1 complete.** P3 local needs-work (`7883afe`); annex archived.
 - 2026-08-27 **P3** marked `active` (local needs-work hints).
 - 2026-08-27 **P2** Home lists worktrees under the projects folder (`2a194d8`).
 - 2026-08-27 **P2** marked `active` (in-app worktree explorer).
@@ -80,6 +76,7 @@ last_updated: "2026-08-27"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
 | modes-v2 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [kit/RULES.md](../kit/RULES.md) |
 | foundations-v1 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [packaging/debian/README.md](../packaging/debian/README.md) |
 
@@ -93,7 +90,7 @@ last_updated: "2026-08-27"
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
 | Deep phase history | `docs/plan/archive/` (foundations-v1 still in `docs/plan/foundations-v1/`) |
 | Shipped hunk-separator diagnosis | [preview-hunk-separators.md](./plan/foundations-v1/preview-hunk-separators.md) — not remaining work |
-| Worktree library (live annex) | [library-v1](./plan/library-v1/) |
+| Worktree library (archived) | [library-v1](./plan/archive/library-v1/) |
 | Three-mode product (archived) | [modes-v2](./plan/archive/modes-v2/) |
 | Foundations v1 archaeology | [foundations-v1](./plan/foundations-v1/) |
 | Release notes | [CHANGELOG.md](../CHANGELOG.md) |
