@@ -176,6 +176,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; live status on the board |
+| Modes v2 annex (deferred) | [docs/plan/modes-v2/](../docs/plan/modes-v2/) — three-mode product after P5; **not** the Optional annex |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
@@ -317,6 +318,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.1 | Map deferred modes-v2 annex (not Optional annex) (2026-08-26) |
 | 2.7.1 | P2: inventory Notes mention GtkSourceView 5 (same Rust surface) (2026-08-26) |
 | 2.7.1 | P1: map commit-walk fixture `crates/app/tests/` (not Domain A/B) (2026-08-26) |
 | 2.7.1 | P0 overlay: Rust inventory + Domain B/A; lockstep identity `io.github.gitmanager.GitManager`; product crates/data/meson mapped (2026-08-25) |

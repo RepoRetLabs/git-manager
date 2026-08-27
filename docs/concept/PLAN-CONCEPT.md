@@ -2,12 +2,12 @@
 
 ## 1. Fundamental Architecture Concept
 
-**Goal**: A simple, native Debian GNOME application that provides a clean Source Control–style view of Git history (commit list + diff/message preview) with syntax highlighting. Inspired by VS Code Source Control but built as a lightweight GTK4/libadwaita app.
+**Goal**: A native Debian GNOME Git application. **v1** is a history viewer (commit list + before/after preview). A later **three-mode** shell (Changes · History · Conflicts) is deferred — [modes-v2 OOO](../plan/modes-v2/OOO.md).
 
 **Core design**:
-- Single main window with split layout (left: commit list, right: preview pane).
-- Preview pane uses GtkSourceView for syntax-highlighted diffs and code.
-- Git operations handled via libgit2 (through the `git2` crate).
+- Single main window. v1 split: left commit list, right before/after GtkSourceView.
+- Later HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History stays the default).
+- Git operations via libgit2 (`git2` crate). v1 is local-only plus confirmed Restore.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; v1 local-only; Restore is confirmed).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
@@ -114,9 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar with repo path / branch / actions (P3)            │
+│  HeaderBar: repo path (P3 remaining) · later mode icons (modes-v2) │
 └──────────────────────────────────────────────────────────────┘
 ```
+
+v1 chrome: Git History sidebar (branch dropdown shipped) + content HeaderBar path/recents (P3 remaining). **Do not** draw the three-mode switcher until [modes-v2](../plan/modes-v2/OOO.md) is `active`. Branch chrome is on the History header, not a second unimplemented P3.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -153,8 +155,10 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). Comprehensive OOO: [docs/plan/foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). Remaining P3 is window HeaderBar **repo path** and **XDG recents**; branch chrome already lives on the Git History header.
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md). Remaining P3 is window HeaderBar **repo path** and **XDG recents**.
+
+Deferred product modes: [modes-v2/OOO.md](../plan/modes-v2/OOO.md) (after P5). Do **not** start staging, Conflicts, push, or a Files folder-handler in P3–P5. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
 
 P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 
-`auth-git2` only when fetch/push exists (same change set as [SECURITY.md](../../SECURITY.md)) — **not** this program.
+`auth-git2` only when fetch/push exists (same change set as [SECURITY.md](../../SECURITY.md)) — modes-v2 **M3**, not foundations-v1.

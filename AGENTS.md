@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. Continue the `active` phase (P3 remaining: HeaderBar repo path; XDG recents paths only). Branch dropdown, View all, and hunk-separator OOO already shipped — do not redo. Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. Primary program **foundations-v1**; annex `docs/plan/foundations-v1/OOO.md`. Continue the `active` phase (P3 remaining: HeaderBar repo path; XDG recents paths only). Branch dropdown, View all, and hunk-separator OOO already shipped — do not redo. **modes-v2** (Changes / Conflicts / Files plugin) is `deferred` — do not start. Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 

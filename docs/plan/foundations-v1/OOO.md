@@ -1,7 +1,7 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.1.0"
+version: "1.2.0"
 status: active
 audience:
   - ai-agents
@@ -58,8 +58,10 @@ Phased execution for the first implementation program. Live status lives on the 
 
 | Item | Why |
 |------|-----|
-| Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program |
+| Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program ([modes-v2](../modes-v2/OOO.md) M3) |
 | Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed one-branch move (hard reset only if HEAD) |
+| Three-mode switcher (Changes / History / Conflicts) | [modes-v2](../modes-v2/OOO.md) after P5; collides with remaining P3 HeaderBar path |
+| Nautilus / `.git` MIME as default folder handler | [modes-v2](../modes-v2/OOO.md) F1; P5 must not set `MimeType=inode/directory` |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri / GTK 3 | GtkSourceView only |
 | `org.gnome.*` application ID | Not official GNOME core |
@@ -99,7 +101,8 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | Certification operator guide exists | Pair generation still waits for compile recipes (P4) |
 | `run-dev.sh` exists from P0 | P4 remaining work is the certify harness + tracked pair, not inventing the launcher |
 | Metainfo `.in` is a wrapper stub | P5 still owns real summary, man page, vendor `.deb` |
-| No MIME type for “git history” | P5 is desktop launch + man + `.deb`, not a document handler |
+| No MIME type for “git history” | P5 is desktop launch + man + `.deb`, not a document handler. Do **not** add `MimeType=inode/directory` (hijacks GNOME Files). Folder args already work via `%F` |
+| Three-mode product is deferred | [modes-v2](../modes-v2/OOO.md); do not land switcher, staging, or Files plugins in P3–P5 |
 | PATH uniqueness (Debian Policy 10.1) | Binary name must not clash with `/usr/bin` / `/usr/sbin` |
 
 **Surfaces this program may touch:**
@@ -122,9 +125,9 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | **P1** *(shipped)* | — | Do not re-walk history as a new phase |
 | **P2** *(shipped)* | — | WebKit, HTML render, fetch |
 | **P2b** *(shipped)* | Follow-on preview polish only if the user asks | WebKit; whole-commit unified as the main split; re-run accordion/split as P2b |
-| **P3** *(active)* | Window HeaderBar **repo path**; XDG recents (**paths** only) | Re-doing branch dropdown / View all / Restore scope; storing file contents or credentials in GSettings |
+| **P3** *(active)* | Window HeaderBar **repo path**; XDG recents (**paths** only) | Re-doing branch dropdown / View all / Restore scope; storing file contents or credentials in GSettings; **mode switcher** |
 | **P4** | `certify.py` + wire `run-dev.sh`; track pre/post pair | Inventing certificate files by hand; product binary reading `certification/` |
-| **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload |
+| **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload; `MimeType=inode/directory`; `mimeapps.list`; Nautilus extension |
 
 ---
 
@@ -184,6 +187,8 @@ Already shipped **under P3** — do not redo: Git History branch dropdown (`236f
 
 P4–P5 stay `open`. Line-change-only hunk rules + one gutter are shipped archaeology ([preview-hunk-separators.md](./preview-hunk-separators.md)) — do not execute that OOO.
 
+Three-mode shell, staging/commit/push, Conflicts, and GNOME Files integration are **[modes-v2](../modes-v2/OOO.md)** (`deferred`). **Do not start them in P3–P5.**
+
 ### P0 — Identity and empty shell *(shipped `bcef55e`)*
 
 Copy-out of `docs/gnome-app-wrapper/tree/` to product root; lockstep ID `io.github.gitmanager.GitManager`; CLI `git-mgr`; Rust inventory + Domain B/A. **Do not re-run.**
@@ -220,6 +225,7 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 
 - Store file contents, diffs, or credentials.
 - Re-implement branch dropdown, View all, or Restore scoping.
+- Add Changes / History / Conflicts mode buttons (modes-v2 M0).
 - Start P4 certification recipes.
 
 **QA:** [SECURITY.md](../../../SECURITY.md) recents row still true after recents ship (paths only; no secrets).
@@ -232,8 +238,8 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 
 ### P5 — Desktop ship *(not active)*
 
-**Do:** metainfo (replace wrapper stub), man page, `packaging/debian/` vendor `.deb`; `desktop-file-validate`; host `lintian` when producing the `.deb`. Daily tests stay **uninstalled**.  
-**Do not:** NEW upload; `org.gnome.*`; treat `data/` as FHS.  
+**Do:** metainfo (replace wrapper stub), man page, `packaging/debian/` vendor `.deb`; `desktop-file-validate`; host `lintian` when producing the `.deb`. Daily tests stay **uninstalled**. Keep `Exec` `%F` (folder open already works).  
+**Do not:** NEW upload; `org.gnome.*`; treat `data/` as FHS; `MimeType=inode/directory`; ship `mimeapps.list`; Nautilus plugin (that is modes-v2 F1).  
 **QA:** packaging README Policy gates; Domain A for the recipe remains `cargo audit`.
 
 ---
@@ -269,6 +275,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | Risk | Mitigation |
 |------|------------|
 | Re-doing shipped P0–P2b or P3 branch chrome | Remaining P3 is path + recents only; shipped table above |
+| Folding modes-v2 into P3–P5 | Switcher / staging / Files plugin stay [modes-v2](../modes-v2/OOO.md) |
 | Re-executing hunk-separator S0–S4 | Sidecar is shipped; no overlays; no dual gutters |
 | Inventing `org.gnome.GitManager` | Working ID `io.github.gitmanager.GitManager`; deny `org.gnome.*` |
 | `git2` default features pull HTTPS | Explicit crate features in P1 (shipped); no `https`/`ssh` this program |
@@ -285,5 +292,6 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../modes-v2/OOO.md) (2026-08-26) |
 | 1.1.0 | Remaining P3 is HeaderBar path + XDG recents; branch/View all and P0–P2b are shipped records, not todos (2026-08-26) |
 | 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P2 shipped 2026-08-26; P3 active |

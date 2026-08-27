@@ -52,6 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Planning docs add deferred **modes-v2** (Changes · History · Conflicts after P5). Remaining P3 stays HeaderBar path + XDG recents; P5 must not hijack GNOME Files via `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
 - Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.
 - CLI binary is `git-mgr`; project/full name remains `git-manager`
