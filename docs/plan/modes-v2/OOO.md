@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.4.0"
+version: "1.5.0"
 status: current
 audience:
   - ai-agents
@@ -10,8 +10,8 @@ doc_type: plan
 related:
   - ./README.md
   - ./m1.md
+  - ./m2.md
   - ../../WORKBOARD.md
-  - ../foundations-v1/OOO.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
@@ -231,11 +231,13 @@ Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12).
 
 ### M2 — Conflicts *(not active)*
 
-**Do:** list conflicted paths; show ours/theirs/result in GtkSourceView; confirmed write + `index.add` / continue merge.
+Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12). Do not execute until the board row is `active`.
 
-**Do not:** execute mergetool from the repo; WebKit; silently checkout.
+**Do:** list index/worktree merge-conflict paths; Ours / Theirs / Result in GtkSourceView (untrusted text); confirmed worktree write + `add_frombuffer` + `conflict_remove`; when `MERGE_HEAD` exists, Changes commit uses two parents. [SECURITY.md](../../../SECURITY.md) writes in the same change set.
 
-**QA:** fixture with a two-file merge conflict; after resolve, `index.has_conflicts()` is false. Domain B/A.
+**Do not:** mergetool from the repo; WebKit; silent `checkout --ours/--theirs`; auto-commit; rebase/cherry-pick sequencer; abort-merge; F1.
+
+**QA (contracts, same change set):** two-file merge fixture; after both resolutions `index.has_conflicts()` is false; merge commit has two parents. Domain B/A.
 
 ### M3 — Fetch / push *(not active)*
 
@@ -311,6 +313,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.5.0 | M2 complete Progress Tracker in [m2.md](./m2.md); M2 still `open` (2026-08-26) |
 | 1.4.0 | M1 Changes shipped `3c69137` (2026-08-26) |
 | 1.3.0 | M1 complete Progress Tracker in [m1.md](./m1.md); M1 still `open` (2026-08-26) |
 | 1.2.0 | Home recents (5) shipped; F1 expanded to worktree discovery / gitdir hyperlink (2026-08-26) |

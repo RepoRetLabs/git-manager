@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — program annex"
 description: Three-mode product after History foundations. Live while the workboard Optional annex points here.
-version: "1.4.0"
+version: "1.5.0"
 status: current
 audience:
   - ai-agents
@@ -11,6 +11,7 @@ related:
   - ../../WORKBOARD.md
   - ./OOO.md
   - ./m1.md
+  - ./m2.md
   - ../foundations-v1/OOO.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
@@ -37,7 +38,8 @@ last_updated: "2026-08-26"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Evaluation, collision fence, master OOO, verify, risks |
-| [m1.md](./m1.md) | Complete M1 Progress Tracker (status/stage/commit). Not a start signal |
+| [m1.md](./m1.md) | Complete M1 Progress Tracker (status/stage/commit). Shipped |
+| [m2.md](./m2.md) | Complete M2 Progress Tracker (merge conflicts). Not a start signal |
 
 ## Rules
 
