@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. **foundations-v1 is complete** (P0–P5). Annex `docs/plan/foundations-v1/OOO.md` is archaeology. **modes-v2** is the primary program ([modes-v2 OOO](docs/plan/modes-v2/OOO.md)); **M0 is shipped**; empty home lists 5 recents (not Restore Session). Do not start M1/M2/M3/F1 unless the board marks that phase `active`. F1 is planned as worktree discovery (not `inode/directory`). Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. **foundations-v1 is complete** (P0–P5). Annex `docs/plan/foundations-v1/OOO.md` is archaeology. **modes-v2** is the primary program ([modes-v2 OOO](docs/plan/modes-v2/OOO.md)); **M0 is shipped**; empty home lists 5 recents (not Restore Session). **M1 tracker:** [docs/plan/modes-v2/m1.md](docs/plan/modes-v2/m1.md) — do not start until the board marks M1 `active`. Do not start M2/M3/F1 unless `active`. F1 is planned as worktree discovery (not `inode/directory`). Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 

@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.2.0"
+version: "1.3.0"
 status: current
 audience:
   - ai-agents
@@ -9,12 +9,12 @@ audience:
 doc_type: plan
 related:
   - ./README.md
+  - ./m1.md
   - ../../WORKBOARD.md
   - ../foundations-v1/OOO.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
-  - ../../resources/debian-application-policy.md
 last_updated: "2026-08-26"
 ---
 
@@ -221,11 +221,13 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### M1 — Changes *(not active)*
 
-**Do:** working-tree status list; stage/unstage; commit message + **confirm**; git2 index + commit on the current local branch.
+Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12). Do not execute until the board row is `active`.
 
-**Do not:** push; amend unless a later slice; run hooks; enable `https`/`ssh`.
+**Do:** working-tree status list; whole-file stage/unstage; commit message + **confirm**; git2 index + commit on the current local branch; [SECURITY.md](../../../SECURITY.md) writes in the same change set.
 
-**QA (contracts, same change set):** temp git2 repo; one modified file; after commit, walk tip matches subject; `keep` no network. Domain B/A.
+**Do not:** push; amend; run hooks/filters; enable `https`/`ssh`; hunk staging; Conflicts editor; F1.
+
+**QA (contracts, same change set):** temp git2 repo; one modified file; after commit, walk tip matches subject; refusals (empty message, nothing staged, detached, missing signature, conflicted index). Domain B/A.
 
 ### M2 — Conflicts *(not active)*
 
@@ -309,6 +311,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | M1 complete Progress Tracker in [m1.md](./m1.md); M1 still `open` (2026-08-26) |
 | 1.2.0 | Home recents (5) shipped; F1 expanded to worktree discovery / gitdir hyperlink (2026-08-26) |
 | 1.1.0 | Program `active`; M0 mode shell shipped (2026-08-26) |
 | 1.0.0 | Evaluation of three-mode product + Files launch; deferred until foundations-v1 P5 (2026-08-26) |
