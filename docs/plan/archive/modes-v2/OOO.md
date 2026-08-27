@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.10.0"
+version: "1.11.0"
 status: current
 audience:
   - ai-agents
@@ -12,21 +12,21 @@ related:
   - ./m2.md
   - ./m3.md
   - ./f1.md
-  - ../../WORKBOARD.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
 last_updated: "2026-08-26"
 ---
 
 # Modes v2 — order of operations
 
-Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
+Archived program. Execution stays on [docs/WORKBOARD.md](../../../WORKBOARD.md). This annex is **not** a second board.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1–M3 shipped; F1 `active`)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) (modes-v2 complete; no `active` phase)  
 **Annex index:** [README.md](./README.md)  
-**History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
-**Desktop/MIME:** [debian-application-policy.md](../../resources/debian-application-policy.md) §7 · [debian-os-policy.md](../../resources/debian-os-policy.md) Policy 9.7
+**History OOO:** [foundations-v1/OOO.md](../../foundations-v1/OOO.md) (complete)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
+**Desktop/MIME:** [debian-application-policy.md](../../../resources/debian-application-policy.md) §7 · [debian-os-policy.md](../../../resources/debian-os-policy.md) Policy 9.7
 
 ## Contents
 
@@ -73,7 +73,7 @@ The product idea is: a Git worktree should feel like a **document this app can o
 | In-app Open dialog as worktree discovery | After the app is running, Open can treat a Git worktree as the compatible target: a folder that contains `.git`, or a `.git` gitdir resolved to its worktree. This is a **repo picker**, not a generic folder hijack and not Markdown Editor Restore Session. | **F1.** v1 keeps `select_folder`. |
 | Restore Session (reopen last repo on launch) | Markdown Editor Behavior preference. Git Manager’s empty home is a StatusPage plus **five** recents; the user picks. | **Must not.** Home recents shipped; no auto-open. |
 | `Exec` `%F` + `HANDLES_OPEN` (already shipped) | Desktop entry spec; app already accepts folder args. | **Keep.** `git-mgr /path/to/repo` and Open Repository stay the v1 launch path. Recents store paths only (cap 10; home shows 5). |
-| Nautilus extension or script: “Open in Git Manager” when the folder is a Git worktree | Optional **separate** binary package so the core `.deb` does not Depends a GNOME-only extension. Do not Depends a desktop meta-package ([debian-application-policy.md](../../resources/debian-application-policy.md)). | **F1.** The Files “hyperlink”: right-click the **worktree**, not the hidden `.git` dir. |
+| Nautilus extension or script: “Open in Git Manager” when the folder is a Git worktree | Optional **separate** binary package so the core `.deb` does not Depends a GNOME-only extension. Do not Depends a desktop meta-package ([debian-application-policy.md](../../../resources/debian-application-policy.md)). | **F1.** The Files “hyperlink”: right-click the **worktree**, not the hidden `.git` dir. |
 | Shared-MIME custom type we invent | Only if we **own** the type and ship `/usr/share/mime/packages/` (Policy 9.7). Do not also mailcap-register. | Optional research in F1; default is the extension + gitdir resolution, not a new world-writable type. |
 
 **Launch for v1:** app menu, Open Repository, CLI folder args, P3 recents menu, **home list of 5**. **Not** Files-as-default-folder-app. **Not** Restore Session.
@@ -89,7 +89,7 @@ The product idea is: a Git worktree should feel like a **document this app can o
 | G1 | Window HeaderBar **mode switcher**: Changes · History · Conflicts (icons + accessible names). History is the default and the only live mode until M1/M2. |
 | G2 | **Changes**: local `git status`, stage/unstage, **confirmed** commit. No fetch/push in this goal. |
 | G3 | **Conflicts**: detect and resolve **index/worktree merge conflicts** in GtkSourceView (untrusted text). Confirmed write of resolved files + index. |
-| G4 | **Fetch/push** only as M3: explicit user action, then `auth-git2` — [SECURITY.md](../../../SECURITY.md) in the **same change set**. |
+| G4 | **Fetch/push** only as M3: explicit user action, then `auth-git2` — [SECURITY.md](../../../../SECURITY.md) in the **same change set**. |
 | G5 | **Files / discovery (F1):** optional Nautilus “Open in Git Manager” on a Git **worktree**; gitdir / `.git` file arguments resolve to that worktree; in-app Open can discover worktrees as the compatible target. Core desktop file still must not default-handle `inode/directory`. |
 
 ### Non-goals (must not in this program)
@@ -130,11 +130,11 @@ Core .deb must not steal inode/directory from Nautilus.
 | Fact | Implication for the OOO |
 |------|-------------------------|
 | History v1 is in tree | M0 wraps existing `window` stack; do not fork a second app ID |
-| [SECURITY.md](../../../SECURITY.md) writes = Restore only | M1/M2 are a **trust-boundary change**, not a CSS tweak |
+| [SECURITY.md](../../../../SECURITY.md) writes = Restore only | M1/M2 are a **trust-boundary change**, not a CSS tweak |
 | fetch-push is already workboard **`deferred`** | M3 **is** that row; do not invent a parallel network program |
 | Desktop `Exec=@binary@ %F` | Folder args already work; F1 is Files UX, not a new CLI |
 | P5 owns metainfo / man / `.deb` | Do not grow P5 into Nautilus or mode chrome |
-| No MIME type for “git repo folder” | Do not invent P5 as a document handler ([foundations-v1 OOO](../foundations-v1/OOO.md) P5) |
+| No MIME type for “git repo folder” | Do not invent P5 as a document handler ([foundations-v1 OOO](../../foundations-v1/OOO.md) P5) |
 | PATH uniqueness | Keep CLI `git-mgr`; optional `git-manager-nautilus` package name later |
 
 **Surfaces this program may touch** (when `active`):
@@ -143,7 +143,7 @@ Core .deb must not steal inode/directory from Nautilus.
 |---------|--------|
 | Product crates | `crates/app/` — never under `kit/` or `docs/` |
 | Meson / data | `meson.build` · `data/` (desktop, metainfo, icons) · `build-aux/` |
-| Trust | [SECURITY.md](../../../SECURITY.md) |
+| Trust | [SECURITY.md](../../../../SECURITY.md) |
 | Landing / history | `README.md` · `CHANGELOG.md` |
 | Optional Files plugin | new optional package path only at F1 — map it in `kit/RULES.md` the same change set |
 
@@ -201,7 +201,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### Active phase brief
 
-**M0, home recents, and M1–M3 shipped.** **F1** is `active`. Complete ordered tracker: **[f1.md](./f1.md)**.
+**M0, home recents, M1–M3, and F1 shipped.** Program complete. Tracker: **[f1.md](./f1.md)** (`166751b`).
 
 ### M0 — Mode shell *(shipped)*
 
@@ -223,7 +223,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12).
 
-**Do:** working-tree status list; whole-file stage/unstage; commit message + **confirm**; git2 index + commit on the current local branch; [SECURITY.md](../../../SECURITY.md) writes in the same change set.
+**Do:** working-tree status list; whole-file stage/unstage; commit message + **confirm**; git2 index + commit on the current local branch; [SECURITY.md](../../../../SECURITY.md) writes in the same change set.
 
 **Do not:** push; amend; run hooks/filters; enable `https`/`ssh`; hunk staging; Conflicts editor; F1.
 
@@ -233,7 +233,7 @@ Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12).
 
 Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12).
 
-**Do:** list index/worktree merge-conflict paths; Ours / Theirs / Result in GtkSourceView (untrusted text); confirmed worktree write + `add_frombuffer` + `conflict_remove`; when `MERGE_HEAD` exists, Changes commit uses two parents. [SECURITY.md](../../../SECURITY.md) writes in the same change set.
+**Do:** list index/worktree merge-conflict paths; Ours / Theirs / Result in GtkSourceView (untrusted text); confirmed worktree write + `add_frombuffer` + `conflict_remove`; when `MERGE_HEAD` exists, Changes commit uses two parents. [SECURITY.md](../../../../SECURITY.md) writes in the same change set.
 
 **Do not:** mergetool from the repo; WebKit; silent `checkout --ours/--theirs`; auto-commit; rebase/cherry-pick sequencer; abort-merge; F1.
 
@@ -243,13 +243,13 @@ Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12).
 
 Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13).
 
-**Do:** HeaderBar Fetch and Push (explicit); `auth-git2`; git2 `https`/`ssh` without vendoring; **live local refresh** (`GFileMonitor` on `.git` + Changes idle status) with **no sockets**; rewrite [SECURITY.md](../../../SECURITY.md) Network + Secrets in the same change set.
+**Do:** HeaderBar Fetch and Push (explicit); `auth-git2`; git2 `https`/`ssh` without vendoring; **live local refresh** (`GFileMonitor` on `.git` + Changes idle status) with **no sockets**; rewrite [SECURITY.md](../../../../SECURITY.md) Network + Secrets in the same change set.
 
 **Do not:** fetch on open, on a timer, or from FileMonitor; app-side password store; force push; pull/auto-merge; `vendored-libgit2`.
 
 **QA:** `file://` fetch/push fixtures (no TCP); Domain B/A; `cargo audit` names git2 features.
 
-### F1 — GNOME Files / worktree discovery *(active)*
+### F1 — GNOME Files / worktree discovery *(shipped `166751b`)*
 
 Complete ordered tracker: **[f1.md](./f1.md)** (F1-0 … F1-11).
 
@@ -263,7 +263,7 @@ Complete ordered tracker: **[f1.md](./f1.md)** (F1-0 … F1-11).
 
 ## 5. Verification
 
-Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.md#verification-before-ship).
+Do not invent gates that are not in [RULES — Verification](../../../../kit/RULES.md#verification-before-ship).
 
 | Phase | Declared gates / checks |
 |-------|-------------------------|
@@ -273,7 +273,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | **M2** | Domain B/A; merge-conflict fixture |
 | **M3** | Domain B/A; SECURITY network/secrets rows; no live network in unit tests |
 | **F1** | `desktop-file-validate`; core desktop grep must not list `inode/directory`; author checklist |
-| **Every phase** | [SECURITY.md](../../../SECURITY.md) matches shipped writes/network; no hooks |
+| **Every phase** | [SECURITY.md](../../../../SECURITY.md) matches shipped writes/network; no hooks |
 
 `cargo test` is **not** Domain A/B and **must** still run when a phase ships fixtures (qa-rules).
 
@@ -313,6 +313,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.11.0 | F1 shipped `166751b`; annex archived (2026-08-26) |
 | 1.10.0 | F1 marked `active` (2026-08-26) |
 | 1.9.0 | F1 complete Progress Tracker in [f1.md](./f1.md); F1 still `open` (2026-08-26) |
 | 1.8.0 | M3 Fetch/Push + live local refresh shipped `3741190` (2026-08-26) |

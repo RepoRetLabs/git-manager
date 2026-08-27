@@ -11,7 +11,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Annex [foundations-v1](./plan/foundations-v1/) (done). [modes-v2](./plan/modes-v2/) is the Optional annex (M0 + home recents shipped). |
+| Plan | `docs/plan/` | yes | Annex [foundations-v1](./plan/foundations-v1/) (done). [modes-v2](./plan/archive/modes-v2/) archived (M0–M3, F1 shipped). |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -36,8 +36,8 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Workboard | `docs/WORKBOARD.md` |
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
 | Line change only hunk OOO (shipped) | `docs/plan/foundations-v1/preview-hunk-separators.md` — archaeology; do not execute |
-| Modes v2 OOO | `docs/plan/modes-v2/OOO.md` — live annex; M0–M3 shipped; F1 `active` |
-| M1 tracker | `docs/plan/modes-v2/m1.md` — Changes Progress Tracker; M1 shipped `3c69137` |
-| M2 tracker | `docs/plan/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
-| M3 tracker | `docs/plan/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
-| F1 tracker | `docs/plan/modes-v2/f1.md` — worktree discovery; F1 `active` |
+| Modes v2 OOO | `docs/plan/archive/modes-v2/OOO.md` — archived; M0–M3 and F1 shipped |
+| M1 tracker | `docs/plan/archive/modes-v2/m1.md` — Changes Progress Tracker; M1 shipped `3c69137` |
+| M2 tracker | `docs/plan/archive/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
+| M3 tracker | `docs/plan/archive/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
+| F1 tracker | `docs/plan/archive/modes-v2/f1.md` — worktree discovery; F1 shipped `166751b` |

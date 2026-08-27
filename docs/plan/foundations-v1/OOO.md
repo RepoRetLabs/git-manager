@@ -58,10 +58,10 @@ Phased execution for the first implementation program. Live status lives on the 
 
 | Item | Why |
 |------|-----|
-| Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program ([modes-v2](../modes-v2/OOO.md) M3) |
+| Fetch / push / pull / `auth-git2` | [SECURITY.md](../../../SECURITY.md) — later program ([modes-v2](../archive/modes-v2/OOO.md) M3) |
 | Commit, merge, silent checkout | Browse is read-only; Restore is a confirmed one-branch move (hard reset only if HEAD) |
-| Three-mode switcher (Changes / History / Conflicts) | [modes-v2](../modes-v2/OOO.md) after P5 |
-| Nautilus / `.git` MIME as default folder handler | [modes-v2](../modes-v2/OOO.md) F1; P5 must not set `MimeType=inode/directory` |
+| Three-mode switcher (Changes / History / Conflicts) | [modes-v2](../archive/modes-v2/OOO.md) after P5 |
+| Nautilus / `.git` MIME as default folder handler | [modes-v2](../archive/modes-v2/OOO.md) F1; P5 must not set `MimeType=inode/directory` |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri / GTK 3 | GtkSourceView only |
 | `org.gnome.*` application ID | Not official GNOME core |
@@ -102,7 +102,7 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | `run-dev.sh` exists from P0 | P4 wired certify around compile; `--no-build` still launch-only |
 | Metainfo `.in` is a wrapper stub | P5 still owns real summary, man page, vendor `.deb` |
 | No MIME type for “git history” | P5 is desktop launch + man + `.deb`, not a document handler. Do **not** add `MimeType=inode/directory` (hijacks GNOME Files). Folder args already work via `%F` |
-| Three-mode product is deferred | [modes-v2](../modes-v2/OOO.md); do not land switcher, staging, or Files plugins in P3–P5 |
+| Three-mode product is deferred | [modes-v2](../archive/modes-v2/OOO.md); do not land switcher, staging, or Files plugins in P3–P5 |
 | PATH uniqueness (Debian Policy 10.1) | Binary name must not clash with `/usr/bin` / `/usr/sbin` |
 
 **Surfaces this program may touch:**
@@ -178,13 +178,13 @@ Board policy defers **implementation coding** until a phase is `active`. Later-p
 
 Live status is on the [workboard](../../WORKBOARD.md).
 
-**P0–P5 shipped.** Program complete. Do not start [modes-v2](../modes-v2/OOO.md) unless the board marks it `active`.
+**P0–P5 shipped.** Program complete. Do not start [modes-v2](../archive/modes-v2/OOO.md) unless the board marks it `active`.
 
 Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`), HeaderBar repo path, recents paths only.
 
 P5 stays `open`. Line-change-only hunk rules + one gutter are shipped archaeology ([preview-hunk-separators.md](./preview-hunk-separators.md)) — do not execute that OOO.
 
-Three-mode shell, staging/commit/push, Conflicts, and GNOME Files integration are **[modes-v2](../modes-v2/OOO.md)** (`deferred`). **Do not start them in P3–P5.**
+Three-mode shell, staging/commit/push, Conflicts, and GNOME Files integration are **[modes-v2](../archive/modes-v2/OOO.md)** (`deferred`). **Do not start them in P3–P5.**
 
 ### P0 — Identity and empty shell *(shipped `bcef55e`)*
 
@@ -272,7 +272,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | Risk | Mitigation |
 |------|------------|
 | Re-doing shipped P0–P2b or P3 branch chrome | Remaining P3 is path + recents only; shipped table above |
-| Folding modes-v2 into P3–P5 | Switcher / staging / Files plugin stay [modes-v2](../modes-v2/OOO.md) |
+| Folding modes-v2 into P3–P5 | Switcher / staging / Files plugin stay [modes-v2](../archive/modes-v2/OOO.md) |
 | Re-executing hunk-separator S0–S4 | Sidecar is shipped; no overlays; no dual gutters |
 | Inventing `org.gnome.GitManager` | Working ID `io.github.gitmanager.GitManager`; deny `org.gnome.*` |
 | `git2` default features pull HTTPS | Explicit crate features in P1 (shipped); no `https`/`ssh` this program |
@@ -292,6 +292,6 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 | 1.5.0 | P5 man page, metainfo/desktop, vendor `.deb` recipe; program complete (2026-08-26) |
 | 1.4.0 | P4 certify harness + tracked pair shipped; P5 not started (2026-08-26) |
 | 1.3.0 | P3 HeaderBar path + recents paths-only shipped; P4 not started (2026-08-26) |
-| 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../modes-v2/OOO.md) (2026-08-26) |
+| 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../archive/modes-v2/OOO.md) (2026-08-26) |
 | 1.1.0 | Remaining P3 is HeaderBar path + XDG recents; branch/View all and P0–P2b are shipped records, not todos (2026-08-26) |
 | 1.0.0 | Initial comprehensive OOO from PLAN-CONCEPT + SECURITY + wrapper; P2 shipped 2026-08-26; P3 active |

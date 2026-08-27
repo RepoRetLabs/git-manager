@@ -27,7 +27,7 @@ last_updated: "2026-08-26"
 |-------|--------|
 | **Program id** | `foundations-v1` |
 | **Status** | `done` |
-| **Next phase** | none — program complete. [modes-v2](../modes-v2/) stays `deferred` |
+| **Next phase** | none — program complete. [modes-v2](../archive/modes-v2/) is also complete |
 | **L4 owners to update on ship** | `kit/RULES.md` · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 
 ## Contents of this annex
@@ -43,5 +43,5 @@ last_updated: "2026-08-26"
 1. Do not duplicate the live phase table into PLAN-CONCEPT.  
 2. Do not start later-phase code until that phase is `active` on the board.  
 3. Do not re-execute shipped phases (P0–P2b) or shipped P3 branch/View-all/Restore chrome.  
-4. Do not start [modes-v2](../modes-v2/) (switcher, staging, Conflicts, Files plugin) in P3–P5.  
+4. Do not start [modes-v2](../archive/modes-v2/) (switcher, staging, Conflicts, Files plugin) in P3–P5. Program is complete (archived).  
 5. On program complete: `git mv` this folder to `docs/plan/archive/foundations-v1/` and promote promises to L4.
