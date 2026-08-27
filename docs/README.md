@@ -40,3 +40,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | M1 tracker | `docs/plan/modes-v2/m1.md` — Changes Progress Tracker; M1 shipped `3c69137` |
 | M2 tracker | `docs/plan/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
 | M3 tracker | `docs/plan/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
+| F1 tracker | `docs/plan/modes-v2/f1.md` — worktree discovery; F1 still `open` |

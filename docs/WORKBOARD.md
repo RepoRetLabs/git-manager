@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.10.0"
+version: "1.10.1"
 status: current
 audience:
   - ai-agents
@@ -51,10 +51,11 @@ last_updated: "2026-08-26"
 | M1 | Changes: local status/stage/confirmed commit | `done` | `3c69137` | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md) |
 | M2 | Conflicts: worktree/index merge UI | `done` | `55ed57d` | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md) |
 | M3 | Explicit fetch/push + `auth-git2` + live local refresh | `done` | `3741190` | Tracker: [plan/modes-v2/m3.md](./plan/modes-v2/m3.md) |
-| F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
+| F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Tracker: [plan/modes-v2/f1.md](./plan/modes-v2/f1.md). Do not start until this row is `active` |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 **F1 tracker** Complete Files/worktree-discovery Progress Tracker in `docs/plan/modes-v2/f1.md`. F1 remains `open`.
 - 2026-08-26 **M3** Explicit Fetch/Push + live local refresh (`3741190`).
 - 2026-08-26 **M3** marked `active` (fetch/push + live local refresh).
 - 2026-08-26 **M3 tracker** Complete Fetch/push + live-refresh Progress Tracker in `docs/plan/modes-v2/m3.md`.

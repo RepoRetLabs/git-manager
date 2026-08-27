@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.8.0"
+version: "1.9.0"
 status: current
 audience:
   - ai-agents
@@ -9,9 +9,9 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ./m1.md
   - ./m2.md
   - ./m3.md
+  - ./f1.md
   - ../../WORKBOARD.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
@@ -251,15 +251,13 @@ Complete ordered tracker: **[m3.md](./m3.md)** (M3-0 … M3-13).
 
 ### F1 — GNOME Files / worktree discovery *(not active)*
 
-**Do:**
+Complete ordered tracker: **[f1.md](./f1.md)** (F1-0 … F1-11). Do not execute until the board row is `active`.
 
-1. Optional `git-manager-nautilus` (or a `nautilus-python` script) offering **Open in Git Manager** when `<folder>/.git` exists **or** the folder is a gitdir (then open the worktree). Map the new path in `kit/RULES.md` if a package appears. `desktop-file-validate` on any new `.desktop`.
-2. Resolve launch arguments: if the path is a `.git` directory or a `.git` gitdir *file*, open the **worktree**. Do not execute gitdir contents.
-3. In-app Open as a **discovery** tool: treat a Git worktree as the compatible target (folder with `.git`, or gitdir resolved to worktree). v1 `select_folder` may stay until this phase; F1 may add a repo-aware picker. After a repo is chosen, History opens as today.
+**Do:** `resolve_git_worktree` for CLI / HANDLES_OPEN / Open dialog; optional separate Nautilus package on a **worktree**; map a new package in `kit/RULES.md` if it appears.
 
-**Do not:** `MimeType=inode/directory` on the core desktop file; ship `mimeapps.list`; show hidden `.git` **directories** as the Files default target; Depends `nautilus` on the core `.deb`; Restore Session auto-open; invent a world-writable MIME type without owning `/usr/share/mime/packages/`.
+**Do not:** `MimeType=inode/directory`; `mimeapps.list`; `.git` directory as Files default; Depends `nautilus` on the core `.deb`; Restore Session; execute gitdir contents.
 
-**QA:** document a manual Files probe (not Domain A/B). Core `.desktop` still has no `inode/directory`. Fixture: gitdir file and `.git` directory args both open the worktree.
+**QA:** gitdir-file and `.git`-directory fixtures resolve to the worktree; `desktop-file-validate`; core desktop grep has no `inode/directory`.
 
 ---
 
@@ -315,6 +313,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.9.0 | F1 complete Progress Tracker in [f1.md](./f1.md); F1 still `open` (2026-08-26) |
 | 1.8.0 | M3 Fetch/Push + live local refresh shipped `3741190` (2026-08-26) |
 | 1.7.0 | M3 complete Progress Tracker in [m3.md](./m3.md) including live local refresh; M3 still `open` (2026-08-26) |
 | 1.6.0 | M2 Conflicts shipped `55ed57d` (2026-08-26) |

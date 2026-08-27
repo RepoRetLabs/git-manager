@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — program annex"
 description: Three-mode product after History foundations. Live while the workboard Optional annex points here.
-version: "1.8.0"
+version: "1.9.0"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ./m1.md
   - ./m2.md
   - ./m3.md
-  - ../../../kit/rules/workboard.md
+  - ./f1.md
   - ../../concept/PLAN-CONCEPT.md
 last_updated: "2026-08-26"
 ---
@@ -41,6 +41,7 @@ last_updated: "2026-08-26"
 | [m1.md](./m1.md) | Complete M1 Progress Tracker (status/stage/commit). Shipped |
 | [m2.md](./m2.md) | Complete M2 Progress Tracker (merge conflicts). Shipped |
 | [m3.md](./m3.md) | Complete M3 Progress Tracker (fetch/push + live refresh). Shipped |
+| [f1.md](./f1.md) | Complete F1 Progress Tracker (worktree discovery). Not a start signal |
 
 ## Rules
 
