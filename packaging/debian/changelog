@@ -1,5 +1,6 @@
 git-manager (0.1.0) unstable; urgency=medium
 
-  * Initial wrapper extract (GTK 4 + Libadwaita shell).
+  * Initial Git history viewer (accordion commits and per-file before/after
+    preview). CLI binary is git-mgr.
 
- -- Git Manager contributors <gitmanager@users.noreply.github.com>  Mon, 25 Aug 2026 00:00:00 +0000
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Wed, 26 Aug 2026 00:00:00 +0000

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Git Manager
-GenericName=Git Manager
-Comment=A native GNOME application
+GenericName=Git history viewer
+Comment=Local Git history with per-file before/after preview
 Exec=@binary@ %F
 Icon=@app_id@
 Terminal=false
@@ -9,4 +9,4 @@ Type=Application
 Categories=GNOME;GTK;Utility;
 StartupNotify=true
 StartupWMClass=@app_id@
-Keywords=GNOME;GTK;
+Keywords=Git;history;diff;commit;repository;

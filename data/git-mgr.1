@@ -1,0 +1,57 @@
+.TH GIT-MGR 1 "26 August 2026" "Git Manager" "User Commands"
+.SH NAME
+git-mgr \- local Git history viewer
+.SH SYNOPSIS
+.B git-mgr
+.RI [ OPTION... ]
+.RI [ DIRECTORY... ]
+.SH DESCRIPTION
+.B git-mgr
+starts Git Manager, a local Git history viewer for GTK 4.
+It walks a repository on this machine, lists commits in an accordion,
+and previews each file before and after.
+It does not use the network: there is no fetch or push.
+.PP
+History browse is read-only.
+Restore of one local branch is confirmed in the application
+(not from this command line).
+.PP
+Each
+.I DIRECTORY
+argument is a local Git repository folder to open.
+With no directory, the window starts empty; use Open in the app.
+.SH OPTIONS
+Standard GTK and GIO options apply.
+There are no Git Manager-specific command-line flags.
+.B git-mgr \-\-help
+prints the help text supplied by GTK.
+.TP
+.BR \-h ", " \-\-help
+Show help options.
+.TP
+.B \-\-help-all
+Show all help options.
+.TP
+.B \-\-help-gtk
+Show GTK options.
+.TP
+.B \-\-help-gapplication
+Show GIO GApplication options.
+.PP
+Pass one or more local repository folders after the options to open them.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+nonzero
+The process failed to start, or GTK/GIO reported an error.
+.SH FILES
+.TP
+.B io.github.gitmanager.GitManager
+GSettings schema (path
+.IR /io/github/gitmanager/GitManager/ ).
+Stores style, preview display, and recent repository paths only.
+.SH SEE ALSO
+.BR git (1),
+.BR gsettings (1)

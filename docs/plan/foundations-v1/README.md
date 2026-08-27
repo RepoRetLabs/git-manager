@@ -1,8 +1,8 @@
 ---
 title: "foundations-v1 — program annex"
 description: Optional deep order-of-operations pack. Not active unless linked from the workboard.
-version: "1.4.0"
-status: active
+version: "1.5.0"
+status: done
 audience:
   - ai-agents
   - developers
@@ -26,8 +26,8 @@ last_updated: "2026-08-26"
 | Field | Value |
 |-------|--------|
 | **Program id** | `foundations-v1` |
-| **Status** | `active` |
-| **Next phase** | P5 — metainfo, man, vendor `.deb` (`active` on the board, not started). P4 certify shipped. Three-mode product is [modes-v2](../modes-v2/) (`deferred`) |
+| **Status** | `done` |
+| **Next phase** | none — program complete. [modes-v2](../modes-v2/) stays `deferred` |
 | **L4 owners to update on ship** | `kit/RULES.md` · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 
 ## Contents of this annex

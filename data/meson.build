@@ -1,4 +1,4 @@
-# Extracted from markdown-editor data/meson.build (desktop, schema, metainfo, icons).
+# Desktop, schema, metainfo, icons, man page.
 
 configure_file(
   input: 'io.github.gitmanager.GitManager.desktop.in',
@@ -43,3 +43,5 @@ install_data(
   'icons/hicolor/symbolic/apps' / (application_id + '-symbolic.svg'),
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
+
+install_man('git-mgr.1')

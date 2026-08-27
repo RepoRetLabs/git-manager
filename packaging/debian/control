@@ -6,9 +6,11 @@ Priority: optional
 Architecture: amd64
 Maintainer: Git Manager contributors <gitmanager@users.noreply.github.com>
 Standards-Version: 4.7.4
-Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.7), libc6, hicolor-icon-theme, dconf-gsettings-backend | gsettings-backend
-Description: Native GNOME application (GTK 4 + Libadwaita)
- Git Manager is a starter shell. Toolkit libraries come from Debian.
+Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.7), libgtksourceview-5-0 (>= 5.16), libgit2-1.9, libc6, hicolor-icon-theme, dconf-gsettings-backend | gsettings-backend
+Description: Native GNOME Git history viewer
+ Git Manager (CLI git-mgr) walks a local Git repository, expands commits
+ to changed files and the message, and previews each file before and
+ after. Restore is a confirmed move of one local branch.
  .
- This package vendors a single Rust binary. It does not explode a
- Debian rust-crate source tree.
+ This package vendors a single Rust binary. Toolkit libraries come from
+ Debian. It does not explode a Debian rust-crate source tree.

@@ -11,7 +11,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Annex [foundations-v1](./plan/foundations-v1/) (active). [modes-v2](./plan/modes-v2/) is draft/deferred. |
+| Plan | `docs/plan/` | yes | Annex [foundations-v1](./plan/foundations-v1/) (done). [modes-v2](./plan/modes-v2/) is draft/deferred. |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update

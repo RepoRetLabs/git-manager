@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.4.0"
+version: "1.5.0"
 status: current
 audience:
   - ai-agents
@@ -19,7 +19,7 @@ last_updated: "2026-08-26"
 # Workboard
 
 **Updated:** 2026-08-26  
-**Primary program:** foundations-v1  
+**Primary program:** none (foundations-v1 complete)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -39,7 +39,7 @@ last_updated: "2026-08-26"
 |-------|--------|
 | **Goal** | Native GNOME Git history viewer: empty Adw shell → local commit list → SourceView preview → certify recipes → vendor `.deb` |
 | **L4 docs to update** | `kit/RULES.md` (inventory) · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
-| **Optional annex** | [docs/plan/foundations-v1/](./plan/foundations-v1/) |
+| **Optional annex** | [docs/plan/foundations-v1/](./plan/foundations-v1/) (complete; not live work) |
 | **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). Phase smoke is not Domain A/B. |
 
 ### Phases
@@ -52,7 +52,7 @@ last_updated: "2026-08-26"
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
 | P3 | HeaderBar repo path; XDG recents (paths only) | `done` | `2172223` | Path + recents. No mode switcher |
 | P4 | Certification harness wired from `run-dev.sh` | `done` | `4895688` | `certify.py` + tracked pair |
-| P5 | Metainfo, man page, vendor `.deb` | `active` | — | Not started. No `MimeType=inode/directory`. Wrapper metainfo stub is not P5 done |
+| P5 | Metainfo, man page, vendor `.deb` | `done` | — | `git-mgr(1)` + `build-deb.sh`. No `inode/directory`. SHA on the work commit |
 
 ### Already shipped (do not redo)
 
@@ -65,7 +65,8 @@ last_updated: "2026-08-26"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-08-26 P4 `certify.py` + `run-dev.sh` write tracked pre/post pair. P5 `active` on the board, not started.
+- 2026-08-26 P5 man page, honest metainfo/desktop, vendor `.deb` recipe. foundations-v1 complete. modes-v2 still `deferred`.
+- 2026-08-26 P4 `certify.py` + `run-dev.sh` write tracked pre/post pair.
 - 2026-08-26 P3 HeaderBar repo path + GSettings recents (paths only, menu replay).
 - 2026-08-26 Deferred **modes-v2**: Changes / History / Conflicts after P5; Files must not hijack `inode/directory`.
 - 2026-08-26 Planning docs: remaining P3 is HeaderBar path + XDG recents; branch/View all and hunk OOO marked shipped.
@@ -94,7 +95,7 @@ last_updated: "2026-08-26"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
-| — | — | — |
+| foundations-v1 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [packaging/debian/README.md](../packaging/debian/README.md) |
 
 ---
 

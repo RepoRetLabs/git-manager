@@ -4,11 +4,16 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Git Manager</name>
-  <summary>A native GNOME application</summary>
+  <summary>Git history viewer</summary>
   <description>
     <p>
-      Starter shell extracted from a GTK 4 + Libadwaita application.
-      Replace this summary before shipping.
+      Git Manager is a local-only Git history viewer. Open a repository
+      folder to browse commits in an accordion list and preview each
+      file before and after in GtkSourceView.
+    </p>
+    <p>
+      Restore is an explicit, confirmed move of one local branch. The
+      app does not fetch or push, and it is not a full IDE.
     </p>
   </description>
   <launchable type="desktop-id">@app_id@.desktop</launchable>
@@ -18,6 +23,7 @@
   </provides>
   <categories>
     <category>Utility</category>
+    <category>Development</category>
     <category>GTK</category>
   </categories>
   <developer id="io.github.gitmanager">
@@ -25,6 +31,6 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="@version@" date="2026-08-25"/>
+    <release version="@version@" date="2026-08-26"/>
   </releases>
 </component>

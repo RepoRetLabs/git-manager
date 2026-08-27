@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-08-27T02:09:44Z",
+  "GeneratedAt": "2026-08-27T02:31:03Z",
   "RepoRoot": ".",
-  "GitCommit": "2a0a88159d19789e49dbf72e95aa96151fa37f5c",
+  "GitCommit": "97b8d7e63ea43f680fb35ef1c7fedfd340b0edee",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -46,7 +46,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 81
+      "DurationMs": 82
     },
     {
       "Name": "cargo-clippy",
@@ -55,7 +55,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 91
+      "DurationMs": 93
     },
     {
       "Name": "cargo-audit",
@@ -64,7 +64,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 3 allowed warnings",
-      "DurationMs": 989
+      "DurationMs": 859
     },
     {
       "Name": "elf-gnu-relro",
@@ -73,7 +73,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "GNU_RELRO present",
-      "DurationMs": 0
+      "DurationMs": 1
     },
     {
       "Name": "elf-bind-now",

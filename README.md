@@ -41,7 +41,8 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 |------|------|
 | `SECURITY.md` | Privacy and trust boundary (L4) |
 | `crates/app/` | Product crate `git-manager`; CLI binary `git-mgr` |
-| `data/` | Desktop, gschema, metainfo, icons (`io.github.gitmanager.GitManager.*`) |
+| `data/` | Desktop, gschema, metainfo, icons, `git-mgr(1)` (`io.github.gitmanager.GitManager.*`) |
+| `packaging/debian/` | Vendor `.deb` recipe (`build-deb.sh`); do not commit `.deb` files |
 | `rustfmt.toml` / `clippy.toml` | Domain B style configs (edition 2021) |
 | `kit/` | Portable standards (RULES hub, domain modules, templates) |
 | `docs/concept/` | Planned architecture |
@@ -57,11 +58,19 @@ Uninstalled developer run. Needs Debian `-dev` packages including `libgit2-dev` 
 ./build-aux/run-dev.sh
 ```
 
-Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) as this product. Language gates: [inventory](./kit/RULES.md#language-surface-inventory).
+Vendor `.deb` (Policy/FHS apply to the installed prefix; do not commit `.deb` files):
+
+```bash
+./packaging/debian/build-deb.sh
+# then, as root:
+# dpkg -i packaging/git-manager_0.1.0_amd64.deb
+```
+
+Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) as this product. Language gates: [inventory](./kit/RULES.md#language-surface-inventory). Packaging notes: [packaging/debian/README.md](./packaging/debian/README.md).
 
 ### For maintainers
 
-Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). Certificates: [certification/README.md](./certification/README.md) (no P0 harness; P4). Project history: [CHANGELOG.md](./CHANGELOG.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
+Canonical policy: [kit/RULES.md](./kit/RULES.md). Trust: [SECURITY.md](./SECURITY.md). Certificates: [certification/README.md](./certification/README.md). Packaging: [packaging/debian/README.md](./packaging/debian/README.md). Project history: [CHANGELOG.md](./CHANGELOG.md). License: GPL-3.0-or-later ([LICENSE](./LICENSE)).
 
 ---
 
@@ -73,4 +82,4 @@ Session load path for **this** repository. Law stays in [kit/RULES.md](./kit/RUL
 2. Use **declared** inventory rows only (Rust: `cargo fmt --check`, kit clippy, `cargo audit`). Do not treat `meson test` / `cargo test` as Domain A/B. Wrapper under `docs/` is not a declared surface.
 3. If a coding agent is used: `kit/agents/HABITAT.md` and root `AGENTS.md` (do not clobber a filled file).
 4. If Instruct (PLAN Agent models or `kit/agents/generated/` packs): `kit/agents/OPS.md`. Instruct is **not** enabled.
-5. Multi-phase: `docs/WORKBOARD.md` (foundations-v1; P4 certify shipped; P5 `.deb` `active` on the board, not started). Annex OOO: `docs/plan/foundations-v1/OOO.md`. Deferred modes: `docs/plan/modes-v2/OOO.md` (do not execute). Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).
+5. Multi-phase: `docs/WORKBOARD.md` (foundations-v1 complete). Annex: `docs/plan/foundations-v1/OOO.md`. Deferred modes: `docs/plan/modes-v2/OOO.md` (do not execute). Workspace index: `docs/README.md`. Concept: `docs/concept/PLAN-CONCEPT.md`. Wrapper: `docs/gnome-app-wrapper/`. Debian maps: `docs/resources/` (not L4). Trust: `SECURITY.md` (do not paste into the landing).

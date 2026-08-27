@@ -1,8 +1,8 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.4.0"
-status: active
+version: "1.5.0"
+status: done
 audience:
   - ai-agents
   - developers
@@ -52,7 +52,7 @@ Phased execution for the first implementation program. Live status lives on the 
 | G3 | Preview commit message and unified diff in GtkSourceView | shipped (`c49aef8`); per-file before/after is P2b (`05d6edb`) |
 | G4 | HeaderBar shows repo path; recents store **paths** only | shipped (`2172223`). Branch dropdown + View all `236f7c2` `3eb1a31` |
 | G5 | Uninstalled run recipe writes tracked pre/post certification pairs | shipped (`4895688`) |
-| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | P5 `open` |
+| G6 | Vendor `.deb` with desktop/metainfo/man page (Policy when producing the `.deb`) | **shipped** (this phase) |
 
 ### Non-goals (must not in this program)
 
@@ -127,7 +127,7 @@ Facts that **bound** the OOO (as-built architecture, not a wish list).
 | **P2b** *(shipped)* | Follow-on preview polish only if the user asks | WebKit; whole-commit unified as the main split; re-run accordion/split as P2b |
 | **P3** *(shipped)* | — | Re-doing path/recents/branch chrome; storing file contents or credentials; **mode switcher** |
 | **P4** *(shipped)* | — | Inventing certificate files by hand; product binary reading `certification/`; treating `--no-build` as a certify skip that still must not invent the pair |
-| **P5** | metainfo, man page, `packaging/debian/` `.deb`, lintian | Feature creep; `org.gnome.*`; NEW upload; `MimeType=inode/directory`; `mimeapps.list`; Nautilus extension |
+| **P5** *(shipped)* | — | `org.gnome.*`; NEW upload; `MimeType=inode/directory`; `mimeapps.list`; Nautilus extension |
 
 ---
 
@@ -158,7 +158,7 @@ P4 Uninstalled certify               [done]
    → run-dev.sh writes tracked last_certification.pre.* then last_certification.*
         │
         ▼
-P5 Desktop ship                      [open]
+P5 Desktop ship                      [done]
    → vendor .deb installs; desktop-file-validate; lintian on the .deb
 ```
 
@@ -170,7 +170,7 @@ P5 Desktop ship                      [open]
 | **P2b** | Layout | `done` `05d6edb` | Accordion + file sides |
 | **P3** | Session | `done` `2172223` | Recents replay a path; HeaderBar shows the open path; no secrets in GSettings |
 | **P4** | Attest | `done` `4895688` | Tracked pre/post pair; `OverallPass`; logs gitignored |
-| **P5** | Ship | `open` | `apt install` local `.deb`; man page present |
+| **P5** | Ship | `done` | `apt install` local `.deb`; man page present |
 
 Board policy defers **implementation coding** until a phase is `active`. Later-phase Do lists (P4–P5) are **program contracts (not yet active)** — not a license to start those phases. **Do not re-execute shipped phases.**
 
@@ -178,7 +178,7 @@ Board policy defers **implementation coding** until a phase is `active`. Later-p
 
 Live status is on the [workboard](../../WORKBOARD.md).
 
-**P0–P4 shipped.** P5 is `active` on the board but **not started**. Do not implement `.deb` / metainfo in this change set.
+**P0–P5 shipped.** Program complete. Do not start [modes-v2](../modes-v2/OOO.md) unless the board marks it `active`.
 
 Already shipped **under P3** — do not redo: Git History branch dropdown (`236f7c2`), View all + lanes (`3eb1a31`), Restore one-branch scope (`9909dae`), HeaderBar repo path, recents paths only.
 
@@ -232,11 +232,13 @@ One-line `AdwExpanderRow`s; file before/after SourceViews; fixture `note.txt` tw
 
 **QA:** `OverallPass`; pair staged; `logs/` not staged ([certification/README.md](../../../certification/README.md)).
 
-### P5 — Desktop ship *(not active)*
+### P5 — Desktop ship *(shipped)*
 
-**Do:** metainfo (replace wrapper stub), man page, `packaging/debian/` vendor `.deb`; `desktop-file-validate`; host `lintian` when producing the `.deb`. Daily tests stay **uninstalled**. Keep `Exec` `%F` (folder open already works).  
-**Do not:** NEW upload; `org.gnome.*`; treat `data/` as FHS; `MimeType=inode/directory`; ship `mimeapps.list`; Nautilus plugin (that is modes-v2 F1).  
-**QA:** packaging README Policy gates; Domain A for the recipe remains `cargo audit`.
+**Do (as-built):** honest metainfo/desktop; `git-mgr(1)`; `packaging/debian/build-deb.sh`; `desktop-file-validate`; host lintian on the `.deb`. Daily tests stay uninstalled. `Exec` `%F`. No `MimeType`.
+
+**Do not:** NEW upload; `org.gnome.*`; treat `data/` as FHS; `MimeType=inode/directory`; `mimeapps.list`; Nautilus plugin (modes-v2 F1).
+
+**QA:** packaging README; Domain A remains `cargo audit`. `.deb` is gitignored.
 
 ---
 
@@ -261,7 +263,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 |-------|---------------------|
 | **P0–P3** | Shipped |
 | **P4** | `certification/README.md` (recipes exist) · `CHANGELOG.md` · `kit/RULES.md` verify overlay |
-| **P5** | packaging README · `README.md` install · `CHANGELOG.md` · lockstep versions |
+| **P0–P5** | Shipped |
 
 ---
 
@@ -287,6 +289,7 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.5.0 | P5 man page, metainfo/desktop, vendor `.deb` recipe; program complete (2026-08-26) |
 | 1.4.0 | P4 certify harness + tracked pair shipped; P5 not started (2026-08-26) |
 | 1.3.0 | P3 HeaderBar path + recents paths-only shipped; P4 not started (2026-08-26) |
 | 1.2.0 | Fence P3–P5 against three-mode shell, write ops, and Files `inode/directory`; point at deferred [modes-v2](../modes-v2/OOO.md) (2026-08-26) |
