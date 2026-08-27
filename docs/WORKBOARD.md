@@ -51,7 +51,7 @@ last_updated: "2026-08-26"
 | P2 | GtkSourceView message + diff preview | `done` | `c49aef8` | Do not re-run |
 | P2b | Accordion commits + per-file before/after | `done` | `05d6edb` | Follow-on split polish is in tree, not remaining P3 |
 | P3 | HeaderBar repo path; XDG recents (paths only) | `done` | `2172223` | Path + recents. No mode switcher |
-| P4 | Certification harness wired from `run-dev.sh` | `done` | — | `certify.py` + tracked pair. SHA on the work commit |
+| P4 | Certification harness wired from `run-dev.sh` | `done` | `4895688` | `certify.py` + tracked pair |
 | P5 | Metainfo, man page, vendor `.deb` | `active` | — | Not started. No `MimeType=inode/directory`. Wrapper metainfo stub is not P5 done |
 
 ### Already shipped (do not redo)
