@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.8.1"
+version: "1.9.0"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ last_updated: "2026-08-26"
 | **Goal** | HeaderBar mode shell (Changes · History · Conflicts), home recents, then local commit, merge conflicts, fetch/push, optional Files worktree discovery |
 | **L4 docs to update** | M0: `CHANGELOG.md` · `docs/concept/PLAN-CONCEPT.md`. M1/M3: `SECURITY.md`. F1: desktop/metainfo · `kit/RULES.md` if a package appears |
 | **Optional annex** | [docs/plan/modes-v2/](./plan/modes-v2/) |
-| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). History fixtures + `cargo test --all-targets`. M1 adds stage/commit fixtures. |
+| **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). History fixtures + `cargo test --all-targets`. M1 stage/commit + M2 two-file merge fixtures. |
 
 ### Phases
 
@@ -49,12 +49,13 @@ last_updated: "2026-08-26"
 | M0 | HeaderBar icon cluster + ViewStack empty states | `done` | `ecec2a3` | History default; Changes/Conflicts StatusPage |
 | Home | Empty History StatusPage lists 5 recents | `done` | `7e11b3e` | Not Restore Session; store still cap 10 |
 | M1 | Changes: local status/stage/confirmed commit | `done` | `3c69137` | Tracker: [plan/modes-v2/m1.md](./plan/modes-v2/m1.md) |
-| M2 | Conflicts: worktree/index merge UI | `active` | — | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md) |
+| M2 | Conflicts: worktree/index merge UI | `done` | `55ed57d` | Tracker: [plan/modes-v2/m2.md](./plan/modes-v2/m2.md) |
 | M3 | Explicit fetch/push + `auth-git2` | `open` | — | Was deferred fetch-push |
 | F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 **M2** Conflicts mode: ours/theirs/result + confirmed write; merge commit (`55ed57d`).
 - 2026-08-26 **M2** marked `active` (merge conflicts).
 - 2026-08-26 **M2 tracker** Complete Conflicts Progress Tracker in `docs/plan/modes-v2/m2.md`.
 - 2026-08-26 **M1** Changes mode: status, whole-file stage/unstage, confirmed commit (`3c69137`).

@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.5.0"
+version: "1.6.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-08-26"
 
 Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1 shipped)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents + M1 + M2 shipped)  
 **Annex index:** [README.md](./README.md)  
 **History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
@@ -176,7 +176,7 @@ Home recents (5)                 [shipped]
 M1 Changes (local commit)        [shipped `3c69137`]
    → status + stage + confirmed commit; fixture repo
         │
-        ├──────────────────► M2 Conflicts (local merge)
+        ├──────────────────► M2 Conflicts (local merge)  [shipped `55ed57d`]
         │                      → conflict fixture; GtkSourceView; no hooks
         │
         ▼
@@ -201,7 +201,7 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 ### Active phase brief
 
-**M0, home recents, and M1 shipped.** Next is **M2** (`open`, not `active`). Do not start Conflicts UI, fetch/push, or F1 in this change set.
+**M0, home recents, M1, and M2 shipped.** Next is **M3** (`open`, not `active`). Do not start fetch/push or F1 in this change set.
 
 ### M0 — Mode shell *(shipped)*
 
@@ -229,9 +229,9 @@ Complete ordered tracker: **[m1.md](./m1.md)** (M1-0 … M1-12).
 
 **QA (contracts, same change set):** temp git2 repo; one modified file; after commit, walk tip matches subject; refusals (empty message, nothing staged, detached, missing signature, conflicted index). Domain B/A.
 
-### M2 — Conflicts *(not active)*
+### M2 — Conflicts *(shipped `55ed57d`)*
 
-Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12). Do not execute until the board row is `active`.
+Complete ordered tracker: **[m2.md](./m2.md)** (M2-0 … M2-12).
 
 **Do:** list index/worktree merge-conflict paths; Ours / Theirs / Result in GtkSourceView (untrusted text); confirmed worktree write + `add_frombuffer` + `conflict_remove`; when `MERGE_HEAD` exists, Changes commit uses two parents. [SECURITY.md](../../../SECURITY.md) writes in the same change set.
 
@@ -313,6 +313,7 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.6.0 | M2 Conflicts shipped `55ed57d` (2026-08-26) |
 | 1.5.0 | M2 complete Progress Tracker in [m2.md](./m2.md); M2 still `open` (2026-08-26) |
 | 1.4.0 | M1 Changes shipped `3c69137` (2026-08-26) |
 | 1.3.0 | M1 complete Progress Tracker in [m1.md](./m1.md); M1 still `open` (2026-08-26) |
