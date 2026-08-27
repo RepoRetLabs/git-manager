@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.6.0"
+version: "1.7.0"
 status: current
 audience:
   - ai-agents
@@ -37,7 +37,7 @@ last_updated: "2026-08-26"
 
 | Field | Value |
 |-------|--------|
-| **Goal** | HeaderBar mode shell (Changes · History · Conflicts), then local commit, merge conflicts, fetch/push, optional Files worktree action |
+| **Goal** | HeaderBar mode shell (Changes · History · Conflicts), home recents, then local commit, merge conflicts, fetch/push, optional Files worktree discovery |
 | **L4 docs to update** | M0: `CHANGELOG.md` · `docs/concept/PLAN-CONCEPT.md`. M1/M3: `SECURITY.md`. F1: desktop/metainfo · `kit/RULES.md` if a package appears |
 | **Optional annex** | [docs/plan/modes-v2/](./plan/modes-v2/) |
 | **Smoke / gates** | Domain B fmt/clippy + Domain A `cargo audit` (declared). History fixtures + `cargo test --all-targets` on M0. No git-write tests on M0. |
@@ -47,13 +47,15 @@ last_updated: "2026-08-26"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | M0 | HeaderBar icon cluster + ViewStack empty states | `done` | `ecec2a3` | History default; Changes/Conflicts StatusPage |
+| Home | Empty History StatusPage lists 5 recents | `done` | — | Not Restore Session; store still cap 10. SHA in follow-up |
 | M1 | Changes: local status/stage/confirmed commit | `open` | — | Do not start until this row is `active` |
 | M2 | Conflicts: worktree/index merge UI | `open` | — | After M1 doctrine |
 | M3 | Explicit fetch/push + `auth-git2` | `open` | — | Was deferred fetch-push |
-| F1 | Optional Nautilus “Open in Git Manager” on a worktree | `open` | — | Core desktop must not list `inode/directory` |
+| F1 | Worktree discovery: Nautilus action, gitdir→worktree, in-app picker | `open` | — | Core desktop must not list `inode/directory`. Not a `.git` Files default |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-08-26 **Home** Empty StatusPage lists up to five recent repository paths (same GSettings store as the menu). Does not auto-open the last repo.
 - 2026-08-26 **M0** HeaderBar Changes · History · Conflicts icon cluster; History keeps OverlaySplitView; other modes StatusPage “not in this version”.
 - 2026-08-26 Activated **modes-v2** after foundations-v1 P5. Do not start M1 in the M0 change set.
 - 2026-08-26 P5 man page, honest metainfo/desktop, vendor `.deb` recipe. foundations-v1 complete.
@@ -71,7 +73,7 @@ last_updated: "2026-08-26"
 | ID | Note |
 |----|------|
 | fetch-push | Network Git + `auth-git2` — [SECURITY.md](../SECURITY.md); becomes modes-v2 **M3** |
-| files-git-open | GNOME Files “Open in Git Manager” on a **worktree** — modes-v2 **F1**. Do not default-handle `inode/directory` |
+| files-git-open | GNOME Files “Open in Git Manager” on a **worktree**, gitdir→worktree, in-app repo picker — modes-v2 **F1**. Do not default-handle `inode/directory` |
 | official-NEW | Debian NEW / mentors — after a honest `.deb` |
 
 ---

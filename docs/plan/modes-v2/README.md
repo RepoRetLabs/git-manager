@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — program annex"
 description: Three-mode product after History foundations. Live while the workboard Optional annex points here.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - ai-agents
@@ -26,7 +26,7 @@ last_updated: "2026-08-26"
 | Field | Value |
 |-------|--------|
 | **Program id** | `modes-v2` |
-| **Status** | `current` / workboard **primary** (M0 shipped) |
+| **Status** | `current` / workboard **primary** (M0 shipped; home recents shipped) |
 | **Next phase** | M1 Changes (local commit) — **not** started until the board marks it `active` |
 | **L4 owners to update on ship** | M0: `CHANGELOG.md` · PLAN-CONCEPT. Later: `SECURITY.md` · `README.md` · desktop/metainfo when Files integration ships |
 
@@ -41,5 +41,5 @@ last_updated: "2026-08-26"
 
 1. Do not paste the live phase table into PLAN-CONCEPT.  
 2. Do not start M1–F1 until that phase is `active` on the board.  
-3. Do not implement staging, commit, push, conflict resolution, or a Nautilus extension in M0.  
+3. Do not implement staging, commit, push, conflict resolution, or a Nautilus extension until that phase is `active`. Home recents is shipped; it is not Restore Session.  
 4. On program complete: `git mv` this folder to `docs/plan/archive/modes-v2/` and promote promises to L4.

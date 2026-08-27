@@ -118,7 +118,7 @@ anyhow = "1"
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). Changes / Conflicts are StatusPage “not in this version”.
+Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). The empty home lists up to five recent repository paths (not Restore Session). Changes / Conflicts are StatusPage “not in this version”.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -157,7 +157,7 @@ sudo apt install \
 
 Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/modes-v2/OOO.md) (M0 shipped; do not start M1 until the board marks it `active`).
 
-Do **not** start staging, Conflicts UI, push, or a Files folder-handler in M0. GNOME Files must keep Nautilus as `inode/directory`; later F1 is an optional “Open in Git Manager” on a **worktree**.
+Do **not** start staging, Conflicts UI, push, or a Files folder-handler until that phase is `active`. GNOME Files must keep Nautilus as `inode/directory`; later F1 is worktree discovery (optional “Open in Git Manager”, gitdir→worktree, in-app picker), not a `.git` document default.
 
 P0 already instantiated [gnome-app-wrapper](../gnome-app-wrapper/README.md) (GTK 0.11 / libadwaita 0.9). Do **not** use the crate versions in §3 as a pin, and do not copy-out again.
 

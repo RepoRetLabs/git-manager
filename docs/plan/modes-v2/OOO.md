@@ -1,7 +1,7 @@
 ---
 title: "modes-v2 — order of operations"
 description: Three-mode shell (Changes, History, Conflicts), write ops, and GNOME Files launch — after History foundations.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - ai-agents
@@ -22,7 +22,7 @@ last_updated: "2026-08-26"
 
 Live program. Execution stays on [docs/WORKBOARD.md](../../WORKBOARD.md). This annex is **not** a second board and **not** a license to start write ops, network Git, or Files MIME hijack in M0.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 shipped)  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) (primary; M0 + home recents shipped)  
 **Annex index:** [README.md](./README.md)  
 **History OOO:** [foundations-v1/OOO.md](../foundations-v1/OOO.md) (complete)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  
@@ -63,15 +63,20 @@ What to keep, what to rename, and what must wait so this does not collide with r
 
 ### GNOME Files / `.git` “hyperlink”
 
+The product idea is: a Git worktree should feel like a **document this app can open** (discovery + replay), without stealing the folder handler from Nautilus.
+
 | Approach | Policy | Verdict |
 |----------|--------|---------|
-| `MimeType=inode/directory` on the desktop file | Policy 9.7 allows listing types you can open; Debian GNOME pins Nautilus as the directory default (`gnome-mimeapps.list`). Shipping `inode/directory` still puts this app in **Open With** and has **hijacked the file manager** on some desktops (editors that did this; Debian bugs against Amberol). Policy 9.6: do **not** ship `mimeapps.list` that hijacks defaults. | **Must not** in P5 or M0. |
-| Treat `.git` as a file type / hyperlink | `.git` is a **directory**, usually **hidden** in Files. There is no Debian-owned media type “git repository folder.” Clicking `.git` is a poor default; open the **worktree** (parent) when the argument is a gitdir. | **Must not** register `.git` as a document handler. |
-| `Exec` `%F` + `HANDLES_OPEN` (already shipped) | Desktop entry spec; app already accepts folder args. | **Keep.** `git-mgr /path/to/repo` and Open Repository stay the v1 launch path. Recents (P3) store paths only. |
-| Nautilus extension or script: “Open in Git Manager” when the folder is a Git worktree | Optional **separate** binary package so the core `.deb` does not Depends a GNOME-only extension. Do not Depends a desktop meta-package ([debian-application-policy.md](../../resources/debian-application-policy.md)). | **F1**, after P5. Not a hyperlink overlay inside Files. |
-| Shared-MIME custom type we invent | Only if we **own** the type and ship `/usr/share/mime/packages/` (Policy 9.7). Do not also mailcap-register. | Optional research in F1; default is the extension, not a new world-writable type. |
+| `MimeType=inode/directory` on the desktop file | Policy 9.7 allows listing types you can open; Debian GNOME pins Nautilus as the directory default (`gnome-mimeapps.list`). Shipping `inode/directory` still puts this app in **Open With** and has **hijacked the file manager** on some desktops (editors that did this; Debian bugs against Amberol). Policy 9.6: do **not** ship `mimeapps.list` that hijacks defaults. | **Must not** in P5, M0, Home, or F1. |
+| Register the hidden `.git` **directory** as a document type | `.git` is usually a **directory**, hidden in Files. There is no Debian-owned media type “git repository folder.” Clicking `.git` in Files is a poor default. | **Must not** as the Files default. If Files or the CLI hands us a gitdir, **F1** opens the **worktree** (parent). |
+| Treat a `.git` **file** (gitdir pointer) as an app hyperlink | Linked worktrees use a `.git` *file* (`gitdir: …`). That is a real file, not `inode/directory`. Opening it must resolve to the worktree, never execute it. | **F1.** Optional owned MIME only if we ship `/usr/share/mime/packages/` (Policy 9.7) and do not mailcap-register. Default remains the Nautilus action. |
+| In-app Open dialog as worktree discovery | After the app is running, Open can treat a Git worktree as the compatible target: a folder that contains `.git`, or a `.git` gitdir resolved to its worktree. This is a **repo picker**, not a generic folder hijack and not Markdown Editor Restore Session. | **F1.** v1 keeps `select_folder`. |
+| Restore Session (reopen last repo on launch) | Markdown Editor Behavior preference. Git Manager’s empty home is a StatusPage plus **five** recents; the user picks. | **Must not.** Home recents shipped; no auto-open. |
+| `Exec` `%F` + `HANDLES_OPEN` (already shipped) | Desktop entry spec; app already accepts folder args. | **Keep.** `git-mgr /path/to/repo` and Open Repository stay the v1 launch path. Recents store paths only (cap 10; home shows 5). |
+| Nautilus extension or script: “Open in Git Manager” when the folder is a Git worktree | Optional **separate** binary package so the core `.deb` does not Depends a GNOME-only extension. Do not Depends a desktop meta-package ([debian-application-policy.md](../../resources/debian-application-policy.md)). | **F1.** The Files “hyperlink”: right-click the **worktree**, not the hidden `.git` dir. |
+| Shared-MIME custom type we invent | Only if we **own** the type and ship `/usr/share/mime/packages/` (Policy 9.7). Do not also mailcap-register. | Optional research in F1; default is the extension + gitdir resolution, not a new world-writable type. |
 
-**Launch for v1 (foundations-v1):** app menu, Open Repository, CLI folder args, then P3 recents. **Not** Files-as-default-folder-app.
+**Launch for v1:** app menu, Open Repository, CLI folder args, P3 recents menu, **home list of 5**. **Not** Files-as-default-folder-app. **Not** Restore Session.
 
 ---
 
@@ -85,7 +90,7 @@ What to keep, what to rename, and what must wait so this does not collide with r
 | G2 | **Changes**: local `git status`, stage/unstage, **confirmed** commit. No fetch/push in this goal. |
 | G3 | **Conflicts**: detect and resolve **index/worktree merge conflicts** in GtkSourceView (untrusted text). Confirmed write of resolved files + index. |
 | G4 | **Fetch/push** only as M3: explicit user action, then `auth-git2` — [SECURITY.md](../../../SECURITY.md) in the **same change set**. |
-| G5 | **Files launch (F1):** optional Nautilus “Open in Git Manager” on a Git **worktree** folder. Core desktop file still must not default-handle `inode/directory`. |
+| G5 | **Files / discovery (F1):** optional Nautilus “Open in Git Manager” on a Git **worktree**; gitdir / `.git` file arguments resolve to that worktree; in-app Open can discover worktrees as the compatible target. Core desktop file still must not default-handle `inode/directory`. |
 
 ### Non-goals (must not in this program)
 
@@ -97,6 +102,8 @@ What to keep, what to rename, and what must wait so this does not collide with r
 | Chrome acronym “Git CR” | Use **Conflicts** |
 | Silent commit, merge, checkout, or Restore | Confirmed writes only; Restore stays the History confirmed one-branch move |
 | `MimeType=inode/directory` or shipped `mimeapps.list` | Hijacks Files / Policy 9.6–9.7 |
+| Restore Session (auto-open last repo) | Home is five recents + Open; user picks |
+| Hidden `.git` **directory** as the Files default document | Open the worktree; F1 may resolve a gitdir argument |
 | Execute hooks, smudge/clean, `.git/` scripts | Untrusted repo is data |
 | WebKit / Electron / Tauri | GtkSourceView only |
 | `org.gnome.*` | Not official GNOME core |
@@ -148,7 +155,7 @@ Core .deb must not steal inode/directory from Nautilus.
 | **M1** | Local status/stage/commit; confirmed dialogs; fixtures | Network; `https`/`ssh` features; hooks; silent commit |
 | **M2** | Merge-conflict file list + GtkSourceView resolve; confirmed stage | Repo-level “conflict” product; rebase UI unless a later slice |
 | **M3** | Explicit fetch/push; `auth-git2`; SECURITY network rewrite | Silent fetch on open; app-side secret store |
-| **F1** | Optional Nautilus action on worktrees; open worktree path | `MimeType=inode/directory`; `mimeapps.list`; treating `.git` as a file |
+| **F1** | Optional Nautilus action on worktrees; gitdir→worktree; in-app worktree picker | `MimeType=inode/directory`; `mimeapps.list`; `.git` directory as Files default; Restore Session |
 
 ---
 
@@ -162,6 +169,10 @@ M0 Mode shell                    [shipped]
    → HeaderBar icons: Changes | History | Conflicts; only History is live
         │
         ▼
+Home recents (5)                 [shipped]
+   → Empty History StatusPage lists up to five GSettings paths; not Restore Session
+        │
+        ▼
 M1 Changes (local commit)        [SECURITY writes]
    → status + stage + confirmed commit; fixture repo
         │
@@ -173,23 +184,24 @@ M3 Fetch / push                  [was deferred fetch-push]
    → explicit action; auth-git2; no silent network
         │
         ▼
-F1 Files integration             [optional package]
-   → Open in Git Manager on a worktree; core desktop does not own inode/directory
+F1 Files / discovery             [optional package]
+   → Nautilus on a worktree; gitdir→worktree; in-app repo picker; core desktop does not own inode/directory
 ```
 
 | Phase | Theme | Why this order | Exit criterion |
 |-------|--------|----------------|----------------|
 | **M0** | Shell | Chrome before features so History does not regress | Three icon buttons; History unchanged; other modes are honest empty states |
+| **Home** | Recents | Empty launch needs replay without Restore Session | StatusPage lists ≤5 existing paths; store cap 10; no auto-open |
 | **M1** | Local writes | Commit before push; trust boundary first | Fixture: modified file → stage → commit; `git log` / git2 walk matches; no sockets |
 | **M2** | Conflicts | Needs index writes from M1 doctrine | Fixture merge conflict resolves; no hook execution |
 | **M3** | Network | Needs commits to push; SECURITY same change set | Explicit push/fetch; no credential store in-app |
-| **F1** | Files | Needs a shipped `.desktop` (P5) | Right-click worktree opens **History**; Nautilus remains default for folders |
+| **F1** | Files / discovery | Needs a shipped `.desktop` (P5) | Right-click worktree opens **History**; gitdir args open the worktree; in-app picker finds worktrees; Nautilus remains default for folders |
 
 Board policy: **do not implement M1–F1** until that phase is `active`. Those Do lists are contracts, not a start signal.
 
 ### Active phase brief
 
-**M0 shipped.** Next is **M1** (`open`, not `active`). Do not start staging/commit in this change set.
+**M0 and home recents shipped.** Next is **M1** (`open`, not `active`). Do not start staging/commit or F1 in this change set.
 
 ### M0 — Mode shell *(shipped)*
 
@@ -198,6 +210,14 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 **Do not:** menus; unlabeled icons only; hide History; start M1 code in the same commit unless the board bundles it (default: do not bundle).
 
 **QA:** existing History fixture still lists commits; Domain B/A; no new git writes.
+
+### Home recents *(shipped)*
+
+**Do:** empty History StatusPage lists up to **five** recent repository paths (basename + `display_path`) from the P3 GSettings store (`recent-repositories`, cap 10). Same `win.open-repository-path` replay as the primary menu. Skip missing directories on display. Refresh after a successful Open.
+
+**Do not:** auto-open the last repo (Restore Session); store contents, diffs, or credentials; change the store cap; implement F1 MIME or Nautilus in this slice.
+
+**QA:** `HOME_CAP` + `visible_home_paths` tests; Domain B/A; SECURITY recents row still paths only.
 
 ### M1 — Changes *(not active)*
 
@@ -223,13 +243,17 @@ Board policy: **do not implement M1–F1** until that phase is `active`. Those D
 
 **QA:** SECURITY verify row; Domain A `cargo audit` (git2 features named). No fixture that talks to the network in unit tests.
 
-### F1 — GNOME Files *(not active)*
+### F1 — GNOME Files / worktree discovery *(not active)*
 
-**Do:** optional `git-manager-nautilus` (or a `nautilus-python` script) offering **Open in Git Manager** when `<folder>/.git` exists **or** the folder is a gitdir (then open the worktree). Map the new path in `kit/RULES.md` if a package appears. `desktop-file-validate` on any new `.desktop`.
+**Do:**
 
-**Do not:** `MimeType=inode/directory` on the core desktop file; ship `mimeapps.list`; show hidden `.git` as the primary target; Depends `nautilus` on the core `.deb`.
+1. Optional `git-manager-nautilus` (or a `nautilus-python` script) offering **Open in Git Manager** when `<folder>/.git` exists **or** the folder is a gitdir (then open the worktree). Map the new path in `kit/RULES.md` if a package appears. `desktop-file-validate` on any new `.desktop`.
+2. Resolve launch arguments: if the path is a `.git` directory or a `.git` gitdir *file*, open the **worktree**. Do not execute gitdir contents.
+3. In-app Open as a **discovery** tool: treat a Git worktree as the compatible target (folder with `.git`, or gitdir resolved to worktree). v1 `select_folder` may stay until this phase; F1 may add a repo-aware picker. After a repo is chosen, History opens as today.
 
-**QA:** document a manual Files probe (not Domain A/B). Core `.desktop` still has no `inode/directory`.
+**Do not:** `MimeType=inode/directory` on the core desktop file; ship `mimeapps.list`; show hidden `.git` **directories** as the Files default target; Depends `nautilus` on the core `.deb`; Restore Session auto-open; invent a world-writable MIME type without owning `/usr/share/mime/packages/`.
+
+**QA:** document a manual Files probe (not Domain A/B). Core `.desktop` still has no `inode/directory`. Fixture: gitdir file and `.git` directory args both open the worktree.
 
 ---
 
@@ -240,6 +264,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | Phase | Declared gates / checks |
 |-------|-------------------------|
 | **M0** | Domain B/A; History fixture still passes; no git write assertions needed |
+| **Home** | Domain B/A; `HOME_CAP` / `visible_home_paths` tests; recents still paths only |
 | **M1** | Domain B/A; stage/commit fixture (qa-rules: contract in the same change set) |
 | **M2** | Domain B/A; merge-conflict fixture |
 | **M3** | Domain B/A; SECURITY network/secrets rows; no live network in unit tests |
@@ -255,6 +280,7 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | Phase | L4 owners |
 |-------|-----------|
 | **M0** | `CHANGELOG.md` · PLAN-CONCEPT layout (modes) |
+| **Home** | `CHANGELOG.md` · PLAN-CONCEPT · gschema recents description · `git-mgr(1)` |
 | **M1** | `SECURITY.md` writes · `CHANGELOG.md` · README use case |
 | **M2** | `SECURITY.md` if merge wording · `CHANGELOG.md` |
 | **M3** | `SECURITY.md` network + secrets · `CHANGELOG.md` |
@@ -269,7 +295,8 @@ Do not invent gates that are not in [RULES — Verification](../../../kit/RULES.
 | Starting M1 during M0 | Workboard keeps M1 **`open`** until explicitly `active` |
 | Empty Changes/Conflicts looking like broken History | StatusPage copy names the future mode; History remains default |
 | `inode/directory` hijacks Files | F1 deny; P5 deny; no `mimeapps.list` |
-| Hidden `.git` as the Files target | Open worktree; extension matches worktree folders |
+| Hidden `.git` directory as the Files target | Open worktree; extension matches worktree folders; gitdir *file* may resolve in F1 |
+| Restore Session vs home recents | Home lists five paths; never auto-open last repo |
 | Write ops without SECURITY | Same-change-set rule on M1/M3 |
 | Nautilus C/Python as undeclared inventory | F1 either stays a script documented as optional or declares the language in RULES the same change set |
 | Push in M1 | Push is M3 only |
@@ -282,5 +309,6 @@ Rollback: revert the phase commit; leave this program `deferred`/`active` as the
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Home recents (5) shipped; F1 expanded to worktree discovery / gitdir hyperlink (2026-08-26) |
 | 1.1.0 | Program `active`; M0 mode shell shipped (2026-08-26) |
 | 1.0.0 | Evaluation of three-mode product + Files launch; deferred until foundations-v1 P5 (2026-08-26) |

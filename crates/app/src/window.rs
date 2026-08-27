@@ -15,7 +15,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, Cast, SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+    ActionableExt, AdjustmentExt, Cast, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
+    WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -143,6 +144,8 @@ struct HistoryReload {
     overlay: adw::ToastOverlay,
     path_label: gtk::Label,
     recent_menu: gio::Menu,
+    home_list: gtk::ListBox,
+    home_section: gtk::Box,
     settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
@@ -182,11 +185,30 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .action_name("win.open-repository")
         .css_classes(["pill", "suggested-action"])
         .build();
+    let home_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let home_heading = gtk::Label::builder()
+        .label("Recent repositories")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let home_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    home_section.set_hexpand(true);
+    home_section.set_width_request(360);
+    home_section.append(&home_heading);
+    home_section.append(&home_list);
+    let home_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    home_col.set_halign(gtk::Align::Center);
+    home_col.append(&empty_open);
+    home_col.append(&home_section);
+    fill_home_recents(&home_list, &home_section, settings.as_ref());
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Open a local Git repository to list commits.")
         .icon_name(format!("{APP_ID}-symbolic"))
-        .child(&empty_open)
+        .child(&home_col)
         .build();
 
     let list = gtk::ListBox::builder()
@@ -400,6 +422,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         overlay: toast_overlay.clone(),
         path_label: path_label.clone(),
         recent_menu: recent_menu.clone(),
+        home_list: home_list.clone(),
+        home_section: home_section.clone(),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
@@ -682,7 +706,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.to_path_buf());
             recents::remember(reload.settings.as_ref(), path);
-            fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
+            refresh_recent_ui(reload);
             show_header_repo_path(&reload.path_label, path);
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
@@ -702,6 +726,15 @@ fn show_header_repo_path(label: &gtk::Label, path: &Path) {
     label.set_visible(true);
 }
 
+fn refresh_recent_ui(reload: &HistoryReload) {
+    fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
+    fill_home_recents(
+        &reload.home_list,
+        &reload.home_section,
+        reload.settings.as_ref(),
+    );
+}
+
 fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
     menu.remove_all();
     for path in recents::load(settings) {
@@ -713,6 +746,29 @@ fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
         );
         menu.append_item(&item);
     }
+}
+
+fn fill_home_recents(list: &gtk::ListBox, section: &gtk::Box, settings: Option<&gio::Settings>) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+    let paths = recents::visible_home_paths(&recents::load(settings), recents::HOME_CAP);
+    for path in &paths {
+        let file = Path::new(path);
+        let row = adw::ActionRow::builder()
+            .title(recents::basename_label(file))
+            .subtitle(recents::display_path(file))
+            .activatable(true)
+            .build();
+        row.set_action_name(Some("win.open-repository-path"));
+        row.set_action_target_value(Some(&path.to_variant()));
+        row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
+        let chevron = gtk::Image::from_icon_name("go-next-symbolic");
+        chevron.add_css_class("dim-label");
+        row.add_suffix(&chevron);
+        list.append(&row);
+    }
+    section.set_visible(!paths.is_empty());
 }
 
 fn fill_branch_dropdown(branches: &[BranchInfo], selected: Option<&str>, reload: &HistoryReload) {

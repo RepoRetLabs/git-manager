@@ -4,7 +4,7 @@ Native GNOME Git history viewer for Debian — accordion commit history and a pe
 
 ## Overview
 
-Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md).
+Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. The home screen lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first and local; trust boundary: [SECURITY.md](./SECURITY.md).
 
 Working identity (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`):
 
