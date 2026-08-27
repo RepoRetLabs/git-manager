@@ -32,9 +32,12 @@ directory, or a gitdir file
 .B gitdir:
 pointer).
 The application resolves the worktree and does not execute gitdir contents.
-With no path, the window starts on the home page
-(up to five recent repositories); use Open in the app.
+With no path, the window starts on the home page:
+worktrees under a chosen projects folder (if set)
+and up to five recent repositories.
+Use Open in the app for any local folder.
 The application does not restore the last session.
+The projects folder is a user grant, not a sandbox.
 .SH OPTIONS
 Standard GTK and GIO options apply.
 There are no Git Manager-specific command-line flags.

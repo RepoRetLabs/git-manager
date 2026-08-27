@@ -4,8 +4,6 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
-#![allow(dead_code)] // Wired in P2 explorer.
-
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -23,6 +23,7 @@ use sourceview5::prelude::BufferExt;
 
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::library;
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::recents;
 
@@ -30,7 +31,8 @@ use crate::recents;
 const VIEW_ALL_LABEL: &str = "View all";
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
-    self, KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT, KEY_WRAP_TEXT,
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
 };
 use crate::theme;
 
@@ -147,6 +149,10 @@ struct HistoryReload {
     recent_menu: gio::Menu,
     home_list: gtk::ListBox,
     home_section: gtk::Box,
+    library_list: gtk::ListBox,
+    library_banner: gtk::Label,
+    library_choose: gtk::Button,
+    library_empty: gtk::Label,
     settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
@@ -241,9 +247,46 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     home_section.set_width_request(360);
     home_section.append(&home_heading);
     home_section.append(&home_list);
+
+    let library_heading = gtk::Label::builder()
+        .label("Projects")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let library_banner = gtk::Label::builder()
+        .wrap(true)
+        .justify(gtk::Justification::Left)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .css_classes(["dim-label", "caption"])
+        .build();
+    let library_choose = gtk::Button::builder()
+        .label("Choose Projects Folder…")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .build();
+    let library_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let library_empty = gtk::Label::builder()
+        .label("No Git repositories under this folder.")
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    library_section.set_hexpand(true);
+    library_section.set_width_request(360);
+    library_section.append(&library_heading);
+    library_section.append(&library_banner);
+    library_section.append(&library_choose);
+    library_section.append(&library_list);
+    library_section.append(&library_empty);
+
     let home_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
     home_col.set_halign(gtk::Align::Center);
     home_col.append(&empty_open);
+    home_col.append(&library_section);
     home_col.append(&home_section);
     fill_home_recents(&home_list, &home_section, settings.as_ref());
     let empty = adw::StatusPage::builder()
@@ -468,6 +511,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         recent_menu: recent_menu.clone(),
         home_list: home_list.clone(),
         home_section: home_section.clone(),
+        library_list: library_list.clone(),
+        library_banner: library_banner.clone(),
+        library_choose: library_choose.clone(),
+        library_empty: library_empty.clone(),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
@@ -487,6 +534,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
+    reload.library_choose.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| pick_projects_folder_home(&reload)
+    ));
+    if let Some(settings) = reload.settings.as_ref() {
+        settings.connect_changed(
+            Some(KEY_PROJECTS_FOLDER),
+            clone!(
+                #[strong]
+                reload,
+                move |_, _| fill_library(&reload)
+            ),
+        );
+    }
     header.pack_start(&mode_switcher(&modes, &reload));
     reload.changes.subject.connect_changed(clone!(
         #[strong]
@@ -692,6 +754,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     if !files.is_empty() {
         open_files(&window, files);
     }
+
+    window.connect_map(clone!(
+        #[strong]
+        reload,
+        move |_| fill_library(&reload)
+    ));
 
     window.connect_is_active_notify(clone!(
         #[strong]
@@ -1720,6 +1788,9 @@ fn pick_repository(window: &adw::ApplicationWindow, reload: &HistoryReload) {
         .modal(true)
         .accept_label("Open")
         .build();
+    if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
+        dialog.set_initial_folder(Some(&gio::File::for_path(grant)));
+    }
     dialog.select_folder(
         Some(window),
         gio::Cancellable::NONE,
@@ -1807,6 +1878,7 @@ fn refresh_recent_ui(reload: &HistoryReload) {
         &reload.home_section,
         reload.settings.as_ref(),
     );
+    fill_library(reload);
 }
 
 fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
@@ -1843,6 +1915,148 @@ fn fill_home_recents(list: &gtk::ListBox, section: &gtk::Box, settings: Option<&
         list.append(&row);
     }
     section.set_visible(!paths.is_empty());
+}
+
+fn fill_library(reload: &HistoryReload) {
+    while let Some(row) = reload.library_list.row_at_index(0) {
+        reload.library_list.remove(&row);
+    }
+    let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload.library_banner.set_label(
+            "Choose a projects folder. Git Manager will list repositories under it. This is not a sandbox.",
+        );
+        reload.library_choose.set_visible(true);
+        reload.library_choose.set_label("Choose Projects Folder…");
+        reload.library_empty.set_visible(false);
+        reload.library_list.set_visible(false);
+        return;
+    };
+    reload.library_choose.set_visible(true);
+    reload.library_choose.set_label("Change Folder…");
+    reload.library_banner.set_label(&format!(
+        "Looking under {}. Local only. Not a sandbox. Open and Files can still open another path.",
+        recents::display_path(&grant)
+    ));
+    let listed = library::list_worktrees_under(&grant, 1);
+    if listed.truncated {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Project list was truncated."));
+    }
+    let mut rows = 0u32;
+    for path in &listed.paths {
+        reload
+            .library_list
+            .append(&library_worktree_row(path, &grant, reload));
+        rows += 1;
+    }
+    if let Ok(entries) = std::fs::read_dir(&grant) {
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_dir()
+                    && !path.file_name().is_some_and(|name| name == ".git")
+                    && !library::is_worktree_dir(path)
+            })
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            let nested = library::list_worktrees_under(&dir, 1);
+            if nested.paths.is_empty() {
+                continue;
+            }
+            if nested.truncated {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new("Project list was truncated."));
+            }
+            let expander = adw::ExpanderRow::builder()
+                .title(recents::basename_label(&dir))
+                .subtitle(recents::display_path(&dir))
+                .build();
+            expander.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
+            for path in &nested.paths {
+                expander.add_row(&library_worktree_row(path, &grant, reload));
+            }
+            reload.library_list.append(&expander);
+            rows += 1;
+        }
+    }
+    reload.library_list.set_visible(rows > 0);
+    reload.library_empty.set_visible(rows == 0);
+}
+
+fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {
+    let title = recents::basename_label(path);
+    let row = adw::ActionRow::builder()
+        .title(&title)
+        .subtitle(recents::display_path(path))
+        .activatable(true)
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name("folder-git-symbolic"));
+    let path = path.to_path_buf();
+    let grant = grant.to_path_buf();
+    row.connect_activated(clone!(
+        #[strong]
+        reload,
+        move |_| match library::open_from_library(&grant, &path) {
+            Ok(opened) => load_history(&opened, &reload),
+            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            ))),
+        }
+    ));
+    row
+}
+
+fn pick_projects_folder_home(reload: &HistoryReload) {
+    let Some(window) = reload
+        .overlay
+        .root()
+        .and_then(|root| root.downcast::<adw::ApplicationWindow>().ok())
+    else {
+        return;
+    };
+    let dialog = gtk::FileDialog::builder()
+        .title("Projects Folder")
+        .modal(true)
+        .accept_label("Choose")
+        .build();
+    if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
+        dialog.set_initial_folder(Some(&gio::File::for_path(grant)));
+    }
+    dialog.select_folder(
+        Some(&window),
+        gio::Cancellable::NONE,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                match result {
+                    Ok(file) => match file.path() {
+                        Some(path) => {
+                            if settings::normalize_projects_folder(&path.to_string_lossy())
+                                .is_none()
+                            {
+                                reload
+                                    .overlay
+                                    .add_toast(adw::Toast::new("Choose an existing local folder."));
+                                return;
+                            }
+                            settings::store_projects_folder(reload.settings.as_ref(), Some(&path));
+                            fill_library(&reload);
+                        }
+                        None => reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Choose an existing local folder.")),
+                    },
+                    Err(err) if is_dialog_dismissed(&err) => {}
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+                }
+            }
+        ),
+    );
 }
 
 fn fill_branch_dropdown(branches: &[BranchInfo], selected: Option<&str>, reload: &HistoryReload) {
