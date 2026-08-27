@@ -42,4 +42,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | M3 tracker | `docs/plan/archive/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
 | F1 tracker | `docs/plan/archive/modes-v2/f1.md` — worktree discovery; F1 shipped `166751b` |
 | library-v1 OOO | `docs/plan/library-v1/OOO.md` — projects folder + worktree library; no phase `active` |
-| P0 tracker | `docs/plan/library-v1/p0.md` — projects-folder grant; still `open` |
+| P0 tracker | `docs/plan/library-v1/p0.md` — projects-folder grant; shipped `b2b0c18` |
