@@ -17,4 +17,5 @@ Detailed execution plans for AI and humans.
 | Plan | Status | Summary |
 |------|--------|---------|
 | [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology. |
+| [library-v1](./library-v1/) | active (no phase started) | Optional annex. P0–P3 wait for the board. |
 | [archive/modes-v2](./archive/modes-v2/) | done | M0–M3 and F1 shipped. Archaeology. |

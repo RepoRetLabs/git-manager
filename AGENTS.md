@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. **foundations-v1 is complete** (P0–P5). **modes-v2 is complete** (M0–M3, F1 `166751b`). Annex: [archive/modes-v2](docs/plan/archive/modes-v2/OOO.md). No `active` phase. Never `MimeType=inode/directory`. Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. **foundations-v1** and **modes-v2** are complete. Primary program **library-v1** ([OOO](docs/plan/library-v1/OOO.md)); **P0–P3 are `open`**. Do not start until the board marks a phase `active`. Never `MimeType=inode/directory`. Never call the projects folder a sandbox. Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 
