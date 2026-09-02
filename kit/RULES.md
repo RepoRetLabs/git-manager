@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: Maintenance policy hub—authority map, kit baseline, and index to domain rule modules.
-version: "2.7.4"
+version: "2.7.5"
 status: current
 audience:
   - developers
@@ -26,7 +26,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-08-27"
+last_updated: "2026-09-02"
 ---
 
 # Repository Maintenance Rules
@@ -88,7 +88,7 @@ Standing checklist for AI and humans **maintaining this repository**. Domain det
 | 1 | **Verify the user request** and comply with this hub + domain modules | Open the [authority map](#authority-map); do not invent policy outside L4 |
 | 2 | **Validate the procedure** before execution | When Instruct: [OPS O3](./agents/OPS.md). Always: declared gates and completion ([verification-and-ops](./rules/verification-and-ops.md)) |
 | 3 | **Apply the appropriate Agent / Persona** for the task | When Instruct is in use: one primary expert pack ([OPS](./agents/OPS.md), [When Instruct is in use](#when-agent-instruct-is-in-use)). Bare adopt: this hub + domain modules only |
-| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [foundations-v1](../docs/plan/foundations-v1/). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
+| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [home-v1](../docs/plan/home-v1/). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
 | 5 | **Git format + confirm complete** | Conventional commits match staged files ([versioning-and-git](./rules/versioning-and-git.md)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
 | 6 | **Progress Tracker** at the end of each reply that advances work | Ordered tasks with status; **commit SHA** for each completed task that was committed; `—` if not committed. Durable notes belong in `docs/`, not only the tracker |
 
@@ -178,6 +178,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
 | Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
+| home-v1 annex | [docs/plan/home-v1/](../docs/plan/home-v1/) — path button + repository panel (H1 active) |
 | library-v1 annex | [docs/plan/archive/library-v1/](../docs/plan/archive/library-v1/) — archaeology (P0–P3 shipped) |
 | Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
@@ -323,6 +324,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.5 | Map home-v1 Optional annex (path button + repository panel) (2026-09-02) |
 | 2.7.4 | Archive library-v1 annex (P0–P3 shipped) (2026-08-27) |
 | 2.7.3 | Map library-v1 Optional annex (projects-folder library) (2026-08-27) |
 | 2.7.2 | Map optional `git-manager-nautilus`; declare Python inventory (pylint + bandit); modes-v2 annex archived (2026-08-26) |

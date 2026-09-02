@@ -1,26 +1,26 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.14.0"
+version: "1.15.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/home-v1/OOO.md
   - plan/archive/library-v1/OOO.md
   - plan/archive/modes-v2/OOO.md
-  - plan/foundations-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
-last_updated: "2026-08-27"
+last_updated: "2026-09-02"
 ---
 
 # Workboard
 
-**Updated:** 2026-08-27  
-**Primary program:** none  
+**Updated:** 2026-09-02  
+**Primary program:** home-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,9 +34,22 @@ last_updated: "2026-08-27"
 
 ---
 
-## Active program
+## Active program — home-v1
 
-None. **library-v1** is complete (P0–P3). Annex: [plan/archive/library-v1/](./plan/archive/library-v1/). Next optional work is deferred **official-NEW** — do not start unless the board marks it `active`.
+| Field | Value |
+|-------|--------|
+| **Goal** | Always-on HeaderBar path button; header-attached panel is the repository picker |
+| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · gschema recents description if needed |
+| **Optional annex** | [docs/plan/home-v1/](./plan/home-v1/) |
+| **Smoke / gates** | `cargo fmt --check` · kit clippy · `cargo audit` · `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| H1 | Path button + repository panel | `active` | — | Tracker: [home-v1/h1.md](./plan/home-v1/h1.md) |
+| H2 | Hide Fetch/Push/F9/modes until a repo is open | `open` | — | Do not start until H1 `done` |
+| H3 | Close repository returns to empty canvas; panel stays | `open` | — | Do not start until H2 `done` |
 
 ### Last program — library-v1 (complete)
 
@@ -49,6 +62,7 @@ None. **library-v1** is complete (P0–P3). Annex: [plan/archive/library-v1/](./
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **home-v1** registered. H1 `active` (path button + panel). Do not start H2.
 - 2026-08-27 **library-v1 complete.** P3 local needs-work (`7883afe`); annex archived.
 - 2026-08-27 **P3** marked `active` (local needs-work hints).
 - 2026-08-27 **P2** Home lists worktrees under the projects folder (`2a194d8`).
@@ -86,6 +100,7 @@ None. **library-v1** is complete (P0–P3). Annex: [plan/archive/library-v1/](./
 
 | Concern | Where |
 |---------|--------|
+| Path button / repository panel | [home-v1](./plan/home-v1/) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
 | Deep phase history | `docs/plan/archive/` (foundations-v1 still in `docs/plan/foundations-v1/`) |
