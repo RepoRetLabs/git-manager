@@ -4,7 +4,7 @@ Native GNOME Git history viewer for Debian — accordion commit history and a pe
 
 ## Overview
 
-Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Open a worktree folder, a `.git` directory, or a gitdir file; the app resolves the worktree and does not execute gitdir contents. Optional GNOME Files “Open in Git Manager” is a separate `git-manager-nautilus` package. The home screen can list worktrees under a user-chosen projects folder (path only; not a sandbox). Changes mode stages whole files and creates a confirmed local commit. Conflicts mode shows ours/theirs/result and writes a confirmed resolution. Fetch and Push are explicit HeaderBar actions (`auth-git2`). History and Changes refresh from local Git state. The home screen also lists up to five recent repositories (paths only); it does not restore the last session. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first; trust boundary: [SECURITY.md](./SECURITY.md).
+Git Manager (`git-manager`, CLI `git-mgr`, application ID `io.github.gitmanager.GitManager`) is a GTK 4 + libadwaita app that walks a local Git repository, expands a commit to its files and message, and previews each file before and after. Open a worktree folder, a `.git` directory, or a gitdir file; the app resolves the worktree and does not execute gitdir contents. Optional GNOME Files “Open in Git Manager” is a separate `git-manager-nautilus` package. The HeaderBar path button opens a panel of worktrees under a user-chosen projects folder (path only; not a sandbox) and up to five recent repositories (paths only). It does not restore the last session. Changes mode stages whole files and creates a confirmed local commit. Conflicts mode shows ours/theirs/result and writes a confirmed resolution. Fetch and Push are explicit HeaderBar actions (`auth-git2`). History and Changes refresh from local Git state. Restore is an explicit confirmed move of one local branch (hard reset only when that branch is HEAD). Privacy-first; trust boundary: [SECURITY.md](./SECURITY.md).
 
 Working identity (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`):
 
@@ -33,7 +33,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Resolve merge conflicts | Conflicts mode: ours/theirs/result, confirm write | Open a repo, then the Conflicts icon |
 | Fetch or push | Explicit HeaderBar Fetch / Push | Open a repo with a remote |
 | Open from Files | Right-click a worktree → Open in Git Manager | Optional `git-manager-nautilus` package |
-| Browse local projects | Home lists worktrees under a chosen folder, with a local clean/dirty hint | Preferences → Library, or Choose Projects Folder |
+| Browse local projects | Path button lists recents and worktrees under a chosen folder, with a local clean/dirty hint | Click the header path, or Preferences → Library |
 | Read the concept | Stack, layout, and Git access | [PLAN-CONCEPT.md](./docs/concept/PLAN-CONCEPT.md) |
 | Trust boundary | Privacy, credentials, v1 local-only | [SECURITY.md](./SECURITY.md) |
 | Start from the GNOME shell | Copy-out GTK 4 + libadwaita wrapper | [gnome-app-wrapper](./docs/gnome-app-wrapper/README.md) |

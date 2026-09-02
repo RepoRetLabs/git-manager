@@ -9,7 +9,7 @@ use gtk::gio::prelude::*;
 
 pub const KEY_RECENT_REPOSITORIES: &str = "recent-repositories";
 pub const RECENT_CAP: usize = 10;
-/// How many recent paths the empty home StatusPage lists. The store stays `RECENT_CAP`.
+/// How many recent paths the header repository panel lists. The store stays `RECENT_CAP`.
 pub const HOME_CAP: usize = 5;
 
 /// Most-recent first. `opened` is stored as the given string if it is an

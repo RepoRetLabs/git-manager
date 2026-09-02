@@ -146,6 +146,8 @@ struct HistoryReload {
     stack: gtk::Stack,
     overlay: adw::ToastOverlay,
     path_label: gtk::Label,
+    path_button: gtk::ToggleButton,
+    picker_revealer: gtk::Revealer,
     recent_menu: gio::Menu,
     home_list: gtk::ListBox,
     home_section: gtk::Box,
@@ -230,12 +232,6 @@ pub fn open_new_window(app: &adw::Application) {
 fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let settings = settings::load();
 
-    let empty_open = gtk::Button::builder()
-        .label("Open Repository…")
-        .halign(gtk::Align::Center)
-        .action_name("win.open-repository")
-        .css_classes(["pill", "suggested-action"])
-        .build();
     let home_list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
@@ -286,17 +282,34 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_section.append(&library_list);
     library_section.append(&library_empty);
 
-    let home_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    home_col.set_halign(gtk::Align::Center);
-    home_col.append(&empty_open);
-    home_col.append(&library_section);
-    home_col.append(&home_section);
     fill_home_recents(&home_list, &home_section, settings.as_ref());
+    let picker_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    picker_col.set_margin_start(18);
+    picker_col.set_margin_end(18);
+    picker_col.set_margin_top(12);
+    picker_col.set_margin_bottom(18);
+    picker_col.append(&home_section);
+    picker_col.append(&library_section);
+    let picker_clamp = adw::Clamp::builder()
+        .maximum_size(560)
+        .tightening_threshold(400)
+        .child(&picker_col)
+        .build();
+    let picker_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(360)
+        .child(&picker_clamp)
+        .build();
+    let picker_revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .reveal_child(false)
+        .child(&picker_scroll)
+        .build();
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
-        .description("Open a local Git repository to list commits.")
+        .description("Use the path button in the header to choose a repository, or Open.")
         .icon_name(format!("{APP_ID}-symbolic"))
-        .child(&home_col)
         .build();
 
     let list = gtk::ListBox::builder()
@@ -378,13 +391,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
         .hexpand(true)
-        .visible(false)
         .css_classes(["heading", "header-repo-path"])
         .build();
-    let title_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    title_box.set_hexpand(true);
-    title_box.append(&path_label);
-    let header = adw::HeaderBar::builder().title_widget(&title_box).build();
+    let path_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    path_box.set_hexpand(true);
+    path_box.append(&path_label);
+    path_box.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    let path_button = gtk::ToggleButton::builder()
+        .has_frame(false)
+        .hexpand(true)
+        .can_shrink(true)
+        .css_classes(["flat", "header-repo-path"])
+        .child(&path_box)
+        .build();
+    path_button.update_property(&[gtk::accessible::Property::Label("Repository")]);
+    let header = adw::HeaderBar::builder().title_widget(&path_button).build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
@@ -499,6 +520,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
     toolbar.add_top_bar(&header);
+    toolbar.add_top_bar(&picker_revealer);
     toolbar.set_content(Some(&modes));
 
     let toast_overlay = adw::ToastOverlay::new();
@@ -511,6 +533,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         stack: stack.clone(),
         overlay: toast_overlay.clone(),
         path_label: path_label.clone(),
+        path_button: path_button.clone(),
+        picker_revealer: picker_revealer.clone(),
         recent_menu: recent_menu.clone(),
         home_list: home_list.clone(),
         home_section: home_section.clone(),
@@ -545,13 +569,33 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| pick_projects_folder_home(&reload)
     ));
+    update_path_button(&reload);
+    reload.path_button.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            reload.picker_revealer.set_reveal_child(button.is_active());
+            if button.is_active() {
+                fill_library(&reload);
+                start_library_watches(&reload);
+            } else {
+                reload.library_monitors.borrow_mut().clear();
+                if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+                    id.remove();
+                }
+            }
+        }
+    ));
     if let Some(settings) = reload.settings.as_ref() {
         settings.connect_changed(
             Some(KEY_PROJECTS_FOLDER),
             clone!(
                 #[strong]
                 reload,
-                move |_, _| fill_library(&reload)
+                move |_, _| {
+                    fill_library(&reload);
+                    update_path_button(&reload);
+                }
             ),
         );
     }
@@ -1852,8 +1896,9 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.clone());
             recents::remember(reload.settings.as_ref(), &path);
+            reload.path_button.set_active(false);
+            update_path_button(reload);
             refresh_recent_ui(reload);
-            show_header_repo_path(&reload.path_label, &path);
             replace_rows(&commits, reload);
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
@@ -1872,10 +1917,34 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     }
 }
 
-fn show_header_repo_path(label: &gtk::Label, path: &Path) {
-    label.set_label(&recents::display_path(path));
-    label.set_tooltip_text(Some(&path.display().to_string()));
-    label.set_visible(true);
+/// Header path button: open worktree, else grant, else a prompt.
+fn update_path_button(reload: &HistoryReload) {
+    if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
+        reload
+            .path_label
+            .set_label(&recents::display_path(worktree));
+        reload.path_label.remove_css_class("dim-label");
+        let tip = worktree.display().to_string();
+        reload.path_label.set_tooltip_text(Some(&tip));
+        reload.path_button.set_tooltip_text(Some(&tip));
+        return;
+    }
+    if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
+        reload.path_label.set_label(&recents::display_path(&grant));
+        reload.path_label.remove_css_class("dim-label");
+        let tip = grant.display().to_string();
+        reload.path_label.set_tooltip_text(Some(&tip));
+        reload.path_button.set_tooltip_text(Some(&tip));
+        return;
+    }
+    reload.path_label.set_label("Select a repository");
+    reload.path_label.add_css_class("dim-label");
+    reload
+        .path_label
+        .set_tooltip_text(Some("Select a repository"));
+    reload
+        .path_button
+        .set_tooltip_text(Some("Select a repository"));
 }
 
 fn refresh_recent_ui(reload: &HistoryReload) {
@@ -1934,9 +2003,9 @@ fn fill_library(reload: &HistoryReload) {
         id.remove();
     }
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload.library_banner.set_label(
-            "Choose a projects folder. Git Manager will list repositories under it. This is not a sandbox.",
-        );
+        reload
+            .library_banner
+            .set_label("Choose a folder to list Git repositories under it.");
         reload.library_choose.set_visible(true);
         reload.library_choose.set_label("Choose Projects Folder…");
         reload.library_empty.set_visible(false);
@@ -1945,10 +2014,9 @@ fn fill_library(reload: &HistoryReload) {
     };
     reload.library_choose.set_visible(true);
     reload.library_choose.set_label("Change Folder…");
-    reload.library_banner.set_label(&format!(
-        "Looking under {}. Local only. Not a sandbox. Open and Files can still open another path.",
-        recents::display_path(&grant)
-    ));
+    reload
+        .library_banner
+        .set_label(&format!("Looking under {}.", recents::display_path(&grant)));
     let listed = library::list_worktrees_under(&grant, 1);
     if listed.truncated {
         reload
@@ -2066,7 +2134,7 @@ fn apply_library_hints(reload: &HistoryReload) {
 
 fn start_library_watches(reload: &HistoryReload) {
     reload.library_monitors.borrow_mut().clear();
-    if reload.stack.visible_child_name().as_deref() != Some("empty") {
+    if !reload.picker_revealer.reveals_child() {
         return;
     }
     let paths: Vec<PathBuf> = reload

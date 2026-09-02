@@ -114,11 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar: Open · F9 sidebar · mode icons · repo path       │
+│  HeaderBar: Open · F9 sidebar · mode icons · path button     │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: Git History sidebar (branch dropdown) + content HeaderBar path (P3) + Open / Fetch / Push + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). The empty home lists up to five recent repository paths (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
+Chrome: Git History sidebar (branch dropdown) + HeaderBar **path button** (panel: recents then projects library) + Open / Fetch / Push + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
 
 **Data flow**:
 1. Open repository with `git2::Repository`.

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- HeaderBar path button (`~/…`) opens a panel under the header with recent repositories and worktrees under the projects folder. The empty History page is no longer the picker. Launch does not restore the last session.
 - Home library rows show a local needs-work hint (clean, uncommitted, conflicts, detached, unborn). Visible rows only; no fetch.
 - Home lists Git worktrees under the chosen projects folder (basename + path). Click opens History through the path jail. Recents and Open stay. This is not a sandbox.
 - Preferences Library: one **projects folder** grant (GSettings path only). Empty means unset. This is not a sandbox; Open and Files can still open another path.
@@ -66,6 +67,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Recents and the projects library live in the header path panel, not on the empty StatusPage.
 - Fetch and Push are explicit HeaderBar actions. History, Changes, and Conflicts refresh from local `.git` and the worktree without opening sockets.
 - Planning docs: **modes-v2** is the live program (M0–M3 and F1). F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
