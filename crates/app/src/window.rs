@@ -188,6 +188,9 @@ struct HistoryReload {
     changes: ChangesPane,
     conflicts: ConflictsPane,
     modes: adw::ViewStack,
+    history_toggle: gtk::ToggleButton,
+    mode_cluster: gtk::Box,
+    toggle_history: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
     monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
@@ -432,8 +435,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository",
         "<Control>o",
     ));
-    file_section.append(Some("_Fetch"), Some("win.fetch"));
-    file_section.append(Some("_Push"), Some("win.push"));
+    let fetch_item = gio::MenuItem::new(Some("_Fetch"), Some("win.fetch"));
+    fetch_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&fetch_item);
+    let push_item = gio::MenuItem::new(Some("_Push"), Some("win.push"));
+    push_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&push_item);
     menu.append_section(None, &file_section);
     let recent_menu = gio::Menu::new();
     fill_recent_menu(&recent_menu, settings.as_ref());
@@ -485,6 +492,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .icon_name("sidebar-show-symbolic")
         .tooltip_text(chrome::tooltip_with_shortcut("Git History", "F9"))
         .active(true)
+        .visible(false)
         .build();
     history_toggle.connect_toggled(clone!(
         #[strong]
@@ -508,7 +516,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     fetch.set_enabled(false);
     let push = gio::SimpleAction::new("push", None);
     push.set_enabled(false);
+    let toggle_history = gio::SimpleAction::new("toggle-history", None);
+    toggle_history.set_enabled(false);
+    toggle_history.connect_activate(clone!(
+        #[strong]
+        split,
+        move |_, _| split.set_show_sidebar(!split.shows_sidebar())
+    ));
+    let mode_cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    mode_cluster.add_css_class("linked");
+    mode_cluster.set_visible(false);
     header.pack_start(&history_toggle);
+    header.pack_start(&mode_cluster);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
@@ -559,6 +578,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         changes: changes.clone(),
         conflicts: conflicts.clone(),
         modes: modes.clone(),
+        history_toggle: history_toggle.clone(),
+        mode_cluster: mode_cluster.clone(),
+        toggle_history: toggle_history.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
         monitors: Rc::new(RefCell::new(Vec::new())),
@@ -674,7 +696,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             ),
         );
     }
-    header.pack_start(&mode_switcher(&modes, &reload));
+    fill_mode_switcher(&reload.mode_cluster, &modes, &reload);
     reload.changes.subject.connect_changed(clone!(
         #[strong]
         reload,
@@ -858,15 +880,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
-    {
-        let toggle_history = gio::SimpleAction::new("toggle-history", None);
-        toggle_history.connect_activate(clone!(
-            #[strong]
-            split,
-            move |_, _| split.set_show_sidebar(!split.shows_sidebar())
-        ));
-        window.add_action(&toggle_history);
-    }
+    window.add_action(&reload.toggle_history);
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
@@ -981,10 +995,7 @@ fn install_picker_css() {
 }
 
 /// Linked Changes · History · Conflicts toggles. F9 sidebar toggle is not History mode.
-fn mode_switcher(modes: &adw::ViewStack, reload: &HistoryReload) -> gtk::Box {
-    let cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    cluster.add_css_class("linked");
-
+fn fill_mode_switcher(cluster: &gtk::Box, modes: &adw::ViewStack, reload: &HistoryReload) {
     let changes = mode_toggle("document-edit-symbolic", "Changes", false);
     let history = mode_toggle("document-open-recent-symbolic", "History", true);
     let conflicts = mode_toggle("dialog-warning-symbolic", "Conflicts", false);
@@ -999,7 +1010,20 @@ fn mode_switcher(modes: &adw::ViewStack, reload: &HistoryReload) -> gtk::Box {
     cluster.append(&changes);
     cluster.append(&history);
     cluster.append(&conflicts);
-    cluster
+}
+
+/// Repo-only HeaderBar chrome and Fetch/Push. Hidden until a worktree is open.
+fn repo_chrome_visible(repo_open: bool) -> bool {
+    repo_open
+}
+
+fn sync_repo_chrome(reload: &HistoryReload) {
+    let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
+    reload.history_toggle.set_visible(visible);
+    reload.mode_cluster.set_visible(visible);
+    reload.toggle_history.set_enabled(visible);
+    reload.fetch.set_enabled(visible);
+    reload.push.set_enabled(visible);
 }
 
 fn mode_toggle(icon: &str, label: &'static str, active: bool) -> gtk::ToggleButton {
@@ -2059,8 +2083,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
             reload.library_monitors.borrow_mut().clear();
-            reload.fetch.set_enabled(true);
-            reload.push.set_enabled(true);
+            sync_repo_chrome(reload);
             start_repo_watch(reload, &path);
             refresh_changes(reload);
             refresh_conflicts(reload);
@@ -4018,7 +4041,7 @@ mod picker_size {
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
         picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
         picker_height_frame, picker_overlay_rect, picker_placement, point_in_rect,
-        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        repo_chrome_visible, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -4131,6 +4154,12 @@ mod picker_size {
         assert!(!picker_escape_should_close(false, true));
         assert!(!picker_escape_should_close(true, false));
         assert!(!picker_escape_should_close(false, false));
+    }
+
+    #[test]
+    fn repo_chrome_hidden_until_a_repository_is_open() {
+        assert!(!repo_chrome_visible(false));
+        assert!(repo_chrome_visible(true));
     }
 
     #[test]

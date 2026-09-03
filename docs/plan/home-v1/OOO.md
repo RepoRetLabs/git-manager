@@ -1,7 +1,7 @@
 ---
 title: "home-v1 — order of operations"
 description: Path button and header-attached repository panel after library-v1.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -9,8 +9,8 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ./h1b.md
   - ./h1c.md
+  - ./h2.md
   - ../../WORKBOARD.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
@@ -128,7 +128,7 @@ H3 Close repository
 
 ### Active phase brief
 
-H1c shipped. Do not start H2 until the board marks it `active`.
+H2 shipped. Do not start H3 until the board marks it `active`.
 
 ---
 
@@ -173,6 +173,7 @@ Do not invent `meson test` / `cargo test` as Domain A/B.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | H2 home chrome (2026-09-02) |
 | 1.0.2 | H1c overlay dropdown (2026-09-02) |
 | 1.0.1 | H1b panel list order (2026-09-02) |
 | 1.0.0 | Program open; H1 path button + panel (2026-09-02) |
