@@ -118,14 +118,14 @@ anyhow = "1"
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: one OverlaySplitView. Sidebar title is a **Changes / History** DropDown (branch dropdown is History-only). HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; button and dropdown 400px; Ctrl+O toggles the list; Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9 (sidebar) and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes lists live in the sidebar with a commit composer in the content. Conflicts remain ours/theirs/result (wizard under Changes). Live refresh watches `.git` (no silent fetch). History sidebar width is 228–289px; Changes is wider.
+Chrome: one OverlaySplitView. Sidebar title is a **Changes / History** DropDown (branch dropdown is History-only). HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; button and dropdown 400px; Ctrl+O toggles the list; Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9 (sidebar) and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes lists live in the sidebar; click a path for the same Before / After preview as History; the commit composer is a content bottom bar. Conflicts remain ours/theirs/result (wizard under Changes). Live refresh watches `.git` (no silent fetch). History sidebar width is 228–289px; Changes is wider.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
 2. Walk commits → one-line expander rows (no wrap).
 3. Expand a commit → file list + monospace message (untrusted data).
 4. Select a file → before/after `sourceview5::View` (guessed language).
-5. Changes: `git2` status, stage worktree bytes as data, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
+5. Changes: `git2` status, stage worktree bytes as data, click a path for worktree/index Before/After, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
 6. Conflicts: load index stages, edit Result as data, confirmed write and stage.
 7. Fetch/Push: explicit primary-menu actions and `auth-git2::GitAuthenticator`. Live local refresh does not open sockets.
 

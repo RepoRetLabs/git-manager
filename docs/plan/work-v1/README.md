@@ -27,7 +27,7 @@ last_updated: "2026-09-02"
 |-------|--------|
 | **Program id** | `work-v1` |
 | **Status** | `active` |
-| **Next phase** | **W2** |
+| **Next phase** | **W2** (`active`) |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (chrome wording only) · `crates/app/src/chrome.rs` shortcuts |
 
 ## Contents of this annex
@@ -38,6 +38,7 @@ last_updated: "2026-09-02"
 | [OOO.md](./OOO.md) | Goals, locked decisions, master OOO, verify, risks |
 | [w0.md](./w0.md) | W0 Progress Tracker (worktree `FileSides` + default mode rule) |
 | [w1.md](./w1.md) | W1 Progress Tracker (sidebar dropdown + one split) |
+| [w2.md](./w2.md) | W2 Progress Tracker (Changes A/B) |
 
 ## Rules
 

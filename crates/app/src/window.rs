@@ -62,6 +62,7 @@ use crate::theme;
 #[derive(Clone)]
 struct PreviewPane {
     stack: gtk::Stack,
+    empty: adw::StatusPage,
     before_buf: sourceview5::Buffer,
     after_buf: sourceview5::Buffer,
     before_view: PreviewDiffView,
@@ -142,6 +143,11 @@ impl PreviewPane {
         schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
     }
 
+    fn set_empty_copy(&self, title: &str, description: &str) {
+        self.empty.set_title(title);
+        self.empty.set_description(Some(description));
+    }
+
     fn refresh_open_button(&self) {
         let ok = match (
             self.opened_repo.borrow().as_ref(),
@@ -204,7 +210,6 @@ struct HistoryReload {
     conflicts: ConflictsPane,
     split: adw::OverlaySplitView,
     sidebar_stack: gtk::Stack,
-    content_stack: gtk::Stack,
     mode_dropdown: gtk::DropDown,
     ignore_mode: Rc<Cell<bool>>,
     history_toggle: gtk::ToggleButton,
@@ -245,10 +250,12 @@ struct ChangesPane {
     unstaged_wrap: gtk::Box,
     staged_wrap: gtk::Box,
     conflicts_wrap: gtk::Box,
+    composer: gtk::Box,
     subject: gtk::Entry,
     body: gtk::TextView,
     commit: gtk::Button,
     last: Rc<RefCell<Option<git::WorktreeStatus>>>,
+    current: Rc<RefCell<Option<(String, git::StatusSide)>>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -393,14 +400,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
-    let content_stack = gtk::Stack::new();
-    content_stack.add_named(&preview.stack, Some("history"));
-    content_stack.add_named(&changes.stack, Some("changes"));
-    content_stack.set_visible_child_name("history");
+    let content_view = adw::ToolbarView::new();
+    content_view.add_css_class("changes-panel");
+    content_view.set_content(Some(&preview.stack));
+    content_view.add_bottom_bar(&changes.composer);
+    changes.composer.set_visible(false);
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
-        .content(&content_stack)
+        .content(&content_view)
         .min_sidebar_width(hist_min)
         .max_sidebar_width(hist_max)
         .sidebar_width_fraction(hist_frac)
@@ -606,7 +614,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         conflicts: conflicts.clone(),
         split: split.clone(),
         sidebar_stack: sidebar_stack.clone(),
-        content_stack: content_stack.clone(),
         mode_dropdown: mode_dropdown.clone(),
         ignore_mode: Rc::new(Cell::new(false)),
         history_toggle: history_toggle.clone(),
@@ -1123,7 +1130,6 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
         git::SidebarMode::History => "history",
     };
     reload.sidebar_stack.set_visible_child_name(name);
-    reload.content_stack.set_visible_child_name(name);
     reload
         .branches
         .set_visible(mode == git::SidebarMode::History);
@@ -1134,8 +1140,26 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
         reload.ignore_mode.set(false);
     }
     reload.split.queue_allocate();
-    if mode == git::SidebarMode::Changes {
-        refresh_changes(reload);
+    match mode {
+        git::SidebarMode::History => {
+            reload.changes.composer.set_visible(false);
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Expand a commit and choose a file to compare before and after.",
+            );
+            reload.preview.show_none();
+        }
+        git::SidebarMode::Changes => {
+            if let Some(row) = reload.selected_file.borrow_mut().take() {
+                row.remove_css_class("selected");
+            }
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Choose a path in the sidebar to compare before and after.",
+            );
+            reload.preview.show_none();
+            refresh_changes(reload);
+        }
     }
 }
 
@@ -1174,6 +1198,7 @@ fn unload_repository(reload: &HistoryReload) {
         row.remove_css_class("selected");
     }
     reload.preview.show_none();
+    reload.changes.current.replace(None);
     replace_rows(&[], reload);
     reload.ignore_branch.set(true);
     reload.branches.set_model(Some(&gtk::StringList::new(&[])));
@@ -1277,7 +1302,6 @@ fn build_changes_pane() -> ChangesPane {
     let work = adw::ToolbarView::new();
     work.add_css_class("changes-panel");
     work.set_content(Some(&pick));
-    work.add_bottom_bar(&composer);
 
     let stack = gtk::Stack::new();
     stack.add_named(&none, Some("none"));
@@ -1294,10 +1318,12 @@ fn build_changes_pane() -> ChangesPane {
         unstaged_wrap,
         staged_wrap,
         conflicts_wrap,
+        composer,
         subject,
         body,
         commit,
         last: Rc::new(RefCell::new(None)),
+        current: Rc::new(RefCell::new(None)),
     }
 }
 
@@ -1496,6 +1522,8 @@ fn refresh_changes(reload: &HistoryReload) {
         reload.changes.stack.set_visible_child_name("none");
         reload.changes.commit.set_sensitive(false);
         reload.changes.last.replace(None);
+        reload.changes.current.replace(None);
+        reload.changes.composer.set_visible(false);
         return;
     };
     match git::load_status(&path) {
@@ -1507,6 +1535,8 @@ fn refresh_changes(reload: &HistoryReload) {
             reload.changes.stack.set_visible_child_name("none");
             reload.changes.commit.set_sensitive(false);
             reload.changes.last.replace(None);
+            reload.changes.current.replace(None);
+            reload.changes.composer.set_visible(false);
         }
     }
 }
@@ -1563,6 +1593,26 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     }
     reload.changes.last.replace(Some(status.clone()));
     update_commit_sensitive(reload, status);
+    if sidebar_mode_from_index(reload.mode_dropdown.selected()) != Some(git::SidebarMode::Changes) {
+        reload.changes.composer.set_visible(false);
+        return;
+    }
+    if status.is_clean() {
+        reload.changes.current.replace(None);
+        reload.changes.composer.set_visible(false);
+        reload.preview.set_empty_copy(
+            "No local changes",
+            "The working tree matches the current commit.",
+        );
+        reload.preview.show_none();
+        return;
+    }
+    reload.changes.composer.set_visible(true);
+    reload.preview.set_empty_copy(
+        "Select a file",
+        "Choose a path in the sidebar to compare before and after.",
+    );
+    restore_change_preview(reload, status);
 }
 
 fn clear_listbox(list: &gtk::ListBox) {
@@ -1581,7 +1631,7 @@ fn append_change_row(
     let row = adw::ActionRow::builder()
         .title(recents::basename_label(Path::new(path)))
         .subtitle(path)
-        .activatable(false)
+        .activatable(stage.is_some())
         .build();
     let badge = gtk::Label::builder()
         .label(status_kind_label(kind))
@@ -1617,7 +1667,118 @@ fn append_change_row(
         ));
         row.add_suffix(&button);
     }
+    if let Some(unstaged) = stage {
+        let side = if unstaged {
+            git::StatusSide::Unstaged
+        } else {
+            git::StatusSide::Staged
+        };
+        let file = path.to_string();
+        row.connect_activated(clone!(
+            #[strong]
+            reload,
+            move |row| show_change_sides(&reload, &file, side, row)
+        ));
+    }
     list.append(&row);
+}
+
+/// Which A/B pair to load after a Changes list rebuild.
+#[must_use]
+fn change_preview_side(entry: &git::StatusEntry, last: git::StatusSide) -> Option<git::StatusSide> {
+    if entry.staged == Some(git::StatusKind::Conflicted)
+        || entry.unstaged == Some(git::StatusKind::Conflicted)
+    {
+        return None;
+    }
+    match last {
+        git::StatusSide::Unstaged if entry.unstaged.is_some() => Some(git::StatusSide::Unstaged),
+        git::StatusSide::Staged if entry.staged.is_some() => Some(git::StatusSide::Staged),
+        _ if entry.unstaged.is_some() => Some(git::StatusSide::Unstaged),
+        _ if entry.staged.is_some() => Some(git::StatusSide::Staged),
+        _ => None,
+    }
+}
+
+fn clear_change_row_highlights(reload: &HistoryReload) {
+    for list in [
+        &reload.changes.unstaged,
+        &reload.changes.staged,
+        &reload.changes.conflicts,
+    ] {
+        let mut i = 0;
+        while let Some(row) = list.row_at_index(i) {
+            row.remove_css_class("selected");
+            i += 1;
+        }
+    }
+}
+
+fn highlight_change_row(list: &gtk::ListBox, path: &str) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if let Ok(action) = row.downcast::<adw::ActionRow>() {
+            if action.subtitle().as_deref() == Some(path) {
+                action.add_css_class("selected");
+                return;
+            }
+        }
+        i += 1;
+    }
+}
+
+fn show_change_sides(
+    reload: &HistoryReload,
+    path: &str,
+    side: git::StatusSide,
+    row: &adw::ActionRow,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    clear_change_row_highlights(reload);
+    row.add_css_class("selected");
+    reload
+        .changes
+        .current
+        .replace(Some((path.to_string(), side)));
+    match git::load_worktree_sides(&repo, Path::new(path), side) {
+        Ok(sides) => reload.preview.show_sides(&sides),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+    }
+}
+
+fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let Some((path, last)) = reload.changes.current.borrow().clone() else {
+        reload.preview.show_none();
+        return;
+    };
+    let Some(entry) = status.entries.iter().find(|entry| entry.path == path) else {
+        reload.changes.current.replace(None);
+        reload.preview.show_none();
+        return;
+    };
+    let Some(side) = change_preview_side(entry, last) else {
+        reload.changes.current.replace(None);
+        reload.preview.show_none();
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    clear_change_row_highlights(reload);
+    let list = match side {
+        git::StatusSide::Unstaged => &reload.changes.unstaged,
+        git::StatusSide::Staged => &reload.changes.staged,
+    };
+    highlight_change_row(list, &path);
+    reload.changes.current.replace(Some((path.clone(), side)));
+    match git::load_worktree_sides(&repo, Path::new(&path), side) {
+        Ok(sides) => reload.preview.show_sides(&sides),
+        Err(_) => reload.preview.show_none(),
+    }
 }
 
 fn status_kind_label(kind: git::StatusKind) -> &'static str {
@@ -3790,6 +3951,7 @@ fn build_preview_pane(
 
     let pane = PreviewPane {
         stack,
+        empty,
         before_buf,
         after_buf,
         before_view,
@@ -4477,17 +4639,17 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
-        picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
-        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
-        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_index, sidebar_mode_from_index, sidebar_width_preset, PickerKeyAction, PickerNav,
-        CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN, HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX,
-        HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS,
+        change_preview_side, click_closes_picker, overlay_margin_start, overlay_margin_top,
+        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
+        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
+        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
+        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
+        point_in_rect, repo_chrome_visible, sidebar_index, sidebar_mode_from_index,
+        sidebar_width_preset, PickerKeyAction, PickerNav, CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN,
+        HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX, HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX,
+        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
     };
-    use crate::git::SidebarMode;
+    use crate::git::{SidebarMode, StatusEntry, StatusKind, StatusSide};
 
     #[test]
     fn picker_height_cap_prefers_room_when_tighter_than_90() {
@@ -4638,6 +4800,54 @@ mod picker_size {
         assert_eq!(sidebar_mode_from_index(0), Some(SidebarMode::Changes));
         assert_eq!(sidebar_mode_from_index(1), Some(SidebarMode::History));
         assert_eq!(sidebar_mode_from_index(2), None);
+    }
+
+    fn status_entry(
+        path: &str,
+        staged: Option<StatusKind>,
+        unstaged: Option<StatusKind>,
+    ) -> StatusEntry {
+        StatusEntry {
+            path: path.to_string(),
+            staged,
+            unstaged,
+        }
+    }
+
+    #[test]
+    fn change_preview_side_keeps_last_when_still_present() {
+        let entry = status_entry(
+            "a.txt",
+            Some(StatusKind::Modified),
+            Some(StatusKind::Modified),
+        );
+        assert_eq!(
+            change_preview_side(&entry, StatusSide::Staged),
+            Some(StatusSide::Staged)
+        );
+        assert_eq!(
+            change_preview_side(&entry, StatusSide::Unstaged),
+            Some(StatusSide::Unstaged)
+        );
+    }
+
+    #[test]
+    fn change_preview_side_follows_path_after_stage() {
+        let entry = status_entry("a.txt", Some(StatusKind::Modified), None);
+        assert_eq!(
+            change_preview_side(&entry, StatusSide::Unstaged),
+            Some(StatusSide::Staged)
+        );
+    }
+
+    #[test]
+    fn change_preview_side_skips_conflicted() {
+        let entry = status_entry(
+            "a.txt",
+            Some(StatusKind::Conflicted),
+            Some(StatusKind::Conflicted),
+        );
+        assert_eq!(change_preview_side(&entry, StatusSide::Unstaged), None);
     }
 
     #[test]
