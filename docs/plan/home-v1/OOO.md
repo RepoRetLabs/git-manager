@@ -128,9 +128,7 @@ H3 Close repository
 
 ### Active phase brief
 
-### H1c
-
-`GtkPopover` on the path `MenuButton`. Does not add a second toolbar. Height 90% of the window; width of the path button. Resize with the Gdk surface layout. Tracker: [h1c.md](./h1c.md).
+H1c shipped. Do not start H2 until the board marks it `active`.
 
 ---
 
