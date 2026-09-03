@@ -272,6 +272,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_col.append(&library_section);
     let picker_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(false)
         .propagate_natural_width(true)
         .propagate_natural_height(true)
         .child(&picker_col)
@@ -540,8 +541,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |_| {
-            size_picker_dropdown(&reload);
             fill_library(&reload);
+            size_picker_dropdown(&reload);
             start_library_watches(&reload);
         }
     ));
@@ -791,6 +792,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
+    window.connect_fullscreened_notify(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.picker_popover.is_visible() {
+                size_picker_dropdown(&reload);
+            }
+        }
+    ));
     window.connect_realize(clone!(
         #[strong]
         reload,
@@ -818,8 +828,8 @@ fn install_picker_css() {
     ONCE.call_once(|| {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
-            "popover.picker-dropdown { min-width: 0; }
-             popover.picker-dropdown > contents { min-width: 0; padding: 0; }",
+            "popover.picker-dropdown { min-width: 0; min-height: 0; }
+             popover.picker-dropdown > contents { min-width: 0; min-height: 0; padding: 0; }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
@@ -1924,26 +1934,36 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     }
 }
 
-/// Overlay dropdown: width matches the path button; height is 90% of the window.
+/// Overlay dropdown: width matches the path button; height fits the list
+/// up to 90% of the window (including fullscreen).
 fn size_picker_dropdown(reload: &HistoryReload) {
     let width = reload.path_button.width();
-    let height = reload
-        .path_button
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok())
-        .map(|window| window.height())
-        .unwrap_or(0);
+    let height = picker_host_height(reload.path_button.upcast_ref());
     if width <= 0 || height <= 0 {
         return;
     }
     let width = width.clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX);
-    let drop_h = ((f64::from(height) * 0.9).round() as i32).max(1);
+    let max_h = ((f64::from(height) * 0.9).round() as i32).max(1);
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
-    reload.picker_scroll.set_min_content_height(drop_h);
-    reload.picker_scroll.set_max_content_height(drop_h);
-    reload.picker_scroll.set_size_request(width, drop_h);
-    reload.picker_popover.set_size_request(width, drop_h);
+    reload.picker_scroll.set_min_content_height(-1);
+    reload.picker_scroll.set_max_content_height(max_h);
+    reload.picker_scroll.set_size_request(width, -1);
+    reload.picker_popover.set_size_request(width, -1);
+}
+
+fn picker_host_height(widget: &gtk::Widget) -> i32 {
+    let Some(root) = widget.root() else {
+        return 0;
+    };
+    let Ok(window) = root.downcast::<gtk::Window>() else {
+        return 0;
+    };
+    let mut height = window.height();
+    if let Some(surface) = window.surface() {
+        height = height.max(surface.height());
+    }
+    height
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
@@ -2116,6 +2136,9 @@ fn fill_library(reload: &HistoryReload) {
     reload.library_empty.set_visible(rows == 0);
     schedule_library_hints(reload);
     start_library_watches(reload);
+    if reload.picker_popover.is_visible() {
+        size_picker_dropdown(reload);
+    }
 }
 
 fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {
