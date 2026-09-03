@@ -1,7 +1,7 @@
 ---
 title: "home-v1 — order of operations"
 description: Path button and header-attached repository panel after library-v1.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -10,6 +10,7 @@ doc_type: plan
 related:
   - ./README.md
   - ./h1.md
+  - ./h1b.md
   - ../../WORKBOARD.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
@@ -78,7 +79,7 @@ Open / CLI / Files remain extra grants.
 | Surface | Paths |
 |---------|--------|
 | Window chrome | `crates/app/src/window.rs` |
-| Recents / library APIs | `crates/app/src/recents.rs`, `library.rs` — **read**; no store-shape change |
+| Recents / library APIs | `recents.rs` store unchanged; `library.rs` may order by opened + mtime |
 | L4 | `CHANGELOG.md`, `README.md`, `PLAN-CONCEPT.md`, `data/git-mgr.1`, gschema description |
 | Execution | `docs/WORKBOARD.md`, this annex |
 
@@ -87,6 +88,7 @@ Open / CLI / Files remain extra grants.
 | Phase | Allow | Deny |
 |-------|--------|------|
 | **H1** | Path button, revealer panel, empty StatusPage stripped, watch gate, L4 copy for home access | Hide Fetch/Push/modes/F9; Close repository; nautilus; SECURITY rewrite; official-NEW |
+| **H1b** | Drop panel recents section; last-opened then mtime; Choose Folder at bottom | H2 chrome; Restore Session; change recents **store** shape |
 | **H2** | Hide repo-only chrome until a repo is open | Close repository; Restore Session |
 | **H3** | Close repository returns canvas to empty; path button stays | Quit on close; auto-open last |
 
@@ -97,6 +99,10 @@ Open / CLI / Files remain extra grants.
 ```text
 H1 Path button + repository panel
    → Button always visible; panel lists recents then library; open collapses panel
+        │
+        ▼
+H1b Panel list
+   → One projects list; last-opened then mtime; Choose Folder at bottom
         │
         ▼
 H2 Home chrome
@@ -110,14 +116,15 @@ H3 Close repository
 | Phase | Theme | Why this order | Exit criterion |
 |-------|--------|----------------|----------------|
 | **H1** | Access method | Picker must exist before chrome/close | UI contracts in [h1.md](./h1.md) |
+| **H1b** | List order | Panel exists; sort/copy before chrome | UI contracts in [h1b.md](./h1b.md) |
 | **H2** | Chrome | Modes on an empty canvas are noise | Repo-only actions hidden until open |
 | **H3** | Return | Needs H1 button + H2 visibility | Close does not quit; panel stays |
 
 ### Active phase brief
 
-### H1
+### H1b
 
-ToggleButton title widget (ellipsizing label + `pan-down-symbolic`). `GtkRevealer` `SlideDown` as a second `AdwToolbarView` top bar. Recents first, then library. Drop the splash Open pill. Short grant caption (`Looking under {display_path}.`). Empty History StatusPage has no lists. `start_library_watches` only while revealed. Tracker: [h1.md](./h1.md).
+One projects list in the header panel. Recents **section** gone; GSettings recents still rank last-opened. Remaining rows: local `.git` (else directory) mtime, newer first. Nested expanders: children ordered the same way; the group sorts by best child. Choose / Change Folder under the list. Tracker: [h1b.md](./h1b.md).
 
 ---
 
@@ -126,6 +133,7 @@ ToggleButton title widget (ellipsizing label + `pan-down-symbolic`). `GtkReveale
 | Phase | Declared gates / checks |
 |-------|-------------------------|
 | H1 | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`; author checklist; last “not a sandbox” citations remain (Preferences + SECURITY) |
+| H1b | Same Rust gates; sort fixtures; panel has no Recents heading |
 | H2 | Same Rust gates; visual: repo chrome hidden on launch |
 | H3 | Same Rust gates; Close does not quit |
 
@@ -138,6 +146,7 @@ Do not invent `meson test` / `cargo test` as Domain A/B.
 | Phase | L4 owners to update |
 |-------|---------------------|
 | H1 | `CHANGELOG.md` · `README.md` · `PLAN-CONCEPT.md` §5 · `git-mgr(1)` · gschema recents description if it still says “empty home lists” |
+| H1b | `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `git-mgr(1)` · gschema recents description |
 | H2 | `CHANGELOG.md` · PLAN-CONCEPT chrome sentence |
 | H3 | `CHANGELOG.md` · README / man if Close is user-visible |
 
@@ -158,4 +167,5 @@ Do not invent `meson test` / `cargo test` as Domain A/B.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | H1b panel list order (2026-09-02) |
 | 1.0.0 | Program open; H1 path button + panel (2026-09-02) |

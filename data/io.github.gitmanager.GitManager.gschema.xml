@@ -30,7 +30,7 @@
     <key name="recent-repositories" type="as">
       <default>[]</default>
       <summary>Recent repository paths</summary>
-      <description>Absolute local filesystem paths of recently opened Git repositories (most recent first, cap 10). The header repository panel lists up to five. Paths only; never file contents, diffs, or credentials. The application does not restore the last session on launch.</description>
+      <description>Absolute local filesystem paths of recently opened Git repositories (most recent first, cap 10). Used to order the projects panel (last opened first) and the primary-menu Recent section. Paths only; never file contents, diffs, or credentials. The application does not restore the last session on launch.</description>
     </key>
     <key name="projects-folder" type="s">
       <default>''</default>

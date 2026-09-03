@@ -16,7 +16,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [home-v1](./home-v1/) | active | Path button + header-attached repository panel. H1 done; H2 open. |
+| [home-v1](./home-v1/) | active | Path button + repository panel. H1b list order. |
 | [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology. |
 | [archive/library-v1](./archive/library-v1/) | done | Projects folder, worktree library, local needs-work. Archaeology. |
 | [archive/modes-v2](./archive/modes-v2/) | done | M0–M3 and F1 shipped. Archaeology. |

@@ -4,9 +4,11 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
+use std::cmp::Ordering;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::git::{self, ResolveError};
 
@@ -77,9 +79,18 @@ pub fn is_worktree_dir(path: &Path) -> bool {
 ///
 /// Depth **1** (default): the grant itself if it is a worktree, plus immediate
 /// child worktrees. Nested repos (`root/a/repo`) are omitted until `root/a` is
-/// listed. Does not parse gitdir or call `git2`.
+/// listed. Does not parse gitdir or call `git2`. Order is mtime (newer first)
+/// when `opened` is empty — see [`list_worktrees_ordered`].
 #[must_use]
 pub fn list_worktrees_under(root: &Path, depth: u32) -> WorktreeList {
+    list_worktrees_ordered(root, depth, &[])
+}
+
+/// Like [`list_worktrees_under`], with last-opened (canonical match in
+/// `opened`, most recent first) before remaining paths by mtime. Truncates
+/// **after** that sort.
+#[must_use]
+pub fn list_worktrees_ordered(root: &Path, depth: u32, opened: &[String]) -> WorktreeList {
     let Ok(grant) = fs::canonicalize(root) else {
         return WorktreeList {
             paths: Vec::new(),
@@ -93,14 +104,55 @@ pub fn list_worktrees_under(root: &Path, depth: u32) -> WorktreeList {
     if depth >= 1 {
         collect_child_worktrees(&grant, depth, &grant, &mut paths);
     }
-    paths.sort_by(|left, right| {
-        let left_name = left.file_name().unwrap_or_default();
-        let right_name = right.file_name().unwrap_or_default();
-        left_name.cmp(right_name).then_with(|| left.cmp(right))
-    });
+    order_worktrees(&mut paths, opened);
     let truncated = paths.len() > LIBRARY_ROW_CAP;
     paths.truncate(LIBRARY_ROW_CAP);
     WorktreeList { paths, truncated }
+}
+
+/// Last-opened index (most recent = 0), then `.git`/directory mtime newer first.
+pub fn order_worktrees(paths: &mut [PathBuf], opened: &[String]) {
+    paths.sort_by(|left, right| cmp_worktrees(left, right, opened));
+}
+
+/// Compare two worktree paths for the projects panel.
+#[must_use]
+pub fn cmp_worktrees(left: &Path, right: &Path, opened: &[String]) -> Ordering {
+    match (opened_rank(opened, left), opened_rank(opened, right)) {
+        (Some(left_rank), Some(right_rank)) => left_rank
+            .cmp(&right_rank)
+            .then_with(|| worktree_mtime(right).cmp(&worktree_mtime(left)))
+            .then_with(|| left.cmp(right)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => worktree_mtime(right)
+            .cmp(&worktree_mtime(left))
+            .then_with(|| left.cmp(right)),
+    }
+}
+
+/// Index in `opened` (already most-recent first) after canonicalize.
+#[must_use]
+pub fn opened_rank(opened: &[String], path: &Path) -> Option<usize> {
+    let canon = fs::canonicalize(path).ok();
+    opened.iter().position(|stored| {
+        let stored_path = Path::new(stored.as_str());
+        stored_path == path
+            || canon
+                .as_ref()
+                .is_some_and(|canon| stored_path == canon.as_path())
+            || fs::canonicalize(stored_path).ok().as_ref() == canon.as_ref()
+    })
+}
+
+/// `stat` of `path/.git` mtime, else `path`. Not a git2 walk.
+#[must_use]
+pub fn worktree_mtime(path: &Path) -> SystemTime {
+    let git = path.join(".git");
+    git.metadata()
+        .and_then(|meta| meta.modified())
+        .or_else(|_| path.metadata().and_then(|meta| meta.modified()))
+        .unwrap_or(UNIX_EPOCH)
 }
 
 fn collect_child_worktrees(dir: &Path, depth: u32, grant: &Path, out: &mut Vec<PathBuf>) {
@@ -401,5 +453,53 @@ mod tests {
         drop(annotated);
         assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Conflicted));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn set_git_mtime(worktree: &Path, secs: u64) {
+        let git = worktree.join(".git");
+        let time = UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        std::fs::File::open(&git)
+            .expect("open .git")
+            .set_modified(time)
+            .expect("mtime");
+    }
+
+    #[test]
+    fn order_worktrees_opened_then_mtime() {
+        let grant = unique_dir();
+        let older = grant.join("aaa");
+        let opened = grant.join("bbb");
+        let newer = grant.join("ccc");
+        std::fs::create_dir_all(&grant).expect("grant");
+        init_repo(&older);
+        init_repo(&opened);
+        init_repo(&newer);
+        set_git_mtime(&older, 1_000);
+        set_git_mtime(&opened, 500);
+        set_git_mtime(&newer, 2_000);
+        let opened_store = vec![opened.to_string_lossy().into_owned()];
+        let listed = list_worktrees_ordered(&grant, 1, &opened_store);
+        assert_eq!(listed.paths.len(), 3);
+        assert!(same_canon(&listed.paths[0], &opened));
+        assert!(same_canon(&listed.paths[1], &newer));
+        assert!(same_canon(&listed.paths[2], &older));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn order_worktrees_mtime_when_not_opened() {
+        let grant = unique_dir();
+        let older = grant.join("aaa");
+        let newer = grant.join("zzz");
+        std::fs::create_dir_all(&grant).expect("grant");
+        init_repo(&older);
+        init_repo(&newer);
+        set_git_mtime(&older, 1_000);
+        set_git_mtime(&newer, 2_000);
+        let listed = list_worktrees_under(&grant, 1);
+        assert_eq!(listed.paths.len(), 2);
+        assert!(same_canon(&listed.paths[0], &newer));
+        assert!(same_canon(&listed.paths[1], &older));
+        let _ = std::fs::remove_dir_all(&grant);
     }
 }

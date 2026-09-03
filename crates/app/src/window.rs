@@ -6,18 +6,19 @@
 //! before/after SourceViews.
 
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    ActionableExt, AdjustmentExt, Cast, EditableExt, SettingsExt, TextBufferExt, TextTagExt,
-    TextViewExt, WidgetExt,
+    AdjustmentExt, Cast, EditableExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
+    WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -149,8 +150,6 @@ struct HistoryReload {
     path_button: gtk::ToggleButton,
     picker_revealer: gtk::Revealer,
     recent_menu: gio::Menu,
-    home_list: gtk::ListBox,
-    home_section: gtk::Box,
     library_list: gtk::ListBox,
     library_banner: gtk::Label,
     library_choose: gtk::Button,
@@ -232,21 +231,6 @@ pub fn open_new_window(app: &adw::Application) {
 fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let settings = settings::load();
 
-    let home_list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    let home_heading = gtk::Label::builder()
-        .label("Recent repositories")
-        .halign(gtk::Align::Start)
-        .css_classes(["heading"])
-        .build();
-    let home_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    home_section.set_hexpand(true);
-    home_section.set_width_request(360);
-    home_section.append(&home_heading);
-    home_section.append(&home_list);
-
     let library_heading = gtk::Label::builder()
         .label("Projects")
         .halign(gtk::Align::Start)
@@ -278,17 +262,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_section.set_width_request(360);
     library_section.append(&library_heading);
     library_section.append(&library_banner);
-    library_section.append(&library_choose);
     library_section.append(&library_list);
     library_section.append(&library_empty);
+    library_section.append(&library_choose);
 
-    fill_home_recents(&home_list, &home_section, settings.as_ref());
     let picker_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
     picker_col.set_margin_start(18);
     picker_col.set_margin_end(18);
     picker_col.set_margin_top(12);
     picker_col.set_margin_bottom(18);
-    picker_col.append(&home_section);
     picker_col.append(&library_section);
     let picker_clamp = adw::Clamp::builder()
         .maximum_size(560)
@@ -536,8 +518,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         path_button: path_button.clone(),
         picker_revealer: picker_revealer.clone(),
         recent_menu: recent_menu.clone(),
-        home_list: home_list.clone(),
-        home_section: home_section.clone(),
         library_list: library_list.clone(),
         library_banner: library_banner.clone(),
         library_choose: library_choose.clone(),
@@ -1949,11 +1929,6 @@ fn update_path_button(reload: &HistoryReload) {
 
 fn refresh_recent_ui(reload: &HistoryReload) {
     fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
-    fill_home_recents(
-        &reload.home_list,
-        &reload.home_section,
-        reload.settings.as_ref(),
-    );
     fill_library(reload);
 }
 
@@ -1970,27 +1945,26 @@ fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
     }
 }
 
-fn fill_home_recents(list: &gtk::ListBox, section: &gtk::Box, settings: Option<&gio::Settings>) {
-    while let Some(row) = list.row_at_index(0) {
-        list.remove(&row);
+struct PickerSort {
+    rank: Option<usize>,
+    mtime: SystemTime,
+    path: PathBuf,
+    row: gtk::ListBoxRow,
+}
+
+fn cmp_picker_sort(left: &PickerSort, right: &PickerSort) -> Ordering {
+    match (left.rank, right.rank) {
+        (Some(left_rank), Some(right_rank)) => left_rank
+            .cmp(&right_rank)
+            .then_with(|| right.mtime.cmp(&left.mtime))
+            .then_with(|| left.path.cmp(&right.path)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => right
+            .mtime
+            .cmp(&left.mtime)
+            .then_with(|| left.path.cmp(&right.path)),
     }
-    let paths = recents::visible_home_paths(&recents::load(settings), recents::HOME_CAP);
-    for path in &paths {
-        let file = Path::new(path);
-        let row = adw::ActionRow::builder()
-            .title(recents::basename_label(file))
-            .subtitle(recents::display_path(file))
-            .activatable(true)
-            .build();
-        row.set_action_name(Some("win.open-repository-path"));
-        row.set_action_target_value(Some(&path.to_variant()));
-        row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
-        let chevron = gtk::Image::from_icon_name("go-next-symbolic");
-        chevron.add_css_class("dim-label");
-        row.add_suffix(&chevron);
-        list.append(&row);
-    }
-    section.set_visible(!paths.is_empty());
 }
 
 fn fill_library(reload: &HistoryReload) {
@@ -2017,21 +1991,25 @@ fn fill_library(reload: &HistoryReload) {
     reload
         .library_banner
         .set_label(&format!("Looking under {}.", recents::display_path(&grant)));
-    let listed = library::list_worktrees_under(&grant, 1);
+    let opened = recents::load(reload.settings.as_ref());
+    let listed = library::list_worktrees_ordered(&grant, 1, &opened);
     if listed.truncated {
         reload
             .overlay
             .add_toast(adw::Toast::new("Project list was truncated."));
     }
-    let mut rows = 0u32;
-    for path in &listed.paths {
-        reload
-            .library_list
-            .append(&library_worktree_row(path, &grant, reload));
-        rows += 1;
-    }
+    let mut pending: Vec<PickerSort> = listed
+        .paths
+        .iter()
+        .map(|path| PickerSort {
+            rank: library::opened_rank(&opened, path),
+            mtime: library::worktree_mtime(path),
+            path: path.clone(),
+            row: library_worktree_row(path, &grant, reload).upcast(),
+        })
+        .collect();
     if let Ok(entries) = std::fs::read_dir(&grant) {
-        let mut dirs: Vec<PathBuf> = entries
+        let dirs: Vec<PathBuf> = entries
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| {
@@ -2040,9 +2018,8 @@ fn fill_library(reload: &HistoryReload) {
                     && !library::is_worktree_dir(path)
             })
             .collect();
-        dirs.sort();
         for dir in dirs {
-            let nested = library::list_worktrees_under(&dir, 1);
+            let nested = library::list_worktrees_ordered(&dir, 1, &opened);
             if nested.paths.is_empty() {
                 continue;
             }
@@ -2070,9 +2047,29 @@ fn fill_library(reload: &HistoryReload) {
                     }
                 ),
             );
-            reload.library_list.append(&expander);
-            rows += 1;
+            let rank = nested
+                .paths
+                .iter()
+                .filter_map(|path| library::opened_rank(&opened, path))
+                .min();
+            let mtime = nested
+                .paths
+                .iter()
+                .map(|path| library::worktree_mtime(path))
+                .max()
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            pending.push(PickerSort {
+                rank,
+                mtime,
+                path: dir,
+                row: expander.upcast(),
+            });
         }
+    }
+    pending.sort_by(cmp_picker_sort);
+    let rows = pending.len() as u32;
+    for item in pending {
+        reload.library_list.append(&item.row);
     }
     reload.library_list.set_visible(rows > 0);
     reload.library_empty.set_visible(rows == 0);

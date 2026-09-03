@@ -48,7 +48,8 @@ last_updated: "2026-09-02"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | H1 | Path button + repository panel | `done` | `38c8087` | Tracker: [home-v1/h1.md](./plan/home-v1/h1.md) |
-| H2 | Hide Fetch/Push/F9/modes until a repo is open | `open` | — | Do not start until H1 `done` |
+| H1b | Panel: no recents section; last-opened then mtime; Choose Folder at bottom | `active` | — | Tracker: [home-v1/h1b.md](./plan/home-v1/h1b.md) |
+| H2 | Hide Fetch/Push/F9/modes until a repo is open | `open` | — | Do not start until H1b `done` |
 | H3 | Close repository returns to empty canvas; panel stays | `open` | — | Do not start until H2 `done` |
 
 ### Last program — library-v1 (complete)
@@ -62,6 +63,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **H1b** marked `active` (panel list order; drop recents section).
 - 2026-09-02 **H1** path button + repository panel (`38c8087`). H2 stays `open`.
 - 2026-09-02 **home-v1** registered. H1 `active` (path button + panel). Do not start H2.
 - 2026-08-27 **library-v1 complete.** P3 local needs-work (`7883afe`); annex archived.

@@ -1,6 +1,8 @@
 //! Recently opened repository paths in GSettings.
 //!
 //! Absolute local filesystem paths only. Never contents, diffs, or credentials.
+//! Used to order the projects panel (last opened first) and the primary-menu
+//! Recent section. Not Restore Session.
 
 use std::path::Path;
 
@@ -9,8 +11,6 @@ use gtk::gio::prelude::*;
 
 pub const KEY_RECENT_REPOSITORIES: &str = "recent-repositories";
 pub const RECENT_CAP: usize = 10;
-/// How many recent paths the header repository panel lists. The store stays `RECENT_CAP`.
-pub const HOME_CAP: usize = 5;
 
 /// Most-recent first. `opened` is stored as the given string if it is an
 /// absolute path; relative and empty strings are ignored. Duplicates (path
@@ -59,19 +59,6 @@ pub fn remember(settings: Option<&gio::Settings>, path: &Path) {
     let opened = stored.to_string_lossy();
     let merged = merge_recent(&load(Some(settings)), opened.as_ref(), RECENT_CAP);
     let _ = settings.set_strv(KEY_RECENT_REPOSITORIES, merged);
-}
-
-/// Most-recent-first paths that still exist as directories, capped at `cap`.
-/// Missing or non-directory entries are skipped so the home list does not
-/// lead with dead rows. Does not rewrite GSettings.
-#[must_use]
-pub fn visible_home_paths(stored: &[String], cap: usize) -> Vec<String> {
-    stored
-        .iter()
-        .filter(|path| Path::new(path.as_str()).is_dir())
-        .take(cap)
-        .cloned()
-        .collect()
 }
 
 /// Last path component for a home/list title. Falls back to [`display_path`].
@@ -173,57 +160,11 @@ mod tests {
     }
 
     #[test]
-    fn home_slice_is_five_most_recent() {
-        let existing: Vec<String> = (0..10).map(|i| format!("/repo-{i}")).collect();
-        let merged = merge_recent(&existing, "/repo-new", RECENT_CAP);
-        let home: Vec<_> = merged.into_iter().take(HOME_CAP).collect();
-        assert_eq!(
-            home,
-            vec!["/repo-new", "/repo-0", "/repo-1", "/repo-2", "/repo-3"]
-        );
-    }
-
-    #[test]
     fn basename_label_uses_last_component() {
         assert_eq!(
             basename_label(Path::new("/home/me/code/git-manager")),
             "git-manager"
         );
         assert_eq!(basename_label(Path::new("/")), display_path(Path::new("/")));
-    }
-
-    #[test]
-    fn visible_home_paths_skips_missing_and_caps() {
-        let tmp = std::env::temp_dir().join(format!(
-            "git-manager-home-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&tmp).expect("temp home fixture");
-        let a = tmp.join("a");
-        let b = tmp.join("b");
-        let c = tmp.join("c");
-        std::fs::create_dir_all(&a).expect("a");
-        std::fs::create_dir_all(&b).expect("b");
-        std::fs::create_dir_all(&c).expect("c");
-        let missing = tmp.join("missing-not-created");
-        let stored = vec![
-            a.to_string_lossy().into_owned(),
-            missing.to_string_lossy().into_owned(),
-            b.to_string_lossy().into_owned(),
-            c.to_string_lossy().into_owned(),
-        ];
-        let home = visible_home_paths(&stored, 2);
-        assert_eq!(
-            home,
-            vec![
-                a.to_string_lossy().into_owned(),
-                b.to_string_lossy().into_owned()
-            ]
-        );
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
