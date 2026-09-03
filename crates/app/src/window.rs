@@ -1643,7 +1643,8 @@ fn append_change_row(
         let button = gtk::Button::builder()
             .label(if stage { "Stage" } else { "Unstage" })
             .valign(gtk::Align::Center)
-            .css_classes(["flat"])
+            .has_frame(false)
+            .css_classes(["flat", "change-stage"])
             .build();
         let file = path.to_string();
         button.connect_clicked(clone!(

@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.1.0] - 2026-08-25
 
+#### Changed
+
+- Changes file rows use the same compact height as History; Stage / Unstage is a small flat control.
+
 #### Added
 
 - Opening a repository with local changes or merge conflicts lands on Changes; a clean tree lands on History. Refresh does not switch the sidebar.
