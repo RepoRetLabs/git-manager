@@ -10,7 +10,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use adw::prelude::*;
@@ -161,6 +161,9 @@ struct HistoryReload {
     picker_panel: gtk::Box,
     picker_scroll: gtk::ScrolledWindow,
     picker_open: Rc<Cell<bool>>,
+    /// Cached overlay allocation `(x, y, width, height)` in host space.
+    /// `get-child-position` must only read this — never `compute_bounds`.
+    picker_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
     library_choose: gtk::Button,
@@ -514,6 +517,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_panel: picker_panel.clone(),
         picker_scroll: picker_scroll.clone(),
         picker_open: Rc::new(Cell::new(false)),
+        picker_alloc: Rc::new(Cell::new(None)),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
         library_choose: library_choose.clone(),
@@ -561,10 +565,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                 "pan-down-symbolic"
             }));
             if open {
+                picker_debug(|| "toggle open".to_string());
                 fill_library(&reload);
                 let placed = size_picker_dropdown(&reload);
                 reload.picker_panel.set_visible(placed);
                 if !placed {
+                    picker_debug(|| "toggle open: placement failed, revert".to_string());
                     button.set_active(false);
                     return;
                 }
@@ -580,7 +586,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     }
                 ));
             } else {
+                picker_debug(|| "toggle close".to_string());
                 reload.picker_panel.set_visible(false);
+                reload.picker_alloc.set(None);
                 reload.library_monitors.borrow_mut().clear();
                 if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
                     id.remove();
@@ -616,30 +624,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     reload.picker_host.connect_get_child_position(clone!(
         #[strong]
         reload,
-        move |host, child| {
+        move |_, child| {
             if !child.has_css_class("picker-dropdown") {
                 return None;
             }
-            let window_h = host
-                .root()
-                .and_then(|root| root.downcast::<gtk::Window>().ok())
-                .map(|window| window.height())
-                .unwrap_or(0);
-            let bounds = reload.path_button.compute_bounds(host)?;
-            let width = picker_alloc_width(reload.path_button.width());
-            let content_h = reload
-                .picker_scroll
-                .child()
-                .map(|child| child.measure(gtk::Orientation::Vertical, width).1)
-                .unwrap_or(1);
-            let (x, y, w, h) = picker_placement(
-                window_h,
-                bounds.x(),
-                bounds.y(),
-                bounds.width(),
-                bounds.height(),
-                content_h,
-            )?;
+            let cached = reload.picker_alloc.get();
+            if cached.is_none() {
+                picker_debug(|| {
+                    "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
+                        .to_string()
+                });
+            }
+            let (x, y, w, h) = picker_overlay_rect(cached);
             Some(gtk::gdk::Rectangle::new(x, y, w, h))
         }
     ));
@@ -2123,20 +2119,55 @@ fn click_closes_picker(
     }
 }
 
+fn picker_debug_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("GIT_MGR_PICKER_DEBUG").is_some())
+}
+
+/// Stderr trace when `GIT_MGR_PICKER_DEBUG` is set. Closed over by layout
+/// code; keep the message lazy so the release path allocates nothing.
+fn picker_debug(message: impl FnOnce() -> String) {
+    if picker_debug_enabled() {
+        eprintln!("git-mgr picker: {}", message());
+    }
+}
+
+/// Store a new overlay allocation. Returns true when the cache changed
+/// (caller may `queue_allocate`). Same numbers must not retrigger layout.
+fn picker_cache_put(
+    cache: &Cell<Option<(i32, i32, i32, i32)>>,
+    next: (i32, i32, i32, i32),
+) -> bool {
+    if cache.get() == Some(next) {
+        false
+    } else {
+        cache.set(Some(next));
+        true
+    }
+}
+
+/// Concrete overlay rect for `get-child-position`. `None` must not fall
+/// through to GTK's default placer (origin + natural size covers the window).
+fn picker_overlay_rect(cached: Option<(i32, i32, i32, i32)>) -> (i32, i32, i32, i32) {
+    cached.unwrap_or((0, 0, 1, 1))
+}
+
 /// Overlay dropdown: width matches the path button; height hugs the list
 /// up to 90% of the window and the remaining space under the path button.
 /// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
-/// Position is applied by `get-child-position`, not widget margins.
+/// Writes the allocation cache; `get-child-position` only reads it.
 fn size_picker_dropdown(reload: &HistoryReload) -> bool {
     let Some(window) = reload
         .path_button
         .root()
         .and_then(|root| root.downcast::<gtk::Window>().ok())
     else {
+        picker_debug(|| "size: no gtk::Window root".to_string());
         return false;
     };
     let window_h = window.height();
     let Some(button_bounds) = reload.path_button.compute_bounds(&reload.picker_host) else {
+        picker_debug(|| "size: path_button.compute_bounds(host) is None".to_string());
         return false;
     };
     let content_h = reload
@@ -2151,7 +2182,7 @@ fn size_picker_dropdown(reload: &HistoryReload) -> bool {
                 .1
         })
         .unwrap_or(1);
-    let Some((_, _, width, height)) = picker_placement(
+    let Some(place) = picker_placement(
         window_h,
         button_bounds.x(),
         button_bounds.y(),
@@ -2159,15 +2190,25 @@ fn size_picker_dropdown(reload: &HistoryReload) -> bool {
         button_bounds.height(),
         content_h,
     ) else {
+        picker_debug(|| format!("size: placement None (window_h={window_h})"));
         return false;
     };
+    let (x, y, width, height) = place;
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
     reload.picker_scroll.set_min_content_height(-1);
     reload.picker_scroll.set_max_content_height(height);
     reload.picker_scroll.set_size_request(width, height);
     reload.picker_panel.set_size_request(width, height);
-    reload.picker_host.queue_allocate();
+    let queued = picker_cache_put(&reload.picker_alloc, place);
+    if queued {
+        picker_debug(|| {
+            format!("size: cache x={x} y={y} {width}x{height} content_h={content_h} queue_allocate")
+        });
+        reload.picker_host.queue_allocate();
+    } else {
+        picker_debug(|| format!("size: unchanged x={x} y={y} {width}x{height}"));
+    }
     true
 }
 
@@ -3783,10 +3824,13 @@ fn wire_fullscreen_chrome(
 
 #[cfg(test)]
 mod picker_size {
+    use std::cell::Cell;
+
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_height_cap, picker_placement, point_in_rect, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        picker_alloc_width, picker_cache_put, picker_height_cap, picker_overlay_rect,
+        picker_placement, point_in_rect, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
+        PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -3861,6 +3905,28 @@ mod picker_size {
         let (_, _, width, _) =
             picker_placement(640, 10.0, 8.0, 800.0, 36.0, 50).expect("sized window");
         assert_eq!(width, PATH_BUTTON_MAX_PX);
+    }
+
+    #[test]
+    fn picker_overlay_rect_empty_cache_is_one_pixel_not_full_window() {
+        assert_eq!(picker_overlay_rect(None), (0, 0, 1, 1));
+    }
+
+    #[test]
+    fn picker_overlay_rect_uses_cache() {
+        assert_eq!(
+            picker_overlay_rect(Some((400, 43, 200, 120))),
+            (400, 43, 200, 120)
+        );
+    }
+
+    #[test]
+    fn picker_cache_put_skips_relayout_when_unchanged() {
+        let cache = Cell::new(None);
+        assert!(picker_cache_put(&cache, (10, 20, 200, 100)));
+        assert!(!picker_cache_put(&cache, (10, 20, 200, 100)));
+        assert!(picker_cache_put(&cache, (10, 21, 200, 100)));
+        assert_eq!(cache.get(), Some((10, 21, 200, 100)));
     }
 
     #[test]
