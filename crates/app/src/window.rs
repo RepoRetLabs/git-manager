@@ -158,7 +158,6 @@ struct HistoryReload {
     picker_scroll: gtk::ScrolledWindow,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
-    library_banner: gtk::Label,
     library_choose: gtk::Button,
     library_empty: gtk::Label,
     library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
@@ -240,19 +239,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let settings = settings::load();
 
     let library_heading = gtk::Label::builder()
-        .label("Projects")
+        .label("Repository List")
         .halign(gtk::Align::Start)
         .css_classes(["heading"])
         .build();
-    let library_banner = gtk::Label::builder()
-        .wrap(true)
-        .justify(gtk::Justification::Left)
-        .halign(gtk::Align::Start)
-        .xalign(0.0)
-        .css_classes(["dim-label", "caption"])
-        .build();
     let library_choose = gtk::Button::builder()
-        .label("Choose Projects Folder…")
+        .label("Change Repo Folder")
         .halign(gtk::Align::Center)
         .css_classes(["pill"])
         .build();
@@ -268,7 +260,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     library_section.set_hexpand(true);
     library_section.append(&library_heading);
-    library_section.append(&library_banner);
     library_section.append(&library_list);
     library_section.append(&library_empty);
     library_section.append(&library_choose);
@@ -532,7 +523,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_scroll: picker_scroll.clone(),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
-        library_banner: library_banner.clone(),
         library_choose: library_choose.clone(),
         library_empty: library_empty.clone(),
         library_monitors: Rc::new(RefCell::new(Vec::new())),
@@ -2051,20 +2041,12 @@ fn fill_library(reload: &HistoryReload) {
         id.remove();
     }
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-        reload
-            .library_banner
-            .set_label("Choose a folder to list Git repositories under it.");
         reload.library_choose.set_visible(true);
-        reload.library_choose.set_label("Choose Projects Folder…");
         reload.library_empty.set_visible(false);
         reload.library_list.set_visible(false);
         return;
     };
     reload.library_choose.set_visible(true);
-    reload.library_choose.set_label("Change Folder…");
-    reload
-        .library_banner
-        .set_label(&format!("Looking under {}.", recents::display_path(&grant)));
     let opened = recents::load(reload.settings.as_ref());
     let listed = library::list_worktrees_ordered(&grant, 1, &opened);
     if listed.truncated {
