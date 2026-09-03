@@ -26,8 +26,8 @@ last_updated: "2026-09-02"
 | Field | Value |
 |-------|--------|
 | **Program id** | `home-v1` |
-| **Status** | `active` (H1 and H1b `done`; H2 `open`) |
-| **Next phase** | H2 hide repo-only chrome — do not start until the board marks it `active` |
+| **Status** | `active` (H1c `active`) |
+| **Next phase** | H1c overlay dropdown |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · gschema `recent-repositories` description if it still says “empty home lists” |
 
 ## Contents of this annex
@@ -38,6 +38,7 @@ last_updated: "2026-09-02"
 | [OOO.md](./OOO.md) | Goals, non-goals, master OOO, verify, risks |
 | [h1.md](./h1.md) | H1 Progress Tracker (path button + panel) |
 | [h1b.md](./h1b.md) | H1b Progress Tracker (list order; Choose Folder at bottom) |
+| [h1c.md](./h1c.md) | H1c Progress Tracker (overlay dropdown) |
 
 ## Rules
 

@@ -10,9 +10,11 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Once;
 use std::time::{Duration, SystemTime};
 
 use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
@@ -147,8 +149,9 @@ struct HistoryReload {
     stack: gtk::Stack,
     overlay: adw::ToastOverlay,
     path_label: gtk::Label,
-    path_button: gtk::ToggleButton,
-    picker_revealer: gtk::Revealer,
+    path_button: gtk::MenuButton,
+    picker_popover: gtk::Popover,
+    picker_scroll: gtk::ScrolledWindow,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
     library_banner: gtk::Label,
@@ -229,6 +232,7 @@ pub fn open_new_window(app: &adw::Application) {
 }
 
 fn spawn_window(app: &adw::Application, files: &[gio::File]) {
+    install_picker_css();
     let settings = settings::load();
 
     let library_heading = gtk::Label::builder()
@@ -259,7 +263,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     library_section.set_hexpand(true);
-    library_section.set_width_request(360);
     library_section.append(&library_heading);
     library_section.append(&library_banner);
     library_section.append(&library_list);
@@ -267,25 +270,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_section.append(&library_choose);
 
     let picker_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    picker_col.set_margin_start(18);
-    picker_col.set_margin_end(18);
+    picker_col.set_margin_start(12);
+    picker_col.set_margin_end(12);
     picker_col.set_margin_top(12);
-    picker_col.set_margin_bottom(18);
+    picker_col.set_margin_bottom(12);
     picker_col.append(&library_section);
-    let picker_clamp = adw::Clamp::builder()
-        .maximum_size(560)
-        .tightening_threshold(400)
-        .child(&picker_col)
-        .build();
     let picker_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
         .propagate_natural_height(true)
-        .max_content_height(360)
-        .child(&picker_clamp)
+        .child(&picker_col)
         .build();
-    let picker_revealer = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::SlideDown)
-        .reveal_child(false)
+    let picker_popover = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(false)
+        .position(gtk::PositionType::Bottom)
+        .css_classes(["picker-dropdown"])
         .child(&picker_scroll)
         .build();
     let empty = adw::StatusPage::builder()
@@ -379,12 +379,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_box.set_hexpand(true);
     path_box.append(&path_label);
     path_box.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
-    let path_button = gtk::ToggleButton::builder()
+    let path_button = gtk::MenuButton::builder()
         .has_frame(false)
         .hexpand(true)
         .can_shrink(true)
+        .always_show_arrow(false)
         .css_classes(["flat", "header-repo-path"])
         .child(&path_box)
+        .popover(&picker_popover)
         .build();
     path_button.update_property(&[gtk::accessible::Property::Label("Repository")]);
     let header = adw::HeaderBar::builder().title_widget(&path_button).build();
@@ -502,7 +504,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
     toolbar.add_top_bar(&header);
-    toolbar.add_top_bar(&picker_revealer);
     toolbar.set_content(Some(&modes));
 
     let toast_overlay = adw::ToastOverlay::new();
@@ -516,7 +517,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         overlay: toast_overlay.clone(),
         path_label: path_label.clone(),
         path_button: path_button.clone(),
-        picker_revealer: picker_revealer.clone(),
+        picker_popover: picker_popover.clone(),
+        picker_scroll: picker_scroll.clone(),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
         library_banner: library_banner.clone(),
@@ -550,19 +552,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         move |_| pick_projects_folder_home(&reload)
     ));
     update_path_button(&reload);
-    reload.path_button.connect_toggled(clone!(
+    reload.picker_popover.connect_show(clone!(
         #[strong]
         reload,
-        move |button| {
-            reload.picker_revealer.set_reveal_child(button.is_active());
-            if button.is_active() {
-                fill_library(&reload);
-                start_library_watches(&reload);
-            } else {
-                reload.library_monitors.borrow_mut().clear();
-                if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
-                    id.remove();
-                }
+        move |_| {
+            size_picker_dropdown(&reload);
+            fill_library(&reload);
+            start_library_watches(&reload);
+        }
+    ));
+    reload.picker_popover.connect_closed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.library_monitors.borrow_mut().clear();
+            if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+                id.remove();
             }
         }
     ));
@@ -800,8 +805,44 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
+    window.connect_realize(clone!(
+        #[strong]
+        reload,
+        move |window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            surface.connect_layout(clone!(
+                #[strong]
+                reload,
+                move |_, _, _| {
+                    if reload.picker_popover.is_visible() {
+                        size_picker_dropdown(&reload);
+                    }
+                }
+            ));
+        }
+    ));
 
     window.present();
+}
+
+fn install_picker_css() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(
+            "popover.picker-dropdown { min-width: 0; }
+             popover.picker-dropdown > contents { min-width: 0; padding: 0; }",
+        );
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
 }
 
 /// Linked Changes · History · Conflicts toggles. F9 sidebar toggle is not History mode.
@@ -1876,7 +1917,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.clone());
             recents::remember(reload.settings.as_ref(), &path);
-            reload.path_button.set_active(false);
+            reload.picker_popover.popdown();
             update_path_button(reload);
             refresh_recent_ui(reload);
             replace_rows(&commits, reload);
@@ -1895,6 +1936,27 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             )));
         }
     }
+}
+
+/// Overlay dropdown: width matches the path button; height is 90% of the window.
+fn size_picker_dropdown(reload: &HistoryReload) {
+    let width = reload.path_button.width();
+    let height = reload
+        .path_button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+        .map(|window| window.height())
+        .unwrap_or(0);
+    if width <= 0 || height <= 0 {
+        return;
+    }
+    let drop_h = ((f64::from(height) * 0.9).round() as i32).max(1);
+    reload.picker_scroll.set_min_content_width(width);
+    reload.picker_scroll.set_max_content_width(width);
+    reload.picker_scroll.set_min_content_height(drop_h);
+    reload.picker_scroll.set_max_content_height(drop_h);
+    reload.picker_scroll.set_size_request(width, drop_h);
+    reload.picker_popover.set_size_request(width, drop_h);
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
@@ -2131,7 +2193,7 @@ fn apply_library_hints(reload: &HistoryReload) {
 
 fn start_library_watches(reload: &HistoryReload) {
     reload.library_monitors.borrow_mut().clear();
-    if !reload.picker_revealer.reveals_child() {
+    if !reload.picker_popover.is_visible() {
         return;
     }
     let paths: Vec<PathBuf> = reload

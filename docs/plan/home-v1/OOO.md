@@ -1,7 +1,7 @@
 ---
 title: "home-v1 — order of operations"
 description: Path button and header-attached repository panel after library-v1.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -9,8 +9,8 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ./h1.md
   - ./h1b.md
+  - ./h1c.md
   - ../../WORKBOARD.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
@@ -32,7 +32,7 @@ last_updated: "2026-09-02"
 
 | ID | Goal |
 |----|------|
-| G1 | HeaderBar title is a **path button**, always visible. Click toggles a panel **under** the header (revealer), not a floating popover. |
+| G1 | HeaderBar title is a **path button**, always visible. H1c: click opens an overlay dropdown (popover) over the canvas — it must not push window content. |
 | G2 | The panel lists recents then the projects library. Activating a row opens that worktree through existing resolve / `open_from_library` and **collapses** the panel. |
 | G3 | History/Changes/Conflicts canvas stays put while the panel is open. The empty History page is a simple StatusPage (no nested lists). |
 | G4 | Path label: open worktree → grant `display_path` → **Select a repository**. Tooltip is the full path when one is shown. |
@@ -68,7 +68,7 @@ Open / CLI / Files remain extra grants.
 
 | Fact | Implication for the OOO |
 |------|-------------------------|
-| Empty History is an `AdwStatusPage` with lists in the child slot | H1 moves those lists into a HeaderBar revealer |
+| Empty History is an `AdwStatusPage` with lists in the child slot | H1 moved lists into a header panel; H1c overlays them as a popover |
 | `path_label` is hidden until `load_history` | Replace with an always-on toggle |
 | `start_library_watches` gates on stack `"empty"` | Gate on panel revealed instead |
 | `LIBRARY_ROW_CAP` is 200 | Panel must scroll |
@@ -89,6 +89,7 @@ Open / CLI / Files remain extra grants.
 |-------|--------|------|
 | **H1** | Path button, revealer panel, empty StatusPage stripped, watch gate, L4 copy for home access | Hide Fetch/Push/modes/F9; Close repository; nautilus; SECURITY rewrite; official-NEW |
 | **H1b** | Drop panel recents section; last-opened then mtime; Choose Folder at bottom | H2 chrome; Restore Session; change recents **store** shape |
+| **H1c** | Overlay popover; 90% window height; width = path button; no canvas shift | H2 chrome; Restore Session |
 | **H2** | Hide repo-only chrome until a repo is open | Close repository; Restore Session |
 | **H3** | Close repository returns canvas to empty; path button stays | Quit on close; auto-open last |
 
@@ -105,6 +106,10 @@ H1b Panel list
    → One projects list; last-opened then mtime; Choose Folder at bottom
         │
         ▼
+H1c Overlay dropdown
+   → Popover over canvas; 90% window height; width = path button
+        │
+        ▼
 H2 Home chrome
    → Fetch, Push, F9, mode cluster hidden until a repo is open
         │
@@ -117,12 +122,15 @@ H3 Close repository
 |-------|--------|----------------|----------------|
 | **H1** | Access method | Picker must exist before chrome/close | UI contracts in [h1.md](./h1.md) |
 | **H1b** | List order | Panel exists; sort/copy before chrome | UI contracts in [h1b.md](./h1b.md) |
+| **H1c** | Overlay | Revealer pushed the canvas | UI contracts in [h1c.md](./h1c.md) |
 | **H2** | Chrome | Modes on an empty canvas are noise | Repo-only actions hidden until open |
 | **H3** | Return | Needs H1 button + H2 visibility | Close does not quit; panel stays |
 
 ### Active phase brief
 
-H1b shipped. Do not start H2 until the board marks it `active`.
+### H1c
+
+`GtkPopover` on the path `MenuButton`. Does not add a second toolbar. Height 90% of the window; width of the path button. Resize with the Gdk surface layout. Tracker: [h1c.md](./h1c.md).
 
 ---
 
@@ -132,6 +140,7 @@ H1b shipped. Do not start H2 until the board marks it `active`.
 |-------|-------------------------|
 | H1 | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`; author checklist; last “not a sandbox” citations remain (Preferences + SECURITY) |
 | H1b | Same Rust gates; sort fixtures; panel has no Recents heading |
+| H1c | Same Rust gates; visual: opening the list must not shift History |
 | H2 | Same Rust gates; visual: repo chrome hidden on launch |
 | H3 | Same Rust gates; Close does not quit |
 
@@ -145,6 +154,7 @@ Do not invent `meson test` / `cargo test` as Domain A/B.
 |-------|---------------------|
 | H1 | `CHANGELOG.md` · `README.md` · `PLAN-CONCEPT.md` §5 · `git-mgr(1)` · gschema recents description if it still says “empty home lists” |
 | H1b | `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `git-mgr(1)` · gschema recents description |
+| H1c | `CHANGELOG.md` · PLAN-CONCEPT · `git-mgr(1)` |
 | H2 | `CHANGELOG.md` · PLAN-CONCEPT chrome sentence |
 | H3 | `CHANGELOG.md` · README / man if Close is user-visible |
 
@@ -165,5 +175,6 @@ Do not invent `meson test` / `cargo test` as Domain A/B.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | H1c overlay dropdown (2026-09-02) |
 | 1.0.1 | H1b panel list order (2026-09-02) |
 | 1.0.0 | Program open; H1 path button + panel (2026-09-02) |
