@@ -154,8 +154,9 @@ struct HistoryReload {
     stack: gtk::Stack,
     overlay: adw::ToastOverlay,
     path_label: gtk::Label,
-    path_button: gtk::MenuButton,
-    picker_popover: gtk::Popover,
+    path_button: gtk::ToggleButton,
+    picker_host: gtk::Overlay,
+    picker_panel: gtk::Box,
     picker_scroll: gtk::ScrolledWindow,
     picker_open: Rc<Cell<bool>>,
     recent_menu: gio::Menu,
@@ -274,19 +275,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_col.append(&library_section);
     let picker_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(false)
+        .hexpand(true)
+        .vexpand(true)
         .propagate_natural_width(true)
         .propagate_natural_height(true)
         .child(&picker_col)
         .build();
-    let picker_popover = gtk::Popover::builder()
-        .autohide(true)
-        .has_arrow(false)
-        .position(gtk::PositionType::Bottom)
-        .valign(gtk::Align::Start)
-        .css_classes(["picker-dropdown"])
-        .child(&picker_scroll)
-        .build();
+    let picker_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    picker_panel.add_css_class("picker-dropdown");
+    picker_panel.set_halign(gtk::Align::Start);
+    picker_panel.set_valign(gtk::Align::Start);
+    picker_panel.set_hexpand(false);
+    picker_panel.set_vexpand(false);
+    picker_panel.set_overflow(gtk::Overflow::Hidden);
+    picker_panel.set_can_target(false);
+    picker_panel.set_visible(false);
+    picker_panel.append(&picker_scroll);
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Use the path button in the header to choose a repository, or Open.")
@@ -377,25 +381,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let path_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     path_box.set_hexpand(true);
     path_box.append(&path_label);
-    path_box.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
-    let path_button = gtk::MenuButton::builder()
+    let path_chevron = gtk::Image::from_icon_name("pan-down-symbolic");
+    path_box.append(&path_chevron);
+    let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
-        .hexpand(true)
+        .hexpand(false)
+        .halign(gtk::Align::Center)
         .can_shrink(true)
         .width_request(PATH_BUTTON_MIN_PX)
-        .always_show_arrow(false)
         .css_classes(["flat", "header-repo-path"])
         .child(&path_box)
-        .popover(&picker_popover)
         .build();
     path_button.update_property(&[gtk::accessible::Property::Label("Repository")]);
-    let path_clamp = adw::Clamp::builder()
-        .maximum_size(PATH_BUTTON_MAX_PX)
-        .tightening_threshold(PATH_BUTTON_MAX_PX)
-        .hexpand(true)
-        .child(&path_button)
-        .build();
-    let header = adw::HeaderBar::builder().title_widget(&path_clamp).build();
+    let header = adw::HeaderBar::builder().title_widget(&path_button).build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
@@ -495,8 +493,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&modes));
 
+    let picker_host = gtk::Overlay::new();
+    picker_host.set_child(Some(&toolbar));
+    picker_host.add_overlay(&picker_panel);
+
     let toast_overlay = adw::ToastOverlay::new();
-    toast_overlay.set_child(Some(&toolbar));
+    toast_overlay.set_child(Some(&picker_host));
 
     let selected_branch = Rc::new(RefCell::new(None::<String>));
     let ignore_branch = Rc::new(Cell::new(false));
@@ -506,7 +508,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         overlay: toast_overlay.clone(),
         path_label: path_label.clone(),
         path_button: path_button.clone(),
-        picker_popover: picker_popover.clone(),
+        picker_host: picker_host.clone(),
+        picker_panel: picker_panel.clone(),
         picker_scroll: picker_scroll.clone(),
         picker_open: Rc::new(Cell::new(false)),
         recent_menu: recent_menu.clone(),
@@ -541,36 +544,69 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         move |_| pick_projects_folder_home(&reload)
     ));
     update_path_button(&reload);
-    reload.picker_popover.connect_show(clone!(
+    reload.path_button.connect_toggled(clone!(
         #[strong]
         reload,
-        move |_| {
-            reload.picker_open.set(true);
-            fill_library(&reload);
-            size_picker_dropdown(&reload);
-            start_library_watches(&reload);
-            glib::idle_add_local_once(clone!(
-                #[strong]
-                reload,
-                move || {
-                    if reload.picker_open.get() {
-                        size_picker_dropdown(&reload);
+        #[strong]
+        path_chevron,
+        move |button| {
+            let open = button.is_active();
+            reload.picker_open.set(open);
+            reload.picker_panel.set_can_target(open);
+            path_chevron.set_icon_name(Some(if open {
+                "pan-up-symbolic"
+            } else {
+                "pan-down-symbolic"
+            }));
+            if open {
+                fill_library(&reload);
+                size_picker_dropdown(&reload);
+                reload.picker_panel.set_visible(true);
+                start_library_watches(&reload);
+                glib::idle_add_local_once(clone!(
+                    #[strong]
+                    reload,
+                    move || {
+                        if reload.picker_open.get() {
+                            size_picker_dropdown(&reload);
+                            start_library_watches(&reload);
+                        }
                     }
+                ));
+            } else {
+                reload.picker_panel.set_visible(false);
+                reload.library_monitors.borrow_mut().clear();
+                if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+                    id.remove();
                 }
-            ));
-        }
-    ));
-    reload.picker_popover.connect_closed(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            reload.picker_open.set(false);
-            reload.library_monitors.borrow_mut().clear();
-            if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
-                id.remove();
             }
         }
     ));
+    let dismiss = gtk::GestureClick::new();
+    dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
+    dismiss.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |gesture, _, x, y| {
+            if !reload.picker_open.get() {
+                return;
+            }
+            let button = reload
+                .path_button
+                .compute_bounds(&reload.picker_host)
+                .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+            let list = reload
+                .picker_panel
+                .compute_bounds(&reload.picker_host)
+                .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+            if !click_closes_picker(x, y, button, list) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            reload.path_button.set_active(false);
+        }
+    ));
+    picker_host.add_controller(dismiss);
     if let Some(settings) = reload.settings.as_ref() {
         settings.connect_changed(
             Some(KEY_PROJECTS_FOLDER),
@@ -843,8 +879,16 @@ fn install_picker_css() {
     ONCE.call_once(|| {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
-            "popover.picker-dropdown { min-width: 0; min-height: 0; }
-             popover.picker-dropdown > contents { min-width: 0; min-height: 0; padding: 0; }",
+            "button.header-repo-path {
+               min-width: 200px;
+               max-width: 400px;
+             }
+             .picker-dropdown {
+               background-color: @headerbar_bg_color;
+               border-bottom-left-radius: 12px;
+               border-bottom-right-radius: 12px;
+               box-shadow: 0 4px 16px alpha(black, 0.28);
+             }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
@@ -1928,7 +1972,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
             *reload.opened_repo.borrow_mut() = Some(path.clone());
             recents::remember(reload.settings.as_ref(), &path);
-            reload.picker_popover.popdown();
+            reload.path_button.set_active(false);
             update_path_button(reload);
             refresh_recent_ui(reload);
             replace_rows(&commits, reload);
@@ -1964,27 +2008,66 @@ fn picker_alloc_height(content_h: i32, cap: i32) -> i32 {
     content_h.max(1).min(cap.max(1))
 }
 
+fn picker_alloc_width(button_w: i32) -> i32 {
+    button_w.clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX)
+}
+
+fn point_in_rect(x: f64, y: f64, rx: f32, ry: f32, rw: f32, rh: f32) -> bool {
+    x >= rx as f64 && x <= (rx + rw) as f64 && y >= ry as f64 && y <= (ry + rh) as f64
+}
+
+fn overlay_margin_start(button_x: f32, host_x: f32) -> i32 {
+    (button_x - host_x).round().max(0.0) as i32
+}
+
+/// List top edge is the path button's bottom, not the overlay's y=0
+/// (ToolbarView content top). GTK widget margins must be >= 0.
+fn overlay_margin_top(button_bottom: f32, host_y: f32) -> i32 {
+    (button_bottom - host_y).round().max(0.0) as i32
+}
+
+/// Dismiss only for clicks outside both the path button and the list.
+/// Missing bounds do not close (allocation race / HeaderBar handle).
+fn click_closes_picker(
+    x: f64,
+    y: f64,
+    button: Option<(f32, f32, f32, f32)>,
+    list: Option<(f32, f32, f32, f32)>,
+) -> bool {
+    match button {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => return false,
+        None => return false,
+        Some(_) => {}
+    }
+    match list {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => false,
+        Some(_) => true,
+        None => false,
+    }
+}
+
 /// Overlay dropdown: width matches the path button; height hugs the list
 /// up to 90% of the window and the remaining space under the path button.
 /// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
+/// Positions in window space so the list's top edge is the button's bottom.
 fn size_picker_dropdown(reload: &HistoryReload) {
-    let window = reload
+    let Some(window) = reload
         .path_button
         .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok());
-    let window_h = window.as_ref().map(|window| window.height()).unwrap_or(0);
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+    else {
+        return;
+    };
+    let window_h = window.height();
     if window_h <= 0 {
         return;
     }
-    let button_bottom = window
+    let button_bounds = reload.path_button.compute_bounds(&window);
+    let button_bottom = button_bounds
         .as_ref()
-        .and_then(|window| reload.path_button.compute_bounds(window))
         .map(|bounds| (bounds.y() + bounds.height()).ceil() as i32)
         .unwrap_or(0);
-    let width = reload
-        .path_button
-        .width()
-        .clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX);
+    let width = picker_alloc_width(reload.path_button.width());
     let content_h = reload
         .picker_scroll
         .child()
@@ -1996,8 +2079,17 @@ fn size_picker_dropdown(reload: &HistoryReload) {
     reload.picker_scroll.set_min_content_height(-1);
     reload.picker_scroll.set_max_content_height(height);
     reload.picker_scroll.set_size_request(width, height);
-    reload.picker_popover.set_size_request(width, height);
-    reload.picker_popover.queue_resize();
+    reload.picker_panel.set_size_request(width, height);
+    if let Some(button_bounds) = reload.path_button.compute_bounds(&reload.picker_host) {
+        let button_bottom = button_bounds.y() + button_bounds.height();
+        reload
+            .picker_panel
+            .set_margin_start(overlay_margin_start(button_bounds.x(), 0.0));
+        reload
+            .picker_panel
+            .set_margin_top(overlay_margin_top(button_bottom, 0.0));
+    }
+    reload.picker_panel.queue_resize();
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
@@ -3612,7 +3704,11 @@ fn wire_fullscreen_chrome(
 
 #[cfg(test)]
 mod picker_size {
-    use super::{picker_alloc_height, picker_height_cap};
+    use super::{
+        click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
+        picker_alloc_width, picker_height_cap, point_in_rect, PATH_BUTTON_MAX_PX,
+        PATH_BUTTON_MIN_PX,
+    };
 
     #[test]
     fn picker_height_cap_prefers_room_when_tighter_than_90() {
@@ -3643,5 +3739,99 @@ mod picker_size {
     #[test]
     fn picker_alloc_height_caps_tall_content() {
         assert_eq!(picker_alloc_height(800, 500), 500);
+    }
+
+    #[test]
+    fn picker_alloc_width_clamps_to_path_button_range() {
+        assert_eq!(picker_alloc_width(0), PATH_BUTTON_MIN_PX);
+        assert_eq!(picker_alloc_width(300), 300);
+        assert_eq!(picker_alloc_width(500), PATH_BUTTON_MAX_PX);
+        assert_eq!(picker_alloc_width(PATH_BUTTON_MIN_PX), PATH_BUTTON_MIN_PX);
+        assert_eq!(picker_alloc_width(PATH_BUTTON_MAX_PX), PATH_BUTTON_MAX_PX);
+    }
+
+    #[test]
+    fn overlay_margin_top_is_button_bottom_not_content_origin() {
+        assert_eq!(overlay_margin_top(48.0, 0.0), 48);
+        assert_ne!(overlay_margin_top(48.0, 0.0), 0);
+    }
+
+    #[test]
+    fn overlay_margin_top_subtracts_host() {
+        assert_eq!(overlay_margin_top(80.0, 10.0), 70);
+    }
+
+    #[test]
+    fn overlay_margin_top_clamps_negative() {
+        assert_eq!(overlay_margin_top(5.0, 10.0), 0);
+    }
+
+    #[test]
+    fn overlay_margin_start_button_right_of_host() {
+        assert_eq!(overlay_margin_start(400.0, 0.0), 400);
+    }
+
+    #[test]
+    fn overlay_margin_start_aligned_is_zero() {
+        assert_eq!(overlay_margin_start(10.0, 10.0), 0);
+    }
+
+    #[test]
+    fn overlay_margin_start_clamps_negative() {
+        assert_eq!(overlay_margin_start(5.0, 10.0), 0);
+    }
+
+    #[test]
+    fn point_in_rect_inside() {
+        assert!(point_in_rect(10.0, 15.0, 0.0, 0.0, 20.0, 30.0));
+    }
+
+    #[test]
+    fn point_in_rect_on_edge() {
+        assert!(point_in_rect(0.0, 0.0, 0.0, 0.0, 20.0, 30.0));
+        assert!(point_in_rect(20.0, 30.0, 0.0, 0.0, 20.0, 30.0));
+        assert!(point_in_rect(0.0, 15.0, 0.0, 0.0, 20.0, 30.0));
+        assert!(point_in_rect(20.0, 0.0, 0.0, 0.0, 20.0, 30.0));
+    }
+
+    #[test]
+    fn point_in_rect_outside() {
+        assert!(!point_in_rect(-0.1, 15.0, 0.0, 0.0, 20.0, 30.0));
+        assert!(!point_in_rect(20.1, 15.0, 0.0, 0.0, 20.0, 30.0));
+        assert!(!point_in_rect(10.0, -0.1, 0.0, 0.0, 20.0, 30.0));
+        assert!(!point_in_rect(10.0, 30.1, 0.0, 0.0, 20.0, 30.0));
+    }
+
+    #[test]
+    fn click_on_button_does_not_close() {
+        let button = Some((200.0, 8.0, 200.0, 36.0));
+        let list = Some((200.0, 44.0, 200.0, 120.0));
+        assert!(!click_closes_picker(250.0, 20.0, button, list));
+    }
+
+    #[test]
+    fn click_on_list_does_not_close() {
+        let button = Some((200.0, 8.0, 200.0, 36.0));
+        let list = Some((200.0, 44.0, 200.0, 120.0));
+        assert!(!click_closes_picker(250.0, 80.0, button, list));
+    }
+
+    #[test]
+    fn click_outside_button_and_list_closes() {
+        let button = Some((200.0, 8.0, 200.0, 36.0));
+        let list = Some((200.0, 44.0, 200.0, 120.0));
+        assert!(click_closes_picker(10.0, 80.0, button, list));
+    }
+
+    #[test]
+    fn click_does_not_close_when_button_bounds_missing() {
+        let list = Some((200.0, 44.0, 200.0, 120.0));
+        assert!(!click_closes_picker(10.0, 80.0, None, list));
+    }
+
+    #[test]
+    fn click_does_not_close_when_list_bounds_missing() {
+        let button = Some((200.0, 8.0, 200.0, 36.0));
+        assert!(!click_closes_picker(10.0, 80.0, button, None));
     }
 }
