@@ -122,9 +122,7 @@ H3 Close repository
 
 ### Active phase brief
 
-### H1b
-
-One projects list in the header panel. Recents **section** gone; GSettings recents still rank last-opened. Remaining rows: local `.git` (else directory) mtime, newer first. Nested expanders: children ordered the same way; the group sorts by best child. Choose / Change Folder under the list. Tracker: [h1b.md](./h1b.md).
+H1b shipped. Do not start H2 until the board marks it `active`.
 
 ---
 

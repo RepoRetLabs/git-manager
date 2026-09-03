@@ -26,8 +26,8 @@ last_updated: "2026-09-02"
 | Field | Value |
 |-------|--------|
 | **Program id** | `home-v1` |
-| **Status** | `active` (H1 `done`; H1b `active`) |
-| **Next phase** | H1b panel list order |
+| **Status** | `active` (H1 and H1b `done`; H2 `open`) |
+| **Next phase** | H2 hide repo-only chrome — do not start until the board marks it `active` |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · gschema `recent-repositories` description if it still says “empty home lists” |
 
 ## Contents of this annex
