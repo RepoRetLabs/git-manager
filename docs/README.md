@@ -11,7 +11,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | No open annex. [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), and [modes-v2](./plan/archive/modes-v2/) are archaeology. |
+| Plan | `docs/plan/` | yes | Open annex: [work-v1](./plan/work-v1/). Archaeology: [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -34,6 +34,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
+| work-v1 OOO | `docs/plan/work-v1/OOO.md` — open; W0 next |
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
 | Line change only hunk OOO (shipped) | `docs/plan/foundations-v1/preview-hunk-separators.md` — archaeology; do not execute |
 | Modes v2 OOO | `docs/plan/archive/modes-v2/OOO.md` — archived; M0–M3 and F1 shipped |

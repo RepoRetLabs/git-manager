@@ -4,7 +4,8 @@ Detailed execution plans for AI and humans.
 
 **Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md) · [workboard](../../kit/rules/workboard.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
-**Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).
+**Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
+**Open annex:** [work-v1](./work-v1/).
 
 ## Conventions
 
@@ -16,6 +17,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [work-v1](./work-v1/) | open | Sidebar Changes/History; Conflicts wizard under Changes. |
 | [archive/home-v1](./archive/home-v1/) | done | Path button, overlay dropdown, home chrome, Close repository. Archaeology. |
 | [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology. |
 | [archive/library-v1](./archive/library-v1/) | done | Projects folder, worktree library, local needs-work. Archaeology. |

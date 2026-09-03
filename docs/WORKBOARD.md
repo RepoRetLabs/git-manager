@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.18.0"
+version: "1.19.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/work-v1/OOO.md
   - plan/archive/home-v1/OOO.md
   - plan/archive/library-v1/OOO.md
   - plan/archive/modes-v2/OOO.md
@@ -20,7 +21,7 @@ last_updated: "2026-09-02"
 # Workboard
 
 **Updated:** 2026-09-02  
-**Primary program:** none  
+**Primary program:** work-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,9 +35,23 @@ last_updated: "2026-09-02"
 
 ---
 
-## Active program — none
+## Active program — work-v1
 
-No multi-phase program is `active`. Last program **home-v1** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Sidebar dropdown Changes / History; Conflicts as a wizard under Changes; per-mode sidebar width; Changes files use History A/B |
+| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (chrome wording) |
+| **Optional annex** | [docs/plan/work-v1](./plan/work-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `open` | — | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
+| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `open` | — | History width unchanged |
+| W2 | Changes rows clickable → A/B; composer on content bar | `open` | — | Before/After labels stay |
+| W3 | Conflicts wizard under Changes; auto-mode on repo open | `open` | — | Not a dropdown item |
 
 ### Last program — home-v1 (complete)
 
@@ -59,6 +74,7 @@ No multi-phase program is `active`. Last program **home-v1** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **work-v1 registered.** Dropdown Changes/History; Conflicts wizard under Changes. W0 next.
 - 2026-09-02 **home-v1 complete.** H3 Close repository (`604f0a1`); annex archived.
 - 2026-09-02 **H3** Close repository (`604f0a1`). home-v1 phases complete.
 - 2026-09-02 **H2** hide Fetch/Push/F9/modes until a repo is open (`f55965f`).
@@ -95,6 +111,7 @@ No multi-phase program is `active`. Last program **home-v1** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/work-v1/) (open) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
