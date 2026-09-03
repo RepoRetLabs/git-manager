@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Once, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use adw::prelude::*;
 use gtk::gdk::prelude::SurfaceExt;
@@ -41,6 +41,8 @@ const PICKER_EDGE_MARGIN_PX: i32 = 16;
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
 /// Clip-height open/close. Not a GtkRevealer (that fought overlay sizing).
 const PICKER_ANIM_MS: u32 = 220;
+/// Windows-style prefix jump in the repository list.
+const PICKER_TYPEAHEAD_MS: u128 = 1000;
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
     self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
@@ -166,6 +168,8 @@ struct HistoryReload {
     /// Keyboard cursor in the overlay list. Overlay `grab_focus` is not
     /// reliable, so arrows must not depend on GTK focus.
     picker_nav_cursor: Rc<Cell<Option<usize>>>,
+    picker_typeahead: Rc<RefCell<String>>,
+    picker_typeahead_at: Rc<Cell<Option<Instant>>>,
     /// Cached overlay allocation `(x, y, width, height)` in host space.
     /// `get-child-position` must only read this — never `compute_bounds`.
     picker_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
@@ -562,6 +566,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_scroll: picker_scroll.clone(),
         picker_open: Rc::new(Cell::new(false)),
         picker_nav_cursor: Rc::new(Cell::new(None)),
+        picker_typeahead: Rc::new(RefCell::new(String::new())),
+        picker_typeahead_at: Rc::new(Cell::new(None)),
         picker_alloc: Rc::new(Cell::new(None)),
         picker_target_h: Rc::new(Cell::new(1)),
         picker_anim: Rc::new(RefCell::new(None)),
@@ -832,7 +838,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             if !reload.picker_open.get() {
                 return glib::Propagation::Proceed;
             }
-            match picker_key_action(key, picker_nav_restricting_mod(mods)) {
+            let restricting = picker_nav_restricting_mod(mods);
+            match picker_key_action(key, restricting) {
                 Some(PickerKeyAction::Nav(step)) => {
                     picker_debug(|| format!("picker nav {step:?}"));
                     picker_move_focus(&reload, step);
@@ -843,7 +850,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                     picker_activate_cursor(&reload);
                     glib::Propagation::Stop
                 }
-                None => glib::Propagation::Proceed,
+                None => {
+                    if let Some(ch) = picker_typeahead_char(key, restricting) {
+                        picker_run_typeahead(&reload, ch);
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                }
             }
         }
     ));
@@ -896,7 +910,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         open_list.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| open_repository_list(&reload)
+            move |_, _| toggle_repository_list(&reload)
         ));
         window.add_action(&open_list);
     }
@@ -2351,6 +2365,96 @@ fn picker_key_action(key: gtk::gdk::Key, restricting_mod: bool) -> Option<Picker
     }
 }
 
+fn picker_typeahead_char(key: gtk::gdk::Key, restricting_mod: bool) -> Option<char> {
+    if restricting_mod {
+        return None;
+    }
+    let ch = key.to_unicode()?;
+    if ch.is_control() || ch.is_whitespace() {
+        return None;
+    }
+    Some(ch)
+}
+
+fn picker_typeahead_should_restart(elapsed_ms: u128, timeout_ms: u128) -> bool {
+    elapsed_ms > timeout_ms
+}
+
+fn picker_prefix_index(labels: &[&str], start: usize, needle: &str, wrap: bool) -> Option<usize> {
+    if labels.is_empty() || needle.is_empty() {
+        return None;
+    }
+    let needle = needle.to_lowercase();
+    let len = labels.len();
+    let end = if wrap { len } else { len.saturating_sub(start) };
+    for offset in 0..end {
+        let index = if wrap {
+            (start + offset) % len
+        } else {
+            start + offset
+        };
+        if labels[index].to_lowercase().starts_with(&needle) {
+            return Some(index);
+        }
+    }
+    None
+}
+
+fn picker_typeahead_step(
+    labels: &[&str],
+    current: Option<usize>,
+    buffer: &mut String,
+    ch: char,
+    restart: bool,
+) -> Option<usize> {
+    if restart {
+        buffer.clear();
+    }
+    let cycle = buffer.len() == 1 && buffer.eq_ignore_ascii_case(&ch.to_string());
+    if cycle {
+        let start = current.map(|i| i.saturating_add(1)).unwrap_or(0);
+        return picker_prefix_index(labels, start, buffer, true);
+    }
+    buffer.push(ch);
+    picker_prefix_index(labels, 0, buffer, false)
+}
+
+fn picker_nav_label(widget: &gtk::Widget) -> String {
+    if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
+        return row.title().to_string();
+    }
+    widget
+        .downcast_ref::<gtk::Button>()
+        .and_then(gtk::Button::label)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn picker_run_typeahead(reload: &HistoryReload, ch: char) {
+    let now = Instant::now();
+    let restart = reload.picker_typeahead_at.get().is_none_or(|at| {
+        picker_typeahead_should_restart(now.duration_since(at).as_millis(), PICKER_TYPEAHEAD_MS)
+    });
+    reload.picker_typeahead_at.set(Some(now));
+    let targets = collect_picker_nav_targets(reload);
+    let labels: Vec<String> = targets.iter().map(picker_nav_label).collect();
+    let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let index = {
+        let mut buffer = reload.picker_typeahead.borrow_mut();
+        picker_typeahead_step(
+            &label_refs,
+            reload.picker_nav_cursor.get(),
+            &mut buffer,
+            ch,
+            restart,
+        )
+    };
+    if let Some(index) = index {
+        picker_debug(|| format!("typeahead → {index}"));
+        picker_apply_cursor(reload, index);
+    }
+}
+
 fn picker_nav_index(len: usize, current: Option<usize>, step: PickerNav) -> Option<usize> {
     if len == 0 {
         return None;
@@ -2364,11 +2468,10 @@ fn picker_nav_index(len: usize, current: Option<usize>, step: PickerNav) -> Opti
     })
 }
 
-fn open_repository_list(reload: &HistoryReload) {
-    if reload.picker_open.get() {
-        return;
-    }
-    reload.path_button.set_active(true);
+fn toggle_repository_list(reload: &HistoryReload) {
+    reload
+        .path_button
+        .set_active(!reload.path_button.is_active());
 }
 
 fn collect_nested_action_rows(widget: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
@@ -2408,7 +2511,14 @@ fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
     out
 }
 
+fn picker_reset_scroll(reload: &HistoryReload) {
+    reload.picker_scroll.vadjustment().set_value(0.0);
+}
+
 fn ensure_picker_nav_visible(reload: &HistoryReload, widget: &gtk::Widget) {
+    if picker_anim_playing(reload) {
+        return;
+    }
     let Some(bounds) = widget.compute_bounds(&reload.picker_scroll) else {
         return;
     };
@@ -2417,6 +2527,9 @@ fn ensure_picker_nav_visible(reload: &HistoryReload, widget: &gtk::Widget) {
     let height = f64::from(bounds.height());
     let value = adj.value();
     let page = adj.page_size();
+    if page < 32.0 {
+        return;
+    }
     if y < 0.0 {
         adj.set_value(value + y);
     } else if y + height > page {
@@ -2430,6 +2543,8 @@ fn picker_clear_cursor(reload: &HistoryReload) {
     }
     reload.library_list.unselect_all();
     reload.picker_nav_cursor.set(None);
+    reload.picker_typeahead.borrow_mut().clear();
+    reload.picker_typeahead_at.set(None);
 }
 
 fn is_library_list_row(reload: &HistoryReload, widget: &gtk::Widget) -> bool {
@@ -2455,6 +2570,9 @@ fn picker_apply_cursor(reload: &HistoryReload, index: usize) {
         }
     }
     let target = &targets[index];
+    if picker_anim_playing(reload) {
+        return;
+    }
     if let Some(row) = target.downcast_ref::<gtk::ListBoxRow>() {
         if is_library_list_row(reload, target) {
             reload.library_list.select_row(Some(row));
@@ -2599,6 +2717,9 @@ fn play_picker_height(reload: &HistoryReload, from: i32, to: i32) {
         if !reload.picker_open.get() {
             reload.picker_panel.set_visible(false);
             reload.picker_alloc.set(None);
+        } else {
+            picker_reset_scroll(reload);
+            picker_sync_cursor(reload);
         }
         return;
     }
@@ -2632,7 +2753,12 @@ fn play_picker_height(reload: &HistoryReload, from: i32, to: i32) {
             if !reload.picker_open.get() {
                 reload.picker_panel.set_visible(false);
                 reload.picker_alloc.set(None);
+                return;
             }
+            if reload.picker_nav_cursor.get().unwrap_or(0) == 0 {
+                picker_reset_scroll(&reload);
+            }
+            picker_sync_cursor(&reload);
         }
     ));
     *reload.picker_anim.borrow_mut() = Some(anim.clone());
@@ -2654,6 +2780,7 @@ fn open_picker_dropdown(reload: &HistoryReload) -> bool {
     };
     apply_picker_frame(reload, x, y, width, from);
     reload.picker_panel.set_visible(true);
+    picker_reset_scroll(reload);
     picker_debug(|| format!("open: animate {from} → {target_h} width={width}"));
     play_picker_height(reload, from, target_h);
     true
@@ -4317,8 +4444,10 @@ mod picker_size {
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
         picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
         picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
-        picker_overlay_rect, picker_placement, point_in_rect, repo_chrome_visible, PickerKeyAction,
-        PickerNav, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
+        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
+        PickerKeyAction, PickerNav, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS,
     };
 
     #[test]
@@ -4583,5 +4712,59 @@ mod picker_size {
         assert!(picker_nav_restricting_mod(
             gtk::gdk::ModifierType::SUPER_MASK
         ));
+    }
+
+    #[test]
+    fn picker_typeahead_char_skips_control_and_modifiers() {
+        assert_eq!(picker_typeahead_char(gtk::gdk::Key::g, false), Some('g'));
+        assert_eq!(picker_typeahead_char(gtk::gdk::Key::G, false), Some('G'));
+        assert_eq!(picker_typeahead_char(gtk::gdk::Key::space, false), None);
+        assert_eq!(picker_typeahead_char(gtk::gdk::Key::Escape, false), None);
+        assert_eq!(picker_typeahead_char(gtk::gdk::Key::g, true), None);
+    }
+
+    #[test]
+    fn picker_typeahead_should_restart_after_timeout() {
+        assert!(!picker_typeahead_should_restart(999, PICKER_TYPEAHEAD_MS));
+        assert!(picker_typeahead_should_restart(1001, PICKER_TYPEAHEAD_MS));
+    }
+
+    #[test]
+    fn picker_prefix_index_matches_from_start() {
+        let labels = ["alpha", "beta", "gamma"];
+        assert_eq!(picker_prefix_index(&labels, 0, "b", false), Some(1));
+        assert_eq!(picker_prefix_index(&labels, 0, "ga", false), Some(2));
+        assert_eq!(picker_prefix_index(&labels, 0, "z", false), None);
+    }
+
+    #[test]
+    fn picker_typeahead_step_prefix_and_same_letter_cycle() {
+        let labels = ["apple", "apricot", "banana"];
+        let mut buffer = String::new();
+        assert_eq!(
+            picker_typeahead_step(&labels, None, &mut buffer, 'a', true),
+            Some(0)
+        );
+        assert_eq!(buffer, "a");
+        assert_eq!(
+            picker_typeahead_step(&labels, Some(0), &mut buffer, 'a', false),
+            Some(1)
+        );
+        assert_eq!(buffer, "a");
+        buffer.clear();
+        assert_eq!(
+            picker_typeahead_step(&labels, Some(0), &mut buffer, 'a', true),
+            Some(0)
+        );
+        assert_eq!(
+            picker_typeahead_step(&labels, Some(0), &mut buffer, 'p', false),
+            Some(0)
+        );
+        assert_eq!(buffer, "ap");
+        assert_eq!(
+            picker_typeahead_step(&labels, Some(0), &mut buffer, 'r', false),
+            Some(1)
+        );
+        assert_eq!(buffer, "apr");
     }
 }
