@@ -1,7 +1,7 @@
 ---
 title: "work-v1 — order of operations"
 description: Two sidebar modes (Changes / History), Conflicts as a Changes wizard, per-mode sidebar width, worktree A/B preview.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -184,7 +184,7 @@ Not a modal and not a third `ViewStack` page.
 ## 4. Master order of operations
 
 ```text
-W0 Worktree FileSides + mode rule     [open]
+W0 Worktree FileSides + mode rule     [shipped `4cde197`]
    → fixtures green; no chrome
         │
         ▼
@@ -267,4 +267,5 @@ Rollback: revert the phase commit; three-mode HeaderBar remains until W1 ships.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | W0 shipped `4cde197` (2026-09-02) |
 | 1.0.0 | Program opened from locked operator decisions (2026-09-02) |

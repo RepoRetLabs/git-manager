@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.19.1"
+version: "1.19.2"
 status: current
 audience:
   - ai-agents
@@ -48,7 +48,7 @@ last_updated: "2026-09-02"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `active` | — | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
+| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
 | W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `open` | — | History width unchanged |
 | W2 | Changes rows clickable → A/B; composer on content bar | `open` | — | Before/After labels stay |
 | W3 | Conflicts wizard under Changes; auto-mode on repo open | `open` | — | Not a dropdown item |
@@ -74,6 +74,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **W0** worktree FileSides + `default_sidebar_mode` (`4cde197`). Next is W1.
 - 2026-09-02 **W0** `active` — worktree/index FileSides + default sidebar mode.
 - 2026-09-02 **work-v1 registered.** Dropdown Changes/History; Conflicts wizard under Changes. W0 next.
 - 2026-09-02 **home-v1 complete.** H3 Close repository (`604f0a1`); annex archived.
