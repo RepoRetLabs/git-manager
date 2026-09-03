@@ -282,7 +282,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .hexpand(true)
         .vexpand(true)
-        .propagate_natural_width(true)
+        .propagate_natural_width(false)
         .propagate_natural_height(true)
         .child(&picker_col)
         .build();
@@ -2341,6 +2341,8 @@ fn fill_library(reload: &HistoryReload) {
             let expander = adw::ExpanderRow::builder()
                 .title(recents::basename_label(&dir))
                 .subtitle(recents::display_path(&dir))
+                .title_lines(1)
+                .subtitle_lines(1)
                 .build();
             expander.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
             for path in &nested.paths {
@@ -2395,10 +2397,15 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
     let row = adw::ActionRow::builder()
         .title(&title)
         .subtitle(recents::display_path(path))
+        .title_lines(1)
+        .subtitle_lines(1)
         .activatable(true)
         .build();
     row.add_prefix(&gtk::Image::from_icon_name("folder-git-symbolic"));
     let hint = gtk::Label::builder()
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(12)
+        .xalign(1.0)
         .css_classes(["dim-label", "caption"])
         .build();
     row.add_suffix(&hint);

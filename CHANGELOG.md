@@ -81,6 +81,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - The path-button repository list is positioned with `GtkOverlay::get-child-position` from a cached rectangle. Measuring or `compute_bounds` inside that signal blanked the window; the default overlay placer at `(0, 0)` also covered the chrome. Set `GIT_MGR_PICKER_DEBUG=1` for stderr placement traces.
+- Repository list rows ellipsize title, path, and the needs-work hint instead of wrapping to one character per line at the 200px width cap.
 - Dropped unknown `too-many-statements-threshold` from repo-root and `kit/configs/clippy.toml` so Domain B clippy can run
 - Clippy `needless_borrows_for_generic_args` on the P0 StatusPage icon name
 - `run-dev.sh` reports which pkg-config module is missing (`libgit2.pc` vs GTK) and skips the `-dev` probe on `--no-build`
