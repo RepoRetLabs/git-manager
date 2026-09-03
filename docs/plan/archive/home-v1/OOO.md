@@ -11,18 +11,18 @@ related:
   - ./README.md
   - ./h2.md
   - ./h3.md
-  - ../../WORKBOARD.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-02"
 ---
 
 # home-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)
+**Trust:** [SECURITY.md](../../../../SECURITY.md)
 
 ---
 

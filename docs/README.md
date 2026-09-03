@@ -11,7 +11,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | [home-v1](./plan/home-v1/) is the open annex. [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), and [modes-v2](./plan/archive/modes-v2/) are archaeology. |
+| Plan | `docs/plan/` | yes | No open annex. [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), and [modes-v2](./plan/archive/modes-v2/) are archaeology. |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -41,6 +41,6 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | M2 tracker | `docs/plan/archive/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
 | M3 tracker | `docs/plan/archive/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
 | F1 tracker | `docs/plan/archive/modes-v2/f1.md` — worktree discovery; F1 shipped `166751b` |
-| home-v1 OOO | `docs/plan/home-v1/OOO.md` — H1–H3 shipped |
+| home-v1 OOO | `docs/plan/archive/home-v1/OOO.md` — archived; H1–H3 shipped |
 | library-v1 OOO | `docs/plan/archive/library-v1/OOO.md` — archived; P0–P3 shipped |
 | P0 tracker | `docs/plan/archive/library-v1/p0.md` — projects-folder grant; shipped `b2b0c18` |

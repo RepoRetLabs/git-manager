@@ -11,15 +11,15 @@ related:
   - ./OOO.md
   - ./README.md
   - ./h1.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-02"
 ---
 
 # H1c — Overlay dropdown Progress Tracker
 
-Executable contract for **H1c**. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md).
+Executable contract for **H1c**. Live status is [docs/WORKBOARD.md](../../../WORKBOARD.md).
 
 **Board row:** H1c · `done` · `cddf97e`  
 **Program OOO:** [OOO.md](./OOO.md)  

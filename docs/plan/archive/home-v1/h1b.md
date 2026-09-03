@@ -11,20 +11,20 @@ related:
   - ./OOO.md
   - ./README.md
   - ./h1.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-02"
 ---
 
 # H1b — Panel list order Progress Tracker
 
-Executable contract for **H1b**. Live status is [docs/WORKBOARD.md](../../WORKBOARD.md).
+Executable contract for **H1b**. Live status is [docs/WORKBOARD.md](../../../WORKBOARD.md).
 
 **Board row:** H1b · `done` · `3d35496`  
 **Program OOO:** [OOO.md](./OOO.md)  
 **Depends on:** H1 path button + panel  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — paths only; mtime is local `stat`; no fetch
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — paths only; mtime is local `stat`; no fetch
 
 ## 1. Goal
 

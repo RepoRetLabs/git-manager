@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.17.0"
+version: "1.18.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/home-v1/OOO.md
+  - plan/archive/home-v1/OOO.md
   - plan/archive/library-v1/OOO.md
   - plan/archive/modes-v2/OOO.md
   - ../kit/rules/workboard.md
@@ -20,7 +20,7 @@ last_updated: "2026-09-02"
 # Workboard
 
 **Updated:** 2026-09-02  
-**Primary program:** home-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,26 +34,21 @@ last_updated: "2026-09-02"
 
 ---
 
-## Active program — home-v1
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Always-on HeaderBar path button; header-attached panel is the repository picker |
-| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · gschema recents description if needed |
-| **Optional annex** | [docs/plan/home-v1/](./plan/home-v1/) |
-| **Smoke / gates** | `cargo fmt --check` · kit clippy · `cargo audit` · `cargo test --all-targets` |
+No multi-phase program is `active`. Last program **home-v1** is complete (annex archived).
 
-### Phases
+### Last program — home-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| H1 | Path button + repository panel | `done` | `38c8087` | Tracker: [home-v1/h1.md](./plan/home-v1/h1.md) |
-| H1b | Panel: no recents section; last-opened then mtime; Choose Folder at bottom | `done` | `3d35496` | Tracker: [home-v1/h1b.md](./plan/home-v1/h1b.md) |
-| H1c | Overlay dropdown: no canvas shift; 90% window height; width = path button | `done` | `cddf97e` | Tracker: [home-v1/h1c.md](./plan/home-v1/h1c.md) |
-| H2 | Hide Fetch/Push/F9/modes until a repo is open | `done` | `f55965f` | Tracker: [home-v1/h2.md](./plan/home-v1/h2.md) |
-| H3 | Close repository returns to empty canvas; panel stays | `done` | `604f0a1` | Tracker: [home-v1/h3.md](./plan/home-v1/h3.md) |
+| H1 | Path button + repository panel | `done` | `38c8087` | Tracker: [archive/home-v1/h1.md](./plan/archive/home-v1/h1.md) |
+| H1b | Panel: no recents section; last-opened then mtime; Choose Folder at bottom | `done` | `3d35496` | Tracker: [archive/home-v1/h1b.md](./plan/archive/home-v1/h1b.md) |
+| H1c | Overlay dropdown: no canvas shift; 90% window height; width = path button | `done` | `cddf97e` | Tracker: [archive/home-v1/h1c.md](./plan/archive/home-v1/h1c.md) |
+| H2 | Hide Fetch/Push/F9/modes until a repo is open | `done` | `f55965f` | Tracker: [archive/home-v1/h2.md](./plan/archive/home-v1/h2.md) |
+| H3 | Close repository returns to empty canvas; panel stays | `done` | `604f0a1` | Tracker: [archive/home-v1/h3.md](./plan/archive/home-v1/h3.md) |
 
-### Last program — library-v1 (complete)
+### Prior program — library-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -64,23 +59,13 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **home-v1 complete.** H3 Close repository (`604f0a1`); annex archived.
 - 2026-09-02 **H3** Close repository (`604f0a1`). home-v1 phases complete.
-- 2026-09-02 **H2** hide Fetch/Push/F9/modes until a repo is open (`f55965f`). H3 stays `open`.
-- 2026-09-02 **H1c** overlay dropdown (`cddf97e`). H2 stays `open`.
-- 2026-09-02 **H1c** marked `active` (overlay dropdown; do not push canvas).
-- 2026-09-02 **H1b** panel list order (`3d35496`). H2 stays `open`.
-- 2026-09-02 **H1b** marked `active` (panel list order; drop recents section).
-- 2026-09-02 **H1** path button + repository panel (`38c8087`). H2 stays `open`.
-- 2026-09-02 **home-v1** registered. H1 `active` (path button + panel). Do not start H2.
+- 2026-09-02 **H2** hide Fetch/Push/F9/modes until a repo is open (`f55965f`).
+- 2026-09-02 **H1c** overlay dropdown (`cddf97e`).
+- 2026-09-02 **H1b** panel list order (`3d35496`).
+- 2026-09-02 **H1** path button + repository panel (`38c8087`).
 - 2026-08-27 **library-v1 complete.** P3 local needs-work (`7883afe`); annex archived.
-- 2026-08-27 **P3** marked `active` (local needs-work hints).
-- 2026-08-27 **P2** Home lists worktrees under the projects folder (`2a194d8`).
-- 2026-08-27 **P2** marked `active` (in-app worktree explorer).
-- 2026-08-27 **P1** List worktrees under the grant + path jail (`641a56a`).
-- 2026-08-27 **P1** marked `active` (discover + path jail).
-- 2026-08-27 **P0** Projects-folder grant in Preferences (`b2b0c18`).
-- 2026-08-27 **P0** marked `active` (projects-folder grant).
-- 2026-08-27 **library-v1** registered. Complete OOO + P0–P3 trackers. No phase `active`.
 - 2026-08-26 **modes-v2 complete.** F1 shipped (`166751b`); annex archived to `docs/plan/archive/modes-v2/`.
 
 ---
@@ -99,6 +84,7 @@ last_updated: "2026-09-02"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
 | modes-v2 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [kit/RULES.md](../kit/RULES.md) |
 | foundations-v1 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [packaging/debian/README.md](../packaging/debian/README.md) |
@@ -109,7 +95,7 @@ last_updated: "2026-09-02"
 
 | Concern | Where |
 |---------|--------|
-| Path button / repository panel | [home-v1](./plan/home-v1/) |
+| Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
 | Deep phase history | `docs/plan/archive/` (foundations-v1 still in `docs/plan/foundations-v1/`) |
