@@ -562,8 +562,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }));
             if open {
                 fill_library(&reload);
-                size_picker_dropdown(&reload);
-                reload.picker_panel.set_visible(true);
+                let placed = size_picker_dropdown(&reload);
+                reload.picker_panel.set_visible(placed);
+                if !placed {
+                    button.set_active(false);
+                    return;
+                }
                 start_library_watches(&reload);
                 glib::idle_add_local_once(clone!(
                     #[strong]
@@ -609,6 +613,36 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         }
     ));
     picker_host.add_controller(dismiss);
+    reload.picker_host.connect_get_child_position(clone!(
+        #[strong]
+        reload,
+        move |host, child| {
+            if !child.has_css_class("picker-dropdown") {
+                return None;
+            }
+            let window_h = host
+                .root()
+                .and_then(|root| root.downcast::<gtk::Window>().ok())
+                .map(|window| window.height())
+                .unwrap_or(0);
+            let bounds = reload.path_button.compute_bounds(host)?;
+            let width = picker_alloc_width(reload.path_button.width());
+            let content_h = reload
+                .picker_scroll
+                .child()
+                .map(|child| child.measure(gtk::Orientation::Vertical, width).1)
+                .unwrap_or(1);
+            let (x, y, w, h) = picker_placement(
+                window_h,
+                bounds.x(),
+                bounds.y(),
+                bounds.width(),
+                bounds.height(),
+                content_h,
+            )?;
+            Some(gtk::gdk::Rectangle::new(x, y, w, h))
+        }
+    ));
     if let Some(settings) = reload.settings.as_ref() {
         settings.connect_changed(
             Some(KEY_PROJECTS_FOLDER),
@@ -2034,11 +2068,39 @@ fn overlay_margin_start(button_x: f32, host_x: f32) -> i32 {
 
 /// List top edge is the path button's bottom, not the overlay's y=0
 /// (ToolbarView content top). Tucks `PICKER_JOIN_OVERLAP_PX` under the
-/// button so the joined edge has no seam. GTK widget margins must be >= 0.
+/// button so the joined edge has no seam.
+///
+/// These values are **allocation offsets** for `GtkOverlay::get-child-position`.
+/// GTK 4's default overlay placer ignores widget margins (`set_margin_top`
+/// does not move an overlay child).
 fn overlay_margin_top(button_bottom: f32, host_y: f32) -> i32 {
     (button_bottom - host_y - PICKER_JOIN_OVERLAP_PX as f32)
         .round()
         .max(0.0) as i32
+}
+
+/// Overlay child allocation: same width as the path button, top edge at the
+/// button's bottom (minus join overlap). `None` if the window is not sized.
+fn picker_placement(
+    window_h: i32,
+    button_x: f32,
+    button_y: f32,
+    button_w: f32,
+    button_h: f32,
+    content_h: i32,
+) -> Option<(i32, i32, i32, i32)> {
+    if window_h <= 0 {
+        return None;
+    }
+    let button_bottom = (button_y + button_h).ceil() as i32;
+    let width = picker_alloc_width(button_w.round() as i32);
+    let height = picker_alloc_height(content_h, picker_height_cap(window_h, button_bottom));
+    Some((
+        overlay_margin_start(button_x, 0.0),
+        overlay_margin_top(button_y + button_h, 0.0),
+        width,
+        height,
+    ))
 }
 
 /// Dismiss only for clicks outside both the path button and the list.
@@ -2064,47 +2126,49 @@ fn click_closes_picker(
 /// Overlay dropdown: width matches the path button; height hugs the list
 /// up to 90% of the window and the remaining space under the path button.
 /// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
-/// Positions in window space so the list's top edge is the button's bottom.
-fn size_picker_dropdown(reload: &HistoryReload) {
+/// Position is applied by `get-child-position`, not widget margins.
+fn size_picker_dropdown(reload: &HistoryReload) -> bool {
     let Some(window) = reload
         .path_button
         .root()
         .and_then(|root| root.downcast::<gtk::Window>().ok())
     else {
-        return;
+        return false;
     };
     let window_h = window.height();
-    if window_h <= 0 {
-        return;
-    }
-    let button_bounds = reload.path_button.compute_bounds(&window);
-    let button_bottom = button_bounds
-        .as_ref()
-        .map(|bounds| (bounds.y() + bounds.height()).ceil() as i32)
-        .unwrap_or(0);
-    let width = picker_alloc_width(reload.path_button.width());
+    let Some(button_bounds) = reload.path_button.compute_bounds(&reload.picker_host) else {
+        return false;
+    };
     let content_h = reload
         .picker_scroll
         .child()
-        .map(|child| child.measure(gtk::Orientation::Vertical, width).1)
+        .map(|child| {
+            child
+                .measure(
+                    gtk::Orientation::Vertical,
+                    picker_alloc_width(reload.path_button.width()),
+                )
+                .1
+        })
         .unwrap_or(1);
-    let height = picker_alloc_height(content_h, picker_height_cap(window_h, button_bottom));
+    let Some((_, _, width, height)) = picker_placement(
+        window_h,
+        button_bounds.x(),
+        button_bounds.y(),
+        button_bounds.width(),
+        button_bounds.height(),
+        content_h,
+    ) else {
+        return false;
+    };
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
     reload.picker_scroll.set_min_content_height(-1);
     reload.picker_scroll.set_max_content_height(height);
     reload.picker_scroll.set_size_request(width, height);
     reload.picker_panel.set_size_request(width, height);
-    if let Some(button_bounds) = reload.path_button.compute_bounds(&reload.picker_host) {
-        let button_bottom = button_bounds.y() + button_bounds.height();
-        reload
-            .picker_panel
-            .set_margin_start(overlay_margin_start(button_bounds.x(), 0.0));
-        reload
-            .picker_panel
-            .set_margin_top(overlay_margin_top(button_bottom, 0.0));
-    }
-    reload.picker_panel.queue_resize();
+    reload.picker_host.queue_allocate();
+    true
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
@@ -3721,7 +3785,7 @@ fn wire_fullscreen_chrome(
 mod picker_size {
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_height_cap, point_in_rect, PATH_BUTTON_MAX_PX,
+        picker_alloc_width, picker_height_cap, picker_placement, point_in_rect, PATH_BUTTON_MAX_PX,
         PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
@@ -3774,6 +3838,29 @@ mod picker_size {
     #[test]
     fn overlay_margin_top_tucks_under_the_button() {
         assert_eq!(overlay_margin_top(48.0, 0.0), 47);
+    }
+
+    #[test]
+    fn picker_placement_sits_under_the_button_not_at_origin() {
+        let (x, y, width, height) =
+            picker_placement(640, 400.0, 8.0, 200.0, 36.0, 100).expect("sized window");
+        assert_eq!(x, 400);
+        assert_eq!(y, 8 + 36 - PICKER_JOIN_OVERLAP_PX);
+        assert_ne!(y, 0);
+        assert_eq!(width, 200);
+        assert_eq!(height, 100);
+    }
+
+    #[test]
+    fn picker_placement_rejects_zero_window() {
+        assert!(picker_placement(0, 400.0, 8.0, 200.0, 36.0, 100).is_none());
+    }
+
+    #[test]
+    fn picker_placement_clamps_width() {
+        let (_, _, width, _) =
+            picker_placement(640, 10.0, 8.0, 800.0, 36.0, 50).expect("sized window");
+        assert_eq!(width, PATH_BUTTON_MAX_PX);
     }
 
     #[test]
