@@ -37,6 +37,8 @@ const VIEW_ALL_LABEL: &str = "View all";
 const PATH_BUTTON_MIN_PX: i32 = 200;
 const PATH_BUTTON_MAX_PX: i32 = 400;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
+/// List tucks this many pixels under the path button so the join has no seam.
+const PICKER_JOIN_OVERLAP_PX: i32 = 1;
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
     self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
@@ -883,11 +885,21 @@ fn install_picker_css() {
                min-width: 200px;
                max-width: 400px;
              }
+             button.header-repo-path:checked,
+             button.header-repo-path:checked:hover,
+             button.header-repo-path:checked:active {
+               background-color: @headerbar_bg_color;
+               border-bottom-left-radius: 0;
+               border-bottom-right-radius: 0;
+               box-shadow: none;
+             }
              .picker-dropdown {
                background-color: @headerbar_bg_color;
+               border-top-left-radius: 0;
+               border-top-right-radius: 0;
                border-bottom-left-radius: 12px;
                border-bottom-right-radius: 12px;
-               box-shadow: 0 4px 16px alpha(black, 0.28);
+               box-shadow: 0 8px 16px -6px alpha(black, 0.35);
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
@@ -2021,9 +2033,12 @@ fn overlay_margin_start(button_x: f32, host_x: f32) -> i32 {
 }
 
 /// List top edge is the path button's bottom, not the overlay's y=0
-/// (ToolbarView content top). GTK widget margins must be >= 0.
+/// (ToolbarView content top). Tucks `PICKER_JOIN_OVERLAP_PX` under the
+/// button so the joined edge has no seam. GTK widget margins must be >= 0.
 fn overlay_margin_top(button_bottom: f32, host_y: f32) -> i32 {
-    (button_bottom - host_y).round().max(0.0) as i32
+    (button_bottom - host_y - PICKER_JOIN_OVERLAP_PX as f32)
+        .round()
+        .max(0.0) as i32
 }
 
 /// Dismiss only for clicks outside both the path button and the list.
@@ -3707,7 +3722,7 @@ mod picker_size {
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
         picker_alloc_width, picker_height_cap, point_in_rect, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX,
+        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -3752,13 +3767,18 @@ mod picker_size {
 
     #[test]
     fn overlay_margin_top_is_button_bottom_not_content_origin() {
-        assert_eq!(overlay_margin_top(48.0, 0.0), 48);
+        assert_eq!(overlay_margin_top(48.0, 0.0), 48 - PICKER_JOIN_OVERLAP_PX);
         assert_ne!(overlay_margin_top(48.0, 0.0), 0);
     }
 
     #[test]
+    fn overlay_margin_top_tucks_under_the_button() {
+        assert_eq!(overlay_margin_top(48.0, 0.0), 47);
+    }
+
+    #[test]
     fn overlay_margin_top_subtracts_host() {
-        assert_eq!(overlay_margin_top(80.0, 10.0), 70);
+        assert_eq!(overlay_margin_top(80.0, 10.0), 70 - PICKER_JOIN_OVERLAP_PX);
     }
 
     #[test]
