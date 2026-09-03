@@ -9,8 +9,8 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ./w1.md
   - ./w2.md
+  - ./w3.md
   - ../../../WORKBOARD.md
   - ../../../concept/PLAN-CONCEPT.md
   - ../../../../SECURITY.md

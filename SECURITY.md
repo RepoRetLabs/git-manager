@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.18"
+version: "0.1.19"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-09-02"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (Conflicts mode) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (helper under Changes) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -99,6 +99,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.19 | Conflict resolution chrome is a helper under Changes, not a third mode |
 | 0.1.18 | Fetch and Push are explicit primary-menu actions, not HeaderBar buttons |
 | 0.1.17 | Library needs-work hints are local status on visible rows; monitors do not fetch |
 | 0.1.16 | Library listing is `stat` of `.git` only; open-from-library jails worktree and gitdir target under the grant |

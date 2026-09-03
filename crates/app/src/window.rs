@@ -210,6 +210,7 @@ struct HistoryReload {
     conflicts: ConflictsPane,
     split: adw::OverlaySplitView,
     sidebar_stack: gtk::Stack,
+    content_host: gtk::Stack,
     mode_dropdown: gtk::DropDown,
     ignore_mode: Rc<Cell<bool>>,
     history_toggle: gtk::ToggleButton,
@@ -223,10 +224,11 @@ struct HistoryReload {
     refresh_pending: Rc<Cell<bool>>,
 }
 
-/// Conflicts mode: conflicted-path list + ours/theirs/result editor.
+/// Conflicts helper under Changes: remaining paths + ours/theirs/result.
 #[derive(Clone)]
 struct ConflictsPane {
-    stack: gtk::Stack,
+    lists: gtk::Box,
+    heading: gtk::Label,
     list: gtk::ListBox,
     editor_stack: gtk::Stack,
     ours_buf: sourceview5::Buffer,
@@ -387,6 +389,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let sidebar_stack = gtk::Stack::new();
     sidebar_stack.add_named(&scrolled, Some("history"));
     sidebar_stack.add_named(&changes.lists, Some("changes"));
+    sidebar_stack.add_named(&conflicts.lists, Some("wizard"));
     sidebar_stack.set_visible_child_name("history");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
@@ -405,10 +408,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_view.set_content(Some(&preview.stack));
     content_view.add_bottom_bar(&changes.composer);
     changes.composer.set_visible(false);
+    let content_host = gtk::Stack::new();
+    content_host.add_named(&content_view, Some("preview"));
+    content_host.add_named(&conflicts.editor_stack, Some("wizard"));
+    content_host.set_visible_child_name("preview");
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
-        .content(&content_view)
+        .content(&content_host)
         .min_sidebar_width(hist_min)
         .max_sidebar_width(hist_max)
         .sidebar_width_fraction(hist_frac)
@@ -614,6 +621,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         conflicts: conflicts.clone(),
         split: split.clone(),
         sidebar_stack: sidebar_stack.clone(),
+        content_host: content_host.clone(),
         mode_dropdown: mode_dropdown.clone(),
         ignore_mode: Rc::new(Cell::new(false)),
         history_toggle: history_toggle.clone(),
@@ -1125,11 +1133,6 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
     reload.split.set_min_sidebar_width(min);
     reload.split.set_max_sidebar_width(max);
     reload.split.set_sidebar_width_fraction(fraction);
-    let name = match mode {
-        git::SidebarMode::Changes => "changes",
-        git::SidebarMode::History => "history",
-    };
-    reload.sidebar_stack.set_visible_child_name(name);
     reload
         .branches
         .set_visible(mode == git::SidebarMode::History);
@@ -1142,6 +1145,8 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
     reload.split.queue_allocate();
     match mode {
         git::SidebarMode::History => {
+            reload.sidebar_stack.set_visible_child_name("history");
+            reload.content_host.set_visible_child_name("preview");
             reload.changes.composer.set_visible(false);
             reload.preview.set_empty_copy(
                 "Select a file",
@@ -1153,11 +1158,6 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
             if let Some(row) = reload.selected_file.borrow_mut().take() {
                 row.remove_css_class("selected");
             }
-            reload.preview.set_empty_copy(
-                "Select a file",
-                "Choose a path in the sidebar to compare before and after.",
-            );
-            reload.preview.show_none();
             refresh_changes(reload);
         }
     }
@@ -1340,24 +1340,12 @@ fn changes_section(title: &str, list: &gtk::ListBox) -> gtk::Box {
 }
 
 fn build_conflicts_pane() -> ConflictsPane {
-    let none_open = gtk::Button::builder()
-        .label("Open Repository…")
-        .halign(gtk::Align::Center)
-        .action_name("win.open-repository")
-        .css_classes(["pill", "suggested-action"])
+    let heading = gtk::Label::builder()
+        .label("Resolve merge conflicts")
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .css_classes(["heading"])
         .build();
-    let none = adw::StatusPage::builder()
-        .title("Conflicts")
-        .description("Open a local Git repository to resolve merge conflicts.")
-        .icon_name("dialog-warning-symbolic")
-        .child(&none_open)
-        .build();
-    let clean = adw::StatusPage::builder()
-        .title("No merge conflicts")
-        .description("The index has no conflicted paths.")
-        .icon_name("emblem-ok-symbolic")
-        .build();
-
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list", "history-list"])
@@ -1365,25 +1353,17 @@ fn build_conflicts_pane() -> ConflictsPane {
     let list_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
         .child(&list)
         .build();
-    let list_title = gtk::Label::builder()
-        .label("Conflicts")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .margin_start(12)
-        .css_classes(["heading"])
-        .build();
-    let list_bar = adw::HeaderBar::builder()
-        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
-    list_bar.pack_start(&list_title);
-    let list_pane = adw::ToolbarView::new();
-    list_pane.add_css_class("history-panel");
-    list_pane.add_top_bar(&list_bar);
-    list_pane.set_content(Some(&list_scroll));
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    lists.set_margin_start(12);
+    lists.set_margin_end(12);
+    lists.set_margin_top(12);
+    lists.set_margin_bottom(12);
+    lists.append(&heading);
+    lists.append(&list_scroll);
 
     let ours_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     let theirs_buf = sourceview5::Buffer::builder().enable_undo(false).build();
@@ -1445,29 +1425,9 @@ fn build_conflicts_pane() -> ConflictsPane {
     editor_stack.add_named(&editor, Some("editor"));
     editor_stack.set_visible_child_name("pick");
 
-    let split = adw::OverlaySplitView::builder()
-        .sidebar(&list_pane)
-        .content(&editor_stack)
-        .min_sidebar_width(200.0)
-        .max_sidebar_width(280.0)
-        .sidebar_width_fraction(0.28)
-        .show_sidebar(true)
-        .vexpand(true)
-        .hexpand(true)
-        .build();
-
-    let work = adw::ToolbarView::new();
-    work.add_css_class("conflicts-panel");
-    work.set_content(Some(&split));
-
-    let stack = gtk::Stack::new();
-    stack.add_named(&none, Some("none"));
-    stack.add_named(&clean, Some("clean"));
-    stack.add_named(&work, Some("work"));
-    stack.set_visible_child_name("none");
-
     ConflictsPane {
-        stack,
+        lists,
+        heading,
         list,
         editor_stack,
         ours_buf,
@@ -1547,19 +1507,10 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     clear_listbox(&reload.changes.conflicts);
     let mut unstaged_n = 0;
     let mut staged_n = 0;
-    let mut conflict_n = 0;
     for entry in &status.entries {
         if entry.staged == Some(git::StatusKind::Conflicted)
             || entry.unstaged == Some(git::StatusKind::Conflicted)
         {
-            append_change_row(
-                &reload.changes.conflicts,
-                &entry.path,
-                git::StatusKind::Conflicted,
-                None,
-                reload,
-            );
-            conflict_n += 1;
             continue;
         }
         if let Some(kind) = entry.unstaged {
@@ -1583,7 +1534,7 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
             staged_n += 1;
         }
     }
-    reload.changes.conflicts_wrap.set_visible(conflict_n > 0);
+    reload.changes.conflicts_wrap.set_visible(false);
     reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
     reload.changes.staged_wrap.set_visible(staged_n > 0);
     if status.is_clean() {
@@ -1597,6 +1548,19 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
         reload.changes.composer.set_visible(false);
         return;
     }
+    sync_changes_layout(reload, status);
+}
+
+fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    if status.has_conflicts() {
+        reload.changes.composer.set_visible(false);
+        reload.sidebar_stack.set_visible_child_name("wizard");
+        reload.content_host.set_visible_child_name("wizard");
+        refresh_conflicts(reload);
+        return;
+    }
+    reload.sidebar_stack.set_visible_child_name("changes");
+    reload.content_host.set_visible_child_name("preview");
     if status.is_clean() {
         reload.changes.current.replace(None);
         reload.changes.composer.set_visible(false);
@@ -1801,7 +1765,7 @@ fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus)
     let tip = if status.detached {
         "Commit is not available on a detached HEAD."
     } else if status.has_conflicts() {
-        "Resolve conflicts before committing. Conflicts mode is not in this version."
+        "Resolve merge conflicts before committing."
     } else if status.staged_count() == 0 {
         "Stage files to commit."
     } else {
@@ -1840,7 +1804,7 @@ fn confirm_commit(reload: &HistoryReload) {
     };
     if status.has_conflicts() {
         reload.overlay.add_toast(adw::Toast::new(
-            "Index has conflicts. Resolution is not in this version.",
+            "Index has conflicts. Resolve them before committing.",
         ));
         return;
     }
@@ -1913,7 +1877,6 @@ fn confirm_commit(reload: &HistoryReload) {
 
 fn refresh_conflicts(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
-        reload.conflicts.stack.set_visible_child_name("none");
         clear_conflict_editor(reload);
         return;
     };
@@ -1923,14 +1886,38 @@ fn refresh_conflicts(reload: &HistoryReload) {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
-            reload.conflicts.stack.set_visible_child_name("none");
             clear_conflict_editor(reload);
         }
     }
 }
 
+#[must_use]
+fn conflict_helper_heading(n: usize) -> String {
+    match n {
+        1 => "Resolve 1 merge conflict".to_string(),
+        n => format!("Resolve {n} merge conflicts"),
+    }
+}
+
+#[must_use]
+fn next_conflict_path<'a>(
+    files: &'a [git::ConflictFile],
+    current: Option<&str>,
+) -> Option<&'a str> {
+    if let Some(cur) = current {
+        if let Some(file) = files.iter().find(|file| file.path == cur) {
+            return Some(file.path.as_str());
+        }
+    }
+    files.first().map(|file| file.path.as_str())
+}
+
 fn fill_conflicts(files: &[git::ConflictFile], reload: &HistoryReload) {
     clear_listbox(&reload.conflicts.list);
+    reload
+        .conflicts
+        .heading
+        .set_label(&conflict_helper_heading(files.len()));
     let current = reload.conflicts.current.borrow().clone();
     for file in files {
         let row = adw::ActionRow::builder()
@@ -1948,19 +1935,10 @@ fn fill_conflicts(files: &[git::ConflictFile], reload: &HistoryReload) {
         }
         reload.conflicts.list.append(&row);
     }
-    if files.is_empty() {
-        reload.conflicts.stack.set_visible_child_name("clean");
-        clear_conflict_editor(reload);
-        return;
+    match next_conflict_path(files, current.as_deref()) {
+        Some(path) => show_conflict_file(reload, path),
+        None => clear_conflict_editor(reload),
     }
-    reload.conflicts.stack.set_visible_child_name("work");
-    if let Some(path) = current {
-        if files.iter().any(|file| file.path == path) {
-            show_conflict_file(reload, &path);
-            return;
-        }
-    }
-    clear_conflict_editor(reload);
 }
 
 fn clear_conflict_editor(reload: &HistoryReload) {
@@ -2063,14 +2041,13 @@ fn confirm_write_resolution(reload: &HistoryReload) {
                 }
                 match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
                     Ok(()) => {
-                        refresh_conflicts(&reload);
                         refresh_changes(&reload);
                         let remaining = git::load_conflicts(&repo)
                             .map(|files| files.len())
                             .unwrap_or(1);
                         let toast = if remaining == 0 {
                             if git::merge_in_progress(&repo).unwrap_or(false) {
-                                "Conflicts resolved. Commit the merge in Changes."
+                                "Conflicts resolved. Commit the merge."
                             } else {
                                 "Conflicts resolved."
                             }
@@ -2379,8 +2356,10 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             reload.library_monitors.borrow_mut().clear();
             sync_repo_chrome(reload);
             start_repo_watch(reload, &path);
-            refresh_changes(reload);
-            refresh_conflicts(reload);
+            let mode = git::load_status(&path)
+                .map(|status| status.default_sidebar_mode())
+                .unwrap_or(git::SidebarMode::History);
+            apply_sidebar_mode(reload, mode);
         }
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -4639,17 +4618,18 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        change_preview_side, click_closes_picker, overlay_margin_start, overlay_margin_top,
-        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
-        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
-        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
-        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
-        point_in_rect, repo_chrome_visible, sidebar_index, sidebar_mode_from_index,
-        sidebar_width_preset, PickerKeyAction, PickerNav, CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN,
-        HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX, HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
+        change_preview_side, click_closes_picker, conflict_helper_heading, next_conflict_path,
+        overlay_margin_start, overlay_margin_top, picker_alloc_height, picker_alloc_width,
+        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
+        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
+        picker_placement, picker_prefix_index, picker_typeahead_char,
+        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
+        sidebar_index, sidebar_mode_from_index, sidebar_width_preset, PickerKeyAction, PickerNav,
+        CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN, HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX,
+        HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS,
     };
-    use crate::git::{SidebarMode, StatusEntry, StatusKind, StatusSide};
+    use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
     #[test]
     fn picker_height_cap_prefers_room_when_tighter_than_90() {
@@ -4848,6 +4828,33 @@ mod picker_size {
             Some(StatusKind::Conflicted),
         );
         assert_eq!(change_preview_side(&entry, StatusSide::Unstaged), None);
+    }
+
+    fn conflict_file(path: &str) -> ConflictFile {
+        ConflictFile {
+            path: path.to_string(),
+            binary: false,
+        }
+    }
+
+    #[test]
+    fn next_conflict_path_keeps_current_if_listed() {
+        let files = [conflict_file("a.txt"), conflict_file("b.txt")];
+        assert_eq!(next_conflict_path(&files, Some("b.txt")), Some("b.txt"));
+    }
+
+    #[test]
+    fn next_conflict_path_falls_back_to_first() {
+        let files = [conflict_file("a.txt"), conflict_file("b.txt")];
+        assert_eq!(next_conflict_path(&files, Some("gone.txt")), Some("a.txt"));
+        assert_eq!(next_conflict_path(&files, None), Some("a.txt"));
+        assert_eq!(next_conflict_path(&[], Some("a.txt")), None);
+    }
+
+    #[test]
+    fn conflict_helper_heading_singular_and_plural() {
+        assert_eq!(conflict_helper_heading(1), "Resolve 1 merge conflict");
+        assert_eq!(conflict_helper_heading(2), "Resolve 2 merge conflicts");
     }
 
     #[test]
