@@ -67,7 +67,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The path-button repository list is an overlay dropdown: it does not push window content. Height is 90% of the window; width matches the path button.
+- The path-button repository list is an overlay dropdown: it does not push window content. Height is 90% of the window; the path button and dropdown are 200–400px wide.
 - The header path panel is a single projects list (no Recents heading). Choose / Change Folder sits under the list. GSettings recents still rank last-opened and fill the primary-menu Recent section.
 - Fetch and Push are explicit HeaderBar actions. History, Changes, and Conflicts refresh from local `.git` and the worktree without opening sockets.
 - Planning docs: **modes-v2** is the live program (M0–M3 and F1). F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.

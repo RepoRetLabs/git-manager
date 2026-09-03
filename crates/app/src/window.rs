@@ -32,6 +32,10 @@ use crate::recents;
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
+/// Path button and its overlay dropdown. 400px is a HeaderBar title cap;
+/// 200px still fits “Select a repository” with ellipsis.
+const PATH_BUTTON_MIN_PX: i32 = 200;
+const PATH_BUTTON_MAX_PX: i32 = 400;
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
     self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
@@ -383,13 +387,20 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .has_frame(false)
         .hexpand(true)
         .can_shrink(true)
+        .width_request(PATH_BUTTON_MIN_PX)
         .always_show_arrow(false)
         .css_classes(["flat", "header-repo-path"])
         .child(&path_box)
         .popover(&picker_popover)
         .build();
     path_button.update_property(&[gtk::accessible::Property::Label("Repository")]);
-    let header = adw::HeaderBar::builder().title_widget(&path_button).build();
+    let path_clamp = adw::Clamp::builder()
+        .maximum_size(PATH_BUTTON_MAX_PX)
+        .tightening_threshold(PATH_BUTTON_MAX_PX)
+        .hexpand(true)
+        .child(&path_button)
+        .build();
+    let header = adw::HeaderBar::builder().title_widget(&path_clamp).build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
@@ -1950,6 +1961,7 @@ fn size_picker_dropdown(reload: &HistoryReload) {
     if width <= 0 || height <= 0 {
         return;
     }
+    let width = width.clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX);
     let drop_h = ((f64::from(height) * 0.9).round() as i32).max(1);
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
