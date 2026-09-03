@@ -52,7 +52,7 @@ Do not start H2 in these commits.
 | 5 | H1b-4 | Choose / Change Folder under the list (and empty label). | done | `3d35496` |
 | 6 | H1b-5 | Fixtures for opened-then-mtime order. mtime is `stat`, not `git2` walk. | done | `3d35496` |
 | 7 | H1b-6 | L4 copy; Domain B/A; `cargo test --all-targets`. | done | `3d35496` |
-| 8 | H1b-7 | Board H1b `done` + SHA. Do not start H2. | done | — |
+| 8 | H1b-7 | Board H1b `done` + SHA. Do not start H2. | done | `160b779` |
 
 ### Do not
 
