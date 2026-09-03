@@ -261,28 +261,28 @@ button.change-stage-all {
   padding: 0;
 }
 
-/* Unstaged / Stage all: error red. Staged / Unstage all: success green. */
-.changes-unstaged label.heading,
-.changes-unstaged button.flat.heading.change-stage-all,
-.changes-unstaged button.flat.heading.change-stage-all:hover,
-.changes-unstaged button.flat.heading.change-stage-all:active {
+/* Unstaged heading: error red. Staged heading: success green. */
+.changes-unstaged label.heading {
   color: @error_color;
 }
 
-.changes-staged label.heading,
-.changes-staged button.flat.heading.change-stage-all,
-.changes-staged button.flat.heading.change-stage-all:hover,
-.changes-staged button.flat.heading.change-stage-all:active {
+.changes-staged label.heading {
   color: @success_color;
 }
 
-/* + adds to stage (green); − removes from stage (red). */
+/* Stage all and + add (green); Unstage all and − remove (red). */
+.changes-unstaged button.flat.heading.change-stage-all,
+.changes-unstaged button.flat.heading.change-stage-all:hover,
+.changes-unstaged button.flat.heading.change-stage-all:active,
 .changes-unstaged .boxed-list > row.commit-file button.change-stage,
 .changes-unstaged .boxed-list > row.commit-file button.change-stage:hover,
 .changes-unstaged .boxed-list > row.commit-file button.change-stage:active {
   color: @success_color;
 }
 
+.changes-staged button.flat.heading.change-stage-all,
+.changes-staged button.flat.heading.change-stage-all:hover,
+.changes-staged button.flat.heading.change-stage-all:active,
 .changes-staged .boxed-list > row.commit-file button.change-stage,
 .changes-staged .boxed-list > row.commit-file button.change-stage:hover,
 .changes-staged .boxed-list > row.commit-file button.change-stage:active {

@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Changes Unstaged / Stage all use error red; Staged / Unstage all use success green. Row + is success green; − is error red.
+- Changes Unstaged heading is error red; Staged heading is success green. Stage all and + are success green; Unstage all and − are error red.
 - Changes Before/After keeps its scroll on idle refresh unless the selected file’s sides changed (History only paints on file click).
 - Changes sidebar width is 240–300px (25% narrower than the first Changes preset).
 - Changes file rows use the same compact height as History; + adds to stage and − removes from stage. **Stage all** / **Unstage all** sit on the Unstaged / Staged heading lines at the same size as those headings.
