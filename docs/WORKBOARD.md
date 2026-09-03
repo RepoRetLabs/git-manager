@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.19.3"
+version: "1.19.4"
 status: current
 audience:
   - ai-agents
@@ -49,7 +49,7 @@ last_updated: "2026-09-02"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
-| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `active` | — | Tracker: [work-v1/w1.md](./plan/work-v1/w1.md) |
+| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [work-v1/w1.md](./plan/work-v1/w1.md) |
 | W2 | Changes rows clickable → A/B; composer on content bar | `open` | — | Before/After labels stay |
 | W3 | Conflicts wizard under Changes; auto-mode on repo open | `open` | — | Not a dropdown item |
 
@@ -74,6 +74,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **W1** sidebar Changes/History dropdown (`1635823`). Next is W2.
 - 2026-09-02 **W1** `active` — one split; Changes/History dropdown; remove HeaderBar cluster.
 - 2026-09-02 **W0** worktree FileSides + `default_sidebar_mode` (`4cde197`). Next is W1.
 - 2026-09-02 **W0** `active` — worktree/index FileSides + default sidebar mode.
