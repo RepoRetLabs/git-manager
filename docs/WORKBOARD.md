@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.19.5"
+version: "1.19.6"
 status: current
 audience:
   - ai-agents
@@ -50,7 +50,7 @@ last_updated: "2026-09-02"
 |----|------|--------|--------|-------|
 | W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
 | W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [work-v1/w1.md](./plan/work-v1/w1.md) |
-| W2 | Changes rows clickable → A/B; composer on content bar | `active` | — | Tracker: [work-v1/w2.md](./plan/work-v1/w2.md) |
+| W2 | Changes rows clickable → A/B; composer on content bar | `done` | `fd530cb` | Tracker: [work-v1/w2.md](./plan/work-v1/w2.md) |
 | W3 | Conflicts wizard under Changes; auto-mode on repo open | `open` | — | Not a dropdown item |
 
 ### Last program — home-v1 (complete)
@@ -74,6 +74,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **W2** Changes Before/After (`fd530cb`). Next is W3.
 - 2026-09-02 **W2** `active` — Changes rows → Before/After; composer on content bar.
 - 2026-09-02 **W1** sidebar Changes/History dropdown (`1635823`). Next is W2.
 - 2026-09-02 **W1** `active` — one split; Changes/History dropdown; remove HeaderBar cluster.

@@ -15,7 +15,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 
 ## Working memory
 
-- Multi-phase work: `docs/WORKBOARD.md`. Primary program **work-v1** (annex [work-v1](docs/plan/work-v1/OOO.md); next **W2**). **home-v1**, **foundations-v1**, **modes-v2**, and **library-v1** are complete. Never `MimeType=inode/directory`. Never call the projects folder a sandbox. Do not keep the only plan in chat.
+- Multi-phase work: `docs/WORKBOARD.md`. Primary program **work-v1** (annex [work-v1](docs/plan/work-v1/OOO.md); next **W3**). **home-v1**, **foundations-v1**, **modes-v2**, and **library-v1** are complete. Never `MimeType=inode/directory`. Never call the projects folder a sandbox. Do not keep the only plan in chat.
 - Research / build notes: root `docs/` (`kit/rules/ai-docs-workspace.md`). Index: `docs/README.md`. Promote durable promises to L4 owners.
 - Debian maps under `docs/resources/` are resources, not L4.
 

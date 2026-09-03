@@ -34,7 +34,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
-| work-v1 OOO | `docs/plan/work-v1/OOO.md` — open; W0–W1 shipped; W2 next |
+| work-v1 OOO | `docs/plan/work-v1/OOO.md` — open; W0–W2 shipped; W3 next |
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
 | Line change only hunk OOO (shipped) | `docs/plan/foundations-v1/preview-hunk-separators.md` — archaeology; do not execute |
 | Modes v2 OOO | `docs/plan/archive/modes-v2/OOO.md` — archived; M0–M3 and F1 shipped |
