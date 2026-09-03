@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.19.7"
+version: "1.19.8"
 status: current
 audience:
   - ai-agents
@@ -51,7 +51,7 @@ last_updated: "2026-09-02"
 | W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
 | W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [work-v1/w1.md](./plan/work-v1/w1.md) |
 | W2 | Changes rows clickable → A/B; composer on content bar | `done` | `fd530cb` | Tracker: [work-v1/w2.md](./plan/work-v1/w2.md) |
-| W3 | Conflicts wizard under Changes; auto-mode on repo open | `active` | — | Tracker: [work-v1/w3.md](./plan/work-v1/w3.md) |
+| W3 | Conflicts wizard under Changes; auto-mode on repo open | `done` | `bcadca7` | Tracker: [work-v1/w3.md](./plan/work-v1/w3.md) |
 
 ### Last program — home-v1 (complete)
 
@@ -74,6 +74,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **W3** Conflicts wizard + auto-mode on open (`bcadca7`). work-v1 phases complete.
 - 2026-09-02 **W3** `active` — Conflicts wizard under Changes; auto-mode on open.
 - 2026-09-02 **W2** Changes Before/After (`fd530cb`). Next is W3.
 - 2026-09-02 **W2** `active` — Changes rows → Before/After; composer on content bar.

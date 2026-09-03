@@ -26,8 +26,8 @@ last_updated: "2026-09-02"
 | Field | Value |
 |-------|--------|
 | **Program id** | `work-v1` |
-| **Status** | `active` |
-| **Next phase** | **W3** (`active`) |
+| **Status** | complete |
+| **Next phase** | none |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (chrome wording only) · `crates/app/src/chrome.rs` shortcuts |
 
 ## Contents of this annex

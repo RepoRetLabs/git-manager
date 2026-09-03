@@ -1,7 +1,7 @@
 ---
 title: "work-v1 — order of operations"
 description: Two sidebar modes (Changes / History), Conflicts as a Changes wizard, per-mode sidebar width, worktree A/B preview.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -197,7 +197,7 @@ W2 Changes A/B + composer             [shipped `fd530cb`]
    → click a changed file; Before/After
         │
         ▼
-W3 Conflicts wizard + auto-open       [open]
+W3 Conflicts wizard + auto-open       [shipped `bcadca7`]
    → helper under Changes; open-only auto-mode
 ```
 
@@ -268,6 +268,7 @@ Rollback: revert the phase commit; three-mode HeaderBar remains until W1 ships.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | W3 shipped `bcadca7` (2026-09-02) |
 | 1.0.3 | W2 shipped `fd530cb` (2026-09-02) |
 | 1.0.2 | W1 shipped `1635823` (2026-09-02) |
 | 1.0.1 | W0 shipped `4cde197` (2026-09-02) |
