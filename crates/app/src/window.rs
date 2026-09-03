@@ -40,10 +40,11 @@ const PATH_BUTTON_MAX_PX: i32 = 400;
 const HISTORY_SIDEBAR_MIN: f64 = 228.0;
 const HISTORY_SIDEBAR_MAX: f64 = 289.0;
 const HISTORY_SIDEBAR_FRACTION: f64 = 0.272;
-/// Changes lists need Stage + path; wider than History.
-const CHANGES_SIDEBAR_MIN: f64 = 320.0;
-const CHANGES_SIDEBAR_MAX: f64 = 400.0;
-const CHANGES_SIDEBAR_FRACTION: f64 = 0.36;
+/// Changes sidebar: 25% narrower than the first Changes preset; still
+/// a little wider than History.
+const CHANGES_SIDEBAR_MIN: f64 = 240.0;
+const CHANGES_SIDEBAR_MAX: f64 = 300.0;
+const CHANGES_SIDEBAR_FRACTION: f64 = 0.27;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
 /// List tucks this many pixels under the path button so the join has no seam.
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
@@ -1106,7 +1107,7 @@ fn install_picker_css() {
     });
 }
 
-/// History keeps the shipped accordion width. Changes is wider for Stage + path.
+/// History keeps the shipped accordion width. Changes is a little wider.
 #[must_use]
 fn sidebar_width_preset(mode: git::SidebarMode) -> (f64, f64, f64) {
     match mode {
