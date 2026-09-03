@@ -1287,9 +1287,19 @@ fn build_changes_pane() -> ChangesPane {
         .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
-    let unstaged_wrap = changes_section("Unstaged", &unstaged, Some(stage_all.upcast_ref()));
-    let staged_wrap = changes_section("Staged", &staged, Some(unstage_all.upcast_ref()));
-    let conflicts_wrap = changes_section("Conflicts", &conflicts, None);
+    let unstaged_wrap = changes_section(
+        "Unstaged",
+        &unstaged,
+        Some(stage_all.upcast_ref()),
+        Some("changes-unstaged"),
+    );
+    let staged_wrap = changes_section(
+        "Staged",
+        &staged,
+        Some(unstage_all.upcast_ref()),
+        Some("changes-staged"),
+    );
+    let conflicts_wrap = changes_section("Conflicts", &conflicts, None, None);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
     lists.set_margin_start(12);
@@ -1392,7 +1402,12 @@ fn build_changes_pane() -> ChangesPane {
     }
 }
 
-fn changes_section(title: &str, list: &gtk::ListBox, trailing: Option<&gtk::Widget>) -> gtk::Box {
+fn changes_section(
+    title: &str,
+    list: &gtk::ListBox,
+    trailing: Option<&gtk::Widget>,
+    css_class: Option<&str>,
+) -> gtk::Box {
     let heading = gtk::Label::builder()
         .label(title)
         .halign(gtk::Align::Start)
@@ -1407,6 +1422,9 @@ fn changes_section(title: &str, list: &gtk::ListBox, trailing: Option<&gtk::Widg
         header.append(trailing);
     }
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    if let Some(class) = css_class {
+        wrap.add_css_class(class);
+    }
     wrap.append(&header);
     wrap.append(list);
     wrap
