@@ -232,24 +232,29 @@ list.boxed-list.history-list > row.expander.commit-lane-7 {
 }
 
 /* Compact file rows; no extra indent. Hold accent while selected. */
+.boxed-list > row.commit-file,
 .boxed-list > row.expander list > row.commit-file {
   min-height: 0;
   padding-left: 0;
 }
 
+.boxed-list > row.commit-file image.commit-file-icon,
 .boxed-list > row.expander list > row.commit-file image.commit-file-icon {
   -gtk-icon-size: 14px;
 }
 
+.boxed-list > row.commit-file .commit-file-name,
 .boxed-list > row.expander list > row.commit-file .commit-file-name {
   font-size: smaller;
 }
 
+.boxed-list > row.commit-file.selected,
 .boxed-list > row.expander list > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
 
+.boxed-list > row.commit-file.selected .commit-file-name,
 .boxed-list > row.expander list > row.commit-file.selected .commit-file-name {
   color: @accent_fg_color;
 }

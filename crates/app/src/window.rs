@@ -245,7 +245,7 @@ struct ConflictsPane {
 #[derive(Clone)]
 struct ChangesPane {
     stack: gtk::Stack,
-    lists: gtk::ScrolledWindow,
+    lists: adw::ToolbarView,
     unstaged: gtk::ListBox,
     staged: gtk::ListBox,
     conflicts: gtk::ListBox,
@@ -403,13 +403,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
-    let content_view = adw::ToolbarView::new();
-    content_view.add_css_class("changes-panel");
-    content_view.set_content(Some(&preview.stack));
-    content_view.add_bottom_bar(&changes.composer);
     changes.composer.set_visible(false);
     let content_host = gtk::Stack::new();
-    content_host.add_named(&content_view, Some("preview"));
+    content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
@@ -987,9 +983,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         stack,
         #[strong]
-        selected_file,
-        #[strong]
-        preview,
+        reload,
         move |_, _, x, y| {
             let Some(picked) = stack.pick(x, y, gtk::PickFlags::DEFAULT) else {
                 return;
@@ -997,10 +991,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             if widget_has_css_ancestor(&picked, "commit-file") {
                 return;
             }
+            if widget_has_css_ancestor(&picked, "changes-composer") {
+                return;
+            }
             if !widget_has_css_ancestor(&picked, "history-panel") {
                 return;
             }
-            clear_file_selection(&selected_file, &preview);
+            clear_sidebar_file_preview(&reload);
         }
     ));
     stack.add_controller(deselect);
@@ -1263,18 +1260,30 @@ fn build_changes_pane() -> ChangesPane {
         .child(&lists)
         .build();
 
+    let subject_label = gtk::Label::builder()
+        .label("Commit subject")
+        .halign(gtk::Align::Start)
+        .css_classes(["caption", "dim-label"])
+        .build();
     let subject = gtk::Entry::builder()
         .placeholder_text("Commit subject")
         .hexpand(true)
+        .build();
+    subject.update_property(&[gtk::accessible::Property::Label("Commit subject")]);
+    let comment_label = gtk::Label::builder()
+        .label("Commit comment")
+        .halign(gtk::Align::Start)
+        .css_classes(["caption", "dim-label"])
         .build();
     let body = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .build();
     body.add_css_class("changes-commit-body");
+    body.update_property(&[gtk::accessible::Property::Label("Commit comment")]);
     let body_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .min_content_height(72)
+        .min_content_height(56)
         .css_classes(["card"])
         .child(&body)
         .build();
@@ -1285,14 +1294,21 @@ fn build_changes_pane() -> ChangesPane {
         .sensitive(false)
         .tooltip_text("Commit staged files")
         .build();
-    let composer = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    composer.set_margin_start(18);
-    composer.set_margin_end(18);
+    let composer = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    composer.add_css_class("changes-composer");
+    composer.set_margin_start(12);
+    composer.set_margin_end(12);
     composer.set_margin_top(8);
     composer.set_margin_bottom(12);
+    composer.append(&subject_label);
     composer.append(&subject);
+    composer.append(&comment_label);
     composer.append(&body_scroll);
     composer.append(&commit);
+
+    let pane = adw::ToolbarView::new();
+    pane.set_content(Some(&lists_scroll));
+    pane.add_bottom_bar(&composer);
 
     let pick = adw::StatusPage::builder()
         .title("Stage files")
@@ -1311,7 +1327,7 @@ fn build_changes_pane() -> ChangesPane {
 
     ChangesPane {
         stack,
-        lists: lists_scroll,
+        lists: pane,
         unstaged,
         staged,
         conflicts,
@@ -1502,6 +1518,15 @@ fn refresh_changes(reload: &HistoryReload) {
 }
 
 fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    let in_changes =
+        sidebar_mode_from_index(reload.mode_dropdown.selected()) == Some(git::SidebarMode::Changes);
+    if reload.changes.last.borrow().as_ref() == Some(status) {
+        update_commit_sensitive(reload, status);
+        if in_changes {
+            sync_changes_layout(reload, status, false);
+        }
+        return;
+    }
     clear_listbox(&reload.changes.unstaged);
     clear_listbox(&reload.changes.staged);
     clear_listbox(&reload.changes.conflicts);
@@ -1544,19 +1569,22 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     }
     reload.changes.last.replace(Some(status.clone()));
     update_commit_sensitive(reload, status);
-    if sidebar_mode_from_index(reload.mode_dropdown.selected()) != Some(git::SidebarMode::Changes) {
+    if !in_changes {
         reload.changes.composer.set_visible(false);
         return;
     }
-    sync_changes_layout(reload, status);
+    sync_changes_layout(reload, status, true);
 }
 
-fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus) {
+fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, load_conflicts: bool) {
     if status.has_conflicts() {
         reload.changes.composer.set_visible(false);
+        let already = reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard");
         reload.sidebar_stack.set_visible_child_name("wizard");
         reload.content_host.set_visible_child_name("wizard");
-        refresh_conflicts(reload);
+        if load_conflicts || !already {
+            refresh_conflicts(reload);
+        }
         return;
     }
     reload.sidebar_stack.set_visible_child_name("changes");
@@ -1592,16 +1620,25 @@ fn append_change_row(
     stage: Option<bool>,
     reload: &HistoryReload,
 ) {
-    let row = adw::ActionRow::builder()
-        .title(recents::basename_label(Path::new(path)))
-        .subtitle(path)
-        .activatable(stage.is_some())
+    let display = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    let name = gtk::Label::builder()
+        .label(display)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file-name"])
         .build();
-    let badge = gtk::Label::builder()
-        .label(status_kind_label(kind))
-        .css_classes(["caption", "dim-label"])
-        .build();
-    row.add_suffix(&badge);
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    box_.set_margin_start(4);
+    box_.set_margin_end(8);
+    box_.set_margin_top(6);
+    box_.set_margin_bottom(6);
+    box_.append(&file_mime_icon(path));
+    box_.append(&name);
     if let Some(stage) = stage {
         let button = gtk::Button::builder()
             .label(if stage { "Stage" } else { "Unstage" })
@@ -1629,8 +1666,17 @@ fn append_change_row(
                 }
             }
         ));
-        row.add_suffix(&button);
+        box_.append(&button);
     }
+    let row = gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(stage.is_some())
+        .selectable(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file"])
+        .build();
+    let a11y = format!("{display}, {}", status_kind_label(kind));
+    row.update_property(&[gtk::accessible::Property::Label(&a11y)]);
     if let Some(unstaged) = stage {
         let side = if unstaged {
             git::StatusSide::Unstaged
@@ -1638,11 +1684,25 @@ fn append_change_row(
             git::StatusSide::Staged
         };
         let file = path.to_string();
-        row.connect_activated(clone!(
+        let select = Rc::new(clone!(
             #[strong]
             reload,
-            move |row| show_change_sides(&reload, &file, side, row)
+            #[strong]
+            row,
+            move || show_change_sides(&reload, &file, side, &row)
         ));
+        row.connect_activate(clone!(
+            #[strong]
+            select,
+            move |_| select()
+        ));
+        let click = gtk::GestureClick::new();
+        click.connect_released(clone!(
+            #[strong]
+            select,
+            move |_, _, _, _| select()
+        ));
+        row.add_controller(click);
     }
     list.append(&row);
 }
@@ -1681,21 +1741,23 @@ fn clear_change_row_highlights(reload: &HistoryReload) {
 fn highlight_change_row(list: &gtk::ListBox, path: &str) {
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
-        if let Ok(action) = row.downcast::<adw::ActionRow>() {
-            if action.subtitle().as_deref() == Some(path) {
-                action.add_css_class("selected");
-                return;
-            }
+        if change_row_path(&row).as_deref() == Some(path) {
+            row.add_css_class("selected");
+            return;
         }
         i += 1;
     }
+}
+
+fn change_row_path(row: &gtk::ListBoxRow) -> Option<String> {
+    row.tooltip_text().map(|tip| tip.to_string())
 }
 
 fn show_change_sides(
     reload: &HistoryReload,
     path: &str,
     side: git::StatusSide,
-    row: &adw::ActionRow,
+    row: &gtk::ListBoxRow,
 ) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
@@ -2267,6 +2329,24 @@ fn clear_file_selection(selected_file: &RefCell<Option<gtk::ListBoxRow>>, previe
         row.remove_css_class("selected");
     }
     preview.show_none();
+}
+
+fn clear_sidebar_file_preview(reload: &HistoryReload) {
+    match sidebar_mode_from_index(reload.mode_dropdown.selected()) {
+        Some(git::SidebarMode::Changes) => {
+            reload.changes.current.replace(None);
+            clear_change_row_highlights(reload);
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Choose a path in the sidebar to compare before and after.",
+            );
+            reload.preview.show_none();
+        }
+        Some(git::SidebarMode::History) => {
+            clear_file_selection(&reload.selected_file, &reload.preview);
+        }
+        None => {}
+    }
 }
 
 fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {

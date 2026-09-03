@@ -12,7 +12,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Opening a repository with local changes or merge conflicts lands on Changes; a clean tree lands on History. Refresh does not switch the sidebar.
 - Merge conflicts are a helper under Changes: remaining files plus Ours / Theirs / Result, then commit in the same view. Not a third mode.
-- Clicking an unstaged or staged path in Changes shows the same Before / After preview as History (worktree vs index, or HEAD vs index). The commit composer sits under that preview. Conflicted paths stay non-clickable until the wizard.
+- Clicking an unstaged or staged path in Changes shows the same Before / After preview as History (worktree vs index, or HEAD vs index). File rows use the History icon and basename. The commit composer (subject, comment, Commit…) sits in the Changes sidebar. Selection persists across refresh and clears when clicking empty sidebar space.
 - Sidebar title is a Changes / History dropdown on one split. The HeaderBar three-icon cluster is removed. History width stays 228–289px; Changes is wider. F9 shows or hides that sidebar. Conflicts stay a later wizard under Changes.
 - HeaderBar path button (`~/…`) opens a panel under the header with worktrees under the projects folder, last-opened first then last modified. The empty History page is no longer the picker. Launch does not restore the last session.
 - Home library rows show a local needs-work hint (clean, uncommitted, conflicts, detached, unborn). Visible rows only; no fetch.
