@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Sidebar title is a Changes / History dropdown on one split. The HeaderBar three-icon cluster is removed. History width stays 228–289px; Changes is wider. F9 shows or hides that sidebar. Conflicts stay a later wizard under Changes.
 - HeaderBar path button (`~/…`) opens a panel under the header with worktrees under the projects folder, last-opened first then last modified. The empty History page is no longer the picker. Launch does not restore the last session.
 - Home library rows show a local needs-work hint (clean, uncommitted, conflicts, detached, unborn). Visible rows only; no fetch.
 - Home lists Git worktrees under the chosen projects folder (basename + path). Click opens History through the path jail. Recents and Open stay. This is not a sandbox.

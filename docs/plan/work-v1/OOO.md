@@ -10,6 +10,7 @@ doc_type: plan
 related:
   - ./README.md
   - ./w0.md
+  - ./w1.md
   - ../../../WORKBOARD.md
   - ../../../concept/PLAN-CONCEPT.md
   - ../../../../SECURITY.md

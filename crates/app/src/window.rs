@@ -36,6 +36,14 @@ const VIEW_ALL_LABEL: &str = "View all";
 /// 200px still fits “Select a repository” with ellipsis.
 const PATH_BUTTON_MIN_PX: i32 = 200;
 const PATH_BUTTON_MAX_PX: i32 = 400;
+/// History OverlaySplitView — shipped accordion width. Do not change.
+const HISTORY_SIDEBAR_MIN: f64 = 228.0;
+const HISTORY_SIDEBAR_MAX: f64 = 289.0;
+const HISTORY_SIDEBAR_FRACTION: f64 = 0.272;
+/// Changes lists need Stage + path; wider than History.
+const CHANGES_SIDEBAR_MIN: f64 = 320.0;
+const CHANGES_SIDEBAR_MAX: f64 = 400.0;
+const CHANGES_SIDEBAR_FRACTION: f64 = 0.36;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
 /// List tucks this many pixels under the path button so the join has no seam.
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
@@ -194,9 +202,12 @@ struct HistoryReload {
     ignore_branch: Rc<Cell<bool>>,
     changes: ChangesPane,
     conflicts: ConflictsPane,
-    modes: adw::ViewStack,
+    split: adw::OverlaySplitView,
+    sidebar_stack: gtk::Stack,
+    content_stack: gtk::Stack,
+    mode_dropdown: gtk::DropDown,
+    ignore_mode: Rc<Cell<bool>>,
     history_toggle: gtk::ToggleButton,
-    mode_cluster: gtk::Box,
     toggle_history: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
@@ -227,6 +238,7 @@ struct ConflictsPane {
 #[derive(Clone)]
 struct ChangesPane {
     stack: gtk::Stack,
+    lists: gtk::ScrolledWindow,
     unstaged: gtk::ListBox,
     staged: gtk::ListBox,
     conflicts: gtk::ListBox,
@@ -339,13 +351,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["history-scroll"])
         .child(&list)
         .build();
-    let history_title = gtk::Label::builder()
-        .label("Git History")
-        .halign(gtk::Align::Start)
+    let mode_dropdown = gtk::DropDown::builder()
+        .model(&gtk::StringList::new(&["Changes", "History"]))
+        .selected(sidebar_index(git::SidebarMode::History))
+        .valign(gtk::Align::Center)
         .hexpand(true)
-        .margin_start(12)
-        .css_classes(["heading"])
+        .tooltip_text("View")
+        .css_classes(["sidebar-mode"])
         .build();
+    mode_dropdown.update_property(&[gtk::accessible::Property::Label("View")]);
     let history_bar = adw::HeaderBar::builder()
         .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
         .show_start_title_buttons(false)
@@ -358,12 +372,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .tooltip_text("Local branches")
         .css_classes(["history-branch"])
         .build();
-    history_bar.pack_start(&history_title);
+    history_bar.pack_start(&mode_dropdown);
     history_bar.pack_end(&branch_dropdown);
+
+    let changes = build_changes_pane();
+    let conflicts = build_conflicts_pane();
+    let sidebar_stack = gtk::Stack::new();
+    sidebar_stack.add_named(&scrolled, Some("history"));
+    sidebar_stack.add_named(&changes.lists, Some("changes"));
+    sidebar_stack.set_visible_child_name("history");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
     history_pane.add_top_bar(&history_bar);
-    history_pane.set_content(Some(&scrolled));
+    history_pane.set_content(Some(&sidebar_stack));
 
     let preview_empty = adw::StatusPage::builder()
         .title("Select a file")
@@ -372,12 +393,17 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
+    let content_stack = gtk::Stack::new();
+    content_stack.add_named(&preview.stack, Some("history"));
+    content_stack.add_named(&changes.stack, Some("changes"));
+    content_stack.set_visible_child_name("history");
+    let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
-        .content(&preview.stack)
-        .min_sidebar_width(228.0)
-        .max_sidebar_width(289.0)
-        .sidebar_width_fraction(0.272)
+        .content(&content_stack)
+        .min_sidebar_width(hist_min)
+        .max_sidebar_width(hist_max)
+        .sidebar_width_fraction(hist_frac)
         .sidebar_width_unit(adw::LengthUnit::Px)
         .show_sidebar(true)
         .vexpand(true)
@@ -388,14 +414,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     stack.add_named(&empty, Some("empty"));
     stack.add_named(&split, Some("open"));
     stack.set_visible_child_name("empty");
-
-    let changes = build_changes_pane();
-    let conflicts = build_conflicts_pane();
-    let modes = adw::ViewStack::new();
-    modes.add_named(&changes.stack, Some("changes"));
-    modes.add_named(&stack, Some("history"));
-    modes.add_named(&conflicts.stack, Some("conflicts"));
-    modes.set_visible_child_name("history");
 
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
@@ -498,7 +516,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let history_toggle = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
-        .tooltip_text(chrome::tooltip_with_shortcut("Git History", "F9"))
+        .tooltip_text(chrome::tooltip_with_shortcut("Sidebar", "F9"))
         .active(true)
         .visible(false)
         .build();
@@ -533,18 +551,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         split,
         move |_, _| split.set_show_sidebar(!split.shows_sidebar())
     ));
-    let mode_cluster = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    mode_cluster.add_css_class("linked");
-    mode_cluster.set_visible(false);
     header.pack_start(&history_toggle);
-    header.pack_start(&mode_cluster);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
     toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&modes));
+    toolbar.set_content(Some(&stack));
 
     let picker_host = gtk::Overlay::new();
     picker_host.set_child(Some(&toolbar));
@@ -590,9 +604,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ignore_branch: ignore_branch.clone(),
         changes: changes.clone(),
         conflicts: conflicts.clone(),
-        modes: modes.clone(),
+        split: split.clone(),
+        sidebar_stack: sidebar_stack.clone(),
+        content_stack: content_stack.clone(),
+        mode_dropdown: mode_dropdown.clone(),
+        ignore_mode: Rc::new(Cell::new(false)),
         history_toggle: history_toggle.clone(),
-        mode_cluster: mode_cluster.clone(),
         toggle_history: toggle_history.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
@@ -711,7 +728,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             ),
         );
     }
-    fill_mode_switcher(&reload.mode_cluster, &modes, &reload);
+    reload.mode_dropdown.connect_selected_notify(clone!(
+        #[strong]
+        reload,
+        move |dropdown| {
+            if reload.ignore_mode.get() {
+                return;
+            }
+            let Some(mode) = sidebar_mode_from_index(dropdown.selected()) else {
+                return;
+            };
+            apply_sidebar_mode(&reload, mode);
+        }
+    ));
     reload.changes.subject.connect_changed(clone!(
         #[strong]
         reload,
@@ -775,7 +804,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             reload,
             move || {
-                if reload.modes.visible_child_name().as_deref() == Some("changes")
+                if sidebar_mode_from_index(reload.mode_dropdown.selected())
+                    == Some(git::SidebarMode::Changes)
                     && reload.opened_repo.borrow().is_some()
                 {
                     refresh_changes(&reload);
@@ -1049,22 +1079,64 @@ fn install_picker_css() {
     });
 }
 
-/// Linked Changes · History · Conflicts toggles. F9 sidebar toggle is not History mode.
-fn fill_mode_switcher(cluster: &gtk::Box, modes: &adw::ViewStack, reload: &HistoryReload) {
-    let changes = mode_toggle("document-edit-symbolic", "Changes", false);
-    let history = mode_toggle("document-open-recent-symbolic", "History", true);
-    let conflicts = mode_toggle("dialog-warning-symbolic", "Conflicts", false);
-    history.set_group(Some(&changes));
-    conflicts.set_group(Some(&changes));
-    history.set_active(true);
+/// History keeps the shipped accordion width. Changes is wider for Stage + path.
+#[must_use]
+fn sidebar_width_preset(mode: git::SidebarMode) -> (f64, f64, f64) {
+    match mode {
+        git::SidebarMode::History => (
+            HISTORY_SIDEBAR_MIN,
+            HISTORY_SIDEBAR_MAX,
+            HISTORY_SIDEBAR_FRACTION,
+        ),
+        git::SidebarMode::Changes => (
+            CHANGES_SIDEBAR_MIN,
+            CHANGES_SIDEBAR_MAX,
+            CHANGES_SIDEBAR_FRACTION,
+        ),
+    }
+}
 
-    bind_mode_page(&changes, modes, "changes", Some(reload));
-    bind_mode_page(&history, modes, "history", None);
-    bind_mode_page(&conflicts, modes, "conflicts", Some(reload));
+#[must_use]
+fn sidebar_index(mode: git::SidebarMode) -> u32 {
+    match mode {
+        git::SidebarMode::Changes => 0,
+        git::SidebarMode::History => 1,
+    }
+}
 
-    cluster.append(&changes);
-    cluster.append(&history);
-    cluster.append(&conflicts);
+#[must_use]
+fn sidebar_mode_from_index(index: u32) -> Option<git::SidebarMode> {
+    match index {
+        0 => Some(git::SidebarMode::Changes),
+        1 => Some(git::SidebarMode::History),
+        _ => None,
+    }
+}
+
+fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
+    let (min, max, fraction) = sidebar_width_preset(mode);
+    reload.split.set_min_sidebar_width(min);
+    reload.split.set_max_sidebar_width(max);
+    reload.split.set_sidebar_width_fraction(fraction);
+    let name = match mode {
+        git::SidebarMode::Changes => "changes",
+        git::SidebarMode::History => "history",
+    };
+    reload.sidebar_stack.set_visible_child_name(name);
+    reload.content_stack.set_visible_child_name(name);
+    reload
+        .branches
+        .set_visible(mode == git::SidebarMode::History);
+    let index = sidebar_index(mode);
+    if reload.mode_dropdown.selected() != index {
+        reload.ignore_mode.set(true);
+        reload.mode_dropdown.set_selected(index);
+        reload.ignore_mode.set(false);
+    }
+    reload.split.queue_allocate();
+    if mode == git::SidebarMode::Changes {
+        refresh_changes(reload);
+    }
 }
 
 /// Repo-only HeaderBar chrome and Fetch/Push. Hidden until a worktree is open.
@@ -1075,7 +1147,6 @@ fn repo_chrome_visible(repo_open: bool) -> bool {
 fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
-    reload.mode_cluster.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
@@ -1083,14 +1154,7 @@ fn sync_repo_chrome(reload: &HistoryReload) {
 }
 
 fn activate_history_mode(reload: &HistoryReload) {
-    if let Some(changes) = reload.mode_cluster.first_child() {
-        if let Some(history) = changes.next_sibling() {
-            if let Ok(button) = history.downcast::<gtk::ToggleButton>() {
-                button.set_active(true);
-            }
-        }
-    }
-    reload.modes.set_visible_child_name("history");
+    apply_sidebar_mode(reload, git::SidebarMode::History);
 }
 
 /// Return to the empty canvas. The window and path button stay.
@@ -1121,16 +1185,6 @@ fn unload_repository(reload: &HistoryReload) {
     refresh_conflicts(reload);
     update_path_button(reload);
     sync_repo_chrome(reload);
-}
-
-fn mode_toggle(icon: &str, label: &'static str, active: bool) -> gtk::ToggleButton {
-    let button = gtk::ToggleButton::builder()
-        .icon_name(icon)
-        .tooltip_text(label)
-        .active(active)
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
 }
 
 fn build_changes_pane() -> ChangesPane {
@@ -1168,17 +1222,19 @@ fn build_changes_pane() -> ChangesPane {
     let staged_wrap = changes_section("Staged", &staged);
     let conflicts_wrap = changes_section("Conflicts", &conflicts);
 
-    let lists = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    lists.set_margin_start(18);
-    lists.set_margin_end(18);
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    lists.set_margin_start(12);
+    lists.set_margin_end(12);
     lists.set_margin_top(12);
     lists.set_margin_bottom(12);
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
     lists.append(&staged_wrap);
-    let scrolled = gtk::ScrolledWindow::builder()
+    let lists_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
         .child(&lists)
         .build();
 
@@ -1213,9 +1269,14 @@ fn build_changes_pane() -> ChangesPane {
     composer.append(&body_scroll);
     composer.append(&commit);
 
+    let pick = adw::StatusPage::builder()
+        .title("Stage files")
+        .description("Stage or unstage paths in the sidebar, then commit.")
+        .icon_name("document-edit-symbolic")
+        .build();
     let work = adw::ToolbarView::new();
     work.add_css_class("changes-panel");
-    work.set_content(Some(&scrolled));
+    work.set_content(Some(&pick));
     work.add_bottom_bar(&composer);
 
     let stack = gtk::Stack::new();
@@ -1226,6 +1287,7 @@ fn build_changes_pane() -> ChangesPane {
 
     ChangesPane {
         stack,
+        lists: lists_scroll,
         unstaged,
         staged,
         conflicts,
@@ -1427,32 +1489,6 @@ fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gtk::Box {
     box_.append(&heading);
     box_.append(&scroll);
     box_
-}
-
-fn bind_mode_page(
-    button: &gtk::ToggleButton,
-    modes: &adw::ViewStack,
-    name: &'static str,
-    reload: Option<&HistoryReload>,
-) {
-    let reload = reload.cloned();
-    button.connect_toggled(clone!(
-        #[strong]
-        modes,
-        move |button| {
-            if button.is_active() {
-                modes.set_visible_child_name(name);
-                if let Some(reload) = &reload {
-                    if name == "changes" {
-                        refresh_changes(reload);
-                    }
-                    if name == "conflicts" {
-                        refresh_conflicts(reload);
-                    }
-                }
-            }
-        }
-    ));
 }
 
 fn refresh_changes(reload: &HistoryReload) {
@@ -4446,9 +4482,12 @@ mod picker_size {
         picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
         picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        PickerKeyAction, PickerNav, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        sidebar_index, sidebar_mode_from_index, sidebar_width_preset, PickerKeyAction, PickerNav,
+        CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN, HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX,
+        HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
         PICKER_TYPEAHEAD_MS,
     };
+    use crate::git::SidebarMode;
 
     #[test]
     fn picker_height_cap_prefers_room_when_tighter_than_90() {
@@ -4566,6 +4605,39 @@ mod picker_size {
     fn repo_chrome_hidden_until_a_repository_is_open() {
         assert!(!repo_chrome_visible(false));
         assert!(repo_chrome_visible(true));
+    }
+
+    #[test]
+    fn sidebar_width_preset_history_is_shipped() {
+        assert_eq!(
+            sidebar_width_preset(SidebarMode::History),
+            (
+                HISTORY_SIDEBAR_MIN,
+                HISTORY_SIDEBAR_MAX,
+                HISTORY_SIDEBAR_FRACTION
+            )
+        );
+        assert_eq!(HISTORY_SIDEBAR_MIN, 228.0);
+        assert_eq!(HISTORY_SIDEBAR_MAX, 289.0);
+        assert_eq!(HISTORY_SIDEBAR_FRACTION, 0.272);
+    }
+
+    #[test]
+    fn sidebar_width_preset_changes_is_wider() {
+        let (min, max, _) = sidebar_width_preset(SidebarMode::Changes);
+        assert_eq!(min, CHANGES_SIDEBAR_MIN);
+        assert_eq!(max, CHANGES_SIDEBAR_MAX);
+        assert!(min > HISTORY_SIDEBAR_MIN);
+        assert!(max > HISTORY_SIDEBAR_MAX);
+    }
+
+    #[test]
+    fn sidebar_mode_index_roundtrip() {
+        assert_eq!(sidebar_index(SidebarMode::Changes), 0);
+        assert_eq!(sidebar_index(SidebarMode::History), 1);
+        assert_eq!(sidebar_mode_from_index(0), Some(SidebarMode::Changes));
+        assert_eq!(sidebar_mode_from_index(1), Some(SidebarMode::History));
+        assert_eq!(sidebar_mode_from_index(2), None);
     }
 
     #[test]

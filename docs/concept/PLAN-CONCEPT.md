@@ -2,11 +2,11 @@
 
 ## 1. Fundamental Architecture Concept
 
-**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) is M0 — [modes-v2 OOO](../plan/archive/modes-v2/OOO.md). Changes (M1), Conflicts (M2), explicit Fetch/Push (M3), and Files worktree discovery (F1) are shipped.
+**Goal**: A native Debian GNOME Git application. History viewer (commit list + before/after preview) is shipped. HeaderBar **mode shell** (Changes · History · Conflicts) was M0 — [modes-v2 OOO](../plan/archive/modes-v2/OOO.md). **work-v1** replaces that cluster with a sidebar Changes / History dropdown. Changes (M1), Conflicts (M2), explicit Fetch/Push (M3), and Files worktree discovery (F1) are shipped.
 
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
-- HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History is the default). Changes is local status/stage/confirmed commit. Conflicts is ours/theirs/result plus confirmed write and stage.
+- Sidebar title **DropDown** switches Changes / History (not HeaderBar icons). History is the default until auto-mode (work-v1 W3). Changes is local status/stage/confirmed commit. Conflicts is ours/theirs/result plus confirmed write and stage (wizard under Changes in work-v1 W3).
 - Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; fetch/push use Git’s helper / SSH agent).
 - Native GNOME look & feel via GTK4 + libadwaita.
@@ -114,11 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar: F9 sidebar · mode icons · path button            │
+│  HeaderBar: F9 sidebar · path button                         │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: Git History sidebar (branch dropdown) + HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; button and dropdown 400px; Ctrl+O toggles the list; Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9, the Changes · History · Conflicts cluster, and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
+Chrome: one OverlaySplitView. Sidebar title is a **Changes / History** DropDown (branch dropdown is History-only). HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; button and dropdown 400px; Ctrl+O toggles the list; Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9 (sidebar) and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes lists live in the sidebar with a commit composer in the content. Conflicts remain ours/theirs/result (wizard under Changes). Live refresh watches `.git` (no silent fetch). History sidebar width is 228–289px; Changes is wider.
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
