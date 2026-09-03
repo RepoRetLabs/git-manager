@@ -67,7 +67,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Ctrl+O opens the HeaderBar repository list. Up/Down/Home/End move in the list; Escape still closes it. Primary-menu **Open Repository…** remains the folder chooser (no Ctrl+O).
+- Ctrl+O opens the HeaderBar repository list. Up/Down/Home/End move a visible highlight in the list; Enter opens the highlighted repository. Escape still closes it. Primary-menu **Open Repository…** remains the folder chooser (no Ctrl+O).
 - HeaderBar no longer has Open, Fetch, or Push buttons. Open stays in the primary menu. Fetch and Push are primary-menu actions, enabled after a repository is open.
 - The path-button repository list is a window-level overlay flush under the path button: the button stays visible and the list does not push window content. The open button and list share a fill and meet at the button’s bottom edge. The list height animates from the button (clip, not a revealer that pushes the canvas). Height hugs a short list; a long list is min(90% of the window, space under the path button) and follows window resize. The path button and dropdown are 400px wide. Ctrl+O opens the list. Escape closes it and returns focus to the path button; opening focuses the first repository row.
 - Fetch, Push, the F9 Git History toggle, and the Changes · History · Conflicts cluster stay hidden until a repository is open. The path button remains.
