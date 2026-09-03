@@ -300,7 +300,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_panel.set_overflow(gtk::Overflow::Hidden);
     picker_panel.set_can_target(false);
     picker_panel.set_visible(false);
+    picker_panel.set_can_focus(false);
+    picker_panel.set_accessible_role(gtk::AccessibleRole::Group);
+    picker_panel.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
+        library_heading.upcast_ref()
+    ])]);
     picker_panel.append(&picker_scroll);
+    library_heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    library_heading.update_property(&[gtk::accessible::Property::Level(2)]);
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Use the path button in the header to choose a repository, or Open.")
@@ -402,7 +409,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["flat", "header-repo-path"])
         .child(&path_box)
         .build();
-    path_button.update_property(&[gtk::accessible::Property::Label("Repository")]);
+    path_button.update_property(&[
+        gtk::accessible::Property::Label("Repository"),
+        gtk::accessible::Property::HasPopup(true),
+    ]);
+    path_button.update_state(&[gtk::accessible::State::Expanded(Some(false))]);
+    path_button.update_relation(&[gtk::accessible::Relation::Controls(&[
+        picker_panel.upcast_ref()
+    ])]);
     let header = adw::HeaderBar::builder().title_widget(&path_button).build();
 
     let menu = gio::Menu::new();
@@ -567,6 +581,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             let open = button.is_active();
             reload.picker_open.set(open);
             reload.picker_panel.set_can_target(open);
+            sync_picker_a11y(&reload, open);
             path_chevron.set_icon_name(Some(if open {
                 "pan-up-symbolic"
             } else {
@@ -588,12 +603,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                         if reload.picker_open.get() {
                             size_picker_dropdown(&reload);
                             start_library_watches(&reload);
+                            focus_picker_contents(&reload);
                         }
                     }
                 ));
             } else {
                 picker_debug(|| "toggle close".to_string());
                 close_picker_dropdown(&reload);
+                reload.path_button.grab_focus();
                 reload.library_monitors.borrow_mut().clear();
                 if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
                     id.remove();
@@ -765,6 +782,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .default_width(1120)
         .default_height(640)
         .build();
+    let picker_keys = gtk::EventControllerKey::new();
+    picker_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    picker_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, _| {
+            if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
+                picker_debug(|| "escape closes picker".to_string());
+                reload.path_button.set_active(false);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    window.add_controller(picker_keys);
     #[allow(deprecated)]
     window.set_help_overlay(Some(&chrome::shortcuts_window()));
     if let Some(settings) = settings.as_ref() {
@@ -2159,6 +2192,31 @@ fn picker_overlay_rect(cached: Option<(i32, i32, i32, i32)>) -> (i32, i32, i32, 
 
 fn picker_height_frame(value: f64) -> i32 {
     value.round().max(1.0) as i32
+}
+
+/// Escape collapses the open repository list. Other keys are left to GTK.
+fn picker_escape_should_close(open: bool, is_escape: bool) -> bool {
+    open && is_escape
+}
+
+fn sync_picker_a11y(reload: &HistoryReload, open: bool) {
+    reload
+        .path_button
+        .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+}
+
+fn focus_picker_contents(reload: &HistoryReload) {
+    if reload.library_list.is_visible() {
+        if let Some(row) = reload.library_list.row_at_index(0) {
+            picker_debug(|| "focus: first repository row".to_string());
+            row.grab_focus();
+            return;
+        }
+    }
+    if reload.library_choose.is_visible() {
+        picker_debug(|| "focus: Change Repo Folder".to_string());
+        reload.library_choose.grab_focus();
+    }
 }
 
 fn picker_anim_playing(reload: &HistoryReload) -> bool {
@@ -3958,9 +4016,9 @@ mod picker_size {
 
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_cache_put, picker_height_cap, picker_height_frame,
-        picker_overlay_rect, picker_placement, point_in_rect, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
+        picker_height_frame, picker_overlay_rect, picker_placement, point_in_rect,
+        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -4065,6 +4123,14 @@ mod picker_size {
         assert_eq!(picker_height_frame(0.4), 1);
         assert_eq!(picker_height_frame(1.0), 1);
         assert_eq!(picker_height_frame(220.6), 221);
+    }
+
+    #[test]
+    fn picker_escape_closes_only_when_open() {
+        assert!(picker_escape_should_close(true, true));
+        assert!(!picker_escape_should_close(false, true));
+        assert!(!picker_escape_should_close(true, false));
+        assert!(!picker_escape_should_close(false, false));
     }
 
     #[test]
