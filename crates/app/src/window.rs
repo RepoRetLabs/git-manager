@@ -19,8 +19,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, Cast, EditableExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
-    WidgetExt,
+    AdjustmentExt, Cast, EditableExt, ObjectExt, RootExt, SettingsExt, TextBufferExt, TextTagExt,
+    TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -314,7 +314,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_heading.update_property(&[gtk::accessible::Property::Level(2)]);
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
-        .description("Use the path button in the header to choose a repository, or Open.")
+        .description("Use the path button or Ctrl+O to choose a repository.")
         .icon_name(format!("{APP_ID}-symbolic"))
         .build();
 
@@ -431,11 +431,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &theme_section);
 
     let file_section = gio::Menu::new();
-    file_section.append_item(&chrome::accel_item(
-        "_Open Repository…",
-        "win.open-repository",
-        "<Control>o",
-    ));
+    file_section.append(Some("_Open Repository…"), Some("win.open-repository"));
     let close_item = gio::MenuItem::new(Some("_Close Repository"), Some("win.close-repository"));
     close_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     file_section.append_item(&close_item);
@@ -821,10 +817,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_keys.connect_key_pressed(clone!(
         #[strong]
         reload,
-        move |_, key, _, _| {
+        move |_, key, _, mods| {
             if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
                 picker_debug(|| "escape closes picker".to_string());
                 reload.path_button.set_active(false);
+                return glib::Propagation::Stop;
+            }
+            if !reload.picker_open.get() {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(step) = picker_nav_from_key(key, picker_nav_restricting_mod(mods)) {
+                picker_debug(|| format!("picker nav {step:?}"));
+                picker_move_focus(&reload, step);
                 glib::Propagation::Stop
             } else {
                 glib::Propagation::Proceed
@@ -874,6 +878,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             move |_, _| pick_repository(&window, &reload)
         ));
         window.add_action(&open_repository);
+    }
+    {
+        let open_list = gio::SimpleAction::new("open-repository-list", None);
+        open_list.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| open_repository_list(&reload)
+        ));
+        window.add_action(&open_list);
     }
     {
         let open_path =
@@ -2275,6 +2288,141 @@ fn picker_height_frame(value: f64) -> i32 {
 /// Escape collapses the open repository list. Other keys are left to GTK.
 fn picker_escape_should_close(open: bool, is_escape: bool) -> bool {
     open && is_escape
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PickerNav {
+    Prev,
+    Next,
+    First,
+    Last,
+}
+
+fn picker_nav_restricting_mod(mods: gtk::gdk::ModifierType) -> bool {
+    mods.intersects(
+        gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK
+            | gtk::gdk::ModifierType::META_MASK,
+    )
+}
+
+fn picker_nav_from_key(key: gtk::gdk::Key, restricting_mod: bool) -> Option<PickerNav> {
+    if restricting_mod {
+        return None;
+    }
+    match key {
+        gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => Some(PickerNav::Prev),
+        gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => Some(PickerNav::Next),
+        gtk::gdk::Key::Home | gtk::gdk::Key::KP_Home => Some(PickerNav::First),
+        gtk::gdk::Key::End | gtk::gdk::Key::KP_End => Some(PickerNav::Last),
+        _ => None,
+    }
+}
+
+fn picker_nav_index(len: usize, current: Option<usize>, step: PickerNav) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    Some(match step {
+        PickerNav::First => 0,
+        PickerNav::Last => last,
+        PickerNav::Next => current.map(|i| i.saturating_add(1).min(last)).unwrap_or(0),
+        PickerNav::Prev => current.map(|i| i.saturating_sub(1)).unwrap_or(0),
+    })
+}
+
+fn open_repository_list(reload: &HistoryReload) {
+    if reload.picker_open.get() {
+        return;
+    }
+    reload.path_button.set_active(true);
+}
+
+fn picker_focused_widget(reload: &HistoryReload) -> Option<gtk::Widget> {
+    reload.path_button.root()?.focus()
+}
+
+fn widget_is_nav_match(focused: &gtk::Widget, target: &gtk::Widget) -> bool {
+    focused == target || focused.is_ancestor(target)
+}
+
+fn picker_current_nav_index(
+    targets: &[gtk::Widget],
+    focused: Option<&gtk::Widget>,
+) -> Option<usize> {
+    let focused = focused?;
+    targets
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, widget)| widget_is_nav_match(focused, widget).then_some(i))
+}
+
+fn collect_nested_action_rows(widget: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        if node.is_visible() {
+            if node.is::<adw::ActionRow>() {
+                out.push(node.clone());
+            } else {
+                collect_nested_action_rows(&node, out);
+            }
+        }
+        child = node.next_sibling();
+    }
+}
+
+fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
+    let mut out = Vec::new();
+    if reload.library_list.is_visible() {
+        let mut index = 0;
+        while let Some(row) = reload.library_list.row_at_index(index) {
+            if row.is_visible() {
+                out.push(row.clone().upcast());
+                if row
+                    .downcast_ref::<adw::ExpanderRow>()
+                    .is_some_and(adw::ExpanderRow::is_expanded)
+                {
+                    collect_nested_action_rows(row.upcast_ref(), &mut out);
+                }
+            }
+            index += 1;
+        }
+    }
+    if reload.library_choose.is_visible() {
+        out.push(reload.library_choose.clone().upcast());
+    }
+    out
+}
+
+fn ensure_picker_nav_visible(reload: &HistoryReload, widget: &gtk::Widget) {
+    let Some(bounds) = widget.compute_bounds(&reload.picker_scroll) else {
+        return;
+    };
+    let adj = reload.picker_scroll.vadjustment();
+    let y = f64::from(bounds.y());
+    let height = f64::from(bounds.height());
+    let value = adj.value();
+    let page = adj.page_size();
+    if y < 0.0 {
+        adj.set_value(value + y);
+    } else if y + height > page {
+        adj.set_value(value + (y + height - page));
+    }
+}
+
+fn picker_move_focus(reload: &HistoryReload, step: PickerNav) {
+    let targets = collect_picker_nav_targets(reload);
+    let focused = picker_focused_widget(reload);
+    let current = picker_current_nav_index(&targets, focused.as_ref());
+    let Some(index) = picker_nav_index(targets.len(), current, step) else {
+        return;
+    };
+    let target = &targets[index];
+    target.grab_focus();
+    ensure_picker_nav_visible(reload, target);
 }
 
 fn sync_picker_a11y(reload: &HistoryReload, open: bool) {
@@ -4095,8 +4243,9 @@ mod picker_size {
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
         picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
-        picker_height_frame, picker_overlay_rect, picker_placement, point_in_rect,
-        repo_chrome_visible, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        picker_height_frame, picker_nav_from_key, picker_nav_index, picker_nav_restricting_mod,
+        picker_overlay_rect, picker_placement, point_in_rect, repo_chrome_visible, PickerNav,
+        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -4294,5 +4443,60 @@ mod picker_size {
     fn click_does_not_close_when_list_bounds_missing() {
         let button = Some((200.0, 8.0, 200.0, 36.0));
         assert!(!click_closes_picker(10.0, 80.0, button, None));
+    }
+
+    #[test]
+    fn picker_nav_index_empty_is_none() {
+        assert_eq!(picker_nav_index(0, None, PickerNav::Next), None);
+        assert_eq!(picker_nav_index(0, Some(0), PickerNav::Prev), None);
+    }
+
+    #[test]
+    fn picker_nav_index_moves_and_stops_at_ends() {
+        assert_eq!(picker_nav_index(4, None, PickerNav::Next), Some(0));
+        assert_eq!(picker_nav_index(4, None, PickerNav::Prev), Some(0));
+        assert_eq!(picker_nav_index(4, Some(0), PickerNav::Next), Some(1));
+        assert_eq!(picker_nav_index(4, Some(0), PickerNav::Prev), Some(0));
+        assert_eq!(picker_nav_index(4, Some(3), PickerNav::Next), Some(3));
+        assert_eq!(picker_nav_index(4, Some(3), PickerNav::Prev), Some(2));
+        assert_eq!(picker_nav_index(4, Some(2), PickerNav::First), Some(0));
+        assert_eq!(picker_nav_index(4, Some(0), PickerNav::Last), Some(3));
+    }
+
+    #[test]
+    fn picker_nav_from_key_maps_arrows_and_home_end() {
+        assert_eq!(
+            picker_nav_from_key(gtk::gdk::Key::Down, false),
+            Some(PickerNav::Next)
+        );
+        assert_eq!(
+            picker_nav_from_key(gtk::gdk::Key::KP_Up, false),
+            Some(PickerNav::Prev)
+        );
+        assert_eq!(
+            picker_nav_from_key(gtk::gdk::Key::Home, false),
+            Some(PickerNav::First)
+        );
+        assert_eq!(
+            picker_nav_from_key(gtk::gdk::Key::KP_End, false),
+            Some(PickerNav::Last)
+        );
+        assert_eq!(picker_nav_from_key(gtk::gdk::Key::Escape, false), None);
+        assert_eq!(picker_nav_from_key(gtk::gdk::Key::Down, true), None);
+    }
+
+    #[test]
+    fn picker_nav_restricting_mod_ignores_ctrl_alt_super() {
+        assert!(!picker_nav_restricting_mod(gtk::gdk::ModifierType::empty()));
+        assert!(!picker_nav_restricting_mod(
+            gtk::gdk::ModifierType::SHIFT_MASK
+        ));
+        assert!(picker_nav_restricting_mod(
+            gtk::gdk::ModifierType::CONTROL_MASK
+        ));
+        assert!(picker_nav_restricting_mod(gtk::gdk::ModifierType::ALT_MASK));
+        assert!(picker_nav_restricting_mod(
+            gtk::gdk::ModifierType::SUPER_MASK
+        ));
     }
 }

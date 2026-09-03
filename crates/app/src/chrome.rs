@@ -34,7 +34,7 @@ pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
 pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     let general = gtk::ShortcutsGroup::builder().title("General").build();
     add_shortcut(&general, "New window", "<Ctrl>N");
-    add_shortcut(&general, "Open repository", "<Ctrl>O");
+    add_shortcut(&general, "Repository list", "<Ctrl>O");
     add_shortcut(&general, "Git History", "F9");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
     add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");
