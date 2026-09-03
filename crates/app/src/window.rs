@@ -93,6 +93,12 @@ struct PreviewAlign {
 
 impl PreviewPane {
     fn show_none(&self) {
+        if self.last_sides.borrow().is_none()
+            && self.current_path.borrow().is_none()
+            && self.stack.visible_child_name().as_deref() == Some("none")
+        {
+            return;
+        }
         self.before_buf.set_text("");
         self.after_buf.set_text("");
         self.current_path.borrow_mut().take();
@@ -142,6 +148,15 @@ impl PreviewPane {
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
         schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+    }
+
+    /// History paints A/B on file click. Changes idle refresh must not
+    /// `set_text` when sides are unchanged — that resets GtkTextView scroll.
+    fn show_sides_if_changed(&self, sides: &FileSides) {
+        if self.last_sides.borrow().as_ref() == Some(sides) {
+            return;
+        }
+        self.show_sides(sides);
     }
 
     fn set_empty_copy(&self, title: &str, description: &str) {
@@ -1886,7 +1901,7 @@ fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) 
     highlight_change_row(list, &path);
     reload.changes.current.replace(Some((path.clone(), side)));
     match git::load_worktree_sides(&repo, Path::new(&path), side) {
-        Ok(sides) => reload.preview.show_sides(&sides),
+        Ok(sides) => reload.preview.show_sides_if_changed(&sides),
         Err(_) => reload.preview.show_none(),
     }
 }
