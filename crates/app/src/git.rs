@@ -5,8 +5,10 @@
 //! Product code then opens with [`git2::Repository::open`] and walks commits.
 //! Restore moves one local branch to a commit; it hard-resets the worktree
 //! only when that branch is HEAD. Changes mode stages worktree bytes as data
-//! and commits the index after UI confirm. Conflicts mode writes a confirmed
-//! resolution as data. Fetch and push run only from explicit UI via
+//! and commits the index after UI confirm. [`load_worktree_sides`] reads
+//! worktree and index bytes as data for A/B (conflicted paths error).
+//! Conflicts mode writes a confirmed resolution as data. Fetch and push run
+//! only from explicit UI via
 //! `auth-git2`. Never fetch from open or from file monitors. No hooks.
 
 use std::cmp::Ordering;
@@ -1018,6 +1020,30 @@ pub enum StatusKind {
     Conflicted,
 }
 
+/// Unstaged (index vs worktree) or staged (HEAD vs index) A/B.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusSide {
+    Unstaged,
+    Staged,
+}
+
+/// Sidebar landing after a successful repository open. Not a Conflicts mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarMode {
+    Changes,
+    History,
+}
+
+/// Conflicts and dirty files land on Changes. A clean tree lands on History.
+#[must_use]
+pub fn default_sidebar_mode(has_conflicts: bool, has_changes: bool) -> SidebarMode {
+    if has_conflicts || has_changes {
+        SidebarMode::Changes
+    } else {
+        SidebarMode::History
+    }
+}
+
 /// One worktree path as shown in Changes. `path` is relative to the worktree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusEntry {
@@ -1055,6 +1081,11 @@ impl WorktreeStatus {
             .iter()
             .filter(|entry| entry.staged.is_some())
             .count()
+    }
+
+    #[must_use]
+    pub fn default_sidebar_mode(&self) -> SidebarMode {
+        default_sidebar_mode(self.has_conflicts(), !self.is_clean())
     }
 }
 
@@ -1136,6 +1167,46 @@ fn status_kinds(status: git2::Status) -> (Option<StatusKind>, Option<StatusKind>
         None
     };
     (staged, unstaged)
+}
+
+/// Before/after text for one unstaged or staged path. Conflicted paths
+/// error (the Changes wizard owns those). Worktree and index bytes are
+/// data; no filters.
+pub fn load_worktree_sides(
+    path: &Path,
+    file: &Path,
+    side: StatusSide,
+) -> Result<FileSides, git2::Error> {
+    let repo = open_repository(path)?;
+    let rel = worktree_rel(&repo, file)?;
+    let index = repo.index()?;
+    if index.has_conflicts() && index.conflict_get(&rel).is_ok() {
+        return Err(git2::Error::from_str("path is conflicted"));
+    }
+    let (old_bin, old_text, new_bin, new_text) = match side {
+        StatusSide::Unstaged => {
+            let (old_bin, old_text) = match index.get_path(&rel, 0) {
+                Some(entry) => blob_from_index(&repo, Some(&entry))?,
+                None => head_text(&repo, &rel)?,
+            };
+            let workdir = repo
+                .workdir()
+                .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+            let (new_bin, new_text) = worktree_text(workdir, &rel)?;
+            (old_bin, old_text, new_bin, new_text)
+        }
+        StatusSide::Staged => {
+            let (old_bin, old_text) = head_text(&repo, &rel)?;
+            let (new_bin, new_text) = index_text(&repo, &index, &rel)?;
+            (old_bin, old_text, new_bin, new_text)
+        }
+    };
+    Ok(FileSides {
+        path: rel.to_string_lossy().into_owned(),
+        old_text,
+        new_text,
+        binary: old_bin || new_bin,
+    })
 }
 
 /// Stage one worktree path (whole file). Worktree bytes are data; no filters.
@@ -1454,6 +1525,23 @@ fn conflict_sides_in(
         result,
         binary: ours_bin || theirs_bin || ancestor_bin || result_bin,
     })
+}
+
+fn index_text(
+    repo: &git2::Repository,
+    index: &git2::Index,
+    rel: &Path,
+) -> Result<(bool, Option<String>), git2::Error> {
+    blob_from_index(repo, index.get_path(rel, 0).as_ref())
+}
+
+fn head_text(repo: &git2::Repository, rel: &Path) -> Result<(bool, Option<String>), git2::Error> {
+    let tree = match repo.head() {
+        Ok(head) => Some(head.peel_to_tree()?),
+        Err(err) if is_unborn_or_missing_head(&err) => None,
+        Err(err) => return Err(err),
+    };
+    blob_text_at(repo, tree.as_ref(), &rel.to_string_lossy())
 }
 
 fn blob_from_index(
@@ -2802,6 +2890,127 @@ Binary files /dev/null and b/nul.bin differ
         drop(repo);
         let err = commit_index(tmp.path(), "merge").expect_err("conflicts");
         assert!(err.message().contains("conflict"));
+    }
+
+    #[test]
+    fn default_sidebar_mode_clean_is_history() {
+        assert_eq!(default_sidebar_mode(false, false), SidebarMode::History);
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.default_sidebar_mode(), SidebarMode::History);
+    }
+
+    #[test]
+    fn default_sidebar_mode_dirty_or_conflicts_is_changes() {
+        assert_eq!(default_sidebar_mode(false, true), SidebarMode::Changes);
+        assert_eq!(default_sidebar_mode(true, false), SidebarMode::Changes);
+        assert_eq!(default_sidebar_mode(true, true), SidebarMode::Changes);
+    }
+
+    #[test]
+    fn worktree_sides_unstaged_modified() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+            .expect("sides");
+        assert_eq!(sides.path, "note.txt");
+        assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+        assert_eq!(sides.new_text.as_deref(), Some("changed\n"));
+        assert!(!sides.binary);
+        let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        assert!(aligned
+            .left_marks
+            .iter()
+            .any(|mark| mark.kind == AlignKind::Removed));
+        assert!(aligned
+            .right_marks
+            .iter()
+            .any(|mark| mark.kind == AlignKind::Added));
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.default_sidebar_mode(), SidebarMode::Changes);
+    }
+
+    #[test]
+    fn worktree_sides_untracked() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+        let sides = load_worktree_sides(tmp.path(), Path::new("extra.txt"), StatusSide::Unstaged)
+            .expect("sides");
+        assert_eq!(sides.old_text, None);
+        assert_eq!(sides.new_text.as_deref(), Some("new\n"));
+        assert!(!sides.binary);
+    }
+
+    #[test]
+    fn worktree_sides_deleted() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+        let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+            .expect("sides");
+        assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+        assert_eq!(sides.new_text, None);
+        assert!(!sides.binary);
+    }
+
+    #[test]
+    fn worktree_sides_staged_only() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), "staged\n").expect("modify");
+        stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+        let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Staged)
+            .expect("staged");
+        assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+        assert_eq!(sides.new_text.as_deref(), Some("staged\n"));
+        assert!(!sides.binary);
+        let unstaged = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+            .expect("unstaged");
+        assert_eq!(unstaged.old_text.as_deref(), Some("staged\n"));
+        assert_eq!(unstaged.new_text.as_deref(), Some("staged\n"));
+    }
+
+    #[test]
+    fn worktree_sides_conflicted_errors() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        let repo = build_fixture(tmp.path());
+        set_identity(&repo);
+        let ours = repo.blob(b"ours\n").expect("ours blob");
+        let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+        let base = repo.blob(b"base\n").expect("base blob");
+        let mut index = repo.index().expect("index");
+        index
+            .add(&conflict_index_entry(b"note.txt", base, 1))
+            .expect("stage 1");
+        index
+            .add(&conflict_index_entry(b"note.txt", ours, 2))
+            .expect("stage 2");
+        index
+            .add(&conflict_index_entry(b"note.txt", theirs, 3))
+            .expect("stage 3");
+        index.write().expect("write index");
+        drop(index);
+        drop(repo);
+        let err = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+            .expect_err("conflicted");
+        assert!(err.message().contains("conflicted"));
+        let err = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Staged)
+            .expect_err("conflicted staged");
+        assert!(err.message().contains("conflicted"));
+    }
+
+    #[test]
+    fn worktree_sides_nul_is_binary() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), NUL_BIN_BYTES).expect("nul");
+        let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+            .expect("sides");
+        assert!(sides.binary);
+        assert_eq!(sides.new_text, None);
     }
 
     fn commit_paths(
