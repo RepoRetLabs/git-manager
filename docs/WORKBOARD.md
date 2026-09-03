@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.19.8"
+version: "1.20.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/work-v1/OOO.md
+  - plan/archive/work-v1/OOO.md
   - plan/archive/home-v1/OOO.md
   - plan/archive/library-v1/OOO.md
   - plan/archive/modes-v2/OOO.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-02"
 # Workboard
 
 **Updated:** 2026-09-02  
-**Primary program:** work-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,25 +35,20 @@ last_updated: "2026-09-02"
 
 ---
 
-## Active program — work-v1
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Sidebar dropdown Changes / History; Conflicts as a wizard under Changes; per-mode sidebar width; Changes files use History A/B |
-| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (chrome wording) |
-| **Optional annex** | [docs/plan/work-v1](./plan/work-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
+No multi-phase program is `active`. Last program **work-v1** is complete (annex archived).
 
-### Phases
+### Last program — work-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [work-v1/w0.md](./plan/work-v1/w0.md) |
-| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [work-v1/w1.md](./plan/work-v1/w1.md) |
-| W2 | Changes rows clickable → A/B; composer on content bar | `done` | `fd530cb` | Tracker: [work-v1/w2.md](./plan/work-v1/w2.md) |
-| W3 | Conflicts wizard under Changes; auto-mode on repo open | `done` | `bcadca7` | Tracker: [work-v1/w3.md](./plan/work-v1/w3.md) |
+| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [archive/work-v1/w0.md](./plan/archive/work-v1/w0.md) |
+| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [archive/work-v1/w1.md](./plan/archive/work-v1/w1.md) |
+| W2 | Changes rows clickable → A/B; composer on content bar | `done` | `fd530cb` | Tracker: [archive/work-v1/w2.md](./plan/archive/work-v1/w2.md) |
+| W3 | Conflicts wizard under Changes; auto-mode on repo open | `done` | `bcadca7` | Tracker: [archive/work-v1/w3.md](./plan/archive/work-v1/w3.md) |
 
-### Last program — home-v1 (complete)
+### Prior program — home-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -74,6 +69,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **work-v1 complete.** W3 Conflicts wizard (`bcadca7`); annex archived.
 - 2026-09-02 **W3** Conflicts wizard + auto-mode on open (`bcadca7`). work-v1 phases complete.
 - 2026-09-02 **W3** `active` — Conflicts wizard under Changes; auto-mode on open.
 - 2026-09-02 **W2** Changes Before/After (`fd530cb`). Next is W3.
@@ -108,6 +104,7 @@ last_updated: "2026-09-02"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
 | modes-v2 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [kit/RULES.md](../kit/RULES.md) |
@@ -119,7 +116,7 @@ last_updated: "2026-09-02"
 
 | Concern | Where |
 |---------|--------|
-| Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/work-v1/) (open) |
+| Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
