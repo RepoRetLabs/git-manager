@@ -175,8 +175,8 @@ struct HistoryReload {
     changes: ChangesPane,
     conflicts: ConflictsPane,
     modes: adw::ViewStack,
-    fetch: gtk::Button,
-    push: gtk::Button,
+    fetch: gio::SimpleAction,
+    push: gio::SimpleAction,
     monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     debounce: Rc<RefCell<Option<glib::SourceId>>>,
     refreshing: Rc<Cell<bool>>,
@@ -406,6 +406,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository",
         "<Control>o",
     ));
+    file_section.append(Some("_Fetch"), Some("win.fetch"));
+    file_section.append(Some("_Push"), Some("win.push"));
     menu.append_section(None, &file_section);
     let recent_menu = gio::Menu::new();
     fill_recent_menu(&recent_menu, settings.as_ref());
@@ -476,29 +478,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
-    let open = gtk::Button::builder()
-        .icon_name("document-open-symbolic")
-        .tooltip_text(chrome::tooltip_with_shortcut(
-            "Open Repository",
-            "<Control>o",
-        ))
-        .action_name("win.open-repository")
-        .build();
-    let fetch = gtk::Button::builder()
-        .icon_name("folder-download-symbolic")
-        .tooltip_text("Fetch")
-        .sensitive(false)
-        .build();
-    fetch.update_property(&[gtk::accessible::Property::Label("Fetch")]);
-    let push = gtk::Button::builder()
-        .icon_name("folder-upload-symbolic")
-        .tooltip_text("Push")
-        .sensitive(false)
-        .build();
-    push.update_property(&[gtk::accessible::Property::Label("Push")]);
-    header.pack_start(&open);
-    header.pack_start(&fetch);
-    header.pack_start(&push);
+    let fetch = gio::SimpleAction::new("fetch", None);
+    fetch.set_enabled(false);
+    let push = gio::SimpleAction::new("push", None);
+    push.set_enabled(false);
     header.pack_start(&history_toggle);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
@@ -628,15 +611,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| confirm_write_resolution(&reload)
     ));
-    reload.fetch.connect_clicked(clone!(
+    reload.fetch.connect_activate(clone!(
         #[strong]
         reload,
-        move |_| do_fetch(&reload)
+        move |_, _| do_fetch(&reload)
     ));
-    reload.push.connect_clicked(clone!(
+    reload.push.connect_activate(clone!(
         #[strong]
         reload,
-        move |_| confirm_push(&reload)
+        move |_, _| confirm_push(&reload)
     ));
     glib::timeout_add_local(
         Duration::from_secs(1),
@@ -751,6 +734,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         ));
         window.add_action(&open_path);
     }
+    window.add_action(&reload.fetch);
+    window.add_action(&reload.push);
     {
         let toggle_history = gio::SimpleAction::new("toggle-history", None);
         toggle_history.connect_activate(clone!(
@@ -1819,7 +1804,7 @@ fn confirm_push(reload: &HistoryReload) {
             }
         ),
     );
-    dialog.present(Some(&reload.push));
+    dialog.present(Some(&reload.overlay));
 }
 
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
@@ -1925,8 +1910,8 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             fill_branch_dropdown(&branches, default.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
             reload.library_monitors.borrow_mut().clear();
-            reload.fetch.set_sensitive(true);
-            reload.push.set_sensitive(true);
+            reload.fetch.set_enabled(true);
+            reload.push.set_enabled(true);
             start_repo_watch(reload, &path);
             refresh_changes(reload);
             refresh_conflicts(reload);

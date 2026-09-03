@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.17"
+version: "0.1.18"
 status: current
 audience:
   - security
@@ -14,12 +14,12 @@ related:
   - kit/RULES.md
   - docs/gnome-app-wrapper/README.md
   - certification/README.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-02"
 ---
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit HeaderBar actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (Conflicts mode) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes mode) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (Conflicts mode) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -52,7 +52,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 | Area | Behavior |
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
-| **Network** | Opening a repo, listing local branches, walking commits, diffs, live `GFileMonitor` refresh, library needs-work hints, and Changes status idle **must not** open sockets. **Fetch** and **Push** are explicit HeaderBar actions only (`auth-git2`). They do not run on open, on a timer, from FileMonitor, or from the projects library. Pull (fetch+merge) is not in this version. |
+| **Network** | Opening a repo, listing local branches, walking commits, diffs, live `GFileMonitor` refresh, library needs-work hints, and Changes status idle **must not** open sockets. **Fetch** and **Push** are explicit menu actions only (`auth-git2`). They do not run on open, on a timer, from FileMonitor, or from the projects library. Pull (fetch+merge) is not in this version. |
 | **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. `libsecret` may be used by **Git’s** helper; this app must not write its own secret items. |
 | **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, or push; no amend; no hook execution. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
@@ -99,6 +99,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.18 | Fetch and Push are explicit primary-menu actions, not HeaderBar buttons |
 | 0.1.17 | Library needs-work hints are local status on visible rows; monitors do not fetch |
 | 0.1.16 | Library listing is `stat` of `.git` only; open-from-library jails worktree and gitdir target under the grant |
 | 0.1.15 | Projects folder is a user grant (path only); not a sandbox or kernel confinement |

@@ -67,9 +67,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- HeaderBar no longer has Open, Fetch, or Push buttons. Open stays in the primary menu (Ctrl+O). Fetch and Push are primary-menu actions, enabled after a repository is open.
 - The path-button repository list is an overlay dropdown: it does not push window content. Height is 90% of the window; the path button and dropdown are 200–400px wide.
 - The header path panel heading is **Repository List**. The grant path caption is gone. The folder button is **Change Repo Folder**. GSettings recents still rank last-opened and fill the primary-menu Recent section.
-- Fetch and Push are explicit HeaderBar actions. History, Changes, and Conflicts refresh from local `.git` and the worktree without opening sockets.
+- Fetch and Push are explicit primary-menu actions. History, Changes, and Conflicts refresh from local `.git` and the worktree without opening sockets.
 - Planning docs: **modes-v2** is the live program (M0–M3 and F1). F1 is worktree discovery (Nautilus action, gitdir→worktree, in-app picker), not Restore Session and not `inode/directory`.
 - Planning docs record remaining P3 as HeaderBar path + XDG recents; branch/View all and the line-change-only hunk OOO are shipped, not open work.
 - Git History commit rows use a quiet sidebar mix instead of the lifted card surface so they no longer look selected.

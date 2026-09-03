@@ -7,7 +7,7 @@
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
 - HeaderBar **icon toggles** switch Changes / History / Conflicts (not three menus; History is the default). Changes is local status/stage/confirmed commit. Conflicts is ours/theirs/result plus confirmed write and stage.
-- Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit HeaderBar actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
+- Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; fetch/push use Git’s helper / SSH agent).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
@@ -114,11 +114,11 @@ anyhow = "1"
 │  │  ▾ files…          │                │                   │ │
 │  │  ▾ message + meta  │                │                   │ │
 │  └────────────────────┴────────────────────────────────────┘ │
-│  HeaderBar: Open · F9 sidebar · mode icons · path button     │
+│  HeaderBar: F9 sidebar · mode icons · path button            │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: Git History sidebar (branch dropdown) + HeaderBar **path button** (overlay dropdown: projects library, last-opened then mtime; 90% window height; button and dropdown 200–400px; does not move the canvas) + Open / Fetch / Push + M0 mode cluster. History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
+Chrome: Git History sidebar (branch dropdown) + HeaderBar **path button** (overlay dropdown: projects library, last-opened then mtime; 90% window height; button and dropdown 200–400px; does not move the canvas) + M0 mode cluster. Open / Fetch / Push live in the primary menu (Ctrl+O still opens). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes is staged/unstaged lists plus a commit composer. Conflicts is a conflicted-path list plus Ours / Theirs / Result. Live refresh watches `.git` (no silent fetch).
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -127,7 +127,7 @@ Chrome: Git History sidebar (branch dropdown) + HeaderBar **path button** (overl
 4. Select a file → before/after `sourceview5::View` (guessed language).
 5. Changes: `git2` status, stage worktree bytes as data, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
 6. Conflicts: load index stages, edit Result as data, confirmed write and stage.
-7. Fetch/Push: explicit HeaderBar actions and `auth-git2::GitAuthenticator`. Live local refresh does not open sockets.
+7. Fetch/Push: explicit primary-menu actions and `auth-git2::GitAuthenticator`. Live local refresh does not open sockets.
 
 ---
 
