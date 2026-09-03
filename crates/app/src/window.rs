@@ -39,6 +39,8 @@ const PATH_BUTTON_MAX_PX: i32 = 400;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
 /// List tucks this many pixels under the path button so the join has no seam.
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
+/// Clip-height open/close. Not a GtkRevealer (that fought overlay sizing).
+const PICKER_ANIM_MS: u32 = 220;
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
     self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
@@ -164,6 +166,9 @@ struct HistoryReload {
     /// Cached overlay allocation `(x, y, width, height)` in host space.
     /// `get-child-position` must only read this — never `compute_bounds`.
     picker_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
+    picker_target_h: Rc<Cell<i32>>,
+    picker_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    picker_anim_gen: Rc<Cell<u32>>,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
     library_choose: gtk::Button,
@@ -392,8 +397,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .has_frame(false)
         .hexpand(false)
         .halign(gtk::Align::Center)
-        .can_shrink(true)
-        .width_request(PATH_BUTTON_MIN_PX)
+        .can_shrink(false)
+        .width_request(PATH_BUTTON_MAX_PX)
         .css_classes(["flat", "header-repo-path"])
         .child(&path_box)
         .build();
@@ -518,6 +523,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_scroll: picker_scroll.clone(),
         picker_open: Rc::new(Cell::new(false)),
         picker_alloc: Rc::new(Cell::new(None)),
+        picker_target_h: Rc::new(Cell::new(1)),
+        picker_anim: Rc::new(RefCell::new(None)),
+        picker_anim_gen: Rc::new(Cell::new(0)),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
         library_choose: library_choose.clone(),
@@ -567,9 +575,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             if open {
                 picker_debug(|| "toggle open".to_string());
                 fill_library(&reload);
-                let placed = size_picker_dropdown(&reload);
-                reload.picker_panel.set_visible(placed);
-                if !placed {
+                if !open_picker_dropdown(&reload) {
                     picker_debug(|| "toggle open: placement failed, revert".to_string());
                     button.set_active(false);
                     return;
@@ -587,8 +593,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                 ));
             } else {
                 picker_debug(|| "toggle close".to_string());
-                reload.picker_panel.set_visible(false);
-                reload.picker_alloc.set(None);
+                close_picker_dropdown(&reload);
                 reload.library_monitors.borrow_mut().clear();
                 if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
                     id.remove();
@@ -912,7 +917,7 @@ fn install_picker_css() {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
             "button.header-repo-path {
-               min-width: 200px;
+               min-width: 400px;
                max-width: 400px;
              }
              button.header-repo-path:checked,
@@ -2152,24 +2157,34 @@ fn picker_overlay_rect(cached: Option<(i32, i32, i32, i32)>) -> (i32, i32, i32, 
     cached.unwrap_or((0, 0, 1, 1))
 }
 
-/// Overlay dropdown: width matches the path button; height hugs the list
-/// up to 90% of the window and the remaining space under the path button.
-/// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
-/// Writes the allocation cache; `get-child-position` only reads it.
-fn size_picker_dropdown(reload: &HistoryReload) -> bool {
-    let Some(window) = reload
+fn picker_height_frame(value: f64) -> i32 {
+    value.round().max(1.0) as i32
+}
+
+fn picker_anim_playing(reload: &HistoryReload) -> bool {
+    reload
+        .picker_anim
+        .borrow()
+        .as_ref()
+        .is_some_and(|anim| anim.state() == adw::AnimationState::Playing)
+}
+
+fn stop_picker_animation(reload: &HistoryReload) {
+    if let Some(anim) = reload.picker_anim.borrow_mut().take() {
+        anim.pause();
+    }
+    reload
+        .picker_anim_gen
+        .set(reload.picker_anim_gen.get().saturating_add(1));
+}
+
+fn compute_picker_placement(reload: &HistoryReload) -> Option<(i32, i32, i32, i32)> {
+    let window = reload
         .path_button
         .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok())
-    else {
-        picker_debug(|| "size: no gtk::Window root".to_string());
-        return false;
-    };
+        .and_then(|root| root.downcast::<gtk::Window>().ok())?;
     let window_h = window.height();
-    let Some(button_bounds) = reload.path_button.compute_bounds(&reload.picker_host) else {
-        picker_debug(|| "size: path_button.compute_bounds(host) is None".to_string());
-        return false;
-    };
+    let button_bounds = reload.path_button.compute_bounds(&reload.picker_host)?;
     let content_h = reload
         .picker_scroll
         .child()
@@ -2182,33 +2197,141 @@ fn size_picker_dropdown(reload: &HistoryReload) -> bool {
                 .1
         })
         .unwrap_or(1);
-    let Some(place) = picker_placement(
+    picker_placement(
         window_h,
         button_bounds.x(),
         button_bounds.y(),
         button_bounds.width(),
         button_bounds.height(),
         content_h,
-    ) else {
-        picker_debug(|| format!("size: placement None (window_h={window_h})"));
-        return false;
-    };
-    let (x, y, width, height) = place;
+    )
+}
+
+fn apply_picker_scroll(reload: &HistoryReload, width: i32, target_h: i32) {
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
     reload.picker_scroll.set_min_content_height(-1);
-    reload.picker_scroll.set_max_content_height(height);
-    reload.picker_scroll.set_size_request(width, height);
+    reload.picker_scroll.set_max_content_height(target_h);
+    reload.picker_scroll.set_size_request(width, target_h);
+}
+
+fn apply_picker_frame(reload: &HistoryReload, x: i32, y: i32, width: i32, height: i32) {
+    let height = height.max(1);
+    let target_h = reload.picker_target_h.get().max(1);
     reload.picker_panel.set_size_request(width, height);
-    let queued = picker_cache_put(&reload.picker_alloc, place);
-    if queued {
-        picker_debug(|| {
-            format!("size: cache x={x} y={y} {width}x{height} content_h={content_h} queue_allocate")
-        });
-        reload.picker_host.queue_allocate();
+    if height < target_h {
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Never);
     } else {
-        picker_debug(|| format!("size: unchanged x={x} y={y} {width}x{height}"));
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Automatic);
     }
+    if picker_cache_put(&reload.picker_alloc, (x, y, width, height)) {
+        reload.picker_host.queue_allocate();
+    }
+}
+
+fn play_picker_height(reload: &HistoryReload, from: i32, to: i32) {
+    stop_picker_animation(reload);
+    let from = picker_height_frame(f64::from(from));
+    let to = picker_height_frame(f64::from(to));
+    if from == to {
+        if let Some((x, y, w, _)) = reload.picker_alloc.get() {
+            apply_picker_frame(reload, x, y, w, to);
+        }
+        if !reload.picker_open.get() {
+            reload.picker_panel.set_visible(false);
+            reload.picker_alloc.set(None);
+        }
+        return;
+    }
+    let gen = reload.picker_anim_gen.get();
+    let target = adw::CallbackAnimationTarget::new(clone!(
+        #[strong]
+        reload,
+        move |value| {
+            let Some((x, y, w, _)) = reload.picker_alloc.get() else {
+                return;
+            };
+            apply_picker_frame(&reload, x, y, w, picker_height_frame(value));
+        }
+    ));
+    let anim = adw::TimedAnimation::new(
+        &reload.picker_panel,
+        f64::from(from),
+        f64::from(to),
+        PICKER_ANIM_MS,
+        target,
+    );
+    anim.set_easing(adw::Easing::EaseOutCubic);
+    anim.connect_done(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.picker_anim_gen.get() != gen {
+                return;
+            }
+            reload.picker_anim.borrow_mut().take();
+            if !reload.picker_open.get() {
+                reload.picker_panel.set_visible(false);
+                reload.picker_alloc.set(None);
+            }
+        }
+    ));
+    *reload.picker_anim.borrow_mut() = Some(anim.clone());
+    anim.play();
+}
+
+fn open_picker_dropdown(reload: &HistoryReload) -> bool {
+    stop_picker_animation(reload);
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "open: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let from = if reload.picker_panel.is_visible() {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        1
+    };
+    apply_picker_frame(reload, x, y, width, from);
+    reload.picker_panel.set_visible(true);
+    picker_debug(|| format!("open: animate {from} → {target_h} width={width}"));
+    play_picker_height(reload, from, target_h);
+    true
+}
+
+fn close_picker_dropdown(reload: &HistoryReload) {
+    let from = reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
+    if !reload.picker_panel.is_visible() {
+        reload.picker_alloc.set(None);
+        return;
+    }
+    picker_debug(|| format!("close: animate {from} → 1"));
+    play_picker_height(reload, from, 1);
+}
+
+/// Overlay dropdown: width matches the path button; height hugs the list
+/// up to 90% of the window and the remaining space under the path button.
+/// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
+/// Writes the allocation cache; `get-child-position` only reads it.
+fn size_picker_dropdown(reload: &HistoryReload) -> bool {
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "size: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let height = if picker_anim_playing(reload) {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        target_h
+    };
+    apply_picker_frame(reload, x, y, width, height);
+    picker_debug(|| format!("size: x={x} y={y} {width}x{height} target={target_h}"));
     true
 }
 
@@ -3835,9 +3958,9 @@ mod picker_size {
 
     use super::{
         click_closes_picker, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_cache_put, picker_height_cap, picker_overlay_rect,
-        picker_placement, point_in_rect, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
-        PICKER_JOIN_OVERLAP_PX,
+        picker_alloc_width, picker_cache_put, picker_height_cap, picker_height_frame,
+        picker_overlay_rect, picker_placement, point_in_rect, PATH_BUTTON_MAX_PX,
+        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
     };
 
     #[test]
@@ -3934,6 +4057,14 @@ mod picker_size {
         assert!(!picker_cache_put(&cache, (10, 20, 200, 100)));
         assert!(picker_cache_put(&cache, (10, 21, 200, 100)));
         assert_eq!(cache.get(), Some((10, 21, 200, 100)));
+    }
+
+    #[test]
+    fn picker_height_frame_never_zero() {
+        assert_eq!(picker_height_frame(0.0), 1);
+        assert_eq!(picker_height_frame(0.4), 1);
+        assert_eq!(picker_height_frame(1.0), 1);
+        assert_eq!(picker_height_frame(220.6), 221);
     }
 
     #[test]
