@@ -41,6 +41,6 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | M2 tracker | `docs/plan/archive/modes-v2/m2.md` — Conflicts Progress Tracker; M2 shipped `55ed57d` |
 | M3 tracker | `docs/plan/archive/modes-v2/m3.md` — fetch/push + live local refresh; M3 shipped `3741190` |
 | F1 tracker | `docs/plan/archive/modes-v2/f1.md` — worktree discovery; F1 shipped `166751b` |
-| home-v1 OOO | `docs/plan/home-v1/OOO.md` — H1c done (`cddf97e`); H2 open |
+| home-v1 OOO | `docs/plan/home-v1/OOO.md` — H1–H3 shipped |
 | library-v1 OOO | `docs/plan/archive/library-v1/OOO.md` — archived; P0–P3 shipped |
 | P0 tracker | `docs/plan/archive/library-v1/p0.md` — projects-folder grant; shipped `b2b0c18` |

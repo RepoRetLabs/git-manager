@@ -193,6 +193,7 @@ struct HistoryReload {
     toggle_history: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
+    close_repository: gio::SimpleAction,
     monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     debounce: Rc<RefCell<Option<glib::SourceId>>>,
     refreshing: Rc<Cell<bool>>,
@@ -435,6 +436,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.open-repository",
         "<Control>o",
     ));
+    let close_item = gio::MenuItem::new(Some("_Close Repository"), Some("win.close-repository"));
+    close_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&close_item);
     let fetch_item = gio::MenuItem::new(Some("_Fetch"), Some("win.fetch"));
     fetch_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     file_section.append_item(&fetch_item);
@@ -516,6 +520,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     fetch.set_enabled(false);
     let push = gio::SimpleAction::new("push", None);
     push.set_enabled(false);
+    let close_repository = gio::SimpleAction::new("close-repository", None);
+    close_repository.set_enabled(false);
     let toggle_history = gio::SimpleAction::new("toggle-history", None);
     toggle_history.set_enabled(false);
     toggle_history.connect_activate(clone!(
@@ -583,6 +589,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         toggle_history: toggle_history.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
+        close_repository: close_repository.clone(),
         monitors: Rc::new(RefCell::new(Vec::new())),
         debounce: Rc::new(RefCell::new(None)),
         refreshing: Rc::new(Cell::new(false)),
@@ -749,6 +756,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| confirm_push(&reload)
     ));
+    reload.close_repository.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| unload_repository(&reload)
+    ));
     glib::timeout_add_local(
         Duration::from_secs(1),
         clone!(
@@ -880,6 +892,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
+    window.add_action(&reload.close_repository);
     window.add_action(&reload.toggle_history);
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
@@ -1024,6 +1037,48 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     reload.toggle_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
+    reload.close_repository.set_enabled(visible);
+}
+
+fn activate_history_mode(reload: &HistoryReload) {
+    if let Some(changes) = reload.mode_cluster.first_child() {
+        if let Some(history) = changes.next_sibling() {
+            if let Ok(button) = history.downcast::<gtk::ToggleButton>() {
+                button.set_active(true);
+            }
+        }
+    }
+    reload.modes.set_visible_child_name("history");
+}
+
+/// Return to the empty canvas. The window and path button stay.
+fn unload_repository(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    reload.monitors.borrow_mut().clear();
+    if let Some(id) = reload.debounce.borrow_mut().take() {
+        id.remove();
+    }
+    reload.refreshing.set(false);
+    reload.refresh_pending.set(false);
+    *reload.opened_repo.borrow_mut() = None;
+    *reload.selected_branch.borrow_mut() = None;
+    if let Some(row) = reload.selected_file.borrow_mut().take() {
+        row.remove_css_class("selected");
+    }
+    reload.preview.show_none();
+    replace_rows(&[], reload);
+    reload.ignore_branch.set(true);
+    reload.branches.set_model(Some(&gtk::StringList::new(&[])));
+    reload.branches.set_sensitive(false);
+    reload.ignore_branch.set(false);
+    reload.stack.set_visible_child_name("empty");
+    activate_history_mode(reload);
+    refresh_changes(reload);
+    refresh_conflicts(reload);
+    update_path_button(reload);
+    sync_repo_chrome(reload);
 }
 
 fn mode_toggle(icon: &str, label: &'static str, active: bool) -> gtk::ToggleButton {

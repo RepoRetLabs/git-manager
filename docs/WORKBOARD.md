@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.16.0"
+version: "1.17.0"
 status: current
 audience:
   - ai-agents
@@ -51,7 +51,7 @@ last_updated: "2026-09-02"
 | H1b | Panel: no recents section; last-opened then mtime; Choose Folder at bottom | `done` | `3d35496` | Tracker: [home-v1/h1b.md](./plan/home-v1/h1b.md) |
 | H1c | Overlay dropdown: no canvas shift; 90% window height; width = path button | `done` | `cddf97e` | Tracker: [home-v1/h1c.md](./plan/home-v1/h1c.md) |
 | H2 | Hide Fetch/Push/F9/modes until a repo is open | `done` | `f55965f` | Tracker: [home-v1/h2.md](./plan/home-v1/h2.md) |
-| H3 | Close repository returns to empty canvas; panel stays | `open` | — | Do not start until H2 `done` |
+| H3 | Close repository returns to empty canvas; panel stays | `done` | — | Tracker: [home-v1/h3.md](./plan/home-v1/h3.md). SHA in follow-up docs commit. |
 
 ### Last program — library-v1 (complete)
 
@@ -64,6 +64,7 @@ last_updated: "2026-09-02"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-02 **H3** Close repository (empty canvas; window stays). home-v1 phases complete.
 - 2026-09-02 **H2** hide Fetch/Push/F9/modes until a repo is open (`f55965f`). H3 stays `open`.
 - 2026-09-02 **H1c** overlay dropdown (`cddf97e`). H2 stays `open`.
 - 2026-09-02 **H1c** marked `active` (overlay dropdown; do not push canvas).
