@@ -262,6 +262,20 @@ button.change-stage-all {
 }
 
 /* Unstaged heading: error red. Staged heading: success green. */
+.changes-section-header {
+  border-radius: 8px;
+  padding: 4px 8px;
+  min-height: 0;
+}
+
+.changes-unstaged > box.changes-section-header {
+  background-color: color-mix(in srgb, @error_color 22%, transparent);
+}
+
+.changes-staged > box.changes-section-header {
+  background-color: color-mix(in srgb, @success_color 22%, transparent);
+}
+
 .changes-unstaged label.heading {
   color: @error_color;
 }

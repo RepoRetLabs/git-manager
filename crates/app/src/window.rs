@@ -1416,7 +1416,9 @@ fn changes_section(
         .css_classes(["heading"])
         .build();
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    header.add_css_class("changes-section-header");
     header.set_valign(gtk::Align::Center);
+    header.set_hexpand(true);
     header.append(&heading);
     if let Some(trailing) = trailing {
         header.append(trailing);
