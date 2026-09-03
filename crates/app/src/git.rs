@@ -1214,10 +1214,46 @@ pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
     let mut index = repo.index()?;
+    stage_rel(&repo, &mut index, &rel)?;
+    index.write()?;
+    Ok(())
+}
+
+/// Stage every unstaged path (whole files). Conflicted paths are skipped.
+/// Worktree bytes are data; no filters. One index write.
+pub fn stage_unstaged(repo_path: &Path) -> Result<usize, git2::Error> {
+    let status = load_status(repo_path)?;
+    let repo = open_repository(repo_path)?;
+    let mut index = repo.index()?;
+    let mut n = 0;
+    for entry in &status.entries {
+        if entry.staged == Some(StatusKind::Conflicted)
+            || entry.unstaged == Some(StatusKind::Conflicted)
+        {
+            continue;
+        }
+        if entry.unstaged.is_none() {
+            continue;
+        }
+        let rel = worktree_rel(&repo, Path::new(&entry.path))?;
+        stage_rel(&repo, &mut index, &rel)?;
+        n += 1;
+    }
+    if n > 0 {
+        index.write()?;
+    }
+    Ok(n)
+}
+
+fn stage_rel(
+    repo: &git2::Repository,
+    index: &mut git2::Index,
+    rel: &Path,
+) -> Result<(), git2::Error> {
     let workdir = repo
         .workdir()
         .ok_or_else(|| git2::Error::from_str("bare repository"))?;
-    let abs = workdir.join(&rel);
+    let abs = workdir.join(rel);
     if abs.is_dir() {
         return Err(git2::Error::from_str("path is a directory"));
     }
@@ -1225,12 +1261,11 @@ pub fn stage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
         let bytes = std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
         let meta =
             std::fs::metadata(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
-        let entry = buffer_index_entry(&rel, blob_mode(&meta))?;
+        let entry = buffer_index_entry(rel, blob_mode(&meta))?;
         index.add_frombuffer(&entry, &bytes)?;
     } else {
-        index.remove_path(&rel)?;
+        index.remove_path(rel)?;
     }
-    index.write()?;
     Ok(())
 }
 
@@ -2754,6 +2789,23 @@ Binary files /dev/null and b/nul.bin differ
         let repo = open_repository(tmp.path()).expect("reopen");
         assert_eq!(blob_at_head(&repo, "note.txt"), b"changed\n");
         assert!(load_status(tmp.path()).expect("clean").is_clean());
+    }
+
+    #[test]
+    fn stage_unstaged_stages_all_non_conflicted() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+        let n = stage_unstaged(tmp.path()).expect("stage all");
+        assert_eq!(n, 2);
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.staged_count(), 2);
+        assert!(status
+            .entries
+            .iter()
+            .all(|entry| entry.unstaged.is_none() && entry.staged.is_some()));
+        assert_eq!(stage_unstaged(tmp.path()).expect("idempotent"), 0);
     }
 
     #[test]

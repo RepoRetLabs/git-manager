@@ -252,6 +252,7 @@ struct ChangesPane {
     unstaged_wrap: gtk::Box,
     staged_wrap: gtk::Box,
     conflicts_wrap: gtk::Box,
+    stage_all: gtk::Button,
     composer: gtk::Box,
     subject: gtk::Entry,
     body: gtk::TextView,
@@ -766,6 +767,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| confirm_commit(&reload)
     ));
+    reload.changes.stage_all.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| stage_all_unstaged(&reload)
+    ));
     reload.conflicts.list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -992,6 +998,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                 return;
             }
             if widget_has_css_ancestor(&picked, "changes-composer") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "change-stage-all") {
                 return;
             }
             if !widget_has_css_ancestor(&picked, "history-panel") {
@@ -1240,9 +1249,17 @@ fn build_changes_pane() -> ChangesPane {
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
-    let unstaged_wrap = changes_section("Unstaged", &unstaged);
-    let staged_wrap = changes_section("Staged", &staged);
-    let conflicts_wrap = changes_section("Conflicts", &conflicts);
+    let stage_all = gtk::Button::builder()
+        .label("Stage all")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text("Stage all unstaged files")
+        .css_classes(["flat", "change-stage-all"])
+        .build();
+    stage_all.update_property(&[gtk::accessible::Property::Label("Stage all")]);
+    let unstaged_wrap = changes_section("Unstaged", &unstaged, Some(stage_all.upcast_ref()));
+    let staged_wrap = changes_section("Staged", &staged, None);
+    let conflicts_wrap = changes_section("Conflicts", &conflicts, None);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
     lists.set_margin_start(12);
@@ -1334,6 +1351,7 @@ fn build_changes_pane() -> ChangesPane {
         unstaged_wrap,
         staged_wrap,
         conflicts_wrap,
+        stage_all,
         composer,
         subject,
         body,
@@ -1343,14 +1361,22 @@ fn build_changes_pane() -> ChangesPane {
     }
 }
 
-fn changes_section(title: &str, list: &gtk::ListBox) -> gtk::Box {
+fn changes_section(title: &str, list: &gtk::ListBox, trailing: Option<&gtk::Widget>) -> gtk::Box {
     let heading = gtk::Label::builder()
         .label(title)
         .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
         .css_classes(["heading"])
         .build();
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    header.set_valign(gtk::Align::Center);
+    header.append(&heading);
+    if let Some(trailing) = trailing {
+        header.append(trailing);
+    }
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    wrap.append(&heading);
+    wrap.append(&header);
     wrap.append(list);
     wrap
 }
@@ -1607,6 +1633,19 @@ fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, loa
     restore_change_preview(reload, status);
 }
 
+fn stage_all_unstaged(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::stage_unstaged(&repo) {
+        Ok(0) => {}
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+    }
+}
+
 fn clear_listbox(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
@@ -1640,12 +1679,24 @@ fn append_change_row(
     box_.append(&file_mime_icon(path));
     box_.append(&name);
     if let Some(stage) = stage {
-        let button = gtk::Button::builder()
-            .label(if stage { "Stage" } else { "Unstage" })
-            .valign(gtk::Align::Center)
-            .has_frame(false)
-            .css_classes(["flat", "change-stage"])
-            .build();
+        let button = if stage {
+            let button = gtk::Button::builder()
+                .icon_name("list-add-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text("Add to stage")
+                .css_classes(["flat", "change-stage"])
+                .build();
+            button.update_property(&[gtk::accessible::Property::Label("Add to stage")]);
+            button
+        } else {
+            gtk::Button::builder()
+                .label("Unstage")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .css_classes(["flat", "change-stage"])
+                .build()
+        };
         let file = path.to_string();
         button.connect_clicked(clone!(
             #[strong]

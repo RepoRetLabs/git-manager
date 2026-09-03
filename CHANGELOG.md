@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Changes file rows use the same compact height as History; Stage / Unstage is a small flat control.
+- Changes file rows use the same compact height as History; each unstaged file uses a + control (Add to stage). **Stage all** sits on the Unstaged heading line.
 
 #### Added
 
