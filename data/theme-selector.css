@@ -258,8 +258,7 @@ list.boxed-list.history-list > row.expander.commit-lane-7 {
 button.change-stage-all {
   min-height: 0;
   min-width: 0;
-  padding: 0 6px;
-  font-size: smaller;
+  padding: 0;
 }
 
 .boxed-list > row.commit-file.selected,

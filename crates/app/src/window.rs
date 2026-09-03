@@ -253,6 +253,7 @@ struct ChangesPane {
     staged_wrap: gtk::Box,
     conflicts_wrap: gtk::Box,
     stage_all: gtk::Button,
+    unstage_all: gtk::Button,
     composer: gtk::Box,
     subject: gtk::Entry,
     body: gtk::TextView,
@@ -772,6 +773,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| stage_all_unstaged(&reload)
     ));
+    reload.changes.unstage_all.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| unstage_all_staged(&reload)
+    ));
     reload.conflicts.list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -1254,11 +1260,19 @@ fn build_changes_pane() -> ChangesPane {
         .valign(gtk::Align::Center)
         .has_frame(false)
         .tooltip_text("Stage all unstaged files")
-        .css_classes(["flat", "change-stage-all"])
+        .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     stage_all.update_property(&[gtk::accessible::Property::Label("Stage all")]);
+    let unstage_all = gtk::Button::builder()
+        .label("Unstage all")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text("Unstage all staged files")
+        .css_classes(["flat", "heading", "change-stage-all"])
+        .build();
+    unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
     let unstaged_wrap = changes_section("Unstaged", &unstaged, Some(stage_all.upcast_ref()));
-    let staged_wrap = changes_section("Staged", &staged, None);
+    let staged_wrap = changes_section("Staged", &staged, Some(unstage_all.upcast_ref()));
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -1352,6 +1366,7 @@ fn build_changes_pane() -> ChangesPane {
         staged_wrap,
         conflicts_wrap,
         stage_all,
+        unstage_all,
         composer,
         subject,
         body,
@@ -1646,6 +1661,19 @@ fn stage_all_unstaged(reload: &HistoryReload) {
     }
 }
 
+fn unstage_all_staged(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::unstage_staged(&repo) {
+        Ok(0) => {}
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+    }
+}
+
 fn clear_listbox(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
@@ -1690,12 +1718,15 @@ fn append_change_row(
             button.update_property(&[gtk::accessible::Property::Label("Add to stage")]);
             button
         } else {
-            gtk::Button::builder()
-                .label("Unstage")
+            let button = gtk::Button::builder()
+                .icon_name("list-remove-symbolic")
                 .valign(gtk::Align::Center)
                 .has_frame(false)
+                .tooltip_text("Remove from stage")
                 .css_classes(["flat", "change-stage"])
-                .build()
+                .build();
+            button.update_property(&[gtk::accessible::Property::Label("Remove from stage")]);
+            button
         };
         let file = path.to_string();
         button.connect_clicked(clone!(

@@ -1288,6 +1288,43 @@ pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     Ok(())
 }
 
+/// Unstage every staged path. Conflicted paths are skipped. One index write.
+pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
+    let status = load_status(repo_path)?;
+    let mut rels = Vec::new();
+    for entry in &status.entries {
+        if entry.staged == Some(StatusKind::Conflicted)
+            || entry.unstaged == Some(StatusKind::Conflicted)
+        {
+            continue;
+        }
+        if entry.staged.is_none() {
+            continue;
+        }
+        rels.push(PathBuf::from(&entry.path));
+    }
+    if rels.is_empty() {
+        return Ok(0);
+    }
+    let n = rels.len();
+    let repo = open_repository(repo_path)?;
+    match repo.head() {
+        Ok(head) => {
+            let object = head.peel(git2::ObjectType::Commit)?;
+            repo.reset_default(Some(&object), rels.iter().map(PathBuf::as_path))?;
+        }
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            let mut index = repo.index()?;
+            for rel in &rels {
+                let _ = index.remove_path(rel);
+            }
+            index.write()?;
+        }
+        Err(err) => return Err(err),
+    }
+    Ok(n)
+}
+
 /// Commit the current index on the current local branch. No hooks.
 ///
 /// Refuses an empty message, nothing staged, detached HEAD, a conflicted
@@ -2806,6 +2843,20 @@ Binary files /dev/null and b/nul.bin differ
             .iter()
             .all(|entry| entry.unstaged.is_none() && entry.staged.is_some()));
         assert_eq!(stage_unstaged(tmp.path()).expect("idempotent"), 0);
+    }
+
+    #[test]
+    fn unstage_staged_unstages_all() {
+        let tmp = tempfile::tempdir().expect("temp dir");
+        drop(build_fixture(tmp.path()));
+        std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+        std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+        assert_eq!(stage_unstaged(tmp.path()).expect("stage all"), 2);
+        assert_eq!(unstage_staged(tmp.path()).expect("unstage all"), 2);
+        let status = load_status(tmp.path()).expect("status");
+        assert_eq!(status.staged_count(), 0);
+        assert!(status.entries.iter().all(|entry| entry.staged.is_none()));
+        assert_eq!(unstage_staged(tmp.path()).expect("idempotent"), 0);
     }
 
     #[test]
