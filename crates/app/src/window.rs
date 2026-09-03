@@ -36,6 +36,7 @@ const VIEW_ALL_LABEL: &str = "View all";
 /// 200px still fits “Select a repository” with ellipsis.
 const PATH_BUTTON_MIN_PX: i32 = 200;
 const PATH_BUTTON_MAX_PX: i32 = 400;
+const PICKER_EDGE_MARGIN_PX: i32 = 16;
 use crate::identity::{APP_ID, APP_NAME};
 use crate::settings::{
     self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
@@ -156,6 +157,7 @@ struct HistoryReload {
     path_button: gtk::MenuButton,
     picker_popover: gtk::Popover,
     picker_scroll: gtk::ScrolledWindow,
+    picker_open: Rc<Cell<bool>>,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
     library_choose: gtk::Button,
@@ -281,6 +283,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .autohide(true)
         .has_arrow(false)
         .position(gtk::PositionType::Bottom)
+        .valign(gtk::Align::Start)
         .css_classes(["picker-dropdown"])
         .child(&picker_scroll)
         .build();
@@ -505,6 +508,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         path_button: path_button.clone(),
         picker_popover: picker_popover.clone(),
         picker_scroll: picker_scroll.clone(),
+        picker_open: Rc::new(Cell::new(false)),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
         library_choose: library_choose.clone(),
@@ -541,15 +545,26 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |_| {
+            reload.picker_open.set(true);
             fill_library(&reload);
             size_picker_dropdown(&reload);
             start_library_watches(&reload);
+            glib::idle_add_local_once(clone!(
+                #[strong]
+                reload,
+                move || {
+                    if reload.picker_open.get() {
+                        size_picker_dropdown(&reload);
+                    }
+                }
+            ));
         }
     ));
     reload.picker_popover.connect_closed(clone!(
         #[strong]
         reload,
         move |_| {
+            reload.picker_open.set(false);
             reload.library_monitors.borrow_mut().clear();
             if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
                 id.remove();
@@ -796,7 +811,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |_| {
-            if reload.picker_popover.is_visible() {
+            if reload.picker_open.get() {
                 size_picker_dropdown(&reload);
             }
         }
@@ -812,7 +827,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                 #[strong]
                 reload,
                 move |_, _, _| {
-                    if reload.picker_popover.is_visible() {
+                    if reload.picker_open.get() {
                         size_picker_dropdown(&reload);
                     }
                 }
@@ -1934,36 +1949,55 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     }
 }
 
-/// Overlay dropdown: width matches the path button; height fits the list
-/// up to 90% of the window (including fullscreen).
+/// Cap for the dropdown body: 90% of the window, and never past the
+/// bottom edge under the path button.
+fn picker_height_cap(window_h: i32, button_bottom: i32) -> i32 {
+    if window_h <= 0 {
+        return 1;
+    }
+    let cap_90 = ((f64::from(window_h) * 0.9).round() as i32).max(1);
+    let room = (window_h - button_bottom - PICKER_EDGE_MARGIN_PX).max(1);
+    room.min(cap_90)
+}
+
+fn picker_alloc_height(content_h: i32, cap: i32) -> i32 {
+    content_h.max(1).min(cap.max(1))
+}
+
+/// Overlay dropdown: width matches the path button; height hugs the list
+/// up to 90% of the window and the remaining space under the path button.
+/// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
 fn size_picker_dropdown(reload: &HistoryReload) {
-    let width = reload.path_button.width();
-    let height = picker_host_height(reload.path_button.upcast_ref());
-    if width <= 0 || height <= 0 {
+    let window = reload
+        .path_button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    let window_h = window.as_ref().map(|window| window.height()).unwrap_or(0);
+    if window_h <= 0 {
         return;
     }
-    let width = width.clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX);
-    let max_h = ((f64::from(height) * 0.9).round() as i32).max(1);
+    let button_bottom = window
+        .as_ref()
+        .and_then(|window| reload.path_button.compute_bounds(window))
+        .map(|bounds| (bounds.y() + bounds.height()).ceil() as i32)
+        .unwrap_or(0);
+    let width = reload
+        .path_button
+        .width()
+        .clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX);
+    let content_h = reload
+        .picker_scroll
+        .child()
+        .map(|child| child.measure(gtk::Orientation::Vertical, width).1)
+        .unwrap_or(1);
+    let height = picker_alloc_height(content_h, picker_height_cap(window_h, button_bottom));
     reload.picker_scroll.set_min_content_width(width);
     reload.picker_scroll.set_max_content_width(width);
     reload.picker_scroll.set_min_content_height(-1);
-    reload.picker_scroll.set_max_content_height(max_h);
-    reload.picker_scroll.set_size_request(width, -1);
-    reload.picker_popover.set_size_request(width, -1);
-}
-
-fn picker_host_height(widget: &gtk::Widget) -> i32 {
-    let Some(root) = widget.root() else {
-        return 0;
-    };
-    let Ok(window) = root.downcast::<gtk::Window>() else {
-        return 0;
-    };
-    let mut height = window.height();
-    if let Some(surface) = window.surface() {
-        height = height.max(surface.height());
-    }
-    height
+    reload.picker_scroll.set_max_content_height(height);
+    reload.picker_scroll.set_size_request(width, height);
+    reload.picker_popover.set_size_request(width, height);
+    reload.picker_popover.queue_resize();
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
@@ -2049,6 +2083,9 @@ fn fill_library(reload: &HistoryReload) {
         reload.library_choose.set_visible(true);
         reload.library_empty.set_visible(false);
         reload.library_list.set_visible(false);
+        if reload.picker_open.get() {
+            size_picker_dropdown(reload);
+        }
         return;
     };
     reload.library_choose.set_visible(true);
@@ -2136,7 +2173,7 @@ fn fill_library(reload: &HistoryReload) {
     reload.library_empty.set_visible(rows == 0);
     schedule_library_hints(reload);
     start_library_watches(reload);
-    if reload.picker_popover.is_visible() {
+    if reload.picker_open.get() {
         size_picker_dropdown(reload);
     }
 }
@@ -2195,7 +2232,7 @@ fn apply_library_hints(reload: &HistoryReload) {
 
 fn start_library_watches(reload: &HistoryReload) {
     reload.library_monitors.borrow_mut().clear();
-    if !reload.picker_popover.is_visible() {
+    if !reload.picker_open.get() {
         return;
     }
     let paths: Vec<PathBuf> = reload
@@ -3571,4 +3608,40 @@ fn wire_fullscreen_chrome(
         apply_state,
         move |window| apply_state(window)
     ));
+}
+
+#[cfg(test)]
+mod picker_size {
+    use super::{picker_alloc_height, picker_height_cap};
+
+    #[test]
+    fn picker_height_cap_prefers_room_when_tighter_than_90() {
+        assert_eq!(picker_height_cap(640, 50), 574);
+    }
+
+    #[test]
+    fn picker_height_cap_small_window_room_wins() {
+        assert_eq!(picker_height_cap(400, 50), 334);
+    }
+
+    #[test]
+    fn picker_height_cap_prefers_90_when_room_is_larger() {
+        assert_eq!(picker_height_cap(1000, 50), 900);
+    }
+
+    #[test]
+    fn picker_height_cap_zero_or_negative_window_is_one() {
+        assert_eq!(picker_height_cap(0, 50), 1);
+        assert_eq!(picker_height_cap(-10, 50), 1);
+    }
+
+    #[test]
+    fn picker_alloc_height_hugs_short_content() {
+        assert_eq!(picker_alloc_height(100, 500), 100);
+    }
+
+    #[test]
+    fn picker_alloc_height_caps_tall_content() {
+        assert_eq!(picker_alloc_height(800, 500), 500);
+    }
 }
