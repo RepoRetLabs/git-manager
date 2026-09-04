@@ -863,26 +863,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             let Some(name) = dropdown_branch_name(dropdown) else {
                 return;
             };
-            if reload.selected_branch.borrow().as_deref() == Some(name.as_str()) {
-                return;
-            }
-            let Some(path) = reload.opened_repo.borrow().clone() else {
-                return;
-            };
-            let commits = if name == VIEW_ALL_LABEL {
-                git::load_all_branch_commits(&path)
-            } else {
-                git::load_commits_for_branch(&path, &name)
-            };
-            match commits {
-                Ok(commits) => {
-                    *reload.selected_branch.borrow_mut() = Some(name);
-                    replace_rows(&commits, &reload);
-                }
-                Err(err) => reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not list branch: {err}"))),
-            }
+            apply_branch_filter(&reload, &name);
         }
     ));
 
@@ -1161,9 +1142,7 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
     reload.split.set_min_sidebar_width(min);
     reload.split.set_max_sidebar_width(max);
     reload.split.set_sidebar_width_fraction(fraction);
-    reload
-        .branches
-        .set_visible(mode == git::SidebarMode::History);
+    reload.branches.set_visible(true);
     let index = sidebar_index(mode);
     if reload.mode_dropdown.selected() != index {
         reload.ignore_mode.set(true);
@@ -1187,6 +1166,7 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode) {
                 row.remove_css_class("selected");
             }
             refresh_changes(reload);
+            maybe_select_changes_branch(reload);
         }
     }
 }
@@ -2536,8 +2516,9 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             return;
         }
     };
-    let default = git::default_history_branch(&branches).map(str::to_owned);
-    let commits = match default.as_deref() {
+    let status = git::load_status(&path).ok();
+    let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
+    let commits = match selected.as_deref() {
         Some(name) => git::load_commits_for_branch(&path, name),
         None => git::load_commits(&path),
     };
@@ -2550,13 +2531,14 @@ fn load_history(path: &Path, reload: &HistoryReload) {
             update_path_button(reload);
             refresh_recent_ui(reload);
             replace_rows(&commits, reload);
-            fill_branch_dropdown(&branches, default.as_deref(), reload);
+            fill_branch_dropdown(&branches, selected.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
             reload.library_monitors.borrow_mut().clear();
             sync_repo_chrome(reload);
             start_repo_watch(reload, &path);
-            let mode = git::load_status(&path)
-                .map(|status| status.default_sidebar_mode())
+            let mode = status
+                .as_ref()
+                .map(git::WorktreeStatus::default_sidebar_mode)
                 .unwrap_or(git::SidebarMode::History);
             apply_sidebar_mode(reload, mode);
         }
@@ -3548,6 +3530,61 @@ fn pick_projects_folder_home(reload: &HistoryReload) {
             }
         ),
     );
+}
+
+fn apply_branch_filter(reload: &HistoryReload, name: &str) {
+    if reload.selected_branch.borrow().as_deref() == Some(name) {
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let commits = if name == VIEW_ALL_LABEL {
+        git::load_all_branch_commits(&path)
+    } else {
+        git::load_commits_for_branch(&path, name)
+    };
+    match commits {
+        Ok(commits) => {
+            *reload.selected_branch.borrow_mut() = Some(name.to_string());
+            replace_rows(&commits, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not list branch: {err}"))),
+    }
+}
+
+fn select_named_branch(reload: &HistoryReload, name: &str) {
+    if reload.selected_branch.borrow().as_deref() == Some(name) {
+        return;
+    }
+    let Some(model) = reload.branches.model() else {
+        return;
+    };
+    let Ok(list) = model.downcast::<gtk::StringList>() else {
+        return;
+    };
+    for i in 0..list.n_items() {
+        if list.string(i).is_some_and(|item| item.as_str() == name) {
+            reload.branches.set_selected(i);
+            return;
+        }
+    }
+}
+
+fn maybe_select_changes_branch(reload: &HistoryReload) {
+    let Some(name) = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .and_then(git::changes_auto_branch)
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    select_named_branch(reload, &name);
 }
 
 fn fill_branch_dropdown(branches: &[BranchInfo], selected: Option<&str>, reload: &HistoryReload) {

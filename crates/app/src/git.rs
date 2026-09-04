@@ -772,6 +772,27 @@ pub fn default_history_branch(branches: &[BranchInfo]) -> Option<&str> {
         .map(|branch| branch.name.as_str())
 }
 
+/// Current checkout when Changes has uncommitted work. Does not checkout.
+#[must_use]
+pub fn changes_auto_branch(status: &WorktreeStatus) -> Option<&str> {
+    if status.is_clean() || status.detached || status.unborn {
+        None
+    } else {
+        status.branch.as_deref()
+    }
+}
+
+/// Branch to select on open: dirty HEAD, else [`default_history_branch`].
+#[must_use]
+pub fn open_branch_name<'a>(
+    status: Option<&'a WorktreeStatus>,
+    branches: &'a [BranchInfo],
+) -> Option<&'a str> {
+    status
+        .and_then(changes_auto_branch)
+        .or_else(|| default_history_branch(branches))
+}
+
 /// Local `refs/heads/*`. `main`/`master` first; others by creation then name.
 pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, git2::Error> {
     let mut branches = Vec::new();
@@ -3009,6 +3030,65 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(default_sidebar_mode(false, true), SidebarMode::Changes);
         assert_eq!(default_sidebar_mode(true, false), SidebarMode::Changes);
         assert_eq!(default_sidebar_mode(true, true), SidebarMode::Changes);
+    }
+
+    fn status_with(
+        branch: Option<&str>,
+        dirty: bool,
+        detached: bool,
+        unborn: bool,
+    ) -> WorktreeStatus {
+        WorktreeStatus {
+            entries: if dirty {
+                vec![StatusEntry {
+                    path: "note.txt".into(),
+                    staged: None,
+                    unstaged: Some(StatusKind::Modified),
+                }]
+            } else {
+                Vec::new()
+            },
+            branch: branch.map(str::to_owned),
+            detached,
+            unborn,
+        }
+    }
+
+    #[test]
+    fn changes_auto_branch_selects_dirty_head() {
+        let status = status_with(Some("topic"), true, false, false);
+        assert_eq!(changes_auto_branch(&status), Some("topic"));
+        assert_eq!(
+            changes_auto_branch(&status_with(Some("topic"), false, false, false)),
+            None
+        );
+        assert_eq!(
+            changes_auto_branch(&status_with(None, true, true, false)),
+            None
+        );
+        assert_eq!(
+            changes_auto_branch(&status_with(None, true, false, true)),
+            None
+        );
+    }
+
+    #[test]
+    fn open_branch_name_prefers_dirty_head_over_primary() {
+        let branches = [
+            BranchInfo {
+                name: "main".into(),
+                is_head: false,
+            },
+            BranchInfo {
+                name: "topic".into(),
+                is_head: true,
+            },
+        ];
+        let dirty = status_with(Some("topic"), true, false, false);
+        assert_eq!(open_branch_name(Some(&dirty), &branches), Some("topic"));
+        let clean = status_with(Some("topic"), false, false, false);
+        assert_eq!(open_branch_name(Some(&clean), &branches), Some("main"));
+        assert_eq!(open_branch_name(None, &branches), Some("main"));
     }
 
     #[test]

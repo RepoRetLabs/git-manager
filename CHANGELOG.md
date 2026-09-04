@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Changes shows the same local-branch dropdown as History. Uncommitted work selects the current checkout (walks that ref; does not checkout).
 - Changes Unstaged | Stage all and Staged | Unstage all heading rows use a tinted error-red / success-green background. Unstaged heading is error red; Staged heading is success green. Stage all and + are success green; Unstage all and − are error red.
 - Changes Before/After keeps its scroll on idle refresh unless the selected file’s sides changed (History only paints on file click).
 - Changes sidebar width is 240–300px (25% narrower than the first Changes preset).
