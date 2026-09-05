@@ -1,12 +1,12 @@
 ---
 title: "foundations-v1 — order of operations"
 description: Goals, constraints, phased OOO, verification, QA contracts, and risks for the first Git Manager implementation program.
-version: "1.5.0"
-status: done
+version: "1.5.1"
+status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ./README.md
   - ./preview-hunk-separators.md
@@ -15,7 +15,7 @@ related:
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ../../../kit/rules/verification-and-ops.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-04"
 ---
 
 # Foundations v1 — order of operations
@@ -289,6 +289,7 @@ Rollback: revert the phase commit; board row stays `open`/`active` as appropriat
 
 | Version | Notes |
 |---------|--------|
+| 1.5.1 | YAML `status` `done` → `current` (closed status set) (2026-09-04) |
 | 1.5.0 | P5 man page, metainfo/desktop, vendor `.deb` recipe; program complete (2026-08-26) |
 | 1.4.0 | P4 certify harness + tracked pair shipped; P5 not started (2026-08-26) |
 | 1.3.0 | P3 HeaderBar path + recents paths-only shipped; P4 not started (2026-08-26) |

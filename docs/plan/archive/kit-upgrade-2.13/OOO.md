@@ -1,12 +1,12 @@
 ---
 title: "kit-upgrade-2.13 — order of operations"
 description: Archaeology for the four-phase merge from repo-kit 2.8.2 to 2.13.0, including the tracked-certificate preserve. Not active work.
-version: "1.0.1"
-status: done
+version: "1.0.2"
+status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ./README.md
   - ../../../WORKBOARD.md
@@ -217,5 +217,6 @@ Do not invent gates that are not in the project inventory / verification table.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | YAML `status` `done` → `current` (closed status set) (2026-09-04) |
 | 1.0.1 | Archived; Board/`related:` retargeted (2026-09-04) |
 | 1.0.0 | Program registered; K0 active (2026-09-04) |

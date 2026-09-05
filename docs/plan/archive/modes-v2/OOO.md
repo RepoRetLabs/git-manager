@@ -6,7 +6,7 @@ status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ./README.md
   - ./m2.md
@@ -15,7 +15,7 @@ related:
   - ../../../WORKBOARD.md
   - ../../../concept/PLAN-CONCEPT.md
   - ../../../../SECURITY.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-04"
 ---
 
 # Modes v2 — order of operations

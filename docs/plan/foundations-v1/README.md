@@ -1,24 +1,24 @@
 ---
 title: "foundations-v1 — program annex"
-description: Optional deep order-of-operations pack. Not active unless linked from the workboard.
-version: "1.5.0"
-status: done
+description: Archaeology for the first Git Manager implementation program (P0–P5 shipped). Not an active annex.
+version: "1.5.1"
+status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ../../WORKBOARD.md
   - ./OOO.md
   - ./preview-hunk-separators.md
   - ../../../kit/rules/workboard.md
   - ../../concept/PLAN-CONCEPT.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-04"
 ---
 
 # Foundations v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — archaeology; program complete (not an Optional annex).  
 **Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
 **Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)

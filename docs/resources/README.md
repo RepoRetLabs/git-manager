@@ -1,8 +1,27 @@
+---
+title: "docs/resources/"
+description: Curated Debian policy maps and external citations for Git Manager. Guidance only; not L4 product contracts.
+version: "1.0.0"
+status: current
+audience:
+  - developers
+  - ai-agents
+doc_type: other
+related:
+  - ../../kit/rules/ai-docs-workspace.md
+  - ./debian-application-policy.md
+  - ./debian-os-policy.md
+  - ../../SECURITY.md
+last_updated: "2026-09-04"
+---
+
 # docs/resources/
 
 Curated resources for AI: in-repo paths and external citations with purpose.
 
 **Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md)
+
+**Related:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md) · [debian-application-policy.md](./debian-application-policy.md) · [debian-os-policy.md](./debian-os-policy.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Conventions
 

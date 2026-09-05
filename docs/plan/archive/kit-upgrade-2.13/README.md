@@ -1,12 +1,12 @@
 ---
 title: "kit-upgrade-2.13 — program annex"
 description: Archived kit-upgrade-2.13 annex index (README + OOO). Read CHANGELOG and kit/RULES.md Kit baseline for the shipped 2.13.0 upgrade.
-version: "1.0.1"
-status: done
+version: "1.0.2"
+status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ../../../WORKBOARD.md
   - ./OOO.md

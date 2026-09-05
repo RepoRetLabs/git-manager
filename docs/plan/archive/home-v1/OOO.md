@@ -6,7 +6,7 @@ status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ./README.md
   - ./h2.md
@@ -15,7 +15,7 @@ related:
   - ../../../concept/PLAN-CONCEPT.md
   - ../../../../SECURITY.md
   - ../../../../kit/rules/workboard.md
-last_updated: "2026-09-02"
+last_updated: "2026-09-04"
 ---
 
 # home-v1 — order of operations

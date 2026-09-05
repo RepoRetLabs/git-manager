@@ -1,8 +1,27 @@
+---
+title: "docs/plan/"
+description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - ../WORKBOARD.md
+  - ../../kit/rules/workboard.md
+  - ../concept/PLAN-CONCEPT.md
+  - ./archive/README.md
+last_updated: "2026-09-04"
+---
+
 # docs/plan/
 
 Detailed execution plans for AI and humans.
 
-**Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md) · [workboard](../../kit/rules/workboard.md)  
+**Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md) · [workboard](../../kit/rules/workboard.md)
+
+**Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
 **Open annex:** none.

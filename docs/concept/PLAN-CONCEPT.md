@@ -1,4 +1,39 @@
+---
+title: "Native GNOME Git History Viewer — Architecture & Dependencies"
+description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
+version: "1.0.0"
+status: current
+audience:
+  - developers
+  - ai-agents
+doc_type: concept
+related:
+  - ../../README.md
+  - ../../SECURITY.md
+  - ../../kit/RULES.md
+  - ../WORKBOARD.md
+  - ../gnome-app-wrapper/README.md
+last_updated: "2026-09-04"
+---
+
 # Native GNOME Git History Viewer — Architecture & Dependencies
+
+Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
+
+**Related:** [README.md](../../README.md) · [SECURITY.md](../../SECURITY.md) · [kit/RULES.md](../../kit/RULES.md) · [WORKBOARD.md](../WORKBOARD.md) · [GNOME wrapper](../gnome-app-wrapper/README.md)
+
+## Contents
+
+1. [Fundamental Architecture Concept](#1-fundamental-architecture-concept)
+2. [System Dependencies](#2-system-dependencies-install-via-apt)
+3. [Rust Crate Dependencies](#3-rust-crate-dependencies-via-cargotoml)
+4. [Optional / Supporting Packages](#4-optional--supporting-packages)
+5. [High-Level Component Layout](#5-high-level-component-layout)
+6. [Security Model (Credentials)](#6-security-model-credentials)
+7. [Recommended Installation Command](#7-recommended-installation-command-all-in-one)
+8. [Next Practical Steps](#8-next-practical-steps)
+
+---
 
 ## 1. Fundamental Architecture Concept
 

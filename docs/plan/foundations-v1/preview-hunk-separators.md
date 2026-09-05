@@ -6,7 +6,7 @@ status: current
 audience:
   - ai-agents
   - developers
-doc_type: plan
+doc_type: other
 related:
   - ./OOO.md
   - ./README.md
@@ -14,7 +14,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../kit/rules/verification-and-ops.md
   - ../../../SECURITY.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-04"
 ---
 
 # Line change only — hunk separators OOO

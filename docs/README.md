@@ -1,6 +1,26 @@
+---
+title: "docs/ — AI resource workspace"
+description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - ../kit/rules/ai-docs-workspace.md
+  - ./WORKBOARD.md
+  - ../kit/RULES.md
+  - ../SECURITY.md
+  - ./concept/PLAN-CONCEPT.md
+last_updated: "2026-09-04"
+---
+
 # docs/ — AI resource workspace
 
 **Policy:** [kit/rules/ai-docs-workspace.md](../kit/rules/ai-docs-workspace.md)
+
+**Related:** [ai-docs-workspace](../kit/rules/ai-docs-workspace.md) · [WORKBOARD.md](./WORKBOARD.md) · [kit/RULES.md](../kit/RULES.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md)
 
 This tree is working memory for AI and humans. It is **not** kit standards and **not** the canonical home for public product contracts.
 

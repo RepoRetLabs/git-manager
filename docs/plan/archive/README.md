@@ -1,8 +1,27 @@
+---
+title: "docs/plan/archive/"
+description: Index of archived Git Manager program annexes (kit-upgrade-2.13, work-v1, home-v1, library-v1, modes-v2). Not the live workboard.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - ../../WORKBOARD.md
+  - ../../../kit/rules/workboard.md
+  - ../../../CHANGELOG.md
+  - ../README.md
+last_updated: "2026-09-04"
+---
+
 # docs/plan/archive/
 
 Shipped program annexes live here after `git mv` from `docs/plan/<program-id>/`.
 
 **Policy:** [workboard — archive annex](../../../kit/rules/workboard.md#archive-annex-checklist)
+
+**Related:** [WORKBOARD.md](../../WORKBOARD.md) · [workboard](../../../kit/rules/workboard.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [docs/plan/](../README.md)
 
 This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WORKBOARD.md).
 
@@ -12,5 +31,6 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 |------|-------|-------------------|
 | [kit-upgrade-2.13](./kit-upgrade-2.13/) | 2026-09-04 | [CHANGELOG.md](../../../CHANGELOG.md) · [kit/RULES.md](../../../kit/RULES.md) · [kit/UPGRADE.md](../../../kit/UPGRADE.md) |
 | [work-v1](./work-v1/) | 2026-09-02 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [SECURITY.md](../../../SECURITY.md) |
+| [home-v1](./home-v1/) | 2026-09-02 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) |
 | [library-v1](./library-v1/) | 2026-08-27 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [modes-v2](./modes-v2/) | 2026-08-26 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [kit/RULES.md](../../../kit/RULES.md) |
