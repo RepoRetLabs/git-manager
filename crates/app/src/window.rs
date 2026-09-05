@@ -4646,7 +4646,11 @@ fn park_visible_tools_tabs(reload: &HistoryReload) {
     let to = &reload.tools_park;
     while from.n_pages() > 0 {
         let page = from.nth_page(0);
-        from.transfer_page(&page, to, -1);
+        from.transfer_page(
+            &page,
+            to,
+            pane::tools_tab_transfer_append_at(to.n_pages() as u32),
+        );
     }
 }
 
@@ -4657,7 +4661,11 @@ fn restore_parked_tools_tabs(reload: &HistoryReload, repo: &Path) {
     while i < from.n_pages() {
         let page = from.nth_page(i);
         if pane::tools_tab_id_repo(page.keyword().as_deref().unwrap_or("")) == Some(repo) {
-            from.transfer_page(&page, to, -1);
+            from.transfer_page(
+                &page,
+                to,
+                pane::tools_tab_transfer_append_at(to.n_pages() as u32),
+            );
         } else {
             i += 1;
         }

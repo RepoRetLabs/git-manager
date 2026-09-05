@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Switching repositories parks and restores Tools tabs at a valid TabView index (append is the current page count, not `-1`).
 - Arrow keys, Enter, Page/Home/End, and +/- go to the Tools terminal while it has focus. Esc still hides the overlay. Ctrl+Up/Down, Ctrl+Enter, and stage-all shortcuts pause until focus leaves the terminal.
 - `exit` (and other shell exits) close the Tools tab; the last tab hides the pane.
 - A full-width Tools overlay no longer blocks shrinking a maximized window; min width stays small and max tracks the split.

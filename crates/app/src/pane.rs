@@ -357,6 +357,13 @@ pub fn tools_reset_serial_on_last_close(visible_remaining: u32, parked: u32) -> 
     visible_remaining == 0 && parked == 0
 }
 
+/// Insert index for [`adw::TabView::transfer_page`]. Append is `dest_n_pages`.
+/// Adwaita requires `0 <= position <= dest_n_pages` (`-1` is not append).
+#[must_use]
+pub fn tools_tab_transfer_append_at(dest_n_pages: u32) -> i32 {
+    i32::try_from(dest_n_pages).unwrap_or(i32::MAX).max(0)
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.
@@ -746,6 +753,14 @@ mod tests {
         assert!(tools_reset_serial_on_last_close(0, 0));
         assert!(!tools_reset_serial_on_last_close(0, 2));
         assert!(!tools_reset_serial_on_last_close(1, 0));
+    }
+
+    #[test]
+    fn tools_tab_transfer_append_is_never_negative() {
+        assert_eq!(tools_tab_transfer_append_at(0), 0);
+        assert_eq!(tools_tab_transfer_append_at(1), 1);
+        assert_eq!(tools_tab_transfer_append_at(4), 4);
+        assert!(tools_tab_transfer_append_at(0) >= 0);
     }
 
     /// T13: cwd None → None; Some(p) → Some(p).
