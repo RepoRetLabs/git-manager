@@ -18,6 +18,10 @@ pub const KEY_WRAP_TEXT: &str = "wrap-text";
 pub const KEY_LINE_CHANGE_ONLY: &str = "line-change-only";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
 pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
+/// Last used Git `user.name` for Initiate Git autofill. Identity string, not a secret.
+pub const KEY_GIT_USER_NAME: &str = "git-user-name";
+/// Last used Git `user.email` for Initiate Git autofill. Identity string, not a secret.
+pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
@@ -94,6 +98,33 @@ pub fn store_projects_folder(settings: Option<&gio::Settings>, path: Option<&Pat
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_default();
     let _ = settings.set_string(KEY_PROJECTS_FOLDER, &value);
+}
+
+/// Trim an identity string for GSettings. Empty after trim means unset.
+#[must_use]
+pub fn normalize_git_identity_value(value: &str) -> String {
+    value.trim().to_string()
+}
+
+/// Load Initiate Git autofill. Empty strings mean unset.
+#[must_use]
+pub fn load_git_identity(settings: Option<&gio::Settings>) -> (String, String) {
+    let Some(settings) = settings else {
+        return (String::new(), String::new());
+    };
+    (
+        normalize_git_identity_value(&settings.string(KEY_GIT_USER_NAME)),
+        normalize_git_identity_value(&settings.string(KEY_GIT_USER_EMAIL)),
+    )
+}
+
+/// Store Initiate Git autofill (trimmed). Empty values clear the keys.
+pub fn store_git_identity(settings: Option<&gio::Settings>, name: &str, email: &str) {
+    let Some(settings) = settings else {
+        return;
+    };
+    let _ = settings.set_string(KEY_GIT_USER_NAME, &normalize_git_identity_value(name));
+    let _ = settings.set_string(KEY_GIT_USER_EMAIL, &normalize_git_identity_value(email));
 }
 
 fn compile_if_needed(dir: &Path) {
@@ -188,5 +219,16 @@ mod tests {
         std::fs::write(&file, b"x\n").expect("file");
         assert!(normalize_projects_folder(&file.to_string_lossy()).is_none());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn normalize_git_identity_value_trims_and_empty_is_unset() {
+        assert_eq!(normalize_git_identity_value("  Ada  "), "Ada");
+        assert_eq!(
+            normalize_git_identity_value(" ada@example.test "),
+            "ada@example.test"
+        );
+        assert_eq!(normalize_git_identity_value("   "), "");
+        assert_eq!(normalize_git_identity_value(""), "");
     }
 }

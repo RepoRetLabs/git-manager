@@ -27,6 +27,12 @@ impl LibraryError {
             message: "path is outside the projects folder".into(),
         }
     }
+
+    fn already_repo() -> Self {
+        Self {
+            message: "already a Git repository".into(),
+        }
+    }
 }
 
 impl fmt::Display for LibraryError {
@@ -39,6 +45,14 @@ impl std::error::Error for LibraryError {}
 
 impl From<ResolveError> for LibraryError {
     fn from(err: ResolveError) -> Self {
+        Self {
+            message: err.to_string(),
+        }
+    }
+}
+
+impl From<git2::Error> for LibraryError {
+    fn from(err: git2::Error) -> Self {
         Self {
             message: err.to_string(),
         }
@@ -281,6 +295,23 @@ pub fn open_from_library(root: &Path, path: &Path) -> Result<PathBuf, LibraryErr
         }
     }
     Ok(resolved)
+}
+
+/// Initiate Git under the grant. Refuses paths outside the grant and paths
+/// that are already worktrees. Uses [`git::init_repository`].
+pub fn init_from_library(
+    root: &Path,
+    path: &Path,
+    name: &str,
+    email: &str,
+) -> Result<PathBuf, LibraryError> {
+    if !path_is_under_grant(root, path) {
+        return Err(LibraryError::outside_grant());
+    }
+    if is_worktree_dir(path) {
+        return Err(LibraryError::already_repo());
+    }
+    Ok(git::init_repository(path, name, email)?)
 }
 
 /// Local library badge. Never fetch.
@@ -670,5 +701,25 @@ mod tests {
             ]
         );
         assert_eq!(picker_nav_sections(false, false, false), Vec::new());
+    }
+
+    #[test]
+    fn init_from_library_jails_and_refuses_worktree() {
+        let grant = unique_dir();
+        let plain = grant.join("notes");
+        let app = grant.join("app");
+        std::fs::create_dir_all(&plain).expect("plain");
+        init_repo(&app);
+        let outside = unique_dir();
+        std::fs::create_dir_all(&outside).expect("out");
+        let err = init_from_library(&grant, &outside, "Ada", "ada@example.test").expect_err("jail");
+        assert!(err.to_string().contains("outside"));
+        let err = init_from_library(&grant, &app, "Ada", "ada@example.test").expect_err("exists");
+        assert!(err.to_string().contains("already"));
+        let opened = init_from_library(&grant, &plain, "Ada", "ada@example.test").expect("init");
+        assert!(same_canon(&opened, &plain));
+        assert!(is_worktree_dir(&plain));
+        let _ = std::fs::remove_dir_all(&grant);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

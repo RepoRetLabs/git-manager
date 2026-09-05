@@ -37,5 +37,15 @@
       <summary>Projects folder</summary>
       <description>Absolute local filesystem path of the folder where Git Manager will list Git worktrees. Empty means no folder is granted yet. Path only; never contents, diffs, or credentials. This is a user grant, not a sandbox. Open and Files can still open a repository outside this folder. The application does not restore the last session on launch.</description>
     </key>
+    <key name="git-user-name" type="s">
+      <default>''</default>
+      <summary>Git user name</summary>
+      <description>Last used Git user.name for Initiate Git autofill. Identity string only; never a password, token, or key. Empty means unset. The application does not write this value to global Git config.</description>
+    </key>
+    <key name="git-user-email" type="s">
+      <default>''</default>
+      <summary>Git user email</summary>
+      <description>Last used Git user.email for Initiate Git autofill. Identity string only; never a password, token, or key. Empty means unset. The application does not write this value to global Git config.</description>
+    </key>
   </schema>
 </schemalist>

@@ -1,5 +1,5 @@
-//! Local Git history, Restore, confirmed commit, conflict resolution, and
-//! explicit fetch/push.
+//! Local Git history, Restore, confirmed commit, conflict resolution,
+//! explicit fetch/push, and Initiate Git.
 //!
 //! Open paths go through [`resolve_git_worktree`] (gitdir files are data).
 //! Product code then opens with [`git2::Repository::open`] and walks commits.
@@ -10,6 +10,8 @@
 //! Conflicts mode writes a confirmed resolution as data. Fetch and push run
 //! only from explicit UI via
 //! `auth-git2`. Never fetch from open or from file monitors. No hooks.
+//! [`init_repository`] creates a local worktree and writes local `user.name` /
+//! `user.email` only.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -745,6 +747,72 @@ fn resolve_git_file(path: &Path) -> Result<PathBuf, ResolveError> {
 /// Open a local repository. Does not create, clone, or discover a parent.
 pub fn open_repository(path: &Path) -> Result<git2::Repository, git2::Error> {
     git2::Repository::open(path)
+}
+
+/// Trimmed Git identity is ready when name is non-empty and email is
+/// `local@domain` with both sides non-empty and a single `@`.
+#[must_use]
+pub fn git_identity_ready(name: &str, email: &str) -> bool {
+    normalize_git_identity(name, email).is_some()
+}
+
+/// Trimmed name and email when [`git_identity_ready`].
+#[must_use]
+pub fn normalize_git_identity(name: &str, email: &str) -> Option<(String, String)> {
+    let name = name.trim();
+    let email = email.trim();
+    if name.is_empty() {
+        return None;
+    }
+    match email.split_once('@') {
+        Some((local, domain))
+            if !local.is_empty()
+                && !domain.is_empty()
+                && !domain.contains('@')
+                && !local.contains(char::is_whitespace)
+                && !domain.contains(char::is_whitespace) =>
+        {
+            Some((name.to_string(), email.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// `user.name` / `user.email` from Git's default config (read only).
+#[must_use]
+pub fn default_git_identity() -> (String, String) {
+    let Ok(cfg) = git2::Config::open_default() else {
+        return (String::new(), String::new());
+    };
+    (
+        cfg.get_string("user.name").unwrap_or_default(),
+        cfg.get_string("user.email").unwrap_or_default(),
+    )
+}
+
+/// Create a Git worktree at an existing directory.
+///
+/// Writes **local** `user.name` / `user.email` only. Does not copy template
+/// hooks, write global Git config, or create a commit.
+pub fn init_repository(path: &Path, name: &str, email: &str) -> Result<PathBuf, git2::Error> {
+    let Some((name, email)) = normalize_git_identity(name, email) else {
+        return Err(git2::Error::from_str("name and email are required"));
+    };
+    if !path.is_dir() {
+        return Err(git2::Error::from_str("path is not a directory"));
+    }
+    if path.join(".git").exists() {
+        return Err(git2::Error::from_str("already a Git repository"));
+    }
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false);
+    opts.initial_head("main");
+    let repo = git2::Repository::init_opts(path, &opts)?;
+    let config = repo.config()?;
+    let mut local = config.open_level(git2::ConfigLevel::Local)?;
+    local.set_str("user.name", &name)?;
+    local.set_str("user.email", &email)?;
+    Ok(path.to_path_buf())
 }
 
 /// Open `path` and list commits reachable from HEAD, newest first.
@@ -3521,5 +3589,62 @@ Binary files /dev/null and b/nul.bin differ
         drop(repo);
         let err = push_current_branch(tmp.path()).expect_err("detached");
         assert!(err.message().contains("detached"));
+    }
+
+    #[test]
+    fn git_identity_ready_requires_name_and_email() {
+        assert!(!git_identity_ready("", "a@b.test"));
+        assert!(!git_identity_ready("Ada", ""));
+        assert!(!git_identity_ready("Ada", "not-an-email"));
+        assert!(!git_identity_ready("Ada", "@b.test"));
+        assert!(!git_identity_ready("Ada", "ada@"));
+        assert!(!git_identity_ready("Ada", "ada@ example.test"));
+        assert!(git_identity_ready(" Ada ", " ada@example.test "));
+        assert_eq!(
+            normalize_git_identity(" Ada ", " ada@example.test "),
+            Some(("Ada".into(), "ada@example.test".into()))
+        );
+    }
+
+    #[test]
+    fn init_repository_sets_local_identity_and_leaves_unborn() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let global_before = git2::Config::find_global()
+            .ok()
+            .and_then(|path| git2::Config::open(&path).ok())
+            .and_then(|cfg| cfg.get_string("user.name").ok());
+        let opened =
+            init_repository(tmp.path(), "S2 Init Tester", "s2@example.test").expect("init");
+        assert_eq!(opened, tmp.path());
+        assert!(tmp.path().join(".git").exists());
+        let repo = git2::Repository::open(tmp.path()).expect("open");
+        assert!(repo.head().is_err());
+        let cfg = repo.config().expect("cfg");
+        let local = cfg.open_level(git2::ConfigLevel::Local).expect("local");
+        assert_eq!(
+            local.get_string("user.name").expect("name"),
+            "S2 Init Tester"
+        );
+        assert_eq!(
+            local.get_string("user.email").expect("email"),
+            "s2@example.test"
+        );
+        let global_after = git2::Config::find_global()
+            .ok()
+            .and_then(|path| git2::Config::open(&path).ok())
+            .and_then(|cfg| cfg.get_string("user.name").ok());
+        assert_eq!(global_before, global_after);
+    }
+
+    #[test]
+    fn init_repository_refuses_existing_and_bad_identity() {
+        let tmp = tempfile::tempdir().expect("temp");
+        init_repository(tmp.path(), "Ada", "ada@example.test").expect("first");
+        let err = init_repository(tmp.path(), "Ada", "ada@example.test").expect_err("exists");
+        assert!(err.message().contains("already"));
+        let empty = tempfile::tempdir().expect("empty");
+        assert!(init_repository(empty.path(), "", "ada@example.test").is_err());
+        let file = tempfile::NamedTempFile::new().expect("file");
+        assert!(init_repository(file.path(), "Ada", "ada@example.test").is_err());
     }
 }

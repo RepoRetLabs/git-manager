@@ -19,8 +19,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, LayoutManagerExt, ObjectExt, SettingsExt, TextBufferExt,
-    TextTagExt, TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, EditableExt, LayoutManagerExt, ObjectExt, SettingsExt,
+    TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
 };
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 use sourceview5::prelude::BufferExt;
@@ -6010,7 +6010,7 @@ fn fill_library(reload: &HistoryReload) {
                 .add_toast(adw::Toast::new("Project list was truncated."));
         }
         let row = if nested.paths.is_empty() {
-            library_folder_row(&dir).upcast()
+            library_folder_row(&dir, &grant, reload).upcast()
         } else {
             let expander = adw::ExpanderRow::builder()
                 .title(recents::basename_label(&dir))
@@ -6019,6 +6019,7 @@ fn fill_library(reload: &HistoryReload) {
                 .subtitle_lines(1)
                 .build();
             expander.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
+            expander.add_suffix(&init_git_button(&grant, &dir, reload));
             for path in &nested.paths {
                 expander.add_row(&library_worktree_row(path, &grant, reload));
             }
@@ -6067,18 +6068,130 @@ fn fill_library(reload: &HistoryReload) {
     }
 }
 
-fn library_folder_row(path: &Path) -> adw::ActionRow {
+fn library_folder_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(recents::basename_label(path))
         .subtitle(recents::display_path(path))
         .title_lines(1)
         .subtitle_lines(1)
-        .activatable(false)
+        .activatable(true)
         .build();
     let folder = gtk::Image::from_icon_name("folder-symbolic");
     folder.set_valign(gtk::Align::Center);
     row.add_prefix(&folder);
+    let button = init_git_button(grant, path, reload);
+    row.add_suffix(&button);
+    row.set_activatable_widget(Some(&button));
     row
+}
+
+fn init_git_button(grant: &Path, path: &Path, reload: &HistoryReload) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label("Initiate Git")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    let grant = grant.to_path_buf();
+    let path = path.to_path_buf();
+    button.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_init_git(&reload, grant.clone(), path.clone())
+    ));
+    button
+}
+
+fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: PathBuf) {
+    let (stored_name, stored_email) = settings::load_git_identity(reload.settings.as_ref());
+    let (git_name, git_email) = git::default_git_identity();
+    let name = if stored_name.is_empty() {
+        git_name
+    } else {
+        stored_name
+    };
+    let email = if stored_email.is_empty() {
+        git_email
+    } else {
+        stored_email
+    };
+    let name_row = adw::EntryRow::builder().title("Name").build();
+    name_row.set_text(&name);
+    let email_row = adw::EntryRow::builder().title("Email").build();
+    email_row.set_text(&email);
+    email_row.set_input_purpose(gtk::InputPurpose::Email);
+    let fields = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    fields.append(&name_row);
+    fields.append(&email_row);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Initiate Git")
+        .body("Name and Email are required. They become Git user.name and user.email in this folder and are remembered for next time.")
+        .build();
+    dialog.set_extra_child(Some(&fields));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("init", "Initiate Git");
+    dialog.set_response_appearance("init", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("init"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_enabled(
+        "init",
+        git::git_identity_ready(&name_row.text(), &email_row.text()),
+    );
+    name_row.connect_changed(clone!(
+        #[strong]
+        dialog,
+        #[strong]
+        email_row,
+        move |name_row| {
+            dialog.set_response_enabled(
+                "init",
+                git::git_identity_ready(&name_row.text(), &email_row.text()),
+            );
+        }
+    ));
+    email_row.connect_changed(clone!(
+        #[strong]
+        dialog,
+        #[strong]
+        name_row,
+        move |email_row| {
+            dialog.set_response_enabled(
+                "init",
+                git::git_identity_ready(&name_row.text(), &email_row.text()),
+            );
+        }
+    ));
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            name_row,
+            #[strong]
+            email_row,
+            move |_, response| {
+                if response != "init" {
+                    return;
+                }
+                let name = name_row.text().to_string();
+                let email = email_row.text().to_string();
+                match library::init_from_library(&grant, &path, &name, &email) {
+                    Ok(opened) => {
+                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
+                        fill_library(&reload);
+                        load_history(&opened, &reload);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not initiate Git: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
 }
 
 fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {

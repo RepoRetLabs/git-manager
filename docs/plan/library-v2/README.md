@@ -27,7 +27,7 @@ last_updated: "2026-09-05"
 |-------|--------|
 | **Program id** | `library-v2` |
 | **Status** | `active` |
-| **Next phase** | S2 — must match the board `active` row (same change set) |
+| **Next phase** | none — S0–S2 shipped; archive on program complete |
 | **L4 owners to update on ship** | S1: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `data/git-mgr.1`. S2: those plus `SECURITY.md` · gschema |
 
 ## Contents of this annex
@@ -37,6 +37,7 @@ last_updated: "2026-09-05"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, locked picker layout, QA contracts, master OOO, verify, risks |
 | [s1.md](./s1.md) | S1 Progress Tracker (two-list picker) |
+| [s2.md](./s2.md) | S2 Progress Tracker (Initiate Git) |
 
 ## Rules
 

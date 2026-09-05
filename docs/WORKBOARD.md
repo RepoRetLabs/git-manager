@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.29.0"
+version: "1.30.0"
 status: current
 audience:
   - ai-agents
@@ -45,8 +45,8 @@ last_updated: "2026-09-05"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts T1–T12 | `done` | `8a12e24` | Tracker: [library-v2/OOO.md](./plan/library-v2/OOO.md) |
-| S1 | Repositories vs Folders lists; picker nav | `done` | — | T1–T6; [s1.md](./plan/library-v2/s1.md) |
-| S2 | Initiate Git + Name/Email dialog + GSettings autofill | `active` | — | T7–T12; local config only |
+| S1 | Repositories vs Folders lists; picker nav | `done` | `1315ea6` | T1–T6; [s1.md](./plan/library-v2/s1.md) |
+| S2 | Initiate Git + Name/Email dialog + GSettings autofill | `done` | — | T7–T12; [s2.md](./plan/library-v2/s2.md) |
 
 ### Last program — pane-v1 (complete)
 
@@ -104,7 +104,8 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S1** Repositories vs Folders lists (`8a12e24` S0). Next is S2 (Initiate Git).
+- 2026-09-05 **S2** Initiate Git + Name/Email autofill. Next is archive library-v2.
+- 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`). Next was S2.
 - 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`). Next was S1.
 - 2026-09-05 **pane-v1 complete.** S3 VTE (`3ab157b`); annex archived.
 - 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree).

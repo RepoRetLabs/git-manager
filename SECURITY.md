@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary for the native GNOME Git history viewer.
-version: "0.1.22"
+version: "0.1.23"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-09-05"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (helper under Changes) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks. The Tools pane **terminal** is an explicit user-opened VTE PTY (`$SHELL` in the worktree); the app does not run hooks to start it.
+Privacy-first **local** Git history viewer on Debian 13. The application does **not** store credentials. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper). **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (helper under Changes) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks. **Initiate Git** is an explicit dialog that creates `.git` in a first-level folder under the projects grant and writes **local** `user.name` / `user.email` only (no template hooks, no initial commit, no global gitconfig). The Tools pane **terminal** is an explicit user-opened VTE PTY (`$SHELL` in the worktree); the app does not run hooks to start it.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -37,13 +37,13 @@ Local history viewer. Nothing phones home.
 |---------|--------|
 | **Telemetry / analytics** | None |
 | **Phone-home** | None. No update pings, usage beacons, or vendor endpoints |
-| **Accounts / identity** | None in the app. Git identity stays with the user’s Git/SSH setup |
+| **Accounts / identity** | No accounts. Initiate Git prompts for Name and Email (Git `user.name` / `user.email`) and may remember those strings in GSettings for autofill. Not passwords, tokens, or keys |
 | **Crash relays** | None |
 | **Remote config** | None. Behavior is local (GSettings / XDG when those exist) |
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**, optional **projects folder** path), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill), never secrets, diffs, or file contents.
 
 ---
 
@@ -53,12 +53,12 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
 | **Network** | Opening a repo, listing local branches, walking commits, diffs, live `GFileMonitor` refresh, library needs-work hints, and Changes status idle **must not** open sockets. **Fetch** and **Push** are explicit menu actions only (`auth-git2`). They do not run on open, on a timer, from FileMonitor, or from the projects library. Pull (fetch+merge) is not in this version. |
-| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. `libsecret` may be used by **Git’s** helper; this app must not write its own secret items. |
-| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, or push; no amend; no hook execution. |
+| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in the app, GSettings, XDG, or logs. GSettings `git-user-name` / `git-user-email` are Git identity **strings** for Initiate Git autofill, not credentials. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. `libsecret` may be used by **Git’s** helper; this app must not write its own secret items. |
+| **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Initiate Git** is a user-confirmed `git2` init in a first-level folder under the projects grant: `.git` plus **local** `user.name` / `user.email`, no template hooks, no initial commit, no write to `~/.gitconfig`. Paths outside the grant and folders that already have `.git` are refused. **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, push, or init; no amend; no hook execution. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Tools terminal** | Explicit user action (F4 / Ctrl+] / Ctrl+Shift+T / New tab) spawns a distro **VTE** PTY with `$SHELL` (else `/bin/bash`) and cwd the open worktree. Switching to another worktree while Tools tabs already exist may spawn one tab for the new tree (same PTY rules). Tabs for other worktrees stay parked until that tree is opened again. The app does not execute repo hooks, smudge/clean, or `.git` scripts to start the shell. Close Repository destroys remaining PTYs (visible and parked). The user’s shell may write files or open sockets; that is the user’s process, not silent app network. No spawn when no repository is open. |
 | **Untrusted content** | Commit messages, file before/after text, and conflict ours/theirs/result text are **data**. Render in GtkSourceView (or monospace labels). A `.git` **gitdir file** is read as text and resolved to a worktree; it is never executed or sourced. Never execute hooks, smudge/clean filters, mergetool, or `.git/` scripts to show or apply Git. |
-| **Projects folder** | Optional GSettings path (`projects-folder`). A **user grant** for where the in-app library looks. Listing uses `stat` of `.git` only (no gitdir parse). Open-from-library resolves then refuses a worktree or gitdir target whose canonical path is outside the grant. Needs-work badges use local `load_status` on **visible** rows; monitors do not fetch. Empty means no grant yet. Path only. It is **not** a sandbox, kernel confinement, or a substitute for Open / Files. Open, CLI, and Files can still open a repository outside this folder. |
+| **Projects folder** | Optional GSettings path (`projects-folder`). A **user grant** for where the in-app library looks. Listing uses `stat` of `.git` only (no gitdir parse). Open-from-library resolves then refuses a worktree or gitdir target whose canonical path is outside the grant. Initiate Git uses the same prefix jail. Needs-work badges use local `load_status` on **visible** rows; monitors do not fetch. Empty means no grant yet. Path only. It is **not** a sandbox, kernel confinement, or a substitute for Open / Files. Open, CLI, and Files can still open a repository outside this folder. |
 
 Kit baseline for privilege / network / secrets: [security.md](./kit/rules/security.md#security-baseline). Distro shared libraries (libgit2, GTK) receive Debian security updates — [debian-os-policy.md](./docs/resources/debian-os-policy.md).
 
@@ -100,6 +100,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.23 | Initiate Git writes local user.name/user.email only; GSettings autofill is identity strings, not secrets |
 | 0.1.20 | Tools pane terminal is a user-initiated VTE PTY; no hook execution to start it |
 | 0.1.19 | Conflict resolution chrome is a helper under Changes, not a third mode |
 | 0.1.18 | Fetch and Push are explicit primary-menu actions, not HeaderBar buttons |

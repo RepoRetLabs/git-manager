@@ -45,6 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Initiate Git** on a Ctrl+O Folder row opens a dialog for Name and Email (Git `user.name` / `user.email`). Completing it inits that folder locally (no hooks, no initial commit), remembers the identity for next time, and opens the new repository.
 - Ctrl+O lists **Repositories** (first-level worktrees) separately from **Folders** (first-level directories without `.git`) below the repository list and above **Change Repo Folder**. Nested git stays under the parent folder.
 - A Tools tab-bar session switcher (Ctrl+=) cycles worktrees that have an active terminal session. With more than two sessions it opens a dropdown that Up/Down and Enter can pick from. Idle unused shells do not count. Ctrl+O repository rows show a dot to the left of the folder icon when that tree has an active session.
 - Ctrl+Shift+T opens a new Tools tab for the current repository (opens the pane if it is hidden).
