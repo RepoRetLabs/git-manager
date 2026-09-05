@@ -250,6 +250,8 @@ struct HistoryReload {
     tools_split: adw::OverlaySplitView,
     tools_mode: Rc<Cell<ToolsPaneMode>>,
     tools_pin: gtk::ToggleButton,
+    tools_tabs: adw::TabView,
+    tools_tab_serial: Rc<Cell<u32>>,
     tools_toggle: gtk::ToggleButton,
     toggle_tools: gio::SimpleAction,
     ignore_tools: Rc<Cell<bool>>,
@@ -470,7 +472,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
-    let (tools_page, tools_pin, tools_hide) = build_tools_pane();
+    let (tools_page, tools_pin, tools_hide, tools_tabs, tools_new_tab) = build_tools_pane();
     let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
     let tools_split = adw::OverlaySplitView::builder()
         .sidebar(&tools_page)
@@ -756,6 +758,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_split: tools_split.clone(),
         tools_mode: Rc::new(Cell::new(ToolsPaneMode::Hidden)),
         tools_pin: tools_pin.clone(),
+        tools_tabs: tools_tabs.clone(),
+        tools_tab_serial: Rc::new(Cell::new(0)),
         tools_toggle: tools_toggle.clone(),
         toggle_tools: toggle_tools.clone(),
         ignore_tools: Rc::new(Cell::new(false)),
@@ -834,6 +838,24 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             if !split.shows_sidebar() && reload.tools_mode.get() != ToolsPaneMode::Hidden {
                 apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
             }
+        }
+    ));
+    tools_new_tab.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| add_tools_placeholder_tab(&reload)
+    ));
+    reload.tools_tabs.connect_close_page(clone!(
+        #[strong]
+        reload,
+        move |view, page| {
+            let remaining = pane::tools_tab_count_after_close(view.n_pages() as u32);
+            view.close_page_finish(page, true);
+            if pane::tools_close_last_hides(remaining) {
+                reload.tools_tab_serial.set(0);
+                apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()));
+            }
+            glib::Propagation::Stop
         }
     ));
     reload.library_choose.connect_clicked(clone!(
@@ -2555,6 +2577,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     let want_show = pane::tools_pane_show_sidebar(mode);
     let want_collapsed = pane::tools_pane_collapsed(mode);
     if want_show {
+        ensure_tools_placeholder_tab(reload);
         // Pin first: collapsing otherwise hides the sidebar, then
         // set_show_sidebar(true) slides it out again.
         split.set_pin_sidebar(pane::tools_split_pin_sidebar(mode));
@@ -2590,7 +2613,13 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     reload.ignore_tools.set(false);
 }
 
-fn build_tools_pane() -> (adw::ToolbarView, gtk::ToggleButton, gtk::Button) {
+fn build_tools_pane() -> (
+    adw::ToolbarView,
+    gtk::ToggleButton,
+    gtk::Button,
+    adw::TabView,
+    gtk::Button,
+) {
     let title = gtk::Label::new(Some("Tools"));
     title.add_css_class("heading");
     let pin = gtk::ToggleButton::builder()
@@ -2612,16 +2641,57 @@ fn build_tools_pane() -> (adw::ToolbarView, gtk::ToggleButton, gtk::Button) {
         .build();
     header.pack_start(&pin);
     header.pack_end(&hide);
-    let empty = adw::StatusPage::builder()
-        .title("Tools")
-        .description("Pin to keep this pane beside the preview.")
-        .icon_name("sidebar-show-right-symbolic")
+    let tabs = adw::TabView::new();
+    tabs.set_vexpand(true);
+    let new_tab = gtk::Button::builder()
+        .icon_name("list-add-symbolic")
+        .tooltip_text("New tab")
+        .has_frame(false)
         .build();
+    new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
+    let bar = adw::TabBar::new();
+    bar.set_view(Some(&tabs));
+    bar.set_autohide(false);
+    bar.set_end_action_widget(Some(&new_tab));
+    let host = adw::ToolbarView::new();
+    host.add_top_bar(&bar);
+    host.set_content(Some(&tabs));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
     pane.add_top_bar(&header);
-    pane.set_content(Some(&empty));
-    (pane, pin, hide)
+    pane.set_content(Some(&host));
+    (pane, pin, hide, tabs, new_tab)
+}
+
+fn tools_placeholder_page(title: &str) -> adw::StatusPage {
+    adw::StatusPage::builder()
+        .title(title)
+        .icon_name("sidebar-show-right-symbolic")
+        .build()
+}
+
+fn add_tools_placeholder_tab(reload: &HistoryReload) {
+    let expected = pane::tools_tab_count_after_new(reload.tools_tabs.n_pages() as u32);
+    let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
+    reload.tools_tab_serial.set(serial);
+    let title = pane::tools_tab_title(serial);
+    let page = reload.tools_tabs.append(&tools_placeholder_page(&title));
+    page.set_title(&title);
+    debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
+}
+
+fn ensure_tools_placeholder_tab(reload: &HistoryReload) {
+    if pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32) {
+        add_tools_placeholder_tab(reload);
+    }
+}
+
+fn close_all_tools_tabs(reload: &HistoryReload) {
+    let view = &reload.tools_tabs;
+    while view.n_pages() > 0 {
+        view.close_page(&view.nth_page(0));
+    }
+    reload.tools_tab_serial.set(0);
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
@@ -2720,6 +2790,7 @@ fn unload_repository(reload: &HistoryReload) {
     reload.ignore_branch.set(false);
     reload.stack.set_visible_child_name("empty");
     apply_tools_pane_mode(reload, ToolsPaneMode::Hidden);
+    close_all_tools_tabs(reload);
     activate_history_mode(reload);
     refresh_changes(reload);
     refresh_conflicts(reload);

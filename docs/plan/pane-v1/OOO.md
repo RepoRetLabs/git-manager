@@ -1,7 +1,7 @@
 ---
 title: "pane-v1 — order of operations"
 description: Right tools pane: temporary overlay vs persistent dock, tabs, and a VTE terminal matching GNOME/Debian. Open while pane-v1 is active on the workboard.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -215,7 +215,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 w
 
 ### Active phase brief
 
-S0 is **`done`** (`3832083`). S1 is **`done`**. S2 is **`active`**.
+S0 is **`done`** (`3832083`). S1 is **`done`** (`1c1ebb3`). S2 is **`done`**. S3 is **`active`**.
 
 ### S1
 
@@ -238,6 +238,17 @@ S0 is **`done`** (`3832083`). S1 is **`done`**. S2 is **`active`**.
 | **Allow** | `pane.rs` / `window.rs` tab host; L4 tab sentences; this annex; workboard |
 | **Deny** | `vte4`; meson vte probe; SECURITY PTY; Debian Depends |
 | **Exit** | T9–T12; L4 tabs; fmt + kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Tools pane has TabView placeholders. No PTY. |
+| **Issue** | G3 requires an embedded VTE tab matching GNOME/Debian. |
+| **Fix** | `vte4` terminal tab; `$SHELL` in the open worktree; system monospace font; destroy on Close Repository; meson `vte-2.91-gtk4` probe; Debian Depends; SECURITY PTY row; tests T13–T16. |
+| **Allow** | `crates/app/src/terminal.rs` (new); tab page in `window.rs`/`pane.rs`; `Cargo.toml` / meson; `packaging/debian/`; `SECURITY.md`; L4 terminal copy; this annex; workboard |
+| **Deny** | External `gnome-terminal`/Ptyxis process; auto-open pane on repo open; hook execution; WebKit |
+| **Exit** | G3; T13–T16; SECURITY; meson/Debian; fmt + kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -285,5 +296,6 @@ Rollback: revert the phase commit; left sidebar and preview stay as work-v2.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 tabs shipped; S3 VTE brief active |
 | 1.0.1 | Pin uses OverlaySplitView pin-sidebar; overlay/dock width 360px |
 | 1.0.0 | S0: register pane-v1; lock overlay/dock, tabs, VTE, QA T1–T16 |

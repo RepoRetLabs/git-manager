@@ -48,9 +48,9 @@ last_updated: "2026-09-05"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
-| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | — | T1–T7; [s1.md](./plan/pane-v1/s1.md) |
-| S2 | AdwTabView tabs; last close hides pane | `active` | — | T9–T12 |
-| S3 | VTE terminal + SECURITY + meson/Debian | `open` | — | T13–T16; G3 |
+| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | `1c1ebb3` | T1–T7; pin fix `6cd34eb` |
+| S2 | AdwTabView tabs; last close hides pane | `done` | — | T9–T12; [s2.md](./plan/pane-v1/s2.md) |
+| S3 | VTE terminal + SECURITY + meson/Debian | `active` | — | T13–T16; G3 |
 
 ### Last program — work-v2 (complete)
 
@@ -99,6 +99,7 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 **S2** Tools pane tabs; last close hides. Next is S3 (VTE).
 - 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.
 - 2026-09-05 **S1** right Tools pane overlay vs dock (F4). Next is S2 (tabs).
 - 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`). Next was S1.
