@@ -17,6 +17,10 @@ pub const TOOLS_FRACTION: f64 = 0.5;
 /// Builder stand-ins until allocation sets min=max to half the content width.
 pub const TOOLS_MIN: f64 = 1.0;
 pub const TOOLS_MAX: f64 = 8192.0;
+/// Slide progress: After occupies the remaining half.
+pub const TOOLS_SLIDE_HALF: f64 = 1.0;
+/// Slide progress: pair is fully off (full-width overlay).
+pub const TOOLS_SLIDE_FULL: f64 = 2.0;
 
 #[must_use]
 pub fn tools_pane_show_sidebar(mode: ToolsPaneMode) -> bool {
@@ -127,8 +131,15 @@ pub fn tools_overlay_lock_width(progress: f64, content_width: i32) -> i32 {
     (f64::from(half) + extra).round() as i32
 }
 
-/// Overlay locks min=max to the cover width (collapsed Adwaita uses max, not
-/// fraction). Docked keeps a wide clamp so fraction 0.5 tracks live resize.
+/// Whether cover progress is the full-preview overlay (not half).
+#[must_use]
+pub fn tools_cover_is_full(cover_progress: f64) -> bool {
+    cover_progress + 0.001 >= TOOLS_SLIDE_FULL
+}
+
+/// Overlay min stays small so the window can shrink. Half locks max to half
+/// the split; full uses TOOLS_MAX so collapsed Adwaita clamps to the split
+/// width and tracks live resize. Docked keeps a wide clamp + fraction 0.5.
 #[must_use]
 pub fn tools_sidebar_extent(
     mode: ToolsPaneMode,
@@ -138,23 +149,33 @@ pub fn tools_sidebar_extent(
     match mode {
         ToolsPaneMode::Persistent => (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION),
         ToolsPaneMode::Temporary => {
-            let cover = f64::from(tools_overlay_lock_width(cover_progress, content_width));
-            (cover, cover, TOOLS_FRACTION)
+            let max = if tools_cover_is_full(cover_progress) {
+                TOOLS_MAX
+            } else {
+                f64::from(tools_overlay_lock_width(cover_progress, content_width))
+            };
+            (TOOLS_MIN, max, TOOLS_FRACTION)
         }
         ToolsPaneMode::Hidden => tools_width_preset(),
     }
 }
 
-/// Skip redundant min/max writes. Docked extents ignore width (fraction
-/// follows resize). Overlay extents follow cover width.
+/// Skip redundant min/max writes. Full overlay and dock ignore pixel width
+/// (max is TOOLS_MAX). Half overlay follows live half-width.
 #[must_use]
 pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress: f64) -> u64 {
     let tag = match mode {
         ToolsPaneMode::Hidden => 0_u64,
-        ToolsPaneMode::Temporary => 1,
+        ToolsPaneMode::Temporary => {
+            if tools_cover_is_full(cover_progress) {
+                3
+            } else {
+                1
+            }
+        }
         ToolsPaneMode::Persistent => 2,
     };
-    let width = if mode == ToolsPaneMode::Persistent {
+    let width = if mode == ToolsPaneMode::Persistent || tools_cover_is_full(cover_progress) {
         0
     } else {
         tools_overlay_lock_width(cover_progress, content_width).max(0) as u64
@@ -174,11 +195,6 @@ pub fn tools_preview_after_only(mode: ToolsPaneMode) -> bool {
 pub const TOOLS_SLIDE_DAMPING_RATIO: f64 = 1.0;
 pub const TOOLS_SLIDE_MASS: f64 = 0.5;
 pub const TOOLS_SLIDE_STIFFNESS: f64 = 500.0;
-
-/// How far the Before|After pair has slid left. 0 = both visible, 1 = After
-/// occupies the remaining half, 2 = pair is fully off (full-width overlay).
-pub const TOOLS_SLIDE_HALF: f64 = 1.0;
-pub const TOOLS_SLIDE_FULL: f64 = 2.0;
 
 #[must_use]
 pub fn tools_preview_slide_to(mode: ToolsPaneMode, expanded: bool) -> f64 {
@@ -388,15 +404,21 @@ mod tests {
     fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
         assert_eq!(
             tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 1.0),
-            (500.0, 500.0, 0.5)
+            (TOOLS_MIN, 500.0, 0.5)
         );
         assert_eq!(
             tools_sidebar_extent(ToolsPaneMode::Temporary, 800, 1.0),
-            (400.0, 400.0, 0.5)
+            (TOOLS_MIN, 400.0, 0.5)
         );
         assert_eq!(
             tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 2.0),
-            (1000.0, 1000.0, 0.5)
+            (TOOLS_MIN, TOOLS_MAX, 0.5)
+        );
+        assert!(tools_cover_is_full(2.0));
+        assert!(!tools_cover_is_full(1.0));
+        assert_eq!(
+            tools_extent_sig(ToolsPaneMode::Temporary, 800, 2.0),
+            tools_extent_sig(ToolsPaneMode::Temporary, 1000, 2.0)
         );
         assert_eq!(
             tools_sidebar_extent(ToolsPaneMode::Persistent, 1000, 1.0),

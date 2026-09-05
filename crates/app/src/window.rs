@@ -2939,7 +2939,9 @@ fn sync_tools_full_button(reload: &HistoryReload) {
         reload.ignore_tools.set(held);
     }
     if expanded {
-        reload.tools_full.set_icon_name("view-restore-symbolic");
+        reload
+            .tools_full
+            .set_icon_name("sidebar-show-right-symbolic");
         reload
             .tools_full
             .set_tooltip_text(Some("Restore pane width"));
@@ -2947,7 +2949,7 @@ fn sync_tools_full_button(reload: &HistoryReload) {
             .tools_full
             .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
     } else {
-        reload.tools_full.set_icon_name("view-fullscreen-symbolic");
+        reload.tools_full.set_icon_name("window-maximize-symbolic");
         reload.tools_full.set_tooltip_text(Some("Full width"));
         reload
             .tools_full
@@ -2962,7 +2964,7 @@ fn build_tools_pane() -> (
     gtk::ToggleButton,
 ) {
     let full = gtk::ToggleButton::builder()
-        .icon_name("view-fullscreen-symbolic")
+        .icon_name("window-maximize-symbolic")
         .tooltip_text("Full width")
         .has_frame(false)
         .valign(gtk::Align::Center)
@@ -2975,6 +2977,9 @@ fn build_tools_pane() -> (
         .valign(gtk::Align::Center)
         .build();
     new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
+    let start = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    start.append(&full);
+    start.append(&new_tab);
     let tabs = adw::TabView::new();
     tabs.set_vexpand(true);
     let bar = adw::TabBar::new();
@@ -2982,8 +2987,7 @@ fn build_tools_pane() -> (
     bar.set_view(Some(&tabs));
     bar.set_autohide(false);
     bar.set_hexpand(true);
-    bar.set_start_action_widget(Some(&full));
-    bar.set_end_action_widget(Some(&new_tab));
+    bar.set_start_action_widget(Some(&start));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
     pane.upcast_ref::<gtk::Widget>()
