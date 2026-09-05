@@ -195,7 +195,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**pane-v1** complete). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (no active program). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 

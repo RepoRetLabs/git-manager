@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-05"
 ---
 
 # pane-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — S1–S2 add no PTY and no Git writes. S3 is an explicit user-initiated shell, not hook execution.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — S1–S2 add no PTY and no Git writes. S3 is an explicit user-initiated shell, not hook execution.
 
-Predecessor chrome: one left `AdwOverlaySplitView` (Changes/History) and a center Before/After preview ([work-v2](../archive/work-v2/OOO.md)). This program adds a **right** tools pane. It does not replace the left sidebar or the preview.
+Predecessor chrome: one left `AdwOverlaySplitView` (Changes/History) and a center Before/After preview ([work-v2](../work-v2/OOO.md)). This program adds a **right** tools pane. It does not replace the left sidebar or the preview.
 
 ## Contents
 

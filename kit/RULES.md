@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.18"
+version: "2.7.19"
 status: current
 audience:
   - developers
@@ -179,7 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| pane-v1 annex | [docs/plan/pane-v1/](../docs/plan/pane-v1/) — open; right tools pane (S3 VTE next) |
+| pane-v1 annex | [docs/plan/archive/pane-v1/](../docs/plan/archive/pane-v1/) — archaeology (S0–S3 shipped) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
 | kit-upgrade-2.13 annex | [docs/plan/archive/kit-upgrade-2.13/](../docs/plan/archive/kit-upgrade-2.13/) — archaeology (repo-kit 2.8.2 → 2.13.0) |
 | work-v2 annex | [docs/plan/archive/work-v2/](../docs/plan/archive/work-v2/) — archaeology (S0–S2 shipped) |
@@ -333,6 +333,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.19 | Archive pane-v1 annex (S0–S3 shipped) (2026-09-05) |
 | 2.7.18 | Map tools terminal (`terminal.rs` / vte4 0.10) (2026-09-05) |
 | 2.7.17 | pane-v1 S3 next (VTE) after S2 tabs (2026-09-05) |
 | 2.7.16 | Map pane-v1 Optional annex (right tools pane) (2026-09-05) |

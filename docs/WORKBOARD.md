@@ -8,7 +8,7 @@ audience:
   - developers
 doc_type: other
 related:
-  - plan/pane-v1/OOO.md
+  - plan/archive/pane-v1/OOO.md
   - plan/archive/work-v2/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
@@ -20,7 +20,7 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** pane-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,25 +34,20 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — pane-v1
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Right tools pane: temporary overlay vs persistent dock, tabs, VTE terminal (GNOME/Debian) |
-| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (S3) |
-| **Optional annex** | [docs/plan/pane-v1/](./plan/pane-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (QA T1–T16 by phase). Python skip. |
+No multi-phase program is `active`. Last program **pane-v1** is complete (annex archived).
 
-### Phases
+### Last program — pane-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
-| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | `1c1ebb3` | T1–T7; pin fix `6cd34eb` |
-| S2 | AdwTabView tabs; last close hides pane | `done` | `c3c672e` | T9–T12; [s2.md](./plan/pane-v1/s2.md) |
-| S3 | VTE terminal + SECURITY + meson/Debian | `done` | — | T13–T16; G3; [s3.md](./plan/pane-v1/s3.md) |
+| S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [archive/pane-v1/OOO.md](./plan/archive/pane-v1/OOO.md) |
+| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | `1c1ebb3` | pin fix `6cd34eb` |
+| S2 | AdwTabView tabs; last close hides pane | `done` | `c3c672e` | [s2.md](./plan/archive/pane-v1/s2.md) |
+| S3 | VTE terminal + SECURITY + meson/Debian | `done` | `3ab157b` | [s3.md](./plan/archive/pane-v1/s3.md) |
 
-### Last program — work-v2 (complete)
+### Prior program — work-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -99,7 +94,8 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree). pane-v1 complete.
+- 2026-09-05 **pane-v1 complete.** S3 VTE (`3ab157b`); annex archived.
+- 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree).
 - 2026-09-05 Tools chrome: pin, tabs, collapse on one bar (no Tools title).
 - 2026-09-05 **S2** Tools pane tabs; last close hides. Next is S3 (VTE).
 - 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.
@@ -148,11 +144,11 @@ last_updated: "2026-09-05"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
 | work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
-| library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -161,7 +157,7 @@ last_updated: "2026-09-05"
 | Concern | Where |
 |---------|--------|
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
-| Right tools pane (in progress) | [pane-v1](./plan/pane-v1/) |
+| Right tools pane | [pane-v1](./plan/archive/pane-v1/) (archived) |
 | Unified Changes/History switcher | [work-v2](./plan/archive/work-v2/) (archived) |
 | Sidebar Changes/History dropdown + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
