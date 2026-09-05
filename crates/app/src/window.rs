@@ -170,7 +170,7 @@ impl PreviewSlideLayout {
     }
 
     fn set_progress(&self, progress: f64) {
-        let progress = progress.clamp(0.0, 1.0);
+        let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         let imp = self.imp();
         if pane::tools_preview_slide_settled(imp.progress.get(), progress) {
             return;
@@ -327,7 +327,7 @@ impl PreviewPane {
     }
 
     fn apply_preview_slide(&self, progress: f64) {
-        let progress = progress.clamp(0.0, 1.0);
+        let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         self.slide_progress.set(progress);
         self.preview_slide.set_progress(progress);
         self.empty_slide.set_progress(progress);
@@ -458,6 +458,8 @@ struct HistoryReload {
     tools_tab_serial: Rc<Cell<u32>>,
     tools_live_pty: Rc<Cell<u32>>,
     tools_toggle: gtk::ToggleButton,
+    tools_full: gtk::ToggleButton,
+    tools_expanded: Rc<Cell<bool>>,
     toggle_tools: gio::SimpleAction,
     ignore_tools: Rc<Cell<bool>>,
     tools_extent_sig: Rc<Cell<u64>>,
@@ -679,7 +681,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
-    let (tools_page, tools_tabs, tools_new_tab) = build_tools_pane();
+    let (tools_page, tools_tabs, tools_new_tab, tools_full) = build_tools_pane();
     let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
     let tools_split = adw::OverlaySplitView::builder()
         .sidebar(&tools_page)
@@ -970,6 +972,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_tab_serial: Rc::new(Cell::new(0)),
         tools_live_pty: Rc::new(Cell::new(0)),
         tools_toggle: tools_toggle.clone(),
+        tools_full: tools_full.clone(),
+        tools_expanded: Rc::new(Cell::new(false)),
         toggle_tools: toggle_tools.clone(),
         ignore_tools: Rc::new(Cell::new(false)),
         tools_extent_sig: Rc::new(Cell::new(0)),
@@ -1017,6 +1021,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
                 pane::tools_hide(reload.tools_mode.get())
             };
             apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    reload.tools_full.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            apply_tools_expanded(&reload, button.is_active());
         }
     ));
     reload.tools_split.connect_show_sidebar_notify(clone!(
@@ -2824,11 +2838,15 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     if reload.tools_toggle.is_active() != want_show {
         reload.tools_toggle.set_active(want_show);
     }
+    if !want_show {
+        reload.tools_expanded.set(false);
+    }
+    sync_tools_full_button(reload);
     reload
         .preview
         .set_after_only(pane::tools_preview_after_only(mode));
     reload.preview.play_preview_slide(
-        pane::tools_preview_slide_to(mode),
+        pane::tools_preview_slide_to(mode, reload.tools_expanded.get()),
         pane::tools_preview_slide_animates(prev, mode),
     );
     if want_show {
@@ -2849,12 +2867,13 @@ fn sync_tools_pane_width(reload: &HistoryReload) {
     if total <= 0 {
         return;
     }
-    let sig = pane::tools_extent_sig(mode, total);
+    let progress = reload.preview.slide_progress.get();
+    let sig = pane::tools_extent_sig(mode, total, progress);
     if sig == reload.tools_extent_sig.get() {
         return;
     }
     reload.tools_extent_sig.set(sig);
-    let (min, max, frac) = pane::tools_sidebar_extent(mode, total);
+    let (min, max, frac) = pane::tools_sidebar_extent(mode, total, progress);
     reload.tools_split.set_min_sidebar_width(min);
     reload.tools_split.set_max_sidebar_width(max);
     reload.tools_split.set_sidebar_width_fraction(frac);
@@ -2896,7 +2915,59 @@ fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
     }
 }
 
-fn build_tools_pane() -> (adw::ToolbarView, adw::TabView, gtk::Button) {
+fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return;
+    }
+    if reload.tools_expanded.get() == expanded {
+        sync_tools_full_button(reload);
+        return;
+    }
+    reload.tools_expanded.set(expanded);
+    sync_tools_full_button(reload);
+    reload.preview.play_preview_slide(
+        pane::tools_preview_slide_to(reload.tools_mode.get(), expanded),
+        true,
+    );
+}
+
+fn sync_tools_full_button(reload: &HistoryReload) {
+    let expanded = reload.tools_expanded.get();
+    if reload.tools_full.is_active() != expanded {
+        let held = reload.ignore_tools.replace(true);
+        reload.tools_full.set_active(expanded);
+        reload.ignore_tools.set(held);
+    }
+    if expanded {
+        reload.tools_full.set_icon_name("view-restore-symbolic");
+        reload
+            .tools_full
+            .set_tooltip_text(Some("Restore pane width"));
+        reload
+            .tools_full
+            .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
+    } else {
+        reload.tools_full.set_icon_name("view-fullscreen-symbolic");
+        reload.tools_full.set_tooltip_text(Some("Full width"));
+        reload
+            .tools_full
+            .update_property(&[gtk::accessible::Property::Label("Full width")]);
+    }
+}
+
+fn build_tools_pane() -> (
+    adw::ToolbarView,
+    adw::TabView,
+    gtk::Button,
+    gtk::ToggleButton,
+) {
+    let full = gtk::ToggleButton::builder()
+        .icon_name("view-fullscreen-symbolic")
+        .tooltip_text("Full width")
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .build();
+    full.update_property(&[gtk::accessible::Property::Label("Full width")]);
     let new_tab = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text("New tab")
@@ -2911,6 +2982,7 @@ fn build_tools_pane() -> (adw::ToolbarView, adw::TabView, gtk::Button) {
     bar.set_view(Some(&tabs));
     bar.set_autohide(false);
     bar.set_hexpand(true);
+    bar.set_start_action_widget(Some(&full));
     bar.set_end_action_widget(Some(&new_tab));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
@@ -2918,7 +2990,7 @@ fn build_tools_pane() -> (adw::ToolbarView, adw::TabView, gtk::Button) {
         .update_property(&[gtk::accessible::Property::Label("Tools")]);
     pane.add_top_bar(&bar);
     pane.set_content(Some(&tabs));
-    (pane, tabs, new_tab)
+    (pane, tabs, new_tab, full)
 }
 
 fn add_tools_terminal_tab(reload: &HistoryReload) {

@@ -112,24 +112,43 @@ pub fn tools_half_width(content_width: i32) -> i32 {
     (f64::from(content_width) * TOOLS_FRACTION).round().max(1.0) as i32
 }
 
-/// Overlay locks min=max to half the split (collapsed Adwaita uses max, not
+/// Overlay width: half at slide progress 1, full preview at progress 2.
+#[must_use]
+pub fn tools_overlay_lock_width(progress: f64, content_width: i32) -> i32 {
+    if content_width <= 0 {
+        return 1;
+    }
+    let half = tools_half_width(content_width);
+    if progress <= 1.0 {
+        return half;
+    }
+    let t = (progress - 1.0).clamp(0.0, 1.0);
+    let extra = f64::from(content_width.saturating_sub(half)) * t;
+    (f64::from(half) + extra).round() as i32
+}
+
+/// Overlay locks min=max to the cover width (collapsed Adwaita uses max, not
 /// fraction). Docked keeps a wide clamp so fraction 0.5 tracks live resize.
 #[must_use]
-pub fn tools_sidebar_extent(mode: ToolsPaneMode, content_width: i32) -> (f64, f64, f64) {
+pub fn tools_sidebar_extent(
+    mode: ToolsPaneMode,
+    content_width: i32,
+    cover_progress: f64,
+) -> (f64, f64, f64) {
     match mode {
         ToolsPaneMode::Persistent => (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION),
         ToolsPaneMode::Temporary => {
-            let half = f64::from(tools_half_width(content_width));
-            (half, half, TOOLS_FRACTION)
+            let cover = f64::from(tools_overlay_lock_width(cover_progress, content_width));
+            (cover, cover, TOOLS_FRACTION)
         }
         ToolsPaneMode::Hidden => tools_width_preset(),
     }
 }
 
 /// Skip redundant min/max writes. Docked extents ignore width (fraction
-/// follows resize). Overlay extents follow width.
+/// follows resize). Overlay extents follow cover width.
 #[must_use]
-pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32) -> u64 {
+pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress: f64) -> u64 {
     let tag = match mode {
         ToolsPaneMode::Hidden => 0_u64,
         ToolsPaneMode::Temporary => 1,
@@ -138,7 +157,7 @@ pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32) -> u64 {
     let width = if mode == ToolsPaneMode::Persistent {
         0
     } else {
-        content_width.max(0) as u64
+        tools_overlay_lock_width(cover_progress, content_width).max(0) as u64
     };
     (tag << 32) | width
 }
@@ -157,11 +176,20 @@ pub const TOOLS_SLIDE_MASS: f64 = 0.5;
 pub const TOOLS_SLIDE_STIFFNESS: f64 = 500.0;
 
 /// How far the Before|After pair has slid left. 0 = both visible, 1 = After
-/// occupies the remaining half (Before clipped off the start edge).
+/// occupies the remaining half, 2 = pair is fully off (full-width overlay).
+pub const TOOLS_SLIDE_HALF: f64 = 1.0;
+pub const TOOLS_SLIDE_FULL: f64 = 2.0;
+
 #[must_use]
-pub fn tools_preview_slide_to(mode: ToolsPaneMode) -> f64 {
+pub fn tools_preview_slide_to(mode: ToolsPaneMode, expanded: bool) -> f64 {
     match mode {
-        ToolsPaneMode::Temporary => 1.0,
+        ToolsPaneMode::Temporary => {
+            if expanded {
+                TOOLS_SLIDE_FULL
+            } else {
+                TOOLS_SLIDE_HALF
+            }
+        }
         ToolsPaneMode::Hidden | ToolsPaneMode::Persistent => 0.0,
     }
 }
@@ -179,14 +207,16 @@ pub fn tools_preview_slide_animates(from: ToolsPaneMode, to: ToolsPaneMode) -> b
 /// Horizontal offset for the Before|After pair (LTR: negative is left).
 #[must_use]
 pub fn tools_preview_slide_x(progress: f64, content_width: i32) -> f64 {
-    -progress.clamp(0.0, 1.0) * f64::from(tools_half_width(content_width))
+    -progress.clamp(0.0, TOOLS_SLIDE_FULL) * f64::from(tools_half_width(content_width))
 }
 
 /// End inset so an empty StatusPage recenters in the remaining overlay space.
 /// Docked mode uses progress 0 (the split already shrinks the content).
 #[must_use]
 pub fn tools_empty_inset(progress: f64, content_width: i32) -> i32 {
-    (progress.clamp(0.0, 1.0) * f64::from(tools_half_width(content_width))).round() as i32
+    let inset = (progress.clamp(0.0, TOOLS_SLIDE_FULL) * f64::from(tools_half_width(content_width)))
+        .round() as i32;
+    inset.min(content_width.max(0)).max(0)
 }
 
 #[must_use]
@@ -357,29 +387,46 @@ mod tests {
     #[test]
     fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
         assert_eq!(
-            tools_sidebar_extent(ToolsPaneMode::Temporary, 1000),
+            tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 1.0),
             (500.0, 500.0, 0.5)
         );
         assert_eq!(
-            tools_sidebar_extent(ToolsPaneMode::Temporary, 800),
+            tools_sidebar_extent(ToolsPaneMode::Temporary, 800, 1.0),
             (400.0, 400.0, 0.5)
         );
         assert_eq!(
-            tools_sidebar_extent(ToolsPaneMode::Persistent, 1000),
+            tools_sidebar_extent(ToolsPaneMode::Temporary, 1000, 2.0),
+            (1000.0, 1000.0, 0.5)
+        );
+        assert_eq!(
+            tools_sidebar_extent(ToolsPaneMode::Persistent, 1000, 1.0),
             (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
         );
         assert_eq!(
-            tools_sidebar_extent(ToolsPaneMode::Persistent, 800),
+            tools_sidebar_extent(ToolsPaneMode::Persistent, 800, 1.0),
             (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
         );
         assert_eq!(
-            tools_extent_sig(ToolsPaneMode::Persistent, 800),
-            tools_extent_sig(ToolsPaneMode::Persistent, 1000)
+            tools_extent_sig(ToolsPaneMode::Persistent, 800, 1.0),
+            tools_extent_sig(ToolsPaneMode::Persistent, 1000, 1.0)
         );
         assert_ne!(
-            tools_extent_sig(ToolsPaneMode::Temporary, 800),
-            tools_extent_sig(ToolsPaneMode::Temporary, 1000)
+            tools_extent_sig(ToolsPaneMode::Temporary, 800, 1.0),
+            tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0)
         );
+        assert_ne!(
+            tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0),
+            tools_extent_sig(ToolsPaneMode::Temporary, 1000, 2.0)
+        );
+    }
+
+    #[test]
+    fn tools_overlay_lock_width_grows_from_half_to_full() {
+        assert_eq!(tools_overlay_lock_width(0.0, 1000), 500);
+        assert_eq!(tools_overlay_lock_width(1.0, 1000), 500);
+        assert_eq!(tools_overlay_lock_width(1.5, 1000), 750);
+        assert_eq!(tools_overlay_lock_width(2.0, 1000), 1000);
+        assert_eq!(tools_overlay_lock_width(2.0, 0), 1);
     }
 
     #[test]
@@ -391,9 +438,10 @@ mod tests {
 
     #[test]
     fn tools_preview_slide_overlay_not_dock() {
-        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Hidden), 0.0);
-        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Temporary), 1.0);
-        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Persistent), 0.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Hidden, false), 0.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Temporary, false), 1.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Temporary, true), 2.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Persistent, true), 0.0);
         assert!(tools_preview_slide_animates(
             ToolsPaneMode::Hidden,
             ToolsPaneMode::Temporary
@@ -424,6 +472,7 @@ mod tests {
         assert_eq!(tools_preview_slide_x(0.0, 1000), 0.0);
         assert_eq!(tools_preview_slide_x(1.0, 1000), -500.0);
         assert_eq!(tools_preview_slide_x(0.5, 1000), -250.0);
+        assert_eq!(tools_preview_slide_x(2.0, 1000), -1000.0);
         assert!(tools_preview_slide_settled(1.0, 1.0));
         assert!(!tools_preview_slide_settled(0.0, 1.0));
     }
@@ -433,7 +482,8 @@ mod tests {
         assert_eq!(tools_empty_inset(0.0, 1000), 0);
         assert_eq!(tools_empty_inset(1.0, 1000), 500);
         assert_eq!(tools_empty_inset(0.5, 1000), 250);
-        assert_eq!(tools_empty_inset(1.0, 0), 1);
+        assert_eq!(tools_empty_inset(2.0, 1000), 1000);
+        assert_eq!(tools_empty_inset(1.0, 0), 0);
     }
 
     #[test]

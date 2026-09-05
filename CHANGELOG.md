@@ -22,7 +22,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The Tools pane chrome is tabs plus New tab. There is no pin or collapse; the overlay stays until F4, last-tab close, or Esc in the pane.
+- The Tools pane chrome is a full-width toggle on the left, tabs, and New tab. There is no pin or collapse; the overlay stays until F4, last-tab close, or Esc in the pane. Full width covers the whole preview; click again restores half.
 - The Tools pane covers half the file preview. Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion.
 - The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.
 - The Commit button sits in the comment corner of the composer card.
