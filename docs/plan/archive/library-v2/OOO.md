@@ -1,7 +1,7 @@
 ---
 title: "library-v2 — order of operations"
 description: Owns goals, constraints, QA contracts, and the phased order of operations for Ctrl+O repositories vs first-level folders and Initiate Git.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-05"
 ---
 
 # library-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — listing stays `stat` of `.git`; Initiate Git is an explicit local write (no hooks, no global gitconfig, no credential store).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — listing stays `stat` of `.git`; Initiate Git is an explicit local write (no hooks, no global gitconfig, no credential store).
 
-Predecessor: [library-v1](../archive/library-v1/OOO.md) lists first-level worktrees (and expander rows for nested git) in one Ctrl+O list. This program splits **Repositories** from **Folders** (first-level directories with no `.git`) and adds **Initiate Git**.
+Predecessor: [library-v1](../library-v1/OOO.md) lists first-level worktrees (and expander rows for nested git) in one Ctrl+O list. This program splits **Repositories** from **Folders** (first-level directories with no `.git`) and adds **Initiate Git**.
 
 ## Contents
 
@@ -158,7 +158,7 @@ Keyboard: existing Up/Down/Home/End/typeahead. Nav order is **repositories → f
 
 ## 5. QA contracts
 
-`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip** (Nautilus denied). Do not spawn a network helper. Do not write the developer’s `~/.gitconfig` in tests.
+`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip** (Nautilus denied). Do not spawn a network helper. Do not write the developer’s `~/.gitconfig` in tests.
 
 | ID | Contract | Phase | Kind |
 |----|----------|-------|------|
@@ -278,6 +278,7 @@ Rollback: revert the phase commit; library-v1 listing remains. Do not rewrite pu
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Archived after S0–S2 |
 | 1.0.2 | S2 Initiate Git shipped |
 | 1.0.1 | S1 two-list picker shipped; S2 Initiate Git brief active |
 | 1.0.0 | S0: register library-v2; lock two-list picker, Initiate Git, identity dialog, QA T1–T12 |

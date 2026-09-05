@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.30.0"
+version: "1.31.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/library-v2/OOO.md
+  - plan/archive/library-v2/OOO.md
   - plan/archive/pane-v1/OOO.md
   - plan/archive/work-v2/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** library-v2  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,20 +35,19 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — library-v2
+## Active program — none
 
-**Goal:** Ctrl+O lists Repositories separately from first-level Folders (no `.git`), then Initiate Git with required Name/Email autofill.  
-**L4 docs to update:** S1: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `git-mgr(1)`. S2: those plus `SECURITY.md` · gschema.  
-**Optional annex:** [docs/plan/library-v2/](./plan/library-v2/)  
-**Gates:** Domain B `cargo fmt --check` + kit clippy; Domain A `cargo audit`; `cargo test --all-targets` when a phase ships fixtures (qa-rules). Python: skip.
+No multi-phase program is `active`. Last program **library-v2** is complete (annex archived).
+
+### Last program — library-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts T1–T12 | `done` | `8a12e24` | Tracker: [library-v2/OOO.md](./plan/library-v2/OOO.md) |
-| S1 | Repositories vs Folders lists; picker nav | `done` | `1315ea6` | T1–T6; [s1.md](./plan/library-v2/s1.md) |
-| S2 | Initiate Git + Name/Email dialog + GSettings autofill | `done` | — | T7–T12; [s2.md](./plan/library-v2/s2.md) |
+| S0 | Register annex + OOO + QA contracts T1–T12 | `done` | `8a12e24` | Tracker: [archive/library-v2/OOO.md](./plan/archive/library-v2/OOO.md) |
+| S1 | Repositories vs Folders lists; picker nav | `done` | `1315ea6` | T1–T6; [s1.md](./plan/archive/library-v2/s1.md) |
+| S2 | Initiate Git + Name/Email dialog + GSettings autofill | `done` | `f4895b3` | T7–T12; [s2.md](./plan/archive/library-v2/s2.md) |
 
-### Last program — pane-v1 (complete)
+### Prior program — pane-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -104,7 +103,8 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S2** Initiate Git + Name/Email autofill. Next is archive library-v2.
+- 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
+- 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
 - 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`). Next was S2.
 - 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`). Next was S1.
 - 2026-09-05 **pane-v1 complete.** S3 VTE (`3ab157b`); annex archived.
@@ -157,11 +157,11 @@ last_updated: "2026-09-05"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
 | work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 
 ---
 
@@ -178,7 +178,7 @@ last_updated: "2026-09-05"
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |
 | Deep phase history | `docs/plan/archive/` (foundations-v1 still in `docs/plan/foundations-v1/`) |
 | Shipped hunk-separator diagnosis | [preview-hunk-separators.md](./plan/foundations-v1/preview-hunk-separators.md) — not remaining work |
-| Ctrl+O folders / Initiate Git | [library-v2](./plan/library-v2/) (open) |
+| Ctrl+O folders / Initiate Git | [library-v2](./plan/archive/library-v2/) (archived) |
 | Worktree library (archived) | [library-v1](./plan/archive/library-v1/) |
 | Three-mode product (archived) | [modes-v2](./plan/archive/modes-v2/) |
 | Foundations v1 archaeology | [foundations-v1](./plan/foundations-v1/) |

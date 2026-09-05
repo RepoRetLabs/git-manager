@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
-description: Index of archived Git Manager program annexes (pane-v1, work-v2, kit-upgrade-2.13, work-v1, home-v1, library-v1, modes-v2). Not the live workboard.
-version: "1.0.2"
+description: Index of archived Git Manager program annexes (library-v2, pane-v1, work-v2, kit-upgrade-2.13, work-v1, home-v1, library-v1, modes-v2). Not the live workboard.
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [library-v2](./library-v2/) | 2026-09-05 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |
 | [pane-v1](./pane-v1/) | 2026-09-05 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |
 | [work-v2](./work-v2/) | 2026-09-04 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) |
 | [kit-upgrade-2.13](./kit-upgrade-2.13/) | 2026-09-04 | [CHANGELOG.md](../../../CHANGELOG.md) · [kit/RULES.md](../../../kit/RULES.md) · [kit/UPGRADE.md](../../../kit/UPGRADE.md) |

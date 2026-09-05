@@ -1,33 +1,33 @@
 ---
 title: "library-v2 — program annex"
-description: Owns the open library-v2 annex index (Ctrl+O repositories vs first-level folders and Initiate Git). Linked from the workboard Optional annex field.
-version: "1.0.0"
+description: Archived library-v2 annex (Ctrl+O Repositories vs Folders and Initiate Git). Read CHANGELOG, README, PLAN-CONCEPT, and SECURITY for shipped copy.
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-05"
 ---
 
 # library-v2
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; library-v2 is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Architecture:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `library-v2` |
-| **Status** | `active` |
-| **Next phase** | none — S0–S2 shipped; archive on program complete |
+| **Status** | complete / archived (S0–S2 shipped) |
+| **Next phase** | none |
 | **L4 owners to update on ship** | S1: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `data/git-mgr.1`. S2: those plus `SECURITY.md` · gschema |
 
 ## Contents of this annex
@@ -46,4 +46,4 @@ last_updated: "2026-09-05"
 3. Keep **Next phase** matched to the board `active` or `blocked` row.  
 4. Do not call the projects folder a sandbox. Do not store passwords or tokens. Do not write `~/.gitconfig`. Do not execute hooks.  
 5. Tests and fixtures a phase ships are contracts (qa-rules): same change set.  
-6. On program complete: `git mv` this folder to `docs/plan/archive/library-v2/` and promote promises to L4.
+6. S0–S2 are shipped. This annex is archived.
