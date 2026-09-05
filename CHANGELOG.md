@@ -21,6 +21,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Ctrl+Up shows Changes; Ctrl+Down shows History (same slide as the switcher buttons). Disabled until a repository is open.
 - Opening a repository with local changes or merge conflicts lands on Changes; a clean tree lands on History. Refresh does not switch the sidebar.
 - Merge conflicts are a helper under Changes: remaining files plus Ours / Theirs / Result, then commit in the same view. Not a third mode.
 - Clicking an unstaged or staged path in Changes shows the same Before / After preview as History (worktree vs index, or HEAD vs index). File rows use the History icon and basename. The commit composer (subject, comment, Commit…) sits in the Changes sidebar. Selection persists across refresh and clears when clicking empty sidebar space.

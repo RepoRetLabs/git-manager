@@ -225,6 +225,8 @@ struct HistoryReload {
     sidebar_mode: Rc<Cell<git::SidebarMode>>,
     history_toggle: gtk::ToggleButton,
     toggle_history: gio::SimpleAction,
+    show_changes: gio::SimpleAction,
+    show_history: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
     close_repository: gio::SimpleAction,
@@ -238,7 +240,6 @@ struct HistoryReload {
 #[derive(Clone)]
 struct ConflictsPane {
     lists: adw::ToolbarView,
-    to_history: gtk::Button,
     heading: gtk::Label,
     list: gtk::ListBox,
     editor_stack: gtk::Stack,
@@ -265,7 +266,6 @@ struct ChangesPane {
     conflicts_wrap: gtk::Box,
     stage_all: gtk::Button,
     unstage_all: gtk::Button,
-    to_history: gtk::Button,
     composer: gtk::Box,
     subject: gtk::Entry,
     body: gtk::TextView,
@@ -374,7 +374,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["history-scroll"])
         .child(&list)
         .build();
-    let to_changes = sidebar_switcher_button("Changes", "pan-up-symbolic", "Show Changes");
+    let to_changes = sidebar_switcher_button(
+        "Changes",
+        "pan-up-symbolic",
+        "Show Changes",
+        "<Control>Up",
+        "win.show-changes",
+    );
     let history_page = adw::ToolbarView::new();
     history_page.add_top_bar(&to_changes);
     history_page.set_content(Some(&scrolled));
@@ -566,6 +572,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         split,
         move |_, _| split.set_show_sidebar(!split.shows_sidebar())
     ));
+    let show_changes = gio::SimpleAction::new("show-changes", None);
+    show_changes.set_enabled(false);
+    let show_history = gio::SimpleAction::new("show-history", None);
+    show_history.set_enabled(false);
     header.pack_start(&history_toggle);
     header.pack_start(&branch_dropdown);
     header.pack_end(&restore);
@@ -626,6 +636,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
         history_toggle: history_toggle.clone(),
         toggle_history: toggle_history.clone(),
+        show_changes: show_changes.clone(),
+        show_history: show_history.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
         close_repository: close_repository.clone(),
@@ -743,35 +755,24 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             ),
         );
     }
-    reload.changes.to_history.connect_clicked(clone!(
+    reload.show_changes.connect_activate(clone!(
         #[strong]
         reload,
-        move |_| {
-            apply_sidebar_mode(
-                &reload,
-                git::SidebarMode::History,
-                SidebarModeReason::UserClick,
-            );
-        }
-    ));
-    reload.conflicts.to_history.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            apply_sidebar_mode(
-                &reload,
-                git::SidebarMode::History,
-                SidebarModeReason::UserClick,
-            );
-        }
-    ));
-    to_changes.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| {
+        move |_, _| {
             apply_sidebar_mode(
                 &reload,
                 git::SidebarMode::Changes,
+                SidebarModeReason::UserClick,
+            );
+        }
+    ));
+    reload.show_history.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            apply_sidebar_mode(
+                &reload,
+                git::SidebarMode::History,
                 SidebarModeReason::UserClick,
             );
         }
@@ -988,6 +989,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.toggle_history);
+    window.add_action(&reload.show_changes);
+    window.add_action(&reload.show_history);
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
@@ -1155,7 +1158,13 @@ fn sidebar_stack_transition(slide: SidebarSlide) -> gtk::StackTransitionType {
     }
 }
 
-fn sidebar_switcher_button(label: &str, icon: &str, tooltip: &str) -> gtk::Button {
+fn sidebar_switcher_button(
+    label: &str,
+    icon: &str,
+    tooltip: &str,
+    accel: &str,
+    action: &str,
+) -> gtk::Button {
     let icon = gtk::Image::from_icon_name(icon);
     let text = gtk::Label::new(Some(label));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -1166,7 +1175,8 @@ fn sidebar_switcher_button(label: &str, icon: &str, tooltip: &str) -> gtk::Butto
         .child(&row)
         .has_frame(false)
         .hexpand(true)
-        .tooltip_text(tooltip)
+        .tooltip_text(chrome::tooltip_with_shortcut(tooltip, accel))
+        .action_name(action)
         .css_classes(["flat", "sidebar-switcher"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(label)]);
@@ -1220,6 +1230,8 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     reload.history_toggle.set_visible(visible);
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
+    reload.show_changes.set_enabled(visible);
+    reload.show_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
@@ -1383,7 +1395,13 @@ fn build_changes_pane() -> ChangesPane {
     composer.append(&body_scroll);
     composer.append(&commit);
 
-    let to_history = sidebar_switcher_button("History", "pan-down-symbolic", "Show History");
+    let to_history = sidebar_switcher_button(
+        "History",
+        "pan-down-symbolic",
+        "Show History",
+        "<Control>Down",
+        "win.show-history",
+    );
     let pane = adw::ToolbarView::new();
     pane.set_content(Some(&lists_scroll));
     pane.add_bottom_bar(&to_history);
@@ -1415,7 +1433,6 @@ fn build_changes_pane() -> ChangesPane {
         conflicts_wrap,
         stage_all,
         unstage_all,
-        to_history,
         composer,
         subject,
         body,
@@ -1480,7 +1497,13 @@ fn build_conflicts_pane() -> ConflictsPane {
     lists.set_margin_bottom(12);
     lists.append(&heading);
     lists.append(&list_scroll);
-    let to_history = sidebar_switcher_button("History", "pan-down-symbolic", "Show History");
+    let to_history = sidebar_switcher_button(
+        "History",
+        "pan-down-symbolic",
+        "Show History",
+        "<Control>Down",
+        "win.show-history",
+    );
     let lists_pane = adw::ToolbarView::new();
     lists_pane.set_content(Some(&lists));
     lists_pane.add_bottom_bar(&to_history);
@@ -1547,7 +1570,6 @@ fn build_conflicts_pane() -> ConflictsPane {
 
     ConflictsPane {
         lists: lists_pane,
-        to_history,
         heading,
         list,
         editor_stack,

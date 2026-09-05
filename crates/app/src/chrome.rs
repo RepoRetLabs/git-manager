@@ -36,6 +36,8 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "New window", "<Ctrl>N");
     add_shortcut(&general, "Repository list", "<Ctrl>O");
     add_shortcut(&general, "Sidebar", "F9");
+    add_shortcut(&general, "Changes", "<Ctrl>Up");
+    add_shortcut(&general, "History", "<Ctrl>Down");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
     add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");
     add_shortcut(&general, "Fullscreen", "F11");

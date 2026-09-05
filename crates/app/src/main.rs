@@ -69,6 +69,8 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("app.new-window", &["<Control>n"]);
     app.set_accels_for_action("win.open-repository-list", &["<Control>o"]);
     app.set_accels_for_action("win.toggle-history", &["F9"]);
+    app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
+    app.set_accels_for_action("win.show-history", &["<Control>Down"]);
     app.set_accels_for_action("win.preferences", &["<Control>comma"]);
     app.set_accels_for_action("win.toggle-fullscreen", &["F11"]);
     app.set_accels_for_action("win.show-primary-menu", &["F10"]);
