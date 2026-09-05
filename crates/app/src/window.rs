@@ -2898,9 +2898,6 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     if reload.tools_toggle.is_active() != want_show {
         reload.tools_toggle.set_active(want_show);
     }
-    if !want_show {
-        reload.tools_expanded.set(false);
-    }
     sync_tools_full_button(reload);
     reload
         .preview
@@ -3016,27 +3013,59 @@ fn sync_tools_full_button(reload: &HistoryReload) {
     }
 }
 
+const TOOLS_PANE_CSS: &str = "
+.tools-pane-tabs button.tools-maximize,
+.tools-pane-tabs button.tools-new-tab {
+  min-width: 34px;
+  min-height: 34px;
+  max-width: 34px;
+  max-height: 34px;
+  padding: 0;
+}
+.tools-pane-tabs button.tools-maximize image {
+  -gtk-icon-size: 20px;
+}
+";
+
+fn install_tools_pane_css() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(TOOLS_PANE_CSS);
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
+}
+
 fn build_tools_pane() -> (
     adw::ToolbarView,
     adw::TabView,
     gtk::Button,
     gtk::ToggleButton,
 ) {
+    install_tools_pane_css();
     let full = gtk::ToggleButton::builder()
         .icon_name("window-maximize-symbolic")
         .tooltip_text("Maximize pane")
         .has_frame(false)
         .valign(gtk::Align::Center)
+        .css_classes(["flat", "tools-maximize"])
         .build();
     full.update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
     let new_tab = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
+        .icon_name("tab-new-symbolic")
         .tooltip_text(chrome::tooltip_with_shortcut(
             "New tab",
             "<Control><Shift>t",
         ))
         .has_frame(false)
         .valign(gtk::Align::Center)
+        .css_classes(["flat", "tools-new-tab"])
         .build();
     new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
     let start = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -3269,6 +3298,10 @@ fn unload_repository(reload: &HistoryReload) {
     reload.ignore_branch.set(false);
     reload.stack.set_visible_child_name("empty");
     apply_tools_pane_mode(reload, ToolsPaneMode::Hidden);
+    if pane::tools_reset_expanded_on_hide(true) {
+        reload.tools_expanded.set(false);
+        sync_tools_full_button(reload);
+    }
     close_all_tools_tabs(reload);
     activate_history_mode(reload);
     refresh_changes(reload);

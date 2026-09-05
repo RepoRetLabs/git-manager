@@ -49,6 +49,12 @@ pub fn tools_enable_hide_gesture(_mode: ToolsPaneMode) -> bool {
     false
 }
 
+/// F4 hide keeps maximize width; Close Repository forgets it.
+#[must_use]
+pub fn tools_reset_expanded_on_hide(unload: bool) -> bool {
+    unload
+}
+
 /// While the pane is visible, pin the OverlaySplitView sidebar so toggling
 /// `collapsed` does not hide and re-show it (which replays the slide).
 #[must_use]
@@ -463,6 +469,12 @@ mod tests {
             tools_toggle(ToolsPaneMode::Persistent),
             ToolsPaneMode::Hidden
         );
+    }
+
+    #[test]
+    fn tools_reset_expanded_only_on_unload() {
+        assert!(!tools_reset_expanded_on_hide(false));
+        assert!(tools_reset_expanded_on_hide(true));
     }
 
     #[test]
