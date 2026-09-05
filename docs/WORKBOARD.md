@@ -48,9 +48,9 @@ last_updated: "2026-09-04"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| K0 | Register annex + focused merge inventory | `active` | — | Exit: board linked; delta 2.9.0–2.13.0 in OOO |
-| K1 | Merge portable `kit/` payload; restore cert-track overlay | `open` | — | Deny SETUP.md, RULES.md, root clippy.toml |
-| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `open` | — | Preserve inventory, verify, tracked-cert Must |
+| K0 | Register annex + focused merge inventory | `done` | `9f75e06` | Board linked; delta 2.9.0–2.13.0 in OOO |
+| K1 | Merge portable `kit/` payload; restore cert-track overlay | `done` | — | files.md in; SETUP absent; cert pair still tracked |
+| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `active` | — | Preserve inventory, verify, tracked-cert Must |
 | K3 | Project CHANGELOG + docs-only verify + archive | `open` | — | One kit-upgrade note; no cert compile |
 
 ### Last program — work-v1 (complete)
@@ -83,7 +83,9 @@ last_updated: "2026-09-04"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 Registered **kit-upgrade-2.13**. K0 `active`.
+- 2026-09-04 **K1** portable kit 2.13.0 payload; cert-track overlay restored. Next is K2.
+- 2026-09-04 **K0** annex + board (`9f75e06`).
+- 2026-09-04 Registered **kit-upgrade-2.13**.
 - 2026-09-02 **work-v1 complete.** W3 Conflicts wizard (`bcadca7`); annex archived.
 - 2026-09-02 **W3** Conflicts wizard + auto-mode on open (`bcadca7`). work-v1 phases complete.
 - 2026-09-02 **W3** `active` — Conflicts wizard under Changes; auto-mode on open.

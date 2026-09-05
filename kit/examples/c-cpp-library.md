@@ -1,3 +1,20 @@
+---
+title: "Example: C / C++ library"
+description: Illustrative filled authority map and verification for a C or C++ library. Open when the interest is a C or C++ package.
+status: current
+audience:
+  - developers
+  - maintainers
+doc_type: other
+related:
+  - ../SETUP.md
+  - ../RULES.md
+  - ../MARKDOWN-STANDARD.md
+  - ../rules/files.md
+  - ../rules/hygiene.md
+last_updated: "2026-08-31"
+---
+
 # Example: C / C++ library
 
 **Illustrative only** — copy the *pattern* of a filled authority map and verification table. Replace names and commands with your project’s. Use this file when the interest is a **C or C++** library. Docs-only adopters use [docs-only.md](./docs-only.md) and skip these configs.
@@ -30,6 +47,7 @@ Optional: methodology template if formulas or scoring are part of the contract.
 | Markdown structure | `kit/MARKDOWN-STANDARD.md` |
 | Maintenance policy | `kit/RULES.md` + `kit/rules/` |
 | Contract policy | `kit/rules/contracts.md` |
+| File placement / creation / naming | `kit/rules/files.md` |
 | Project history (**required**) | Root `CHANGELOG.md` |
 | Standards kit baseline | `kit/RULES.md` — Kit baseline |
 | Package overview | `my_clib/README.md` |
@@ -82,9 +100,10 @@ Declare **only** this row when the repo ships C / C++ product sources. Docs-only
 | Public behavior / exports | Project test/build command (e.g. `ctest` or `meson test`) |
 | C / C++ product code style | clang-format dry-run + clang-tidy — **required** when C / C++ is in inventory |
 | Security / SAST (C / C++ only) | `cppcheck …` — **required** when declared |
-| Formal certification | If `certification/` maintained: recipes write pre/post pair; **stage** the pair; do not stage `logs/` |
+| Formal certification | If `certification/` maintained: regenerate `last_certification.*`; do not stage outputs |
 | Schema or sample data | Headers/fields match schema; consumers still load samples |
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations remain; consume example in README still runs |
+| New navigable directory | Directory-index `README.md` (file → function) for **new** dirs ([files.md](../rules/files.md)); **forward-only** — not a gate for historical folders |
 
 **Adopt clang-format + clang-tidy:** copy `kit/configs/clang-format` → `.clang-format` and `kit/configs/clang-tidy` → `.clang-tidy`; set `BasedOnStyle` if the tree already has a house style; generate `compile_commands.json` from the **product** build (the kit does not ship CMake/Meson/Bazel). Keep clang-format, clang-tidy, and cppcheck **developer-only**. Do not add these rows on a docs-only adopt. Missing compile DB when C / C++ is declared is a failed gate unless a header-only `--` fallback is documented. Declared gates must pass before task completion ([Completion rule](../rules/verification-and-ops.md#completion-rule)). Style chapter: [C / C++ style gate](../rules/authoring-and-style.md#c--c-style-gate-clang-format--clang-tidy). Upgrades: [UPGRADE.md](../UPGRADE.md).
 

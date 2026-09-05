@@ -150,16 +150,27 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### K0
+### K2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Baseline `2.8.2`. No active program. Upstream `main` is **2.13.0**. |
-| **Issue** | Multi-phase upgrade has no board row or annex, so it is not active work. |
-| **Fix** | Add `docs/plan/kit-upgrade-2.13/` (README + this OOO) and register the program on `docs/WORKBOARD.md`. |
-| **Allow** | `docs/WORKBOARD.md` · `docs/plan/kit-upgrade-2.13/` · `docs/plan/README.md` · `docs/README.md` |
-| **Deny** | `kit/` merge · product code · `CHANGELOG.md` · `AGENTS.md` |
-| **Exit** | Board **Primary program** is `kit-upgrade-2.13`; Optional annex points here; K0 `active`; delta inventory in §2 and below is filled. |
+| **Current state** | Portable `kit/` is 2.13.0. Filled `kit/RULES.md` is still document 2.7.10 / baseline 2.8.2. |
+| **Issue** | Hub lacks `files.md` map row, description-identity label, commit-note Must, and baseline 2.13.0. |
+| **Fix** | Surgical overlay of those kit deltas onto the filled hub; keep product paths, inventory, verify commands, git recording, tracked-cert Must, SECURITY Must. |
+| **Allow** | `kit/RULES.md` |
+| **Deny** | Inventory rewrite · product path clobber · certification Must → gitignore · `SETUP.md` · README/SECURITY restyle |
+| **Exit** | Baseline 2.13.0 / 2026-09-04; `files.md` on the map and domain index; commit Must names staged-change notes; inventory/verify strings unchanged. |
+
+### K3 *(next)*
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Hub overlay pending until K2 ships. |
+| **Issue** | Project CHANGELOG and annex archive still record 2.8.2. |
+| **Fix** | One CHANGELOG kit-upgrade note; docs-only verify; `git mv` annex to `docs/plan/archive/kit-upgrade-2.13/`. |
+| **Allow** | `CHANGELOG.md` · `docs/WORKBOARD.md` · `docs/plan/**` · `docs/README.md` |
+| **Deny** | Product crates · Domain A/B invention · cert compile · history rewrite |
+| **Exit** | CHANGELOG notes 2.13.0; annex archived; primary program none. |
 
 ### Focused merge inventory (K0 deliverable)
 
@@ -180,17 +191,6 @@ Releases **after** `2.8.2` at Kit source (do not paste this table into project `
 **Do not copy:** `kit/SETUP.md`, empty `docs/` templates onto live `docs/`, `TEMPLATE-AGENTS.md` onto root `AGENTS.md`, `kit/configs/clippy.toml` onto root `clippy.toml`.
 
 **Filled overlay (K2, not K1):** `kit/RULES.md` — add `files.md` authority-map + domain-index rows; rename MARKDOWN-STANDARD concern to description identity (current-content summary); commit Must + Operator step 5 name staged-change notes; bump document history; set baseline `2.13.0` / `2026-09-04`; keep product rows, inventory, verify commands, git recording, tracked-cert Must, SECURITY Must.
-
-### K1 *(next; brief for spawn)*
-
-| Field | Value |
-|-------|--------|
-| **Current state** | Local `kit/` is 2.8.2 payload; `files.md` absent; security/vops track certs. |
-| **Issue** | Portable modules, templates, and kit CHANGELOG are behind 2.13.0. |
-| **Fix** | Copy upstream `kit/` except `RULES.md` and `SETUP.md`; restore tracked-certificate text on `security.md` and `verification-and-ops.md`. |
-| **Allow** | Portable `kit/**` except `kit/RULES.md` |
-| **Deny** | `kit/SETUP.md` · `kit/RULES.md` · root style configs · `AGENTS.md` · product docs |
-| **Exit** | `kit/rules/files.md` and `TEMPLATE-DIR-README.md` exist; `kit/UPGRADE.md` is 1.8.9; SETUP absent; cert pair still **tracked** in security + vops. |
 
 ---
 

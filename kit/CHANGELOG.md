@@ -26,6 +26,129 @@ Versioned standards also record per-document history in YAML frontmatter and doc
 
 ## repo-kit
 
+### [2.13.0] - 2026-09-04
+
+#### Added
+
+- Commit-note **identity test** (versioning-and-git **1.1.0**): subject and body name the **staged change** (actions in the diff), not the completed objective. Conventional `type(scope):` signature and AI trailers (`Assisted-by` / `Compliance` / `Instructed-by`) **unchanged**. Body required unless the subject alone names the staged actions. Do not rewrite published history.
+
+#### Changed
+
+- RULES hub **2.7.5**: existing commit Must + Operator step 5 name staged-change notes. Must index count unchanged.
+- verification-and-ops **1.7.3**: contributor checklist and anti-pattern cite commit-note identity.
+- CATALOG **1.2.8** maintainer verify; maintainer template/sample; reviewer procedure cite.
+- UPGRADE **1.8.9**: no complete-fail and no history rewrite for historical commit messages.
+
+#### Notes
+
+- Minor on **2.12.0**. No inventory, SAST, hub Must-count, or layout migration. New commits only; historical messages are not a failed complete.
+
+### [2.12.0] - 2026-09-04
+
+#### Added
+
+- Description identity test **current-content summary** (MARKDOWN-STANDARD **1.6.0**): `description` must state what this file actually contains now (owned rules, surfaces, or procedures) and would be **stale** if those facts changed. Uniqueness (not already in `title` / filename / `doc_type`; wrong if swapped onto a sibling) unchanged. When-to-open only if the summary does not already imply it. One sentence remains legal. No sentence quota.
+
+#### Changed
+
+- Directory-index **Function** cells stay uniqueness (tests 2–3) at one-line resolution; current-content summary stays on YAML `description`. Column name stays **Function**.
+- files.md **1.0.3** / authoring-and-style **1.2.5**: cite the current-content test. Adopt-mode matrix and files.md Must table unchanged.
+- YAML templates: `{{DESCRIPTION}}` hint names current-content summary + uniqueness. Landing / host-alias / AGENTS templates stay unfenced. TEMPLATE-DIR-README **1.1.1**.
+- SETUP: fill `description` as a current-content summary on new files and when already editing. UPGRADE **1.8.8**: no complete-fail for historical stale blurbs (forward-only / on-edit).
+- RULES hub **2.7.4**: authority-map concern label names current-content summary. Must index unchanged.
+- CATALOG **1.2.7** docs-author verify: current-content summary + uniqueness (new/on-edit; not a historical gate).
+
+#### Notes
+
+- Minor on **2.11.2**. No inventory, SAST, hub Must-map, or layout migration. No directory-index backfill. No universe sweep of existing descriptions. Identity test including current-content is new/on-edit; historical stale blurbs are not a failed complete.
+
+### [2.11.2] - 2026-09-01
+
+#### Changed
+
+- Board template: progress-log hygiene lives in the copy footer, not a live paragraph adopters would ship on their board.
+- OOO template: archive-stable `kit/` cite hint is an HTML comment, not annex body law.
+- YAML templates: `{{DESCRIPTION}}` hint **cites** the identity test (does not reprint the sibling/title claims).
+- DIR-README example Function rows are product-shaped (`CLI-GUIDE` / `SECURITY` / `METHODOLOGY`), not kit `SETUP`/`UPGRADE`/`RULES` paths.
+- SETUP 4c: fill the phase brief before **delegating** a phase (not Instruct-only “isolate”).
+
+#### Notes
+
+- Patch on **2.11.1**. No hub Must-map, inventory, SAST, or layout change. Workboard unique rules unchanged.
+
+### [2.11.1] - 2026-09-01
+
+#### Added
+
+- Workboard **sub-agent packet** (`kit/rules/workboard.md` **1.2.0**): when an annex exists, fill current state · issue · fix · allow/deny · exit **before** spawn. Child gets board row + brief + listed paths; does not edit the board or Progress Tracker.
+
+#### Changed
+
+- **Keep** the full Progress Tracker (ordered tasks · status · SHA). Do not collapse it because a board exists. Board still wins “what is open.”
+- Progress log: drop stale `active` lines after the phase row is `done` with a SHA. Board Notes: one-line exit/allow hint. One phase = one allow list.
+- Archive: OOO body prefers repo-root `kit/…` cites; retarget `related:` + Board lines only. Annex **Next phase** matches the board `active`/`blocked` row.
+- TEMPLATE-OOO **1.2.0** brief table; program-README next-phase match; board template Notes/log hints.
+- OPS **1.3.3** / ai-docs-workspace **1.1.5** / SETUP 4c / UPGRADE **1.8.7** / CATALOG **1.2.6** plan-author: cite only. Preserve live boards; no complete-fail for historical annexes without the six-field brief.
+
+#### Notes
+
+- Patch on **2.11.0**. No hub Must-map, inventory, SAST, or layout migration. Default annex remains optional (packet applies when an annex exists). RULES tracker shape unchanged.
+
+### [2.11.0] - 2026-09-01
+
+#### Added
+
+- Description **identity test** (MARKDOWN-STANDARD **1.5.0**): `description` must add a claim not already in `title` / filename / `doc_type`, and would be wrong if swapped onto a sibling. When-to-open only if the definition does not already imply it. One sentence remains legal. No sentence quota.
+
+#### Changed
+
+- Directory-index **Function** cells use the same test at one-line resolution (unique role in this folder; not a paste of YAML `description`). Column name stays **Function**.
+- files.md **1.0.2** / authoring-and-style **1.2.4**: cite the identity test. Adopt-mode matrix and files.md Must table unchanged.
+- TEMPLATE-DIR-README **1.1.0**: catalog blurb + example-only Function rows. YAML templates hint the test. Landing / host-alias / AGENTS templates stay unfenced.
+- SETUP: fill `description` per the identity test on new files and when already editing. UPGRADE **1.8.6**: no complete-fail for historical tautological blurbs (forward-only / on-edit).
+- RULES hub **2.7.3**: authority-map concern label names description identity. Must index unchanged.
+- CATALOG **1.2.5** docs-author verify: identity test (new/on-edit; not a historical gate).
+
+#### Notes
+
+- Minor on **2.10.0**. No inventory, SAST, hub Must-map, or layout migration. No directory-index backfill. No external CLI contract. Identity test is new/on-edit; historical tautological blurbs are not a failed complete.
+
+### [2.10.0] - 2026-08-31
+
+#### Added
+
+- Optional YAML `keywords` (omit-if; replace, don’t append).
+
+#### Changed
+
+- MARKDOWN-STANDARD **1.4.0**: durable markdown has YAML except a closed omit list (landing README, host aliases, regenerable dumps, Keep a Changelog files, root `AGENTS.md`). `description` is the one prose blurb (one sentence is legal). Descriptive language Must in writing conventions.
+- files.md **1.0.1** / authoring-and-style **1.2.3**: cite omit list; adopt-mode matrix unchanged.
+- Templates: `description` blurb; landing / host-alias / AGENTS templates stay unfenced.
+- SETUP dogfood fence; UPGRADE **1.8.5**: no complete-fail for historical missing YAML. Examples and `docs/` indexes fenced.
+- CATALOG **1.2.4** docs-author verify.
+
+#### Notes
+
+- Minor on **2.9.0**. No inventory, SAST, hub Must-map, or layout migration. No external CLI contract. Directory-index and YAML backfill remain forward-only / on-edit.
+
+### [2.9.0] - 2026-08-31
+
+#### Added
+
+- [files.md](./rules/files.md) **1.0.0**: file creation, placement, and naming; category-first paths; noun code leaves; same names by path; directory-index `README.md` **forward-only** (not Domain A/B).
+- [TEMPLATE-DIR-README.md](./templates/TEMPLATE-DIR-README.md): directory index skeleton (file → function; not landing).
+
+#### Changed
+
+- RULES hub **2.7.2**: authority-map + domain-index row for `files.md`; Must index unchanged.
+- hygiene **1.6.1** / security **1.1.2** / ai-docs-workspace **1.1.4** / HABITAT **1.0.3** / contracts **1.4.2** / authoring-and-style **1.2.2**: cite `files.md`; unique peer rules unchanged.
+- SETUP: copy-table + existing-adopt forward-only index. UPGRADE **1.8.4**: merge `files.md`; no historical directory-README backfill; no root `./rules/` compat tree; folded hub port-or-keep.
+- MARKDOWN-STANDARD **1.3.2**; verification-and-ops **1.7.2**; examples map rows; CATALOG **1.2.3** + seed templates `authority_paths`. TEMPLATE-AGENTS: one line when adding a path.
+
+#### Notes
+
+- Minor on **2.8.2**. New domain module. Adopt/upgrade do **not** require directory-README backfill. No inventory, SAST, trailer, or hub Must-map rewrite. No layout migration.
+
 ### [2.8.2] - 2026-08-22
 
 #### Changed

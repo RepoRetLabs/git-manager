@@ -11,18 +11,18 @@ related:
   - ../RULES.md
   - ../SETUP.md
   - ../UPGRADE.md
-  - ../CHANGELOG.md
+  - ./files.md
   - ./ai-docs-workspace.md
   - ./workboard.md
   - ../../README.md
-last_updated: "2026-08-25"
+last_updated: "2026-08-31"
 ---
 
 # Root Hygiene
 
 Keep the repository root **scannable**: entry points and project-specific surfaces first; **standards under `kit/`**; product code and AI workspace in purpose directories outside `kit/`.
 
-**Related:** [RULES.md](../RULES.md) · [SETUP.md](../SETUP.md) · [UPGRADE.md](../UPGRADE.md) · [CHANGELOG.md](../CHANGELOG.md) · [ai-docs-workspace.md](./ai-docs-workspace.md) · [workboard.md](./workboard.md) · [README.md](../../README.md)
+**Related:** [RULES.md](../RULES.md) · [SETUP.md](../SETUP.md) · [UPGRADE.md](../UPGRADE.md) · [files.md](./files.md) · [ai-docs-workspace.md](./ai-docs-workspace.md) · [workboard.md](./workboard.md) · [README.md](../../README.md)
 
 ---
 
@@ -66,6 +66,8 @@ Keep the repository root **scannable**: entry points and project-specific surfac
 
 ## What belongs at project root
 
+When to create a path, how to name it, and when a directory needs an index README: [files.md](./files.md) (this table catalogs homes).
+
 | File / item | Role |
 |-------------|------|
 | `README.md` | Product / public landing ([landing](../MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter)) |
@@ -108,7 +110,7 @@ Keep the repository root **scannable**: entry points and project-specific surfac
 |---------|----------------|
 | Product packages / services | `packages/`, `src/`, or project-chosen layout **outside** `kit/` |
 | Package-level contracts (CLI, SECURITY, methodology) | Inside the package |
-| Formal security + code-validation certificates | `certification/` at repo root; **track** `last_certification.*`; gitignore `logs/` only |
+| Formal security + code-validation certificates | `certification/` at repo root (or documented path); regenerable outputs gitignored |
 | AI research / detailed plans / build notes | Root **`docs/`** — not under `kit/` and not as ad-hoc root `notes.md` sprawl ([ai-docs-workspace](./ai-docs-workspace.md)) |
 | Scripts / helpers | `scripts/` or `tooling/` (keep minimal) |
 | Regenerable output | Never committed |
@@ -153,7 +155,7 @@ Keep the repository root **scannable**: entry points and project-specific surfac
 
 | Version | Notes |
 |---------|--------|
-| 1.6.1 | Track certification pair; gitignore fail logs only (2026-08-25) |
+| 1.6.1 | Cite files.md for create/place/name/index; packaging Musts unchanged |
 | 1.6.0 | Restyle to density shape (kit 2.7.0); unique packaging rules unchanged |
 | 1.5.1 | Root README landing shape required (kit 2.6.2) |
 | 1.5.0 | Optional root `AGENTS.md` / thin host alias; regenerable host mirrors (kit 2.6.0) |

@@ -22,6 +22,7 @@ authority_paths:
   - kit/rules/authoring-and-style.md
   - kit/rules/contracts.md
   - kit/rules/workboard.md
+  - kit/rules/files.md
   - kit/templates/
 references:
   - path: kit/MARKDOWN-STANDARD.md
@@ -42,12 +43,15 @@ references:
     trust_note: Guidance only; MARKDOWN-STANDARD is project/kit law
 verify:
   - links resolve
-  - frontmatter version/last_updated if used
+  - durable markdown YAML except MARKDOWN-STANDARD omit list (new/on-edit; not a historical gate)
+  - description passes MARKDOWN-STANDARD identity test (current-content summary + uniqueness; new/on-edit; not a historical gate)
+  - keywords optional; not a dump
   - no leftover placeholders in finished docs
   - no second-home reprint
   - last citation remains
   - Contents only if ≥ 5 H2s or ≳ 150 lines
   - under class budget or split/justified
+  - directory-index README is not landing shape
 compose_with:
   - maintainer
   - plan-author
@@ -59,12 +63,14 @@ compose_with:
 ## Must
 
 - Follow MARKDOWN-STANDARD **required core** for the `doc_type` and the [density](../../MARKDOWN-STANDARD.md#density-force-and-incorporation) operators (owner, switch, invert, chrome, template, budget). Root `README.md`: landing outline (Overview + Operator prompts, no frontmatter). Package READMEs: frontmatter + readme core.
+- Durable markdown has YAML except the [omit list](../../MARKDOWN-STANDARD.md#when-to-use-this-standard); `description` passes the [identity test](../../MARKDOWN-STANDARD.md#description-identity) (current-content summary + uniqueness; new/on-edit; not a historical gate); `keywords` optional, not a dump.
 - Cite, don’t reprint; the last citation of each used owner remains.
 - Replace all placeholders in finished product docs.
 - Co-update canonical owners when docs are the contract surface.
 - When Instruct is in use: follow [OPS](../OPS.md).
 - Distinguish product contracts from root `docs/` AI workspace; promote durable promises to L4.
 - Keep workboard / annex / archive indexes honest when multi-phase docs change ([workboard](../../rules/workboard.md)).
+- When adding a path, follow [files.md](../../rules/files.md).
 
 ## Must not
 

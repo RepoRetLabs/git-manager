@@ -1,3 +1,20 @@
+---
+title: "Example: Docs-only / standards repository"
+description: Illustrative filled authority map and verification for a docs-only or standards repo. Open when adopting the kit with no product code.
+status: current
+audience:
+  - developers
+  - maintainers
+doc_type: other
+related:
+  - ../SETUP.md
+  - ../RULES.md
+  - ../MARKDOWN-STANDARD.md
+  - ../rules/files.md
+  - ../rules/hygiene.md
+last_updated: "2026-08-31"
+---
+
 # Example: Docs-only / standards repository
 
 **Illustrative only** — copy the *pattern* of a filled authority map and verification table. Replace names and paths with your project’s.
@@ -32,6 +49,7 @@ Copy [RULES.md](../RULES.md) and [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md)
 | Markdown structure | `kit/MARKDOWN-STANDARD.md` |
 | Maintenance policy | `kit/RULES.md` + `kit/rules/` |
 | Contract policy | `kit/rules/contracts.md` |
+| File placement / creation / naming | `kit/rules/files.md` |
 | Project history (**required**) | Root `CHANGELOG.md` |
 | Standards kit baseline | `kit/RULES.md` — Kit baseline |
 | Design / concept notes | `CONCEPT-v1.md` (outside `kit/`) |
@@ -50,7 +68,7 @@ Omit package CLI, schema, fixtures, Python style, and **Security / trust boundar
 |---------|----------|----------|
 | *(none — docs-only)* | — | — |
 
-Empty inventory: no language gates. No certificate pair required until product compile recipes exist.
+Empty inventory: no language gates. No `certification/` folder required.
 
 ### Sample kit baseline
 
@@ -80,6 +98,7 @@ Empty inventory: no language gates. No certificate pair required until product c
 |-------------|----------------------|
 | Docs only | Author checklist (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations remain |
 | New/removed source files | `FILE-CATALOG.md` updated (if maintained) |
+| New navigable directory | Directory-index `README.md` (file → function) for **new** dirs ([files.md](../rules/files.md)); **forward-only** — not a gate for historical folders |
 | Methodology interpretation change | Document history row + status honesty |
 
 No product language gates unless code is later added. Upgrades: [UPGRADE.md](../UPGRADE.md).

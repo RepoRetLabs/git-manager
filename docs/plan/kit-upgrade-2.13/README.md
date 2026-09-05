@@ -27,7 +27,7 @@ last_updated: "2026-09-04"
 |-------|--------|
 | **Program id** | `kit-upgrade-2.13` |
 | **Status** | `active` |
-| **Next phase** | K0 |
+| **Next phase** | K2 |
 | **L4 owners to update on ship** | `kit/RULES.md` · `kit/UPGRADE.md` · `CHANGELOG.md` |
 
 ## Contents of this annex

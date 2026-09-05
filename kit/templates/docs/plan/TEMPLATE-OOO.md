@@ -1,7 +1,7 @@
 ---
 title: "{{PROGRAM_ID}} — order of operations"
-description: Goals, constraints, phased OOO, verification, and risks for one program.
-version: "1.1.0"
+description: Owns goals, constraints, phased order of operations, verification, and risks for one program. Open while that program is active on the workboard.
+version: "1.2.0"
 status: draft
 audience:
   - ai-agents
@@ -13,6 +13,8 @@ related:
   - ../../../PLAN.md
   - ../../../kit/rules/workboard.md
 last_updated: "{{ISO_DATE}}"
+# keywords:          # omit-if
+#   - {{KEYWORD}}
 ---
 
 # {{PROGRAM_NAME}} — order of operations
@@ -83,13 +85,22 @@ Facts that **bound** the OOO (current architecture, not a wish list).
 
 Defer per-phase implementation detail until that phase is `active` on the board.
 
+<!-- Body cites: prefer repo-root `kit/…` (or product L4) so they survive archive. Keep `related:` and the Board line relative. -->
+
 ### Active phase brief *(omit-if board-only program)*
 
-Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it. Later phases: omit until activated.
+Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it. Later phases: omit until activated. Fill this table **before** isolating or spawning the phase ([workboard — sub-agent packet](../../../kit/rules/workboard.md#sub-agent-packet)).
 
 ### {{ACTIVE_PHASE_ID}}
 
-{{ACTIVE_PHASE_BRIEF}}
+| Field | Value |
+|-------|--------|
+| **Current state** | {{CURRENT_STATE}} |
+| **Issue** | {{ISSUE}} |
+| **Fix** | {{FIX}} |
+| **Allow** | {{ALLOW_PATHS}} |
+| **Deny** | {{DENY_PATHS}} |
+| **Exit** | {{EXIT_CRITERION}} |
 
 ---
 
@@ -117,4 +128,4 @@ Do not invent gates that are not in the project inventory / verification table.
 |------|------------|
 | {{RISK}} | {{REVERT_OR_GATE}} |
 
-Replace every `{{PLACEHOLDER}}`.
+Replace every `{{PLACEHOLDER}}`. Delete commented `keywords` if unused.
