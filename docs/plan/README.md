@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.0"
+description: Index of Git Manager program annexes (work-v2 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [work-v2](./work-v2/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [work-v2](./work-v2/) | open | Unified Changes/History sidebar (one width, scroll-switcher). Live annex. |
 | [archive/kit-upgrade-2.13](./archive/kit-upgrade-2.13/) | done | Routine repo-kit upgrade 2.8.2 → 2.13.0. Archaeology. |
 | [archive/work-v1](./archive/work-v1/) | done | Sidebar Changes/History; Conflicts wizard under Changes. Archaeology. |
 | [archive/home-v1](./archive/home-v1/) | done | Path button, overlay dropdown, home chrome, Close repository. Archaeology. |

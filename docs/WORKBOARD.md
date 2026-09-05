@@ -1,17 +1,17 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.22.0"
+version: "1.23.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/work-v2/OOO.md
   - plan/archive/kit-upgrade-2.13/OOO.md
   - plan/archive/work-v1/OOO.md
   - ../kit/rules/workboard.md
-  - ../kit/UPGRADE.md
   - ../SECURITY.md
   - ../CHANGELOG.md
   - ../kit/RULES.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-04"
 # Workboard
 
 **Updated:** 2026-09-04  
-**Primary program:** none  
+**Primary program:** work-v2  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,18 @@ last_updated: "2026-09-04"
 
 ---
 
-## Active program — none
+## Active program — work-v2
 
-No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complete (annex archived).
+**Goal:** One Changes/History sidebar (shared width; DropDown replaced by History/Changes switcher buttons with slide-up/slide-down).  
+**L4 on S2:** `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1`  
+**Optional annex:** [plan/work-v2/](./plan/work-v2/)  
+**Gates:** S0 docs author checklist. S1–S2: `cargo fmt --check`; kit clippy; `cargo audit` (when Rust ships); `cargo test --all-targets` (not Domain A/B).
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + OOO + QA contracts | `done` | — | Tracker: [plan/work-v2/OOO.md](./plan/work-v2/OOO.md) |
+| S1 | Unified width + `SidebarSlide` helpers | `open` | — | Both modes 240–300 / 0.27; DropDown still switches |
+| S2 | Switcher buttons + stack animation + L4 | `open` | — | Remove DropDown; G2–G3; promote L4 |
 
 ### Last program — kit-upgrade-2.13 (complete)
 
@@ -78,6 +87,7 @@ No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complet
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-04 Registered **work-v2**. S0 annex + OOO. Next is S1 (unified width helpers).
 - 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
 - 2026-09-04 **K2** filled hub overlay (`5f10967`).
 - 2026-09-04 **K1** portable kit 2.13.0 payload (`70ff9af`).
@@ -131,7 +141,7 @@ No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complet
 | Concern | Where |
 |---------|--------|
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
-| Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
+| Sidebar Changes/History dropdown + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | Shipped contracts | Authority-map L4 (`SECURITY.md`, `kit/RULES.md`, …) |

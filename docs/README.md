@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
-description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.0"
+description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, work-v2 annex, plan archaeology). Not kit law and not L4 product contracts.
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | No open annex. Archaeology: [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
+| Plan | `docs/plan/` | yes | Open annex: [work-v2](./plan/work-v2/). Archaeology: [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -54,6 +54,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
+| work-v2 OOO | `docs/plan/work-v2/OOO.md` — open; unified Changes/History sidebar |
 | kit-upgrade-2.13 OOO | `docs/plan/archive/kit-upgrade-2.13/OOO.md` — archived; repo-kit 2.8.2 → 2.13.0 |
 | work-v1 OOO | `docs/plan/archive/work-v1/OOO.md` — archived; W0–W3 shipped |
 | Foundations v1 OOO | `docs/plan/foundations-v1/OOO.md` |
