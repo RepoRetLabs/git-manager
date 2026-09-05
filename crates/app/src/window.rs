@@ -2939,9 +2939,7 @@ fn sync_tools_full_button(reload: &HistoryReload) {
         reload.ignore_tools.set(held);
     }
     if expanded {
-        reload
-            .tools_full
-            .set_icon_name("sidebar-show-right-symbolic");
+        reload.tools_full.set_icon_name("window-restore-symbolic");
         reload
             .tools_full
             .set_tooltip_text(Some("Restore pane width"));
@@ -2950,10 +2948,10 @@ fn sync_tools_full_button(reload: &HistoryReload) {
             .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
     } else {
         reload.tools_full.set_icon_name("window-maximize-symbolic");
-        reload.tools_full.set_tooltip_text(Some("Full width"));
+        reload.tools_full.set_tooltip_text(Some("Maximize pane"));
         reload
             .tools_full
-            .update_property(&[gtk::accessible::Property::Label("Full width")]);
+            .update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
     }
 }
 
@@ -2965,11 +2963,11 @@ fn build_tools_pane() -> (
 ) {
     let full = gtk::ToggleButton::builder()
         .icon_name("window-maximize-symbolic")
-        .tooltip_text("Full width")
+        .tooltip_text("Maximize pane")
         .has_frame(false)
         .valign(gtk::Align::Center)
         .build();
-    full.update_property(&[gtk::accessible::Property::Label("Full width")]);
+    full.update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
     let new_tab = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text("New tab")
@@ -3009,6 +3007,7 @@ fn add_tools_terminal_tab(reload: &HistoryReload) {
     let page = reload.tools_tabs.append(&child);
     page.set_title(&title);
     bind_tools_tab_title(&page, &title);
+    bind_tools_tab_exit(reload, &page);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
 }
 
@@ -3037,6 +3036,32 @@ fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
             }
         ),
     );
+}
+
+fn bind_tools_tab_exit(reload: &HistoryReload, page: &adw::TabPage) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    term.connect_child_exited(clone!(
+        #[strong]
+        reload,
+        #[weak]
+        page,
+        move |_, _| {
+            glib::idle_add_local_once(clone!(
+                #[strong]
+                reload,
+                #[weak]
+                page,
+                move || {
+                    if reload.tools_tabs.page_position(&page) < 0 {
+                        return;
+                    }
+                    reload.tools_tabs.close_page(&page);
+                }
+            ));
+        }
+    ));
 }
 
 fn ensure_tools_terminal_tab(reload: &HistoryReload) {

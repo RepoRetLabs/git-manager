@@ -550,6 +550,13 @@ mod tests {
         assert_eq!(tools_hide(ToolsPaneMode::Persistent), ToolsPaneMode::Hidden);
     }
 
+    /// Shell `exit` (VTE child-exited) uses the same close-tab rules as the tab X.
+    #[test]
+    fn tools_shell_exit_closes_tab_last_hides_pane() {
+        assert!(tools_close_last_hides(tools_tab_count_after_close(1)));
+        assert!(!tools_close_last_hides(tools_tab_count_after_close(2)));
+    }
+
     /// T11: Close non-last tab decrements and does not force Hidden.
     #[test]
     fn t11_tools_close_non_last_does_not_hide() {
