@@ -28,6 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Escape deselects the selected file in Changes and History (not in the composer or repository list).
 - In Changes, Up/Down select files, + / − stage or unstage the selection, and Ctrl++ / Ctrl+− stage or unstage all.
 - Ctrl+Enter opens the commit confirm dialog; Enter on that dialog confirms. The button is labeled Commit.
 - While History is showing, a dot to the left of the Changes button means there is uncommitted work.

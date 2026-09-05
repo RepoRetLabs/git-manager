@@ -1444,6 +1444,7 @@ enum ChangesFileKey {
     Next,
     Stage,
     Unstage,
+    Deselect,
 }
 
 #[must_use]
@@ -1469,6 +1470,7 @@ fn changes_file_key(
         gtk::gdk::Key::plus | gtk::gdk::Key::KP_Add => Some(ChangesFileKey::Stage),
         gtk::gdk::Key::equal if shift => Some(ChangesFileKey::Stage),
         gtk::gdk::Key::minus | gtk::gdk::Key::KP_Subtract => Some(ChangesFileKey::Unstage),
+        gtk::gdk::Key::Escape => Some(ChangesFileKey::Deselect),
         _ => None,
     }
 }
@@ -1529,7 +1531,7 @@ fn handle_changes_file_key(
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
 ) -> glib::Propagation {
-    if !changes_files_active(reload) || reload.picker_open.get() {
+    if reload.picker_open.get() {
         return glib::Propagation::Proceed;
     }
     let focus = gtk::prelude::RootExt::focus(window);
@@ -1540,19 +1542,45 @@ fn handle_changes_file_key(
     }) {
         return glib::Propagation::Proceed;
     }
-    let in_composer = focus
-        .as_ref()
-        .is_some_and(|widget| widget_has_css_ancestor(widget, "changes-composer"));
-    let Some(action) = changes_file_key(key, mods, in_composer) else {
+    let Some(action) = changes_file_key(key, mods, false) else {
         return glib::Propagation::Proceed;
     };
+    if action != ChangesFileKey::Deselect && !changes_files_active(reload) {
+        return glib::Propagation::Proceed;
+    }
+    if action == ChangesFileKey::Deselect && !sidebar_can_deselect_file(reload) {
+        return glib::Propagation::Proceed;
+    }
     match action {
         ChangesFileKey::Prev => navigate_changes_file(reload, -1),
         ChangesFileKey::Next => navigate_changes_file(reload, 1),
         ChangesFileKey::Stage => stage_or_unstage_current(reload, true),
         ChangesFileKey::Unstage => stage_or_unstage_current(reload, false),
+        ChangesFileKey::Deselect => clear_sidebar_file_preview(reload),
     }
     glib::Propagation::Stop
+}
+
+fn sidebar_can_deselect_file(reload: &HistoryReload) -> bool {
+    reload.opened_repo.borrow().is_some()
+        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
+        && sidebar_file_is_selected(
+            reload.sidebar_mode.get(),
+            reload.changes.current.borrow().is_some(),
+            reload.selected_file.borrow().is_some(),
+        )
+}
+
+#[must_use]
+fn sidebar_file_is_selected(
+    mode: git::SidebarMode,
+    changes_file: bool,
+    history_file: bool,
+) -> bool {
+    match mode {
+        git::SidebarMode::Changes => changes_file,
+        git::SidebarMode::History => history_file,
+    }
 }
 
 fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
@@ -5413,10 +5441,10 @@ mod picker_size {
         picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
         picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
-        sidebar_width_preset, ChangesFileKey, PickerKeyAction, PickerNav, SidebarModeReason,
-        SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        sidebar_file_is_selected, sidebar_live_target, sidebar_mode_animates, sidebar_slide,
+        sidebar_stack_transition, sidebar_width_preset, ChangesFileKey, PickerKeyAction, PickerNav,
+        SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
+        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5628,6 +5656,27 @@ mod picker_size {
             ),
             None
         );
+        assert_eq!(
+            changes_file_key(gtk::gdk::Key::Escape, none, false),
+            Some(ChangesFileKey::Deselect)
+        );
+        assert_eq!(changes_file_key(gtk::gdk::Key::Escape, none, true), None);
+        assert_eq!(
+            changes_file_key(
+                gtk::gdk::Key::Escape,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+                false
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn sidebar_file_is_selected_follows_mode() {
+        assert!(sidebar_file_is_selected(SidebarMode::Changes, true, false));
+        assert!(!sidebar_file_is_selected(SidebarMode::Changes, false, true));
+        assert!(sidebar_file_is_selected(SidebarMode::History, false, true));
+        assert!(!sidebar_file_is_selected(SidebarMode::History, true, false));
     }
 
     #[test]
