@@ -150,27 +150,16 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### K2
+### K3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Portable `kit/` is 2.13.0. Filled `kit/RULES.md` is still document 2.7.10 / baseline 2.8.2. |
-| **Issue** | Hub lacks `files.md` map row, description-identity label, commit-note Must, and baseline 2.13.0. |
-| **Fix** | Surgical overlay of those kit deltas onto the filled hub; keep product paths, inventory, verify commands, git recording, tracked-cert Must, SECURITY Must. |
-| **Allow** | `kit/RULES.md` |
-| **Deny** | Inventory rewrite · product path clobber · certification Must → gitignore · `SETUP.md` · README/SECURITY restyle |
-| **Exit** | Baseline 2.13.0 / 2026-09-04; `files.md` on the map and domain index; commit Must names staged-change notes; inventory/verify strings unchanged. |
-
-### K3 *(next)*
-
-| Field | Value |
-|-------|--------|
-| **Current state** | Hub overlay pending until K2 ships. |
-| **Issue** | Project CHANGELOG and annex archive still record 2.8.2. |
-| **Fix** | One CHANGELOG kit-upgrade note; docs-only verify; `git mv` annex to `docs/plan/archive/kit-upgrade-2.13/`. |
-| **Allow** | `CHANGELOG.md` · `docs/WORKBOARD.md` · `docs/plan/**` · `docs/README.md` |
-| **Deny** | Product crates · Domain A/B invention · cert compile · history rewrite |
-| **Exit** | CHANGELOG notes 2.13.0; annex archived; primary program none. |
+| **Current state** | Portable payload and filled hub are 2.13.0. Project CHANGELOG still records kit 2.8.2. Annex is open. |
+| **Issue** | Kit-adopt verify row requires a project CHANGELOG note; annex must archive on program complete. |
+| **Fix** | One CHANGELOG kit-upgrade note (no kit history paste); docs-only author checklist and link pass; `git mv` annex to `docs/plan/archive/kit-upgrade-2.13/`. |
+| **Allow** | `CHANGELOG.md` · `docs/WORKBOARD.md` · `docs/plan/**` · `docs/README.md` · `kit/RULES.md` (annex path retarget only) |
+| **Deny** | Product crates · Domain A/B invention · cert compile · history rewrite · restyle README/SECURITY |
+| **Exit** | CHANGELOG notes 2.13.0; annex archived; primary program none; SETUP still absent. |
 
 ### Focused merge inventory (K0 deliverable)
 

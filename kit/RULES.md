@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
-description: Maintenance policy hub—authority map, kit baseline, and index to domain rule modules.
-version: "2.7.10"
+description: Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/.
+version: "2.7.11"
 status: current
 audience:
   - developers
@@ -17,6 +17,7 @@ related:
   - ../SECURITY.md
   - agents/HABITAT.md
   - rules/hygiene.md
+  - rules/files.md
   - rules/authoring-and-style.md
   - rules/architecture.md
   - rules/contracts.md
@@ -26,14 +27,14 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-09-02"
+last_updated: "2026-09-04"
 ---
 
 # Repository Maintenance Rules
 
 Fundamental rules for maintaining a professional, auditable repository. This file is the **hub**: authority map, kit baseline, and Must / Must not. Domain detail lives in [rules/](./rules/). In this product repo the hub lives at **`kit/RULES.md`**.
 
-**Related:** [README.md](../README.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/)
+**Related:** [README.md](../README.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · file placement [files.md](./rules/files.md)
 
 ---
 
@@ -55,7 +56,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | Maintain **project root** `CHANGELOG.md` (Keep a Changelog) | Ship version bumps or release-worthy changes without CHANGELOG |
 | Keep standards under **`kit/`**; product outside | Flatten RULES/standards onto product root as default |
 | Keep [Kit baseline](#kit-baseline) current after adopt/upgrade | Lose track of kit version after deleting SETUP |
-| Use conventional commit messages that match staged files; when AI assisted include `Assisted-by` / `Compliance` / `Instructed-by` ([versioning-and-git](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)) | Mix unrelated packages, omit AI disclosure when assisted, or invent a `Directed-by` trailer |
+| Use conventional commit messages that match staged files and name the staged change (not the completed objective); when AI assisted include `Assisted-by` / `Compliance` / `Instructed-by` ([versioning-and-git](./rules/versioning-and-git.md#commit-note-identity)) | Mix unrelated packages, omit AI disclosure when assisted, or invent a `Directed-by` trailer |
 | Keep packages composable at the workflow layer ([architecture](./rules/architecture.md)) | Silently rename public APIs, CLI fields, or schema columns |
 | Run **declared** Domain B style gates after product edits ([authoring-and-style](./rules/authoring-and-style.md): pylint / rustfmt+clippy / clang-format+clang-tidy **as inventory requires**) | Treat pylint, rustfmt, clippy, clang-format, or clang-tidy as a product runtime install for end users |
 | When a coding agent is used: establish thin L0 habitat (`AGENTS.md`) and map it ([HABITAT](./agents/HABITAT.md)) | Invent host folder trees; paste `kit/rules/*` into `AGENTS.md` / `CLAUDE.md` |
@@ -88,8 +89,8 @@ Standing checklist for AI and humans **maintaining this repository**. Domain det
 | 1 | **Verify the user request** and comply with this hub + domain modules | Open the [authority map](#authority-map); do not invent policy outside L4 |
 | 2 | **Validate the procedure** before execution | When Instruct: [OPS O3](./agents/OPS.md). Always: declared gates and completion ([verification-and-ops](./rules/verification-and-ops.md)) |
 | 3 | **Apply the appropriate Agent / Persona** for the task | When Instruct is in use: one primary expert pack ([OPS](./agents/OPS.md), [When Instruct is in use](#when-agent-instruct-is-in-use)). Bare adopt: this hub + domain modules only |
-| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [work-v1](../docs/plan/archive/work-v1/) (complete). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
-| 5 | **Git format + confirm complete** | Conventional commits match staged files ([versioning-and-git](./rules/versioning-and-git.md)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
+| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [kit-upgrade-2.13](../docs/plan/kit-upgrade-2.13/) (active). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
+| 5 | **Git format + confirm complete** | Conventional commits match staged files and name the staged change ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
 | 6 | **Progress Tracker** at the end of each reply that advances work | Ordered tasks with status; **commit SHA** for each completed task that was committed; `—` if not committed. Durable notes belong in `docs/`, not only the tracker |
 
 ### Progress Tracker (minimum shape)
@@ -137,10 +138,11 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 |---------|------------------|
 | Repo purpose and quick start | Project root [README.md](../README.md) — **shape:** [landing](./MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter) (`Overview` + `Operator prompts`) |
 | Kit upgrade / migration (durable) | [UPGRADE.md](./UPGRADE.md) — under `kit/` |
-| Markdown structure, frontmatter, author checklist | [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [templates/](./templates/) |
+| Markdown structure, frontmatter / description identity (current-content summary), author checklist | [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [templates/](./templates/) |
 | Maintenance policy hub (this file) | **`kit/RULES.md`** ([RULES.md](./RULES.md)) |
 | Contract policy (breaking changes, co-updates, cross-links) | [rules/contracts.md](./rules/contracts.md) |
 | Root hygiene / packaging (`kit/` vs product) | [rules/hygiene.md](./rules/hygiene.md) |
+| File placement / creation / naming | [rules/files.md](./rules/files.md) — create, category, path shape, directory index (forward-only; not Domain A/B) |
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
@@ -177,6 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
+| kit-upgrade-2.13 annex | [docs/plan/kit-upgrade-2.13/](../docs/plan/kit-upgrade-2.13/) — active (repo-kit 2.8.2 → 2.13.0) |
 | work-v1 annex | [docs/plan/archive/work-v1/](../docs/plan/archive/work-v1/) — archaeology (W0–W3 shipped) |
 | Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
 | home-v1 annex | [docs/plan/archive/home-v1/](../docs/plan/archive/home-v1/) — archaeology (H1–H3 shipped) |
@@ -214,11 +217,12 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Change type | Minimum verification |
 |-------------|----------------------|
 | Docs only | [Author checklist](./MARKDOWN-STANDARD.md#author-checklist) (including [density](./MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations of used owners remain |
-| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.8.2 — **do not** paste kit release history |
+| New navigable directory (intentional files) | Directory-index `README.md` (file → function) in the same change set ([files.md](./rules/files.md)); **forward-only** — missing historical indexes are not a failed gate; **not** Domain A/B |
+| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.13.0 — **do not** paste kit release history |
 | Multi-phase / workboard | Update [docs/WORKBOARD.md](../docs/WORKBOARD.md) in the **same change set**; do not paste live phase tables into PLAN-CONCEPT |
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
-| Git commit | Subject type matches staged files; one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([versioning-and-git](./rules/versioning-and-git.md#commit-message-format)) |
+| Git commit | Subject type matches staged files and names the staged change (not the completed objective); one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)) |
 | Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
 | Python product code style | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` — [Python style gate](./rules/authoring-and-style.md#python-style-gate-pylint) |
 | Security / SAST (Rust) | `cargo audit` |
@@ -239,7 +243,7 @@ Policy owner: [versioning-and-git](./rules/versioning-and-git.md). This table is
 | Default branch | `main` |
 | Author identity | Local `git config user.name` (`shainemeister`). Resolve `Instructed-by` from that value on every AI-assisted commit. |
 | Remote | None. Optional when added ([remotes](./rules/versioning-and-git.md#remotes)). |
-| Commit messages | Conventional Commits; AI-assisted commits require `Assisted-by` / `Compliance` / `Instructed-by` ([disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)). No `Directed-by`. |
+| Commit messages | Conventional Commits; subject names the staged change ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)); AI-assisted commits require `Assisted-by` / `Compliance` / `Instructed-by` ([disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)). No `Directed-by`. New commits only; do not rewrite published history. |
 | History | Root [CHANGELOG.md](../CHANGELOG.md). Do not rewrite published shared history. |
 
 ---
@@ -249,6 +253,7 @@ Policy owner: [versioning-and-git](./rules/versioning-and-git.md). This table is
 | Module | Topic |
 |--------|--------|
 | [rules/hygiene.md](./rules/hygiene.md) | Packaging: standards under `kit/`; product outside; SETUP/UPGRADE lifecycle |
+| [rules/files.md](./rules/files.md) | File creation, placement, naming; directory index; adopt-mode matrix |
 | [rules/authoring-and-style.md](./rules/authoring-and-style.md) | Docs rules; formatting; pylint; non-Python style |
 | [rules/architecture.md](./rules/architecture.md) | Entry points, composition, runtime separation, dependencies |
 | [rules/contracts.md](./rules/contracts.md) | What is a contract; co-updates; cross-reference policy |
@@ -303,8 +308,8 @@ After initiation, `SETUP.md` is gone. Projects still need a durable record of **
 
 | Field | Value |
 |-------|--------|
-| Adopted kit version | `2.8.2` |
-| Adopted on | `2026-08-25` |
+| Adopted kit version | `2.13.0` |
+| Adopted on | `2026-09-04` |
 | Kit source | https://github.com/shainemeister/repo-kit |
 
 **Kit source** is always **https://github.com/shainemeister/repo-kit** for this standards kit (not a free-form alternate). Forks that deliberately diverge document their own source.
@@ -325,6 +330,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.11 | Overlay kit 2.9.0–2.13.0: files.md map row, description identity, commit-note Must; baseline 2.13.0 (2026-09-04) |
 | 2.7.10 | Archive work-v1 annex (W0–W3 shipped) (2026-09-02) |
 | 2.7.9 | Map work-v1 Optional annex (2026-09-02) |
 | 2.7.8 | home-v1 H1c overlay dropdown (2026-09-02) |
