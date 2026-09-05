@@ -213,7 +213,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 w
 
 ### Active phase brief
 
-S0 is **`done`** in this change set. S1 is **`active`**.
+S0 is **`done`** (`3832083`). S1 is **`done`**. S2 is **`active`**.
 
 ### S1
 
@@ -225,6 +225,17 @@ S0 is **`done`** in this change set. S1 is **`active`**.
 | **Allow** | `crates/app/src/pane.rs` (new); `window.rs` nest; `main.rs` module; `chrome.rs` F4; this annex; workboard |
 | **Deny** | `AdwTabView`; `vte4`; SECURITY terminal copy; Debian Depends; `git.rs` writes |
 | **Exit** | T1–T7 pass; fmt + kit clippy; `cargo test --all-targets`; `cargo audit`; F4 overlay; pin docks |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Right OverlaySplitView End with Temporary/Persistent and F4. Content is a StatusPage. No TabView. |
+| **Issue** | G2 requires multiple tabs; last close hides the pane. |
+| **Fix** | `AdwTabView` + `AdwTabBar` in the tools pane; new/close tab helpers T9–T12; last-close → Hidden. Placeholder pages (no VTE). |
+| **Allow** | `pane.rs` / `window.rs` tab host; L4 tab sentences; this annex; workboard |
+| **Deny** | `vte4`; meson vte probe; SECURITY PTY; Debian Depends |
+| **Exit** | T9–T12; L4 tabs; fmt + kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 

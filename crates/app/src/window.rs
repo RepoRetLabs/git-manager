@@ -27,6 +27,7 @@ use sourceview5::prelude::BufferExt;
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
 use crate::library;
+use crate::pane::{self, ToolsPaneMode};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::recents;
 
@@ -246,6 +247,12 @@ struct HistoryReload {
     changes: ChangesPane,
     conflicts: ConflictsPane,
     split: adw::OverlaySplitView,
+    tools_split: adw::OverlaySplitView,
+    tools_mode: Rc<Cell<ToolsPaneMode>>,
+    tools_pin: gtk::ToggleButton,
+    tools_toggle: gtk::ToggleButton,
+    toggle_tools: gio::SimpleAction,
+    ignore_tools: Rc<Cell<bool>>,
     sidebar_stack: gtk::Stack,
     content_host: gtk::Stack,
     sidebar_mode: Rc<Cell<git::SidebarMode>>,
@@ -463,10 +470,26 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
+    let (tools_page, tools_pin, tools_hide) = build_tools_pane();
+    let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
+    let tools_split = adw::OverlaySplitView::builder()
+        .sidebar(&tools_page)
+        .content(&content_host)
+        .sidebar_position(gtk::PackType::End)
+        .collapsed(true)
+        .show_sidebar(false)
+        .enable_hide_gesture(false)
+        .min_sidebar_width(tools_min)
+        .max_sidebar_width(tools_max)
+        .sidebar_width_fraction(tools_frac)
+        .sidebar_width_unit(adw::LengthUnit::Px)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
-        .content(&content_host)
+        .content(&tools_split)
         .min_sidebar_width(hist_min)
         .max_sidebar_width(hist_max)
         .sidebar_width_fraction(hist_frac)
@@ -667,6 +690,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     header.pack_start(&branch_dropdown);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
+    let tools_toggle = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-right-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut("Tools pane", "F4"))
+        .active(false)
+        .visible(false)
+        .build();
+    let toggle_tools = gio::SimpleAction::new("toggle-tools", None);
+    toggle_tools.set_enabled(false);
+    header.pack_end(&tools_toggle);
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
@@ -721,6 +753,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         changes: changes.clone(),
         conflicts: conflicts.clone(),
         split: split.clone(),
+        tools_split: tools_split.clone(),
+        tools_mode: Rc::new(Cell::new(ToolsPaneMode::Hidden)),
+        tools_pin: tools_pin.clone(),
+        tools_toggle: tools_toggle.clone(),
+        toggle_tools: toggle_tools.clone(),
+        ignore_tools: Rc::new(Cell::new(false)),
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
@@ -743,6 +781,61 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };
+    reload.toggle_tools.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            let next = pane::tools_toggle(reload.tools_mode.get());
+            apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    reload.tools_toggle.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            let next = if button.is_active() {
+                pane::tools_open(reload.tools_mode.get())
+            } else {
+                pane::tools_hide(reload.tools_mode.get())
+            };
+            apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    reload.tools_pin.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            let next = if button.is_active() {
+                pane::tools_pin(reload.tools_mode.get())
+            } else {
+                pane::tools_unpin(reload.tools_mode.get())
+            };
+            apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    tools_hide.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()))
+    ));
+    reload.tools_split.connect_show_sidebar_notify(clone!(
+        #[strong]
+        reload,
+        move |split| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            if !split.shows_sidebar() && reload.tools_mode.get() != ToolsPaneMode::Hidden {
+                apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+            }
+        }
+    ));
     reload.library_choose.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1098,6 +1191,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.toggle_history);
+    window.add_action(&reload.toggle_tools);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.commit_action);
@@ -1841,6 +1935,13 @@ fn handle_sidebar_key(
     }) {
         return glib::Propagation::Proceed;
     }
+    let in_tools = focus
+        .as_ref()
+        .is_some_and(|widget| widget_has_css_ancestor(widget, "tools-pane"));
+    if key == gtk::gdk::Key::Escape && pane::tools_escape_hides(reload.tools_mode.get(), in_tools) {
+        apply_tools_pane_mode(reload, pane::tools_hide(reload.tools_mode.get()));
+        return glib::Propagation::Stop;
+    }
     let Some(action) = sidebar_key(key, mods, false) else {
         return glib::Propagation::Proceed;
     };
@@ -2444,6 +2545,72 @@ fn stage_or_unstage_current(reload: &HistoryReload, stage: bool) {
     }
 }
 
+fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
+    if reload.ignore_tools.get() {
+        return;
+    }
+    reload.ignore_tools.set(true);
+    reload.tools_mode.set(mode);
+    reload
+        .tools_split
+        .set_collapsed(pane::tools_pane_collapsed(mode));
+    reload
+        .tools_split
+        .set_show_sidebar(pane::tools_pane_show_sidebar(mode));
+    reload
+        .tools_split
+        .set_enable_hide_gesture(pane::tools_enable_hide_gesture(mode));
+    if pane::tools_shifts_layout(mode) {
+        reload.tools_split.add_css_class("tools-docked");
+    } else {
+        reload.tools_split.remove_css_class("tools-docked");
+    }
+    let visible = pane::tools_pane_show_sidebar(mode);
+    if reload.tools_toggle.is_active() != visible {
+        reload.tools_toggle.set_active(visible);
+    }
+    let pinned = mode == ToolsPaneMode::Persistent;
+    if reload.tools_pin.is_active() != pinned {
+        reload.tools_pin.set_active(pinned);
+    }
+    reload.tools_pin.set_sensitive(visible);
+    reload.ignore_tools.set(false);
+}
+
+fn build_tools_pane() -> (adw::ToolbarView, gtk::ToggleButton, gtk::Button) {
+    let title = gtk::Label::new(Some("Tools"));
+    title.add_css_class("heading");
+    let pin = gtk::ToggleButton::builder()
+        .icon_name("view-pin-symbolic")
+        .tooltip_text("Keep pane open")
+        .has_frame(false)
+        .sensitive(false)
+        .build();
+    pin.update_property(&[gtk::accessible::Property::Label("Keep pane open")]);
+    let hide = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .tooltip_text("Hide pane")
+        .has_frame(false)
+        .build();
+    hide.update_property(&[gtk::accessible::Property::Label("Hide pane")]);
+    let header = gtk::HeaderBar::builder()
+        .title_widget(&title)
+        .show_title_buttons(false)
+        .build();
+    header.pack_start(&pin);
+    header.pack_end(&hide);
+    let empty = adw::StatusPage::builder()
+        .title("Tools")
+        .description("Pin to keep this pane beside the preview.")
+        .icon_name("sidebar-show-right-symbolic")
+        .build();
+    let pane = adw::ToolbarView::new();
+    pane.add_css_class("tools-pane");
+    pane.add_top_bar(&header);
+    pane.set_content(Some(&empty));
+    (pane, pin, hide)
+}
+
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
     reload.changes.on_switcher.set(false);
     reload.changes.to_history.remove_css_class("nav-cursor");
@@ -2497,8 +2664,10 @@ fn repo_chrome_visible(repo_open: bool) -> bool {
 fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
+    reload.tools_toggle.set_visible(visible);
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
+    reload.toggle_tools.set_enabled(visible);
     reload.show_changes.set_enabled(visible);
     reload.show_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
@@ -2537,6 +2706,7 @@ fn unload_repository(reload: &HistoryReload) {
     reload.branches.set_sensitive(false);
     reload.ignore_branch.set(false);
     reload.stack.set_visible_child_name("empty");
+    apply_tools_pane_mode(reload, ToolsPaneMode::Hidden);
     activate_history_mode(reload);
     refresh_changes(reload);
     refresh_conflicts(reload);
@@ -6805,6 +6975,7 @@ mod picker_size {
             Some(SidebarKey::First)
         );
         assert_eq!(sidebar_key(gtk::gdk::Key::Home, none, true), None);
+        assert_eq!(sidebar_key(gtk::gdk::Key::F4, none, false), None);
     }
 
     #[test]

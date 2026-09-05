@@ -9,6 +9,7 @@ mod git;
 mod identity;
 mod library;
 mod line_gutter;
+mod pane;
 mod preferences;
 mod preview_view;
 mod recents;
@@ -69,6 +70,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("app.new-window", &["<Control>n"]);
     app.set_accels_for_action("win.open-repository-list", &["<Control>o"]);
     app.set_accels_for_action("win.toggle-history", &["F9"]);
+    app.set_accels_for_action("win.toggle-tools", &["F4"]);
     app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
     app.set_accels_for_action("win.show-history", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);

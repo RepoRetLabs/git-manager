@@ -27,7 +27,7 @@ last_updated: "2026-09-05"
 |-------|--------|
 | **Program id** | `pane-v1` |
 | **Status** | `active` |
-| **Next phase** | S1 — right OverlaySplitView temporary overlay vs persistent dock |
+| **Next phase** | S2 — AdwTabView tabs |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (S3) · `crates/app/` · meson / Debian Depends (S3) |
 
 ## Contents of this annex
@@ -36,6 +36,7 @@ last_updated: "2026-09-05"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, locked shell, QA contracts, master OOO, verify, risks |
+| [s1.md](./s1.md) | S1 Progress Tracker (overlay vs dock) |
 
 ## Rules
 

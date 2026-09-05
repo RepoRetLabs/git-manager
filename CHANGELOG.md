@@ -33,6 +33,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A right Tools pane (F4) overlays the preview and hides on click-away. Pin docks it and shrinks the preview. Hidden until a repository is open.
 - Page Up/Down move the Changes or History selection by one view. Home and End jump to the first and last list row (not while typing in the composer).
 - In Changes, Down past the last file focuses the History button; Enter opens History. In History, Up past the first commit focuses the Changes button; Enter opens Changes.
 - When no repository is open and the window is active, the path button border pulses in the system accent color (1.8s half-cycle). The ring is hidden while the window is inactive.

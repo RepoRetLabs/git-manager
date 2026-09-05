@@ -47,9 +47,9 @@ last_updated: "2026-09-05"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | — | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
-| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `active` | — | T1–T7; no VTE |
-| S2 | AdwTabView tabs; last close hides pane | `open` | — | T9–T12 |
+| S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
+| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | — | T1–T7; [s1.md](./plan/pane-v1/s1.md) |
+| S2 | AdwTabView tabs; last close hides pane | `active` | — | T9–T12 |
 | S3 | VTE terminal + SECURITY + meson/Debian | `open` | — | T13–T16; G3 |
 
 ### Last program — work-v2 (complete)
@@ -99,7 +99,8 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts. Next is S1 (right overlay vs dock).
+- 2026-09-05 **S1** right Tools pane overlay vs dock (F4). Next is S2 (tabs).
+- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`). Next was S1.
 - 2026-09-04 **work-v2 complete.** S2 switcher (`d8ad02f`); annex archived.
 - 2026-09-04 **S1** unified width + `SidebarSlide` helpers (`9536e91`). Next is S2.
 - 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).

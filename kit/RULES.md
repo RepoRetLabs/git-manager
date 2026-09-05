@@ -178,7 +178,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| pane-v1 annex | [docs/plan/pane-v1/](../docs/plan/pane-v1/) — open; right tools pane (S1 active) |
+| pane-v1 annex | [docs/plan/pane-v1/](../docs/plan/pane-v1/) — open; right tools pane (S2 tabs next) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
 | kit-upgrade-2.13 annex | [docs/plan/archive/kit-upgrade-2.13/](../docs/plan/archive/kit-upgrade-2.13/) — archaeology (repo-kit 2.8.2 → 2.13.0) |
 | work-v2 annex | [docs/plan/archive/work-v2/](../docs/plan/archive/work-v2/) — archaeology (S0–S2 shipped) |
