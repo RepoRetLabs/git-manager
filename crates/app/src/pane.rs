@@ -43,7 +43,7 @@ pub fn tools_shifts_layout(mode: ToolsPaneMode) -> bool {
     mode == ToolsPaneMode::Persistent
 }
 
-/// Overlay stays until F4, last-tab close, or Esc in the pane. No swipe/click-away.
+/// Overlay stays until the Tools toggle, last-tab close, or Esc in the pane. No swipe/click-away.
 #[must_use]
 pub fn tools_enable_hide_gesture(_mode: ToolsPaneMode) -> bool {
     false
@@ -87,7 +87,7 @@ pub fn tools_unpin(from: ToolsPaneMode) -> ToolsPaneMode {
     }
 }
 
-/// F4: Hidden opens as Temporary; any visible mode hides.
+/// Tools toggle: Hidden opens as Temporary; any visible mode hides.
 #[must_use]
 pub fn tools_toggle(from: ToolsPaneMode) -> ToolsPaneMode {
     match from {

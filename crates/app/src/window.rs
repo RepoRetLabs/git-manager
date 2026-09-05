@@ -854,7 +854,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let history_toggle = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
-        .tooltip_text(chrome::tooltip_with_shortcut("Sidebar", "F9"))
+        .tooltip_text(chrome::tooltip_with_shortcuts(
+            "Sidebar",
+            &["<Control>bracketleft", "F9"],
+        ))
         .active(true)
         .visible(false)
         .build();
@@ -905,7 +908,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     header.pack_end(&menu_button);
     let tools_toggle = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-right-symbolic")
-        .tooltip_text(chrome::tooltip_with_shortcut("Tools pane", "F4"))
+        .tooltip_text(chrome::tooltip_with_shortcuts(
+            "Tools pane",
+            &["<Control>bracketright", "F4"],
+        ))
         .active(false)
         .visible(false)
         .build();
@@ -7428,6 +7434,22 @@ mod picker_size {
         assert_eq!(
             sidebar_key(
                 gtk::gdk::Key::plus,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            sidebar_key(
+                gtk::gdk::Key::bracketleft,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            sidebar_key(
+                gtk::gdk::Key::bracketright,
                 gtk::gdk::ModifierType::CONTROL_MASK,
                 false
             ),

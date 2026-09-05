@@ -84,6 +84,23 @@ pub fn sourceview_scheme_id(dark: bool) -> &'static str {
     }
 }
 
+/// GNOME Console (kgx) Adwaita 16-color palette. Shared for light and dark;
+/// only foreground and background swap with [`vte_fg_bg`].
+pub const VTE_PALETTE: [&str; 16] = [
+    "#1e1e1e", "#c01c28", "#26a269", "#a2734c", "#12488b", "#a347ba", "#2aa1b3", "#cfcfcf",
+    "#5d5d5d", "#f66151", "#33d17a", "#e9ad0c", "#2a7bde", "#c061cb", "#33c7de", "#f6f5f4",
+];
+
+/// VTE default text and cell background (Adwaita text-view colors).
+#[must_use]
+pub fn vte_fg_bg(dark: bool) -> (&'static str, &'static str) {
+    if dark {
+        (VTE_PALETTE[7], VTE_PALETTE[0])
+    } else {
+        ("#000000", VTE_PALETTE[15])
+    }
+}
+
 /// Match the preview buffer to [`adw::StyleManager::is_dark`] (follow / light / dark).
 pub fn apply_sourceview_scheme(buffer: &sourceview5::Buffer) {
     use sourceview5::prelude::BufferExt;
@@ -152,5 +169,18 @@ mod tests {
     fn sourceview_scheme_matches_adwaita_light_and_dark() {
         assert_eq!(sourceview_scheme_id(false), "Adwaita");
         assert_eq!(sourceview_scheme_id(true), "Adwaita-dark");
+    }
+
+    #[test]
+    fn vte_palette_is_sixteen_adwaita_colors() {
+        assert_eq!(VTE_PALETTE.len(), 16);
+        assert_eq!(VTE_PALETTE[0], "#1e1e1e");
+        assert_eq!(VTE_PALETTE[15], "#f6f5f4");
+    }
+
+    #[test]
+    fn vte_fg_bg_follows_adwaita_text_view() {
+        assert_eq!(vte_fg_bg(false), ("#000000", "#f6f5f4"));
+        assert_eq!(vte_fg_bg(true), ("#cfcfcf", "#1e1e1e"));
     }
 }

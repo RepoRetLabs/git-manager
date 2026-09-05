@@ -4,13 +4,13 @@ use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
+use adw::prelude::*;
 use gtk::gio;
-use gtk::gio::prelude::*;
 use gtk::glib;
-use gtk::prelude::*;
 use vte4::prelude::*;
 
 use crate::pane;
+use crate::theme;
 
 /// VTE termprop for OSC 0/2 window title (`VTE_TERMPROP_XTERM_TITLE`).
 pub const XTERM_TITLE_TERMPROP: &str = "xterm.title";
@@ -36,6 +36,7 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     term.set_hexpand(true);
     term.set_vexpand(true);
     apply_system_monospace_font(&term);
+    bind_adwaita_colors(&term);
 
     let held = Rc::new(Cell::new(true));
     live_pty.set(live_pty.get().saturating_add(1));
@@ -88,6 +89,32 @@ fn empty_page() -> gtk::Widget {
         .vexpand(true)
         .build()
         .upcast()
+}
+
+fn bind_adwaita_colors(term: &vte4::Terminal) {
+    apply_adwaita_colors(term);
+    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+        #[weak]
+        term,
+        move |_| apply_adwaita_colors(&term)
+    ));
+}
+
+fn apply_adwaita_colors(term: &vte4::Terminal) {
+    let dark = adw::StyleManager::default().is_dark();
+    let (fg_hex, bg_hex) = theme::vte_fg_bg(dark);
+    let fg = parse_hex(fg_hex);
+    let bg = parse_hex(bg_hex);
+    let palette: Vec<gtk::gdk::RGBA> = theme::VTE_PALETTE.iter().copied().map(parse_hex).collect();
+    let palette_refs: Vec<&gtk::gdk::RGBA> = palette.iter().collect();
+    term.set_colors(Some(&fg), Some(&bg), &palette_refs);
+    term.set_color_cursor(Some(&fg));
+    term.set_color_bold(Some(&fg));
+    term.set_bold_is_bright(true);
+}
+
+fn parse_hex(spec: &str) -> gtk::gdk::RGBA {
+    gtk::gdk::RGBA::parse(spec).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.0, 0.0, 0.0, 1.0))
 }
 
 fn apply_system_monospace_font(term: &vte4::Terminal) {

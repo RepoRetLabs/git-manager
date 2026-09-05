@@ -9,16 +9,25 @@ use gtk::prelude::*;
 /// Tooltip with the platform accelerator in parentheses (`New Window (Ctrl+N)`).
 #[must_use]
 pub fn tooltip_with_shortcut(label: &str, accel: &str) -> String {
-    match gtk::accelerator_parse(accel) {
-        Some((key, mods)) => {
+    tooltip_with_shortcuts(label, &[accel])
+}
+
+/// Tooltip with one or more platform accelerators (`Sidebar (Ctrl+[, F9)`).
+#[must_use]
+pub fn tooltip_with_shortcuts(label: &str, accels: &[&str]) -> String {
+    let mut labels = Vec::new();
+    for accel in accels {
+        if let Some((key, mods)) = gtk::accelerator_parse(*accel) {
             let shortcut = gtk::accelerator_get_label(key, mods);
-            if shortcut.is_empty() {
-                label.to_string()
-            } else {
-                format!("{label} ({shortcut})")
+            if !shortcut.is_empty() {
+                labels.push(shortcut);
             }
         }
-        None => label.to_string(),
+    }
+    if labels.is_empty() {
+        label.to_string()
+    } else {
+        format!("{label} ({})", labels.join(", "))
     }
 }
 
@@ -35,8 +44,8 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     let general = gtk::ShortcutsGroup::builder().title("General").build();
     add_shortcut(&general, "New window", "<Ctrl>N");
     add_shortcut(&general, "Repository list", "<Ctrl>O");
-    add_shortcut(&general, "Sidebar", "F9");
-    add_shortcut(&general, "Tools pane", "F4");
+    add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
+    add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "Changes", "<Ctrl>Up");
     add_shortcut(&general, "History", "<Ctrl>Down");
     add_shortcut(&general, "Commit", "<Ctrl>Return");
