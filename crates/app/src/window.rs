@@ -474,18 +474,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .justify(gtk::Justification::Center)
         .css_classes(["heading", "header-repo-path"])
         .build();
-    let path_chevron = gtk::Image::from_icon_name("pan-down-symbolic");
-    path_chevron.set_pixel_size(8);
-    path_chevron.set_halign(gtk::Align::Center);
-    path_chevron.add_css_class("dim-label");
-    path_chevron.add_css_class("header-repo-chevron");
-    path_chevron.set_can_target(false);
-    let path_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    path_box.set_halign(gtk::Align::Fill);
-    path_box.set_valign(gtk::Align::Center);
-    path_box.set_hexpand(true);
-    path_box.append(&path_label);
-    path_box.append(&path_chevron);
     let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
         .hexpand(false)
@@ -493,7 +481,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .can_shrink(false)
         .width_request(PATH_BUTTON_MAX_PX)
         .css_classes(["flat", "header-repo-path"])
-        .child(&path_box)
+        .child(&path_label)
         .build();
     path_button.update_property(&[
         gtk::accessible::Property::Label("Repository"),
@@ -503,12 +491,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_button.update_relation(&[gtk::accessible::Relation::Controls(&[
         picker_panel.upcast_ref()
     ])]);
-    // HeaderBar would otherwise stretch the title widget; wrap so the
-    // button stays PATH_BUTTON_MAX_PX and the overlay can match it.
-    let title_wrap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    // CenterBox keeps the 400px button in the title slot without
+    // stretching it (a GtkBox packed the button to the start).
+    let title_wrap = gtk::CenterBox::new();
     title_wrap.set_hexpand(true);
-    title_wrap.set_halign(gtk::Align::Fill);
-    title_wrap.append(&path_button);
+    title_wrap.set_center_widget(Some(&path_button));
     let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
 
     let menu = gio::Menu::new();
@@ -707,18 +694,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     reload.path_button.connect_toggled(clone!(
         #[strong]
         reload,
-        #[strong]
-        path_chevron,
         move |button| {
             let open = button.is_active();
             reload.picker_open.set(open);
             reload.picker_panel.set_can_target(open);
             sync_picker_a11y(&reload, open);
-            path_chevron.set_icon_name(Some(if open {
-                "pan-up-symbolic"
-            } else {
-                "pan-down-symbolic"
-            }));
             if open {
                 picker_debug(|| "toggle open".to_string());
                 fill_library(&reload);
@@ -1159,12 +1139,6 @@ fn install_picker_css() {
                min-width: 400px;
                max-width: 400px;
                width: 400px;
-               padding-top: 2px;
-               padding-bottom: 2px;
-             }
-             button.header-repo-path image.header-repo-chevron {
-               margin-top: -1px;
-               opacity: 0.65;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
