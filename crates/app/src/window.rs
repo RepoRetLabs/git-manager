@@ -34,6 +34,8 @@ use crate::recents;
 const VIEW_ALL_LABEL: &str = "View all";
 /// Path button width. Fits “Select a repository” with ellipsis.
 const PATH_BUTTON_WIDTH_PX: i32 = 240;
+/// Accent pulse on the path button while no repository is open.
+const PATH_BUTTON_HINT_CLASS: &str = "header-repo-path-hint";
 /// Ctrl+O overlay list. Wider than the title; centered under it.
 const PICKER_DROPDOWN_WIDTH_PX: i32 = 400;
 /// OverlaySplitView sidebar — History and Changes share this (work-v2).
@@ -326,7 +328,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["pill"])
         .build();
     let library_list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::Single)
+        .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
     library_list.set_can_focus(true);
@@ -481,6 +483,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .can_shrink(false)
         .width_request(PATH_BUTTON_WIDTH_PX)
         .css_classes(["flat", "header-repo-path"])
+        .focus_on_click(false)
         .child(&path_label)
         .build();
     path_button.update_property(&[
@@ -1135,10 +1138,25 @@ fn install_picker_css() {
     ONCE.call_once(|| {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
-            "button.header-repo-path {
+            "@keyframes header-repo-pulse {
+               0%, 100% { box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.28); }
+               50% { box-shadow: inset 0 0 0 2px @accent_color; }
+             }
+             button.header-repo-path {
                min-width: 240px;
                max-width: 240px;
                width: 240px;
+               outline: none;
+             }
+             button.header-repo-path:focus,
+             button.header-repo-path:focus-visible,
+             button.header-repo-path:checked:focus,
+             button.header-repo-path:checked:focus-visible {
+               outline: none;
+               box-shadow: none;
+             }
+             button.header-repo-path.header-repo-path-hint:not(:checked) {
+               animation: header-repo-pulse 1.8s ease-in-out infinite;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
@@ -1147,6 +1165,7 @@ fn install_picker_css() {
                border-bottom-left-radius: 0;
                border-bottom-right-radius: 0;
                box-shadow: none;
+               animation: none;
              }
              .picker-dropdown {
                min-width: 400px;
@@ -1157,6 +1176,11 @@ fn install_picker_css() {
                border-bottom-left-radius: 12px;
                border-bottom-right-radius: 12px;
                box-shadow: 0 8px 16px -6px alpha(black, 0.35);
+             }
+             .picker-dropdown *:focus,
+             .picker-dropdown *:focus-visible {
+               outline: none;
+               box-shadow: none;
              }
              .picker-dropdown .picker-nav-current {
                background-color: alpha(@accent_bg_color, 0.28);
@@ -3923,12 +3947,6 @@ fn picker_clear_cursor(reload: &HistoryReload) {
     reload.picker_typeahead_at.set(None);
 }
 
-fn is_library_list_row(reload: &HistoryReload, widget: &gtk::Widget) -> bool {
-    widget
-        .parent()
-        .is_some_and(|parent| parent == reload.library_list)
-}
-
 fn picker_apply_cursor(reload: &HistoryReload, index: usize) {
     let targets = collect_picker_nav_targets(reload);
     if targets.is_empty() {
@@ -3948,11 +3966,6 @@ fn picker_apply_cursor(reload: &HistoryReload, index: usize) {
     let target = &targets[index];
     if picker_anim_playing(reload) {
         return;
-    }
-    if let Some(row) = target.downcast_ref::<gtk::ListBoxRow>() {
-        if is_library_list_row(reload, target) {
-            reload.library_list.select_row(Some(row));
-        }
     }
     let _ = target.grab_focus();
     ensure_picker_nav_visible(reload, target);
@@ -4192,6 +4205,7 @@ fn size_picker_dropdown(reload: &HistoryReload) -> bool {
 
 /// Header path button: open worktree, else grant, else a prompt.
 fn update_path_button(reload: &HistoryReload) {
+    sync_path_button_hint(&reload.path_button, reload.opened_repo.borrow().is_some());
     if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
         reload
             .path_label
@@ -4218,6 +4232,19 @@ fn update_path_button(reload: &HistoryReload) {
     reload
         .path_button
         .set_tooltip_text(Some("Select a repository"));
+}
+
+#[must_use]
+fn path_button_shows_empty_hint(repo_open: bool) -> bool {
+    !repo_open
+}
+
+fn sync_path_button_hint(button: &gtk::ToggleButton, repo_open: bool) {
+    if path_button_shows_empty_hint(repo_open) {
+        button.add_css_class(PATH_BUTTON_HINT_CLASS);
+    } else {
+        button.remove_css_class(PATH_BUTTON_HINT_CLASS);
+    }
 }
 
 fn refresh_recent_ui(reload: &HistoryReload) {
@@ -5901,16 +5928,17 @@ mod picker_size {
         change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
         composer_ctrl_enter, conflict_helper_heading, history_activate_kind, history_escape_kind,
         history_nav_items_from, history_right_kind, list_nav_index, next_conflict_path,
-        overlay_margin_start, overlay_margin_top, picker_align_x, picker_alloc_height,
-        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
-        picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
-        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
-        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
-        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
-        HistoryEscape, PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
-        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        overlay_margin_start, overlay_margin_top, path_button_shows_empty_hint, picker_align_x,
+        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
+        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
+        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
+        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
+        point_in_rect, repo_chrome_visible, sidebar_file_is_selected, sidebar_key,
+        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
+        sidebar_width_preset, HistoryCursor, HistoryDrill, HistoryEscape, PickerKeyAction,
+        PickerNav, SidebarKey, SidebarModeReason, SidebarSlide, PATH_BUTTON_WIDTH_PX,
+        PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
+        SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -6036,6 +6064,12 @@ mod picker_size {
         assert_eq!(picker_height_frame(0.4), 1);
         assert_eq!(picker_height_frame(1.0), 1);
         assert_eq!(picker_height_frame(220.6), 221);
+    }
+
+    #[test]
+    fn path_button_hint_only_when_no_repository() {
+        assert!(path_button_shows_empty_hint(false));
+        assert!(!path_button_shows_empty_hint(true));
     }
 
     #[test]

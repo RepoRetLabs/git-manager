@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Ctrl+O no longer shows an accent focus ring on the path button or repository list rows.
 - Backspace in the commit comment deletes a Select All selection instead of moving to the subject.
 
 #### Changed
@@ -29,6 +30,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- When no repository is open, the path button border pulses in the system accent color.
 - History Up/Down move between commits and, when a commit is expanded, its files. Right or Enter expands (Enter on an expanded commit opens the first file; Enter on a file re-selects it). Left or Escape deselects a file, then collapses the commit.
 - After Escape, Up/Down continue from the last file or commit instead of jumping to the ends of the list.
 - Escape deselects the selected file in Changes and History (not in the composer or repository list).
