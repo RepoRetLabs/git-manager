@@ -340,7 +340,7 @@ Defer S2/S3 widget lists until that phase is `active`. S1 tracker: create `s1.md
 
 ### Active phase brief
 
-S0 is **`done`** (`82b050d`). S1 is **`done`**. Tracker: **[s1.md](./s1.md)**. **S2** is next (`open` until activated).
+S0 is **`done`** (`82b050d`). S1 is **`done`** (`a7906bc`). Tracker: **[s1.md](./s1.md)**. **S2** is next (`open` until activated).
 
 ### S1
 

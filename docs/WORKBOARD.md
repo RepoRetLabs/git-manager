@@ -44,7 +44,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts T1–T14 | `done` | `82b050d` | Tracker: [github-v1/OOO.md](./plan/github-v1/OOO.md) |
-| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | — | T1–T8; [s1.md](./plan/github-v1/s1.md) |
+| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | `a7906bc` | T1–T8; [s1.md](./plan/github-v1/s1.md) |
 | S2 | libsecret + soup3 + SECURITY rewrite | `open` | — | T9–T11 |
 | S3 | GTK Sign in / Sign out + live `GET /user` | `open` | — | T12–T14; L4 |
 
@@ -112,7 +112,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S1** device-flow protocol + `GET /user` (mock HTTP). T1–T8. Next is S2.
+- 2026-09-05 **S1** device-flow protocol + `GET /user` (`a7906bc`). T1–T8. Next is S2.
 - 2026-09-05 **S1** `active` — device-flow protocol + `GET /user` (mock HTTP). T1–T8.
 - 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`). Next was S1.
 - 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
