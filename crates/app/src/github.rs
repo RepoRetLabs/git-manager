@@ -1,0 +1,897 @@
+//! GitHub App OAuth **device flow** (RFC 8628) and `GET /user`.
+//!
+//! Public client only: a `client_id` may be empty or the test id [`TEST_CLIENT_ID`].
+//! There is no `client_secret` field or constant. This module does not open
+//! sockets; callers inject [`GitHubTransport`]. Production soup3 is a later
+//! phase. Tokens are stored only through [`TokenStore`] ([`MemoryTokenStore`]
+//! here). Access and refresh values are redacted in `Debug` / `Display`.
+
+// Wired by S2 (soup3) and S3 (Sign in). The bin target has no callers yet.
+#![allow(dead_code)]
+
+use std::fmt;
+
+use serde_json::{Map, Value};
+
+/// Exact `verification_uri` GitHub must return. Any other URI is a protocol error.
+pub const ALLOWED_VERIFICATION_URI: &str = "https://github.com/login/device";
+
+/// Device-code request URL (transport POST target).
+pub const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
+
+/// Token poll and refresh URL (transport POST target).
+pub const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
+
+/// Identity verify URL (transport GET target).
+pub const USER_URL: &str = "https://api.github.com/user";
+
+/// Public test client id. Not a secret.
+pub const TEST_CLIENT_ID: &str = "Iv1.test";
+
+/// RFC 8628 device-code grant. Posted as `grant_type` on poll.
+pub const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
+
+/// Refresh grant. Posted as `grant_type` on refresh. No `client_secret`.
+pub const REFRESH_GRANT_TYPE: &str = "refresh_token";
+
+const SLOW_DOWN_DEFAULT_EXTRA_SECONDS: u64 = 5;
+
+/// Why a GitHub protocol call failed. Must not hold token bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GitHubError {
+    /// `client_id` was empty on a request that needs one.
+    EmptyClientId,
+    /// Required JSON field missing, empty, or the wrong JSON type.
+    MissingField(&'static str),
+    /// `verification_uri` was not the allowlisted device page (value is the URI).
+    InvalidVerificationUri(String),
+    /// `GET /user` returned 401.
+    SessionInvalid,
+    /// HTTP status that is not otherwise classified.
+    HttpStatus(u16),
+    /// Body was not the expected JSON object.
+    Json(String),
+    /// `error: bad_refresh_token` on refresh.
+    BadRefreshToken,
+    /// Other OAuth `error` code from GitHub.
+    OAuthError(String),
+    /// Transport failed before a body was available.
+    Transport(String),
+}
+
+impl fmt::Display for GitHubError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyClientId => f.write_str("GitHub client ID is empty"),
+            Self::MissingField(name) => write!(f, "GitHub response missing field {name}"),
+            Self::InvalidVerificationUri(_) => {
+                f.write_str("GitHub verification URI is not the allowlisted device page")
+            }
+            Self::SessionInvalid => f.write_str("GitHub session is invalid"),
+            Self::HttpStatus(status) => write!(f, "GitHub HTTP status {status}"),
+            Self::Json(msg) => write!(f, "GitHub JSON: {msg}"),
+            Self::BadRefreshToken => f.write_str("GitHub refresh token is invalid"),
+            Self::OAuthError(code) => write!(f, "GitHub OAuth error: {code}"),
+            Self::Transport(msg) => write!(f, "GitHub transport: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for GitHubError {}
+
+/// HTTP result as seen by the protocol layer. The transport owns TLS and headers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransportResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+/// Injectable HTTP. Tests supply a mock; soup3 is not used here.
+pub trait GitHubTransport {
+    fn post_form(
+        &self,
+        url: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<TransportResponse, GitHubError>;
+
+    fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError>;
+}
+
+/// Persist a [`TokenSet`]. S1 is memory only; libsecret is a later phase.
+pub trait TokenStore {
+    fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError>;
+    fn load(&self) -> Result<Option<TokenSet>, GitHubError>;
+    fn delete(&mut self) -> Result<(), GitHubError>;
+}
+
+/// Device-code payload shown / polled after `POST /login/device/code`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DeviceCode {
+    /// Shown in the UI (form `WDJB-MJHT`).
+    pub user_code: String,
+    /// Poll verifier. Not shown in the UI.
+    pub device_code: String,
+    pub interval: u64,
+    pub expires_in: u64,
+    pub verification_uri: String,
+}
+
+impl fmt::Debug for DeviceCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeviceCode")
+            .field("user_code", &self.user_code)
+            .field("device_code", &Redacted)
+            .field("interval", &self.interval)
+            .field("expires_in", &self.expires_in)
+            .field("verification_uri", &self.verification_uri)
+            .finish()
+    }
+}
+
+/// Access (and optional refresh) tokens from poll or refresh.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TokenSet {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
+    pub refresh_token_expires_in: Option<u64>,
+    pub token_type: Option<String>,
+}
+
+impl fmt::Debug for TokenSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TokenSet")
+            .field("access_token", &Redacted)
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| Redacted),
+            )
+            .field("expires_in", &self.expires_in)
+            .field("refresh_token_expires_in", &self.refresh_token_expires_in)
+            .field("token_type", &self.token_type)
+            .finish()
+    }
+}
+
+impl fmt::Display for TokenSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TokenSet { access_token: [redacted]")?;
+        if self.refresh_token.is_some() {
+            f.write_str(", refresh_token: [redacted]")?;
+        }
+        f.write_str(" }")
+    }
+}
+
+struct Redacted;
+
+impl fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
+/// Result of one token-endpoint poll.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PollStatus {
+    /// `authorization_pending` — caller waits `interval` and continues.
+    Pending,
+    /// `slow_down` — caller adds `extra_seconds` before the next poll.
+    SlowDown { extra_seconds: u64 },
+    /// `access_denied` — stop.
+    Denied,
+    /// `expired_token` / `token_expired` — stop.
+    Expired,
+    /// `device_flow_disabled` — stop.
+    DeviceFlowDisabled,
+    /// `incorrect_device_code` / `bad_verification_code` — stop.
+    IncorrectDeviceCode,
+    /// Issued tokens. Stop polling.
+    Success(TokenSet),
+}
+
+/// Public GitHub login from `GET /user`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitHubUser {
+    pub login: String,
+}
+
+/// Public GitHub App client id. Empty is valid; requests then error.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GitHubClient {
+    client_id: String,
+}
+
+impl GitHubClient {
+    /// Empty `client_id` is allowed (packagers may omit it).
+    #[must_use]
+    pub fn new(client_id: impl Into<String>) -> Self {
+        Self {
+            client_id: client_id.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn client_id(&self) -> &str {
+        &self.client_id
+    }
+
+    /// `false` when Sign in must stay hidden.
+    #[must_use]
+    pub fn is_configured(&self) -> bool {
+        !self.client_id.is_empty()
+    }
+
+    pub fn request_device_code(
+        &self,
+        transport: &impl GitHubTransport,
+    ) -> Result<DeviceCode, GitHubError> {
+        request_device_code(transport, &self.client_id)
+    }
+
+    pub fn exchange_device_code(
+        &self,
+        transport: &impl GitHubTransport,
+        device_code: &str,
+    ) -> Result<PollStatus, GitHubError> {
+        exchange_device_code(transport, &self.client_id, device_code)
+    }
+
+    pub fn refresh_tokens(
+        &self,
+        transport: &impl GitHubTransport,
+        refresh_token: &str,
+    ) -> Result<TokenSet, GitHubError> {
+        refresh_tokens(transport, &self.client_id, refresh_token)
+    }
+
+    pub fn get_user(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+    ) -> Result<GitHubUser, GitHubError> {
+        get_user(transport, access_token)
+    }
+}
+
+/// In-memory [`TokenStore`]. Does not touch the session bus or disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MemoryTokenStore {
+    inner: Option<TokenSet>,
+}
+
+impl MemoryTokenStore {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl TokenStore for MemoryTokenStore {
+    fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError> {
+        self.inner = Some(tokens.clone());
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Option<TokenSet>, GitHubError> {
+        Ok(self.inner.clone())
+    }
+
+    fn delete(&mut self) -> Result<(), GitHubError> {
+        self.inner = None;
+        Ok(())
+    }
+}
+
+/// `true` only for the exact allowlisted device page (no extra path or query).
+#[must_use]
+pub fn is_allowed_verification_uri(uri: &str) -> bool {
+    uri == ALLOWED_VERIFICATION_URI
+}
+
+/// `POST` `client_id` only (no secret, no scopes).
+pub fn request_device_code(
+    transport: &impl GitHubTransport,
+    client_id: &str,
+) -> Result<DeviceCode, GitHubError> {
+    if client_id.is_empty() {
+        return Err(GitHubError::EmptyClientId);
+    }
+    let response = transport.post_form(DEVICE_CODE_URL, &[("client_id", client_id)])?;
+    let map = json_object_or_status(response.status, &response.body)?;
+    if let Some(code) = oauth_error_name(&map) {
+        return Err(GitHubError::OAuthError(code.to_string()));
+    }
+    parse_device_code_map(&map)
+}
+
+/// Parse a device-code JSON object. Missing fields and a bad URI are errors.
+pub fn parse_device_code_response(body: &str) -> Result<DeviceCode, GitHubError> {
+    let map = json_object(body)?;
+    if let Some(code) = oauth_error_name(&map) {
+        return Err(GitHubError::OAuthError(code.to_string()));
+    }
+    parse_device_code_map(&map)
+}
+
+/// `POST` `client_id`, `device_code`, and the device-code grant. No secret.
+pub fn exchange_device_code(
+    transport: &impl GitHubTransport,
+    client_id: &str,
+    device_code: &str,
+) -> Result<PollStatus, GitHubError> {
+    if client_id.is_empty() {
+        return Err(GitHubError::EmptyClientId);
+    }
+    if device_code.is_empty() {
+        return Err(GitHubError::MissingField("device_code"));
+    }
+    let response = transport.post_form(
+        TOKEN_URL,
+        &[
+            ("client_id", client_id),
+            ("device_code", device_code),
+            ("grant_type", DEVICE_CODE_GRANT_TYPE),
+        ],
+    )?;
+    parse_poll_status_or_http(response.status, &response.body)
+}
+
+/// Parse one token-endpoint poll body (`error` or `access_token`).
+pub fn parse_poll_response(body: &str) -> Result<PollStatus, GitHubError> {
+    parse_poll_map(&json_object(body)?)
+}
+
+/// `POST` `grant_type=refresh_token`, `client_id`, `refresh_token`. No secret.
+pub fn refresh_tokens(
+    transport: &impl GitHubTransport,
+    client_id: &str,
+    refresh_token: &str,
+) -> Result<TokenSet, GitHubError> {
+    if client_id.is_empty() {
+        return Err(GitHubError::EmptyClientId);
+    }
+    if refresh_token.is_empty() {
+        return Err(GitHubError::MissingField("refresh_token"));
+    }
+    let response = transport.post_form(
+        TOKEN_URL,
+        &[
+            ("grant_type", REFRESH_GRANT_TYPE),
+            ("client_id", client_id),
+            ("refresh_token", refresh_token),
+        ],
+    )?;
+    parse_refresh_status_or_http(response.status, &response.body)
+}
+
+/// Parse a refresh-token JSON body.
+pub fn parse_refresh_response(body: &str) -> Result<TokenSet, GitHubError> {
+    parse_refresh_map(&json_object(body)?)
+}
+
+/// `GET /user` with a bearer access token.
+pub fn get_user(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+) -> Result<GitHubUser, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let response = transport.get_bearer(USER_URL, access_token)?;
+    match response.status {
+        200 => parse_user(&response.body),
+        401 => Err(GitHubError::SessionInvalid),
+        other => Err(GitHubError::HttpStatus(other)),
+    }
+}
+
+/// Parse `GET /user` JSON (`login` required).
+pub fn parse_user(body: &str) -> Result<GitHubUser, GitHubError> {
+    let map = json_object(body)?;
+    Ok(GitHubUser {
+        login: require_string(&map, "login")?,
+    })
+}
+
+fn parse_device_code_map(map: &Map<String, Value>) -> Result<DeviceCode, GitHubError> {
+    let user_code = require_string(map, "user_code")?;
+    let device_code = require_string(map, "device_code")?;
+    let interval = require_u64(map, "interval")?;
+    let expires_in = require_u64(map, "expires_in")?;
+    let verification_uri = require_string(map, "verification_uri")?;
+    if !is_allowed_verification_uri(&verification_uri) {
+        return Err(GitHubError::InvalidVerificationUri(verification_uri));
+    }
+    Ok(DeviceCode {
+        user_code,
+        device_code,
+        interval,
+        expires_in,
+        verification_uri,
+    })
+}
+
+fn parse_poll_status_or_http(status: u16, body: &str) -> Result<PollStatus, GitHubError> {
+    let map = json_object_or_status(status, body)?;
+    parse_poll_map(&map)
+}
+
+fn parse_poll_map(map: &Map<String, Value>) -> Result<PollStatus, GitHubError> {
+    if let Some(code) = oauth_error_name(map) {
+        return match code {
+            "authorization_pending" => Ok(PollStatus::Pending),
+            "slow_down" => Ok(PollStatus::SlowDown {
+                extra_seconds: optional_u64(map, "interval")
+                    .unwrap_or(SLOW_DOWN_DEFAULT_EXTRA_SECONDS),
+            }),
+            "access_denied" => Ok(PollStatus::Denied),
+            "expired_token" | "token_expired" => Ok(PollStatus::Expired),
+            "device_flow_disabled" => Ok(PollStatus::DeviceFlowDisabled),
+            "incorrect_device_code" | "bad_verification_code" => {
+                Ok(PollStatus::IncorrectDeviceCode)
+            }
+            other => Err(GitHubError::OAuthError(other.to_string())),
+        };
+    }
+    Ok(PollStatus::Success(parse_token_set(map)?))
+}
+
+fn parse_refresh_status_or_http(status: u16, body: &str) -> Result<TokenSet, GitHubError> {
+    let map = json_object_or_status(status, body)?;
+    parse_refresh_map(&map)
+}
+
+fn parse_refresh_map(map: &Map<String, Value>) -> Result<TokenSet, GitHubError> {
+    if let Some(code) = oauth_error_name(map) {
+        return match code {
+            "bad_refresh_token" => Err(GitHubError::BadRefreshToken),
+            other => Err(GitHubError::OAuthError(other.to_string())),
+        };
+    }
+    parse_token_set(map)
+}
+
+fn parse_token_set(map: &Map<String, Value>) -> Result<TokenSet, GitHubError> {
+    Ok(TokenSet {
+        access_token: require_string(map, "access_token")?,
+        refresh_token: optional_string(map, "refresh_token"),
+        expires_in: optional_u64(map, "expires_in"),
+        refresh_token_expires_in: optional_u64(map, "refresh_token_expires_in"),
+        token_type: optional_string(map, "token_type"),
+    })
+}
+
+fn json_object(body: &str) -> Result<Map<String, Value>, GitHubError> {
+    let value: Value =
+        serde_json::from_str(body).map_err(|err| GitHubError::Json(err.to_string()))?;
+    match value {
+        Value::Object(map) => Ok(map),
+        _ => Err(GitHubError::Json("response is not a JSON object".into())),
+    }
+}
+
+fn json_object_or_status(status: u16, body: &str) -> Result<Map<String, Value>, GitHubError> {
+    match json_object(body) {
+        Ok(map) => Ok(map),
+        Err(err) => {
+            if (200..300).contains(&status) {
+                Err(err)
+            } else {
+                Err(GitHubError::HttpStatus(status))
+            }
+        }
+    }
+}
+
+fn oauth_error_name(map: &Map<String, Value>) -> Option<&str> {
+    map.get("error")
+        .and_then(Value::as_str)
+        .filter(|code| !code.is_empty())
+}
+
+fn require_string(map: &Map<String, Value>, key: &'static str) -> Result<String, GitHubError> {
+    match map.get(key) {
+        Some(Value::String(value)) if !value.is_empty() => Ok(value.clone()),
+        _ => Err(GitHubError::MissingField(key)),
+    }
+}
+
+fn optional_string(map: &Map<String, Value>, key: &str) -> Option<String> {
+    map.get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+fn require_u64(map: &Map<String, Value>, key: &'static str) -> Result<u64, GitHubError> {
+    optional_u64(map, key).ok_or(GitHubError::MissingField(key))
+}
+
+fn optional_u64(map: &Map<String, Value>, key: &str) -> Option<u64> {
+    map.get(key).and_then(Value::as_u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+
+    const FIXTURE_ACCESS: &str = "ghu_testaccesstokenfixture";
+    const FIXTURE_REFRESH: &str = "ghr_testrefreshtokenfixture";
+    const FIXTURE_DEVICE_CODE: &str = "device_code_fixture_secret";
+    const FIXTURE_USER_CODE: &str = "WDJB-MJHT";
+
+    struct RecordedPost {
+        url: String,
+        fields: Vec<(String, String)>,
+    }
+
+    struct RecordedGet {
+        url: String,
+        access_token: String,
+    }
+
+    struct MockTransport {
+        responses: RefCell<VecDeque<Result<TransportResponse, GitHubError>>>,
+        posts: RefCell<Vec<RecordedPost>>,
+        gets: RefCell<Vec<RecordedGet>>,
+    }
+
+    impl MockTransport {
+        fn script(responses: Vec<TransportResponse>) -> Self {
+            Self {
+                responses: RefCell::new(responses.into_iter().map(Ok).collect()),
+                posts: RefCell::new(Vec::new()),
+                gets: RefCell::new(Vec::new()),
+            }
+        }
+
+        fn json(status: u16, body: &str) -> Self {
+            Self::script(vec![TransportResponse {
+                status,
+                body: body.to_string(),
+            }])
+        }
+
+        fn assert_no_client_secret(&self) {
+            for post in self.posts.borrow().iter() {
+                assert!(
+                    post.fields.iter().all(|(key, _)| key != "client_secret"),
+                    "client_secret must not be posted"
+                );
+            }
+        }
+    }
+
+    impl GitHubTransport for MockTransport {
+        fn post_form(
+            &self,
+            url: &str,
+            fields: &[(&str, &str)],
+        ) -> Result<TransportResponse, GitHubError> {
+            self.posts.borrow_mut().push(RecordedPost {
+                url: url.to_string(),
+                fields: fields
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect(),
+            });
+            self.responses
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or(Err(GitHubError::Transport("no scripted response".into())))
+        }
+
+        fn get_bearer(
+            &self,
+            url: &str,
+            access_token: &str,
+        ) -> Result<TransportResponse, GitHubError> {
+            self.gets.borrow_mut().push(RecordedGet {
+                url: url.to_string(),
+                access_token: access_token.to_string(),
+            });
+            self.responses
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or(Err(GitHubError::Transport("no scripted response".into())))
+        }
+    }
+
+    fn device_code_json(verification_uri: &str) -> String {
+        format!(
+            r#"{{"user_code":"{FIXTURE_USER_CODE}","device_code":"{FIXTURE_DEVICE_CODE}","interval":5,"expires_in":900,"verification_uri":"{verification_uri}"}}"#
+        )
+    }
+
+    fn token_success_json() -> String {
+        format!(
+            r#"{{"access_token":"{FIXTURE_ACCESS}","refresh_token":"{FIXTURE_REFRESH}","expires_in":28800,"refresh_token_expires_in":15811200,"token_type":"bearer"}}"#
+        )
+    }
+
+    fn assert_tokens_redacted(debug: &str) {
+        assert!(
+            !debug.contains(FIXTURE_ACCESS),
+            "access token leaked: {debug}"
+        );
+        assert!(
+            !debug.contains(FIXTURE_REFRESH),
+            "refresh token leaked: {debug}"
+        );
+        assert!(!debug.contains("ghu_"), "ghu_ leaked: {debug}");
+        assert!(!debug.contains("ghr_"), "ghr_ leaked: {debug}");
+    }
+
+    #[test]
+    fn t1_parse_device_code_json() {
+        let parsed = parse_device_code_response(&device_code_json(ALLOWED_VERIFICATION_URI))
+            .expect("device code");
+        assert_eq!(parsed.user_code, FIXTURE_USER_CODE);
+        assert_eq!(parsed.device_code, FIXTURE_DEVICE_CODE);
+        assert_eq!(parsed.interval, 5);
+        assert_eq!(parsed.expires_in, 900);
+        assert_eq!(parsed.verification_uri, ALLOWED_VERIFICATION_URI);
+        let debug = format!("{parsed:?}");
+        assert!(debug.contains(FIXTURE_USER_CODE));
+        assert!(!debug.contains(FIXTURE_DEVICE_CODE));
+    }
+
+    #[test]
+    fn t1_device_code_missing_field_is_error() {
+        let full: Value =
+            serde_json::from_str(&device_code_json(ALLOWED_VERIFICATION_URI)).unwrap();
+        for field in [
+            "user_code",
+            "device_code",
+            "interval",
+            "expires_in",
+            "verification_uri",
+        ] {
+            let mut obj = full.clone();
+            obj.as_object_mut().unwrap().remove(field);
+            let err = parse_device_code_response(&obj.to_string()).expect_err(field);
+            assert_eq!(err, GitHubError::MissingField(field));
+        }
+    }
+
+    #[test]
+    fn t1_empty_client_id_is_constructable_but_request_errors() {
+        let client = GitHubClient::new("");
+        assert!(!client.is_configured());
+        assert_eq!(GitHubClient::default().client_id(), "");
+        let transport = MockTransport::json(200, &device_code_json(ALLOWED_VERIFICATION_URI));
+        let err = client.request_device_code(&transport).unwrap_err();
+        assert_eq!(err, GitHubError::EmptyClientId);
+        assert!(transport.posts.borrow().is_empty());
+    }
+
+    #[test]
+    fn t2_verification_uri_allowlist() {
+        let ok = parse_device_code_response(&device_code_json(ALLOWED_VERIFICATION_URI));
+        assert!(ok.is_ok());
+
+        let rejected = [
+            "http://github.com/login/device",
+            "https://github.com/login/device?foo=1",
+            "https://github.com/login/device/extra",
+            "https://github.com/login/device/",
+            "https://github.com/login",
+            "https://github.com/login/oauth/authorize",
+            "https://evil.example/login/device",
+        ];
+        for uri in rejected {
+            let err = parse_device_code_response(&device_code_json(uri)).expect_err(uri);
+            assert_eq!(err, GitHubError::InvalidVerificationUri(uri.to_string()));
+        }
+    }
+
+    #[test]
+    fn t3_poll_authorization_pending_continues() {
+        let status = parse_poll_response(r#"{"error":"authorization_pending"}"#).unwrap();
+        assert_eq!(status, PollStatus::Pending);
+    }
+
+    #[test]
+    fn t3_poll_slow_down_increases_wait() {
+        let default = parse_poll_response(r#"{"error":"slow_down"}"#).unwrap();
+        assert_eq!(
+            default,
+            PollStatus::SlowDown {
+                extra_seconds: SLOW_DOWN_DEFAULT_EXTRA_SECONDS
+            }
+        );
+        let with_interval = parse_poll_response(r#"{"error":"slow_down","interval":10}"#).unwrap();
+        assert_eq!(with_interval, PollStatus::SlowDown { extra_seconds: 10 });
+    }
+
+    #[test]
+    fn t3_poll_errors_stop() {
+        let cases = [
+            (r#"{"error":"access_denied"}"#, PollStatus::Denied),
+            (r#"{"error":"expired_token"}"#, PollStatus::Expired),
+            (r#"{"error":"token_expired"}"#, PollStatus::Expired),
+            (
+                r#"{"error":"device_flow_disabled"}"#,
+                PollStatus::DeviceFlowDisabled,
+            ),
+            (
+                r#"{"error":"incorrect_device_code"}"#,
+                PollStatus::IncorrectDeviceCode,
+            ),
+            (
+                r#"{"error":"bad_verification_code"}"#,
+                PollStatus::IncorrectDeviceCode,
+            ),
+        ];
+        for (body, expected) in cases {
+            assert_eq!(parse_poll_response(body).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn t4_poll_success_tokens() {
+        let transport = MockTransport::json(200, &token_success_json());
+        let client = GitHubClient::new(TEST_CLIENT_ID);
+        let status = client
+            .exchange_device_code(&transport, FIXTURE_DEVICE_CODE)
+            .unwrap();
+        transport.assert_no_client_secret();
+        let posts = transport.posts.borrow();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].url, TOKEN_URL);
+        assert_eq!(
+            posts[0].fields,
+            vec![
+                ("client_id".into(), TEST_CLIENT_ID.into()),
+                ("device_code".into(), FIXTURE_DEVICE_CODE.into()),
+                ("grant_type".into(), DEVICE_CODE_GRANT_TYPE.into()),
+            ]
+        );
+        drop(posts);
+
+        let PollStatus::Success(tokens) = status else {
+            panic!("expected success");
+        };
+        assert_eq!(tokens.access_token, FIXTURE_ACCESS);
+        assert_eq!(tokens.refresh_token.as_deref(), Some(FIXTURE_REFRESH));
+        assert_eq!(tokens.expires_in, Some(28800));
+        assert_eq!(tokens.refresh_token_expires_in, Some(15_811_200));
+        assert_eq!(tokens.token_type.as_deref(), Some("bearer"));
+        assert_tokens_redacted(&format!("{tokens:?}"));
+        assert_tokens_redacted(&format!("{tokens}"));
+    }
+
+    #[test]
+    fn t4_poll_success_optional_refresh() {
+        let body = format!(r#"{{"access_token":"{FIXTURE_ACCESS}"}}"#);
+        match parse_poll_response(&body).unwrap() {
+            PollStatus::Success(tokens) => {
+                assert_eq!(tokens.access_token, FIXTURE_ACCESS);
+                assert_eq!(tokens.refresh_token, None);
+                assert_eq!(tokens.expires_in, None);
+            }
+            other => panic!("expected success, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn t5_get_user_200_login() {
+        let transport = MockTransport::json(200, r#"{"login":"octocat","id":1}"#);
+        let user = GitHubClient::new(TEST_CLIENT_ID)
+            .get_user(&transport, FIXTURE_ACCESS)
+            .unwrap();
+        assert_eq!(user.login, "octocat");
+        let gets = transport.gets.borrow();
+        assert_eq!(gets.len(), 1);
+        assert_eq!(gets[0].url, USER_URL);
+        assert_eq!(gets[0].access_token, FIXTURE_ACCESS);
+    }
+
+    #[test]
+    fn t5_get_user_401_session_invalid() {
+        let transport = MockTransport::json(401, r#"{"message":"Bad credentials"}"#);
+        let err = get_user(&transport, FIXTURE_ACCESS).unwrap_err();
+        assert_eq!(err, GitHubError::SessionInvalid);
+    }
+
+    #[test]
+    fn t6_refresh_success() {
+        let new_access = "ghu_testaccesstokenfixtureNEW";
+        let new_refresh = "ghr_testrefreshtokenfixtureNEW";
+        let body = format!(
+            r#"{{"access_token":"{new_access}","refresh_token":"{new_refresh}","expires_in":28800}}"#
+        );
+        let transport = MockTransport::json(200, &body);
+        let tokens = GitHubClient::new(TEST_CLIENT_ID)
+            .refresh_tokens(&transport, FIXTURE_REFRESH)
+            .unwrap();
+        transport.assert_no_client_secret();
+        let posts = transport.posts.borrow();
+        assert_eq!(posts[0].url, TOKEN_URL);
+        assert_eq!(
+            posts[0].fields,
+            vec![
+                ("grant_type".into(), REFRESH_GRANT_TYPE.into()),
+                ("client_id".into(), TEST_CLIENT_ID.into()),
+                ("refresh_token".into(), FIXTURE_REFRESH.into()),
+            ]
+        );
+        drop(posts);
+        assert_eq!(tokens.access_token, new_access);
+        assert_eq!(tokens.refresh_token.as_deref(), Some(new_refresh));
+        assert_eq!(tokens.expires_in, Some(28800));
+        let debug = format!("{tokens:?}");
+        assert!(!debug.contains(new_access));
+        assert!(!debug.contains(new_refresh));
+        assert!(!debug.contains("ghu_"));
+        assert!(!debug.contains("ghr_"));
+    }
+
+    #[test]
+    fn t6_bad_refresh_token_errors() {
+        let err = parse_refresh_response(r#"{"error":"bad_refresh_token"}"#).unwrap_err();
+        assert_eq!(err, GitHubError::BadRefreshToken);
+        let transport = MockTransport::json(400, r#"{"error":"bad_refresh_token"}"#);
+        let posted = refresh_tokens(&transport, TEST_CLIENT_ID, FIXTURE_REFRESH).unwrap_err();
+        assert_eq!(posted, GitHubError::BadRefreshToken);
+        transport.assert_no_client_secret();
+    }
+
+    #[test]
+    fn t7_memory_token_store_save_load_delete() {
+        let mut store = MemoryTokenStore::new();
+        assert_eq!(store.load().unwrap(), None);
+        let tokens = TokenSet {
+            access_token: FIXTURE_ACCESS.into(),
+            refresh_token: Some(FIXTURE_REFRESH.into()),
+            expires_in: Some(60),
+            refresh_token_expires_in: None,
+            token_type: Some("bearer".into()),
+        };
+        store.save(&tokens).unwrap();
+        assert_eq!(store.load().unwrap().as_ref(), Some(&tokens));
+        store.delete().unwrap();
+        assert_eq!(store.load().unwrap(), None);
+        store.delete().unwrap();
+    }
+
+    #[test]
+    fn t8_token_set_debug_redacts_ghu_ghr() {
+        let tokens = TokenSet {
+            access_token: FIXTURE_ACCESS.into(),
+            refresh_token: Some(FIXTURE_REFRESH.into()),
+            expires_in: Some(28800),
+            refresh_token_expires_in: Some(15_811_200),
+            token_type: Some("bearer".into()),
+        };
+        let debug = format!("{tokens:?}");
+        let display = format!("{tokens}");
+        assert_tokens_redacted(&debug);
+        assert_tokens_redacted(&display);
+        assert!(debug.contains("[redacted]"));
+        assert!(display.contains("[redacted]"));
+        let success = PollStatus::Success(tokens.clone());
+        assert_tokens_redacted(&format!("{success:?}"));
+        let mut stored = MemoryTokenStore::new();
+        stored.save(&tokens).unwrap();
+        assert_tokens_redacted(&format!("{stored:?}"));
+    }
+
+    #[test]
+    fn request_device_code_posts_client_id_only() {
+        let transport = MockTransport::json(200, &device_code_json(ALLOWED_VERIFICATION_URI));
+        let parsed = request_device_code(&transport, TEST_CLIENT_ID).unwrap();
+        assert_eq!(parsed.user_code, FIXTURE_USER_CODE);
+        transport.assert_no_client_secret();
+        let posts = transport.posts.borrow();
+        assert_eq!(posts[0].url, DEVICE_CODE_URL);
+        assert_eq!(
+            posts[0].fields,
+            vec![("client_id".into(), TEST_CLIENT_ID.into())]
+        );
+        assert!(posts[0].fields.iter().all(|(key, _)| key != "scope"));
+    }
+}

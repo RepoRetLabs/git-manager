@@ -6,6 +6,7 @@
 mod about;
 mod chrome;
 mod git;
+mod github;
 mod identity;
 mod library;
 mod line_gutter;

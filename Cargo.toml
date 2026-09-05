@@ -26,3 +26,5 @@ auth-git2 = "0.5.8"
 sourceview5 = { version = "0.11", features = ["v5_16"] }
 # Debian 13 VTE GTK4 is 0.80.1; do not enable v0_82+.
 vte4 = { version = "0.10", features = ["v0_80"] }
+# GitHub JSON (device-flow / GET /user). Not an HTTP client.
+serde_json = "1"

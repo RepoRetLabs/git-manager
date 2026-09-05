@@ -1,7 +1,7 @@
 ---
 title: "github-v1 — order of operations"
 description: Owns OAuth analysis, locked GitHub App device-flow design, QA contracts, and the phased order of operations for sign-in.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -340,7 +340,7 @@ Defer S2/S3 widget lists until that phase is `active`. S1 tracker: create `s1.md
 
 ### Active phase brief
 
-S0 is **`done`** in the same change set as this annex. **S1** is next (`open` until activated).
+S0 is **`done`** (`82b050d`). S1 is **`done`**. Tracker: **[s1.md](./s1.md)**. **S2** is next (`open` until activated).
 
 ### S1
 
@@ -412,4 +412,5 @@ Rollback: S1 is unused if S2/S3 never ship. S2 without S3 stores nothing the UI 
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: device-flow protocol + T1–T8 (2026-09-05) |
 | 1.0.0 | S0: analysis + locked GitHub App device flow + QA T1–T14 (2026-09-05) |

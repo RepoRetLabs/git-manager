@@ -1,7 +1,7 @@
 ---
 title: "github-v1 — program annex"
 description: Open github-v1 annex index (GitHub App device-flow sign-in). Linked from the workboard Optional annex field.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -10,6 +10,7 @@ doc_type: plan
 related:
   - ../../WORKBOARD.md
   - ./OOO.md
+  - ./s1.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ../../../kit/rules/workboard.md
@@ -26,8 +27,8 @@ last_updated: "2026-09-05"
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-v1` |
-| **Status** | `active` (S0 shipped; S1 next) |
-| **Next phase** | S1 — device-flow protocol + `GET /user` against injectable HTTP |
+| **Status** | `active` (S1 shipped; S2 next) |
+| **Next phase** | S2 — libsecret + soup3 + SECURITY rewrite |
 | **L4 owners to update on ship** | S2: `SECURITY.md` · packaging Depends. S3: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `data/git-mgr.1` · gschema |
 
 ## Contents of this annex
@@ -36,6 +37,7 @@ last_updated: "2026-09-05"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | OAuth analysis, locked design, QA contracts T1–T14, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (device-flow protocol + `GET /user`) |
 
 ## Rules
 
