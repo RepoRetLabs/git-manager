@@ -1,7 +1,7 @@
 ---
 title: "work-v2 — order of operations"
 description: Unified Changes/History sidebar: one width, DropDown removed, History/Changes switcher buttons with GtkStack slide-up/slide-down. Open while work-v2 is on the workboard.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -245,7 +245,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 i
 
 ### Active phase brief
 
-S1 is **`active`**. S2 omitted until activated.
+S1 is **`done`** (`9536e91`). S2 is **`active`**.
 
 ### S1
 
@@ -257,6 +257,17 @@ S1 is **`active`**. S2 omitted until activated.
 | **Allow** | `crates/app/src/window.rs` (helpers + `picker_size` tests) |
 | **Deny** | DropDown / HeaderBar widgets; L4 product sentences; `git.rs`; `chrome.rs`; Nautilus |
 | **Exit** | T1–T6 pass; `cargo fmt --check` + kit clippy; `cargo test --all-targets`; DropDown still the switcher |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Unified width and slide helpers exist. Title DropDown still switches. Composer is a Changes bottom bar. |
+| **Issue** | G1–G3 require buttons + slide; DropDown must go. |
+| **Fix** | `sidebar_mode` cell; History/Changes switcher buttons; `apply_sidebar_mode(..., reason)` sets GtkStack transition; wizard has its own History button; L4 + CHANGELOG. |
+| **Allow** | `crates/app/src/window.rs`; L4 listed in §7; this annex; workboard |
+| **Deny** | Shared ScrolledWindow; `git.rs`; Nautilus; new shortcuts; auto-switch on refresh |
+| **Exit** | No DropDown; G2–G3; L4 + CHANGELOG; Domain B/A + `cargo test --all-targets` |
 
 ---
 
@@ -318,4 +329,5 @@ Rollback: revert the phase commit; work-v1 dropdown + two widths remain in `docs
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S2 brief filled; S1 shipped `9536e91` (2026-09-04) |
 | 1.0.0 | S0: analysis + locked shell + QA contracts (2026-09-04) |

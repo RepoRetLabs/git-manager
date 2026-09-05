@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.24.0"
+version: "1.25.0"
 status: current
 audience:
   - ai-agents
@@ -45,8 +45,8 @@ last_updated: "2026-09-04"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts | `done` | `3bfc1b6` | Tracker: [plan/work-v2/OOO.md](./plan/work-v2/OOO.md) |
-| S1 | Unified width + `SidebarSlide` helpers | `done` | — | Both modes 240–300 / 0.27; DropDown still switches |
-| S2 | Switcher buttons + stack animation + L4 | `open` | — | Remove DropDown; G2–G3; promote L4 |
+| S1 | Unified width + `SidebarSlide` helpers | `done` | `9536e91` | Both modes 240–300 / 0.27; DropDown still switches |
+| S2 | Switcher buttons + stack animation + L4 | `done` | — | Remove DropDown; G2–G3; promote L4 |
 
 ### Last program — kit-upgrade-2.13 (complete)
 
@@ -87,7 +87,8 @@ last_updated: "2026-09-04"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 **S1** unified width + `SidebarSlide` helpers. Next is S2.
+- 2026-09-04 **S2** switcher buttons + stack animation + L4. work-v2 phases complete.
+- 2026-09-04 **S1** unified width + `SidebarSlide` helpers (`9536e91`). Next is S2.
 - 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).
 - 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
 - 2026-09-04 **K2** filled hub overlay (`5f10967`).

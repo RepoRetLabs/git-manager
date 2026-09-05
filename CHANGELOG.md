@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- History and Changes share one sidebar width (240–300px). Switcher buttons replace the title DropDown: History at the bottom of Changes (above the commit composer) slides down to History; Changes at the top of History slides up. Open-repo auto-mode and the Conflicts wizard do not animate.
 - Upgraded repo-kit baseline to 2.13.0
 - Changes shows the same local-branch dropdown as History. Uncommitted work selects the current checkout (walks that ref; does not checkout).
 - Changes Unstaged | Stage all and Staged | Unstage all heading rows use a tinted error-red / success-green background. Unstaged heading is error red; Staged heading is success green. Stage all and + are success green; Unstage all and − are error red.
