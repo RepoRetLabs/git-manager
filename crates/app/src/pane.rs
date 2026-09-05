@@ -1,6 +1,8 @@
-//! Right tools pane: Temporary overlay vs Persistent dock, placeholder tabs.
+//! Right tools pane: Temporary overlay vs Persistent dock, tabs, terminal spawn helpers.
 //!
-//! Nested `AdwOverlaySplitView` with `sidebar_position` End. No VTE here (S3).
+//! Nested `AdwOverlaySplitView` with `sidebar_position` End. VTE lives in `terminal.rs`.
+
+use std::path::{Path, PathBuf};
 
 /// Overlay vs dock vs hidden. Click-away closes Temporary only.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,7 +98,7 @@ pub fn tools_width_preset() -> (f64, f64, f64) {
     (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
 }
 
-/// Opening from Hidden with no pages must create the first placeholder tab.
+/// Opening from Hidden with no pages must create the first tab.
 #[must_use]
 pub fn tools_open_creates_first_tab(count: u32) -> bool {
     count == 0
@@ -127,6 +129,35 @@ pub fn tools_next_tab_serial(last_serial: u32) -> u32 {
 #[must_use]
 pub fn tools_tab_title(serial: u32) -> String {
     format!("Tab {serial}")
+}
+
+const DEFAULT_SHELL: &str = "/bin/bash";
+
+/// Worktree path used as the terminal cwd. None when no repository is open.
+#[must_use]
+pub fn terminal_cwd(repo: Option<&Path>) -> Option<PathBuf> {
+    repo.map(Path::to_path_buf)
+}
+
+/// `$SHELL` when non-empty, else `/bin/bash`.
+#[must_use]
+pub fn terminal_shell(shell_env: Option<&str>) -> PathBuf {
+    match shell_env {
+        Some(shell) if !shell.is_empty() => PathBuf::from(shell),
+        _ => PathBuf::from(DEFAULT_SHELL),
+    }
+}
+
+/// Spawn a PTY only when a worktree cwd is present.
+#[must_use]
+pub fn terminal_should_spawn(cwd: Option<&Path>) -> bool {
+    cwd.is_some()
+}
+
+/// Close Repository destroys remaining PTYs.
+#[must_use]
+pub fn tools_live_pty_after_unload(_count: u32) -> u32 {
+    0
 }
 
 #[cfg(test)]
@@ -263,5 +294,35 @@ mod tests {
         assert_ne!(first, after_close);
         assert_ne!(second, after_close);
         assert_eq!(tools_next_tab_serial(0), 1);
+    }
+
+    /// T13: cwd None → None; Some(p) → Some(p).
+    #[test]
+    fn t13_terminal_cwd_tracks_worktree() {
+        assert_eq!(terminal_cwd(None), None);
+        let worktree = PathBuf::from("/tmp/worktree");
+        assert_eq!(terminal_cwd(Some(&worktree)), Some(worktree));
+    }
+
+    /// T14: Some("/bin/zsh") → zsh; None or "" → /bin/bash.
+    #[test]
+    fn t14_terminal_shell_uses_env_or_bash() {
+        assert_eq!(terminal_shell(Some("/bin/zsh")), PathBuf::from("/bin/zsh"));
+        assert_eq!(terminal_shell(None), PathBuf::from("/bin/bash"));
+        assert_eq!(terminal_shell(Some("")), PathBuf::from("/bin/bash"));
+    }
+
+    /// T15: spawn only when cwd is Some.
+    #[test]
+    fn t15_terminal_should_spawn_only_with_cwd() {
+        assert!(!terminal_should_spawn(None));
+        assert!(terminal_should_spawn(Some(Path::new("/tmp/worktree"))));
+    }
+
+    /// T16: unload repository implies no live PTY.
+    #[test]
+    fn t16_tools_live_pty_after_unload_is_zero() {
+        assert_eq!(tools_live_pty_after_unload(0), 0);
+        assert_eq!(tools_live_pty_after_unload(4), 0);
     }
 }

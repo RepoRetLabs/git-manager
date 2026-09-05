@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
-version: "1.1.15"
+version: "1.1.16"
 status: current
 audience:
   - developers
@@ -64,6 +64,7 @@ sudo apt install \
   libgtk-4-dev \
   libadwaita-1-dev \
   libgtksourceview-5-dev \
+  libvte-2.91-gtk4-dev \
   libgit2-dev \
   libsecret-1-dev \
   pkg-config \
@@ -77,6 +78,7 @@ sudo apt install \
 | `libgtk-4-dev`           | GTK4 core widgets and rendering              |
 | `libadwaita-1-dev`       | GNOME HIG widgets, styling, adaptive layout  |
 | `libgtksourceview-5-dev` | Syntax highlighting widget (GtkSourceView 5) |
+| `libvte-2.91-gtk4-dev`   | VTE terminal widget (GTK 4)                  |
 | `libgit2-dev`            | Low-level Git library                        |
 | `libsecret-1-dev`        | Optional: GNOME keyring integration          |
 | `pkg-config`             | Required for discovering library flags       |
@@ -95,6 +97,7 @@ Add these to your project’s `Cargo.toml`. Most can also be installed system-wi
 | `gtk4`           | `librust-gtk4-dev`                | GTK4 Rust bindings                   |
 | `libadwaita`     | `librust-libadwaita-dev`          | libadwaita bindings (GNOME HIG)      |
 | `sourceview5`    | `librust-sourceview5-dev`         | GtkSourceView 5 bindings             |
+| `vte4`           | (Cargo; distro `libvte-2.91-gtk4`) | VTE GTK 4 terminal widget          |
 | `glib`           | (pulled in by gtk4)               | GObject / event loop                 |
 | `gio`            | (pulled in by gtk4)               | Application & file I/O helpers       |
 
@@ -153,7 +156,7 @@ anyhow = "1"
 └──────────────────────────────────────────────────────────────┘
 ```
 
-Chrome: one OverlaySplitView. Sidebar switches **Changes** and **History** with pinned buttons and a slide-up/slide-down stack animation (Ctrl+Up Changes, Ctrl+Down History). The local-branch dropdown sits on the window HeaderBar to the right of the F9 sidebar button (a dirty Changes view selects the current checkout; walks that ref, does not checkout). HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; path button 240px, centered in the header (accent border pulses while no repository is open and the window is active; hidden while inactive); dropdown 400px centered under the button; Ctrl+O toggles the list (no focus ring); Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9 (left sidebar) and F4 (right Tools pane: overlay click-away, Pin docks and shifts the preview without replaying the slide; one chrome bar with pin, tabs, and collapse, no Tools title; last tab close hides the pane) plus the branch dropdown and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes lists live in the sidebar (History-style icon and basename); + stages one file and − unstages one; **Stage all** / **Unstage all** sit on the Unstaged / Staged headings (Unstaged | Stage all and Staged | Unstage all heading rows use a tinted error-red / success-green background; Unstaged heading is error red; Staged heading is success green; Stage all and + are success green; Unstage all and − are error red). Click a path for the same Before / After preview as History (idle status refresh does not re-paint unchanged sides; History paints on file click); Up/Down move between files then the History button (Enter opens History; the next Down selects the first History commit), + stages, − unstages, Ctrl++ stages all, Ctrl+− unstages all (except in the composer); History Up/Down move between the Changes button (Enter opens Changes; the next Down selects the first Changes file), commits, and expanded files; Page Up/Down move the selection by one view; Home and End jump to the first and last list row (not in the composer); Right or Enter expands, Left or Escape deselects a file then collapses; after Escape, arrows continue from the last place; Escape deselects the selected file in Changes and History (except in the composer or repository list); the commit composer is one card (subject on the first line with overflow past 50 characters in error color, comment grows and is wrapped to 72 columns on commit, smaller Commit in the comment corner; Ctrl+Enter opens the confirm dialog, Enter confirms). While the index is conflicted, Changes shows a helper (remaining paths + Ours / Theirs / Result) instead of Unstaged / Staged. Live refresh watches `.git` (no silent fetch). History and Changes share one sidebar width (240–300px).
+Chrome: one OverlaySplitView. Sidebar switches **Changes** and **History** with pinned buttons and a slide-up/slide-down stack animation (Ctrl+Up Changes, Ctrl+Down History). The local-branch dropdown sits on the window HeaderBar to the right of the F9 sidebar button (a dirty Changes view selects the current checkout; walks that ref, does not checkout). HeaderBar **path button** (window overlay flush under the button: projects library, last-opened then mtime; list height animates from the button; height hugs a short list, else `min(90% of window, space under the button)` and follows resize; button stays visible and joins the list when open; path button 240px, centered in the header (accent border pulses while no repository is open and the window is active; hidden while inactive); dropdown 400px centered under the button; Ctrl+O toggles the list (no focus ring); Up/Down/Home/End move in it; letter keys jump to a matching name; Escape closes and restores focus; does not move the canvas). F9 (left sidebar) and F4 (right Tools pane: overlay click-away, Pin docks and shifts the preview without replaying the slide; one chrome bar with pin, tabs, and collapse, no Tools title; last tab close hides the pane; each tab is a VTE `$SHELL` in the worktree) plus the branch dropdown and Fetch/Push are hidden until a repository is open. **Open Repository…** (folder chooser) and **Close Repository** live in the primary menu (Close does not quit). History page is the existing OverlaySplitView (`empty` | `open`). Empty is a StatusPage; pick a repository from the path button (not Restore Session). Changes lists live in the sidebar (History-style icon and basename); + stages one file and − unstages one; **Stage all** / **Unstage all** sit on the Unstaged / Staged headings (Unstaged | Stage all and Staged | Unstage all heading rows use a tinted error-red / success-green background; Unstaged heading is error red; Staged heading is success green; Stage all and + are success green; Unstage all and − are error red). Click a path for the same Before / After preview as History (idle status refresh does not re-paint unchanged sides; History paints on file click); Up/Down move between files then the History button (Enter opens History; the next Down selects the first History commit), + stages, − unstages, Ctrl++ stages all, Ctrl+− unstages all (except in the composer); History Up/Down move between the Changes button (Enter opens Changes; the next Down selects the first Changes file), commits, and expanded files; Page Up/Down move the selection by one view; Home and End jump to the first and last list row (not in the composer); Right or Enter expands, Left or Escape deselects a file then collapses; after Escape, arrows continue from the last place; Escape deselects the selected file in Changes and History (except in the composer or repository list); the commit composer is one card (subject on the first line with overflow past 50 characters in error color, comment grows and is wrapped to 72 columns on commit, smaller Commit in the comment corner; Ctrl+Enter opens the confirm dialog, Enter confirms). While the index is conflicted, Changes shows a helper (remaining paths + Ours / Theirs / Result) instead of Unstaged / Staged. Live refresh watches `.git` (no silent fetch). History and Changes share one sidebar width (240–300px).
 
 **Data flow**:
 1. Open repository with `git2::Repository`.
@@ -182,7 +185,7 @@ Browse and live refresh are local (no sockets). Restore is a confirmed one-branc
 sudo apt update
 sudo apt install \
   libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
-  libgit2-dev libsecret-1-dev \
+  libvte-2.91-gtk4-dev libgit2-dev libsecret-1-dev \
   librust-gtk4-dev librust-libadwaita-dev librust-sourceview5-dev \
   librust-git2-dev librust-auth-git2-dev \
   pkg-config meson ninja-build build-essential git
@@ -192,7 +195,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**pane-v1** S3). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/pane-v1/OOO.md) (S2 tabs shipped; S3 VTE).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**pane-v1** complete). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 

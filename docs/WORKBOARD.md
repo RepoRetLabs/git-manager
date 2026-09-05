@@ -49,8 +49,8 @@ last_updated: "2026-09-05"
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
 | S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | `1c1ebb3` | T1–T7; pin fix `6cd34eb` |
-| S2 | AdwTabView tabs; last close hides pane | `done` | — | T9–T12; [s2.md](./plan/pane-v1/s2.md) |
-| S3 | VTE terminal + SECURITY + meson/Debian | `active` | — | T13–T16; G3 |
+| S2 | AdwTabView tabs; last close hides pane | `done` | `c3c672e` | T9–T12; [s2.md](./plan/pane-v1/s2.md) |
+| S3 | VTE terminal + SECURITY + meson/Debian | `done` | — | T13–T16; G3; [s3.md](./plan/pane-v1/s3.md) |
 
 ### Last program — work-v2 (complete)
 
@@ -99,6 +99,7 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree). pane-v1 complete.
 - 2026-09-05 Tools chrome: pin, tabs, collapse on one bar (no Tools title).
 - 2026-09-05 **S2** Tools pane tabs; last close hides. Next is S3 (VTE).
 - 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.

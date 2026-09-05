@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.17"
+version: "2.7.18"
 status: current
 audience:
   - developers
@@ -149,6 +149,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
+| Tools terminal | `crates/app/src/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
 | Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
@@ -201,7 +202,7 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
-| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
+| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`) + VTE GTK4 (`vte4` 0.10 `v0_80`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
 | **Python** | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` (exit 0, score **10.00/10**) | `python3 -m bandit -r extensions/nautilus` | Optional Nautilus extension only. Runtime GI is Debian `python3-nautilus` (no pip deps row). `build-aux/certify.py` is a helper, not this surface. |
 
 Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B. No pip-audit row: the extension has no PyPI dependencies.
@@ -332,6 +333,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.18 | Map tools terminal (`terminal.rs` / vte4 0.10) (2026-09-05) |
 | 2.7.17 | pane-v1 S3 next (VTE) after S2 tabs (2026-09-05) |
 | 2.7.16 | Map pane-v1 Optional annex (right tools pane) (2026-09-05) |
 | 2.7.15 | Archive work-v2 annex (S0–S2 shipped) (2026-09-04) |

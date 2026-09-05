@@ -35,6 +35,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Tools pane tabs run a VTE terminal (`$SHELL` in the open worktree). Distro `libvte-2.91-gtk4`; Close Repository ends remaining PTYs.
 - The Tools pane hosts multiple tabs. New tab is on the tab bar; closing the last tab hides the pane.
 - A right Tools pane (F4) overlays the preview and hides on click-away. Pin docks it and shrinks the preview. Hidden until a repository is open.
 - Page Up/Down move the Changes or History selection by one view. Home and End jump to the first and last list row (not while typing in the composer).

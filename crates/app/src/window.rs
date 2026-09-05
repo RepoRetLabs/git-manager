@@ -30,6 +30,7 @@ use crate::library;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::recents;
+use crate::terminal;
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
@@ -252,6 +253,7 @@ struct HistoryReload {
     tools_pin: gtk::ToggleButton,
     tools_tabs: adw::TabView,
     tools_tab_serial: Rc<Cell<u32>>,
+    tools_live_pty: Rc<Cell<u32>>,
     tools_toggle: gtk::ToggleButton,
     toggle_tools: gio::SimpleAction,
     ignore_tools: Rc<Cell<bool>>,
@@ -760,6 +762,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_pin: tools_pin.clone(),
         tools_tabs: tools_tabs.clone(),
         tools_tab_serial: Rc::new(Cell::new(0)),
+        tools_live_pty: Rc::new(Cell::new(0)),
         tools_toggle: tools_toggle.clone(),
         toggle_tools: toggle_tools.clone(),
         ignore_tools: Rc::new(Cell::new(false)),
@@ -843,7 +846,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     tools_new_tab.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| add_tools_placeholder_tab(&reload)
+        move |_| add_tools_terminal_tab(&reload)
     ));
     reload.tools_tabs.connect_close_page(clone!(
         #[strong]
@@ -2577,7 +2580,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     let want_show = pane::tools_pane_show_sidebar(mode);
     let want_collapsed = pane::tools_pane_collapsed(mode);
     if want_show {
-        ensure_tools_placeholder_tab(reload);
+        ensure_tools_terminal_tab(reload);
         // Pin first: collapsing otherwise hides the sidebar, then
         // set_show_sidebar(true) slides it out again.
         split.set_pin_sidebar(pane::tools_split_pin_sidebar(mode));
@@ -2663,26 +2666,23 @@ fn build_tools_pane() -> (
     (pane, pin, collapse, tabs, new_tab)
 }
 
-fn tools_placeholder_page(title: &str) -> adw::StatusPage {
-    adw::StatusPage::builder()
-        .title(title)
-        .icon_name("sidebar-show-right-symbolic")
-        .build()
-}
-
-fn add_tools_placeholder_tab(reload: &HistoryReload) {
+fn add_tools_terminal_tab(reload: &HistoryReload) {
     let expected = pane::tools_tab_count_after_new(reload.tools_tabs.n_pages() as u32);
     let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
     reload.tools_tab_serial.set(serial);
     let title = pane::tools_tab_title(serial);
-    let page = reload.tools_tabs.append(&tools_placeholder_page(&title));
+    let child = terminal::tools_tab_child(
+        reload.opened_repo.borrow().as_deref(),
+        &reload.tools_live_pty,
+    );
+    let page = reload.tools_tabs.append(&child);
     page.set_title(&title);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
 }
 
-fn ensure_tools_placeholder_tab(reload: &HistoryReload) {
+fn ensure_tools_terminal_tab(reload: &HistoryReload) {
     if pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32) {
-        add_tools_placeholder_tab(reload);
+        add_tools_terminal_tab(reload);
     }
 }
 
@@ -2692,6 +2692,9 @@ fn close_all_tools_tabs(reload: &HistoryReload) {
         view.close_page(&view.nth_page(0));
     }
     reload.tools_tab_serial.set(0);
+    reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
+        reload.tools_live_pty.get(),
+    ));
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {

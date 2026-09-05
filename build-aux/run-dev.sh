@@ -39,6 +39,7 @@ if [ "$do_build" = 1 ]; then
     }
     check_pc gtk4 libgtk-4-dev
     check_pc libadwaita-1 libadwaita-1-dev
+    check_pc vte-2.91-gtk4 libvte-2.91-gtk4-dev
     check_pc libgit2 libgit2-dev
     check_pc gtksourceview-5 libgtksourceview-5-dev
     if [ -n "$missing_pc" ]; then
@@ -52,6 +53,11 @@ if [ "$do_build" = 1 ]; then
         case " ${missing_pc} " in
             *" gtksourceview-5 "*)
                 echo "libgtksourceview-5.so (runtime) does not provide gtksourceview-5.pc; install libgtksourceview-5-dev." >&2
+                ;;
+        esac
+        case " ${missing_pc} " in
+            *" vte-2.91-gtk4 "*)
+                echo "libvte-2.91-gtk4.so (runtime) does not provide vte-2.91-gtk4.pc; install libvte-2.91-gtk4-dev." >&2
                 ;;
         esac
         exit 1

@@ -19,6 +19,7 @@ git2 = { workspace = true, default-features = false, features = ["https", "ssh"]
 libgit2-sys = { workspace = true, default-features = false }
 auth-git2.workspace = true
 sourceview5.workspace = true
+vte4.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,7 +1,7 @@
 ---
 title: "pane-v1 — order of operations"
 description: Right tools pane: temporary overlay vs persistent dock, tabs, and a VTE terminal matching GNOME/Debian. Open while pane-v1 is active on the workboard.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -215,7 +215,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 w
 
 ### Active phase brief
 
-S0 is **`done`** (`3832083`). S1 is **`done`** (`1c1ebb3`). S2 is **`done`**. S3 is **`active`**.
+S0 is **`done`** (`3832083`). S1 is **`done`** (`1c1ebb3`). S2 is **`done`** (`c3c672e`). S3 is **`done`**.
 
 ### S1
 
@@ -296,6 +296,7 @@ Rollback: revert the phase commit; left sidebar and preview stay as work-v2.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S3 VTE shipped |
 | 1.0.3 | Tools chrome: pin, tabs, collapse on one bar; no title |
 | 1.0.2 | S2 tabs shipped; S3 VTE brief active |
 | 1.0.1 | Pin uses OverlaySplitView pin-sidebar; overlay/dock width 360px |
