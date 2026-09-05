@@ -73,13 +73,11 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.toggle-history", &["F9", "<Control>bracketleft"]);
     app.set_accels_for_action("win.toggle-tools", &["F4", "<Control>bracketright"]);
     app.set_accels_for_action("win.new-tools-tab", &["<Control><Shift>t"]);
+    app.set_accels_for_action("win.cycle-tools-session", &["<Control>equal"]);
     app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
     app.set_accels_for_action("win.show-history", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
-    app.set_accels_for_action(
-        "win.stage-all",
-        &["<Control>plus", "<Control>KP_Add", "<Control>equal"],
-    );
+    app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
     app.set_accels_for_action(
         "win.unstage-all",
         &["<Control>minus", "<Control>KP_Subtract"],

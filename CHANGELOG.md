@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Stage all** is Ctrl++ (and the keypad plus). Ctrl+= switches Tools sessions.
 - Tools terminal colors follow the GNOME (Ptyxis) light and dark palettes, `COLORFGBG`, and the system accent for selection. They update when the app style or accent changes.
 - The Tools pane chrome is a maximize control and New tab on the left, then tabs. Maximize and restore use the window-maximize and window-restore icons; the maximize glyph is larger inside the same 34px control. New tab uses the GNOME Terminal `tab-new` icon. Maximize width is kept when hiding and showing the pane (Close Repository forgets it). There is no pin or collapse; the overlay stays until F4, Ctrl+], last-tab close, Esc in the pane, or `exit` in the last tab.
 - The Tools pane covers half the file preview. Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion.
@@ -44,6 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- A Tools tab-bar session switcher (Ctrl+=) cycles worktrees that have an active terminal session. Idle unused shells do not count. Ctrl+O repository rows show a dot when that tree has an active session.
 - Ctrl+Shift+T opens a new Tools tab for the current repository (opens the pane if it is hidden).
 - Tools tabs keep a hidden id tied to the worktree. Switching repositories parks the previous tabs and restores the last tab for the new tree, or creates one if that tree has none and the previous tree had a terminal session.
 - Ctrl+[ shows or hides the left sidebar; Ctrl+] shows or hides the Tools pane (F9 and F4 still work).

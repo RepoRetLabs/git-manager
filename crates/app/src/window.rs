@@ -437,6 +437,7 @@ struct HistoryReload {
     library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
     library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Label)>>>,
+    library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
@@ -461,6 +462,9 @@ struct HistoryReload {
     tools_ignore_tabs: Rc<Cell<bool>>,
     tools_live_pty: Rc<Cell<u32>>,
     new_tools_tab: gio::SimpleAction,
+    tools_sessions: gtk::Button,
+    cycle_tools_session: gio::SimpleAction,
+    tools_active: Rc<RefCell<HashSet<u32>>>,
     tools_toggle: gtk::ToggleButton,
     tools_full: gtk::ToggleButton,
     tools_expanded: Rc<Cell<bool>>,
@@ -685,7 +689,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
-    let (tools_page, tools_tabs, tools_new_tab, tools_full) = build_tools_pane();
+    let (tools_page, tools_tabs, tools_new_tab, tools_full, tools_sessions) = build_tools_pane();
     let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
     let tools_split = adw::OverlaySplitView::builder()
         .sidebar(&tools_page)
@@ -923,6 +927,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     toggle_tools.set_enabled(false);
     let new_tools_tab = gio::SimpleAction::new("new-tools-tab", None);
     new_tools_tab.set_enabled(false);
+    let cycle_tools_session = gio::SimpleAction::new("cycle-tools-session", None);
+    cycle_tools_session.set_enabled(false);
     header.pack_end(&tools_toggle);
 
     let toolbar = adw::ToolbarView::new();
@@ -965,6 +971,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_monitors: Rc::new(RefCell::new(Vec::new())),
         library_hint_debounce: Rc::new(RefCell::new(None)),
         library_hints: Rc::new(RefCell::new(Vec::new())),
+        library_session_dots: Rc::new(RefCell::new(Vec::new())),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
@@ -987,6 +994,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_ignore_tabs: Rc::new(Cell::new(false)),
         tools_live_pty: Rc::new(Cell::new(0)),
         new_tools_tab: new_tools_tab.clone(),
+        tools_sessions: tools_sessions.clone(),
+        cycle_tools_session: cycle_tools_session.clone(),
+        tools_active: Rc::new(RefCell::new(HashSet::new())),
         tools_toggle: tools_toggle.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
@@ -1095,6 +1105,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| activate_new_tools_tab(&reload)
     ));
+    reload.cycle_tools_session.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_cycle_tools_session(&reload)
+    ));
+    reload.tools_sessions.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| activate_cycle_tools_session(&reload)
+    ));
     reload.tools_tabs.connect_selected_page_notify(clone!(
         #[strong]
         reload,
@@ -1118,6 +1138,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             view.close_page_finish(page, true);
             if let Some(serial) = serial {
                 forget_tools_tab_serial(&reload, serial);
+                sync_tools_session_switcher(&reload);
+                sync_library_session_dots(&reload);
             }
             if pane::tools_close_last_hides(remaining) {
                 if pane::tools_reset_serial_on_last_close(
@@ -1493,6 +1515,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
     window.add_action(&reload.new_tools_tab);
+    window.add_action(&reload.cycle_tools_session);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.commit_action);
@@ -3015,7 +3038,8 @@ fn sync_tools_full_button(reload: &HistoryReload) {
 
 const TOOLS_PANE_CSS: &str = "
 .tools-pane-tabs button.tools-maximize,
-.tools-pane-tabs button.tools-new-tab {
+.tools-pane-tabs button.tools-new-tab,
+.tools-pane-tabs button.tools-sessions {
   min-width: 34px;
   min-height: 34px;
   max-width: 34px;
@@ -3047,6 +3071,7 @@ fn build_tools_pane() -> (
     adw::TabView,
     gtk::Button,
     gtk::ToggleButton,
+    gtk::Button,
 ) {
     install_tools_pane_css();
     let full = gtk::ToggleButton::builder()
@@ -3068,6 +3093,18 @@ fn build_tools_pane() -> (
         .css_classes(["flat", "tools-new-tab"])
         .build();
     new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
+    let sessions = gtk::Button::builder()
+        .icon_name("view-paged-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Switch session",
+            "<Control>equal",
+        ))
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .css_classes(["flat", "tools-sessions"])
+        .build();
+    sessions.update_property(&[gtk::accessible::Property::Label("Switch session")]);
     let start = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     start.append(&full);
     start.append(&new_tab);
@@ -3079,13 +3116,14 @@ fn build_tools_pane() -> (
     bar.set_autohide(false);
     bar.set_hexpand(true);
     bar.set_start_action_widget(Some(&start));
+    bar.set_end_action_widget(Some(&sessions));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
     pane.upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label("Tools")]);
     pane.add_top_bar(&bar);
     pane.set_content(Some(&tabs));
-    (pane, tabs, new_tab, full)
+    (pane, tabs, new_tab, full, sessions)
 }
 
 fn add_tools_terminal_tab(reload: &HistoryReload) {
@@ -3106,6 +3144,7 @@ fn add_tools_terminal_tab(reload: &HistoryReload) {
     }
     bind_tools_tab_title(&page, &title);
     bind_tools_tab_exit(reload, &page);
+    bind_tools_tab_session(reload, &page, serial);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
     grab_tools_terminal_focus(reload);
 }
@@ -3177,6 +3216,26 @@ fn bind_tools_tab_exit(reload: &HistoryReload, page: &adw::TabPage) {
     ));
 }
 
+fn bind_tools_tab_session(reload: &HistoryReload, page: &adw::TabPage, serial: u32) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    term.connect_commit(clone!(
+        #[strong]
+        reload,
+        move |_, text, _| {
+            if !pane::tools_tab_is_session(!text.is_empty()) {
+                return;
+            }
+            if !reload.tools_active.borrow_mut().insert(serial) {
+                return;
+            }
+            sync_tools_session_switcher(&reload);
+            sync_library_session_dots(&reload);
+        }
+    ));
+}
+
 fn ensure_tools_terminal_tab(reload: &HistoryReload) {
     if pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32) {
         add_tools_terminal_tab(reload);
@@ -3196,6 +3255,8 @@ fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_ignore_tabs.set(false);
     reload.tools_tab_serial.set(0);
     reload.tools_repo_last.borrow_mut().clear();
+    reload.tools_active.borrow_mut().clear();
+    sync_tools_session_switcher(reload);
     reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
         reload.tools_live_pty.get(),
     ));
@@ -4655,6 +4716,66 @@ fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
         .tools_repo_last
         .borrow_mut()
         .retain(|_, v| *v != serial);
+    reload.tools_active.borrow_mut().remove(&serial);
+}
+
+fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
+    let active = reload.tools_active.borrow();
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for view in [&reload.tools_tabs, &reload.tools_park] {
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            let Some(id) = page.keyword() else {
+                continue;
+            };
+            let Some(serial) = pane::tools_tab_id_serial(&id) else {
+                continue;
+            };
+            if !active.contains(&serial) {
+                continue;
+            }
+            let Some(repo) = pane::tools_tab_id_repo(&id) else {
+                continue;
+            };
+            if !repos.iter().any(|path| path.as_path() == repo) {
+                repos.push(repo.to_path_buf());
+            }
+        }
+    }
+    repos.sort();
+    repos
+}
+
+fn sync_tools_session_switcher(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    let next = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos);
+    let on = next.is_some();
+    reload.cycle_tools_session.set_enabled(on);
+    reload.tools_sessions.set_sensitive(on);
+}
+
+fn activate_cycle_tools_session(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    let Some(next) = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos)
+    else {
+        return;
+    };
+    let next = next.to_path_buf();
+    load_history(&next, reload);
+    if reload.opened_repo.borrow().as_deref() != Some(next.as_path()) {
+        return;
+    }
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+}
+
+fn sync_library_session_dots(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    for (path, dot) in reload.library_session_dots.borrow().iter() {
+        let on = repos.iter().any(|repo| repo == path);
+        dot.set_visible(on);
+    }
 }
 
 fn tools_tab_serials(view: &adw::TabView) -> Vec<u32> {
@@ -4743,6 +4864,7 @@ fn sync_tools_tabs_on_repo_change(reload: &HistoryReload, previous: Option<&Path
     if create {
         add_tools_terminal_tab(reload);
     }
+    sync_tools_session_switcher(reload);
 }
 
 /// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.
@@ -4760,10 +4882,7 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
         app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
         app.set_accels_for_action("win.show-history", &["<Control>Down"]);
         app.set_accels_for_action("win.commit", &["<Control>Return"]);
-        app.set_accels_for_action(
-            "win.stage-all",
-            &["<Control>plus", "<Control>KP_Add", "<Control>equal"],
-        );
+        app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
         app.set_accels_for_action(
             "win.unstage-all",
             &["<Control>minus", "<Control>KP_Subtract"],
@@ -5647,6 +5766,7 @@ fn fill_library(reload: &HistoryReload) {
         reload.library_list.remove(&row);
     }
     reload.library_hints.borrow_mut().clear();
+    reload.library_session_dots.borrow_mut().clear();
     reload.library_monitors.borrow_mut().clear();
     if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
         id.remove();
@@ -5763,7 +5883,22 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
         .subtitle_lines(1)
         .activatable(true)
         .build();
+    let session_dot = gtk::Image::from_icon_name("media-record-symbolic");
+    session_dot.add_css_class("changes-pending-dot");
+    session_dot.set_pixel_size(8);
+    session_dot.set_valign(gtk::Align::Center);
+    session_dot.set_tooltip_text(Some("Active terminal session"));
+    session_dot.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
+    let has_session = collect_tools_session_repos(reload)
+        .iter()
+        .any(|repo| repo == path);
+    session_dot.set_visible(has_session);
+    row.add_prefix(&session_dot);
     row.add_prefix(&gtk::Image::from_icon_name("folder-git-symbolic"));
+    reload
+        .library_session_dots
+        .borrow_mut()
+        .push((path.to_path_buf(), session_dot));
     let hint = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(12)

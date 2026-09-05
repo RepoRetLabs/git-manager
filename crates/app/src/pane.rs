@@ -370,6 +370,36 @@ pub fn tools_tab_transfer_append_at(dest_n_pages: u32) -> i32 {
     i32::try_from(dest_n_pages).unwrap_or(i32::MAX).max(0)
 }
 
+/// An idle `$SHELL` at the worktree prompt is not a session until the user types.
+#[must_use]
+pub fn tools_tab_is_session(user_input: bool) -> bool {
+    user_input
+}
+
+/// Next worktree with an active session. Wraps. None when there is nowhere to go.
+#[must_use]
+pub fn tools_next_session_repo<'a>(
+    current: Option<&Path>,
+    active: &'a [PathBuf],
+) -> Option<&'a Path> {
+    match active {
+        [] => None,
+        [only] => {
+            if current == Some(only.as_path()) {
+                None
+            } else {
+                Some(only.as_path())
+            }
+        }
+        rest => {
+            let next = current
+                .and_then(|cur| rest.iter().position(|path| path.as_path() == cur))
+                .map_or(0, |i| (i + 1) % rest.len());
+            Some(rest[next].as_path())
+        }
+    }
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.
@@ -773,6 +803,34 @@ mod tests {
         assert_eq!(tools_tab_transfer_append_at(1), 1);
         assert_eq!(tools_tab_transfer_append_at(4), 4);
         assert!(tools_tab_transfer_append_at(0) >= 0);
+    }
+
+    #[test]
+    fn tools_tab_is_session_only_after_user_input() {
+        assert!(!tools_tab_is_session(false));
+        assert!(tools_tab_is_session(true));
+    }
+
+    #[test]
+    fn tools_next_session_repo_cycles_and_skips_when_alone() {
+        let a = PathBuf::from("/a");
+        let b = PathBuf::from("/b");
+        let c = PathBuf::from("/c");
+        assert_eq!(tools_next_session_repo(Some(&a), &[]), None);
+        let only_a = [a.clone()];
+        assert_eq!(tools_next_session_repo(Some(&a), &only_a), None);
+        let only_b = [b.clone()];
+        assert_eq!(
+            tools_next_session_repo(Some(&a), &only_b),
+            Some(b.as_path())
+        );
+        assert_eq!(tools_next_session_repo(None, &only_a), Some(a.as_path()));
+        let two = [a.clone(), b.clone()];
+        assert_eq!(tools_next_session_repo(Some(&a), &two), Some(b.as_path()));
+        assert_eq!(tools_next_session_repo(Some(&b), &two), Some(a.as_path()));
+        let three = [a.clone(), b.clone(), c.clone()];
+        assert_eq!(tools_next_session_repo(Some(&b), &three), Some(c.as_path()));
+        assert_eq!(tools_next_session_repo(Some(&c), &three), Some(a.as_path()));
     }
 
     /// T13: cwd None → None; Some(p) → Some(p).
