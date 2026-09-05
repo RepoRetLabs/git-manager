@@ -108,10 +108,48 @@ pub fn tools_half_width(content_width: i32) -> i32 {
     (f64::from(content_width) * TOOLS_FRACTION).round().max(1.0) as i32
 }
 
-/// Hide Before and show only After while the Tools pane is open.
+/// Docked pane fills the remaining preview with After only.
+/// Overlay keeps both columns and translates them instead.
 #[must_use]
 pub fn tools_preview_after_only(mode: ToolsPaneMode) -> bool {
-    tools_pane_show_sidebar(mode)
+    mode == ToolsPaneMode::Persistent
+}
+
+/// Overlay open/close uses the same spring as AdwOverlaySplitView
+/// (`adw_spring_params_new (1, 0.5, 500)`).
+pub const TOOLS_SLIDE_DAMPING_RATIO: f64 = 1.0;
+pub const TOOLS_SLIDE_MASS: f64 = 0.5;
+pub const TOOLS_SLIDE_STIFFNESS: f64 = 500.0;
+
+/// How far the Before|After pair has slid left. 0 = both visible, 1 = After
+/// occupies the remaining half (Before clipped off the start edge).
+#[must_use]
+pub fn tools_preview_slide_to(mode: ToolsPaneMode) -> f64 {
+    match mode {
+        ToolsPaneMode::Temporary => 1.0,
+        ToolsPaneMode::Hidden | ToolsPaneMode::Persistent => 0.0,
+    }
+}
+
+/// Overlay open and close animate the pair; pin/unpin and dock hide snap.
+#[must_use]
+pub fn tools_preview_slide_animates(from: ToolsPaneMode, to: ToolsPaneMode) -> bool {
+    matches!(
+        (from, to),
+        (ToolsPaneMode::Hidden, ToolsPaneMode::Temporary)
+            | (ToolsPaneMode::Temporary, ToolsPaneMode::Hidden)
+    )
+}
+
+/// Horizontal offset for the Before|After pair (LTR: negative is left).
+#[must_use]
+pub fn tools_preview_slide_x(progress: f64, content_width: i32) -> f64 {
+    -progress.clamp(0.0, 1.0) * f64::from(tools_half_width(content_width))
+}
+
+#[must_use]
+pub fn tools_preview_slide_settled(from: f64, to: f64) -> bool {
+    (from - to).abs() < 0.001
 }
 
 /// Opening from Hidden with no pages must create the first tab.
@@ -258,10 +296,49 @@ mod tests {
     }
 
     #[test]
-    fn tools_preview_after_only_while_pane_open() {
+    fn tools_preview_after_only_while_docked() {
         assert!(!tools_preview_after_only(ToolsPaneMode::Hidden));
-        assert!(tools_preview_after_only(ToolsPaneMode::Temporary));
+        assert!(!tools_preview_after_only(ToolsPaneMode::Temporary));
         assert!(tools_preview_after_only(ToolsPaneMode::Persistent));
+    }
+
+    #[test]
+    fn tools_preview_slide_overlay_not_dock() {
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Hidden), 0.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Temporary), 1.0);
+        assert_eq!(tools_preview_slide_to(ToolsPaneMode::Persistent), 0.0);
+        assert!(tools_preview_slide_animates(
+            ToolsPaneMode::Hidden,
+            ToolsPaneMode::Temporary
+        ));
+        assert!(tools_preview_slide_animates(
+            ToolsPaneMode::Temporary,
+            ToolsPaneMode::Hidden
+        ));
+        assert!(!tools_preview_slide_animates(
+            ToolsPaneMode::Temporary,
+            ToolsPaneMode::Persistent
+        ));
+        assert!(!tools_preview_slide_animates(
+            ToolsPaneMode::Persistent,
+            ToolsPaneMode::Temporary
+        ));
+        assert!(!tools_preview_slide_animates(
+            ToolsPaneMode::Persistent,
+            ToolsPaneMode::Hidden
+        ));
+        assert_eq!(TOOLS_SLIDE_DAMPING_RATIO, 1.0);
+        assert_eq!(TOOLS_SLIDE_MASS, 0.5);
+        assert_eq!(TOOLS_SLIDE_STIFFNESS, 500.0);
+    }
+
+    #[test]
+    fn tools_preview_slide_x_pushes_after_left() {
+        assert_eq!(tools_preview_slide_x(0.0, 1000), 0.0);
+        assert_eq!(tools_preview_slide_x(1.0, 1000), -500.0);
+        assert_eq!(tools_preview_slide_x(0.5, 1000), -250.0);
+        assert!(tools_preview_slide_settled(1.0, 1.0));
+        assert!(!tools_preview_slide_settled(0.0, 1.0));
     }
 
     #[test]

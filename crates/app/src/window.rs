@@ -19,8 +19,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, ObjectExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
-    WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, FixedExt, ObjectExt, SettingsExt, TextBufferExt, TextTagExt,
+    TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -88,8 +88,13 @@ struct PreviewPane {
     line_change_only: Rc<Cell<bool>>,
     before_col: gtk::Box,
     after_col: gtk::Box,
+    preview_clip: gtk::Box,
+    preview_fixed: gtk::Fixed,
     preview_grid: gtk::Grid,
     after_only: Rc<Cell<bool>>,
+    slide_progress: Rc<Cell<f64>>,
+    slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
+    slide_gen: Rc<Cell<u32>>,
     _header_heights: gtk::SizeGroup,
 }
 
@@ -186,6 +191,7 @@ impl PreviewPane {
         if self.after_only.get() == after_only {
             return;
         }
+        self.stop_preview_slide();
         self.after_only.set(after_only);
         self.align.after_only.set(after_only);
         self.preview_grid.remove(&self.after_col);
@@ -193,12 +199,81 @@ impl PreviewPane {
             self.preview_grid.remove(&self.before_col);
             self.preview_grid.attach(&self.after_col, 0, 0, 1, 1);
             self.preview_grid.set_column_homogeneous(false);
+            self.apply_preview_slide(0.0);
         } else {
             self.preview_grid.attach(&self.before_col, 0, 0, 1, 1);
             self.preview_grid.attach(&self.after_col, 1, 0, 1, 1);
             self.preview_grid.set_column_homogeneous(true);
             schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
         }
+    }
+
+    fn stop_preview_slide(&self) {
+        self.slide_gen.set(self.slide_gen.get().wrapping_add(1));
+        if let Some(anim) = self.slide_anim.borrow_mut().take() {
+            anim.pause();
+        }
+    }
+
+    fn apply_preview_slide(&self, progress: f64) {
+        let progress = progress.clamp(0.0, 1.0);
+        self.slide_progress.set(progress);
+        let width = self.preview_clip.width();
+        let height = self.preview_clip.height();
+        if width <= 0 || height <= 0 {
+            return;
+        }
+        self.preview_grid.set_size_request(width, height);
+        let mut x = pane::tools_preview_slide_x(progress, width);
+        if self.preview_clip.direction() == gtk::TextDirection::Rtl {
+            x = -x;
+        }
+        self.preview_fixed.move_(&self.preview_grid, x, 0.0);
+    }
+
+    fn play_preview_slide(&self, to: f64, animate: bool) {
+        let from = self.slide_progress.get();
+        if pane::tools_preview_slide_settled(from, to) {
+            self.apply_preview_slide(to);
+            return;
+        }
+        self.stop_preview_slide();
+        if !animate || !self.preview_clip.is_mapped() {
+            self.apply_preview_slide(to);
+            return;
+        }
+        let preview = self.clone();
+        let target = adw::CallbackAnimationTarget::new(clone!(
+            #[strong]
+            preview,
+            move |value| preview.apply_preview_slide(value)
+        ));
+        let anim = adw::SpringAnimation::new(
+            &self.preview_clip,
+            from,
+            to,
+            adw::SpringParams::new(
+                pane::TOOLS_SLIDE_DAMPING_RATIO,
+                pane::TOOLS_SLIDE_MASS,
+                pane::TOOLS_SLIDE_STIFFNESS,
+            ),
+            target,
+        );
+        anim.set_clamp(to < 0.5);
+        let gen = self.slide_gen.get();
+        anim.connect_done(clone!(
+            #[strong]
+            preview,
+            move |_| {
+                if preview.slide_gen.get() != gen {
+                    return;
+                }
+                preview.slide_anim.borrow_mut().take();
+                preview.apply_preview_slide(to);
+            }
+        ));
+        *self.slide_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
     }
 
     fn refresh_open_button(&self) {
@@ -2618,6 +2693,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
         return;
     }
     reload.ignore_tools.set(true);
+    let prev = reload.tools_mode.get();
     reload.tools_mode.set(mode);
     let split = &reload.tools_split;
     let want_show = pane::tools_pane_show_sidebar(mode);
@@ -2659,6 +2735,10 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     reload
         .preview
         .set_after_only(pane::tools_preview_after_only(mode));
+    reload.preview.play_preview_slide(
+        pane::tools_preview_slide_to(mode),
+        pane::tools_preview_slide_animates(prev, mode),
+    );
     if want_show {
         sync_tools_pane_width(reload);
     } else {
@@ -5985,6 +6065,15 @@ fn build_preview_pane(
     preview_page.set_vexpand(true);
     preview_page.attach(&before_col, 0, 0, 1, 1);
     preview_page.attach(&after_col, 1, 0, 1, 1);
+    let preview_fixed = gtk::Fixed::new();
+    preview_fixed.set_hexpand(true);
+    preview_fixed.set_vexpand(true);
+    preview_fixed.put(&preview_page, 0.0, 0.0);
+    let preview_clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    preview_clip.set_overflow(gtk::Overflow::Hidden);
+    preview_clip.set_hexpand(true);
+    preview_clip.set_vexpand(true);
+    preview_clip.append(&preview_fixed);
 
     let binary = adw::StatusPage::builder()
         .title("Binary file")
@@ -5994,7 +6083,7 @@ fn build_preview_pane(
 
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("none"));
-    stack.add_named(&preview_page, Some("preview"));
+    stack.add_named(&preview_clip, Some("preview"));
     stack.add_named(&binary, Some("binary"));
     stack.set_visible_child_name("none");
     stack.set_hexpand(true);
@@ -6020,10 +6109,31 @@ fn build_preview_pane(
         )),
         before_col,
         after_col,
+        preview_clip,
+        preview_fixed,
         preview_grid: preview_page,
         after_only: Rc::new(Cell::new(false)),
+        slide_progress: Rc::new(Cell::new(0.0)),
+        slide_anim: Rc::new(RefCell::new(None)),
+        slide_gen: Rc::new(Cell::new(0)),
         _header_heights: header_heights,
     };
+    pane.preview_clip.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.apply_preview_slide(pane.slide_progress.get())
+        ),
+    );
+    pane.preview_clip.connect_notify_local(
+        Some("height"),
+        clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.apply_preview_slide(pane.slide_progress.get())
+        ),
+    );
     if let Some(settings) = settings.cloned() {
         settings.connect_changed(
             Some(KEY_LINE_CHANGE_ONLY),
