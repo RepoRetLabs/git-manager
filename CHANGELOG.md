@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The path button accent pulse now appears when no repository is open.
 - Ctrl+O no longer shows an accent focus ring on the path button or repository list rows.
 - Backspace in the commit comment deletes a Select All selection instead of moving to the subject.
 

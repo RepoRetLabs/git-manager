@@ -34,8 +34,11 @@ use crate::recents;
 const VIEW_ALL_LABEL: &str = "View all";
 /// Path button width. Fits “Select a repository” with ellipsis.
 const PATH_BUTTON_WIDTH_PX: i32 = 240;
-/// Accent pulse on the path button while no repository is open.
-const PATH_BUTTON_HINT_CLASS: &str = "header-repo-path-hint";
+/// Overlay ring on the path button while no repository is open.
+const PATH_BUTTON_HINT_CLASS: &str = "header-repo-path-hint-ring";
+const PATH_HINT_OPACITY_DIM: f64 = 0.32;
+const PATH_HINT_OPACITY_BRIGHT: f64 = 1.0;
+const PATH_HINT_PULSE_MS: u32 = 900;
 /// Ctrl+O overlay list. Wider than the title; centered under it.
 const PICKER_DROPDOWN_WIDTH_PX: i32 = 400;
 /// OverlaySplitView sidebar — History and Changes share this (work-v2).
@@ -198,6 +201,8 @@ struct HistoryReload {
     overlay: adw::ToastOverlay,
     path_label: gtk::Label,
     path_button: gtk::ToggleButton,
+    path_hint: gtk::Box,
+    path_hint_anim: adw::TimedAnimation,
     picker_host: gtk::Overlay,
     picker_panel: gtk::Box,
     picker_scroll: gtk::ScrolledWindow,
@@ -476,6 +481,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .justify(gtk::Justification::Center)
         .css_classes(["heading", "header-repo-path"])
         .build();
+    let path_hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    path_hint.add_css_class(PATH_BUTTON_HINT_CLASS);
+    path_hint.set_can_target(false);
+    path_hint.set_hexpand(true);
+    path_hint.set_vexpand(true);
+    path_hint.set_halign(gtk::Align::Fill);
+    path_hint.set_valign(gtk::Align::Fill);
+    path_hint.set_opacity(0.0);
+    path_hint.set_visible(false);
+    let path_overlay = gtk::Overlay::new();
+    path_overlay.set_child(Some(&path_label));
+    path_overlay.add_overlay(&path_hint);
     let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
         .hexpand(false)
@@ -484,8 +501,25 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .width_request(PATH_BUTTON_WIDTH_PX)
         .css_classes(["flat", "header-repo-path"])
         .focus_on_click(false)
-        .child(&path_label)
+        .child(&path_overlay)
         .build();
+    let path_hint_anim = {
+        let ring = path_hint.clone();
+        let target = adw::CallbackAnimationTarget::new(move |value| {
+            ring.set_opacity(value);
+        });
+        let anim = adw::TimedAnimation::new(
+            &path_hint,
+            PATH_HINT_OPACITY_DIM,
+            PATH_HINT_OPACITY_BRIGHT,
+            PATH_HINT_PULSE_MS,
+            target,
+        );
+        anim.set_repeat_count(0);
+        anim.set_alternate(true);
+        anim.set_easing(adw::Easing::EaseInOutCubic);
+        anim
+    };
     path_button.update_property(&[
         gtk::accessible::Property::Label("Repository"),
         gtk::accessible::Property::HasPopup(true),
@@ -638,6 +672,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         overlay: toast_overlay.clone(),
         path_label: path_label.clone(),
         path_button: path_button.clone(),
+        path_hint: path_hint.clone(),
+        path_hint_anim: path_hint_anim.clone(),
         picker_host: picker_host.clone(),
         picker_panel: picker_panel.clone(),
         picker_scroll: picker_scroll.clone(),
@@ -702,6 +738,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             reload.picker_open.set(open);
             reload.picker_panel.set_can_target(open);
             sync_picker_a11y(&reload, open);
+            sync_path_button_hint(&reload);
             if open {
                 picker_debug(|| "toggle open".to_string());
                 fill_library(&reload);
@@ -1138,11 +1175,7 @@ fn install_picker_css() {
     ONCE.call_once(|| {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
-            "@keyframes header-repo-pulse {
-               0%, 100% { box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.28); }
-               50% { box-shadow: inset 0 0 0 2px @accent_color; }
-             }
-             button.header-repo-path {
+            "button.header-repo-path {
                min-width: 240px;
                max-width: 240px;
                width: 240px;
@@ -1155,8 +1188,10 @@ fn install_picker_css() {
                outline: none;
                box-shadow: none;
              }
-             button.header-repo-path.header-repo-path-hint:not(:checked) {
-               animation: header-repo-pulse 1.8s ease-in-out infinite;
+             .header-repo-path-hint-ring {
+               border-radius: 6px;
+               box-shadow: inset 0 0 0 2px @accent_color;
+               background-color: transparent;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
@@ -4205,7 +4240,7 @@ fn size_picker_dropdown(reload: &HistoryReload) -> bool {
 
 /// Header path button: open worktree, else grant, else a prompt.
 fn update_path_button(reload: &HistoryReload) {
-    sync_path_button_hint(&reload.path_button, reload.opened_repo.borrow().is_some());
+    sync_path_button_hint(reload);
     if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
         reload
             .path_label
@@ -4234,16 +4269,25 @@ fn update_path_button(reload: &HistoryReload) {
         .set_tooltip_text(Some("Select a repository"));
 }
 
+/// Pulse only on the empty canvas, not while the list is open.
 #[must_use]
-fn path_button_shows_empty_hint(repo_open: bool) -> bool {
-    !repo_open
+fn path_button_shows_empty_hint(repo_open: bool, picker_open: bool) -> bool {
+    !repo_open && !picker_open
 }
 
-fn sync_path_button_hint(button: &gtk::ToggleButton, repo_open: bool) {
-    if path_button_shows_empty_hint(repo_open) {
-        button.add_css_class(PATH_BUTTON_HINT_CLASS);
+fn sync_path_button_hint(reload: &HistoryReload) {
+    let show = path_button_shows_empty_hint(
+        reload.opened_repo.borrow().is_some(),
+        reload.picker_open.get(),
+    );
+    reload.path_hint.set_visible(show);
+    if show {
+        if reload.path_hint_anim.state() != adw::AnimationState::Playing {
+            reload.path_hint_anim.play();
+        }
     } else {
-        button.remove_css_class(PATH_BUTTON_HINT_CLASS);
+        reload.path_hint_anim.pause();
+        reload.path_hint.set_opacity(0.0);
     }
 }
 
@@ -6068,8 +6112,10 @@ mod picker_size {
 
     #[test]
     fn path_button_hint_only_when_no_repository() {
-        assert!(path_button_shows_empty_hint(false));
-        assert!(!path_button_shows_empty_hint(true));
+        assert!(path_button_shows_empty_hint(false, false));
+        assert!(!path_button_shows_empty_hint(true, false));
+        assert!(!path_button_shows_empty_hint(false, true));
+        assert!(!path_button_shows_empty_hint(true, true));
     }
 
     #[test]
