@@ -469,12 +469,22 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
         .hexpand(true)
+        .halign(gtk::Align::Center)
+        .xalign(0.5)
+        .justify(gtk::Justification::Center)
         .css_classes(["heading", "header-repo-path"])
         .build();
-    let path_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let path_chevron = gtk::Image::from_icon_name("pan-down-symbolic");
+    path_chevron.set_pixel_size(8);
+    path_chevron.set_halign(gtk::Align::Center);
+    path_chevron.add_css_class("dim-label");
+    path_chevron.add_css_class("header-repo-chevron");
+    path_chevron.set_can_target(false);
+    let path_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    path_box.set_halign(gtk::Align::Fill);
+    path_box.set_valign(gtk::Align::Center);
     path_box.set_hexpand(true);
     path_box.append(&path_label);
-    let path_chevron = gtk::Image::from_icon_name("pan-down-symbolic");
     path_box.append(&path_chevron);
     let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
@@ -493,7 +503,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_button.update_relation(&[gtk::accessible::Relation::Controls(&[
         picker_panel.upcast_ref()
     ])]);
-    let header = adw::HeaderBar::builder().title_widget(&path_button).build();
+    // HeaderBar would otherwise stretch the title widget; wrap so the
+    // button stays PATH_BUTTON_MAX_PX and the overlay can match it.
+    let title_wrap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    title_wrap.set_hexpand(true);
+    title_wrap.set_halign(gtk::Align::Fill);
+    title_wrap.append(&path_button);
+    let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
 
     let menu = gio::Menu::new();
     let theme_section = gio::Menu::new();
@@ -1142,6 +1158,13 @@ fn install_picker_css() {
             "button.header-repo-path {
                min-width: 400px;
                max-width: 400px;
+               width: 400px;
+               padding-top: 2px;
+               padding-bottom: 2px;
+             }
+             button.header-repo-path image.header-repo-chevron {
+               margin-top: -1px;
+               opacity: 0.65;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
@@ -1152,6 +1175,8 @@ fn install_picker_css() {
                box-shadow: none;
              }
              .picker-dropdown {
+               min-width: 400px;
+               max-width: 400px;
                background-color: @headerbar_bg_color;
                border-top-left-radius: 0;
                border-top-right-radius: 0;
@@ -3590,6 +3615,12 @@ fn overlay_margin_start(button_x: f32, host_x: f32) -> i32 {
     (button_x - host_x).round().max(0.0) as i32
 }
 
+/// Horizontal origin so a dropdown of `dropdown_w` is centered on the
+/// path button. Same width → same x as the button.
+fn picker_align_x(button_x: f32, button_w: f32, dropdown_w: i32) -> i32 {
+    overlay_margin_start(button_x + (button_w - dropdown_w as f32) * 0.5, 0.0)
+}
+
 /// List top edge is the path button's bottom, not the overlay's y=0
 /// (ToolbarView content top). Tucks `PICKER_JOIN_OVERLAP_PX` under the
 /// button so the joined edge has no seam.
@@ -3620,7 +3651,7 @@ fn picker_placement(
     let width = picker_alloc_width(button_w.round() as i32);
     let height = picker_alloc_height(content_h, picker_height_cap(window_h, button_bottom));
     Some((
-        overlay_margin_start(button_x, 0.0),
+        picker_align_x(button_x, button_w, width),
         overlay_margin_top(button_y + button_h, 0.0),
         width,
         height,
@@ -5898,10 +5929,10 @@ mod picker_size {
         change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
         composer_ctrl_enter, conflict_helper_heading, history_activate_kind, history_escape_kind,
         history_nav_items_from, history_right_kind, list_nav_index, next_conflict_path,
-        overlay_margin_start, overlay_margin_top, picker_alloc_height, picker_alloc_width,
-        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
-        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
-        picker_placement, picker_prefix_index, picker_typeahead_char,
+        overlay_margin_start, overlay_margin_top, picker_align_x, picker_alloc_height,
+        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
+        picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
+        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
         sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
         sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
@@ -5980,9 +6011,23 @@ mod picker_size {
 
     #[test]
     fn picker_placement_clamps_width() {
-        let (_, _, width, _) =
+        let (x, _, width, _) =
             picker_placement(640, 10.0, 8.0, 800.0, 36.0, 50).expect("sized window");
         assert_eq!(width, PATH_BUTTON_MAX_PX);
+        assert_eq!(x, 10 + (800 - PATH_BUTTON_MAX_PX) / 2);
+    }
+
+    #[test]
+    fn picker_align_x_centers_narrower_dropdown() {
+        assert_eq!(picker_align_x(100.0, 400.0, 400), 100);
+        assert_eq!(picker_align_x(100.0, 500.0, 400), 150);
+        assert_eq!(picker_align_x(10.0, 800.0, 400), 210);
+    }
+
+    #[test]
+    fn picker_align_x_same_width_keeps_button_origin() {
+        assert_eq!(picker_align_x(400.0, 200.0, 200), 400);
+        assert_eq!(picker_align_x(0.0, 400.0, 400), 0);
     }
 
     #[test]

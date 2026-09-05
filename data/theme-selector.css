@@ -55,7 +55,7 @@ checkbutton.theme-selector radio:checked {
   min-width: 72px;
 }
 
-/* Shrink the label only; the path button keeps a 200–400px CSS cap. */
+/* Shrink the label only; the path button keeps a 400px CSS cap. */
 label.header-repo-path {
   min-width: 0;
 }
