@@ -249,6 +249,8 @@ struct HistoryReload {
     toggle_history: gio::SimpleAction,
     show_changes: gio::SimpleAction,
     show_history: gio::SimpleAction,
+    to_changes: gtk::Button,
+    history_on_switcher: Rc<Cell<bool>>,
     commit_action: gio::SimpleAction,
     stage_all_action: gio::SimpleAction,
     unstage_all_action: gio::SimpleAction,
@@ -298,6 +300,8 @@ struct ChangesPane {
     /// Last Changes keyboard place. Kept after Escape so arrows continue
     /// from here instead of jumping to the first or last file.
     cursor: Rc<RefCell<Option<(String, git::StatusSide)>>>,
+    to_history: gtk::Button,
+    on_switcher: Rc<Cell<bool>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -717,6 +721,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         toggle_history: toggle_history.clone(),
         show_changes: show_changes.clone(),
         show_history: show_history.clone(),
+        to_changes: to_changes.clone(),
+        history_on_switcher: Rc::new(Cell::new(false)),
         commit_action: commit_action.clone(),
         stage_all_action: stage_all_action.clone(),
         unstage_all_action: unstage_all_action.clone(),
@@ -1239,6 +1245,9 @@ fn install_picker_css() {
              .picker-dropdown .picker-nav-current {
                background-color: alpha(@accent_bg_color, 0.28);
              }
+             button.sidebar-switcher.nav-cursor {
+               background-color: alpha(@accent_bg_color, 0.18);
+             }
              .changes-pending-dot {
                color: @accent_color;
              }
@@ -1353,7 +1362,9 @@ fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
             .borrow()
             .iter()
             .any(|row| row.is_expanded()),
-        reload.history_cursor.get().is_some(),
+        reload.history_cursor.get().is_some()
+            || reload.history_on_switcher.get()
+            || reload.changes.on_switcher.get(),
     )
 }
 
@@ -1660,6 +1671,16 @@ fn history_activate_kind(on_file: bool, expanded: bool, file_count: usize) -> Op
 }
 
 #[must_use]
+fn changes_nav_len(file_count: usize) -> usize {
+    file_count.saturating_add(1)
+}
+
+#[must_use]
+fn history_nav_len(row_count: usize) -> usize {
+    row_count.saturating_add(1)
+}
+
+#[must_use]
 fn history_nav_items_from(expanded: &[bool], files: &[usize]) -> Vec<HistoryCursor> {
     let mut out = Vec::new();
     for (i, (is_open, n)) in expanded.iter().zip(files.iter()).enumerate() {
@@ -1755,9 +1776,23 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
     match action {
         SidebarKey::Prev => navigate_changes_file(reload, -1),
         SidebarKey::Next => navigate_changes_file(reload, 1),
-        SidebarKey::Stage => stage_or_unstage_current(reload, true),
-        SidebarKey::Unstage => stage_or_unstage_current(reload, false),
+        SidebarKey::Stage => {
+            if reload.changes.on_switcher.get() {
+                return glib::Propagation::Stop;
+            }
+            stage_or_unstage_current(reload, true);
+        }
+        SidebarKey::Unstage => {
+            if reload.changes.on_switcher.get() {
+                return glib::Propagation::Stop;
+            }
+            stage_or_unstage_current(reload, false);
+        }
         SidebarKey::Escape => {
+            if reload.changes.on_switcher.get() {
+                leave_changes_switcher(reload);
+                return glib::Propagation::Stop;
+            }
             if !sidebar_file_is_selected(
                 git::SidebarMode::Changes,
                 reload.changes.current.borrow().is_some(),
@@ -1768,6 +1803,10 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
             clear_sidebar_file_preview(reload);
         }
         SidebarKey::Activate => {
+            if reload.changes.on_switcher.get() {
+                reload.changes.to_history.emit_clicked();
+                return glib::Propagation::Stop;
+            }
             if reload.changes.current.borrow().is_some() {
                 return glib::Propagation::Stop;
             }
@@ -1789,16 +1828,28 @@ fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
         SidebarKey::Prev => navigate_history(reload, -1),
         SidebarKey::Next => navigate_history(reload, 1),
         SidebarKey::Expand => {
+            if reload.history_on_switcher.get() {
+                reload.to_changes.emit_clicked();
+                return glib::Propagation::Stop;
+            }
             if !history_drill(reload, false) {
                 return glib::Propagation::Proceed;
             }
         }
         SidebarKey::Activate => {
+            if reload.history_on_switcher.get() {
+                reload.to_changes.emit_clicked();
+                return glib::Propagation::Stop;
+            }
             if !history_drill(reload, true) {
                 return glib::Propagation::Proceed;
             }
         }
         SidebarKey::Collapse | SidebarKey::Escape => {
+            if reload.history_on_switcher.get() {
+                leave_history_switcher(reload);
+                return glib::Propagation::Stop;
+            }
             if !history_step_out(reload) {
                 return glib::Propagation::Proceed;
             }
@@ -1822,23 +1873,60 @@ fn sidebar_file_is_selected(
 
 fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
     let items = changes_nav_items(reload);
-    let selected = reload
-        .changes
-        .current
-        .borrow()
-        .as_ref()
-        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
-    let cursor = reload
-        .changes
-        .cursor
-        .borrow()
-        .as_ref()
-        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
-    let Some(next) = list_nav_index(items.len(), selected, cursor, delta) else {
+    let switcher = items.len();
+    let len = changes_nav_len(items.len());
+    let selected = if reload.changes.on_switcher.get() {
+        Some(switcher)
+    } else {
+        reload
+            .changes
+            .current
+            .borrow()
+            .as_ref()
+            .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
+    };
+    let cursor = if reload.changes.on_switcher.get() {
+        Some(switcher)
+    } else {
+        reload
+            .changes
+            .cursor
+            .borrow()
+            .as_ref()
+            .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
+    };
+    let Some(next) = list_nav_index(len, selected, cursor, delta) else {
         return;
     };
+    if next == switcher {
+        focus_changes_switcher(reload);
+        return;
+    }
+    reload.changes.on_switcher.set(false);
+    reload.changes.to_history.remove_css_class("nav-cursor");
     let (path, side) = &items[next];
     activate_changes_file(reload, path, *side);
+}
+
+fn focus_changes_switcher(reload: &HistoryReload) {
+    reload.changes.on_switcher.set(true);
+    clear_change_row_highlights(reload);
+    if reload.changes.current.borrow().is_some() {
+        reload.changes.current.replace(None);
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+        reload.preview.show_none();
+    }
+    reload.changes.to_history.add_css_class("nav-cursor");
+    let _ = reload.changes.to_history.grab_focus();
+}
+
+fn leave_changes_switcher(reload: &HistoryReload) {
+    reload.changes.on_switcher.set(false);
+    reload.changes.to_history.remove_css_class("nav-cursor");
+    park_changes_cursor(reload);
 }
 
 fn activate_changes_file(reload: &HistoryReload, path: &str, side: git::StatusSide) {
@@ -1926,13 +2014,55 @@ fn history_selected_index(reload: &HistoryReload, items: &[HistoryCursor]) -> Op
 }
 
 fn navigate_history(reload: &HistoryReload, delta: i32) {
-    let items = history_nav_items(reload);
-    let selected = history_selected_index(reload, &items);
-    let cursor = history_cursor_index(&items, reload.history_cursor.get());
-    let Some(next) = list_nav_index(items.len(), selected, cursor, delta) else {
+    let rows = history_nav_items(reload);
+    let len = history_nav_len(rows.len());
+    let selected = if reload.history_on_switcher.get() {
+        Some(0)
+    } else {
+        history_selected_index(reload, &rows).map(|i| i + 1)
+    };
+    let cursor = if reload.history_on_switcher.get() {
+        Some(0)
+    } else {
+        history_cursor_index(&rows, reload.history_cursor.get()).map(|i| i + 1)
+    };
+    if selected.is_none() && cursor.is_none() && delta > 0 && !rows.is_empty() {
+        apply_history_cursor(reload, rows[0], true);
+        return;
+    }
+    let Some(next) = list_nav_index(len, selected, cursor, delta) else {
         return;
     };
-    apply_history_cursor(reload, items[next], true);
+    if next == 0 {
+        focus_history_switcher(reload);
+        return;
+    }
+    apply_history_cursor(reload, rows[next - 1], true);
+}
+
+fn focus_history_switcher(reload: &HistoryReload) {
+    reload.history_on_switcher.set(true);
+    clear_history_nav_highlights(reload);
+    if reload.selected_file.borrow().is_some() {
+        clear_file_selection(&reload.selected_file, &reload.preview);
+    }
+    reload.preview.set_empty_copy(
+        "Select a file",
+        "Expand a commit and choose a file to compare before and after.",
+    );
+    reload.preview.show_none();
+    reload.to_changes.add_css_class("nav-cursor");
+    let _ = reload.to_changes.grab_focus();
+}
+
+fn leave_history_switcher(reload: &HistoryReload) {
+    reload.history_on_switcher.set(false);
+    reload.to_changes.remove_css_class("nav-cursor");
+    if let Some(cursor) = reload.history_cursor.get() {
+        apply_history_cursor(reload, cursor, false);
+    } else {
+        let _ = reload.to_changes.grab_focus();
+    }
 }
 
 fn history_drill(reload: &HistoryReload, activate: bool) -> bool {
@@ -2032,6 +2162,8 @@ fn history_step_out(reload: &HistoryReload) -> bool {
 }
 
 fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_file: bool) {
+    reload.history_on_switcher.set(false);
+    reload.to_changes.remove_css_class("nav-cursor");
     reload.history_cursor.set(Some(cursor));
     clear_history_nav_highlights(reload);
     let expanders = reload.expanders.borrow();
@@ -2068,6 +2200,7 @@ fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_fi
 }
 
 fn clear_history_nav_highlights(reload: &HistoryReload) {
+    reload.to_changes.remove_css_class("nav-cursor");
     for expander in reload.expanders.borrow().iter() {
         expander.remove_css_class("nav-cursor");
         for row in expander_file_rows(expander) {
@@ -2126,6 +2259,10 @@ fn stage_or_unstage_current(reload: &HistoryReload, stage: bool) {
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
+    reload.changes.on_switcher.set(false);
+    reload.changes.to_history.remove_css_class("nav-cursor");
+    reload.history_on_switcher.set(false);
+    reload.to_changes.remove_css_class("nav-cursor");
     let from = reload.sidebar_mode.get();
     let (min, max, fraction) = sidebar_width_preset(mode);
     reload.split.set_min_sidebar_width(min);
@@ -2426,6 +2563,8 @@ fn build_changes_pane() -> ChangesPane {
         last: Rc::new(RefCell::new(None)),
         current: Rc::new(RefCell::new(None)),
         cursor: Rc::new(RefCell::new(None)),
+        to_history,
+        on_switcher: Rc::new(Cell::new(false)),
     }
 }
 
@@ -2942,6 +3081,8 @@ fn show_change_sides(
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    reload.changes.on_switcher.set(false);
+    reload.changes.to_history.remove_css_class("nav-cursor");
     clear_change_row_highlights(reload);
     row.add_css_class("selected");
     reload
@@ -6019,20 +6160,21 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
-        composer_ctrl_enter, conflict_helper_heading, history_activate_kind, history_escape_kind,
-        history_nav_items_from, history_right_kind, list_nav_index, next_conflict_path,
-        overlay_margin_start, overlay_margin_top, path_button_shows_empty_hint,
-        path_hint_plays_when, picker_align_x, picker_alloc_height, picker_alloc_width,
-        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
-        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
-        picker_placement, picker_prefix_index, picker_typeahead_char,
-        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_file_is_selected, sidebar_is_inspecting_state, sidebar_key, sidebar_live_target,
-        sidebar_mode_animates, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
-        HistoryCursor, HistoryDrill, HistoryEscape, PickerKeyAction, PickerNav, SidebarKey,
-        SidebarModeReason, SidebarSlide, PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX,
-        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        change_preview_side, changes_nav_len, click_closes_picker,
+        comment_backspace_moves_to_subject, composer_ctrl_enter, conflict_helper_heading,
+        history_activate_kind, history_escape_kind, history_nav_items_from, history_nav_len,
+        history_right_kind, list_nav_index, next_conflict_path, overlay_margin_start,
+        overlay_margin_top, path_button_shows_empty_hint, path_hint_plays_when, picker_align_x,
+        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
+        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
+        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
+        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
+        point_in_rect, repo_chrome_visible, sidebar_file_is_selected, sidebar_is_inspecting_state,
+        sidebar_key, sidebar_live_target, sidebar_mode_animates, sidebar_slide,
+        sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill, HistoryEscape,
+        PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
+        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -6254,6 +6396,19 @@ mod picker_size {
         assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
         assert_eq!(list_nav_index(4, None, None, 1), Some(0));
         assert_eq!(list_nav_index(4, None, None, -1), Some(3));
+    }
+
+    #[test]
+    fn sidebar_nav_len_includes_switcher() {
+        assert_eq!(changes_nav_len(0), 1);
+        assert_eq!(changes_nav_len(3), 4);
+        assert_eq!(history_nav_len(0), 1);
+        assert_eq!(history_nav_len(5), 6);
+        assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
+        assert_eq!(list_nav_index(4, Some(3), Some(3), 1), Some(3));
+        assert_eq!(list_nav_index(4, Some(3), Some(3), -1), Some(2));
+        assert_eq!(list_nav_index(6, Some(0), Some(0), 1), Some(1));
+        assert_eq!(list_nav_index(6, Some(1), Some(1), -1), Some(0));
     }
 
     #[test]
