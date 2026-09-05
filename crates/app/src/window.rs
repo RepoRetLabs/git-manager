@@ -88,6 +88,9 @@ mod preview_slide_layout {
     #[derive(Default)]
     pub struct PreviewSlideLayout {
         pub progress: Cell<f64>,
+        /// Empty StatusPage: shrink the child into the remaining overlay space
+        /// so its contents recenter. Before|After uses a full-width translate.
+        pub inset: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -119,6 +122,22 @@ mod preview_slide_layout {
             if !child.should_layout() {
                 return;
             }
+            if self.inset.get() {
+                let inset = pane::tools_empty_inset(self.progress.get(), width);
+                let child_w = (width - inset).max(1);
+                let x = if widget.direction() == gtk::TextDirection::Rtl {
+                    inset as f32
+                } else {
+                    0.0
+                };
+                let transform = if x.abs() < 0.5 {
+                    None
+                } else {
+                    Some(gsk::Transform::new().translate(&graphene::Point::new(x, 0.0)))
+                };
+                child.allocate(child_w, height, baseline, transform);
+                return;
+            }
             let mut x = pane::tools_preview_slide_x(self.progress.get(), width);
             if widget.direction() == gtk::TextDirection::Rtl {
                 x = -x;
@@ -141,6 +160,12 @@ glib::wrapper! {
 impl PreviewSlideLayout {
     fn new() -> Self {
         glib::Object::new()
+    }
+
+    fn inset() -> Self {
+        let layout = Self::new();
+        layout.imp().inset.set(true);
+        layout
     }
 
     fn set_progress(&self, progress: f64) {
@@ -172,8 +197,9 @@ struct PreviewPane {
     line_change_only: Rc<Cell<bool>>,
     before_col: gtk::Box,
     after_col: gtk::Box,
-    preview_clip: gtk::Box,
     preview_slide: PreviewSlideLayout,
+    empty_slide: PreviewSlideLayout,
+    binary_slide: PreviewSlideLayout,
     preview_grid: gtk::Grid,
     after_only: Rc<Cell<bool>>,
     slide_progress: Rc<Cell<f64>>,
@@ -303,6 +329,8 @@ impl PreviewPane {
         let progress = progress.clamp(0.0, 1.0);
         self.slide_progress.set(progress);
         self.preview_slide.set_progress(progress);
+        self.empty_slide.set_progress(progress);
+        self.binary_slide.set_progress(progress);
     }
 
     fn play_preview_slide(&self, to: f64, animate: bool) {
@@ -312,7 +340,7 @@ impl PreviewPane {
             return;
         }
         self.stop_preview_slide();
-        if !animate || !self.preview_clip.is_mapped() {
+        if !animate || !self.stack.is_mapped() {
             self.apply_preview_slide(to);
             return;
         }
@@ -323,7 +351,7 @@ impl PreviewPane {
             move |value| preview.apply_preview_slide(value)
         ));
         let anim = adw::SpringAnimation::new(
-            &self.preview_clip,
+            &self.stack,
             from,
             to,
             adw::SpringParams::new(
@@ -6173,11 +6201,15 @@ fn build_preview_pane(
         .description("This path is binary and is not shown as text.")
         .icon_name("folder-documents-symbolic")
         .build();
+    let empty_slide = PreviewSlideLayout::inset();
+    let binary_slide = PreviewSlideLayout::inset();
+    let empty_clip = wrap_preview_idle(&empty, &empty_slide);
+    let binary_clip = wrap_preview_idle(&binary, &binary_slide);
 
     let stack = gtk::Stack::new();
-    stack.add_named(&empty, Some("none"));
+    stack.add_named(&empty_clip, Some("none"));
     stack.add_named(&preview_clip, Some("preview"));
-    stack.add_named(&binary, Some("binary"));
+    stack.add_named(&binary_clip, Some("binary"));
     stack.set_visible_child_name("none");
     stack.set_hexpand(true);
     stack.set_vexpand(true);
@@ -6202,8 +6234,9 @@ fn build_preview_pane(
         )),
         before_col,
         after_col,
-        preview_clip,
         preview_slide,
+        empty_slide,
+        binary_slide,
         preview_grid: preview_page,
         after_only: Rc::new(Cell::new(false)),
         slide_progress: Rc::new(Cell::new(0.0)),
@@ -6229,6 +6262,21 @@ fn build_preview_pane(
         );
     }
     pane
+}
+
+fn wrap_preview_idle(
+    page: &impl glib::object::IsA<gtk::Widget>,
+    layout: &PreviewSlideLayout,
+) -> gtk::Box {
+    let clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    clip.set_overflow(gtk::Overflow::Hidden);
+    clip.set_hexpand(true);
+    clip.set_vexpand(true);
+    clip.set_layout_manager(Some(layout.clone()));
+    page.set_hexpand(true);
+    page.set_vexpand(true);
+    page.set_parent(&clip);
+    clip
 }
 
 fn labeled_pane(

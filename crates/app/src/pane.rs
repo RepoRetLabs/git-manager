@@ -147,6 +147,13 @@ pub fn tools_preview_slide_x(progress: f64, content_width: i32) -> f64 {
     -progress.clamp(0.0, 1.0) * f64::from(tools_half_width(content_width))
 }
 
+/// End inset so an empty StatusPage recenters in the remaining overlay space.
+/// Docked mode uses progress 0 (the split already shrinks the content).
+#[must_use]
+pub fn tools_empty_inset(progress: f64, content_width: i32) -> i32 {
+    (progress.clamp(0.0, 1.0) * f64::from(tools_half_width(content_width))).round() as i32
+}
+
 #[must_use]
 pub fn tools_preview_slide_settled(from: f64, to: f64) -> bool {
     (from - to).abs() < 0.001
@@ -346,6 +353,14 @@ mod tests {
         assert_eq!(tools_preview_slide_x(0.5, 1000), -250.0);
         assert!(tools_preview_slide_settled(1.0, 1.0));
         assert!(!tools_preview_slide_settled(0.0, 1.0));
+    }
+
+    #[test]
+    fn tools_empty_inset_recenters_in_remaining_half() {
+        assert_eq!(tools_empty_inset(0.0, 1000), 0);
+        assert_eq!(tools_empty_inset(1.0, 1000), 500);
+        assert_eq!(tools_empty_inset(0.5, 1000), 250);
+        assert_eq!(tools_empty_inset(1.0, 0), 1);
     }
 
     #[test]

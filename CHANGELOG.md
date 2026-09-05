@@ -22,7 +22,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The Tools pane covers half the file preview (overlay and dock). Opening or closing the overlay slides Before and After together so After moves left with the pane. A docked pane shows After only.
+- The Tools pane covers half the file preview (overlay and dock). Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion. A docked pane shows After only.
 - The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.
 - The Commit button sits in the comment corner of the composer card.
 - The commit composer is one card: subject on the first line (characters past 50 turn red), a thin separator, a growing comment (wrapped to 72 columns when committing), and a smaller Commit button.
