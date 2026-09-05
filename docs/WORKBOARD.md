@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.31.0"
+version: "1.32.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
   - plan/archive/pane-v1/OOO.md
   - plan/archive/work-v2/OOO.md
@@ -21,7 +22,8 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** none  
+**Primary program:** github-v1  
+**Optional annex:** [plan/github-v1/](./plan/github-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +37,16 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — none
+## Active program — github-v1
 
-No multi-phase program is `active`. Last program **library-v2** is complete (annex archived).
+GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). Pull requests / clone-from-GitHub are a later program.
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + OOO + QA contracts T1–T14 | `done` | — | Tracker: [github-v1/OOO.md](./plan/github-v1/OOO.md) |
+| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `open` | — | T1–T8; [OOO S1 brief](./plan/github-v1/OOO.md#s1) |
+| S2 | libsecret + soup3 + SECURITY rewrite | `open` | — | T9–T11 |
+| S3 | GTK Sign in / Sign out + live `GET /user` | `open` | — | T12–T14; L4 |
 
 ### Last program — library-v2 (complete)
 
@@ -103,6 +112,7 @@ No multi-phase program is `active`. Last program **library-v2** is complete (ann
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14. Next is S1 (device-flow protocol).
 - 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
 - 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
 - 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`). Next was S2.

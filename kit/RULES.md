@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.21"
+version: "2.7.22"
 status: current
 audience:
   - developers
@@ -89,7 +89,7 @@ Standing checklist for AI and humans **maintaining this repository**. Domain det
 | 1 | **Verify the user request** and comply with this hub + domain modules | Open the [authority map](#authority-map); do not invent policy outside L4 |
 | 2 | **Validate the procedure** before execution | When Instruct: [OPS O3](./agents/OPS.md). Always: declared gates and completion ([verification-and-ops](./rules/verification-and-ops.md)) |
 | 3 | **Apply the appropriate Agent / Persona** for the task | When Instruct is in use: one primary expert pack ([OPS](./agents/OPS.md), [When Instruct is in use](#when-agent-instruct-is-in-use)). Bare adopt: this hub + domain modules only |
-| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [work-v2](../docs/plan/archive/work-v2/) (complete). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
+| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [github-v1](../docs/plan/github-v1/) (open). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
 | 5 | **Git format + confirm complete** | Conventional commits match staged files and name the staged change ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
 | 6 | **Progress Tracker** at the end of each reply that advances work | Ordered tasks with status; **commit SHA** for each completed task that was committed; `—` if not committed. Durable notes belong in `docs/`, not only the tracker |
 
@@ -179,6 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
+| github-v1 annex | [docs/plan/github-v1/](../docs/plan/github-v1/) — GitHub App device-flow sign-in (S0 shipped; S1 next) |
 | library-v2 annex | [docs/plan/archive/library-v2/](../docs/plan/archive/library-v2/) — archaeology (S0–S2 shipped) |
 | pane-v1 annex | [docs/plan/archive/pane-v1/](../docs/plan/archive/pane-v1/) — archaeology (S0–S3 shipped) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
@@ -334,6 +335,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.22 | Map github-v1 Optional annex (GitHub App device-flow sign-in) (2026-09-05) |
 | 2.7.21 | Archive library-v2 annex (S0–S2 shipped) (2026-09-05) |
 | 2.7.20 | Map library-v2 Optional annex (Ctrl+O folders + Initiate Git) (2026-09-05) |
 | 2.7.19 | Archive pane-v1 annex (S0–S3 shipped) (2026-09-05) |
