@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- After Enter on a History or Changes switcher, Down selects the first commit or file instead of skipping it.
 - Live refresh does not leave History for Changes when a commit is expanded, a History cursor is set, or a commit row is clicked.
 - The path button accent pulse starts on first map and traces the button chrome, not the inner label.
 - Ctrl+O no longer shows an accent focus ring on the path button or repository list rows.
@@ -32,6 +33,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Page Up/Down move the Changes or History selection by one view. Home and End jump to the first and last list row (not while typing in the composer).
 - In Changes, Down past the last file focuses the History button; Enter opens History. In History, Up past the first commit focuses the Changes button; Enter opens Changes.
 - When no repository is open and the window is active, the path button border pulses in the system accent color (1.8s half-cycle). The ring is hidden while the window is inactive.
 - History Up/Down move between commits and, when a commit is expanded, its files. Right or Enter expands (Enter on an expanded commit opens the first file; Enter on a file re-selects it). Left or Escape deselects a file, then collapses the commit.

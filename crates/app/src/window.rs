@@ -46,6 +46,11 @@ const PICKER_DROPDOWN_WIDTH_PX: i32 = 400;
 const SIDEBAR_MIN: f64 = 240.0;
 const SIDEBAR_MAX: f64 = 300.0;
 const SIDEBAR_FRACTION: f64 = 0.27;
+/// Compact file / collapsed-commit row. Used when the allocated height is
+/// an expanded expander (too tall) or not mapped yet.
+const SIDEBAR_ROW_PX: i32 = 36;
+/// Page Up/Down step when the viewport height is not usable.
+const SIDEBAR_PAGE_FALLBACK: i32 = 8;
 /// Commit comment starts at one line and grows until this cap.
 const COMPOSER_BODY_MIN_PX: i32 = 28;
 const COMPOSER_BODY_MAX_PX: i32 = 132;
@@ -251,6 +256,9 @@ struct HistoryReload {
     show_history: gio::SimpleAction,
     to_changes: gtk::Button,
     history_on_switcher: Rc<Cell<bool>>,
+    /// Set when Enter on the History switcher opens History so the next
+    /// Down selects the first commit instead of continuing a leftover cursor.
+    history_nav_fresh: Rc<Cell<bool>>,
     commit_action: gio::SimpleAction,
     stage_all_action: gio::SimpleAction,
     unstage_all_action: gio::SimpleAction,
@@ -723,6 +731,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_history: show_history.clone(),
         to_changes: to_changes.clone(),
         history_on_switcher: Rc::new(Cell::new(false)),
+        history_nav_fresh: Rc::new(Cell::new(false)),
         commit_action: commit_action.clone(),
         stage_all_action: stage_all_action.clone(),
         unstage_all_action: unstage_all_action.clone(),
@@ -1364,6 +1373,7 @@ fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
             .any(|row| row.is_expanded()),
         reload.history_cursor.get().is_some()
             || reload.history_on_switcher.get()
+            || reload.history_nav_fresh.get()
             || reload.changes.on_switcher.get(),
     )
 }
@@ -1557,6 +1567,10 @@ fn composer_ctrl_enter(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
 enum SidebarKey {
     Prev,
     Next,
+    PagePrev,
+    PageNext,
+    First,
+    Last,
     Expand,
     Collapse,
     Activate,
@@ -1587,6 +1601,10 @@ fn sidebar_key(
         gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down | gtk::gdk::Key::downarrow => {
             Some(SidebarKey::Next)
         }
+        gtk::gdk::Key::Page_Up | gtk::gdk::Key::KP_Page_Up => Some(SidebarKey::PagePrev),
+        gtk::gdk::Key::Page_Down | gtk::gdk::Key::KP_Page_Down => Some(SidebarKey::PageNext),
+        gtk::gdk::Key::Home | gtk::gdk::Key::KP_Home => Some(SidebarKey::First),
+        gtk::gdk::Key::End | gtk::gdk::Key::KP_End => Some(SidebarKey::Last),
         gtk::gdk::Key::Right | gtk::gdk::Key::KP_Right | gtk::gdk::Key::rightarrow => {
             Some(SidebarKey::Expand)
         }
@@ -1615,11 +1633,74 @@ fn list_nav_index(
         return None;
     }
     let last = (len - 1) as i32;
-    Some(match selected.or(cursor) {
-        Some(i) => (i as i32 + delta).clamp(0, last) as usize,
-        None if delta > 0 => 0,
-        None => last as usize,
-    })
+    let from = match selected.or(cursor) {
+        Some(i) => i as i32,
+        None if delta > 0 => -1,
+        None => last + 1,
+    };
+    Some((from + delta).clamp(0, last) as usize)
+}
+
+/// History nav: index 0 is the Changes button. With nothing selected, Down
+/// starts at the first commit instead of landing on that button.
+#[must_use]
+fn history_step(
+    len: usize,
+    selected: Option<usize>,
+    cursor: Option<usize>,
+    delta: i32,
+) -> Option<usize> {
+    if selected.is_none() && cursor.is_none() && delta > 0 {
+        list_nav_index(len, Some(0), None, delta)
+    } else {
+        list_nav_index(len, selected, cursor, delta)
+    }
+}
+
+/// First list row. `switcher_at_start` is History (Changes button is index 0).
+#[must_use]
+fn list_nav_home(len: usize, switcher_at_start: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    if switcher_at_start && len > 1 {
+        Some(1)
+    } else {
+        Some(0)
+    }
+}
+
+/// Last list row. `switcher_at_end` is Changes (History button is last).
+#[must_use]
+fn list_nav_end(len: usize, switcher_at_end: bool) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    if switcher_at_end && last > 0 {
+        Some(last - 1)
+    } else {
+        Some(last)
+    }
+}
+
+#[must_use]
+fn sidebar_page_step(view_height: i32, row_height: i32) -> i32 {
+    let row = row_height.max(1);
+    if view_height < row {
+        SIDEBAR_PAGE_FALLBACK
+    } else {
+        (view_height / row).max(1)
+    }
+}
+
+#[must_use]
+fn sidebar_row_height(allocated: i32) -> i32 {
+    if (24..=56).contains(&allocated) {
+        allocated
+    } else {
+        SIDEBAR_ROW_PX
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1776,6 +1857,10 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
     match action {
         SidebarKey::Prev => navigate_changes_file(reload, -1),
         SidebarKey::Next => navigate_changes_file(reload, 1),
+        SidebarKey::PagePrev => navigate_changes_file(reload, -changes_page_delta(reload)),
+        SidebarKey::PageNext => navigate_changes_file(reload, changes_page_delta(reload)),
+        SidebarKey::First => navigate_changes_edge(reload, true),
+        SidebarKey::Last => navigate_changes_edge(reload, false),
         SidebarKey::Stage => {
             if reload.changes.on_switcher.get() {
                 return glib::Propagation::Stop;
@@ -1804,6 +1889,8 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
         }
         SidebarKey::Activate => {
             if reload.changes.on_switcher.get() {
+                clear_history_nav_highlights(reload);
+                reload.history_nav_fresh.set(true);
                 reload.changes.to_history.emit_clicked();
                 return glib::Propagation::Stop;
             }
@@ -1827,8 +1914,13 @@ fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
     match action {
         SidebarKey::Prev => navigate_history(reload, -1),
         SidebarKey::Next => navigate_history(reload, 1),
+        SidebarKey::PagePrev => navigate_history(reload, -history_page_delta(reload)),
+        SidebarKey::PageNext => navigate_history(reload, history_page_delta(reload)),
+        SidebarKey::First => navigate_history_edge(reload, true),
+        SidebarKey::Last => navigate_history_edge(reload, false),
         SidebarKey::Expand => {
             if reload.history_on_switcher.get() {
+                clear_changes_nav_place(reload);
                 reload.to_changes.emit_clicked();
                 return glib::Propagation::Stop;
             }
@@ -1838,6 +1930,7 @@ fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
         }
         SidebarKey::Activate => {
             if reload.history_on_switcher.get() {
+                clear_changes_nav_place(reload);
                 reload.to_changes.emit_clicked();
                 return glib::Propagation::Stop;
             }
@@ -1871,34 +1964,31 @@ fn sidebar_file_is_selected(
     }
 }
 
-fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
-    let items = changes_nav_items(reload);
+fn changes_nav_place(
+    reload: &HistoryReload,
+    items: &[(String, git::StatusSide)],
+) -> (Option<usize>, Option<usize>) {
     let switcher = items.len();
-    let len = changes_nav_len(items.len());
-    let selected = if reload.changes.on_switcher.get() {
-        Some(switcher)
-    } else {
-        reload
-            .changes
-            .current
-            .borrow()
-            .as_ref()
-            .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
-    };
-    let cursor = if reload.changes.on_switcher.get() {
-        Some(switcher)
-    } else {
-        reload
-            .changes
-            .cursor
-            .borrow()
-            .as_ref()
-            .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
-    };
-    let Some(next) = list_nav_index(len, selected, cursor, delta) else {
-        return;
-    };
-    if next == switcher {
+    if reload.changes.on_switcher.get() {
+        return (Some(switcher), Some(switcher));
+    }
+    let selected = reload
+        .changes
+        .current
+        .borrow()
+        .as_ref()
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
+    let cursor = reload
+        .changes
+        .cursor
+        .borrow()
+        .as_ref()
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
+    (selected, cursor)
+}
+
+fn apply_changes_nav(reload: &HistoryReload, next: usize, items: &[(String, git::StatusSide)]) {
+    if next == items.len() {
         focus_changes_switcher(reload);
         return;
     }
@@ -1906,6 +1996,51 @@ fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
     reload.changes.to_history.remove_css_class("nav-cursor");
     let (path, side) = &items[next];
     activate_changes_file(reload, path, *side);
+}
+
+fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
+    let items = changes_nav_items(reload);
+    let len = changes_nav_len(items.len());
+    let (selected, cursor) = changes_nav_place(reload, &items);
+    let Some(next) = list_nav_index(len, selected, cursor, delta) else {
+        return;
+    };
+    apply_changes_nav(reload, next, &items);
+}
+
+fn navigate_changes_edge(reload: &HistoryReload, home: bool) {
+    let items = changes_nav_items(reload);
+    let len = changes_nav_len(items.len());
+    let next = if home {
+        list_nav_home(len, false)
+    } else {
+        list_nav_end(len, true)
+    };
+    let Some(next) = next else {
+        return;
+    };
+    apply_changes_nav(reload, next, &items);
+}
+
+fn clear_changes_nav_place(reload: &HistoryReload) {
+    reload.changes.on_switcher.set(false);
+    reload.changes.current.replace(None);
+    reload.changes.cursor.replace(None);
+    reload.changes.to_history.remove_css_class("nav-cursor");
+    clear_change_row_highlights(reload);
+}
+
+fn changes_page_delta(reload: &HistoryReload) -> i32 {
+    let row = reload
+        .changes
+        .unstaged
+        .row_at_index(0)
+        .or_else(|| reload.changes.staged.row_at_index(0));
+    let row_h = sidebar_row_height(row.map(|r| r.height()).unwrap_or(0));
+    sidebar_page_step(
+        widget_viewport_height(reload.changes.unstaged.upcast_ref()),
+        row_h,
+    )
 }
 
 fn focus_changes_switcher(reload: &HistoryReload) {
@@ -2013,26 +2148,24 @@ fn history_selected_index(reload: &HistoryReload, items: &[HistoryCursor]) -> Op
     history_cursor_index(items, Some(cursor))
 }
 
-fn navigate_history(reload: &HistoryReload, delta: i32) {
-    let rows = history_nav_items(reload);
-    let len = history_nav_len(rows.len());
-    let selected = if reload.history_on_switcher.get() {
-        Some(0)
-    } else {
-        history_selected_index(reload, &rows).map(|i| i + 1)
-    };
-    let cursor = if reload.history_on_switcher.get() {
-        Some(0)
-    } else {
-        history_cursor_index(&rows, reload.history_cursor.get()).map(|i| i + 1)
-    };
-    if selected.is_none() && cursor.is_none() && delta > 0 && !rows.is_empty() {
-        apply_history_cursor(reload, rows[0], true);
-        return;
+fn history_nav_place(
+    reload: &HistoryReload,
+    rows: &[HistoryCursor],
+) -> (Option<usize>, Option<usize>) {
+    if reload.history_nav_fresh.get() {
+        reload.history_nav_fresh.set(false);
+        return (None, None);
     }
-    let Some(next) = list_nav_index(len, selected, cursor, delta) else {
-        return;
-    };
+    if reload.history_on_switcher.get() {
+        return (Some(0), Some(0));
+    }
+    (
+        history_selected_index(reload, rows).map(|i| i + 1),
+        history_cursor_index(rows, reload.history_cursor.get()).map(|i| i + 1),
+    )
+}
+
+fn apply_history_nav(reload: &HistoryReload, next: usize, rows: &[HistoryCursor]) {
     if next == 0 {
         focus_history_switcher(reload);
         return;
@@ -2040,7 +2173,59 @@ fn navigate_history(reload: &HistoryReload, delta: i32) {
     apply_history_cursor(reload, rows[next - 1], true);
 }
 
+fn navigate_history(reload: &HistoryReload, delta: i32) {
+    let rows = history_nav_items(reload);
+    let len = history_nav_len(rows.len());
+    let (selected, cursor) = history_nav_place(reload, &rows);
+    let Some(next) = history_step(len, selected, cursor, delta) else {
+        return;
+    };
+    apply_history_nav(reload, next, &rows);
+}
+
+fn navigate_history_edge(reload: &HistoryReload, home: bool) {
+    let rows = history_nav_items(reload);
+    let len = history_nav_len(rows.len());
+    let next = if home {
+        list_nav_home(len, true)
+    } else {
+        list_nav_end(len, false)
+    };
+    let Some(next) = next else {
+        return;
+    };
+    apply_history_nav(reload, next, &rows);
+}
+
+fn history_page_delta(reload: &HistoryReload) -> i32 {
+    let row_h = sidebar_row_height(
+        reload
+            .expanders
+            .borrow()
+            .first()
+            .map(|row| row.height())
+            .unwrap_or(0),
+    );
+    sidebar_page_step(widget_viewport_height(reload.list.upcast_ref()), row_h)
+}
+
+fn widget_viewport_height(widget: &gtk::Widget) -> i32 {
+    let mut node = Some(widget.clone());
+    while let Some(current) = node {
+        if let Ok(scroll) = current.clone().downcast::<gtk::ScrolledWindow>() {
+            let page = scroll.vadjustment().page_size() as i32;
+            if page > 0 {
+                return page;
+            }
+            return scroll.height();
+        }
+        node = current.parent();
+    }
+    widget.height()
+}
+
 fn focus_history_switcher(reload: &HistoryReload) {
+    reload.history_nav_fresh.set(false);
     reload.history_on_switcher.set(true);
     clear_history_nav_highlights(reload);
     if reload.selected_file.borrow().is_some() {
@@ -2162,6 +2347,7 @@ fn history_step_out(reload: &HistoryReload) -> bool {
 }
 
 fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_file: bool) {
+    reload.history_nav_fresh.set(false);
     reload.history_on_switcher.set(false);
     reload.to_changes.remove_css_class("nav-cursor");
     reload.history_cursor.set(Some(cursor));
@@ -2263,6 +2449,9 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
     reload.changes.to_history.remove_css_class("nav-cursor");
     reload.history_on_switcher.set(false);
     reload.to_changes.remove_css_class("nav-cursor");
+    if mode != git::SidebarMode::History {
+        reload.history_nav_fresh.set(false);
+    }
     let from = reload.sidebar_mode.get();
     let (min, max, fraction) = sidebar_width_preset(mode);
     reload.split.set_min_sidebar_width(min);
@@ -5140,6 +5329,7 @@ fn file_row(
             row.add_css_class("selected");
             *reload.selected_file.borrow_mut() = Some(row.clone());
             if let Some(cursor) = history_locate_file(&reload, &row) {
+                reload.history_nav_fresh.set(false);
                 reload.history_cursor.set(Some(cursor));
                 clear_history_nav_highlights(&reload);
                 row.add_css_class("nav-cursor");
@@ -6163,18 +6353,20 @@ mod picker_size {
         change_preview_side, changes_nav_len, click_closes_picker,
         comment_backspace_moves_to_subject, composer_ctrl_enter, conflict_helper_heading,
         history_activate_kind, history_escape_kind, history_nav_items_from, history_nav_len,
-        history_right_kind, list_nav_index, next_conflict_path, overlay_margin_start,
-        overlay_margin_top, path_button_shows_empty_hint, path_hint_plays_when, picker_align_x,
-        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
-        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
-        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
-        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
-        point_in_rect, repo_chrome_visible, sidebar_file_is_selected, sidebar_is_inspecting_state,
-        sidebar_key, sidebar_live_target, sidebar_mode_animates, sidebar_slide,
+        history_right_kind, history_step, list_nav_end, list_nav_home, list_nav_index,
+        next_conflict_path, overlay_margin_start, overlay_margin_top, path_button_shows_empty_hint,
+        path_hint_plays_when, picker_align_x, picker_alloc_height, picker_alloc_width,
+        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
+        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
+        picker_placement, picker_prefix_index, picker_typeahead_char,
+        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
+        sidebar_file_is_selected, sidebar_is_inspecting_state, sidebar_key, sidebar_live_target,
+        sidebar_mode_animates, sidebar_page_step, sidebar_row_height, sidebar_slide,
         sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill, HistoryEscape,
         PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
         PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_PAGE_FALLBACK,
+        SIDEBAR_ROW_PX,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -6381,6 +6573,8 @@ mod picker_size {
         assert_eq!(list_nav_index(0, None, None, 1), None);
         assert_eq!(list_nav_index(3, None, None, 1), Some(0));
         assert_eq!(list_nav_index(3, None, None, -1), Some(2));
+        assert_eq!(list_nav_index(10, None, None, 4), Some(3));
+        assert_eq!(list_nav_index(10, None, None, -4), Some(6));
         assert_eq!(list_nav_index(3, Some(0), Some(0), 1), Some(1));
         assert_eq!(list_nav_index(3, Some(0), Some(0), -1), Some(0));
         assert_eq!(list_nav_index(3, Some(2), Some(2), 1), Some(2));
@@ -6409,6 +6603,39 @@ mod picker_size {
         assert_eq!(list_nav_index(4, Some(3), Some(3), -1), Some(2));
         assert_eq!(list_nav_index(6, Some(0), Some(0), 1), Some(1));
         assert_eq!(list_nav_index(6, Some(1), Some(1), -1), Some(0));
+    }
+
+    #[test]
+    fn history_step_from_none_down_selects_first_commit() {
+        assert_eq!(history_step(6, None, None, 1), Some(1));
+        assert_eq!(history_step(6, None, None, 3), Some(3));
+        assert_eq!(history_step(6, Some(1), Some(1), 1), Some(2));
+        assert_eq!(history_step(6, None, None, -1), Some(5));
+        assert_eq!(history_step(6, Some(0), Some(0), 1), Some(1));
+        assert_eq!(history_step(1, None, None, 1), Some(0));
+    }
+
+    #[test]
+    fn list_nav_home_and_end_skip_switcher() {
+        assert_eq!(list_nav_home(6, true), Some(1));
+        assert_eq!(list_nav_home(1, true), Some(0));
+        assert_eq!(list_nav_home(4, false), Some(0));
+        assert_eq!(list_nav_end(6, false), Some(5));
+        assert_eq!(list_nav_end(4, true), Some(2));
+        assert_eq!(list_nav_end(1, true), Some(0));
+        assert_eq!(list_nav_home(0, true), None);
+        assert_eq!(list_nav_end(0, false), None);
+    }
+
+    #[test]
+    fn sidebar_page_step_uses_viewport_or_fallback() {
+        assert_eq!(sidebar_page_step(360, 36), 10);
+        assert_eq!(sidebar_page_step(36, 36), 1);
+        assert_eq!(sidebar_page_step(0, 36), SIDEBAR_PAGE_FALLBACK);
+        assert_eq!(sidebar_page_step(20, 36), SIDEBAR_PAGE_FALLBACK);
+        assert_eq!(sidebar_row_height(40), 40);
+        assert_eq!(sidebar_row_height(200), SIDEBAR_ROW_PX);
+        assert_eq!(sidebar_row_height(0), SIDEBAR_ROW_PX);
     }
 
     #[test]
@@ -6557,6 +6784,27 @@ mod picker_size {
             sidebar_key(gtk::gdk::Key::KP_Down, none, false),
             Some(SidebarKey::Next)
         );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Page_Down, none, false),
+            Some(SidebarKey::PageNext)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Page_Up, none, false),
+            Some(SidebarKey::PagePrev)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Home, none, false),
+            Some(SidebarKey::First)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::End, none, false),
+            Some(SidebarKey::Last)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::KP_Home, none, false),
+            Some(SidebarKey::First)
+        );
+        assert_eq!(sidebar_key(gtk::gdk::Key::Home, none, true), None);
     }
 
     #[test]
