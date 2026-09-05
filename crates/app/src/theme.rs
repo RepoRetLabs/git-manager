@@ -84,20 +84,61 @@ pub fn sourceview_scheme_id(dark: bool) -> &'static str {
     }
 }
 
-/// GNOME Console (kgx) Adwaita 16-color palette. Shared for light and dark;
-/// only foreground and background swap with [`vte_fg_bg`].
-pub const VTE_PALETTE: [&str; 16] = [
-    "#1e1e1e", "#c01c28", "#26a269", "#a2734c", "#12488b", "#a347ba", "#2aa1b3", "#cfcfcf",
-    "#5d5d5d", "#f66151", "#33d17a", "#e9ad0c", "#2a7bde", "#c061cb", "#33c7de", "#f6f5f4",
+/// Ptyxis GNOME palette (Debian 13 default terminal), light profile.
+pub const VTE_PALETTE_LIGHT: [&str; 16] = [
+    "#1d1d20", "#c01c28", "#26a269", "#a2734c", "#12488b", "#a347ba", "#2aa1b3", "#cfcfcf",
+    "#5d5d5d", "#f66151", "#33d17a", "#e9ad0c", "#2a7bde", "#c061cb", "#33c7de", "#ffffff",
 ];
 
-/// VTE default text and cell background (Adwaita text-view colors).
+/// Ptyxis GNOME palette (Debian 13 default terminal), dark profile.
+pub const VTE_PALETTE_DARK: [&str; 16] = [
+    "#241f31", "#c01c28", "#2ec27e", "#f5c211", "#1e78e4", "#9841bb", "#0ab9dc", "#c0bfbc",
+    "#5e5c64", "#ed333b", "#57e389", "#f8e45c", "#51a1ff", "#c061cb", "#4fd2fd", "#f6f5f4",
+];
+
+/// 16-color palette for the current style.
+#[must_use]
+pub fn vte_palette(dark: bool) -> [&'static str; 16] {
+    if dark {
+        VTE_PALETTE_DARK
+    } else {
+        VTE_PALETTE_LIGHT
+    }
+}
+
+/// VTE default text and cell background (Ptyxis GNOME).
 #[must_use]
 pub fn vte_fg_bg(dark: bool) -> (&'static str, &'static str) {
     if dark {
-        (VTE_PALETTE[7], VTE_PALETTE[0])
+        ("#ffffff", "#1c1c1f")
     } else {
-        ("#000000", VTE_PALETTE[15])
+        ("#1d1d20", "#ffffff")
+    }
+}
+
+/// Default cursor (matches Ptyxis GNOME foreground).
+#[must_use]
+pub fn vte_cursor(dark: bool) -> &'static str {
+    vte_fg_bg(dark).0
+}
+
+/// Bold default foreground: same as fg in light; bright white in dark.
+#[must_use]
+pub fn vte_bold(dark: bool) -> &'static str {
+    if dark {
+        VTE_PALETTE_DARK[15]
+    } else {
+        vte_fg_bg(false).0
+    }
+}
+
+/// `COLORFGBG` so TUI apps can pick a light or dark scheme (`fg;bg` indices).
+#[must_use]
+pub fn vte_colorfgbg(dark: bool) -> &'static str {
+    if dark {
+        "15;0"
+    } else {
+        "0;15"
     }
 }
 
@@ -172,15 +213,24 @@ mod tests {
     }
 
     #[test]
-    fn vte_palette_is_sixteen_adwaita_colors() {
-        assert_eq!(VTE_PALETTE.len(), 16);
-        assert_eq!(VTE_PALETTE[0], "#1e1e1e");
-        assert_eq!(VTE_PALETTE[15], "#f6f5f4");
+    fn vte_palette_is_sixteen_gnome_colors() {
+        assert_eq!(vte_palette(false).len(), 16);
+        assert_eq!(vte_palette(true).len(), 16);
+        assert_eq!(VTE_PALETTE_LIGHT[0], "#1d1d20");
+        assert_eq!(VTE_PALETTE_LIGHT[15], "#ffffff");
+        assert_eq!(VTE_PALETTE_DARK[0], "#241f31");
+        assert_eq!(VTE_PALETTE_DARK[15], "#f6f5f4");
     }
 
     #[test]
-    fn vte_fg_bg_follows_adwaita_text_view() {
-        assert_eq!(vte_fg_bg(false), ("#000000", "#f6f5f4"));
-        assert_eq!(vte_fg_bg(true), ("#cfcfcf", "#1e1e1e"));
+    fn vte_fg_bg_follows_gnome_light_and_dark() {
+        assert_eq!(vte_fg_bg(false), ("#1d1d20", "#ffffff"));
+        assert_eq!(vte_fg_bg(true), ("#ffffff", "#1c1c1f"));
+        assert_eq!(vte_cursor(false), "#1d1d20");
+        assert_eq!(vte_cursor(true), "#ffffff");
+        assert_eq!(vte_bold(false), "#1d1d20");
+        assert_eq!(vte_bold(true), "#f6f5f4");
+        assert_eq!(vte_colorfgbg(false), "0;15");
+        assert_eq!(vte_colorfgbg(true), "15;0");
     }
 }

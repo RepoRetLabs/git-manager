@@ -1080,6 +1080,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| add_tools_terminal_tab(&reload)
     ));
+    reload.tools_tabs.connect_selected_page_notify(clone!(
+        #[strong]
+        reload,
+        move |_| grab_tools_terminal_focus(&reload)
+    ));
     reload.tools_tabs.connect_close_page(clone!(
         #[strong]
         reload,
@@ -1464,6 +1469,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         move |_, key, _, mods| handle_sidebar_key(&window, &reload, key, mods)
     ));
     window.add_controller(changes_keys);
+    window.connect_notify_local(Some("focus-widget"), move |window, _| {
+        let in_tools = gtk::prelude::RootExt::focus(window)
+            .is_some_and(|widget| focus_is_tools_widget(&widget));
+        sync_sidebar_accels_for_tools_focus(window, in_tools);
+    });
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
@@ -2195,9 +2205,14 @@ fn handle_sidebar_key(
     }) {
         return glib::Propagation::Proceed;
     }
-    let in_tools = focus
-        .as_ref()
-        .is_some_and(|widget| widget_has_css_ancestor(widget, "tools-pane"));
+    let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
+    if pane::tools_sidebar_keys_proceed(
+        in_tools,
+        key == gtk::gdk::Key::Escape,
+        reload.tools_mode.get(),
+    ) {
+        return glib::Propagation::Proceed;
+    }
     if key == gtk::gdk::Key::Escape && pane::tools_escape_hides(reload.tools_mode.get(), in_tools) {
         apply_tools_pane_mode(reload, pane::tools_hide(reload.tools_mode.get()));
         return glib::Propagation::Stop;
@@ -2858,6 +2873,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     if want_show {
         start_tools_width_sync(reload);
         sync_tools_pane_width(reload);
+        grab_tools_terminal_focus(reload);
     } else {
         reload.tools_extent_sig.set(0);
     }
@@ -3015,6 +3031,7 @@ fn add_tools_terminal_tab(reload: &HistoryReload) {
     bind_tools_tab_title(&page, &title);
     bind_tools_tab_exit(reload, &page);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
+    grab_tools_terminal_focus(reload);
 }
 
 fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
@@ -4487,6 +4504,52 @@ fn confirm_push(reload: &HistoryReload) {
         ),
     );
     dialog.present(Some(&reload.overlay));
+}
+
+fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        let classes = node.css_classes();
+        let class_refs: Vec<&str> = classes.iter().map(|c| c.as_str()).collect();
+        if pane::tools_input_owns_keys(node.css_name().as_str(), &class_refs) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+fn grab_tools_terminal_focus(reload: &HistoryReload) {
+    let Some(page) = reload.tools_tabs.selected_page() else {
+        return;
+    };
+    let _ = page.child().grab_focus();
+}
+
+/// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.
+fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools: bool) {
+    let Some(app) = window.application() else {
+        return;
+    };
+    if in_tools {
+        app.set_accels_for_action("win.show-changes", &[]);
+        app.set_accels_for_action("win.show-history", &[]);
+        app.set_accels_for_action("win.commit", &[]);
+        app.set_accels_for_action("win.stage-all", &[]);
+        app.set_accels_for_action("win.unstage-all", &[]);
+    } else {
+        app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
+        app.set_accels_for_action("win.show-history", &["<Control>Down"]);
+        app.set_accels_for_action("win.commit", &["<Control>Return"]);
+        app.set_accels_for_action(
+            "win.stage-all",
+            &["<Control>plus", "<Control>KP_Add", "<Control>equal"],
+        );
+        app.set_accels_for_action(
+            "win.unstage-all",
+            &["<Control>minus", "<Control>KP_Subtract"],
+        );
+    }
 }
 
 fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {

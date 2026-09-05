@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Once;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -17,6 +18,7 @@ pub const XTERM_TITLE_TERMPROP: &str = "xterm.title";
 
 const DESKTOP_INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
+const TERMINAL_CSS: &str = "vte-terminal.tools-terminal { padding: 8px; }";
 
 /// Tab child: VTE when `repo` is Some, else a non-PTY empty page.
 pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Widget {
@@ -35,6 +37,8 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     let term = vte4::Terminal::new();
     term.set_hexpand(true);
     term.set_vexpand(true);
+    term.add_css_class("tools-terminal");
+    install_terminal_css();
     apply_system_monospace_font(&term);
     bind_adwaita_colors(&term);
 
@@ -47,13 +51,16 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     });
 
     let argv = [shell_str];
+    let dark = adw::StyleManager::default().is_dark();
+    let colorfgbg = format!("COLORFGBG={}", theme::vte_colorfgbg(dark));
+    let envv = [colorfgbg.as_str()];
     let live_pty_spawn = live_pty.clone();
-    // Empty envv adds no extra vars; VTE inherits the parent environment (PATH).
+    // Extra env is merged with the parent environment (PATH, TERM from VTE).
     term.spawn_async(
         vte4::PtyFlags::DEFAULT,
         Some(cwd_str),
         &argv,
-        &[],
+        &envv,
         glib::SpawnFlags::DEFAULT,
         || {},
         -1,
@@ -91,9 +98,30 @@ fn empty_page() -> gtk::Widget {
         .upcast()
 }
 
+fn install_terminal_css() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(TERMINAL_CSS);
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
+}
+
 fn bind_adwaita_colors(term: &vte4::Terminal) {
     apply_adwaita_colors(term);
-    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+    let manager = adw::StyleManager::default();
+    manager.connect_dark_notify(glib::clone!(
+        #[weak]
+        term,
+        move |_| apply_adwaita_colors(&term)
+    ));
+    manager.connect_accent_color_rgba_notify(glib::clone!(
         #[weak]
         term,
         move |_| apply_adwaita_colors(&term)
@@ -101,16 +129,24 @@ fn bind_adwaita_colors(term: &vte4::Terminal) {
 }
 
 fn apply_adwaita_colors(term: &vte4::Terminal) {
-    let dark = adw::StyleManager::default().is_dark();
+    let manager = adw::StyleManager::default();
+    let dark = manager.is_dark();
     let (fg_hex, bg_hex) = theme::vte_fg_bg(dark);
     let fg = parse_hex(fg_hex);
     let bg = parse_hex(bg_hex);
-    let palette: Vec<gtk::gdk::RGBA> = theme::VTE_PALETTE.iter().copied().map(parse_hex).collect();
+    let cursor = parse_hex(theme::vte_cursor(dark));
+    let bold = parse_hex(theme::vte_bold(dark));
+    let palette: Vec<gtk::gdk::RGBA> = theme::vte_palette(dark)
+        .into_iter()
+        .map(parse_hex)
+        .collect();
     let palette_refs: Vec<&gtk::gdk::RGBA> = palette.iter().collect();
     term.set_colors(Some(&fg), Some(&bg), &palette_refs);
-    term.set_color_cursor(Some(&fg));
-    term.set_color_bold(Some(&fg));
+    term.set_color_cursor(Some(&cursor));
+    term.set_color_bold(Some(&bold));
     term.set_bold_is_bright(true);
+    let accent = manager.accent_color_rgba();
+    term.set_color_highlight(Some(&accent));
 }
 
 fn parse_hex(spec: &str) -> gtk::gdk::RGBA {

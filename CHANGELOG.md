@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Arrow keys, Enter, Page/Home/End, and +/- go to the Tools terminal while it has focus. Esc still hides the overlay. Ctrl+Up/Down, Ctrl+Enter, and stage-all shortcuts pause until focus leaves the terminal.
 - `exit` (and other shell exits) close the Tools tab; the last tab hides the pane.
 - A full-width Tools overlay no longer blocks shrinking a maximized window; min width stays small and max tracks the split.
 - Tools pane tabs use the VTE window title (OSC 0/2) when a command sets one; otherwise Tab N.
@@ -24,7 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Tools terminal colors follow the Adwaita light or dark style (GNOME Console 16-color palette).
+- Tools terminal colors follow the GNOME (Ptyxis) light and dark palettes, `COLORFGBG`, and the system accent for selection. They update when the app style or accent changes.
 - The Tools pane chrome is a maximize control and New tab on the left, then tabs. Maximize and restore use the window-maximize and window-restore icons. There is no pin or collapse; the overlay stays until F4, Ctrl+], last-tab close, Esc in the pane, or `exit` in the last tab.
 - The Tools pane covers half the file preview. Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion.
 - The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.

@@ -101,6 +101,22 @@ pub fn tools_escape_hides(mode: ToolsPaneMode, in_tools: bool) -> bool {
     in_tools && mode == ToolsPaneMode::Temporary
 }
 
+/// Focus is inside the Tools pane (VTE, tab bar, or the pane chrome).
+#[must_use]
+pub fn tools_input_owns_keys(css_name: &str, css_classes: &[&str]) -> bool {
+    css_name == "vte-terminal"
+        || css_classes
+            .iter()
+            .any(|class| *class == "tools-pane" || *class == "tools-pane-tabs")
+}
+
+/// Sidebar capture must not steal arrows/Enter from the Tools terminal.
+/// Esc still hides a Temporary overlay.
+#[must_use]
+pub fn tools_sidebar_keys_proceed(in_tools: bool, is_escape: bool, mode: ToolsPaneMode) -> bool {
+    in_tools && !(is_escape && tools_escape_hides(mode, true))
+}
+
 #[must_use]
 pub fn tools_width_preset() -> (f64, f64, f64) {
     (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
@@ -529,6 +545,39 @@ mod tests {
         assert!(!tools_escape_hides(ToolsPaneMode::Temporary, false));
         assert!(!tools_escape_hides(ToolsPaneMode::Persistent, true));
         assert!(!tools_escape_hides(ToolsPaneMode::Hidden, true));
+    }
+
+    #[test]
+    fn tools_input_owns_keys_terminal_and_pane() {
+        assert!(tools_input_owns_keys("vte-terminal", &[]));
+        assert!(tools_input_owns_keys("widget", &["tools-pane"]));
+        assert!(tools_input_owns_keys("centerbox", &["tools-pane-tabs"]));
+        assert!(!tools_input_owns_keys("listbox", &["history-list"]));
+        assert!(!tools_input_owns_keys("textview", &["changes-composer"]));
+    }
+
+    #[test]
+    fn tools_sidebar_keys_yield_to_terminal_except_escape_hide() {
+        assert!(tools_sidebar_keys_proceed(
+            true,
+            false,
+            ToolsPaneMode::Temporary
+        ));
+        assert!(!tools_sidebar_keys_proceed(
+            true,
+            true,
+            ToolsPaneMode::Temporary
+        ));
+        assert!(tools_sidebar_keys_proceed(
+            true,
+            true,
+            ToolsPaneMode::Persistent
+        ));
+        assert!(!tools_sidebar_keys_proceed(
+            false,
+            false,
+            ToolsPaneMode::Temporary
+        ));
     }
 
     /// T9: New tab increases count by 1.
