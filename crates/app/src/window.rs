@@ -481,6 +481,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .justify(gtk::Justification::Center)
         .css_classes(["heading", "header-repo-path"])
         .build();
+    let path_button = gtk::ToggleButton::builder()
+        .has_frame(false)
+        .hexpand(false)
+        .halign(gtk::Align::Center)
+        .can_shrink(false)
+        .width_request(PATH_BUTTON_WIDTH_PX)
+        .css_classes(["flat", "header-repo-path"])
+        .focus_on_click(false)
+        .child(&path_label)
+        .build();
     let path_hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     path_hint.add_css_class(PATH_BUTTON_HINT_CLASS);
     path_hint.set_can_target(false);
@@ -490,19 +500,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_hint.set_valign(gtk::Align::Fill);
     path_hint.set_opacity(0.0);
     path_hint.set_visible(false);
-    let path_overlay = gtk::Overlay::new();
-    path_overlay.set_child(Some(&path_label));
-    path_overlay.add_overlay(&path_hint);
-    let path_button = gtk::ToggleButton::builder()
-        .has_frame(false)
-        .hexpand(false)
-        .halign(gtk::Align::Center)
-        .can_shrink(false)
-        .width_request(PATH_BUTTON_WIDTH_PX)
-        .css_classes(["flat", "header-repo-path"])
-        .focus_on_click(false)
-        .child(&path_overlay)
-        .build();
+    let path_host = gtk::Overlay::new();
+    path_host.set_overflow(gtk::Overflow::Visible);
+    path_host.set_hexpand(false);
+    path_host.set_halign(gtk::Align::Center);
+    path_host.set_child(Some(&path_button));
+    path_host.add_overlay(&path_hint);
     let path_hint_anim = {
         let ring = path_hint.clone();
         let target = adw::CallbackAnimationTarget::new(move |value| {
@@ -532,7 +535,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     // stretching it (a GtkBox packed the button to the start).
     let title_wrap = gtk::CenterBox::new();
     title_wrap.set_hexpand(true);
-    title_wrap.set_center_widget(Some(&path_button));
+    title_wrap.set_center_widget(Some(&path_host));
     let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
 
     let menu = gio::Menu::new();
@@ -730,6 +733,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         move |_| pick_projects_folder_home(&reload)
     ));
     update_path_button(&reload);
+    reload.path_hint.connect_map(clone!(
+        #[strong]
+        reload,
+        move |_| sync_path_button_hint(&reload)
+    ));
     reload.path_button.connect_toggled(clone!(
         #[strong]
         reload,
@@ -1127,7 +1135,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.connect_map(clone!(
         #[strong]
         reload,
-        move |_| fill_library(&reload)
+        move |_| {
+            fill_library(&reload);
+            sync_path_button_hint(&reload);
+        }
     ));
 
     window.connect_is_active_notify(clone!(
@@ -4275,17 +4286,27 @@ fn path_button_shows_empty_hint(repo_open: bool, picker_open: bool) -> bool {
     !repo_open && !picker_open
 }
 
+/// TimedAnimation.play() before map is a no-op that still reports Playing.
+#[must_use]
+fn path_hint_plays_when(mapped: bool, show: bool) -> bool {
+    mapped && show
+}
+
+fn play_path_hint_pulse(reload: &HistoryReload) {
+    reload.path_hint.set_opacity(PATH_HINT_OPACITY_DIM);
+    reload.path_hint_anim.pause();
+    reload.path_hint_anim.play();
+}
+
 fn sync_path_button_hint(reload: &HistoryReload) {
     let show = path_button_shows_empty_hint(
         reload.opened_repo.borrow().is_some(),
         reload.picker_open.get(),
     );
     reload.path_hint.set_visible(show);
-    if show {
-        if reload.path_hint_anim.state() != adw::AnimationState::Playing {
-            reload.path_hint_anim.play();
-        }
-    } else {
+    if path_hint_plays_when(reload.path_hint.is_mapped(), show) {
+        play_path_hint_pulse(reload);
+    } else if !show {
         reload.path_hint_anim.pause();
         reload.path_hint.set_opacity(0.0);
     }
@@ -5972,17 +5993,17 @@ mod picker_size {
         change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
         composer_ctrl_enter, conflict_helper_heading, history_activate_kind, history_escape_kind,
         history_nav_items_from, history_right_kind, list_nav_index, next_conflict_path,
-        overlay_margin_start, overlay_margin_top, path_button_shows_empty_hint, picker_align_x,
-        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
-        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
-        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
-        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
-        point_in_rect, repo_chrome_visible, sidebar_file_is_selected, sidebar_key,
-        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
-        sidebar_width_preset, HistoryCursor, HistoryDrill, HistoryEscape, PickerKeyAction,
-        PickerNav, SidebarKey, SidebarModeReason, SidebarSlide, PATH_BUTTON_WIDTH_PX,
-        PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
-        SIDEBAR_MAX, SIDEBAR_MIN,
+        overlay_margin_start, overlay_margin_top, path_button_shows_empty_hint,
+        path_hint_plays_when, picker_align_x, picker_alloc_height, picker_alloc_width,
+        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
+        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
+        picker_placement, picker_prefix_index, picker_typeahead_char,
+        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
+        sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
+        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
+        HistoryEscape, PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
+        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -6116,6 +6137,14 @@ mod picker_size {
         assert!(!path_button_shows_empty_hint(true, false));
         assert!(!path_button_shows_empty_hint(false, true));
         assert!(!path_button_shows_empty_hint(true, true));
+    }
+
+    #[test]
+    fn path_hint_pulse_waits_until_mapped() {
+        assert!(!path_hint_plays_when(false, true));
+        assert!(!path_hint_plays_when(true, false));
+        assert!(path_hint_plays_when(true, true));
+        assert!(!path_hint_plays_when(false, false));
     }
 
     #[test]
