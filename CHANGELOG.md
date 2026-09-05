@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Tools pane chrome is one bar: pin on the left, tabs in the middle, collapse on the right. There is no Tools title.
 - Pinning the Tools pane keeps its width and does not slide it out again. Unpin returns to overlay without replaying the open animation.
 - After Enter on a History or Changes switcher, Down selects the first commit or file instead of skipping it.
 - Live refresh does not leave History for Changes when a commit is expanded, a History cursor is set, or a commit row is clicked.

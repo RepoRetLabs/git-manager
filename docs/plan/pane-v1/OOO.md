@@ -1,7 +1,7 @@
 ---
 title: "pane-v1 — order of operations"
 description: Right tools pane: temporary overlay vs persistent dock, tabs, and a VTE terminal matching GNOME/Debian. Open while pane-v1 is active on the workboard.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -100,8 +100,8 @@ Click-away for the path-button picker is a Capture `GestureClick` on the window 
 
 ```text
 ┌─ left 240–300 ─┬─ preview / wizard ──────────────┬─ tools (End) ─┐
-│ Changes/History│ Before / After                  │ [Pin]  [Hide] │
-│ F9             │ (shrinks only when Persistent)  │ AdwTabView    │
+│ Changes/History│ Before / After                  │ pin tabs coll.│
+│ F9             │ (shrinks only when Persistent)  │ tab pages     │
 │                │                                 │  Terminal…    │
 └────────────────┴─────────────────────────────────┴───────────────┘
 
@@ -116,7 +116,7 @@ While the pane is visible, OverlaySplitView `pin-sidebar` is **true** so togglin
 
 **Width:** 360px overlay and dock (`min` = `max`; Adwaita overlay ignores fraction and uses max).
 
-**Tabs (S2):** `AdwTabView` + `AdwTabBar`. New tab control. Last tab close hides the pane (mode Hidden).
+**Tabs (S2):** One chrome bar — pin (start), `AdwTabBar` (middle), New tab + collapse (end). No “Tools” title. Last tab close hides the pane (mode Hidden).
 
 **Terminal (S3):** `vte4::Terminal` in a tab. Spawn only when a worktree is open. Cwd = that worktree. Shell = `$SHELL` if non-empty, else `/bin/bash`. Font = `org.gnome.desktop.interface` `monospace-font-name` when readable, else VTE default. Distro `libvte-2.91-gtk4`. Destroy on Close Repository.
 
@@ -296,6 +296,7 @@ Rollback: revert the phase commit; left sidebar and preview stay as work-v2.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Tools chrome: pin, tabs, collapse on one bar; no title |
 | 1.0.2 | S2 tabs shipped; S3 VTE brief active |
 | 1.0.1 | Pin uses OverlaySplitView pin-sidebar; overlay/dock width 360px |
 | 1.0.0 | S0: register pane-v1; lock overlay/dock, tabs, VTE, QA T1–T16 |

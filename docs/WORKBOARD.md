@@ -99,6 +99,7 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 Tools chrome: pin, tabs, collapse on one bar (no Tools title).
 - 2026-09-05 **S2** Tools pane tabs; last close hides. Next is S3 (VTE).
 - 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.
 - 2026-09-05 **S1** right Tools pane overlay vs dock (F4). Next is S2 (tabs).

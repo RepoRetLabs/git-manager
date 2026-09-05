@@ -2620,47 +2620,47 @@ fn build_tools_pane() -> (
     adw::TabView,
     gtk::Button,
 ) {
-    let title = gtk::Label::new(Some("Tools"));
-    title.add_css_class("heading");
     let pin = gtk::ToggleButton::builder()
         .icon_name("view-pin-symbolic")
         .tooltip_text("Keep pane open")
         .has_frame(false)
         .sensitive(false)
+        .valign(gtk::Align::Center)
         .build();
     pin.update_property(&[gtk::accessible::Property::Label("Keep pane open")]);
-    let hide = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .tooltip_text("Hide pane")
+    let collapse = gtk::Button::builder()
+        .icon_name("pan-end-symbolic")
+        .tooltip_text("Collapse pane")
         .has_frame(false)
+        .valign(gtk::Align::Center)
         .build();
-    hide.update_property(&[gtk::accessible::Property::Label("Hide pane")]);
-    let header = gtk::HeaderBar::builder()
-        .title_widget(&title)
-        .show_title_buttons(false)
-        .build();
-    header.pack_start(&pin);
-    header.pack_end(&hide);
-    let tabs = adw::TabView::new();
-    tabs.set_vexpand(true);
+    collapse.update_property(&[gtk::accessible::Property::Label("Collapse pane")]);
     let new_tab = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text("New tab")
         .has_frame(false)
+        .valign(gtk::Align::Center)
         .build();
     new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
+    let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    end.append(&new_tab);
+    end.append(&collapse);
+    let tabs = adw::TabView::new();
+    tabs.set_vexpand(true);
     let bar = adw::TabBar::new();
+    bar.add_css_class("tools-pane-tabs");
     bar.set_view(Some(&tabs));
     bar.set_autohide(false);
-    bar.set_end_action_widget(Some(&new_tab));
-    let host = adw::ToolbarView::new();
-    host.add_top_bar(&bar);
-    host.set_content(Some(&tabs));
+    bar.set_hexpand(true);
+    bar.set_start_action_widget(Some(&pin));
+    bar.set_end_action_widget(Some(&end));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
-    pane.add_top_bar(&header);
-    pane.set_content(Some(&host));
-    (pane, pin, hide, tabs, new_tab)
+    pane.upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label("Tools")]);
+    pane.add_top_bar(&bar);
+    pane.set_content(Some(&tabs));
+    (pane, pin, collapse, tabs, new_tab)
 }
 
 fn tools_placeholder_page(title: &str) -> adw::StatusPage {
