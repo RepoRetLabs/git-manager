@@ -10,11 +10,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Tools pane tabs use the VTE window title (OSC 0/2) when a command sets one; otherwise Tab N.
 - The Tools pane and preview stay an even split when the window is resized.
 - Before/After fills the preview when the Tools pane is closed (it no longer sits in tiny frames until the pane opens).
-- The Tools overlay does not dim the file preview or block scrolling. Hide the pane with F4, collapse, or Esc.
-- The Tools pane chrome is one bar: pin on the left, tabs in the middle, collapse on the right. There is no Tools title.
-- Pinning the Tools pane keeps its width and does not slide it out again. Unpin returns to overlay without replaying the open animation.
+- The Tools overlay does not dim the file preview or block scrolling. Hide the pane with F4, last-tab close, or Esc in the pane.
 - After Enter on a History or Changes switcher, Down selects the first commit or file instead of skipping it.
 - Live refresh does not leave History for Changes when a commit is expanded, a History cursor is set, or a commit row is clicked.
 - The path button accent pulse starts on first map and traces the button chrome, not the inner label.
@@ -23,7 +22,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The Tools pane covers half the file preview (overlay and dock). Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion. A docked pane shows After only.
+- The Tools pane chrome is tabs plus New tab. There is no pin or collapse; the overlay stays until F4, last-tab close, or Esc in the pane.
+- The Tools pane covers half the file preview. Opening or closing the overlay slides Before and After together so After moves left with the pane. With no file selected, the empty preview recenters in the remaining space with the same motion.
 - The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.
 - The Commit button sits in the comment corner of the composer card.
 - The commit composer is one card: subject on the first line (characters past 50 turn red), a thin separator, a growing comment (wrapped to 72 columns when committing), and a smaller Commit button.
@@ -41,7 +41,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Tools pane tabs run a VTE terminal (`$SHELL` in the open worktree). Distro `libvte-2.91-gtk4`; Close Repository ends remaining PTYs.
 - The Tools pane hosts multiple tabs. New tab is on the tab bar; closing the last tab hides the pane.
-- A right Tools pane (F4) overlays the preview without dimming or blocking it. Pin docks it and shrinks the preview. Hidden until a repository is open.
+- A right Tools pane (F4) overlays the preview without dimming or blocking it. Hidden until a repository is open.
 - Page Up/Down move the Changes or History selection by one view. Home and End jump to the first and last list row (not while typing in the composer).
 - In Changes, Down past the last file focuses the History button; Enter opens History. In History, Up past the first commit focuses the Changes button; Enter opens Changes.
 - When no repository is open and the window is active, the path button border pulses in the system accent color (1.8s half-cycle). The ring is hidden while the window is inactive.

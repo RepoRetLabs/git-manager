@@ -24,6 +24,7 @@ use gtk::prelude::{
 };
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
 
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
@@ -453,7 +454,6 @@ struct HistoryReload {
     split: adw::OverlaySplitView,
     tools_split: adw::OverlaySplitView,
     tools_mode: Rc<Cell<ToolsPaneMode>>,
-    tools_pin: gtk::ToggleButton,
     tools_tabs: adw::TabView,
     tools_tab_serial: Rc<Cell<u32>>,
     tools_live_pty: Rc<Cell<u32>>,
@@ -679,7 +679,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
-    let (tools_page, tools_pin, tools_hide, tools_tabs, tools_new_tab) = build_tools_pane();
+    let (tools_page, tools_tabs, tools_new_tab) = build_tools_pane();
     let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
     let tools_split = adw::OverlaySplitView::builder()
         .sidebar(&tools_page)
@@ -966,7 +966,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         split: split.clone(),
         tools_split: tools_split.clone(),
         tools_mode: Rc::new(Cell::new(ToolsPaneMode::Hidden)),
-        tools_pin: tools_pin.clone(),
         tools_tabs: tools_tabs.clone(),
         tools_tab_serial: Rc::new(Cell::new(0)),
         tools_live_pty: Rc::new(Cell::new(0)),
@@ -1019,26 +1018,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             };
             apply_tools_pane_mode(&reload, next);
         }
-    ));
-    reload.tools_pin.connect_toggled(clone!(
-        #[strong]
-        reload,
-        move |button| {
-            if reload.ignore_tools.get() {
-                return;
-            }
-            let next = if button.is_active() {
-                pane::tools_pin(reload.tools_mode.get())
-            } else {
-                pane::tools_unpin(reload.tools_mode.get())
-            };
-            apply_tools_pane_mode(&reload, next);
-        }
-    ));
-    tools_hide.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()))
     ));
     reload.tools_split.connect_show_sidebar_notify(clone!(
         #[strong]
@@ -2845,11 +2824,6 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     if reload.tools_toggle.is_active() != want_show {
         reload.tools_toggle.set_active(want_show);
     }
-    let pinned = mode == ToolsPaneMode::Persistent;
-    if reload.tools_pin.is_active() != pinned {
-        reload.tools_pin.set_active(pinned);
-    }
-    reload.tools_pin.set_sensitive(want_show);
     reload
         .preview
         .set_after_only(pane::tools_preview_after_only(mode));
@@ -2922,28 +2896,7 @@ fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
     }
 }
 
-fn build_tools_pane() -> (
-    adw::ToolbarView,
-    gtk::ToggleButton,
-    gtk::Button,
-    adw::TabView,
-    gtk::Button,
-) {
-    let pin = gtk::ToggleButton::builder()
-        .icon_name("view-pin-symbolic")
-        .tooltip_text("Keep pane open")
-        .has_frame(false)
-        .sensitive(false)
-        .valign(gtk::Align::Center)
-        .build();
-    pin.update_property(&[gtk::accessible::Property::Label("Keep pane open")]);
-    let collapse = gtk::Button::builder()
-        .icon_name("pan-end-symbolic")
-        .tooltip_text("Collapse pane")
-        .has_frame(false)
-        .valign(gtk::Align::Center)
-        .build();
-    collapse.update_property(&[gtk::accessible::Property::Label("Collapse pane")]);
+fn build_tools_pane() -> (adw::ToolbarView, adw::TabView, gtk::Button) {
     let new_tab = gtk::Button::builder()
         .icon_name("list-add-symbolic")
         .tooltip_text("New tab")
@@ -2951,9 +2904,6 @@ fn build_tools_pane() -> (
         .valign(gtk::Align::Center)
         .build();
     new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
-    let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    end.append(&new_tab);
-    end.append(&collapse);
     let tabs = adw::TabView::new();
     tabs.set_vexpand(true);
     let bar = adw::TabBar::new();
@@ -2961,15 +2911,14 @@ fn build_tools_pane() -> (
     bar.set_view(Some(&tabs));
     bar.set_autohide(false);
     bar.set_hexpand(true);
-    bar.set_start_action_widget(Some(&pin));
-    bar.set_end_action_widget(Some(&end));
+    bar.set_end_action_widget(Some(&new_tab));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
     pane.upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label("Tools")]);
     pane.add_top_bar(&bar);
     pane.set_content(Some(&tabs));
-    (pane, pin, collapse, tabs, new_tab)
+    (pane, tabs, new_tab)
 }
 
 fn add_tools_terminal_tab(reload: &HistoryReload) {
@@ -2983,7 +2932,35 @@ fn add_tools_terminal_tab(reload: &HistoryReload) {
     );
     let page = reload.tools_tabs.append(&child);
     page.set_title(&title);
+    bind_tools_tab_title(&page, &title);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
+}
+
+fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    page.set_title(&pane::tools_tab_label(
+        terminal::xterm_title(&term).as_deref(),
+        fallback,
+    ));
+    let fallback = fallback.to_string();
+    term.connect_termprop_changed(
+        None,
+        clone!(
+            #[weak]
+            page,
+            move |term, prop| {
+                if prop != terminal::XTERM_TITLE_TERMPROP {
+                    return;
+                }
+                page.set_title(&pane::tools_tab_label(
+                    terminal::xterm_title(term).as_deref(),
+                    &fallback,
+                ));
+            }
+        ),
+    );
 }
 
 fn ensure_tools_terminal_tab(reload: &HistoryReload) {

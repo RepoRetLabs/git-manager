@@ -28,6 +28,7 @@ pub fn tools_pane_collapsed(mode: ToolsPaneMode) -> bool {
     mode != ToolsPaneMode::Persistent
 }
 
+#[cfg(test)]
 #[must_use]
 pub fn tools_click_away_closes(mode: ToolsPaneMode) -> bool {
     mode == ToolsPaneMode::Temporary
@@ -38,9 +39,10 @@ pub fn tools_shifts_layout(mode: ToolsPaneMode) -> bool {
     mode == ToolsPaneMode::Persistent
 }
 
+/// Overlay stays until F4, last-tab close, or Esc in the pane. No swipe/click-away.
 #[must_use]
-pub fn tools_enable_hide_gesture(mode: ToolsPaneMode) -> bool {
-    tools_click_away_closes(mode)
+pub fn tools_enable_hide_gesture(_mode: ToolsPaneMode) -> bool {
+    false
 }
 
 /// While the pane is visible, pin the OverlaySplitView sidebar so toggling
@@ -63,6 +65,7 @@ pub fn tools_hide(_from: ToolsPaneMode) -> ToolsPaneMode {
     ToolsPaneMode::Hidden
 }
 
+#[cfg(test)]
 #[must_use]
 pub fn tools_pin(from: ToolsPaneMode) -> ToolsPaneMode {
     match from {
@@ -71,6 +74,7 @@ pub fn tools_pin(from: ToolsPaneMode) -> ToolsPaneMode {
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub fn tools_unpin(from: ToolsPaneMode) -> ToolsPaneMode {
     match from {
@@ -230,6 +234,15 @@ pub fn tools_tab_title(serial: u32) -> String {
     format!("Tab {serial}")
 }
 
+/// VTE `window-title` (OSC 0/2) when non-empty; otherwise the serial fallback.
+#[must_use]
+pub fn tools_tab_label(window_title: Option<&str>, fallback: &str) -> String {
+    match window_title.map(str::trim) {
+        Some(title) if !title.is_empty() => title.to_string(),
+        _ => fallback.to_string(),
+    }
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.
@@ -282,8 +295,9 @@ mod tests {
         assert!(!tools_click_away_closes(ToolsPaneMode::Hidden));
         assert!(tools_click_away_closes(ToolsPaneMode::Temporary));
         assert!(!tools_click_away_closes(ToolsPaneMode::Persistent));
-        assert!(tools_enable_hide_gesture(ToolsPaneMode::Temporary));
+        assert!(!tools_enable_hide_gesture(ToolsPaneMode::Temporary));
         assert!(!tools_enable_hide_gesture(ToolsPaneMode::Persistent));
+        assert!(!tools_enable_hide_gesture(ToolsPaneMode::Hidden));
     }
 
     #[test]
@@ -485,6 +499,15 @@ mod tests {
         assert_ne!(first, after_close);
         assert_ne!(second, after_close);
         assert_eq!(tools_next_tab_serial(0), 1);
+    }
+
+    #[test]
+    fn tools_tab_label_prefers_terminal_window_title() {
+        assert_eq!(tools_tab_label(Some("vim"), "Tab 1"), "vim");
+        assert_eq!(tools_tab_label(Some("  htop  "), "Tab 1"), "htop");
+        assert_eq!(tools_tab_label(Some(""), "Tab 1"), "Tab 1");
+        assert_eq!(tools_tab_label(Some("   "), "Tab 2"), "Tab 2");
+        assert_eq!(tools_tab_label(None, "Tab 3"), "Tab 3");
     }
 
     /// T13: cwd None → None; Some(p) → Some(p).

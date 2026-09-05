@@ -12,6 +12,9 @@ use vte4::prelude::*;
 
 use crate::pane;
 
+/// VTE termprop for OSC 0/2 window title (`VTE_TERMPROP_XTERM_TITLE`).
+pub const XTERM_TITLE_TERMPROP: &str = "xterm.title";
+
 const DESKTOP_INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
 
@@ -62,6 +65,14 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     );
 
     term.upcast()
+}
+
+/// Current xterm window title, if VTE has one.
+#[must_use]
+pub fn xterm_title(term: &vte4::Terminal) -> Option<String> {
+    term.termprop_string(XTERM_TITLE_TERMPROP)
+        .0
+        .map(|title| title.to_string())
 }
 
 fn release_live_pty(live_pty: &Rc<Cell<u32>>, held: &Rc<Cell<bool>>) {
