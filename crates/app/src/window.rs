@@ -7,7 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Once, OnceLock};
@@ -455,8 +455,12 @@ struct HistoryReload {
     tools_split: adw::OverlaySplitView,
     tools_mode: Rc<Cell<ToolsPaneMode>>,
     tools_tabs: adw::TabView,
+    tools_park: adw::TabView,
     tools_tab_serial: Rc<Cell<u32>>,
+    tools_repo_last: Rc<RefCell<HashMap<PathBuf, u32>>>,
+    tools_ignore_tabs: Rc<Cell<bool>>,
     tools_live_pty: Rc<Cell<u32>>,
+    new_tools_tab: gio::SimpleAction,
     tools_toggle: gtk::ToggleButton,
     tools_full: gtk::ToggleButton,
     tools_expanded: Rc<Cell<bool>>,
@@ -917,6 +921,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let toggle_tools = gio::SimpleAction::new("toggle-tools", None);
     toggle_tools.set_enabled(false);
+    let new_tools_tab = gio::SimpleAction::new("new-tools-tab", None);
+    new_tools_tab.set_enabled(false);
     header.pack_end(&tools_toggle);
 
     let toolbar = adw::ToolbarView::new();
@@ -975,8 +981,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_split: tools_split.clone(),
         tools_mode: Rc::new(Cell::new(ToolsPaneMode::Hidden)),
         tools_tabs: tools_tabs.clone(),
+        tools_park: adw::TabView::new(),
         tools_tab_serial: Rc::new(Cell::new(0)),
+        tools_repo_last: Rc::new(RefCell::new(HashMap::new())),
+        tools_ignore_tabs: Rc::new(Cell::new(false)),
         tools_live_pty: Rc::new(Cell::new(0)),
+        new_tools_tab: new_tools_tab.clone(),
         tools_toggle: tools_toggle.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
@@ -1078,26 +1088,54 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     tools_new_tab.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| add_tools_terminal_tab(&reload)
+        move |_| activate_new_tools_tab(&reload)
+    ));
+    reload.new_tools_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_new_tools_tab(&reload)
     ));
     reload.tools_tabs.connect_selected_page_notify(clone!(
         #[strong]
         reload,
-        move |_| grab_tools_terminal_focus(&reload)
+        move |_| {
+            if reload.tools_ignore_tabs.get() {
+                return;
+            }
+            remember_tools_selected_tab(&reload);
+            grab_tools_terminal_focus(&reload);
+        }
     ));
     reload.tools_tabs.connect_close_page(clone!(
         #[strong]
         reload,
         move |view, page| {
             let remaining = pane::tools_tab_count_after_close(view.n_pages() as u32);
+            let serial = page
+                .keyword()
+                .as_deref()
+                .and_then(pane::tools_tab_id_serial);
             view.close_page_finish(page, true);
+            if let Some(serial) = serial {
+                forget_tools_tab_serial(&reload, serial);
+            }
             if pane::tools_close_last_hides(remaining) {
-                reload.tools_tab_serial.set(0);
+                if pane::tools_reset_serial_on_last_close(
+                    remaining,
+                    reload.tools_park.n_pages() as u32,
+                ) {
+                    reload.tools_tab_serial.set(0);
+                    reload.tools_repo_last.borrow_mut().clear();
+                }
                 apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()));
             }
             glib::Propagation::Stop
         }
     ));
+    reload.tools_park.connect_close_page(|view, page| {
+        view.close_page_finish(page, true);
+        glib::Propagation::Stop
+    });
     reload.library_choose.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1454,6 +1492,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.close_repository);
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
+    window.add_action(&reload.new_tools_tab);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.commit_action);
@@ -2992,7 +3031,10 @@ fn build_tools_pane() -> (
     full.update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
     let new_tab = gtk::Button::builder()
         .icon_name("list-add-symbolic")
-        .tooltip_text("New tab")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "New tab",
+            "<Control><Shift>t",
+        ))
         .has_frame(false)
         .valign(gtk::Align::Center)
         .build();
@@ -3022,16 +3064,35 @@ fn add_tools_terminal_tab(reload: &HistoryReload) {
     let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
     reload.tools_tab_serial.set(serial);
     let title = pane::tools_tab_title(serial);
-    let child = terminal::tools_tab_child(
-        reload.opened_repo.borrow().as_deref(),
-        &reload.tools_live_pty,
-    );
+    let repo = reload.opened_repo.borrow().clone();
+    let child = terminal::tools_tab_child(repo.as_deref(), &reload.tools_live_pty);
     let page = reload.tools_tabs.append(&child);
     page.set_title(&title);
+    if let Some(repo) = repo.as_ref() {
+        page.set_keyword(&pane::tools_tab_id(serial, repo));
+        reload
+            .tools_repo_last
+            .borrow_mut()
+            .insert(repo.clone(), serial);
+    }
     bind_tools_tab_title(&page, &title);
     bind_tools_tab_exit(reload, &page);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
     grab_tools_terminal_focus(reload);
+}
+
+fn activate_new_tools_tab(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let hidden = !pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    let was_empty = pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32);
+    if hidden {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+    if !(hidden && was_empty) {
+        add_tools_terminal_tab(reload);
+    }
 }
 
 fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
@@ -3094,11 +3155,18 @@ fn ensure_tools_terminal_tab(reload: &HistoryReload) {
 }
 
 fn close_all_tools_tabs(reload: &HistoryReload) {
+    reload.tools_ignore_tabs.set(true);
     let view = &reload.tools_tabs;
     while view.n_pages() > 0 {
         view.close_page(&view.nth_page(0));
     }
+    let park = &reload.tools_park;
+    while park.n_pages() > 0 {
+        park.close_page(&park.nth_page(0));
+    }
+    reload.tools_ignore_tabs.set(false);
     reload.tools_tab_serial.set(0);
+    reload.tools_repo_last.borrow_mut().clear();
     reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
         reload.tools_live_pty.get(),
     ));
@@ -3161,6 +3229,7 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
     reload.toggle_tools.set_enabled(visible);
+    reload.new_tools_tab.set_enabled(visible);
     reload.show_changes.set_enabled(visible);
     reload.show_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
@@ -4520,10 +4589,119 @@ fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
 }
 
 fn grab_tools_terminal_focus(reload: &HistoryReload) {
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return;
+    }
     let Some(page) = reload.tools_tabs.selected_page() else {
         return;
     };
     let _ = page.child().grab_focus();
+}
+
+fn remember_tools_selected_tab(reload: &HistoryReload) {
+    let Some(page) = reload.tools_tabs.selected_page() else {
+        return;
+    };
+    let Some(id) = page.keyword() else {
+        return;
+    };
+    let Some(serial) = pane::tools_tab_id_serial(&id) else {
+        return;
+    };
+    let Some(repo) = pane::tools_tab_id_repo(&id) else {
+        return;
+    };
+    reload
+        .tools_repo_last
+        .borrow_mut()
+        .insert(repo.to_path_buf(), serial);
+}
+
+fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
+    reload
+        .tools_repo_last
+        .borrow_mut()
+        .retain(|_, v| *v != serial);
+}
+
+fn tools_tab_serials(view: &adw::TabView) -> Vec<u32> {
+    (0..view.n_pages())
+        .filter_map(|i| {
+            pane::tools_tab_id_serial(view.nth_page(i).keyword().as_deref().unwrap_or(""))
+        })
+        .collect()
+}
+
+fn tools_tab_count_for_repo(view: &adw::TabView, repo: &Path) -> u32 {
+    (0..view.n_pages())
+        .filter(|&i| {
+            pane::tools_tab_id_repo(view.nth_page(i).keyword().as_deref().unwrap_or(""))
+                == Some(repo)
+        })
+        .count() as u32
+}
+
+fn park_visible_tools_tabs(reload: &HistoryReload) {
+    let from = &reload.tools_tabs;
+    let to = &reload.tools_park;
+    while from.n_pages() > 0 {
+        let page = from.nth_page(0);
+        from.transfer_page(&page, to, -1);
+    }
+}
+
+fn restore_parked_tools_tabs(reload: &HistoryReload, repo: &Path) {
+    let from = &reload.tools_park;
+    let to = &reload.tools_tabs;
+    let mut i = 0;
+    while i < from.n_pages() {
+        let page = from.nth_page(i);
+        if pane::tools_tab_id_repo(page.keyword().as_deref().unwrap_or("")) == Some(repo) {
+            from.transfer_page(&page, to, -1);
+        } else {
+            i += 1;
+        }
+    }
+}
+
+fn select_tools_tab_serial(reload: &HistoryReload, serial: u32) {
+    for i in 0..reload.tools_tabs.n_pages() {
+        let page = reload.tools_tabs.nth_page(i);
+        if pane::tools_tab_id_serial(page.keyword().as_deref().unwrap_or("")) == Some(serial) {
+            reload.tools_tabs.set_selected_page(&page);
+            return;
+        }
+    }
+}
+
+fn sync_tools_tabs_on_repo_change(reload: &HistoryReload, previous: Option<&Path>, next: &Path) {
+    if previous == Some(next) {
+        return;
+    }
+    reload.tools_ignore_tabs.set(true);
+    remember_tools_selected_tab(reload);
+    park_visible_tools_tabs(reload);
+    restore_parked_tools_tabs(reload, next);
+    let live = tools_tab_serials(&reload.tools_tabs);
+    let last = reload.tools_repo_last.borrow().get(next).copied();
+    if let Some(id) = pane::tools_tab_to_restore(last, &live) {
+        select_tools_tab_serial(reload, id);
+        reload.tools_ignore_tabs.set(false);
+        grab_tools_terminal_focus(reload);
+        return;
+    }
+    let previous_has_tabs =
+        previous.is_some_and(|repo| tools_tab_count_for_repo(&reload.tools_park, repo) > 0);
+    let create = pane::tools_should_create_tab_on_repo_switch(
+        previous,
+        next,
+        previous_has_tabs,
+        !live.is_empty(),
+    );
+    reload.tools_ignore_tabs.set(false);
+    if create {
+        add_tools_terminal_tab(reload);
+    }
 }
 
 /// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.
@@ -4668,6 +4846,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
     match commits {
         Ok(commits) => {
             reload.preview.show_none();
+            let previous = reload.opened_repo.borrow().clone();
             *reload.opened_repo.borrow_mut() = Some(path.clone());
             recents::remember(reload.settings.as_ref(), &path);
             reload.path_button.set_active(false);
@@ -4684,6 +4863,7 @@ fn load_history(path: &Path, reload: &HistoryReload) {
                 .map(git::WorktreeStatus::default_sidebar_mode)
                 .unwrap_or(git::SidebarMode::History);
             apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
+            sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
         }
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(

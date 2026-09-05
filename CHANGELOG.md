@@ -43,6 +43,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Ctrl+Shift+T opens a new Tools tab for the current repository (opens the pane if it is hidden).
+- Tools tabs keep a hidden id tied to the worktree. Switching repositories parks the previous tabs and restores the last tab for the new tree, or creates one if that tree has none and the previous tree had a terminal session.
 - Ctrl+[ shows or hides the left sidebar; Ctrl+] shows or hides the Tools pane (F9 and F4 still work).
 - Tools pane tabs run a VTE terminal (`$SHELL` in the open worktree). Distro `libvte-2.91-gtk4`; Close Repository ends remaining PTYs.
 - The Tools pane hosts multiple tabs. New tab is on the tab bar; closing the last tab hides the pane.

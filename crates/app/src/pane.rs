@@ -305,6 +305,58 @@ pub fn tools_tab_label(window_title: Option<&str>, fallback: &str) -> String {
     }
 }
 
+/// Hidden TabPage keyword: serial plus worktree (`12:/home/me/repo`).
+#[must_use]
+pub fn tools_tab_id(serial: u32, repo: &Path) -> String {
+    format!("{serial}:{}", repo.to_string_lossy())
+}
+
+#[must_use]
+pub fn tools_tab_id_serial(id: &str) -> Option<u32> {
+    id.split_once(':')?.0.parse().ok()
+}
+
+#[must_use]
+pub fn tools_tab_id_repo(id: &str) -> Option<&Path> {
+    let repo = id.split_once(':')?.1;
+    if repo.is_empty() {
+        None
+    } else {
+        Some(Path::new(repo))
+    }
+}
+
+/// Prefer the last selected tab for this repo; otherwise the newest live tab.
+#[must_use]
+pub fn tools_tab_to_restore(last: Option<u32>, live: &[u32]) -> Option<u32> {
+    if let Some(id) = last {
+        if live.contains(&id) {
+            return Some(id);
+        }
+    }
+    live.last().copied()
+}
+
+/// Create a tab for `next` when leaving a repo that already had Tools sessions.
+#[must_use]
+pub fn tools_should_create_tab_on_repo_switch(
+    previous: Option<&Path>,
+    next: &Path,
+    previous_has_tabs: bool,
+    next_has_tabs: bool,
+) -> bool {
+    matches!(
+        previous,
+        Some(prev) if prev != next && previous_has_tabs && !next_has_tabs
+    )
+}
+
+/// Reset the serial counter only when no visible or parked tabs remain.
+#[must_use]
+pub fn tools_reset_serial_on_last_close(visible_remaining: u32, parked: u32) -> bool {
+    visible_remaining == 0 && parked == 0
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.
@@ -636,6 +688,64 @@ mod tests {
         assert_eq!(tools_tab_label(Some(""), "Tab 1"), "Tab 1");
         assert_eq!(tools_tab_label(Some("   "), "Tab 2"), "Tab 2");
         assert_eq!(tools_tab_label(None, "Tab 3"), "Tab 3");
+    }
+
+    #[test]
+    fn tools_tab_id_round_trips_serial_and_repo() {
+        let id = tools_tab_id(3, Path::new("/home/me/repo"));
+        assert_eq!(id, "3:/home/me/repo");
+        assert_eq!(tools_tab_id_serial(&id), Some(3));
+        assert_eq!(tools_tab_id_repo(&id), Some(Path::new("/home/me/repo")));
+        assert_eq!(tools_tab_id_serial("x:/tmp"), None);
+        assert_eq!(tools_tab_id_repo("4:"), None);
+    }
+
+    #[test]
+    fn tools_tab_to_restore_prefers_last_then_newest() {
+        assert_eq!(tools_tab_to_restore(Some(2), &[1, 2, 3]), Some(2));
+        assert_eq!(tools_tab_to_restore(Some(9), &[1, 2, 3]), Some(3));
+        assert_eq!(tools_tab_to_restore(None, &[1, 2]), Some(2));
+        assert_eq!(tools_tab_to_restore(Some(1), &[]), None);
+    }
+
+    #[test]
+    fn tools_should_create_tab_when_leaving_a_repo_that_had_sessions() {
+        let a = Path::new("/a");
+        let b = Path::new("/b");
+        assert!(tools_should_create_tab_on_repo_switch(
+            Some(a),
+            b,
+            true,
+            false
+        ));
+        assert!(!tools_should_create_tab_on_repo_switch(
+            Some(a),
+            b,
+            false,
+            false
+        ));
+        assert!(!tools_should_create_tab_on_repo_switch(
+            Some(a),
+            b,
+            true,
+            true
+        ));
+        assert!(!tools_should_create_tab_on_repo_switch(
+            Some(a),
+            a,
+            true,
+            false
+        ));
+        assert!(!tools_should_create_tab_on_repo_switch(
+            None, b, false, false
+        ));
+    }
+
+    #[test]
+    fn tools_reset_serial_only_when_nothing_is_parked() {
+        assert!(tools_reset_serial_on_last_close(0, 0));
+        assert!(!tools_reset_serial_on_last_close(0, 2));
+        assert!(!tools_reset_serial_on_last_close(1, 0));
     }
 
     /// T13: cwd None → None; Some(p) → Some(p).
