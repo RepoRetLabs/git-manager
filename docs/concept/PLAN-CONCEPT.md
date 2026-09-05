@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
-version: "1.1.7"
+version: "1.1.8"
 status: current
 audience:
   - developers
@@ -41,7 +41,7 @@ Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout,
 
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
-- Sidebar **History / Changes switcher buttons** (not HeaderBar icons, not a title DropDown). History sits below Changes in the stack: a History button at the bottom of Changes (above the commit composer) slides down to History; a Changes button at the top of History slides up. On open, dirty or conflicted worktrees show Changes; a clean tree shows History. Live refresh repeats that switch when no file is selected and no commit is expanded; History shows a pending dot on the Changes button while the tree has uncommitted work. Changes is local status/stage/confirmed commit. Merge conflicts are a helper under Changes (ours/theirs/result plus confirmed write and stage).
+- Sidebar **History / Changes switcher buttons** (not HeaderBar icons, not a title DropDown). History sits below Changes in the stack: a History button at the bottom of Changes (above the commit composer) slides down to History; a Changes button at the top of History slides up. On open, dirty or conflicted worktrees show Changes; a clean tree shows History. Live refresh repeats that switch when History is idle (no file, no expanded commit, no History cursor); History shows a pending dot on the Changes button while the tree has uncommitted work. Changes is local status/stage/confirmed commit. Merge conflicts are a helper under Changes (ours/theirs/result plus confirmed write and stage).
 - Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; fetch/push use Git’s helper / SSH agent).
 - Native GNOME look & feel via GTK4 + libadwaita.

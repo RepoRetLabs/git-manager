@@ -1115,6 +1115,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             if widget_has_css_ancestor(&picked, "commit-file") {
                 return;
             }
+            if widget_has_css_ancestor(&picked, "expander") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "history-list") {
+                return;
+            }
             if widget_has_css_ancestor(&picked, "changes-composer") {
                 return;
             }
@@ -1310,8 +1316,8 @@ fn sidebar_mode_animates(reason: SidebarModeReason) -> bool {
 }
 
 /// Live refresh may switch History ↔ Changes only when the tree is idle.
-/// Clean trees go to History. New work goes to Changes unless a file or
-/// expanded commit is selected.
+/// Clean trees go to History. New work goes to Changes unless History has
+/// activity (a file, an expanded commit, or a History cursor).
 #[must_use]
 fn sidebar_live_target(
     current: git::SidebarMode,
@@ -1328,14 +1334,27 @@ fn sidebar_live_target(
     }
 }
 
+#[must_use]
+fn sidebar_is_inspecting_state(
+    history_file: bool,
+    changes_file: bool,
+    commit_expanded: bool,
+    history_cursor: bool,
+) -> bool {
+    history_file || changes_file || commit_expanded || history_cursor
+}
+
 fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
-    reload.selected_file.borrow().is_some()
-        || reload.changes.current.borrow().is_some()
-        || reload
+    sidebar_is_inspecting_state(
+        reload.selected_file.borrow().is_some(),
+        reload.changes.current.borrow().is_some(),
+        reload
             .expanders
             .borrow()
             .iter()
-            .any(|row| row.is_expanded())
+            .any(|row| row.is_expanded()),
+        reload.history_cursor.get().is_some(),
+    )
 }
 
 fn sync_changes_pending_dot(reload: &HistoryReload, has_work: bool) {
@@ -6009,11 +6028,11 @@ mod picker_size {
         picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
         picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
-        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
-        HistoryEscape, PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
-        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        sidebar_file_is_selected, sidebar_is_inspecting_state, sidebar_key, sidebar_live_target,
+        sidebar_mode_animates, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
+        HistoryCursor, HistoryDrill, HistoryEscape, PickerKeyAction, PickerNav, SidebarKey,
+        SidebarModeReason, SidebarSlide, PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX,
+        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -6455,6 +6474,15 @@ mod picker_size {
             Some(SidebarMode::Changes)
         );
         assert_eq!(sidebar_live_target(SidebarMode::History, true, true), None);
+    }
+
+    #[test]
+    fn sidebar_inspecting_includes_history_cursor() {
+        assert!(!sidebar_is_inspecting_state(false, false, false, false));
+        assert!(sidebar_is_inspecting_state(true, false, false, false));
+        assert!(sidebar_is_inspecting_state(false, true, false, false));
+        assert!(sidebar_is_inspecting_state(false, false, true, false));
+        assert!(sidebar_is_inspecting_state(false, false, false, true));
     }
 
     #[test]

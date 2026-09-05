@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Live refresh does not leave History for Changes when a commit is expanded, a History cursor is set, or a commit row is clicked.
 - The path button accent pulse starts on first map and traces the button chrome, not the inner label.
 - Ctrl+O no longer shows an accent focus ring on the path button or repository list rows.
 - Backspace in the commit comment deletes a Select All selection instead of moving to the subject.
@@ -19,7 +20,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.
 - The Commit button sits in the comment corner of the composer card.
 - The commit composer is one card: subject on the first line (characters past 50 turn red), a thin separator, a growing comment (wrapped to 72 columns when committing), and a smaller Commit button.
-- Live refresh switches to History when there is nothing to commit, and to Changes when new uncommitted files appear if no file or expanded commit is selected.
+- Live refresh switches to History when there is nothing to commit, and to Changes when new uncommitted files appear if History is idle (no file, no expanded commit, no History cursor).
 - The local-branch dropdown sits on the window HeaderBar to the right of the sidebar (F9) button. It is hidden until a repository is open.
 - History and Changes share one sidebar width (240–300px). Switcher buttons replace the title DropDown: History at the bottom of Changes (above the commit composer) slides down to History; Changes at the top of History slides up. Open-repo auto-mode and the Conflicts wizard do not animate.
 - Upgraded repo-kit baseline to 2.13.0
