@@ -382,15 +382,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .model(&gtk::StringList::new(&[]))
         .enable_search(true)
         .valign(gtk::Align::Center)
-        .hexpand(true)
+        .hexpand(false)
+        .visible(false)
         .tooltip_text("Local branches")
         .css_classes(["history-branch"])
         .build();
-    let history_bar = adw::HeaderBar::builder()
-        .title_widget(&branch_dropdown)
-        .show_start_title_buttons(false)
-        .show_end_title_buttons(false)
-        .build();
+    branch_dropdown.update_property(&[gtk::accessible::Property::Label("Local branches")]);
 
     let changes = build_changes_pane();
     let conflicts = build_conflicts_pane();
@@ -401,7 +398,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     sidebar_stack.set_visible_child_name("history");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
-    history_pane.add_top_bar(&history_bar);
     history_pane.set_content(Some(&sidebar_stack));
 
     let preview_empty = adw::StatusPage::builder()
@@ -571,6 +567,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         move |_, _| split.set_show_sidebar(!split.shows_sidebar())
     ));
     header.pack_start(&history_toggle);
+    header.pack_start(&branch_dropdown);
     header.pack_end(&restore);
     header.pack_end(&menu_button);
 
@@ -1182,7 +1179,6 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
     reload.split.set_min_sidebar_width(min);
     reload.split.set_max_sidebar_width(max);
     reload.split.set_sidebar_width_fraction(fraction);
-    reload.branches.set_visible(true);
     let slide = if sidebar_mode_animates(reason) {
         sidebar_slide(from, mode)
     } else {
@@ -1222,6 +1218,7 @@ fn repo_chrome_visible(repo_open: bool) -> bool {
 fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
+    reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);

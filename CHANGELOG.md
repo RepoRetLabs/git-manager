@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The local-branch dropdown sits on the window HeaderBar to the right of the sidebar (F9) button. It is hidden until a repository is open.
 - History and Changes share one sidebar width (240–300px). Switcher buttons replace the title DropDown: History at the bottom of Changes (above the commit composer) slides down to History; Changes at the top of History slides up. Open-repo auto-mode and the Conflicts wizard do not animate.
 - Upgraded repo-kit baseline to 2.13.0
 - Changes shows the same local-branch dropdown as History. Uncommitted work selects the current checkout (walks that ref; does not checkout).
