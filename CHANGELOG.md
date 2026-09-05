@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Tools pane and preview stay an even split when the window is resized.
 - Before/After fills the preview when the Tools pane is closed (it no longer sits in tiny frames until the pane opens).
 - The Tools overlay does not dim the file preview or block scrolling. Hide the pane with F4, collapse, or Esc.
 - The Tools pane chrome is one bar: pin on the left, tabs in the middle, collapse on the right. There is no Tools title.

@@ -108,6 +108,37 @@ pub fn tools_half_width(content_width: i32) -> i32 {
     (f64::from(content_width) * TOOLS_FRACTION).round().max(1.0) as i32
 }
 
+/// Overlay locks min=max to half the split (collapsed Adwaita uses max, not
+/// fraction). Docked keeps a wide clamp so fraction 0.5 tracks live resize.
+#[must_use]
+pub fn tools_sidebar_extent(mode: ToolsPaneMode, content_width: i32) -> (f64, f64, f64) {
+    match mode {
+        ToolsPaneMode::Persistent => (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION),
+        ToolsPaneMode::Temporary => {
+            let half = f64::from(tools_half_width(content_width));
+            (half, half, TOOLS_FRACTION)
+        }
+        ToolsPaneMode::Hidden => tools_width_preset(),
+    }
+}
+
+/// Skip redundant min/max writes. Docked extents ignore width (fraction
+/// follows resize). Overlay extents follow width.
+#[must_use]
+pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32) -> u64 {
+    let tag = match mode {
+        ToolsPaneMode::Hidden => 0_u64,
+        ToolsPaneMode::Temporary => 1,
+        ToolsPaneMode::Persistent => 2,
+    };
+    let width = if mode == ToolsPaneMode::Persistent {
+        0
+    } else {
+        content_width.max(0) as u64
+    };
+    (tag << 32) | width
+}
+
 /// Docked pane fills the remaining preview with After only.
 /// Overlay keeps both columns and translates them instead.
 #[must_use]
@@ -307,6 +338,34 @@ mod tests {
         assert_eq!(tools_half_width(1), 1);
         assert_eq!(tools_half_width(0), 1);
         assert_eq!(tools_width_preset().2, 0.5);
+    }
+
+    #[test]
+    fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
+        assert_eq!(
+            tools_sidebar_extent(ToolsPaneMode::Temporary, 1000),
+            (500.0, 500.0, 0.5)
+        );
+        assert_eq!(
+            tools_sidebar_extent(ToolsPaneMode::Temporary, 800),
+            (400.0, 400.0, 0.5)
+        );
+        assert_eq!(
+            tools_sidebar_extent(ToolsPaneMode::Persistent, 1000),
+            (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
+        );
+        assert_eq!(
+            tools_sidebar_extent(ToolsPaneMode::Persistent, 800),
+            (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
+        );
+        assert_eq!(
+            tools_extent_sig(ToolsPaneMode::Persistent, 800),
+            tools_extent_sig(ToolsPaneMode::Persistent, 1000)
+        );
+        assert_ne!(
+            tools_extent_sig(ToolsPaneMode::Temporary, 800),
+            tools_extent_sig(ToolsPaneMode::Temporary, 1000)
+        );
     }
 
     #[test]

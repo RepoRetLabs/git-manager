@@ -460,8 +460,8 @@ struct HistoryReload {
     tools_toggle: gtk::ToggleButton,
     toggle_tools: gio::SimpleAction,
     ignore_tools: Rc<Cell<bool>>,
-    tools_split_w: Rc<Cell<i32>>,
-    tools_width_idle: Rc<Cell<bool>>,
+    tools_extent_sig: Rc<Cell<u64>>,
+    tools_width_tick: Rc<Cell<bool>>,
     sidebar_stack: gtk::Stack,
     content_host: gtk::Stack,
     sidebar_mode: Rc<Cell<git::SidebarMode>>,
@@ -973,8 +973,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_toggle: tools_toggle.clone(),
         toggle_tools: toggle_tools.clone(),
         ignore_tools: Rc::new(Cell::new(false)),
-        tools_split_w: Rc::new(Cell::new(0)),
-        tools_width_idle: Rc::new(Cell::new(false)),
+        tools_extent_sig: Rc::new(Cell::new(0)),
+        tools_width_tick: Rc::new(Cell::new(false)),
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
@@ -1058,10 +1058,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             reload,
             move |_, _| {
-                if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
-                    return;
+                if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                    sync_tools_pane_width(&reload);
                 }
-                queue_tools_pane_width(&reload);
+            }
+        ),
+    );
+    reload.split.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                    sync_tools_pane_width(&reload);
+                }
             }
         ),
     );
@@ -2847,25 +2858,52 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
         pane::tools_preview_slide_animates(prev, mode),
     );
     if want_show {
+        start_tools_width_sync(reload);
         sync_tools_pane_width(reload);
     } else {
-        reload.tools_split_w.set(0);
+        reload.tools_extent_sig.set(0);
     }
     reload.ignore_tools.set(false);
 }
 
 fn sync_tools_pane_width(reload: &HistoryReload) {
-    let total = reload.tools_split.width();
-    if total <= 0 || total == reload.tools_split_w.get() {
+    let mode = reload.tools_mode.get();
+    if !pane::tools_pane_show_sidebar(mode) {
         return;
     }
-    reload.tools_split_w.set(total);
-    let half = f64::from(pane::tools_half_width(total));
-    reload.tools_split.set_min_sidebar_width(half);
-    reload.tools_split.set_max_sidebar_width(half);
-    reload
-        .tools_split
-        .set_sidebar_width_fraction(pane::TOOLS_FRACTION);
+    let total = reload.tools_split.width();
+    if total <= 0 {
+        return;
+    }
+    let sig = pane::tools_extent_sig(mode, total);
+    if sig == reload.tools_extent_sig.get() {
+        return;
+    }
+    reload.tools_extent_sig.set(sig);
+    let (min, max, frac) = pane::tools_sidebar_extent(mode, total);
+    reload.tools_split.set_min_sidebar_width(min);
+    reload.tools_split.set_max_sidebar_width(max);
+    reload.tools_split.set_sidebar_width_fraction(frac);
+}
+
+fn start_tools_width_sync(reload: &HistoryReload) {
+    if reload.tools_width_tick.get() {
+        return;
+    }
+    reload.tools_width_tick.set(true);
+    reload.tools_split.add_tick_callback(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                reload.tools_width_tick.set(false);
+                reload.tools_extent_sig.set(0);
+                return glib::ControlFlow::Break;
+            }
+            sync_tools_pane_width(&reload);
+            glib::ControlFlow::Continue
+        }
+    ));
 }
 
 /// OverlaySplitView puts a click-away shield over the content. That blocked
@@ -2882,23 +2920,6 @@ fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
         }
         child = next;
     }
-}
-
-fn queue_tools_pane_width(reload: &HistoryReload) {
-    if reload.tools_width_idle.get() {
-        return;
-    }
-    reload.tools_width_idle.set(true);
-    glib::idle_add_local_once(clone!(
-        #[strong]
-        reload,
-        move || {
-            reload.tools_width_idle.set(false);
-            if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
-                sync_tools_pane_width(&reload);
-            }
-        }
-    ));
 }
 
 fn build_tools_pane() -> (
