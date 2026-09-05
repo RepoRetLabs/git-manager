@@ -1,28 +1,28 @@
 ---
 title: "kit-upgrade-2.13 — order of operations"
-description: Owns goals, constraints, and the four-phase merge from repo-kit 2.8.2 to 2.13.0, including the tracked-certificate preserve. Open while kit-upgrade-2.13 is active on the workboard.
-version: "1.0.0"
-status: current
+description: Archaeology for the four-phase merge from repo-kit 2.8.2 to 2.13.0, including the tracked-certificate preserve. Not active work.
+version: "1.0.1"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/UPGRADE.md
-  - ../../../kit/RULES.md
-  - ../../../CHANGELOG.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/UPGRADE.md
+  - ../../../../kit/RULES.md
+  - ../../../../CHANGELOG.md
 last_updated: "2026-09-04"
 ---
 
 # kit-upgrade-2.13 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Procedure:** [kit/UPGRADE.md](../../../kit/UPGRADE.md)  
-**Hub:** [kit/RULES.md](../../../kit/RULES.md)
+**Procedure:** [kit/UPGRADE.md](../../../../kit/UPGRADE.md)  
+**Hub:** [kit/RULES.md](../../../../kit/RULES.md)
 
 Path: **routine upgrade** (baseline ≥ 2.0; standards already under `kit/`). Not a 1.x layout migration. Not first adopt (`SETUP.md` stays deleted).
 
@@ -46,7 +46,7 @@ Path: **routine upgrade** (baseline ≥ 2.0; standards already under `kit/`). No
 
 | ID | Goal |
 |----|------|
-| G1 | Merge kit source **2.9.0–2.13.0** into project `kit/` per [UPGRADE.md](../../../kit/UPGRADE.md) routine procedure. |
+| G1 | Merge kit source **2.9.0–2.13.0** into project `kit/` per [UPGRADE.md](../../../../kit/UPGRADE.md) routine procedure. |
 | G2 | Land new portable law: `kit/rules/files.md`, description identity (current-content summary), workboard sub-agent packet, commit-note identity. |
 | G3 | Overlay the **filled** hub (`kit/RULES.md`) without clobbering product paths, inventory, verification commands, git recording, or the tracked-certificate Must. |
 | G4 | Set Kit baseline to **2.13.0** (Adopted on `2026-09-04`) and note the upgrade in root `CHANGELOG.md` — do not paste kit release history. |
@@ -148,18 +148,7 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 ### Active phase brief
 
-Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
-
-### K3
-
-| Field | Value |
-|-------|--------|
-| **Current state** | Portable payload and filled hub are 2.13.0. Project CHANGELOG still records kit 2.8.2. Annex is open. |
-| **Issue** | Kit-adopt verify row requires a project CHANGELOG note; annex must archive on program complete. |
-| **Fix** | One CHANGELOG kit-upgrade note (no kit history paste); docs-only author checklist and link pass; `git mv` annex to `docs/plan/archive/kit-upgrade-2.13/`. |
-| **Allow** | `CHANGELOG.md` · `docs/WORKBOARD.md` · `docs/plan/**` · `docs/README.md` · `kit/RULES.md` (annex path retarget only) |
-| **Deny** | Product crates · Domain A/B invention · cert compile · history rewrite · restyle README/SECURITY |
-| **Exit** | CHANGELOG notes 2.13.0; annex archived; primary program none; SETUP still absent. |
+Program complete. No `active` phase. Archaeology only.
 
 ### Focused merge inventory (K0 deliverable)
 
@@ -185,7 +174,7 @@ Releases **after** `2.8.2` at Kit source (do not paste this table into project `
 
 ## 4. Verification
 
-Declared rows only ([kit/RULES.md — Verification before ship](../../../kit/RULES.md#verification-before-ship)). This program does **not** touch Rust or Python product code.
+Declared rows only ([kit/RULES.md — Verification before ship](../../../../kit/RULES.md#verification-before-ship)). This program does **not** touch Rust or Python product code.
 
 | Phase | Declared gates / checks |
 |-------|-------------------------|
@@ -228,4 +217,5 @@ Do not invent gates that are not in the project inventory / verification table.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Archived; Board/`related:` retargeted (2026-09-04) |
 | 1.0.0 | Program registered; K0 active (2026-09-04) |

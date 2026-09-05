@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/.
-version: "2.7.11"
+version: "2.7.12"
 status: current
 audience:
   - developers
@@ -89,7 +89,7 @@ Standing checklist for AI and humans **maintaining this repository**. Domain det
 | 1 | **Verify the user request** and comply with this hub + domain modules | Open the [authority map](#authority-map); do not invent policy outside L4 |
 | 2 | **Validate the procedure** before execution | When Instruct: [OPS O3](./agents/OPS.md). Always: declared gates and completion ([verification-and-ops](./rules/verification-and-ops.md)) |
 | 3 | **Apply the appropriate Agent / Persona** for the task | When Instruct is in use: one primary expert pack ([OPS](./agents/OPS.md), [When Instruct is in use](#when-agent-instruct-is-in-use)). Bare adopt: this hub + domain modules only |
-| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [kit-upgrade-2.13](../docs/plan/kit-upgrade-2.13/) (active). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
+| 4 | **Plan + AI `docs/` workspace** when work is multi-step, research, or durable | Root `PLAN.md` for mission/Agent models (not a todo list) — **not present**. **Multi-phase:** register and update **[docs/WORKBOARD.md](../docs/WORKBOARD.md)** ([workboard](./rules/workboard.md)) before phase code. Annex: [kit-upgrade-2.13](../docs/plan/archive/kit-upgrade-2.13/) (complete). Concept: [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md). Skip for trivial single-step replies |
 | 5 | **Git format + confirm complete** | Conventional commits match staged files and name the staged change ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)); when AI assisted, end the message with `Assisted-by` / `Compliance` / `Instructed-by` (dynamic `Instructed-by`: git `user.name` → ask+record → `User` — [AI disclosure](./rules/versioning-and-git.md#ai-assisted-commits-required-disclosure)); confirm L4 co-updates and declared gates before “done” ([completion rule](./rules/verification-and-ops.md#completion-rule)); promote durable findings from `docs/` to L4 when they become promises |
 | 6 | **Progress Tracker** at the end of each reply that advances work | Ordered tasks with status; **commit SHA** for each completed task that was committed; `—` if not committed. Durable notes belong in `docs/`, not only the tracker |
 
@@ -179,7 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
-| kit-upgrade-2.13 annex | [docs/plan/kit-upgrade-2.13/](../docs/plan/kit-upgrade-2.13/) — active (repo-kit 2.8.2 → 2.13.0) |
+| kit-upgrade-2.13 annex | [docs/plan/archive/kit-upgrade-2.13/](../docs/plan/archive/kit-upgrade-2.13/) — archaeology (repo-kit 2.8.2 → 2.13.0) |
 | work-v1 annex | [docs/plan/archive/work-v1/](../docs/plan/archive/work-v1/) — archaeology (W0–W3 shipped) |
 | Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
 | home-v1 annex | [docs/plan/archive/home-v1/](../docs/plan/archive/home-v1/) — archaeology (H1–H3 shipped) |
@@ -330,6 +330,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.12 | Archive kit-upgrade-2.13 annex path (2026-09-04) |
 | 2.7.11 | Overlay kit 2.9.0–2.13.0: files.md map row, description identity, commit-note Must; baseline 2.13.0 (2026-09-04) |
 | 2.7.10 | Archive work-v1 annex (W0–W3 shipped) (2026-09-02) |
 | 2.7.9 | Map work-v1 Optional annex (2026-09-02) |

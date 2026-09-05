@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.21.0"
+version: "1.22.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/kit-upgrade-2.13/OOO.md
+  - plan/archive/kit-upgrade-2.13/OOO.md
   - plan/archive/work-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../kit/UPGRADE.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-04"
 # Workboard
 
 **Updated:** 2026-09-04  
-**Primary program:** kit-upgrade-2.13  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,25 +35,20 @@ last_updated: "2026-09-04"
 
 ---
 
-## Active program — kit-upgrade-2.13
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Routine upgrade of repo-kit baseline 2.8.2 → 2.13.0 into project `kit/` |
-| **L4 docs to update** | `kit/RULES.md` · `kit/UPGRADE.md` · `CHANGELOG.md` |
-| **Optional annex** | [docs/plan/kit-upgrade-2.13/](./plan/kit-upgrade-2.13/) |
-| **Smoke / gates** | Docs-only author checklist; kit-adopt row on K3; no Domain A/B |
+No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complete (annex archived).
 
-### Phases
+### Last program — kit-upgrade-2.13 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| K0 | Register annex + focused merge inventory | `done` | `9f75e06` | Board linked; delta 2.9.0–2.13.0 in OOO |
+| K0 | Register annex + focused merge inventory | `done` | `9f75e06` | Tracker: [archive/kit-upgrade-2.13/OOO.md](./plan/archive/kit-upgrade-2.13/OOO.md) |
 | K1 | Merge portable `kit/` payload; restore cert-track overlay | `done` | `70ff9af` | files.md in; SETUP absent; cert pair still tracked |
-| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `done` | — | files.md map row; commit-note Must; baseline 2.13.0 |
-| K3 | Project CHANGELOG + docs-only verify + archive | `active` | — | One kit-upgrade note; no cert compile |
+| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `done` | `5f10967` | files.md map row; commit-note Must; baseline 2.13.0 |
+| K3 | Project CHANGELOG + docs-only verify + archive | `done` | — | One kit-upgrade note; annex archived |
 
-### Last program — work-v1 (complete)
+### Prior program — work-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -83,7 +78,8 @@ last_updated: "2026-09-04"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 **K2** filled hub overlay; baseline 2.13.0. Next is K3.
+- 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive; annex archived.
+- 2026-09-04 **K2** filled hub overlay (`5f10967`).
 - 2026-09-04 **K1** portable kit 2.13.0 payload (`70ff9af`).
 - 2026-09-04 **K0** annex + board (`9f75e06`).
 - 2026-09-04 Registered **kit-upgrade-2.13**.
@@ -122,11 +118,11 @@ last_updated: "2026-09-04"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
 | work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
 | modes-v2 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [kit/RULES.md](../kit/RULES.md) |
-| foundations-v1 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [packaging/debian/README.md](../packaging/debian/README.md) |
 
 ---
 
@@ -134,7 +130,7 @@ last_updated: "2026-09-04"
 
 | Concern | Where |
 |---------|--------|
-| repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/kit-upgrade-2.13/) (active annex) |
+| repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
 | Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
