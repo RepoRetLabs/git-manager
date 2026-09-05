@@ -72,6 +72,14 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.show-changes", &["<Control>Up"]);
     app.set_accels_for_action("win.show-history", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
+    app.set_accels_for_action(
+        "win.stage-all",
+        &["<Control>plus", "<Control>KP_Add", "<Control>equal"],
+    );
+    app.set_accels_for_action(
+        "win.unstage-all",
+        &["<Control>minus", "<Control>KP_Subtract"],
+    );
     app.set_accels_for_action("win.preferences", &["<Control>comma"]);
     app.set_accels_for_action("win.toggle-fullscreen", &["F11"]);
     app.set_accels_for_action("win.show-primary-menu", &["F10"]);

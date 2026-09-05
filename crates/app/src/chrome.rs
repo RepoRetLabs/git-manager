@@ -46,10 +46,19 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "About", "F1");
     add_shortcut(&general, "Quit", "<Ctrl>Q");
 
+    let changes = gtk::ShortcutsGroup::builder().title("Changes").build();
+    add_shortcut(&changes, "Previous file", "Up");
+    add_shortcut(&changes, "Next file", "Down");
+    add_shortcut(&changes, "Add to stage", "plus");
+    add_shortcut(&changes, "Remove from stage", "minus");
+    add_shortcut(&changes, "Stage all", "<Ctrl>plus");
+    add_shortcut(&changes, "Unstage all", "<Ctrl>minus");
+
     let section = gtk::ShortcutsSection::builder()
         .section_name("shortcuts")
         .build();
     section.add_group(&general);
+    section.add_group(&changes);
 
     let window = gtk::ShortcutsWindow::builder().modal(true).build();
     window.add_section(&section);

@@ -232,6 +232,8 @@ struct HistoryReload {
     show_changes: gio::SimpleAction,
     show_history: gio::SimpleAction,
     commit_action: gio::SimpleAction,
+    stage_all_action: gio::SimpleAction,
+    unstage_all_action: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
     close_repository: gio::SimpleAction,
@@ -269,8 +271,6 @@ struct ChangesPane {
     unstaged_wrap: gtk::Box,
     staged_wrap: gtk::Box,
     conflicts_wrap: gtk::Box,
-    stage_all: gtk::Button,
-    unstage_all: gtk::Button,
     composer: gtk::Box,
     subject: gtk::TextView,
     body: gtk::TextView,
@@ -590,6 +590,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     show_history.set_enabled(false);
     let commit_action = gio::SimpleAction::new("commit", None);
     commit_action.set_enabled(false);
+    let stage_all_action = gio::SimpleAction::new("stage-all", None);
+    stage_all_action.set_enabled(false);
+    let unstage_all_action = gio::SimpleAction::new("unstage-all", None);
+    unstage_all_action.set_enabled(false);
     header.pack_start(&history_toggle);
     header.pack_start(&branch_dropdown);
     header.pack_end(&restore);
@@ -654,6 +658,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_changes: show_changes.clone(),
         show_history: show_history.clone(),
         commit_action: commit_action.clone(),
+        stage_all_action: stage_all_action.clone(),
+        unstage_all_action: unstage_all_action.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
         close_repository: close_repository.clone(),
@@ -807,6 +813,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| confirm_commit(&reload)
     ));
+    reload.stage_all_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| stage_all_unstaged(&reload)
+    ));
+    reload.unstage_all_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| unstage_all_staged(&reload)
+    ));
     let commit_keys = gtk::EventControllerKey::new();
     commit_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     commit_keys.connect_key_pressed(clone!(
@@ -822,16 +838,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         }
     ));
     reload.changes.composer.add_controller(commit_keys);
-    reload.changes.stage_all.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| stage_all_unstaged(&reload)
-    ));
-    reload.changes.unstage_all.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| unstage_all_staged(&reload)
-    ));
     reload.conflicts.list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -1021,6 +1027,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.commit_action);
+    window.add_action(&reload.stage_all_action);
+    window.add_action(&reload.unstage_all_action);
+    let changes_keys = gtk::EventControllerKey::new();
+    changes_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    changes_keys.connect_key_pressed(clone!(
+        #[strong]
+        window,
+        #[strong]
+        reload,
+        move |_, key, _, mods| handle_changes_file_key(&window, &reload, key, mods)
+    ));
+    window.add_controller(changes_keys);
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
@@ -1420,6 +1438,178 @@ fn composer_ctrl_enter(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
     ctrl && !extra && (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ChangesFileKey {
+    Prev,
+    Next,
+    Stage,
+    Unstage,
+}
+
+#[must_use]
+fn changes_file_key(
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+    in_composer: bool,
+) -> Option<ChangesFileKey> {
+    if in_composer {
+        return None;
+    }
+    if mods.intersects(
+        gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK,
+    ) {
+        return None;
+    }
+    let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+    match key {
+        gtk::gdk::Key::Up => Some(ChangesFileKey::Prev),
+        gtk::gdk::Key::Down => Some(ChangesFileKey::Next),
+        gtk::gdk::Key::plus | gtk::gdk::Key::KP_Add => Some(ChangesFileKey::Stage),
+        gtk::gdk::Key::equal if shift => Some(ChangesFileKey::Stage),
+        gtk::gdk::Key::minus | gtk::gdk::Key::KP_Subtract => Some(ChangesFileKey::Unstage),
+        _ => None,
+    }
+}
+
+#[must_use]
+fn changes_nav_index(len: usize, current: Option<usize>, delta: i32) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = (len - 1) as i32;
+    Some(match current {
+        None if delta > 0 => 0,
+        None => last as usize,
+        Some(i) => (i as i32 + delta).clamp(0, last) as usize,
+    })
+}
+
+fn changes_files_active(reload: &HistoryReload) -> bool {
+    reload.opened_repo.borrow().is_some()
+        && reload.sidebar_mode.get() == git::SidebarMode::Changes
+        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
+}
+
+fn sync_changes_file_actions(reload: &HistoryReload) {
+    let on = changes_files_active(reload);
+    reload.stage_all_action.set_enabled(on);
+    reload.unstage_all_action.set_enabled(on);
+}
+
+fn changes_nav_items(reload: &HistoryReload) -> Vec<(String, git::StatusSide)> {
+    let mut items = Vec::new();
+    collect_change_rows(
+        &reload.changes.unstaged,
+        git::StatusSide::Unstaged,
+        &mut items,
+    );
+    collect_change_rows(&reload.changes.staged, git::StatusSide::Staged, &mut items);
+    items
+}
+
+fn collect_change_rows(
+    list: &gtk::ListBox,
+    side: git::StatusSide,
+    out: &mut Vec<(String, git::StatusSide)>,
+) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if let Some(path) = change_row_path(&row) {
+            out.push((path, side));
+        }
+        i += 1;
+    }
+}
+
+fn handle_changes_file_key(
+    window: &adw::ApplicationWindow,
+    reload: &HistoryReload,
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> glib::Propagation {
+    if !changes_files_active(reload) || reload.picker_open.get() {
+        return glib::Propagation::Proceed;
+    }
+    let focus = gtk::prelude::RootExt::focus(window);
+    if focus.as_ref().is_some_and(|widget| {
+        widget_has_css_ancestor(widget, "changes-composer")
+            || widget_has_css_ancestor(widget, "history-branch")
+            || widget_has_css_ancestor(widget, "picker-dropdown")
+    }) {
+        return glib::Propagation::Proceed;
+    }
+    let in_composer = focus
+        .as_ref()
+        .is_some_and(|widget| widget_has_css_ancestor(widget, "changes-composer"));
+    let Some(action) = changes_file_key(key, mods, in_composer) else {
+        return glib::Propagation::Proceed;
+    };
+    match action {
+        ChangesFileKey::Prev => navigate_changes_file(reload, -1),
+        ChangesFileKey::Next => navigate_changes_file(reload, 1),
+        ChangesFileKey::Stage => stage_or_unstage_current(reload, true),
+        ChangesFileKey::Unstage => stage_or_unstage_current(reload, false),
+    }
+    glib::Propagation::Stop
+}
+
+fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
+    let items = changes_nav_items(reload);
+    let current = reload.changes.current.borrow().clone();
+    let idx = current
+        .as_ref()
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
+    let Some(next) = changes_nav_index(items.len(), idx, delta) else {
+        return;
+    };
+    let (path, side) = &items[next];
+    activate_changes_file(reload, path, *side);
+}
+
+fn activate_changes_file(reload: &HistoryReload, path: &str, side: git::StatusSide) {
+    let list = match side {
+        git::StatusSide::Unstaged => &reload.changes.unstaged,
+        git::StatusSide::Staged => &reload.changes.staged,
+    };
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if change_row_path(&row).as_deref() == Some(path) {
+            show_change_sides(reload, path, side, &row);
+            row.grab_focus();
+            return;
+        }
+        i += 1;
+    }
+}
+
+fn stage_or_unstage_current(reload: &HistoryReload, stage: bool) {
+    let Some((path, side)) = reload.changes.current.borrow().clone() else {
+        return;
+    };
+    if stage && side != git::StatusSide::Unstaged {
+        return;
+    }
+    if !stage && side != git::StatusSide::Staged {
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let result = if stage {
+        git::stage_path(&repo, Path::new(&path))
+    } else {
+        git::unstage_path(&repo, Path::new(&path))
+    };
+    match result {
+        Ok(()) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+    }
+}
+
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
     let from = reload.sidebar_mode.get();
     let (min, max, fraction) = sidebar_width_preset(mode);
@@ -1455,6 +1645,7 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
             maybe_select_changes_branch(reload);
         }
     }
+    sync_changes_file_actions(reload);
 }
 
 /// Repo-only HeaderBar chrome and Fetch/Push. Hidden until a worktree is open.
@@ -1472,6 +1663,7 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
+    sync_changes_file_actions(reload);
 }
 
 fn activate_history_mode(reload: &HistoryReload) {
@@ -1544,7 +1736,11 @@ fn build_changes_pane() -> ChangesPane {
         .label("Stage all")
         .valign(gtk::Align::Center)
         .has_frame(false)
-        .tooltip_text("Stage all unstaged files")
+        .action_name("win.stage-all")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Stage all unstaged files",
+            "<Control>plus",
+        ))
         .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     stage_all.update_property(&[gtk::accessible::Property::Label("Stage all")]);
@@ -1552,7 +1748,11 @@ fn build_changes_pane() -> ChangesPane {
         .label("Unstage all")
         .valign(gtk::Align::Center)
         .has_frame(false)
-        .tooltip_text("Unstage all staged files")
+        .action_name("win.unstage-all")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Unstage all staged files",
+            "<Control>minus",
+        ))
         .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
@@ -1702,8 +1902,6 @@ fn build_changes_pane() -> ChangesPane {
         unstaged_wrap,
         staged_wrap,
         conflicts_wrap,
-        stage_all,
-        unstage_all,
         composer,
         subject,
         body,
@@ -1994,6 +2192,7 @@ fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, loa
         let already = reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard");
         reload.sidebar_stack.set_visible_child_name("wizard");
         reload.content_host.set_visible_child_name("wizard");
+        sync_changes_file_actions(reload);
         if load_conflicts || !already {
             refresh_conflicts(reload);
         }
@@ -2009,6 +2208,7 @@ fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, loa
             "The working tree matches the current commit.",
         );
         reload.preview.show_none();
+        sync_changes_file_actions(reload);
         return;
     }
     reload.changes.composer.set_visible(true);
@@ -2017,6 +2217,7 @@ fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, loa
         "Choose a path in the sidebar to compare before and after.",
     );
     restore_change_preview(reload, status);
+    sync_changes_file_actions(reload);
 }
 
 fn stage_all_unstaged(reload: &HistoryReload) {
@@ -2083,7 +2284,7 @@ fn append_change_row(
                 .icon_name("list-add-symbolic")
                 .valign(gtk::Align::Center)
                 .has_frame(false)
-                .tooltip_text("Add to stage")
+                .tooltip_text(chrome::tooltip_with_shortcut("Add to stage", "plus"))
                 .css_classes(["flat", "change-stage"])
                 .build();
             button.update_property(&[gtk::accessible::Property::Label("Add to stage")]);
@@ -2093,7 +2294,7 @@ fn append_change_row(
                 .icon_name("list-remove-symbolic")
                 .valign(gtk::Align::Center)
                 .has_frame(false)
-                .tooltip_text("Remove from stage")
+                .tooltip_text(chrome::tooltip_with_shortcut("Remove from stage", "minus"))
                 .css_classes(["flat", "change-stage"])
                 .build();
             button.update_property(&[gtk::accessible::Property::Label("Remove from stage")]);
@@ -5205,17 +5406,17 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
-        composer_ctrl_enter, conflict_helper_heading, next_conflict_path, overlay_margin_start,
-        overlay_margin_top, picker_alloc_height, picker_alloc_width, picker_cache_put,
-        picker_escape_should_close, picker_height_cap, picker_height_frame, picker_key_action,
-        picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect, picker_placement,
-        picker_prefix_index, picker_typeahead_char, picker_typeahead_should_restart,
-        picker_typeahead_step, point_in_rect, repo_chrome_visible, sidebar_live_target,
-        sidebar_mode_animates, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
-        PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
-        SIDEBAR_MAX, SIDEBAR_MIN,
+        change_preview_side, changes_file_key, changes_nav_index, click_closes_picker,
+        comment_backspace_moves_to_subject, composer_ctrl_enter, conflict_helper_heading,
+        next_conflict_path, overlay_margin_start, overlay_margin_top, picker_alloc_height,
+        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
+        picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
+        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
+        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
+        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
+        sidebar_width_preset, ChangesFileKey, PickerKeyAction, PickerNav, SidebarModeReason,
+        SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5377,6 +5578,55 @@ mod picker_size {
         assert_eq!(
             sidebar_slide(SidebarMode::History, SidebarMode::History),
             SidebarSlide::None
+        );
+    }
+
+    #[test]
+    fn changes_nav_index_steps_and_clamps() {
+        assert_eq!(changes_nav_index(0, None, 1), None);
+        assert_eq!(changes_nav_index(3, None, 1), Some(0));
+        assert_eq!(changes_nav_index(3, None, -1), Some(2));
+        assert_eq!(changes_nav_index(3, Some(0), 1), Some(1));
+        assert_eq!(changes_nav_index(3, Some(0), -1), Some(0));
+        assert_eq!(changes_nav_index(3, Some(2), 1), Some(2));
+        assert_eq!(changes_nav_index(3, Some(1), -1), Some(0));
+    }
+
+    #[test]
+    fn changes_file_key_maps_arrows_and_plus_minus() {
+        let none = gtk::gdk::ModifierType::empty();
+        assert_eq!(
+            changes_file_key(gtk::gdk::Key::Down, none, false),
+            Some(ChangesFileKey::Next)
+        );
+        assert_eq!(
+            changes_file_key(gtk::gdk::Key::Up, none, false),
+            Some(ChangesFileKey::Prev)
+        );
+        assert_eq!(
+            changes_file_key(gtk::gdk::Key::plus, none, false),
+            Some(ChangesFileKey::Stage)
+        );
+        assert_eq!(
+            changes_file_key(
+                gtk::gdk::Key::equal,
+                gtk::gdk::ModifierType::SHIFT_MASK,
+                false
+            ),
+            Some(ChangesFileKey::Stage)
+        );
+        assert_eq!(
+            changes_file_key(gtk::gdk::Key::minus, none, false),
+            Some(ChangesFileKey::Unstage)
+        );
+        assert_eq!(changes_file_key(gtk::gdk::Key::Down, none, true), None);
+        assert_eq!(
+            changes_file_key(
+                gtk::gdk::Key::plus,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+                false
+            ),
+            None
         );
     }
 
