@@ -1,7 +1,7 @@
 ---
 title: "pane-v1 — order of operations"
 description: Right tools pane: temporary overlay vs persistent dock, tabs, and a VTE terminal matching GNOME/Debian. Open while pane-v1 is active on the workboard.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -110,9 +110,11 @@ Temporary:   collapsed = true,  show_sidebar = true   → overlay; click-away hi
 Persistent:  collapsed = false, show_sidebar = true   → dock; preview width shrinks
 ```
 
+While the pane is visible, OverlaySplitView `pin-sidebar` is **true** so toggling `collapsed` does not hide and re-show (no second slide).
+
 **Open from Hidden** lands in **Temporary** (overlay). **Pin** promotes to Persistent. **Unpin** returns to Temporary without hiding. **Hide** / click-away (Temporary only) / Escape (when the pane has focus and is Temporary) → Hidden. Pin state is **session-only** (no GSettings in this program).
 
-**Width:** min 320px, max 640px, fraction ~0.32 (S1 constants + tests).
+**Width:** 360px overlay and dock (`min` = `max`; Adwaita overlay ignores fraction and uses max).
 
 **Tabs (S2):** `AdwTabView` + `AdwTabBar`. New tab control. Last tab close hides the pane (mode Hidden).
 
@@ -168,7 +170,7 @@ Persistent:  collapsed = false, show_sidebar = true   → dock; preview width sh
 | T4 | `tools_shifts_layout` is true only for Persistent | S1 | unit |
 | T5 | Hide → Temporary (open); Temporary + pin → Persistent; Persistent + unpin → Temporary | S1 | unit |
 | T6 | Hide from Temporary or Persistent → Hidden; pin state ignored while Hidden | S1 | unit |
-| T7 | Width preset is (320, 640, 0.32) | S1 | unit |
+| T7 | Width preset min equals max (360) so overlay (max) matches dock | S1 | unit |
 | T8 | `sidebar_key` / composer / picker still ignore F4 (F4 is an action accel, not a sidebar list key) | S1 | unit or chrome |
 | T9 | New tab increases count by 1 | S2 | unit |
 | T10 | Close last tab → count 0 and mode Hidden | S2 | unit |
@@ -283,4 +285,5 @@ Rollback: revert the phase commit; left sidebar and preview stay as work-v2.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Pin uses OverlaySplitView pin-sidebar; overlay/dock width 360px |
 | 1.0.0 | S0: register pane-v1; lock overlay/dock, tabs, VTE, QA T1–T16 |

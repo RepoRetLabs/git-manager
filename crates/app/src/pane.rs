@@ -10,9 +10,10 @@ pub enum ToolsPaneMode {
     Persistent,
 }
 
-/// Min/max px and width fraction for the right tools pane.
-pub const TOOLS_MIN: f64 = 320.0;
-pub const TOOLS_MAX: f64 = 640.0;
+/// Overlay uses max width; docked uses fraction clamped to min..=max.
+/// Equal min and max keep pin/unpin from resizing the pane.
+pub const TOOLS_MIN: f64 = 360.0;
+pub const TOOLS_MAX: f64 = 360.0;
 pub const TOOLS_FRACTION: f64 = 0.32;
 
 #[must_use]
@@ -38,6 +39,13 @@ pub fn tools_shifts_layout(mode: ToolsPaneMode) -> bool {
 #[must_use]
 pub fn tools_enable_hide_gesture(mode: ToolsPaneMode) -> bool {
     tools_click_away_closes(mode)
+}
+
+/// While the pane is visible, pin the OverlaySplitView sidebar so toggling
+/// `collapsed` does not hide and re-show it (which replays the slide).
+#[must_use]
+pub fn tools_split_pin_sidebar(mode: ToolsPaneMode) -> bool {
+    tools_pane_show_sidebar(mode)
 }
 
 #[must_use]
@@ -160,11 +168,18 @@ mod tests {
     }
 
     #[test]
-    fn tools_width_preset_is_320_640() {
+    fn tools_width_preset_locks_overlay_and_dock() {
         assert_eq!(tools_width_preset(), (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION));
-        assert_eq!(TOOLS_MIN, 320.0);
-        assert_eq!(TOOLS_MAX, 640.0);
+        assert_eq!(TOOLS_MIN, TOOLS_MAX);
+        assert_eq!(TOOLS_MIN, 360.0);
         assert_eq!(TOOLS_FRACTION, 0.32);
+    }
+
+    #[test]
+    fn tools_split_pin_sidebar_while_visible() {
+        assert!(!tools_split_pin_sidebar(ToolsPaneMode::Hidden));
+        assert!(tools_split_pin_sidebar(ToolsPaneMode::Temporary));
+        assert!(tools_split_pin_sidebar(ToolsPaneMode::Persistent));
     }
 
     #[test]

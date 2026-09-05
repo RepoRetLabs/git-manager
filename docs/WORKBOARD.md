@@ -99,6 +99,7 @@ last_updated: "2026-09-05"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.
 - 2026-09-05 **S1** right Tools pane overlay vs dock (F4). Next is S2 (tabs).
 - 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`). Next was S1.
 - 2026-09-04 **work-v2 complete.** S2 switcher (`d8ad02f`); annex archived.

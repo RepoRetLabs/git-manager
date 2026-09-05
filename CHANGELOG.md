@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Pinning the Tools pane keeps its width and does not slide it out again. Unpin returns to overlay without replaying the open animation.
 - After Enter on a History or Changes switcher, Down selects the first commit or file instead of skipping it.
 - Live refresh does not leave History for Changes when a commit is expanded, a History cursor is set, or a commit row is clicked.
 - The path button accent pulse starts on first map and traces the button chrome, not the inner label.

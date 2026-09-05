@@ -2551,29 +2551,42 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     }
     reload.ignore_tools.set(true);
     reload.tools_mode.set(mode);
-    reload
-        .tools_split
-        .set_collapsed(pane::tools_pane_collapsed(mode));
-    reload
-        .tools_split
-        .set_show_sidebar(pane::tools_pane_show_sidebar(mode));
-    reload
-        .tools_split
-        .set_enable_hide_gesture(pane::tools_enable_hide_gesture(mode));
-    if pane::tools_shifts_layout(mode) {
-        reload.tools_split.add_css_class("tools-docked");
+    let split = &reload.tools_split;
+    let want_show = pane::tools_pane_show_sidebar(mode);
+    let want_collapsed = pane::tools_pane_collapsed(mode);
+    if want_show {
+        // Pin first: collapsing otherwise hides the sidebar, then
+        // set_show_sidebar(true) slides it out again.
+        split.set_pin_sidebar(pane::tools_split_pin_sidebar(mode));
+        if split.is_collapsed() != want_collapsed {
+            split.set_collapsed(want_collapsed);
+        }
+        if !split.shows_sidebar() {
+            split.set_show_sidebar(true);
+        }
     } else {
-        reload.tools_split.remove_css_class("tools-docked");
+        if split.shows_sidebar() {
+            split.set_show_sidebar(false);
+        }
+        if !split.is_collapsed() {
+            split.set_collapsed(true);
+        }
+        split.set_pin_sidebar(false);
     }
-    let visible = pane::tools_pane_show_sidebar(mode);
-    if reload.tools_toggle.is_active() != visible {
-        reload.tools_toggle.set_active(visible);
+    split.set_enable_hide_gesture(pane::tools_enable_hide_gesture(mode));
+    if pane::tools_shifts_layout(mode) {
+        split.add_css_class("tools-docked");
+    } else {
+        split.remove_css_class("tools-docked");
+    }
+    if reload.tools_toggle.is_active() != want_show {
+        reload.tools_toggle.set_active(want_show);
     }
     let pinned = mode == ToolsPaneMode::Persistent;
     if reload.tools_pin.is_active() != pinned {
         reload.tools_pin.set_active(pinned);
     }
-    reload.tools_pin.set_sensitive(visible);
+    reload.tools_pin.set_sensitive(want_show);
     reload.ignore_tools.set(false);
 }
 
