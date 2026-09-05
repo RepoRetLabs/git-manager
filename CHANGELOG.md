@@ -14,7 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The HeaderBar path button and Ctrl+O list are the same 400px width, centered in the header, with the list centered under the button. The path title has no disclosure arrow.
+- The HeaderBar path button is 240px, centered in the header. The Ctrl+O list stays 400px and is centered under the button. The path title has no disclosure arrow.
 - The Commit button sits in the comment corner of the composer card.
 - The commit composer is one card: subject on the first line (characters past 50 turn red), a thin separator, a growing comment (wrapped to 72 columns when committing), and a smaller Commit button.
 - Live refresh switches to History when there is nothing to commit, and to Changes when new uncommitted files appear if no file or expanded commit is selected.

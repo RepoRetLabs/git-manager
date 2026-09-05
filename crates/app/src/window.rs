@@ -32,10 +32,10 @@ use crate::recents;
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
-/// Path button and its overlay dropdown. 400px is a HeaderBar title cap;
-/// 200px still fits “Select a repository” with ellipsis.
-const PATH_BUTTON_MIN_PX: i32 = 200;
-const PATH_BUTTON_MAX_PX: i32 = 400;
+/// Path button width. Fits “Select a repository” with ellipsis.
+const PATH_BUTTON_WIDTH_PX: i32 = 240;
+/// Ctrl+O overlay list. Wider than the title; centered under it.
+const PICKER_DROPDOWN_WIDTH_PX: i32 = 400;
 /// OverlaySplitView sidebar — History and Changes share this (work-v2).
 const SIDEBAR_MIN: f64 = 240.0;
 const SIDEBAR_MAX: f64 = 300.0;
@@ -479,7 +479,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hexpand(false)
         .halign(gtk::Align::Center)
         .can_shrink(false)
-        .width_request(PATH_BUTTON_MAX_PX)
+        .width_request(PATH_BUTTON_WIDTH_PX)
         .css_classes(["flat", "header-repo-path"])
         .child(&path_label)
         .build();
@@ -491,7 +491,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_button.update_relation(&[gtk::accessible::Relation::Controls(&[
         picker_panel.upcast_ref()
     ])]);
-    // CenterBox keeps the 400px button in the title slot without
+    // CenterBox keeps the path button in the title slot without
     // stretching it (a GtkBox packed the button to the start).
     let title_wrap = gtk::CenterBox::new();
     title_wrap.set_hexpand(true);
@@ -1136,9 +1136,9 @@ fn install_picker_css() {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(
             "button.header-repo-path {
-               min-width: 400px;
-               max-width: 400px;
-               width: 400px;
+               min-width: 240px;
+               max-width: 240px;
+               width: 240px;
              }
              button.header-repo-path:checked,
              button.header-repo-path:checked:hover,
@@ -1152,8 +1152,8 @@ fn install_picker_css() {
                min-width: 400px;
                max-width: 400px;
                background-color: @headerbar_bg_color;
-               border-top-left-radius: 0;
-               border-top-right-radius: 0;
+               border-top-left-radius: 12px;
+               border-top-right-radius: 12px;
                border-bottom-left-radius: 12px;
                border-bottom-right-radius: 12px;
                box-shadow: 0 8px 16px -6px alpha(black, 0.35);
@@ -3577,8 +3577,8 @@ fn picker_alloc_height(content_h: i32, cap: i32) -> i32 {
     content_h.max(1).min(cap.max(1))
 }
 
-fn picker_alloc_width(button_w: i32) -> i32 {
-    button_w.clamp(PATH_BUTTON_MIN_PX, PATH_BUTTON_MAX_PX)
+fn picker_alloc_width() -> i32 {
+    PICKER_DROPDOWN_WIDTH_PX
 }
 
 fn point_in_rect(x: f64, y: f64, rx: f32, ry: f32, rw: f32, rh: f32) -> bool {
@@ -3608,8 +3608,9 @@ fn overlay_margin_top(button_bottom: f32, host_y: f32) -> i32 {
         .max(0.0) as i32
 }
 
-/// Overlay child allocation: same width as the path button, top edge at the
-/// button's bottom (minus join overlap). `None` if the window is not sized.
+/// Overlay child allocation: dropdown width, centered on the path button,
+/// top edge at the button's bottom (minus join overlap). `None` if the
+/// window is not sized.
 fn picker_placement(
     window_h: i32,
     button_x: f32,
@@ -3622,7 +3623,7 @@ fn picker_placement(
         return None;
     }
     let button_bottom = (button_y + button_h).ceil() as i32;
-    let width = picker_alloc_width(button_w.round() as i32);
+    let width = picker_alloc_width();
     let height = picker_alloc_height(content_h, picker_height_cap(window_h, button_bottom));
     Some((
         picker_align_x(button_x, button_w, width),
@@ -4038,10 +4039,7 @@ fn compute_picker_placement(reload: &HistoryReload) -> Option<(i32, i32, i32, i3
         .child()
         .map(|child| {
             child
-                .measure(
-                    gtk::Orientation::Vertical,
-                    picker_alloc_width(reload.path_button.width()),
-                )
+                .measure(gtk::Orientation::Vertical, picker_alloc_width())
                 .1
         })
         .unwrap_or(1);
@@ -5911,8 +5909,8 @@ mod picker_size {
         sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
         sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
         HistoryEscape, PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
-        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
-        SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
+        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5948,12 +5946,9 @@ mod picker_size {
     }
 
     #[test]
-    fn picker_alloc_width_clamps_to_path_button_range() {
-        assert_eq!(picker_alloc_width(0), PATH_BUTTON_MIN_PX);
-        assert_eq!(picker_alloc_width(300), 300);
-        assert_eq!(picker_alloc_width(500), PATH_BUTTON_MAX_PX);
-        assert_eq!(picker_alloc_width(PATH_BUTTON_MIN_PX), PATH_BUTTON_MIN_PX);
-        assert_eq!(picker_alloc_width(PATH_BUTTON_MAX_PX), PATH_BUTTON_MAX_PX);
+    fn picker_alloc_width_is_dropdown_not_button() {
+        assert_eq!(picker_alloc_width(), PICKER_DROPDOWN_WIDTH_PX);
+        assert_ne!(picker_alloc_width(), PATH_BUTTON_WIDTH_PX);
     }
 
     #[test]
@@ -5970,11 +5965,15 @@ mod picker_size {
     #[test]
     fn picker_placement_sits_under_the_button_not_at_origin() {
         let (x, y, width, height) =
-            picker_placement(640, 400.0, 8.0, 200.0, 36.0, 100).expect("sized window");
-        assert_eq!(x, 400);
+            picker_placement(640, 400.0, 8.0, PATH_BUTTON_WIDTH_PX as f32, 36.0, 100)
+                .expect("sized window");
+        assert_eq!(
+            x,
+            picker_align_x(400.0, PATH_BUTTON_WIDTH_PX as f32, PICKER_DROPDOWN_WIDTH_PX)
+        );
         assert_eq!(y, 8 + 36 - PICKER_JOIN_OVERLAP_PX);
         assert_ne!(y, 0);
-        assert_eq!(width, 200);
+        assert_eq!(width, PICKER_DROPDOWN_WIDTH_PX);
         assert_eq!(height, 100);
     }
 
@@ -5984,16 +5983,21 @@ mod picker_size {
     }
 
     #[test]
-    fn picker_placement_clamps_width() {
+    fn picker_placement_keeps_dropdown_width_when_button_is_narrow() {
         let (x, _, width, _) =
-            picker_placement(640, 10.0, 8.0, 800.0, 36.0, 50).expect("sized window");
-        assert_eq!(width, PATH_BUTTON_MAX_PX);
-        assert_eq!(x, 10 + (800 - PATH_BUTTON_MAX_PX) / 2);
+            picker_placement(640, 200.0, 8.0, PATH_BUTTON_WIDTH_PX as f32, 36.0, 50)
+                .expect("sized window");
+        assert_eq!(width, PICKER_DROPDOWN_WIDTH_PX);
+        assert_eq!(
+            x,
+            picker_align_x(200.0, PATH_BUTTON_WIDTH_PX as f32, PICKER_DROPDOWN_WIDTH_PX)
+        );
     }
 
     #[test]
-    fn picker_align_x_centers_narrower_dropdown() {
+    fn picker_align_x_centers_dropdown_on_narrower_button() {
         assert_eq!(picker_align_x(100.0, 400.0, 400), 100);
+        assert_eq!(picker_align_x(100.0, 240.0, 400), 20);
         assert_eq!(picker_align_x(100.0, 500.0, 400), 150);
         assert_eq!(picker_align_x(10.0, 800.0, 400), 210);
     }
