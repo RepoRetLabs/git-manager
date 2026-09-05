@@ -46,7 +46,7 @@ No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complet
 | K0 | Register annex + focused merge inventory | `done` | `9f75e06` | Tracker: [archive/kit-upgrade-2.13/OOO.md](./plan/archive/kit-upgrade-2.13/OOO.md) |
 | K1 | Merge portable `kit/` payload; restore cert-track overlay | `done` | `70ff9af` | files.md in; SETUP absent; cert pair still tracked |
 | K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `done` | `5f10967` | files.md map row; commit-note Must; baseline 2.13.0 |
-| K3 | Project CHANGELOG + docs-only verify + archive | `done` | — | One kit-upgrade note; annex archived |
+| K3 | Project CHANGELOG + docs-only verify + archive | `done` | `f241d5d` | One kit-upgrade note; annex archived |
 
 ### Prior program — work-v1 (complete)
 
@@ -78,7 +78,7 @@ No multi-phase program is `active`. Last program **kit-upgrade-2.13** is complet
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive; annex archived.
+- 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
 - 2026-09-04 **K2** filled hub overlay (`5f10967`).
 - 2026-09-04 **K1** portable kit 2.13.0 payload (`70ff9af`).
 - 2026-09-04 **K0** annex + board (`9f75e06`).
