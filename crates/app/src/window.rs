@@ -231,6 +231,7 @@ struct HistoryReload {
     toggle_history: gio::SimpleAction,
     show_changes: gio::SimpleAction,
     show_history: gio::SimpleAction,
+    commit_action: gio::SimpleAction,
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
     close_repository: gio::SimpleAction,
@@ -587,6 +588,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     show_changes.set_enabled(false);
     let show_history = gio::SimpleAction::new("show-history", None);
     show_history.set_enabled(false);
+    let commit_action = gio::SimpleAction::new("commit", None);
+    commit_action.set_enabled(false);
     header.pack_start(&history_toggle);
     header.pack_start(&branch_dropdown);
     header.pack_end(&restore);
@@ -650,6 +653,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         toggle_history: toggle_history.clone(),
         show_changes: show_changes.clone(),
         show_history: show_history.clone(),
+        commit_action: commit_action.clone(),
         fetch: fetch.clone(),
         push: push.clone(),
         close_repository: close_repository.clone(),
@@ -798,11 +802,26 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
-    reload.changes.commit.connect_clicked(clone!(
+    reload.commit_action.connect_activate(clone!(
         #[strong]
         reload,
-        move |_| confirm_commit(&reload)
+        move |_, _| confirm_commit(&reload)
     ));
+    let commit_keys = gtk::EventControllerKey::new();
+    commit_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    commit_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, mods| {
+            if composer_ctrl_enter(key, mods) {
+                reload.commit_action.activate(None);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    reload.changes.composer.add_controller(commit_keys);
     reload.changes.stage_all.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1001,6 +1020,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
+    window.add_action(&reload.commit_action);
     install_fullscreen_actions(&window);
     wire_fullscreen_chrome(&window, &header, &restore);
 
@@ -1347,8 +1367,10 @@ fn wire_composer_focus(subject: &gtk::TextView, body: &gtk::TextView) {
     subject_keys.connect_key_pressed(clone!(
         #[strong]
         body,
-        move |_, key, _, _| {
-            if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+        move |_, key, _, mods| {
+            if composer_ctrl_enter(key, mods) {
+                glib::Propagation::Proceed
+            } else if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 body.grab_focus();
                 glib::Propagation::Stop
             } else {
@@ -1385,6 +1407,17 @@ fn wire_composer_focus(subject: &gtk::TextView, body: &gtk::TextView) {
 #[must_use]
 fn comment_backspace_moves_to_subject(insert_offset: i32, has_selection: bool) -> bool {
     insert_offset == 0 && !has_selection
+}
+
+#[must_use]
+fn composer_ctrl_enter(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {
+    let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    let extra = mods.intersects(
+        gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK,
+    );
+    ctrl && !extra && (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter)
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
@@ -1594,12 +1627,16 @@ fn build_changes_pane() -> ChangesPane {
         .child(&body)
         .build();
     let commit = gtk::Button::builder()
-        .label("Commit…")
+        .label("Commit")
+        .action_name("win.commit")
         .css_classes(["suggested-action", "changes-composer-commit"])
         .halign(gtk::Align::End)
         .valign(gtk::Align::End)
         .sensitive(false)
-        .tooltip_text("Commit staged files")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Commit staged files",
+            "<Control>Return",
+        ))
         .build();
     let body_host = gtk::Overlay::new();
     body_host.set_child(Some(&body_scroll));
@@ -1859,6 +1896,7 @@ fn refresh_changes(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         reload.changes.stack.set_visible_child_name("none");
         reload.changes.commit.set_sensitive(false);
+        reload.commit_action.set_enabled(false);
         reload.changes.last.replace(None);
         reload.changes.current.replace(None);
         reload.changes.composer.set_visible(false);
@@ -1873,6 +1911,7 @@ fn refresh_changes(reload: &HistoryReload) {
                 .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
             reload.changes.stack.set_visible_child_name("none");
             reload.changes.commit.set_sensitive(false);
+            reload.commit_action.set_enabled(false);
             reload.changes.last.replace(None);
             reload.changes.current.replace(None);
             reload.changes.composer.set_visible(false);
@@ -2239,16 +2278,19 @@ fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus)
         && status.staged_count() > 0
         && !subject.trim().is_empty();
     reload.changes.commit.set_sensitive(ready);
+    reload.commit_action.set_enabled(ready);
     let tip = if status.detached {
-        "Commit is not available on a detached HEAD."
+        "Commit is not available on a detached HEAD.".to_string()
     } else if status.has_conflicts() {
-        "Resolve merge conflicts before committing."
+        "Resolve merge conflicts before committing.".to_string()
     } else if status.staged_count() == 0 {
-        "Stage files to commit."
+        "Stage files to commit.".to_string()
+    } else if subject.trim().is_empty() {
+        "Enter a commit subject.".to_string()
     } else {
-        "Commit staged files"
+        chrome::tooltip_with_shortcut("Commit staged files", "<Control>Return")
     };
-    reload.changes.commit.set_tooltip_text(Some(tip));
+    reload.changes.commit.set_tooltip_text(Some(tip.as_str()));
 }
 
 fn commit_message(reload: &HistoryReload) -> String {
@@ -2307,7 +2349,7 @@ fn confirm_commit(reload: &HistoryReload) {
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("commit", "Commit");
     dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
+    dialog.set_default_response(Some("commit"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
@@ -5164,15 +5206,16 @@ mod picker_size {
 
     use super::{
         change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
-        conflict_helper_heading, next_conflict_path, overlay_margin_start, overlay_margin_top,
-        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
-        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
-        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
-        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
-        point_in_rect, repo_chrome_visible, sidebar_live_target, sidebar_mode_animates,
-        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, PickerKeyAction, PickerNav,
-        SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
-        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        composer_ctrl_enter, conflict_helper_heading, next_conflict_path, overlay_margin_start,
+        overlay_margin_top, picker_alloc_height, picker_alloc_width, picker_cache_put,
+        picker_escape_should_close, picker_height_cap, picker_height_frame, picker_key_action,
+        picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect, picker_placement,
+        picker_prefix_index, picker_typeahead_char, picker_typeahead_should_restart,
+        picker_typeahead_step, point_in_rect, repo_chrome_visible, sidebar_live_target,
+        sidebar_mode_animates, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
+        PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX,
+        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
+        SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5335,6 +5378,26 @@ mod picker_size {
             sidebar_slide(SidebarMode::History, SidebarMode::History),
             SidebarSlide::None
         );
+    }
+
+    #[test]
+    fn composer_ctrl_enter_is_control_return() {
+        assert!(composer_ctrl_enter(
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::CONTROL_MASK
+        ));
+        assert!(composer_ctrl_enter(
+            gtk::gdk::Key::KP_Enter,
+            gtk::gdk::ModifierType::CONTROL_MASK
+        ));
+        assert!(!composer_ctrl_enter(
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::empty()
+        ));
+        assert!(!composer_ctrl_enter(
+            gtk::gdk::Key::Return,
+            gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK
+        ));
     }
 
     #[test]
