@@ -45,7 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- A Tools tab-bar session switcher (Ctrl+=) cycles worktrees that have an active terminal session. Idle unused shells do not count. Ctrl+O repository rows show a dot when that tree has an active session.
+- A Tools tab-bar session switcher (Ctrl+=) cycles worktrees that have an active terminal session. With more than two sessions it opens a dropdown that Up/Down and Enter can pick from. Idle unused shells do not count. Ctrl+O repository rows show a dot to the left of the folder icon when that tree has an active session.
 - Ctrl+Shift+T opens a new Tools tab for the current repository (opens the pane if it is hidden).
 - Tools tabs keep a hidden id tied to the worktree. Switching repositories parks the previous tabs and restores the last tab for the new tree, or creates one if that tree has none and the previous tree had a terminal session.
 - Ctrl+[ shows or hides the left sidebar; Ctrl+] shows or hides the Tools pane (F9 and F4 still work).

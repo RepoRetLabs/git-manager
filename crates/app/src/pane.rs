@@ -400,6 +400,12 @@ pub fn tools_next_session_repo<'a>(
     }
 }
 
+/// A dropdown picker is used when more than two worktrees have sessions.
+#[must_use]
+pub fn tools_session_shows_dropdown(active_count: u32) -> bool {
+    active_count > 2
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.
@@ -831,6 +837,15 @@ mod tests {
         let three = [a.clone(), b.clone(), c.clone()];
         assert_eq!(tools_next_session_repo(Some(&b), &three), Some(c.as_path()));
         assert_eq!(tools_next_session_repo(Some(&c), &three), Some(a.as_path()));
+    }
+
+    #[test]
+    fn tools_session_shows_dropdown_after_two_sessions() {
+        assert!(!tools_session_shows_dropdown(0));
+        assert!(!tools_session_shows_dropdown(1));
+        assert!(!tools_session_shows_dropdown(2));
+        assert!(tools_session_shows_dropdown(3));
+        assert!(tools_session_shows_dropdown(8));
     }
 
     /// T13: cwd None → None; Some(p) → Some(p).

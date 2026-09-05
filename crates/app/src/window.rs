@@ -463,6 +463,9 @@ struct HistoryReload {
     tools_live_pty: Rc<Cell<u32>>,
     new_tools_tab: gio::SimpleAction,
     tools_sessions: gtk::Button,
+    tools_sessions_menu: gtk::MenuButton,
+    tools_sessions_stack: gtk::Stack,
+    tools_sessions_list: gtk::ListBox,
     cycle_tools_session: gio::SimpleAction,
     tools_active: Rc<RefCell<HashSet<u32>>>,
     tools_toggle: gtk::ToggleButton,
@@ -689,7 +692,16 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.set_visible_child_name("preview");
-    let (tools_page, tools_tabs, tools_new_tab, tools_full, tools_sessions) = build_tools_pane();
+    let (
+        tools_page,
+        tools_tabs,
+        tools_new_tab,
+        tools_full,
+        tools_sessions,
+        tools_sessions_menu,
+        tools_sessions_stack,
+        tools_sessions_list,
+    ) = build_tools_pane();
     let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
     let tools_split = adw::OverlaySplitView::builder()
         .sidebar(&tools_page)
@@ -995,6 +1007,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_live_pty: Rc::new(Cell::new(0)),
         new_tools_tab: new_tools_tab.clone(),
         tools_sessions: tools_sessions.clone(),
+        tools_sessions_menu: tools_sessions_menu.clone(),
+        tools_sessions_stack: tools_sessions_stack.clone(),
+        tools_sessions_list: tools_sessions_list.clone(),
         cycle_tools_session: cycle_tools_session.clone(),
         tools_active: Rc::new(RefCell::new(HashSet::new())),
         tools_toggle: tools_toggle.clone(),
@@ -1114,6 +1129,23 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |_| activate_cycle_tools_session(&reload)
+    ));
+    reload.tools_sessions_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let index = row.index();
+            if index < 0 {
+                return;
+            }
+            let repos = collect_tools_session_repos(&reload);
+            let Some(path) = repos.get(index as usize) else {
+                return;
+            };
+            let path = path.clone();
+            reload.tools_sessions_menu.popdown();
+            switch_tools_session(&reload, &path);
+        }
     ));
     reload.tools_tabs.connect_selected_page_notify(clone!(
         #[strong]
@@ -2264,6 +2296,7 @@ fn handle_sidebar_key(
         widget_has_css_ancestor(widget, "changes-composer")
             || widget_has_css_ancestor(widget, "history-branch")
             || widget_has_css_ancestor(widget, "picker-dropdown")
+            || widget_has_css_ancestor(widget, "tools-session-list")
     }) {
         return glib::Propagation::Proceed;
     }
@@ -3046,6 +3079,10 @@ const TOOLS_PANE_CSS: &str = "
   max-height: 34px;
   padding: 0;
 }
+.tools-pane-tabs button.tools-sessions-menu {
+  min-height: 34px;
+  padding: 0 2px;
+}
 .tools-pane-tabs button.tools-maximize image {
   -gtk-icon-size: 20px;
 }
@@ -3072,6 +3109,9 @@ fn build_tools_pane() -> (
     gtk::Button,
     gtk::ToggleButton,
     gtk::Button,
+    gtk::MenuButton,
+    gtk::Stack,
+    gtk::ListBox,
 ) {
     install_tools_pane_css();
     let full = gtk::ToggleButton::builder()
@@ -3105,6 +3145,55 @@ fn build_tools_pane() -> (
         .css_classes(["flat", "tools-sessions"])
         .build();
     sessions.update_property(&[gtk::accessible::Property::Label("Switch session")]);
+    let sessions_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["tools-session-list"])
+        .build();
+    sessions_list.set_can_focus(true);
+    let sessions_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .max_content_height(280)
+        .child(&sessions_list)
+        .build();
+    let sessions_popover = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(true)
+        .child(&sessions_scroll)
+        .build();
+    let sessions_menu = gtk::MenuButton::builder()
+        .icon_name("view-paged-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Switch session",
+            "<Control>equal",
+        ))
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .always_show_arrow(true)
+        .sensitive(false)
+        .css_classes(["flat", "tools-sessions-menu"])
+        .popover(&sessions_popover)
+        .build();
+    sessions_menu.update_property(&[gtk::accessible::Property::Label("Switch session")]);
+    let sessions_list_focus = sessions_list.clone();
+    sessions_popover.connect_show(move |_| {
+        glib::idle_add_local_once(clone!(
+            #[strong]
+            sessions_list_focus,
+            move || {
+                if let Some(row) = sessions_list_focus.selected_row() {
+                    let _ = row.grab_focus();
+                } else {
+                    let _ = sessions_list_focus.grab_focus();
+                }
+            }
+        ));
+    });
+    let sessions_stack = gtk::Stack::new();
+    sessions_stack.add_named(&sessions, Some("cycle"));
+    sessions_stack.add_named(&sessions_menu, Some("menu"));
+    sessions_stack.set_visible_child_name("cycle");
     let start = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     start.append(&full);
     start.append(&new_tab);
@@ -3116,14 +3205,23 @@ fn build_tools_pane() -> (
     bar.set_autohide(false);
     bar.set_hexpand(true);
     bar.set_start_action_widget(Some(&start));
-    bar.set_end_action_widget(Some(&sessions));
+    bar.set_end_action_widget(Some(&sessions_stack));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
     pane.upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label("Tools")]);
     pane.add_top_bar(&bar);
     pane.set_content(Some(&tabs));
-    (pane, tabs, new_tab, full, sessions)
+    (
+        pane,
+        tabs,
+        new_tab,
+        full,
+        sessions,
+        sessions_menu,
+        sessions_stack,
+        sessions_list,
+    )
 }
 
 fn add_tools_terminal_tab(reload: &HistoryReload) {
@@ -4748,26 +4846,70 @@ fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
 
 fn sync_tools_session_switcher(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
+    fill_tools_session_list(reload, &repos);
+    let dropdown = pane::tools_session_shows_dropdown(repos.len() as u32);
+    if dropdown {
+        reload.tools_sessions_stack.set_visible_child_name("menu");
+    } else {
+        reload.tools_sessions_stack.set_visible_child_name("cycle");
+    }
     let next = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos);
-    let on = next.is_some();
+    let on = dropdown || next.is_some();
     reload.cycle_tools_session.set_enabled(on);
-    reload.tools_sessions.set_sensitive(on);
+    reload.tools_sessions.set_sensitive(next.is_some());
+    reload.tools_sessions_menu.set_sensitive(on);
 }
 
-fn activate_cycle_tools_session(reload: &HistoryReload) {
-    let repos = collect_tools_session_repos(reload);
-    let Some(next) = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos)
-    else {
-        return;
-    };
-    let next = next.to_path_buf();
-    load_history(&next, reload);
-    if reload.opened_repo.borrow().as_deref() != Some(next.as_path()) {
+fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf]) {
+    let list = &reload.tools_sessions_list;
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+    let current = reload.opened_repo.borrow();
+    for repo in repos {
+        let row = gtk::ListBoxRow::new();
+        let label = gtk::Label::builder()
+            .label(recents::basename_label(repo))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .margin_start(10)
+            .margin_end(10)
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        row.set_child(Some(&label));
+        list.append(&row);
+        if current.as_deref() == Some(repo.as_path()) {
+            list.select_row(Some(&row));
+        }
+    }
+}
+
+fn switch_tools_session(reload: &HistoryReload, path: &Path) {
+    load_history(path, reload);
+    if reload.opened_repo.borrow().as_deref() != Some(path) {
         return;
     }
     if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
         apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
     }
+}
+
+fn activate_cycle_tools_session(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    if pane::tools_session_shows_dropdown(repos.len() as u32) {
+        if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+            apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+        }
+        reload.tools_sessions_menu.popup();
+        return;
+    }
+    let Some(next) = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos)
+    else {
+        return;
+    };
+    let next = next.to_path_buf();
+    switch_tools_session(reload, &next);
 }
 
 fn sync_library_session_dots(reload: &HistoryReload) {
@@ -5886,6 +6028,7 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
     let session_dot = gtk::Image::from_icon_name("media-record-symbolic");
     session_dot.add_css_class("changes-pending-dot");
     session_dot.set_pixel_size(8);
+    session_dot.set_halign(gtk::Align::Start);
     session_dot.set_valign(gtk::Align::Center);
     session_dot.set_tooltip_text(Some("Active terminal session"));
     session_dot.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
@@ -5893,8 +6036,17 @@ fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> ad
         .iter()
         .any(|repo| repo == path);
     session_dot.set_visible(has_session);
-    row.add_prefix(&session_dot);
-    row.add_prefix(&gtk::Image::from_icon_name("folder-git-symbolic"));
+    let folder = gtk::Image::from_icon_name("folder-git-symbolic");
+    folder.set_valign(gtk::Align::Center);
+    let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    prefixes.set_valign(gtk::Align::Center);
+    let dot_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    dot_slot.set_halign(gtk::Align::Start);
+    dot_slot.set_width_request(8);
+    dot_slot.append(&session_dot);
+    prefixes.append(&dot_slot);
+    prefixes.append(&folder);
+    row.add_prefix(&prefixes);
     reload
         .library_session_dots
         .borrow_mut()
