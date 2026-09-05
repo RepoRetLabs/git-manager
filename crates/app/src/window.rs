@@ -38,7 +38,8 @@ const PATH_BUTTON_WIDTH_PX: i32 = 240;
 const PATH_BUTTON_HINT_CLASS: &str = "header-repo-path-hint-ring";
 const PATH_HINT_OPACITY_DIM: f64 = 0.32;
 const PATH_HINT_OPACITY_BRIGHT: f64 = 1.0;
-const PATH_HINT_PULSE_MS: u32 = 900;
+/// Half-cycle duration. 1800ms is 50% slower than the first 900ms pulse.
+const PATH_HINT_PULSE_MS: u32 = 1800;
 /// Ctrl+O overlay list. Wider than the title; centered under it.
 const PICKER_DROPDOWN_WIDTH_PX: i32 = 400;
 /// OverlaySplitView sidebar — History and Changes share this (work-v2).
@@ -1145,6 +1146,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |window| {
+            sync_path_button_hint(&reload);
             if window.is_active() && reload.opened_repo.borrow().is_some() {
                 refresh_changes(&reload);
             }
@@ -4280,10 +4282,17 @@ fn update_path_button(reload: &HistoryReload) {
         .set_tooltip_text(Some("Select a repository"));
 }
 
-/// Pulse only on the empty canvas, not while the list is open.
+/// Pulse only on the empty canvas of an active window, with the list closed.
 #[must_use]
-fn path_button_shows_empty_hint(repo_open: bool, picker_open: bool) -> bool {
-    !repo_open && !picker_open
+fn path_button_shows_empty_hint(repo_open: bool, picker_open: bool, window_active: bool) -> bool {
+    !repo_open && !picker_open && window_active
+}
+
+fn path_button_window_is_active(widget: &impl IsA<gtk::Widget>) -> bool {
+    widget
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+        .is_some_and(|window| window.is_active())
 }
 
 /// TimedAnimation.play() before map is a no-op that still reports Playing.
@@ -4302,6 +4311,7 @@ fn sync_path_button_hint(reload: &HistoryReload) {
     let show = path_button_shows_empty_hint(
         reload.opened_repo.borrow().is_some(),
         reload.picker_open.get(),
+        path_button_window_is_active(&reload.path_button),
     );
     reload.path_hint.set_visible(show);
     if path_hint_plays_when(reload.path_hint.is_mapped(), show) {
@@ -6133,10 +6143,11 @@ mod picker_size {
 
     #[test]
     fn path_button_hint_only_when_no_repository() {
-        assert!(path_button_shows_empty_hint(false, false));
-        assert!(!path_button_shows_empty_hint(true, false));
-        assert!(!path_button_shows_empty_hint(false, true));
-        assert!(!path_button_shows_empty_hint(true, true));
+        assert!(path_button_shows_empty_hint(false, false, true));
+        assert!(!path_button_shows_empty_hint(true, false, true));
+        assert!(!path_button_shows_empty_hint(false, true, true));
+        assert!(!path_button_shows_empty_hint(true, true, true));
+        assert!(!path_button_shows_empty_hint(false, false, false));
     }
 
     #[test]
