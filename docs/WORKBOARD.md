@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.25.0"
+version: "1.26.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/work-v2/OOO.md
+  - plan/archive/work-v2/OOO.md
   - plan/archive/kit-upgrade-2.13/OOO.md
   - plan/archive/work-v1/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-04"
 # Workboard
 
 **Updated:** 2026-09-04  
-**Primary program:** work-v2  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,20 +35,19 @@ last_updated: "2026-09-04"
 
 ---
 
-## Active program — work-v2
+## Active program — none
 
-**Goal:** One Changes/History sidebar (shared width; DropDown replaced by History/Changes switcher buttons with slide-up/slide-down).  
-**L4 on S2:** `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1`  
-**Optional annex:** [plan/work-v2/](./plan/work-v2/)  
-**Gates:** S0 docs author checklist. S1–S2: `cargo fmt --check`; kit clippy; `cargo audit` (when Rust ships); `cargo test --all-targets` (not Domain A/B).
+No multi-phase program is `active`. Last program **work-v2** is complete (annex archived).
+
+### Last program — work-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | `3bfc1b6` | Tracker: [plan/work-v2/OOO.md](./plan/work-v2/OOO.md) |
-| S1 | Unified width + `SidebarSlide` helpers | `done` | `9536e91` | Both modes 240–300 / 0.27; DropDown still switches |
-| S2 | Switcher buttons + stack animation + L4 | `done` | — | Remove DropDown; G2–G3; promote L4 |
+| S0 | Register annex + OOO + QA contracts | `done` | `3bfc1b6` | Tracker: [archive/work-v2/OOO.md](./plan/archive/work-v2/OOO.md) |
+| S1 | Unified width + `SidebarSlide` helpers | `done` | `9536e91` | Both modes 240–300 / 0.27 |
+| S2 | Switcher buttons + stack animation + L4 | `done` | `d8ad02f` | DropDown removed; G2–G3; L4 |
 
-### Last program — kit-upgrade-2.13 (complete)
+### Prior program — kit-upgrade-2.13 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -87,7 +86,7 @@ last_updated: "2026-09-04"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 **S2** switcher buttons + stack animation + L4. work-v2 phases complete.
+- 2026-09-04 **work-v2 complete.** S2 switcher (`d8ad02f`); annex archived.
 - 2026-09-04 **S1** unified width + `SidebarSlide` helpers (`9536e91`). Next is S2.
 - 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).
 - 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
@@ -130,11 +129,11 @@ last_updated: "2026-09-04"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
 | work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | home-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | library-v1 | 2026-08-27 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) |
-| modes-v2 | 2026-08-26 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · [kit/RULES.md](../kit/RULES.md) |
 
 ---
 
@@ -143,6 +142,7 @@ last_updated: "2026-09-04"
 | Concern | Where |
 |---------|--------|
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
+| Unified Changes/History switcher | [work-v2](./plan/archive/work-v2/) (archived) |
 | Sidebar Changes/History dropdown + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |

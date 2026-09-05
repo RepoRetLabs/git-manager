@@ -1,6 +1,6 @@
 ---
 title: "work-v2 — order of operations"
-description: Unified Changes/History sidebar: one width, DropDown removed, History/Changes switcher buttons with GtkStack slide-up/slide-down. Open while work-v2 is on the workboard.
+description: Unified Changes/History sidebar: one width, DropDown removed, History/Changes switcher buttons with GtkStack slide-up/slide-down. Archaeology after work-v2 shipped.
 version: "1.0.1"
 status: current
 audience:
@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../SECURITY.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../SECURITY.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-04"
 ---
 
 # work-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — no new writes, network, or hooks.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — no new writes, network, or hooks.
 
-Predecessor: [work-v1](../archive/work-v1/OOO.md) (dropdown + per-mode width; shipped). This program replaces that switcher, not the Changes/History/wizard data.
+Predecessor: [work-v1](../work-v1/OOO.md) (dropdown + per-mode width; shipped). This program replaces that switcher, not the Changes/History/wizard data.
 
 ## Contents
 
@@ -277,7 +277,7 @@ Declared Domain B/A only from inventory. **`cargo test` is not Domain A/B**; it 
 
 | Phase | Declared gates / checks |
 |-------|-------------------------|
-| S0 | [Author checklist](../../../kit/MARKDOWN-STANDARD.md#author-checklist); relative links; workboard same change set |
+| S0 | [Author checklist](../../../../kit/MARKDOWN-STANDARD.md#author-checklist); relative links; workboard same change set |
 | S1 | `cargo fmt --check`; kit clippy; `cargo test --all-targets` (T1–T6 + existing `default_sidebar_mode` / preview-side tests). `cargo audit` if Rust helpers ship |
 | S2 | Domain B fmt + kit clippy; Domain A `cargo audit`; `cargo test --all-targets`; visual: one width, no DropDown, slides on button, no slide on open |
 
@@ -306,7 +306,7 @@ S2 manual (not Domain A/B): open dirty repo lands on Changes **without** a slide
 | S1 | — (helpers only; no user-facing copy) |
 | S2 | `CHANGELOG.md` (Changed: unified width; Removed: sidebar title DropDown; Added: switcher buttons + slide). `README.md` Overview. PLAN-CONCEPT §5 chrome. `data/git-mgr.1` “sidebar title switches”. `chrome.rs` only if needed |
 
-Promote G1–G3 to those L4 owners in the **same change set** as S2 code ([contracts](../../../kit/rules/contracts.md)).
+Promote G1–G3 to those L4 owners in the **same change set** as S2 code ([contracts](../../../../kit/rules/contracts.md)).
 
 ---
 
@@ -329,5 +329,5 @@ Rollback: revert the phase commit; work-v1 dropdown + two widths remain in `docs
 
 | Version | Notes |
 |---------|--------|
-| 1.0.1 | S2 brief filled; S1 shipped `9536e91` (2026-09-04) |
+| 1.0.1 | S2 brief filled; S1 shipped `9536e91`; S2 shipped `d8ad02f`; annex archived (2026-09-04) |
 | 1.0.0 | S0: analysis + locked shell + QA contracts (2026-09-04) |
