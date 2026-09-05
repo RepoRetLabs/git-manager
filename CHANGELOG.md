@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Live refresh switches to History when there is nothing to commit, and to Changes when new uncommitted files appear if no file or expanded commit is selected.
 - The local-branch dropdown sits on the window HeaderBar to the right of the sidebar (F9) button. It is hidden until a repository is open.
 - History and Changes share one sidebar width (240–300px). Switcher buttons replace the title DropDown: History at the bottom of Changes (above the commit composer) slides down to History; Changes at the top of History slides up. Open-repo auto-mode and the Conflicts wizard do not animate.
 - Upgraded repo-kit baseline to 2.13.0
@@ -21,6 +22,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- While History is showing, a dot to the left of the Changes button means there is uncommitted work.
 - Ctrl+Up shows Changes; Ctrl+Down shows History (same slide as the switcher buttons). Disabled until a repository is open.
 - Opening a repository with local changes or merge conflicts lands on Changes; a clean tree lands on History. Refresh does not switch the sidebar.
 - Merge conflicts are a helper under Changes: remaining files plus Ours / Theirs / Result, then commit in the same view. Not a third mode.

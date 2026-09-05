@@ -223,6 +223,7 @@ struct HistoryReload {
     sidebar_stack: gtk::Stack,
     content_host: gtk::Stack,
     sidebar_mode: Rc<Cell<git::SidebarMode>>,
+    changes_pending: gtk::Image,
     history_toggle: gtk::ToggleButton,
     toggle_history: gio::SimpleAction,
     show_changes: gio::SimpleAction,
@@ -374,12 +375,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["history-scroll"])
         .child(&list)
         .build();
+    let changes_pending = gtk::Image::from_icon_name("media-record-symbolic");
+    changes_pending.add_css_class("changes-pending-dot");
+    changes_pending.set_pixel_size(8);
+    changes_pending.set_visible(false);
+    changes_pending.set_tooltip_text(Some("Uncommitted changes"));
+    changes_pending.update_property(&[gtk::accessible::Property::Label("Uncommitted changes")]);
     let to_changes = sidebar_switcher_button(
         "Changes",
         "pan-up-symbolic",
         "Show Changes",
         "<Control>Up",
         "win.show-changes",
+        Some(changes_pending.upcast_ref()),
     );
     let history_page = adw::ToolbarView::new();
     history_page.add_top_bar(&to_changes);
@@ -634,6 +642,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
+        changes_pending: changes_pending.clone(),
         history_toggle: history_toggle.clone(),
         toggle_history: toggle_history.clone(),
         show_changes: show_changes.clone(),
@@ -850,9 +859,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             #[strong]
             reload,
             move || {
-                if reload.sidebar_mode.get() == git::SidebarMode::Changes
-                    && reload.opened_repo.borrow().is_some()
-                {
+                if reload.opened_repo.borrow().is_some() {
                     refresh_changes(&reload);
                 }
                 glib::ControlFlow::Continue
@@ -1099,6 +1106,9 @@ fn install_picker_css() {
              }
              .picker-dropdown .picker-nav-current {
                background-color: alpha(@accent_bg_color, 0.28);
+             }
+             .changes-pending-dot {
+               color: @accent_color;
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
@@ -1131,7 +1141,6 @@ enum SidebarModeReason {
     UserClick,
     OpenRepo,
     Unload,
-    #[allow(dead_code)]
     Programmatic,
 }
 
@@ -1149,6 +1158,56 @@ fn sidebar_mode_animates(reason: SidebarModeReason) -> bool {
     matches!(reason, SidebarModeReason::UserClick)
 }
 
+/// Live refresh may switch History ↔ Changes only when the tree is idle.
+/// Clean trees go to History. New work goes to Changes unless a file or
+/// expanded commit is selected.
+#[must_use]
+fn sidebar_live_target(
+    current: git::SidebarMode,
+    has_work: bool,
+    inspecting: bool,
+) -> Option<git::SidebarMode> {
+    if !has_work {
+        return (current != git::SidebarMode::History).then_some(git::SidebarMode::History);
+    }
+    if current == git::SidebarMode::Changes || inspecting {
+        None
+    } else {
+        Some(git::SidebarMode::Changes)
+    }
+}
+
+fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
+    reload.selected_file.borrow().is_some()
+        || reload.changes.current.borrow().is_some()
+        || reload
+            .expanders
+            .borrow()
+            .iter()
+            .any(|row| row.is_expanded())
+}
+
+fn sync_changes_pending_dot(reload: &HistoryReload, has_work: bool) {
+    reload.changes_pending.set_visible(has_work);
+}
+
+fn maybe_live_sidebar_switch(reload: &HistoryReload) {
+    let has_work = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .is_some_and(|status| !status.is_clean());
+    let Some(target) = sidebar_live_target(
+        reload.sidebar_mode.get(),
+        has_work,
+        sidebar_is_inspecting(reload),
+    ) else {
+        return;
+    };
+    apply_sidebar_mode(reload, target, SidebarModeReason::Programmatic);
+}
+
 #[must_use]
 fn sidebar_stack_transition(slide: SidebarSlide) -> gtk::StackTransitionType {
     match slide {
@@ -1164,11 +1223,15 @@ fn sidebar_switcher_button(
     tooltip: &str,
     accel: &str,
     action: &str,
+    leading: Option<&gtk::Widget>,
 ) -> gtk::Button {
     let icon = gtk::Image::from_icon_name(icon);
     let text = gtk::Label::new(Some(label));
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     row.set_halign(gtk::Align::Center);
+    if let Some(leading) = leading {
+        row.append(leading);
+    }
     row.append(&icon);
     row.append(&text);
     let button = gtk::Button::builder()
@@ -1401,6 +1464,7 @@ fn build_changes_pane() -> ChangesPane {
         "Show History",
         "<Control>Down",
         "win.show-history",
+        None,
     );
     let pane = adw::ToolbarView::new();
     pane.set_content(Some(&lists_scroll));
@@ -1503,6 +1567,7 @@ fn build_conflicts_pane() -> ConflictsPane {
         "Show History",
         "<Control>Down",
         "win.show-history",
+        None,
     );
     let lists_pane = adw::ToolbarView::new();
     lists_pane.set_content(Some(&lists));
@@ -1627,6 +1692,7 @@ fn refresh_changes(reload: &HistoryReload) {
         reload.changes.last.replace(None);
         reload.changes.current.replace(None);
         reload.changes.composer.set_visible(false);
+        sync_changes_pending_dot(reload, false);
         return;
     };
     match git::load_status(&path) {
@@ -1640,6 +1706,7 @@ fn refresh_changes(reload: &HistoryReload) {
             reload.changes.last.replace(None);
             reload.changes.current.replace(None);
             reload.changes.composer.set_visible(false);
+            sync_changes_pending_dot(reload, false);
         }
     }
 }
@@ -1648,6 +1715,7 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     if reload.changes.last.borrow().as_ref() == Some(status) {
         update_commit_sensitive(reload, status);
+        sync_changes_pending_dot(reload, !status.is_clean());
         if in_changes {
             sync_changes_layout(reload, status, false);
         }
@@ -1695,11 +1763,14 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     }
     reload.changes.last.replace(Some(status.clone()));
     update_commit_sensitive(reload, status);
+    sync_changes_pending_dot(reload, !status.is_clean());
     if !in_changes {
         reload.changes.composer.set_visible(false);
+        maybe_live_sidebar_switch(reload);
         return;
     }
     sync_changes_layout(reload, status, true);
+    maybe_live_sidebar_switch(reload);
 }
 
 fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, load_conflicts: bool) {
@@ -2520,6 +2591,7 @@ fn clear_sidebar_file_preview(reload: &HistoryReload) {
             clear_file_selection(&reload.selected_file, &reload.preview);
         }
     }
+    maybe_live_sidebar_switch(reload);
 }
 
 fn open_files(window: &adw::ApplicationWindow, files: &[gio::File]) {
@@ -3755,6 +3827,7 @@ fn commit_expander(
             if !row.is_expanded() {
                 row.remove_css_class("commit-open");
                 reload.preview.show_none();
+                maybe_live_sidebar_switch(&reload);
                 return;
             }
             row.add_css_class("commit-open");
@@ -4934,10 +5007,10 @@ mod picker_size {
         picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
         picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_mode_animates, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
-        PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX,
-        PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
-        SIDEBAR_MAX, SIDEBAR_MIN,
+        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
+        sidebar_width_preset, PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide,
+        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
+        SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5108,6 +5181,34 @@ mod picker_size {
         assert!(!sidebar_mode_animates(SidebarModeReason::OpenRepo));
         assert!(!sidebar_mode_animates(SidebarModeReason::Unload));
         assert!(!sidebar_mode_animates(SidebarModeReason::Programmatic));
+    }
+
+    #[test]
+    fn sidebar_live_target_clean_goes_to_history() {
+        assert_eq!(
+            sidebar_live_target(SidebarMode::History, false, false),
+            None
+        );
+        assert_eq!(sidebar_live_target(SidebarMode::History, false, true), None);
+        assert_eq!(
+            sidebar_live_target(SidebarMode::Changes, false, false),
+            Some(SidebarMode::History)
+        );
+        assert_eq!(
+            sidebar_live_target(SidebarMode::Changes, false, true),
+            Some(SidebarMode::History)
+        );
+    }
+
+    #[test]
+    fn sidebar_live_target_work_switches_history_only_when_idle() {
+        assert_eq!(sidebar_live_target(SidebarMode::Changes, true, false), None);
+        assert_eq!(sidebar_live_target(SidebarMode::Changes, true, true), None);
+        assert_eq!(
+            sidebar_live_target(SidebarMode::History, true, false),
+            Some(SidebarMode::Changes)
+        );
+        assert_eq!(sidebar_live_target(SidebarMode::History, true, true), None);
     }
 
     #[test]
