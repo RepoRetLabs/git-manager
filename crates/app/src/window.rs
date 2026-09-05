@@ -86,6 +86,10 @@ struct PreviewPane {
     current_path: Rc<RefCell<Option<String>>>,
     last_sides: Rc<RefCell<Option<FileSides>>>,
     line_change_only: Rc<Cell<bool>>,
+    before_col: gtk::Box,
+    after_col: gtk::Box,
+    preview_grid: gtk::Grid,
+    after_only: Rc<Cell<bool>>,
     _header_heights: gtk::SizeGroup,
 }
 
@@ -100,6 +104,7 @@ struct PreviewAlign {
     change_only: Cell<bool>,
     hunk_ends: RefCell<Vec<usize>>,
     gap_px: Cell<i32>,
+    after_only: Cell<bool>,
 }
 
 impl PreviewPane {
@@ -158,7 +163,9 @@ impl PreviewPane {
         self.stack.set_visible_child_name("preview");
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
-        schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+        if !self.after_only.get() {
+            schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+        }
     }
 
     /// History paints A/B on file click. Changes idle refresh must not
@@ -173,6 +180,25 @@ impl PreviewPane {
     fn set_empty_copy(&self, title: &str, description: &str) {
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
+    }
+
+    fn set_after_only(&self, after_only: bool) {
+        if self.after_only.get() == after_only {
+            return;
+        }
+        self.after_only.set(after_only);
+        self.align.after_only.set(after_only);
+        self.preview_grid.remove(&self.after_col);
+        if after_only {
+            self.preview_grid.remove(&self.before_col);
+            self.preview_grid.attach(&self.after_col, 0, 0, 1, 1);
+            self.preview_grid.set_column_homogeneous(false);
+        } else {
+            self.preview_grid.attach(&self.before_col, 0, 0, 1, 1);
+            self.preview_grid.attach(&self.after_col, 1, 0, 1, 1);
+            self.preview_grid.set_column_homogeneous(true);
+            schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+        }
     }
 
     fn refresh_open_button(&self) {
@@ -257,6 +283,8 @@ struct HistoryReload {
     tools_toggle: gtk::ToggleButton,
     toggle_tools: gio::SimpleAction,
     ignore_tools: Rc<Cell<bool>>,
+    tools_split_w: Rc<Cell<i32>>,
+    tools_width_idle: Rc<Cell<bool>>,
     sidebar_stack: gtk::Stack,
     content_host: gtk::Stack,
     sidebar_mode: Rc<Cell<git::SidebarMode>>,
@@ -766,6 +794,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_toggle: tools_toggle.clone(),
         toggle_tools: toggle_tools.clone(),
         ignore_tools: Rc::new(Cell::new(false)),
+        tools_split_w: Rc::new(Cell::new(0)),
+        tools_width_idle: Rc::new(Cell::new(false)),
         sidebar_stack: sidebar_stack.clone(),
         content_host: content_host.clone(),
         sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
@@ -843,6 +873,19 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
+    reload.tools_split.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                    return;
+                }
+                queue_tools_pane_width(&reload);
+            }
+        ),
+    );
     tools_new_tab.connect_clicked(clone!(
         #[strong]
         reload,
@@ -2613,7 +2656,46 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
         reload.tools_pin.set_active(pinned);
     }
     reload.tools_pin.set_sensitive(want_show);
+    reload
+        .preview
+        .set_after_only(pane::tools_preview_after_only(mode));
+    if want_show {
+        sync_tools_pane_width(reload);
+    } else {
+        reload.tools_split_w.set(0);
+    }
     reload.ignore_tools.set(false);
+}
+
+fn sync_tools_pane_width(reload: &HistoryReload) {
+    let total = reload.tools_split.width();
+    if total <= 0 || total == reload.tools_split_w.get() {
+        return;
+    }
+    reload.tools_split_w.set(total);
+    let half = f64::from(pane::tools_half_width(total));
+    reload.tools_split.set_min_sidebar_width(half);
+    reload.tools_split.set_max_sidebar_width(half);
+    reload
+        .tools_split
+        .set_sidebar_width_fraction(pane::TOOLS_FRACTION);
+}
+
+fn queue_tools_pane_width(reload: &HistoryReload) {
+    if reload.tools_width_idle.get() {
+        return;
+    }
+    reload.tools_width_idle.set(true);
+    glib::idle_add_local_once(clone!(
+        #[strong]
+        reload,
+        move || {
+            reload.tools_width_idle.set(false);
+            if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                sync_tools_pane_width(&reload);
+            }
+        }
+    ));
 }
 
 fn build_tools_pane() -> (
@@ -5850,6 +5932,7 @@ fn build_preview_pane(
         change_only: Cell::new(false),
         hunk_ends: RefCell::new(Vec::new()),
         gap_px: Cell::new(0),
+        after_only: Cell::new(false),
     });
     let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -5935,6 +6018,10 @@ fn build_preview_pane(
                 .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
                 .unwrap_or(false),
         )),
+        before_col,
+        after_col,
+        preview_grid: preview_page,
+        after_only: Rc::new(Cell::new(false)),
         _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {
@@ -6304,7 +6391,7 @@ fn schedule_preview_height_align(
     after: &PreviewDiffView,
     align: &Rc<PreviewAlign>,
 ) {
-    if align.pending.get() {
+    if align.after_only.get() || align.pending.get() {
         return;
     }
     align.pending.set(true);
@@ -6333,7 +6420,7 @@ fn align_preview_heights(
     after: &PreviewDiffView,
     align: &Rc<PreviewAlign>,
 ) {
-    if align.busy.get() || !before.is_realized() || !after.is_realized() {
+    if align.after_only.get() || align.busy.get() || !before.is_realized() || !after.is_realized() {
         return;
     }
     align.busy.set(true);

@@ -12,11 +12,11 @@ pub enum ToolsPaneMode {
     Persistent,
 }
 
-/// Overlay uses max width; docked uses fraction clamped to min..=max.
-/// Equal min and max keep pin/unpin from resizing the pane.
-pub const TOOLS_MIN: f64 = 360.0;
-pub const TOOLS_MAX: f64 = 360.0;
-pub const TOOLS_FRACTION: f64 = 0.32;
+/// Fraction of the content region (file preview) the Tools pane covers.
+pub const TOOLS_FRACTION: f64 = 0.5;
+/// Builder stand-ins until allocation sets min=max to half the content width.
+pub const TOOLS_MIN: f64 = 1.0;
+pub const TOOLS_MAX: f64 = 8192.0;
 
 #[must_use]
 pub fn tools_pane_show_sidebar(mode: ToolsPaneMode) -> bool {
@@ -96,6 +96,22 @@ pub fn tools_escape_hides(mode: ToolsPaneMode, in_tools: bool) -> bool {
 #[must_use]
 pub fn tools_width_preset() -> (f64, f64, f64) {
     (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION)
+}
+
+/// Half the content-region width. Overlay uses max; dock clamps to min..=max,
+/// so callers set min=max to this value.
+#[must_use]
+pub fn tools_half_width(content_width: i32) -> i32 {
+    if content_width <= 0 {
+        return 1;
+    }
+    (f64::from(content_width) * TOOLS_FRACTION).round().max(1.0) as i32
+}
+
+/// Hide Before and show only After while the Tools pane is open.
+#[must_use]
+pub fn tools_preview_after_only(mode: ToolsPaneMode) -> bool {
+    tools_pane_show_sidebar(mode)
 }
 
 /// Opening from Hidden with no pages must create the first tab.
@@ -232,11 +248,20 @@ mod tests {
     }
 
     #[test]
-    fn tools_width_preset_locks_overlay_and_dock() {
-        assert_eq!(tools_width_preset(), (TOOLS_MIN, TOOLS_MAX, TOOLS_FRACTION));
-        assert_eq!(TOOLS_MIN, TOOLS_MAX);
-        assert_eq!(TOOLS_MIN, 360.0);
-        assert_eq!(TOOLS_FRACTION, 0.32);
+    fn tools_half_width_is_half_content() {
+        assert_eq!(TOOLS_FRACTION, 0.5);
+        assert_eq!(tools_half_width(1000), 500);
+        assert_eq!(tools_half_width(999), 500);
+        assert_eq!(tools_half_width(1), 1);
+        assert_eq!(tools_half_width(0), 1);
+        assert_eq!(tools_width_preset().2, 0.5);
+    }
+
+    #[test]
+    fn tools_preview_after_only_while_pane_open() {
+        assert!(!tools_preview_after_only(ToolsPaneMode::Hidden));
+        assert!(tools_preview_after_only(ToolsPaneMode::Temporary));
+        assert!(tools_preview_after_only(ToolsPaneMode::Persistent));
     }
 
     #[test]
