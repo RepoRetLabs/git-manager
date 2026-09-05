@@ -19,9 +19,10 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, FixedExt, ObjectExt, SettingsExt, TextBufferExt, TextTagExt,
-    TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, LayoutManagerExt, ObjectExt, SettingsExt, TextBufferExt,
+    TextTagExt, TextViewExt, WidgetExt,
 };
+use gtk::subclass::prelude::ObjectSubclassIsExt;
 use sourceview5::prelude::BufferExt;
 
 use crate::chrome;
@@ -70,6 +71,89 @@ use crate::settings::{
 };
 use crate::theme;
 
+/// Allocates the Before|After grid to the clip size and translates it for the
+/// Tools overlay slide. GtkFixed + size-request left the grid at natural size
+/// (tiny frames) until the pane opened.
+mod preview_slide_layout {
+    use std::cell::Cell;
+
+    use gtk::glib;
+    use gtk::graphene;
+    use gtk::gsk;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+
+    use crate::pane;
+
+    #[derive(Default)]
+    pub struct PreviewSlideLayout {
+        pub progress: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PreviewSlideLayout {
+        const NAME: &'static str = "GitManagerPreviewSlideLayout";
+        type Type = super::PreviewSlideLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for PreviewSlideLayout {}
+
+    impl LayoutManagerImpl for PreviewSlideLayout {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            widget
+                .first_child()
+                .map(|child| child.measure(orientation, for_size))
+                .unwrap_or((0, 0, -1, -1))
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+            let Some(child) = widget.first_child() else {
+                return;
+            };
+            if !child.should_layout() {
+                return;
+            }
+            let mut x = pane::tools_preview_slide_x(self.progress.get(), width);
+            if widget.direction() == gtk::TextDirection::Rtl {
+                x = -x;
+            }
+            let transform = if x.abs() < 0.5 {
+                None
+            } else {
+                Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.0)))
+            };
+            child.allocate(width, height, baseline, transform);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct PreviewSlideLayout(ObjectSubclass<preview_slide_layout::PreviewSlideLayout>)
+        @extends gtk::LayoutManager;
+}
+
+impl PreviewSlideLayout {
+    fn new() -> Self {
+        glib::Object::new()
+    }
+
+    fn set_progress(&self, progress: f64) {
+        let progress = progress.clamp(0.0, 1.0);
+        let imp = self.imp();
+        if pane::tools_preview_slide_settled(imp.progress.get(), progress) {
+            return;
+        }
+        imp.progress.set(progress);
+        self.layout_changed();
+    }
+}
+
 /// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
 #[derive(Clone)]
 struct PreviewPane {
@@ -89,7 +173,7 @@ struct PreviewPane {
     before_col: gtk::Box,
     after_col: gtk::Box,
     preview_clip: gtk::Box,
-    preview_fixed: gtk::Fixed,
+    preview_slide: PreviewSlideLayout,
     preview_grid: gtk::Grid,
     after_only: Rc<Cell<bool>>,
     slide_progress: Rc<Cell<f64>>,
@@ -218,17 +302,7 @@ impl PreviewPane {
     fn apply_preview_slide(&self, progress: f64) {
         let progress = progress.clamp(0.0, 1.0);
         self.slide_progress.set(progress);
-        let width = self.preview_clip.width();
-        let height = self.preview_clip.height();
-        if width <= 0 || height <= 0 {
-            return;
-        }
-        self.preview_grid.set_size_request(width, height);
-        let mut x = pane::tools_preview_slide_x(progress, width);
-        if self.preview_clip.direction() == gtk::TextDirection::Rtl {
-            x = -x;
-        }
-        self.preview_fixed.move_(&self.preview_grid, x, 0.0);
+        self.preview_slide.set_progress(progress);
     }
 
     fn play_preview_slide(&self, to: f64, animate: bool) {
@@ -593,6 +667,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .vexpand(true)
         .hexpand(true)
         .build();
+    tools_split.add_css_class("tools-split");
+    tools_split_passthrough_preview(&tools_split);
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&history_pane)
@@ -1521,6 +1597,9 @@ fn install_picker_css() {
                padding-right: 8px;
                border-radius: 6px;
                margin: 0 2px 2px 0;
+             }
+             overlay-split-view.tools-split > dimming {
+               background-color: transparent;
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
@@ -2759,6 +2838,22 @@ fn sync_tools_pane_width(reload: &HistoryReload) {
     reload
         .tools_split
         .set_sidebar_width_fraction(pane::TOOLS_FRACTION);
+}
+
+/// OverlaySplitView puts a click-away shield over the content. That blocked
+/// scrolling the file preview while Tools was open.
+fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
+    let mut child = split.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        if pane::tools_overlay_is_click_shield(
+            widget.css_name().as_str(),
+            widget.first_child().is_some(),
+        ) {
+            widget.set_can_target(false);
+        }
+        child = next;
+    }
 }
 
 fn queue_tools_pane_width(reload: &HistoryReload) {
@@ -6065,15 +6160,13 @@ fn build_preview_pane(
     preview_page.set_vexpand(true);
     preview_page.attach(&before_col, 0, 0, 1, 1);
     preview_page.attach(&after_col, 1, 0, 1, 1);
-    let preview_fixed = gtk::Fixed::new();
-    preview_fixed.set_hexpand(true);
-    preview_fixed.set_vexpand(true);
-    preview_fixed.put(&preview_page, 0.0, 0.0);
+    let preview_slide = PreviewSlideLayout::new();
     let preview_clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     preview_clip.set_overflow(gtk::Overflow::Hidden);
     preview_clip.set_hexpand(true);
     preview_clip.set_vexpand(true);
-    preview_clip.append(&preview_fixed);
+    preview_clip.set_layout_manager(Some(preview_slide.clone()));
+    preview_page.set_parent(&preview_clip);
 
     let binary = adw::StatusPage::builder()
         .title("Binary file")
@@ -6110,7 +6203,7 @@ fn build_preview_pane(
         before_col,
         after_col,
         preview_clip,
-        preview_fixed,
+        preview_slide,
         preview_grid: preview_page,
         after_only: Rc::new(Cell::new(false)),
         slide_progress: Rc::new(Cell::new(0.0)),
@@ -6118,22 +6211,6 @@ fn build_preview_pane(
         slide_gen: Rc::new(Cell::new(0)),
         _header_heights: header_heights,
     };
-    pane.preview_clip.connect_notify_local(
-        Some("width"),
-        clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.apply_preview_slide(pane.slide_progress.get())
-        ),
-    );
-    pane.preview_clip.connect_notify_local(
-        Some("height"),
-        clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.apply_preview_slide(pane.slide_progress.get())
-        ),
-    );
     if let Some(settings) = settings.cloned() {
         settings.connect_changed(
             Some(KEY_LINE_CHANGE_ONLY),

@@ -10,6 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Before/After fills the preview when the Tools pane is closed (it no longer sits in tiny frames until the pane opens).
+- The Tools overlay does not dim the file preview or block scrolling. Hide the pane with F4, collapse, or Esc.
 - The Tools pane chrome is one bar: pin on the left, tabs in the middle, collapse on the right. There is no Tools title.
 - Pinning the Tools pane keeps its width and does not slide it out again. Unpin returns to overlay without replaying the open animation.
 - After Enter on a History or Changes switcher, Down selects the first commit or file instead of skipping it.
@@ -38,7 +40,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Tools pane tabs run a VTE terminal (`$SHELL` in the open worktree). Distro `libvte-2.91-gtk4`; Close Repository ends remaining PTYs.
 - The Tools pane hosts multiple tabs. New tab is on the tab bar; closing the last tab hides the pane.
-- A right Tools pane (F4) overlays the preview and hides on click-away. Pin docks it and shrinks the preview. Hidden until a repository is open.
+- A right Tools pane (F4) overlays the preview without dimming or blocking it. Pin docks it and shrinks the preview. Hidden until a repository is open.
 - Page Up/Down move the Changes or History selection by one view. Home and End jump to the first and last list row (not while typing in the composer).
 - In Changes, Down past the last file focuses the History button; Enter opens History. In History, Up past the first commit focuses the Changes button; Enter opens Changes.
 - When no repository is open and the window is active, the path button border pulses in the system accent color (1.8s half-cycle). The ring is hidden while the window is inactive.

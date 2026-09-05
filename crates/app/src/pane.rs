@@ -152,6 +152,13 @@ pub fn tools_preview_slide_settled(from: f64, to: f64) -> bool {
     (from - to).abs() < 0.001
 }
 
+/// OverlaySplitView's click-away gizmo is a `widget` node with no child.
+/// Content and sidebar bins use the same node name but have children.
+#[must_use]
+pub fn tools_overlay_is_click_shield(css_name: &str, has_child: bool) -> bool {
+    css_name == "widget" && !has_child
+}
+
 /// Opening from Hidden with no pages must create the first tab.
 #[must_use]
 pub fn tools_open_creates_first_tab(count: u32) -> bool {
@@ -339,6 +346,14 @@ mod tests {
         assert_eq!(tools_preview_slide_x(0.5, 1000), -250.0);
         assert!(tools_preview_slide_settled(1.0, 1.0));
         assert!(!tools_preview_slide_settled(0.0, 1.0));
+    }
+
+    #[test]
+    fn tools_overlay_click_shield_is_empty_widget_node() {
+        assert!(tools_overlay_is_click_shield("widget", false));
+        assert!(!tools_overlay_is_click_shield("widget", true));
+        assert!(!tools_overlay_is_click_shield("dimming", false));
+        assert!(!tools_overlay_is_click_shield("shadow", false));
     }
 
     #[test]
