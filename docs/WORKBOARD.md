@@ -1,27 +1,27 @@
 ---
 title: "Git Manager — Active Workboard"
-description: Single source of truth for open multi-phase work. Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.20.0"
+description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
+version: "1.21.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/kit-upgrade-2.13/OOO.md
   - plan/archive/work-v1/OOO.md
-  - plan/archive/home-v1/OOO.md
-  - plan/archive/library-v1/OOO.md
-  - plan/archive/modes-v2/OOO.md
   - ../kit/rules/workboard.md
+  - ../kit/UPGRADE.md
   - ../SECURITY.md
   - ../CHANGELOG.md
-last_updated: "2026-09-02"
+  - ../kit/RULES.md
+last_updated: "2026-09-04"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-02  
-**Primary program:** none  
+**Updated:** 2026-09-04  
+**Primary program:** kit-upgrade-2.13  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,23 @@ last_updated: "2026-09-02"
 
 ---
 
-## Active program — none
+## Active program — kit-upgrade-2.13
 
-No multi-phase program is `active`. Last program **work-v1** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Routine upgrade of repo-kit baseline 2.8.2 → 2.13.0 into project `kit/` |
+| **L4 docs to update** | `kit/RULES.md` · `kit/UPGRADE.md` · `CHANGELOG.md` |
+| **Optional annex** | [docs/plan/kit-upgrade-2.13/](./plan/kit-upgrade-2.13/) |
+| **Smoke / gates** | Docs-only author checklist; kit-adopt row on K3; no Domain A/B |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| K0 | Register annex + focused merge inventory | `active` | — | Exit: board linked; delta 2.9.0–2.13.0 in OOO |
+| K1 | Merge portable `kit/` payload; restore cert-track overlay | `open` | — | Deny SETUP.md, RULES.md, root clippy.toml |
+| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `open` | — | Preserve inventory, verify, tracked-cert Must |
+| K3 | Project CHANGELOG + docs-only verify + archive | `open` | — | One kit-upgrade note; no cert compile |
 
 ### Last program — work-v1 (complete)
 
@@ -69,6 +83,7 @@ No multi-phase program is `active`. Last program **work-v1** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-04 Registered **kit-upgrade-2.13**. K0 `active`.
 - 2026-09-02 **work-v1 complete.** W3 Conflicts wizard (`bcadca7`); annex archived.
 - 2026-09-02 **W3** Conflicts wizard + auto-mode on open (`bcadca7`). work-v1 phases complete.
 - 2026-09-02 **W3** `active` — Conflicts wizard under Changes; auto-mode on open.
@@ -116,6 +131,7 @@ No multi-phase program is `active`. Last program **work-v1** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/kit-upgrade-2.13/) (active annex) |
 | Sidebar Changes/History + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |
 | Architecture / stack | [docs/concept/PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
