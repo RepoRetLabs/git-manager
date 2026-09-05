@@ -19,8 +19,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, ObjectExt, SettingsExt, TextBufferExt, TextTagExt,
-    TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, ObjectExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
+    WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -40,6 +40,9 @@ const PATH_BUTTON_MAX_PX: i32 = 400;
 const SIDEBAR_MIN: f64 = 240.0;
 const SIDEBAR_MAX: f64 = 300.0;
 const SIDEBAR_FRACTION: f64 = 0.27;
+/// Commit comment starts at one line and grows until this cap.
+const COMPOSER_BODY_MIN_PX: i32 = 28;
+const COMPOSER_BODY_MAX_PX: i32 = 132;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
 /// List tucks this many pixels under the path button so the join has no seam.
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
@@ -268,7 +271,7 @@ struct ChangesPane {
     stage_all: gtk::Button,
     unstage_all: gtk::Button,
     composer: gtk::Box,
-    subject: gtk::Entry,
+    subject: gtk::TextView,
     body: gtk::TextView,
     commit: gtk::Button,
     last: Rc<RefCell<Option<git::WorktreeStatus>>>,
@@ -786,7 +789,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             );
         }
     ));
-    reload.changes.subject.connect_changed(clone!(
+    reload.changes.subject.buffer().connect_changed(clone!(
         #[strong]
         reload,
         move |_| {
@@ -1109,6 +1112,30 @@ fn install_picker_css() {
              }
              .changes-pending-dot {
                color: @accent_color;
+             }
+             .changes-composer-card {
+               background-color: @card_bg_color;
+               border-radius: 8px;
+               border: 1px solid alpha(@borders, 0.7);
+               padding: 2px 4px;
+             }
+             .changes-composer-sep {
+               min-height: 1px;
+               background-color: @borders;
+               margin: 2px 4px;
+             }
+             textview.changes-composer-field,
+             textview.changes-composer-field text {
+               background-color: transparent;
+               padding: 0;
+             }
+             button.changes-composer-commit {
+               min-height: 26px;
+               padding-top: 2px;
+               padding-bottom: 2px;
+               padding-left: 10px;
+               padding-right: 10px;
+               border-radius: 8px;
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
@@ -1244,6 +1271,110 @@ fn sidebar_switcher_button(
         .build();
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     button
+}
+
+fn composer_placeholder(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .margin_start(8)
+        .margin_top(4)
+        .can_target(false)
+        .css_classes(["dim-label", "caption"])
+        .build()
+}
+
+fn composer_field_overlay(view: &gtk::TextView, placeholder: &gtk::Label) -> gtk::Overlay {
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(view));
+    overlay.add_overlay(placeholder);
+    overlay
+}
+
+fn bind_composer_placeholder(view: &gtk::TextView, placeholder: &gtk::Label) {
+    placeholder.set_visible(view.buffer().char_count() == 0);
+    view.buffer().connect_changed(clone!(
+        #[strong]
+        view,
+        #[strong]
+        placeholder,
+        move |_| placeholder.set_visible(view.buffer().char_count() == 0)
+    ));
+}
+
+fn composer_buffer_text(view: &gtk::TextView) -> String {
+    let buf = view.buffer();
+    buf.text(&buf.start_iter(), &buf.end_iter(), false)
+        .to_string()
+}
+
+fn subject_overflow_rgba(dark: bool) -> gtk::gdk::RGBA {
+    let spec = if dark { "#ff7b63" } else { "#c01c28" };
+    gtk::gdk::RGBA::parse(spec).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.75, 0.11, 0.16, 1.0))
+}
+
+fn apply_subject_overflow(buf: &gtk::TextBuffer) {
+    let start = buf.start_iter();
+    let end = buf.end_iter();
+    buf.remove_tag_by_name("subject-overflow", &start, &end);
+    let text = buf.text(&start, &end, false);
+    let Some(offset) = git::subject_overflow_offset(&text) else {
+        return;
+    };
+    let overflow = buf.iter_at_offset(offset as i32);
+    buf.apply_tag_by_name("subject-overflow", &overflow, &end);
+}
+
+fn install_subject_overflow_tag(buf: &gtk::TextBuffer) {
+    let tag = gtk::TextTag::builder().name("subject-overflow").build();
+    let manager = adw::StyleManager::default();
+    tag.set_foreground_rgba(Some(&subject_overflow_rgba(manager.is_dark())));
+    buf.tag_table().add(&tag);
+    manager.connect_dark_notify(clone!(
+        #[strong]
+        tag,
+        move |manager| {
+            tag.set_foreground_rgba(Some(&subject_overflow_rgba(manager.is_dark())));
+        }
+    ));
+    buf.connect_changed(apply_subject_overflow);
+}
+
+fn wire_composer_focus(subject: &gtk::TextView, body: &gtk::TextView) {
+    let subject_keys = gtk::EventControllerKey::new();
+    subject_keys.connect_key_pressed(clone!(
+        #[strong]
+        body,
+        move |_, key, _, _| {
+            if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+                body.grab_focus();
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    subject.add_controller(subject_keys);
+    let body_keys = gtk::EventControllerKey::new();
+    body_keys.connect_key_pressed(clone!(
+        #[strong]
+        subject,
+        #[strong]
+        body,
+        move |_, key, _, _| {
+            if key == gtk::gdk::Key::BackSpace {
+                let buf = body.buffer();
+                let insert = buf.iter_at_mark(&buf.get_insert());
+                if insert.offset() == 0 {
+                    subject.grab_focus();
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        }
+    ));
+    body.add_controller(body_keys);
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
@@ -1412,36 +1543,67 @@ fn build_changes_pane() -> ChangesPane {
         .child(&lists)
         .build();
 
-    let subject_label = gtk::Label::builder()
-        .label("Commit subject")
-        .halign(gtk::Align::Start)
-        .css_classes(["caption", "dim-label"])
-        .build();
-    let subject = gtk::Entry::builder()
-        .placeholder_text("Commit subject")
+    let subject = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
         .hexpand(true)
+        .top_margin(4)
+        .bottom_margin(2)
+        .left_margin(4)
+        .right_margin(4)
+        .css_classes(["changes-composer-field"])
         .build();
     subject.update_property(&[gtk::accessible::Property::Label("Commit subject")]);
-    let comment_label = gtk::Label::builder()
-        .label("Commit comment")
-        .halign(gtk::Align::Start)
-        .css_classes(["caption", "dim-label"])
-        .build();
+    install_subject_overflow_tag(&subject.buffer());
+    let subject_ph = composer_placeholder("Commit subject");
+    let subject_host = composer_field_overlay(&subject, &subject_ph);
+    bind_composer_placeholder(&subject, &subject_ph);
+
+    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    sep.add_css_class("changes-composer-sep");
+
     let body = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
+        .hexpand(true)
+        .top_margin(2)
+        .bottom_margin(4)
+        .left_margin(4)
+        .right_margin(4)
+        .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
-    body.add_css_class("changes-commit-body");
     body.update_property(&[gtk::accessible::Property::Label("Commit comment")]);
+    let body_ph = composer_placeholder("Commit comment");
     let body_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .min_content_height(56)
-        .css_classes(["card"])
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .min_content_height(COMPOSER_BODY_MIN_PX)
+        .max_content_height(COMPOSER_BODY_MAX_PX)
+        .hexpand(true)
         .child(&body)
         .build();
+    let body_host = gtk::Overlay::new();
+    body_host.set_child(Some(&body_scroll));
+    body_host.add_overlay(&body_ph);
+    bind_composer_placeholder(&body, &body_ph);
+    body.buffer().connect_changed(clone!(
+        #[strong]
+        body_scroll,
+        move |_| body_scroll.queue_resize()
+    ));
+
+    wire_composer_focus(&subject, &body);
+
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("changes-composer-card");
+    card.append(&subject_host);
+    card.append(&sep);
+    card.append(&body_host);
+
     let commit = gtk::Button::builder()
         .label("Commit…")
-        .css_classes(["suggested-action", "pill"])
+        .css_classes(["suggested-action", "changes-composer-commit"])
         .halign(gtk::Align::End)
         .sensitive(false)
         .tooltip_text("Commit staged files")
@@ -1450,12 +1612,9 @@ fn build_changes_pane() -> ChangesPane {
     composer.add_css_class("changes-composer");
     composer.set_margin_start(12);
     composer.set_margin_end(12);
-    composer.set_margin_top(8);
-    composer.set_margin_bottom(12);
-    composer.append(&subject_label);
-    composer.append(&subject);
-    composer.append(&comment_label);
-    composer.append(&body_scroll);
+    composer.set_margin_top(4);
+    composer.set_margin_bottom(8);
+    composer.append(&card);
     composer.append(&commit);
 
     let to_history = sidebar_switcher_button(
@@ -2063,7 +2222,7 @@ fn status_kind_label(kind: git::StatusKind) -> &'static str {
 }
 
 fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    let subject = reload.changes.subject.text();
+    let subject = composer_buffer_text(&reload.changes.subject);
     let ready = !status.has_conflicts()
         && !status.detached
         && status.staged_count() > 0
@@ -2082,18 +2241,10 @@ fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus)
 }
 
 fn commit_message(reload: &HistoryReload) -> String {
-    let subject = reload.changes.subject.text();
-    let subject = subject.trim().to_string();
-    let buffer = reload.changes.body.buffer();
-    let body = buffer
-        .text(&buffer.start_iter(), &buffer.end_iter(), false)
-        .trim()
-        .to_string();
-    if body.is_empty() {
-        subject
-    } else {
-        format!("{subject}\n\n{body}")
-    }
+    git::format_commit_message(
+        &composer_buffer_text(&reload.changes.subject),
+        &composer_buffer_text(&reload.changes.body),
+    )
 }
 
 fn confirm_commit(reload: &HistoryReload) {
@@ -2161,7 +2312,7 @@ fn confirm_commit(reload: &HistoryReload) {
                         reload
                             .overlay
                             .add_toast(adw::Toast::new("Created a local commit."));
-                        reload.changes.subject.set_text("");
+                        reload.changes.subject.buffer().set_text("");
                         reload.changes.body.buffer().set_text("");
                         refresh_changes(&reload);
                         reload_history_scope(&path, &reload);

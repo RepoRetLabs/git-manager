@@ -26,6 +26,11 @@ const COMMIT_ID_HEX_LEN: usize = 40;
 /// Distinct side-branch colors in the View-all list (wraps).
 const LANE_COUNT: u8 = 8;
 
+/// Conventional first-line length. Characters, including spaces.
+pub const COMMIT_SUBJECT_LIMIT: usize = 50;
+/// Conventional wrap width for the commit comment body.
+pub const COMMIT_BODY_WIDTH: usize = 72;
+
 /// A local branch name. Listing does not checkout or fetch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchInfo {
@@ -1344,6 +1349,76 @@ pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
         Err(err) => return Err(err),
     }
     Ok(n)
+}
+
+/// Byte-independent character offset where a subject exceeds
+/// [`COMMIT_SUBJECT_LIMIT`]. `None` if the subject fits.
+#[must_use]
+pub fn subject_overflow_offset(text: &str) -> Option<usize> {
+    (text.chars().count() > COMMIT_SUBJECT_LIMIT).then_some(COMMIT_SUBJECT_LIMIT)
+}
+
+/// Wrap each line of a commit comment to [`COMMIT_BODY_WIDTH`].
+/// Breaks on spaces when possible; over-long words are hard-split.
+#[must_use]
+pub fn wrap_commit_comment(text: &str) -> String {
+    wrap_commit_comment_width(text, COMMIT_BODY_WIDTH)
+}
+
+fn wrap_commit_comment_width(text: &str, width: usize) -> String {
+    if width == 0 {
+        return text.to_string();
+    }
+    let trailing_nl = text.ends_with('\n');
+    let mut lines = Vec::new();
+    for line in text.split('\n') {
+        lines.extend(wrap_comment_line(line, width));
+    }
+    let mut out = lines.join("\n");
+    if trailing_nl {
+        out.push('\n');
+    }
+    out
+}
+
+fn wrap_comment_line(line: &str, width: usize) -> Vec<String> {
+    let chars: Vec<char> = line.chars().collect();
+    if chars.len() <= width {
+        return vec![line.to_string()];
+    }
+    let mut rows = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        let remain = chars.len() - start;
+        if remain <= width {
+            rows.push(chars[start..].iter().collect());
+            break;
+        }
+        let window = &chars[start..start + width];
+        let split = window
+            .iter()
+            .rposition(|c| *c == ' ')
+            .filter(|rel| *rel > 0)
+            .map_or(start + width, |rel| start + rel);
+        rows.push(chars[start..split].iter().collect());
+        start = split;
+        if start < chars.len() && chars[start] == ' ' {
+            start += 1;
+        }
+    }
+    rows
+}
+
+/// Trim subject and comment, wrap the comment, join with a blank line.
+#[must_use]
+pub fn format_commit_message(subject: &str, body: &str) -> String {
+    let subject = subject.trim();
+    let body = wrap_commit_comment(body.trim());
+    if body.is_empty() {
+        subject.to_string()
+    } else {
+        format!("{subject}\n\n{body}")
+    }
 }
 
 /// Commit the current index on the current local branch. No hooks.
@@ -2947,6 +3022,56 @@ Binary files /dev/null and b/nul.bin differ
         let commits = load_commits(tmp.path()).expect("walk");
         assert_eq!(commits.len(), 1);
         assert_eq!(commits[0].subject, "first: initial commit");
+    }
+
+    #[test]
+    fn subject_overflow_offset_counts_spaces() {
+        let ok: String = "a".repeat(COMMIT_SUBJECT_LIMIT);
+        assert_eq!(subject_overflow_offset(&ok), None);
+        assert_eq!(subject_overflow_offset(""), None);
+        let over = format!("{ok}x");
+        assert_eq!(subject_overflow_offset(&over), Some(COMMIT_SUBJECT_LIMIT));
+        let spaced = format!("{} ", "b".repeat(COMMIT_SUBJECT_LIMIT - 1));
+        assert_eq!(subject_overflow_offset(&spaced), None);
+        let spaced_over = format!("{spaced}c");
+        assert_eq!(
+            subject_overflow_offset(&spaced_over),
+            Some(COMMIT_SUBJECT_LIMIT)
+        );
+    }
+
+    #[test]
+    fn wrap_commit_comment_uses_72_and_keeps_paragraphs() {
+        let short = "one line";
+        assert_eq!(wrap_commit_comment(short), short);
+        let long = "x".repeat(COMMIT_BODY_WIDTH + 10);
+        let wrapped = wrap_commit_comment(&long);
+        let rows: Vec<&str> = wrapped.lines().collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].chars().count(), COMMIT_BODY_WIDTH);
+        assert_eq!(rows[1].chars().count(), 10);
+        let para = "hello world\n\nsecond";
+        assert_eq!(wrap_commit_comment(para), para);
+        let words = std::iter::repeat_n("word", 20)
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(words.chars().count() > COMMIT_BODY_WIDTH);
+        let out = wrap_commit_comment(&words);
+        let rows: Vec<&str> = out.lines().collect();
+        assert!(rows.len() >= 2);
+        for line in &rows {
+            assert!(line.chars().count() <= COMMIT_BODY_WIDTH);
+        }
+    }
+
+    #[test]
+    fn format_commit_message_joins_wrapped_body() {
+        assert_eq!(format_commit_message("  sub  ", "  "), "sub");
+        let body = "x".repeat(COMMIT_BODY_WIDTH + 5);
+        let msg = format_commit_message("sub", &body);
+        assert!(msg.starts_with("sub\n\n"));
+        let body_part = msg.strip_prefix("sub\n\n").expect("prefix");
+        assert!(body_part.lines().next().unwrap().chars().count() <= COMMIT_BODY_WIDTH);
     }
 
     #[test]
