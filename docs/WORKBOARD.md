@@ -44,7 +44,7 @@ last_updated: "2026-09-04"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | — | Tracker: [plan/work-v2/OOO.md](./plan/work-v2/OOO.md) |
+| S0 | Register annex + OOO + QA contracts | `done` | `3bfc1b6` | Tracker: [plan/work-v2/OOO.md](./plan/work-v2/OOO.md) |
 | S1 | Unified width + `SidebarSlide` helpers | `open` | — | Both modes 240–300 / 0.27; DropDown still switches |
 | S2 | Switcher buttons + stack animation + L4 | `open` | — | Remove DropDown; G2–G3; promote L4 |
 
@@ -87,7 +87,7 @@ last_updated: "2026-09-04"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-04 Registered **work-v2**. S0 annex + OOO. Next is S1 (unified width helpers).
+- 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).
 - 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
 - 2026-09-04 **K2** filled hub overlay (`5f10967`).
 - 2026-09-04 **K1** portable kit 2.13.0 payload (`70ff9af`).
