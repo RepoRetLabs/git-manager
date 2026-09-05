@@ -1130,12 +1130,13 @@ fn install_picker_css() {
                padding: 0;
              }
              button.changes-composer-commit {
-               min-height: 26px;
-               padding-top: 2px;
-               padding-bottom: 2px;
-               padding-left: 10px;
-               padding-right: 10px;
-               border-radius: 8px;
+               min-height: 22px;
+               padding-top: 0;
+               padding-bottom: 0;
+               padding-left: 8px;
+               padding-right: 8px;
+               border-radius: 6px;
+               margin: 0 2px 2px 0;
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {
@@ -1366,7 +1367,8 @@ fn wire_composer_focus(subject: &gtk::TextView, body: &gtk::TextView) {
             if key == gtk::gdk::Key::BackSpace {
                 let buf = body.buffer();
                 let insert = buf.iter_at_mark(&buf.get_insert());
-                if insert.offset() == 0 {
+                let has_selection = buf.selection_bounds().is_some();
+                if comment_backspace_moves_to_subject(insert.offset(), has_selection) {
                     subject.grab_focus();
                     return glib::Propagation::Stop;
                 }
@@ -1375,6 +1377,14 @@ fn wire_composer_focus(subject: &gtk::TextView, body: &gtk::TextView) {
         }
     ));
     body.add_controller(body_keys);
+}
+
+/// Jump to the subject only at an empty caret on the first comment
+/// character. A selection (including Select All) must stay in the comment
+/// so Backspace can delete it.
+#[must_use]
+fn comment_backspace_moves_to_subject(insert_offset: i32, has_selection: bool) -> bool {
+    insert_offset == 0 && !has_selection
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
@@ -1567,7 +1577,7 @@ fn build_changes_pane() -> ChangesPane {
         .accepts_tab(false)
         .hexpand(true)
         .top_margin(2)
-        .bottom_margin(4)
+        .bottom_margin(26)
         .left_margin(4)
         .right_margin(4)
         .css_classes(["changes-composer-field", "changes-commit-body"])
@@ -1583,9 +1593,18 @@ fn build_changes_pane() -> ChangesPane {
         .hexpand(true)
         .child(&body)
         .build();
+    let commit = gtk::Button::builder()
+        .label("Commit…")
+        .css_classes(["suggested-action", "changes-composer-commit"])
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::End)
+        .sensitive(false)
+        .tooltip_text("Commit staged files")
+        .build();
     let body_host = gtk::Overlay::new();
     body_host.set_child(Some(&body_scroll));
     body_host.add_overlay(&body_ph);
+    body_host.add_overlay(&commit);
     bind_composer_placeholder(&body, &body_ph);
     body.buffer().connect_changed(clone!(
         #[strong]
@@ -1601,21 +1620,13 @@ fn build_changes_pane() -> ChangesPane {
     card.append(&sep);
     card.append(&body_host);
 
-    let commit = gtk::Button::builder()
-        .label("Commit…")
-        .css_classes(["suggested-action", "changes-composer-commit"])
-        .halign(gtk::Align::End)
-        .sensitive(false)
-        .tooltip_text("Commit staged files")
-        .build();
-    let composer = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let composer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     composer.add_css_class("changes-composer");
     composer.set_margin_start(12);
     composer.set_margin_end(12);
     composer.set_margin_top(4);
     composer.set_margin_bottom(8);
     composer.append(&card);
-    composer.append(&commit);
 
     let to_history = sidebar_switcher_button(
         "History",
@@ -5152,16 +5163,16 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        change_preview_side, click_closes_picker, conflict_helper_heading, next_conflict_path,
-        overlay_margin_start, overlay_margin_top, picker_alloc_height, picker_alloc_width,
-        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
-        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
-        picker_placement, picker_prefix_index, picker_typeahead_char,
-        picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_live_target, sidebar_mode_animates, sidebar_slide, sidebar_stack_transition,
-        sidebar_width_preset, PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide,
-        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
-        SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
+        conflict_helper_heading, next_conflict_path, overlay_margin_start, overlay_margin_top,
+        picker_alloc_height, picker_alloc_width, picker_cache_put, picker_escape_should_close,
+        picker_height_cap, picker_height_frame, picker_key_action, picker_nav_index,
+        picker_nav_restricting_mod, picker_overlay_rect, picker_placement, picker_prefix_index,
+        picker_typeahead_char, picker_typeahead_should_restart, picker_typeahead_step,
+        point_in_rect, repo_chrome_visible, sidebar_live_target, sidebar_mode_animates,
+        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, PickerKeyAction, PickerNav,
+        SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
+        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5324,6 +5335,14 @@ mod picker_size {
             sidebar_slide(SidebarMode::History, SidebarMode::History),
             SidebarSlide::None
         );
+    }
+
+    #[test]
+    fn comment_backspace_deletes_selection_instead_of_leaving() {
+        assert!(comment_backspace_moves_to_subject(0, false));
+        assert!(!comment_backspace_moves_to_subject(0, true));
+        assert!(!comment_backspace_moves_to_subject(4, false));
+        assert!(!comment_backspace_moves_to_subject(4, true));
     }
 
     #[test]

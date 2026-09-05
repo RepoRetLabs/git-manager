@@ -8,8 +8,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.1.0] - 2026-08-25
 
+#### Fixed
+
+- Backspace in the commit comment deletes a Select All selection instead of moving to the subject.
+
 #### Changed
 
+- The Commit… button sits in the comment corner of the composer card.
 - The commit composer is one card: subject on the first line (characters past 50 turn red), a thin separator, a growing comment (wrapped to 72 columns when committing), and a smaller Commit… button.
 - Live refresh switches to History when there is nothing to commit, and to Changes when new uncommitted files appear if no file or expanded commit is selected.
 - The local-branch dropdown sits on the window HeaderBar to the right of the sidebar (F9) button. It is hidden until a repository is open.
