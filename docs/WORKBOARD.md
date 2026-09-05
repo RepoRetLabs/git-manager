@@ -1,27 +1,26 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.26.0"
+version: "1.27.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/pane-v1/OOO.md
   - plan/archive/work-v2/OOO.md
-  - plan/archive/kit-upgrade-2.13/OOO.md
-  - plan/archive/work-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
   - ../kit/RULES.md
-last_updated: "2026-09-04"
+last_updated: "2026-09-05"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-04  
-**Primary program:** none  
+**Updated:** 2026-09-05  
+**Primary program:** pane-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +34,23 @@ last_updated: "2026-09-04"
 
 ---
 
-## Active program — none
+## Active program — pane-v1
 
-No multi-phase program is `active`. Last program **work-v2** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Right tools pane: temporary overlay vs persistent dock, tabs, VTE terminal (GNOME/Debian) |
+| **L4 docs to update** | `CHANGELOG.md` · `README.md` · `PLAN-CONCEPT.md` · `data/git-mgr.1` · `SECURITY.md` (S3) |
+| **Optional annex** | [docs/plan/pane-v1/](./plan/pane-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (QA T1–T16 by phase). Python skip. |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + OOO + QA contracts | `done` | — | Tracker: [pane-v1/OOO.md](./plan/pane-v1/OOO.md) |
+| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `active` | — | T1–T7; no VTE |
+| S2 | AdwTabView tabs; last close hides pane | `open` | — | T9–T12 |
+| S3 | VTE terminal + SECURITY + meson/Debian | `open` | — | T13–T16; G3 |
 
 ### Last program — work-v2 (complete)
 
@@ -86,6 +99,7 @@ No multi-phase program is `active`. Last program **work-v2** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts. Next is S1 (right overlay vs dock).
 - 2026-09-04 **work-v2 complete.** S2 switcher (`d8ad02f`); annex archived.
 - 2026-09-04 **S1** unified width + `SidebarSlide` helpers (`9536e91`). Next is S2.
 - 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).
@@ -142,6 +156,7 @@ No multi-phase program is `active`. Last program **work-v2** is complete (annex 
 | Concern | Where |
 |---------|--------|
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
+| Right tools pane (in progress) | [pane-v1](./plan/pane-v1/) |
 | Unified Changes/History switcher | [work-v2](./plan/archive/work-v2/) (archived) |
 | Sidebar Changes/History dropdown + Conflicts wizard | [work-v1](./plan/archive/work-v1/) (archived) |
 | Path button / repository panel | [home-v1](./plan/archive/home-v1/) (archived) |

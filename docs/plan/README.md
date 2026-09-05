@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.2"
+description: Index of Git Manager program annexes (pane-v1 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-09-04"
+last_updated: "2026-09-05"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [pane-v1](./pane-v1/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [pane-v1](./pane-v1/) | active | Right tools pane: overlay vs dock, tabs, VTE. |
 | [archive/work-v2](./archive/work-v2/) | done | Unified Changes/History sidebar (one width, scroll-switcher). Archaeology. |
 | [archive/kit-upgrade-2.13](./archive/kit-upgrade-2.13/) | done | Routine repo-kit upgrade 2.8.2 → 2.13.0. Archaeology. |
 | [archive/work-v1](./archive/work-v1/) | done | Sidebar Changes/History; Conflicts wizard under Changes. Archaeology. |

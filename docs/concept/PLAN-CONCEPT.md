@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
-version: "1.1.10"
+version: "1.1.11"
 status: current
 audience:
   - developers
@@ -192,7 +192,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**pane-v1** S1). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/pane-v1/OOO.md) (S0 registered; overlay vs dock, then tabs, then VTE).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 
