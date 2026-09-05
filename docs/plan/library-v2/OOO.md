@@ -1,7 +1,7 @@
 ---
 title: "library-v2 — order of operations"
 description: Owns goals, constraints, QA contracts, and the phased order of operations for Ctrl+O repositories vs first-level folders and Initiate Git.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -207,7 +207,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 w
 
 ### Active phase brief
 
-S0 is **`done`** in this change set. S1 is **`active`**.
+S0 is **`done`** (`8a12e24`). S1 is **`done`**. S2 is **`active`**. Tracker: **[s1.md](./s1.md)**.
 
 ### S1
 
@@ -278,4 +278,5 @@ Rollback: revert the phase commit; library-v1 listing remains. Do not rewrite pu
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 two-list picker shipped; S2 Initiate Git brief active |
 | 1.0.0 | S0: register library-v2; lock two-list picker, Initiate Git, identity dialog, QA T1–T12 |

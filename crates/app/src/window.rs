@@ -432,6 +432,8 @@ struct HistoryReload {
     picker_anim_gen: Rc<Cell<u32>>,
     recent_menu: gio::Menu,
     library_list: gtk::ListBox,
+    library_folders: gtk::ListBox,
+    library_folders_heading: gtk::Label,
     library_choose: gtk::Button,
     library_empty: gtk::Label,
     library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
@@ -565,7 +567,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let settings = settings::load();
 
     let library_heading = gtk::Label::builder()
-        .label("Repository List")
+        .label("Repositories")
         .halign(gtk::Align::Start)
         .css_classes(["heading"])
         .build();
@@ -584,11 +586,25 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .wrap(true)
         .css_classes(["dim-label"])
         .build();
+    let library_folders_heading = gtk::Label::builder()
+        .label("Folders")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    library_folders_heading.set_visible(false);
+    let library_folders = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    library_folders.set_can_focus(true);
+    library_folders.set_visible(false);
     let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     library_section.set_hexpand(true);
     library_section.append(&library_heading);
     library_section.append(&library_list);
     library_section.append(&library_empty);
+    library_section.append(&library_folders_heading);
+    library_section.append(&library_folders);
     library_section.append(&library_choose);
 
     let picker_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
@@ -617,11 +633,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_panel.set_can_focus(false);
     picker_panel.set_accessible_role(gtk::AccessibleRole::Group);
     picker_panel.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
-        library_heading.upcast_ref()
+        library_heading.upcast_ref(),
+        library_folders_heading.upcast_ref(),
     ])]);
     picker_panel.append(&picker_scroll);
     library_heading.set_accessible_role(gtk::AccessibleRole::Heading);
     library_heading.update_property(&[gtk::accessible::Property::Level(2)]);
+    library_folders_heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    library_folders_heading.update_property(&[gtk::accessible::Property::Level(2)]);
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Use the path button or Ctrl+O to choose a repository.")
@@ -978,6 +997,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_anim_gen: Rc::new(Cell::new(0)),
         recent_menu: recent_menu.clone(),
         library_list: library_list.clone(),
+        library_folders: library_folders.clone(),
+        library_folders_heading: library_folders_heading.clone(),
         library_choose: library_choose.clone(),
         library_empty: library_empty.clone(),
         library_monitors: Rc::new(RefCell::new(Vec::new())),
@@ -5477,25 +5498,43 @@ fn collect_nested_action_rows(widget: &gtk::Widget, out: &mut Vec<gtk::Widget>) 
     }
 }
 
+fn append_picker_list_nav_targets(list: &gtk::ListBox, out: &mut Vec<gtk::Widget>) {
+    if !list.is_visible() {
+        return;
+    }
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if row.is_visible() {
+            out.push(row.clone().upcast());
+            if row
+                .downcast_ref::<adw::ExpanderRow>()
+                .is_some_and(adw::ExpanderRow::is_expanded)
+            {
+                collect_nested_action_rows(row.upcast_ref(), out);
+            }
+        }
+        index += 1;
+    }
+}
+
 fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
     let mut out = Vec::new();
-    if reload.library_list.is_visible() {
-        let mut index = 0;
-        while let Some(row) = reload.library_list.row_at_index(index) {
-            if row.is_visible() {
-                out.push(row.clone().upcast());
-                if row
-                    .downcast_ref::<adw::ExpanderRow>()
-                    .is_some_and(adw::ExpanderRow::is_expanded)
-                {
-                    collect_nested_action_rows(row.upcast_ref(), &mut out);
-                }
+    for section in library::picker_nav_sections(
+        reload.library_list.is_visible(),
+        reload.library_folders.is_visible(),
+        reload.library_choose.is_visible(),
+    ) {
+        match section {
+            library::PickerNavSection::Repositories => {
+                append_picker_list_nav_targets(&reload.library_list, &mut out);
             }
-            index += 1;
+            library::PickerNavSection::Folders => {
+                append_picker_list_nav_targets(&reload.library_folders, &mut out);
+            }
+            library::PickerNavSection::ChangeFolder => {
+                out.push(reload.library_choose.clone().upcast());
+            }
         }
-    }
-    if reload.library_choose.is_visible() {
-        out.push(reload.library_choose.clone().upcast());
     }
     out
 }
@@ -5531,6 +5570,7 @@ fn picker_clear_cursor(reload: &HistoryReload) {
         widget.remove_css_class("picker-nav-current");
     }
     reload.library_list.unselect_all();
+    reload.library_folders.unselect_all();
     reload.picker_nav_cursor.set(None);
     reload.picker_typeahead.borrow_mut().clear();
     reload.picker_typeahead_at.set(None);
@@ -5545,6 +5585,7 @@ fn picker_apply_cursor(reload: &HistoryReload, index: usize) {
     let index = index.min(targets.len() - 1);
     reload.picker_nav_cursor.set(Some(index));
     reload.library_list.unselect_all();
+    reload.library_folders.unselect_all();
     for (i, widget) in targets.iter().enumerate() {
         if i == index {
             widget.add_css_class("picker-nav-current");
@@ -5907,6 +5948,9 @@ fn fill_library(reload: &HistoryReload) {
     while let Some(row) = reload.library_list.row_at_index(0) {
         reload.library_list.remove(&row);
     }
+    while let Some(row) = reload.library_folders.row_at_index(0) {
+        reload.library_folders.remove(&row);
+    }
     reload.library_hints.borrow_mut().clear();
     reload.library_session_dots.borrow_mut().clear();
     reload.library_monitors.borrow_mut().clear();
@@ -5917,6 +5961,8 @@ fn fill_library(reload: &HistoryReload) {
         reload.library_choose.set_visible(true);
         reload.library_empty.set_visible(false);
         reload.library_list.set_visible(false);
+        reload.library_folders.set_visible(false);
+        reload.library_folders_heading.set_visible(false);
         if reload.picker_open.get() {
             size_picker_dropdown(reload);
             picker_sync_cursor(reload);
@@ -5941,26 +5987,31 @@ fn fill_library(reload: &HistoryReload) {
             row: library_worktree_row(path, &grant, reload).upcast(),
         })
         .collect();
-    if let Ok(entries) = std::fs::read_dir(&grant) {
-        let dirs: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.is_dir()
-                    && !path.file_name().is_some_and(|name| name == ".git")
-                    && !library::is_worktree_dir(path)
-            })
-            .collect();
-        for dir in dirs {
-            let nested = library::list_worktrees_ordered(&dir, 1, &opened);
-            if nested.paths.is_empty() {
-                continue;
-            }
-            if nested.truncated {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new("Project list was truncated."));
-            }
+    pending.sort_by(cmp_picker_sort);
+    let rows = pending.len() as u32;
+    for item in pending {
+        reload.library_list.append(&item.row);
+    }
+    reload.library_list.set_visible(rows > 0);
+    reload.library_empty.set_visible(rows == 0);
+
+    let folders = library::list_plain_dirs_under(&grant);
+    if folders.truncated {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Project list was truncated."));
+    }
+    let mut folder_pending: Vec<PickerSort> = Vec::new();
+    for dir in folders.paths {
+        let nested = library::list_worktrees_ordered(&dir, 1, &opened);
+        if nested.truncated {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Project list was truncated."));
+        }
+        let row = if nested.paths.is_empty() {
+            library_folder_row(&dir).upcast()
+        } else {
             let expander = adw::ExpanderRow::builder()
                 .title(recents::basename_label(&dir))
                 .subtitle(recents::display_path(&dir))
@@ -5982,38 +6033,52 @@ fn fill_library(reload: &HistoryReload) {
                     }
                 ),
             );
-            let rank = nested
+            expander.upcast()
+        };
+        folder_pending.push(PickerSort {
+            rank: nested
                 .paths
                 .iter()
                 .filter_map(|path| library::opened_rank(&opened, path))
-                .min();
-            let mtime = nested
+                .min(),
+            mtime: nested
                 .paths
                 .iter()
                 .map(|path| library::worktree_mtime(path))
                 .max()
-                .unwrap_or(SystemTime::UNIX_EPOCH);
-            pending.push(PickerSort {
-                rank,
-                mtime,
-                path: dir,
-                row: expander.upcast(),
-            });
-        }
+                .unwrap_or_else(|| library::dir_mtime(&dir)),
+            path: dir,
+            row,
+        });
     }
-    pending.sort_by(cmp_picker_sort);
-    let rows = pending.len() as u32;
-    for item in pending {
-        reload.library_list.append(&item.row);
+    folder_pending.sort_by(cmp_picker_sort);
+    let folder_rows = folder_pending.len() as u32;
+    for item in folder_pending {
+        reload.library_folders.append(&item.row);
     }
-    reload.library_list.set_visible(rows > 0);
-    reload.library_empty.set_visible(rows == 0);
+    let show_folders = folder_rows > 0;
+    reload.library_folders.set_visible(show_folders);
+    reload.library_folders_heading.set_visible(show_folders);
     schedule_library_hints(reload);
     start_library_watches(reload);
     if reload.picker_open.get() {
         size_picker_dropdown(reload);
         picker_sync_cursor(reload);
     }
+}
+
+fn library_folder_row(path: &Path) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(recents::basename_label(path))
+        .subtitle(recents::display_path(path))
+        .title_lines(1)
+        .subtitle_lines(1)
+        .activatable(false)
+        .build();
+    let folder = gtk::Image::from_icon_name("folder-symbolic");
+    folder.set_valign(gtk::Align::Center);
+    row.add_prefix(&folder);
+    row
 }
 
 fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {

@@ -75,6 +75,92 @@ pub fn is_worktree_dir(path: &Path) -> bool {
     path.join(".git").exists()
 }
 
+/// List first-level directories under `root` that are **not** worktrees.
+///
+/// Immediate children only. Skips `.git`, files, worktrees, and paths that
+/// canonicalize outside the grant. Nested repos (`root/a/repo`) do not make
+/// `a` a worktree; `a` is still listed here. Does not parse gitdir or call
+/// `git2`. Order is directory mtime (newer first), then path.
+#[must_use]
+pub fn list_plain_dirs_under(root: &Path) -> WorktreeList {
+    let Ok(grant) = fs::canonicalize(root) else {
+        return WorktreeList {
+            paths: Vec::new(),
+            truncated: false,
+        };
+    };
+    let mut paths = Vec::new();
+    let Ok(entries) = fs::read_dir(&grant) else {
+        return WorktreeList {
+            paths,
+            truncated: false,
+        };
+    };
+    for entry in entries.flatten() {
+        let child = entry.path();
+        if child.file_name().is_some_and(|name| name == ".git") {
+            continue;
+        }
+        if !child.is_dir() {
+            continue;
+        }
+        let Ok(canon) = fs::canonicalize(&child) else {
+            continue;
+        };
+        if !path_is_under_grant(&grant, &canon) {
+            continue;
+        }
+        if is_worktree_dir(&canon) {
+            continue;
+        }
+        paths.push(canon);
+    }
+    paths.sort_by(|left, right| {
+        dir_mtime(right)
+            .cmp(&dir_mtime(left))
+            .then_with(|| left.cmp(right))
+    });
+    let truncated = paths.len() > LIBRARY_ROW_CAP;
+    paths.truncate(LIBRARY_ROW_CAP);
+    WorktreeList { paths, truncated }
+}
+
+/// Ctrl+O keyboard sections: repositories, then folders, then Change Repo Folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerNavSection {
+    Repositories,
+    Folders,
+    ChangeFolder,
+}
+
+/// Visible-section order for picker navigation.
+#[must_use]
+pub fn picker_nav_sections(
+    has_repos: bool,
+    has_folders: bool,
+    choose_visible: bool,
+) -> Vec<PickerNavSection> {
+    let mut out = Vec::new();
+    if has_repos {
+        out.push(PickerNavSection::Repositories);
+    }
+    if has_folders {
+        out.push(PickerNavSection::Folders);
+    }
+    if choose_visible {
+        out.push(PickerNavSection::ChangeFolder);
+    }
+    out
+}
+
+/// `stat` of the directory itself. Not a git2 walk.
+#[must_use]
+pub fn dir_mtime(path: &Path) -> SystemTime {
+    path.metadata()
+        .and_then(|meta| meta.modified())
+        .unwrap_or(UNIX_EPOCH)
+}
+
 /// List worktree directories under `root`.
 ///
 /// Depth **1** (default): the grant itself if it is a worktree, plus immediate
@@ -501,5 +587,88 @@ mod tests {
         assert!(same_canon(&listed.paths[0], &newer));
         assert!(same_canon(&listed.paths[1], &older));
         let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn list_plain_dirs_includes_first_level_and_omits_worktree() {
+        let grant = unique_dir();
+        let app = grant.join("app");
+        let notes = grant.join("notes");
+        std::fs::create_dir_all(&notes).expect("plain");
+        init_repo(&app);
+        let folders = list_plain_dirs_under(&grant);
+        assert!(list_contains(&folders, &notes));
+        assert!(!list_contains(&folders, &app));
+        assert!(!list_contains(&folders, &app.join(".git")));
+        assert!(!folders.truncated);
+        let repos = list_worktrees_under(&grant, 1);
+        assert!(list_contains(&repos, &app));
+        assert!(!list_contains(&repos, &notes));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn list_plain_dirs_lists_parent_of_nested_repo() {
+        let grant = unique_dir();
+        let nested = grant.join("a").join("repo");
+        std::fs::create_dir_all(nested.parent().expect("parent")).expect("a");
+        init_repo(&nested);
+        let folders = list_plain_dirs_under(&grant);
+        assert!(list_contains(&folders, &grant.join("a")));
+        assert!(!list_contains(&folders, &nested));
+        let at_grant = list_worktrees_under(&grant, 1);
+        assert!(!list_contains(&at_grant, &nested));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn list_plain_dirs_omits_symlink_outside_grant() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        let outside = unique_dir();
+        std::fs::create_dir_all(&outside).expect("outside");
+        let link = grant.join("out");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).expect("symlink");
+        let folders = list_plain_dirs_under(&grant);
+        assert!(!list_contains(&folders, &outside));
+        assert!(!folders.paths.iter().any(|path| same_canon(path, &link)));
+        let _ = std::fs::remove_dir_all(&grant);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn list_plain_dirs_omits_grant_when_it_is_a_worktree() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        init_repo(&grant);
+        let folders = list_plain_dirs_under(&grant);
+        assert!(!list_contains(&folders, &grant));
+        assert!(folders.paths.is_empty());
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn picker_nav_sections_repos_then_folders_then_choose() {
+        assert_eq!(
+            picker_nav_sections(true, true, true),
+            vec![
+                PickerNavSection::Repositories,
+                PickerNavSection::Folders,
+                PickerNavSection::ChangeFolder,
+            ]
+        );
+        assert_eq!(
+            picker_nav_sections(false, true, true),
+            vec![PickerNavSection::Folders, PickerNavSection::ChangeFolder,]
+        );
+        assert_eq!(
+            picker_nav_sections(true, false, true),
+            vec![
+                PickerNavSection::Repositories,
+                PickerNavSection::ChangeFolder,
+            ]
+        );
+        assert_eq!(picker_nav_sections(false, false, false), Vec::new());
     }
 }
