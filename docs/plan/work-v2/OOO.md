@@ -245,7 +245,7 @@ Defer S2 widget lists until S2 is `active`. S1 tracker: create `s1.md` when S1 i
 
 ### Active phase brief
 
-S1 is **`open`** (not `active`). Fill again if the board row changes. S2 omitted until activated.
+S1 is **`active`**. S2 omitted until activated.
 
 ### S1
 

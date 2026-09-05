@@ -27,7 +27,7 @@ last_updated: "2026-09-04"
 |-------|--------|
 | **Program id** | `work-v2` |
 | **Status** | `active` (S0 shipped; S1 next) |
-| **Next phase** | **S1** — mark `active` before helper code |
+| **Next phase** | **S1** |
 | **L4 owners to update on ship** | `CHANGELOG.md` · `README.md` · `docs/concept/PLAN-CONCEPT.md` · `data/git-mgr.1` · `crates/app/src/chrome.rs` (only if F9 copy changes) |
 
 ## Contents of this annex
@@ -36,10 +36,11 @@ last_updated: "2026-09-04"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Analysis, locked shell, master OOO, QA contracts, risks |
+| [s1.md](./s1.md) | S1 Progress Tracker (unified width + slide helpers) |
 
 ## Rules
 
 1. Do not duplicate the live phase table into PLAN-CONCEPT.  
 2. Do not write implementation OOOs for later phases until that phase is `active` on the board.  
-3. Keep **Next phase** matched to the board `active` or `blocked` row (S1 is `open` until activated).  
+3. Keep **Next phase** matched to the board `active` or `blocked` row.  
 4. On program complete: `git mv` this folder to `docs/plan/archive/work-v2/` and promote promises to L4.

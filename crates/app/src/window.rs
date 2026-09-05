@@ -36,15 +36,10 @@ const VIEW_ALL_LABEL: &str = "View all";
 /// 200px still fits “Select a repository” with ellipsis.
 const PATH_BUTTON_MIN_PX: i32 = 200;
 const PATH_BUTTON_MAX_PX: i32 = 400;
-/// History OverlaySplitView — shipped accordion width. Do not change.
-const HISTORY_SIDEBAR_MIN: f64 = 228.0;
-const HISTORY_SIDEBAR_MAX: f64 = 289.0;
-const HISTORY_SIDEBAR_FRACTION: f64 = 0.272;
-/// Changes sidebar: 25% narrower than the first Changes preset; still
-/// a little wider than History.
-const CHANGES_SIDEBAR_MIN: f64 = 240.0;
-const CHANGES_SIDEBAR_MAX: f64 = 300.0;
-const CHANGES_SIDEBAR_FRACTION: f64 = 0.27;
+/// OverlaySplitView sidebar — History and Changes share this (work-v2).
+const SIDEBAR_MIN: f64 = 240.0;
+const SIDEBAR_MAX: f64 = 300.0;
+const SIDEBAR_FRACTION: f64 = 0.27;
 const PICKER_EDGE_MARGIN_PX: i32 = 16;
 /// List tucks this many pixels under the path button so the join has no seam.
 const PICKER_JOIN_OVERLAP_PX: i32 = 1;
@@ -1103,21 +1098,45 @@ fn install_picker_css() {
     });
 }
 
-/// History keeps the shipped accordion width. Changes is a little wider.
+/// History and Changes share one width.
 #[must_use]
-fn sidebar_width_preset(mode: git::SidebarMode) -> (f64, f64, f64) {
-    match mode {
-        git::SidebarMode::History => (
-            HISTORY_SIDEBAR_MIN,
-            HISTORY_SIDEBAR_MAX,
-            HISTORY_SIDEBAR_FRACTION,
-        ),
-        git::SidebarMode::Changes => (
-            CHANGES_SIDEBAR_MIN,
-            CHANGES_SIDEBAR_MAX,
-            CHANGES_SIDEBAR_FRACTION,
-        ),
+fn sidebar_width_preset(_mode: git::SidebarMode) -> (f64, f64, f64) {
+    (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
+}
+
+/// Stack slide for a user-initiated Changes ↔ History switch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(not(test), allow(dead_code))]
+enum SidebarSlide {
+    Up,
+    Down,
+    None,
+}
+
+/// Why `apply_sidebar_mode` ran. Only a click animates.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(not(test), allow(dead_code))]
+enum SidebarModeReason {
+    UserClick,
+    OpenRepo,
+    Unload,
+    Programmatic,
+}
+
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
+fn sidebar_slide(from: git::SidebarMode, to: git::SidebarMode) -> SidebarSlide {
+    match (from, to) {
+        (git::SidebarMode::Changes, git::SidebarMode::History) => SidebarSlide::Up,
+        (git::SidebarMode::History, git::SidebarMode::Changes) => SidebarSlide::Down,
+        _ => SidebarSlide::None,
     }
+}
+
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
+fn sidebar_mode_animates(reason: SidebarModeReason) -> bool {
+    matches!(reason, SidebarModeReason::UserClick)
 }
 
 #[must_use]
@@ -4860,10 +4879,10 @@ mod picker_size {
         picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
         picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_index, sidebar_mode_from_index, sidebar_width_preset, PickerKeyAction, PickerNav,
-        CHANGES_SIDEBAR_MAX, CHANGES_SIDEBAR_MIN, HISTORY_SIDEBAR_FRACTION, HISTORY_SIDEBAR_MAX,
-        HISTORY_SIDEBAR_MIN, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS,
+        sidebar_index, sidebar_mode_animates, sidebar_mode_from_index, sidebar_slide,
+        sidebar_width_preset, PickerKeyAction, PickerNav, SidebarModeReason, SidebarSlide,
+        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
+        SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -4986,27 +5005,54 @@ mod picker_size {
     }
 
     #[test]
-    fn sidebar_width_preset_history_is_shipped() {
+    fn sidebar_width_preset_is_unified() {
         assert_eq!(
             sidebar_width_preset(SidebarMode::History),
-            (
-                HISTORY_SIDEBAR_MIN,
-                HISTORY_SIDEBAR_MAX,
-                HISTORY_SIDEBAR_FRACTION
-            )
+            sidebar_width_preset(SidebarMode::Changes)
         );
-        assert_eq!(HISTORY_SIDEBAR_MIN, 228.0);
-        assert_eq!(HISTORY_SIDEBAR_MAX, 289.0);
-        assert_eq!(HISTORY_SIDEBAR_FRACTION, 0.272);
+        assert_eq!(
+            sidebar_width_preset(SidebarMode::History),
+            (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
+        );
+        assert_eq!(SIDEBAR_MIN, 240.0);
+        assert_eq!(SIDEBAR_MAX, 300.0);
+        assert_eq!(SIDEBAR_FRACTION, 0.27);
     }
 
     #[test]
-    fn sidebar_width_preset_changes_is_wider() {
-        let (min, max, _) = sidebar_width_preset(SidebarMode::Changes);
-        assert_eq!(min, CHANGES_SIDEBAR_MIN);
-        assert_eq!(max, CHANGES_SIDEBAR_MAX);
-        assert!(min > HISTORY_SIDEBAR_MIN);
-        assert!(max > HISTORY_SIDEBAR_MAX);
+    fn sidebar_slide_changes_to_history_is_up() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::Changes, SidebarMode::History),
+            SidebarSlide::Up
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_history_to_changes_is_down() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::History, SidebarMode::Changes),
+            SidebarSlide::Down
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_same_mode_is_none() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::Changes, SidebarMode::Changes),
+            SidebarSlide::None
+        );
+        assert_eq!(
+            sidebar_slide(SidebarMode::History, SidebarMode::History),
+            SidebarSlide::None
+        );
+    }
+
+    #[test]
+    fn sidebar_mode_animates_only_user_click() {
+        assert!(sidebar_mode_animates(SidebarModeReason::UserClick));
+        assert!(!sidebar_mode_animates(SidebarModeReason::OpenRepo));
+        assert!(!sidebar_mode_animates(SidebarModeReason::Unload));
+        assert!(!sidebar_mode_animates(SidebarModeReason::Programmatic));
     }
 
     #[test]
