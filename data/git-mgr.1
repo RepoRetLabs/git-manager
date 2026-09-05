@@ -53,6 +53,13 @@ like History.
 In Changes, Up/Down move between files,
 + stages the selected file, - unstages it,
 Ctrl++ stages all, and Ctrl+- unstages all.
+In History, Up/Down move between commits and expanded files.
+Right or Enter expands a commit;
+Enter on an expanded commit opens the first file,
+and Enter on a file re-selects it.
+Left or Escape deselects a file, then collapses the commit.
+After Escape, arrows continue from the last place
+instead of jumping to the ends of the list.
 Escape deselects the selected file in Changes and History
 (not in the composer or repository list).
 The commit composer is one sidebar card:

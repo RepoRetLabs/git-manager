@@ -181,6 +181,13 @@ fn apply_guessed_language(before: &sourceview5::Buffer, after: &sourceview5::Buf
     after.set_language(language.as_ref());
 }
 
+/// Keyboard place in the History accordion: a commit, or a file under it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct HistoryCursor {
+    commit: usize,
+    file: Option<usize>,
+}
+
 /// Widgets needed to reload history after Restore or a branch change.
 #[derive(Clone)]
 struct HistoryReload {
@@ -217,6 +224,9 @@ struct HistoryReload {
     expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: PreviewPane,
     selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,
+    /// Last History keyboard place. Kept after Escape so arrows continue
+    /// from here instead of jumping to the first or last commit.
+    history_cursor: Rc<Cell<Option<HistoryCursor>>>,
     branches: gtk::DropDown,
     selected_branch: Rc<RefCell<Option<String>>>,
     ignore_branch: Rc<Cell<bool>>,
@@ -277,6 +287,9 @@ struct ChangesPane {
     commit: gtk::Button,
     last: Rc<RefCell<Option<git::WorktreeStatus>>>,
     current: Rc<RefCell<Option<(String, git::StatusSide)>>>,
+    /// Last Changes keyboard place. Kept after Escape so arrows continue
+    /// from here instead of jumping to the first or last file.
+    cursor: Rc<RefCell<Option<(String, git::StatusSide)>>>,
 }
 
 /// Show the application window (reuse the active window when one exists).
@@ -643,6 +656,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         expanders: expanders.clone(),
         preview: preview.clone(),
         selected_file: selected_file.clone(),
+        history_cursor: Rc::new(Cell::new(None)),
         branches: branch_dropdown.clone(),
         selected_branch: selected_branch.clone(),
         ignore_branch: ignore_branch.clone(),
@@ -1036,7 +1050,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         window,
         #[strong]
         reload,
-        move |_, key, _, mods| handle_changes_file_key(&window, &reload, key, mods)
+        move |_, key, _, mods| handle_sidebar_key(&window, &reload, key, mods)
     ));
     window.add_controller(changes_keys);
     install_fullscreen_actions(&window);
@@ -1439,20 +1453,23 @@ fn composer_ctrl_enter(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ChangesFileKey {
+enum SidebarKey {
     Prev,
     Next,
+    Expand,
+    Collapse,
+    Activate,
+    Escape,
     Stage,
     Unstage,
-    Deselect,
 }
 
 #[must_use]
-fn changes_file_key(
+fn sidebar_key(
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
     in_composer: bool,
-) -> Option<ChangesFileKey> {
+) -> Option<SidebarKey> {
     if in_composer {
         return None;
     }
@@ -1465,32 +1482,122 @@ fn changes_file_key(
     }
     let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
     match key {
-        gtk::gdk::Key::Up => Some(ChangesFileKey::Prev),
-        gtk::gdk::Key::Down => Some(ChangesFileKey::Next),
-        gtk::gdk::Key::plus | gtk::gdk::Key::KP_Add => Some(ChangesFileKey::Stage),
-        gtk::gdk::Key::equal if shift => Some(ChangesFileKey::Stage),
-        gtk::gdk::Key::minus | gtk::gdk::Key::KP_Subtract => Some(ChangesFileKey::Unstage),
-        gtk::gdk::Key::Escape => Some(ChangesFileKey::Deselect),
+        gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up | gtk::gdk::Key::uparrow => Some(SidebarKey::Prev),
+        gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down | gtk::gdk::Key::downarrow => {
+            Some(SidebarKey::Next)
+        }
+        gtk::gdk::Key::Right | gtk::gdk::Key::KP_Right | gtk::gdk::Key::rightarrow => {
+            Some(SidebarKey::Expand)
+        }
+        gtk::gdk::Key::Left | gtk::gdk::Key::KP_Left | gtk::gdk::Key::leftarrow => {
+            Some(SidebarKey::Collapse)
+        }
+        gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => Some(SidebarKey::Activate),
+        gtk::gdk::Key::plus | gtk::gdk::Key::KP_Add => Some(SidebarKey::Stage),
+        gtk::gdk::Key::equal if shift => Some(SidebarKey::Stage),
+        gtk::gdk::Key::minus | gtk::gdk::Key::KP_Subtract => Some(SidebarKey::Unstage),
+        gtk::gdk::Key::Escape => Some(SidebarKey::Escape),
         _ => None,
     }
 }
 
+/// Step through a list. After Escape, `selected` is None and `cursor` is the
+/// last place — arrows continue from there instead of jumping to the ends.
 #[must_use]
-fn changes_nav_index(len: usize, current: Option<usize>, delta: i32) -> Option<usize> {
+fn list_nav_index(
+    len: usize,
+    selected: Option<usize>,
+    cursor: Option<usize>,
+    delta: i32,
+) -> Option<usize> {
     if len == 0 {
         return None;
     }
     let last = (len - 1) as i32;
-    Some(match current {
+    Some(match selected.or(cursor) {
+        Some(i) => (i as i32 + delta).clamp(0, last) as usize,
         None if delta > 0 => 0,
         None => last as usize,
-        Some(i) => (i as i32 + delta).clamp(0, last) as usize,
     })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum HistoryEscape {
+    DeselectFile,
+    Collapse,
+}
+
+/// Escape and Left step out one level: file, then expanded commit.
+#[must_use]
+fn history_escape_kind(file_selected: bool, expanded: bool) -> Option<HistoryEscape> {
+    if file_selected {
+        Some(HistoryEscape::DeselectFile)
+    } else if expanded {
+        Some(HistoryEscape::Collapse)
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum HistoryDrill {
+    Expand,
+    FirstFile,
+    SelectFile,
+}
+
+/// Right and Enter step in: expand, then first file; Enter also re-selects.
+#[must_use]
+fn history_right_kind(on_file: bool, expanded: bool, file_count: usize) -> Option<HistoryDrill> {
+    if on_file {
+        None
+    } else if !expanded {
+        Some(HistoryDrill::Expand)
+    } else if file_count > 0 {
+        Some(HistoryDrill::FirstFile)
+    } else {
+        None
+    }
+}
+
+#[must_use]
+fn history_activate_kind(on_file: bool, expanded: bool, file_count: usize) -> Option<HistoryDrill> {
+    if on_file {
+        Some(HistoryDrill::SelectFile)
+    } else {
+        history_right_kind(false, expanded, file_count)
+    }
+}
+
+#[must_use]
+fn history_nav_items_from(expanded: &[bool], files: &[usize]) -> Vec<HistoryCursor> {
+    let mut out = Vec::new();
+    for (i, (is_open, n)) in expanded.iter().zip(files.iter()).enumerate() {
+        out.push(HistoryCursor {
+            commit: i,
+            file: None,
+        });
+        if *is_open {
+            for f in 0..*n {
+                out.push(HistoryCursor {
+                    commit: i,
+                    file: Some(f),
+                });
+            }
+        }
+    }
+    out
 }
 
 fn changes_files_active(reload: &HistoryReload) -> bool {
     reload.opened_repo.borrow().is_some()
         && reload.sidebar_mode.get() == git::SidebarMode::Changes
+        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
+}
+
+fn history_nav_active(reload: &HistoryReload) -> bool {
+    reload.opened_repo.borrow().is_some()
+        && reload.sidebar_mode.get() == git::SidebarMode::History
         && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
 }
 
@@ -1525,7 +1632,7 @@ fn collect_change_rows(
     }
 }
 
-fn handle_changes_file_key(
+fn handle_sidebar_key(
     window: &adw::ApplicationWindow,
     reload: &HistoryReload,
     key: gtk::gdk::Key,
@@ -1542,33 +1649,73 @@ fn handle_changes_file_key(
     }) {
         return glib::Propagation::Proceed;
     }
-    let Some(action) = changes_file_key(key, mods, false) else {
+    let Some(action) = sidebar_key(key, mods, false) else {
         return glib::Propagation::Proceed;
     };
-    if action != ChangesFileKey::Deselect && !changes_files_active(reload) {
-        return glib::Propagation::Proceed;
+    match reload.sidebar_mode.get() {
+        git::SidebarMode::Changes => handle_changes_sidebar_key(reload, action),
+        git::SidebarMode::History => handle_history_sidebar_key(reload, action),
     }
-    if action == ChangesFileKey::Deselect && !sidebar_can_deselect_file(reload) {
+}
+
+fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::Propagation {
+    if !changes_files_active(reload) {
         return glib::Propagation::Proceed;
     }
     match action {
-        ChangesFileKey::Prev => navigate_changes_file(reload, -1),
-        ChangesFileKey::Next => navigate_changes_file(reload, 1),
-        ChangesFileKey::Stage => stage_or_unstage_current(reload, true),
-        ChangesFileKey::Unstage => stage_or_unstage_current(reload, false),
-        ChangesFileKey::Deselect => clear_sidebar_file_preview(reload),
+        SidebarKey::Prev => navigate_changes_file(reload, -1),
+        SidebarKey::Next => navigate_changes_file(reload, 1),
+        SidebarKey::Stage => stage_or_unstage_current(reload, true),
+        SidebarKey::Unstage => stage_or_unstage_current(reload, false),
+        SidebarKey::Escape => {
+            if !sidebar_file_is_selected(
+                git::SidebarMode::Changes,
+                reload.changes.current.borrow().is_some(),
+                false,
+            ) {
+                return glib::Propagation::Proceed;
+            }
+            clear_sidebar_file_preview(reload);
+        }
+        SidebarKey::Activate => {
+            if reload.changes.current.borrow().is_some() {
+                return glib::Propagation::Stop;
+            }
+            let Some((path, side)) = reload.changes.cursor.borrow().clone() else {
+                return glib::Propagation::Proceed;
+            };
+            activate_changes_file(reload, &path, side);
+        }
+        SidebarKey::Expand | SidebarKey::Collapse => return glib::Propagation::Proceed,
     }
     glib::Propagation::Stop
 }
 
-fn sidebar_can_deselect_file(reload: &HistoryReload) -> bool {
-    reload.opened_repo.borrow().is_some()
-        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
-        && sidebar_file_is_selected(
-            reload.sidebar_mode.get(),
-            reload.changes.current.borrow().is_some(),
-            reload.selected_file.borrow().is_some(),
-        )
+fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::Propagation {
+    if !history_nav_active(reload) {
+        return glib::Propagation::Proceed;
+    }
+    match action {
+        SidebarKey::Prev => navigate_history(reload, -1),
+        SidebarKey::Next => navigate_history(reload, 1),
+        SidebarKey::Expand => {
+            if !history_drill(reload, false) {
+                return glib::Propagation::Proceed;
+            }
+        }
+        SidebarKey::Activate => {
+            if !history_drill(reload, true) {
+                return glib::Propagation::Proceed;
+            }
+        }
+        SidebarKey::Collapse | SidebarKey::Escape => {
+            if !history_step_out(reload) {
+                return glib::Propagation::Proceed;
+            }
+        }
+        SidebarKey::Stage | SidebarKey::Unstage => return glib::Propagation::Proceed,
+    }
+    glib::Propagation::Stop
 }
 
 #[must_use]
@@ -1585,11 +1732,19 @@ fn sidebar_file_is_selected(
 
 fn navigate_changes_file(reload: &HistoryReload, delta: i32) {
     let items = changes_nav_items(reload);
-    let current = reload.changes.current.borrow().clone();
-    let idx = current
+    let selected = reload
+        .changes
+        .current
+        .borrow()
         .as_ref()
         .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
-    let Some(next) = changes_nav_index(items.len(), idx, delta) else {
+    let cursor = reload
+        .changes
+        .cursor
+        .borrow()
+        .as_ref()
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
+    let Some(next) = list_nav_index(items.len(), selected, cursor, delta) else {
         return;
     };
     let (path, side) = &items[next];
@@ -1609,6 +1764,248 @@ fn activate_changes_file(reload: &HistoryReload, path: &str, side: git::StatusSi
             return;
         }
         i += 1;
+    }
+}
+
+fn park_changes_cursor(reload: &HistoryReload) {
+    clear_change_row_highlights(reload);
+    let Some((path, side)) = reload.changes.cursor.borrow().clone() else {
+        return;
+    };
+    let list = match side {
+        git::StatusSide::Unstaged => &reload.changes.unstaged,
+        git::StatusSide::Staged => &reload.changes.staged,
+    };
+    highlight_change_row_class(list, &path, "nav-cursor");
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if change_row_path(&row).as_deref() == Some(path.as_str()) {
+            row.grab_focus();
+            return;
+        }
+        i += 1;
+    }
+}
+
+fn history_nav_items(reload: &HistoryReload) -> Vec<HistoryCursor> {
+    let expanders = reload.expanders.borrow();
+    let expanded: Vec<bool> = expanders
+        .iter()
+        .map(adw::ExpanderRow::is_expanded)
+        .collect();
+    let files: Vec<usize> = expanders
+        .iter()
+        .map(|row| expander_file_rows(row).len())
+        .collect();
+    history_nav_items_from(&expanded, &files)
+}
+
+fn expander_file_rows(expander: &adw::ExpanderRow) -> Vec<gtk::ListBoxRow> {
+    let mut out = Vec::new();
+    collect_css_list_rows(expander.upcast_ref(), "commit-file", &mut out);
+    out
+}
+
+fn collect_css_list_rows(widget: &gtk::Widget, class: &str, out: &mut Vec<gtk::ListBoxRow>) {
+    if let Ok(row) = widget.clone().downcast::<gtk::ListBoxRow>() {
+        if row.has_css_class(class) {
+            out.push(row);
+            return;
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        collect_css_list_rows(&node, class, out);
+        child = node.next_sibling();
+    }
+}
+
+fn history_cursor_index(items: &[HistoryCursor], cursor: Option<HistoryCursor>) -> Option<usize> {
+    cursor.and_then(|cur| items.iter().position(|item| *item == cur))
+}
+
+fn history_selected_index(reload: &HistoryReload, items: &[HistoryCursor]) -> Option<usize> {
+    if reload.selected_file.borrow().is_some() {
+        return history_cursor_index(items, reload.history_cursor.get());
+    }
+    let cursor = reload.history_cursor.get()?;
+    if cursor.file.is_some() {
+        return None;
+    }
+    history_cursor_index(items, Some(cursor))
+}
+
+fn navigate_history(reload: &HistoryReload, delta: i32) {
+    let items = history_nav_items(reload);
+    let selected = history_selected_index(reload, &items);
+    let cursor = history_cursor_index(&items, reload.history_cursor.get());
+    let Some(next) = list_nav_index(items.len(), selected, cursor, delta) else {
+        return;
+    };
+    apply_history_cursor(reload, items[next], true);
+}
+
+fn history_drill(reload: &HistoryReload, activate: bool) -> bool {
+    let items = history_nav_items(reload);
+    if items.is_empty() {
+        return false;
+    }
+    let cursor = match reload.history_cursor.get() {
+        Some(cursor) => cursor,
+        None => {
+            apply_history_cursor(reload, items[0], false);
+            items[0]
+        }
+    };
+    let expanders = reload.expanders.borrow();
+    let Some(expander) = expanders.get(cursor.commit) else {
+        return false;
+    };
+    let file_count = expander_file_rows(expander).len();
+    let kind = if activate {
+        history_activate_kind(cursor.file.is_some(), expander.is_expanded(), file_count)
+    } else {
+        history_right_kind(cursor.file.is_some(), expander.is_expanded(), file_count)
+    };
+    let Some(kind) = kind else {
+        return false;
+    };
+    match kind {
+        HistoryDrill::Expand => {
+            expander.set_expanded(true);
+            apply_history_cursor(
+                reload,
+                HistoryCursor {
+                    commit: cursor.commit,
+                    file: None,
+                },
+                false,
+            );
+        }
+        HistoryDrill::FirstFile => {
+            if !expander.is_expanded() {
+                expander.set_expanded(true);
+            }
+            apply_history_cursor(
+                reload,
+                HistoryCursor {
+                    commit: cursor.commit,
+                    file: Some(0),
+                },
+                true,
+            );
+        }
+        HistoryDrill::SelectFile => apply_history_cursor(reload, cursor, true),
+    }
+    true
+}
+
+fn history_step_out(reload: &HistoryReload) -> bool {
+    let cursor = reload.history_cursor.get();
+    let expanded = cursor.and_then(|cur| {
+        reload
+            .expanders
+            .borrow()
+            .get(cur.commit)
+            .map(adw::ExpanderRow::is_expanded)
+    });
+    let Some(kind) = history_escape_kind(
+        reload.selected_file.borrow().is_some(),
+        expanded.unwrap_or(false),
+    ) else {
+        return false;
+    };
+    match kind {
+        HistoryEscape::DeselectFile => {
+            clear_file_selection(&reload.selected_file, &reload.preview);
+            if let Some(cursor) = cursor {
+                apply_history_cursor(reload, cursor, false);
+            }
+        }
+        HistoryEscape::Collapse => {
+            if let Some(cursor) = cursor {
+                if let Some(expander) = reload.expanders.borrow().get(cursor.commit) {
+                    expander.set_expanded(false);
+                }
+                apply_history_cursor(
+                    reload,
+                    HistoryCursor {
+                        commit: cursor.commit,
+                        file: None,
+                    },
+                    false,
+                );
+            }
+        }
+    }
+    true
+}
+
+fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_file: bool) {
+    reload.history_cursor.set(Some(cursor));
+    clear_history_nav_highlights(reload);
+    let expanders = reload.expanders.borrow();
+    let Some(expander) = expanders.get(cursor.commit) else {
+        return;
+    };
+    match cursor.file {
+        None => {
+            expander.add_css_class("nav-cursor");
+            let _ = expander.grab_focus();
+            if reload.selected_file.borrow().is_some() {
+                clear_file_selection(&reload.selected_file, &reload.preview);
+            }
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Expand a commit and choose a file to compare before and after.",
+            );
+            reload.preview.show_none();
+        }
+        Some(index) => {
+            let files = expander_file_rows(expander);
+            let Some(row) = files.get(index) else {
+                expander.add_css_class("nav-cursor");
+                let _ = expander.grab_focus();
+                return;
+            };
+            row.add_css_class("nav-cursor");
+            if select_file {
+                row.activate();
+            }
+            let _ = row.grab_focus();
+        }
+    }
+}
+
+fn clear_history_nav_highlights(reload: &HistoryReload) {
+    for expander in reload.expanders.borrow().iter() {
+        expander.remove_css_class("nav-cursor");
+        for row in expander_file_rows(expander) {
+            row.remove_css_class("nav-cursor");
+        }
+    }
+}
+
+fn history_locate_file(reload: &HistoryReload, row: &gtk::ListBoxRow) -> Option<HistoryCursor> {
+    for (commit, expander) in reload.expanders.borrow().iter().enumerate() {
+        for (file, candidate) in expander_file_rows(expander).iter().enumerate() {
+            if candidate == row {
+                return Some(HistoryCursor {
+                    commit,
+                    file: Some(file),
+                });
+            }
+        }
+    }
+    None
+}
+
+fn forget_selected_file_under(reload: &HistoryReload, ancestor: &gtk::Widget) {
+    let Some(row) = reload.selected_file.borrow().clone() else {
+        return;
+    };
+    if row.upcast_ref::<gtk::Widget>() == ancestor || row.is_ancestor(ancestor) {
+        clear_file_selection(&reload.selected_file, &reload.preview);
     }
 }
 
@@ -1716,6 +2113,8 @@ fn unload_repository(reload: &HistoryReload) {
     }
     reload.preview.show_none();
     reload.changes.current.replace(None);
+    reload.changes.cursor.replace(None);
+    reload.history_cursor.set(None);
     replace_rows(&[], reload);
     reload.ignore_branch.set(true);
     reload.branches.set_model(Some(&gtk::StringList::new(&[])));
@@ -1936,6 +2335,7 @@ fn build_changes_pane() -> ChangesPane {
         commit,
         last: Rc::new(RefCell::new(None)),
         current: Rc::new(RefCell::new(None)),
+        cursor: Rc::new(RefCell::new(None)),
     }
 }
 
@@ -2125,6 +2525,7 @@ fn refresh_changes(reload: &HistoryReload) {
         reload.commit_action.set_enabled(false);
         reload.changes.last.replace(None);
         reload.changes.current.replace(None);
+        reload.changes.cursor.replace(None);
         reload.changes.composer.set_visible(false);
         sync_changes_pending_dot(reload, false);
         return;
@@ -2140,6 +2541,7 @@ fn refresh_changes(reload: &HistoryReload) {
             reload.commit_action.set_enabled(false);
             reload.changes.last.replace(None);
             reload.changes.current.replace(None);
+            reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
             sync_changes_pending_dot(reload, false);
         }
@@ -2416,16 +2818,21 @@ fn clear_change_row_highlights(reload: &HistoryReload) {
         let mut i = 0;
         while let Some(row) = list.row_at_index(i) {
             row.remove_css_class("selected");
+            row.remove_css_class("nav-cursor");
             i += 1;
         }
     }
 }
 
 fn highlight_change_row(list: &gtk::ListBox, path: &str) {
+    highlight_change_row_class(list, path, "selected");
+}
+
+fn highlight_change_row_class(list: &gtk::ListBox, path: &str, class: &str) {
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         if change_row_path(&row).as_deref() == Some(path) {
-            row.add_css_class("selected");
+            row.add_css_class(class);
             return;
         }
         i += 1;
@@ -2451,6 +2858,10 @@ fn show_change_sides(
         .changes
         .current
         .replace(Some((path.to_string(), side)));
+    reload
+        .changes
+        .cursor
+        .replace(Some((path.to_string(), side)));
     match git::load_worktree_sides(&repo, Path::new(path), side) {
         Ok(sides) => reload.preview.show_sides(&sides),
         Err(err) => reload
@@ -2461,16 +2872,22 @@ fn show_change_sides(
 
 fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
     let Some((path, last)) = reload.changes.current.borrow().clone() else {
+        clamp_changes_cursor(reload);
+        park_changes_cursor(reload);
         reload.preview.show_none();
         return;
     };
     let Some(entry) = status.entries.iter().find(|entry| entry.path == path) else {
         reload.changes.current.replace(None);
+        clamp_changes_cursor(reload);
+        park_changes_cursor(reload);
         reload.preview.show_none();
         return;
     };
     let Some(side) = change_preview_side(entry, last) else {
         reload.changes.current.replace(None);
+        clamp_changes_cursor(reload);
+        park_changes_cursor(reload);
         reload.preview.show_none();
         return;
     };
@@ -2484,9 +2901,23 @@ fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) 
     };
     highlight_change_row(list, &path);
     reload.changes.current.replace(Some((path.clone(), side)));
+    reload.changes.cursor.replace(Some((path.clone(), side)));
     match git::load_worktree_sides(&repo, Path::new(&path), side) {
         Ok(sides) => reload.preview.show_sides_if_changed(&sides),
         Err(_) => reload.preview.show_none(),
+    }
+}
+
+fn clamp_changes_cursor(reload: &HistoryReload) {
+    let items = changes_nav_items(reload);
+    let keep = reload
+        .changes
+        .cursor
+        .borrow()
+        .as_ref()
+        .is_some_and(|(path, side)| items.iter().any(|(p, s)| p == path && s == side));
+    if !keep {
+        reload.changes.cursor.replace(None);
     }
 }
 
@@ -3013,15 +3444,18 @@ fn clear_sidebar_file_preview(reload: &HistoryReload) {
     match reload.sidebar_mode.get() {
         git::SidebarMode::Changes => {
             reload.changes.current.replace(None);
-            clear_change_row_highlights(reload);
             reload.preview.set_empty_copy(
                 "Select a file",
                 "Choose a path in the sidebar to compare before and after.",
             );
             reload.preview.show_none();
+            park_changes_cursor(reload);
         }
         git::SidebarMode::History => {
             clear_file_selection(&reload.selected_file, &reload.preview);
+            if let Some(cursor) = reload.history_cursor.get() {
+                apply_history_cursor(reload, cursor, false);
+            }
         }
     }
     maybe_live_sidebar_switch(reload);
@@ -4198,6 +4632,10 @@ fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
     reload.list.remove_all();
     *reload.stored.borrow_mut() = commits.to_vec();
     reload.expanders.borrow_mut().clear();
+    reload.history_cursor.set(None);
+    if let Some(row) = reload.selected_file.borrow_mut().take() {
+        row.remove_css_class("selected");
+    }
     let filled = Rc::new(RefCell::new(HashSet::<String>::new()));
     for commit in commits {
         let row = commit_expander(commit, &filled, reload);
@@ -4259,6 +4697,8 @@ fn commit_expander(
         move |row| {
             if !row.is_expanded() {
                 row.remove_css_class("commit-open");
+                row.remove_css_class("nav-cursor");
+                forget_selected_file_under(&reload, row.upcast_ref());
                 reload.preview.show_none();
                 maybe_live_sidebar_switch(&reload);
                 return;
@@ -4270,6 +4710,22 @@ fn commit_expander(
                 }
             }
             fill_expander(row, &commit_id, &short_id, &author_name, &filled, &reload);
+            if let Some(commit) = reload
+                .expanders
+                .borrow()
+                .iter()
+                .position(|other| other == row)
+            {
+                let keep_file = reload
+                    .history_cursor
+                    .get()
+                    .is_some_and(|cursor| cursor.commit == commit && cursor.file.is_some());
+                if !keep_file {
+                    reload
+                        .history_cursor
+                        .set(Some(HistoryCursor { commit, file: None }));
+                }
+            }
         }
     ));
     row.set_expanded(false);
@@ -4418,6 +4874,11 @@ fn file_row(
             }
             row.add_css_class("selected");
             *reload.selected_file.borrow_mut() = Some(row.clone());
+            if let Some(cursor) = history_locate_file(&reload, &row) {
+                reload.history_cursor.set(Some(cursor));
+                clear_history_nav_highlights(&reload);
+                row.add_css_class("nav-cursor");
+            }
             match git::load_file_sides(&repo_path, &commit_id, &path) {
                 Ok(sides) => reload.preview.show_sides(&sides),
                 Err(err) => reload
@@ -5434,17 +5895,19 @@ mod picker_size {
     use std::cell::Cell;
 
     use super::{
-        change_preview_side, changes_file_key, changes_nav_index, click_closes_picker,
-        comment_backspace_moves_to_subject, composer_ctrl_enter, conflict_helper_heading,
-        next_conflict_path, overlay_margin_start, overlay_margin_top, picker_alloc_height,
-        picker_alloc_width, picker_cache_put, picker_escape_should_close, picker_height_cap,
-        picker_height_frame, picker_key_action, picker_nav_index, picker_nav_restricting_mod,
-        picker_overlay_rect, picker_placement, picker_prefix_index, picker_typeahead_char,
+        change_preview_side, click_closes_picker, comment_backspace_moves_to_subject,
+        composer_ctrl_enter, conflict_helper_heading, history_activate_kind, history_escape_kind,
+        history_nav_items_from, history_right_kind, list_nav_index, next_conflict_path,
+        overlay_margin_start, overlay_margin_top, picker_alloc_height, picker_alloc_width,
+        picker_cache_put, picker_escape_should_close, picker_height_cap, picker_height_frame,
+        picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
+        picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_file_is_selected, sidebar_live_target, sidebar_mode_animates, sidebar_slide,
-        sidebar_stack_transition, sidebar_width_preset, ChangesFileKey, PickerKeyAction, PickerNav,
-        SidebarModeReason, SidebarSlide, PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX,
-        PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
+        sidebar_file_is_selected, sidebar_key, sidebar_live_target, sidebar_mode_animates,
+        sidebar_slide, sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill,
+        HistoryEscape, PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
+        PATH_BUTTON_MAX_PX, PATH_BUTTON_MIN_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS,
+        SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -5610,46 +6073,138 @@ mod picker_size {
     }
 
     #[test]
-    fn changes_nav_index_steps_and_clamps() {
-        assert_eq!(changes_nav_index(0, None, 1), None);
-        assert_eq!(changes_nav_index(3, None, 1), Some(0));
-        assert_eq!(changes_nav_index(3, None, -1), Some(2));
-        assert_eq!(changes_nav_index(3, Some(0), 1), Some(1));
-        assert_eq!(changes_nav_index(3, Some(0), -1), Some(0));
-        assert_eq!(changes_nav_index(3, Some(2), 1), Some(2));
-        assert_eq!(changes_nav_index(3, Some(1), -1), Some(0));
+    fn list_nav_index_steps_and_clamps() {
+        assert_eq!(list_nav_index(0, None, None, 1), None);
+        assert_eq!(list_nav_index(3, None, None, 1), Some(0));
+        assert_eq!(list_nav_index(3, None, None, -1), Some(2));
+        assert_eq!(list_nav_index(3, Some(0), Some(0), 1), Some(1));
+        assert_eq!(list_nav_index(3, Some(0), Some(0), -1), Some(0));
+        assert_eq!(list_nav_index(3, Some(2), Some(2), 1), Some(2));
+        assert_eq!(list_nav_index(3, Some(1), Some(1), -1), Some(0));
     }
 
     #[test]
-    fn changes_file_key_maps_arrows_and_plus_minus() {
+    fn list_nav_index_continues_from_cursor_after_deselect() {
+        assert_eq!(list_nav_index(4, None, Some(2), 1), Some(3));
+        assert_eq!(list_nav_index(4, None, Some(2), -1), Some(1));
+        assert_eq!(list_nav_index(4, None, Some(0), -1), Some(0));
+        assert_eq!(list_nav_index(4, None, Some(3), 1), Some(3));
+        assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
+        assert_eq!(list_nav_index(4, None, None, 1), Some(0));
+        assert_eq!(list_nav_index(4, None, None, -1), Some(3));
+    }
+
+    #[test]
+    fn history_nav_items_include_files_only_when_expanded() {
+        let items = history_nav_items_from(&[false, true, false], &[2, 3, 1]);
+        assert_eq!(
+            items,
+            vec![
+                HistoryCursor {
+                    commit: 0,
+                    file: None
+                },
+                HistoryCursor {
+                    commit: 1,
+                    file: None
+                },
+                HistoryCursor {
+                    commit: 1,
+                    file: Some(0)
+                },
+                HistoryCursor {
+                    commit: 1,
+                    file: Some(1)
+                },
+                HistoryCursor {
+                    commit: 1,
+                    file: Some(2)
+                },
+                HistoryCursor {
+                    commit: 2,
+                    file: None
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn history_escape_steps_out_one_level() {
+        assert_eq!(
+            history_escape_kind(true, true),
+            Some(HistoryEscape::DeselectFile)
+        );
+        assert_eq!(
+            history_escape_kind(false, true),
+            Some(HistoryEscape::Collapse)
+        );
+        assert_eq!(history_escape_kind(false, false), None);
+        assert_eq!(
+            history_escape_kind(true, false),
+            Some(HistoryEscape::DeselectFile)
+        );
+    }
+
+    #[test]
+    fn history_right_expands_then_enters_first_file() {
+        assert_eq!(
+            history_right_kind(false, false, 2),
+            Some(HistoryDrill::Expand)
+        );
+        assert_eq!(
+            history_right_kind(false, true, 2),
+            Some(HistoryDrill::FirstFile)
+        );
+        assert_eq!(history_right_kind(false, true, 0), None);
+        assert_eq!(history_right_kind(true, true, 2), None);
+    }
+
+    #[test]
+    fn history_enter_reselects_file_or_expands() {
+        assert_eq!(
+            history_activate_kind(true, true, 2),
+            Some(HistoryDrill::SelectFile)
+        );
+        assert_eq!(
+            history_activate_kind(false, false, 2),
+            Some(HistoryDrill::Expand)
+        );
+        assert_eq!(
+            history_activate_kind(false, true, 2),
+            Some(HistoryDrill::FirstFile)
+        );
+    }
+
+    #[test]
+    fn sidebar_key_maps_arrows_plus_minus_and_tree_keys() {
         let none = gtk::gdk::ModifierType::empty();
         assert_eq!(
-            changes_file_key(gtk::gdk::Key::Down, none, false),
-            Some(ChangesFileKey::Next)
+            sidebar_key(gtk::gdk::Key::Down, none, false),
+            Some(SidebarKey::Next)
         );
         assert_eq!(
-            changes_file_key(gtk::gdk::Key::Up, none, false),
-            Some(ChangesFileKey::Prev)
+            sidebar_key(gtk::gdk::Key::Up, none, false),
+            Some(SidebarKey::Prev)
         );
         assert_eq!(
-            changes_file_key(gtk::gdk::Key::plus, none, false),
-            Some(ChangesFileKey::Stage)
+            sidebar_key(gtk::gdk::Key::plus, none, false),
+            Some(SidebarKey::Stage)
         );
         assert_eq!(
-            changes_file_key(
+            sidebar_key(
                 gtk::gdk::Key::equal,
                 gtk::gdk::ModifierType::SHIFT_MASK,
                 false
             ),
-            Some(ChangesFileKey::Stage)
+            Some(SidebarKey::Stage)
         );
         assert_eq!(
-            changes_file_key(gtk::gdk::Key::minus, none, false),
-            Some(ChangesFileKey::Unstage)
+            sidebar_key(gtk::gdk::Key::minus, none, false),
+            Some(SidebarKey::Unstage)
         );
-        assert_eq!(changes_file_key(gtk::gdk::Key::Down, none, true), None);
+        assert_eq!(sidebar_key(gtk::gdk::Key::Down, none, true), None);
         assert_eq!(
-            changes_file_key(
+            sidebar_key(
                 gtk::gdk::Key::plus,
                 gtk::gdk::ModifierType::CONTROL_MASK,
                 false
@@ -5657,17 +6212,33 @@ mod picker_size {
             None
         );
         assert_eq!(
-            changes_file_key(gtk::gdk::Key::Escape, none, false),
-            Some(ChangesFileKey::Deselect)
+            sidebar_key(gtk::gdk::Key::Escape, none, false),
+            Some(SidebarKey::Escape)
         );
-        assert_eq!(changes_file_key(gtk::gdk::Key::Escape, none, true), None);
+        assert_eq!(sidebar_key(gtk::gdk::Key::Escape, none, true), None);
         assert_eq!(
-            changes_file_key(
+            sidebar_key(
                 gtk::gdk::Key::Escape,
                 gtk::gdk::ModifierType::CONTROL_MASK,
                 false
             ),
             None
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Right, none, false),
+            Some(SidebarKey::Expand)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Left, none, false),
+            Some(SidebarKey::Collapse)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::Return, none, false),
+            Some(SidebarKey::Activate)
+        );
+        assert_eq!(
+            sidebar_key(gtk::gdk::Key::KP_Down, none, false),
+            Some(SidebarKey::Next)
         );
     }
 

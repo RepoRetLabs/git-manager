@@ -28,6 +28,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- History Up/Down move between commits and, when a commit is expanded, its files. Right or Enter expands (Enter on an expanded commit opens the first file; Enter on a file re-selects it). Left or Escape deselects a file, then collapses the commit.
+- After Escape, Up/Down continue from the last file or commit instead of jumping to the ends of the list.
 - Escape deselects the selected file in Changes and History (not in the composer or repository list).
 - In Changes, Up/Down select files, + / − stage or unstage the selection, and Ctrl++ / Ctrl+− stage or unstage all.
 - Ctrl+Enter opens the commit confirm dialog; Enter on that dialog confirms. The button is labeled Commit.

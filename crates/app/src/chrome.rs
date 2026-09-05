@@ -53,10 +53,16 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&changes, "Remove from stage", "minus");
     add_shortcut(&changes, "Stage all", "<Ctrl>plus");
     add_shortcut(&changes, "Unstage all", "<Ctrl>minus");
+    add_shortcut(&changes, "Select last file", "Return");
     add_shortcut(&changes, "Deselect file", "Escape");
 
     let history = gtk::ShortcutsGroup::builder().title("History").build();
-    add_shortcut(&history, "Deselect file", "Escape");
+    add_shortcut(&history, "Previous commit or file", "Up");
+    add_shortcut(&history, "Next commit or file", "Down");
+    add_shortcut(&history, "Expand", "Right");
+    add_shortcut(&history, "Collapse", "Left");
+    add_shortcut(&history, "Expand or open", "Return");
+    add_shortcut(&history, "Deselect or collapse", "Escape");
 
     let section = gtk::ShortcutsSection::builder()
         .section_name("shortcuts")

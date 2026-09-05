@@ -309,6 +309,15 @@ button.change-stage-all {
   color: @accent_fg_color;
 }
 
+.boxed-list > row.commit-file.nav-cursor:not(.selected),
+.boxed-list > row.expander list > row.commit-file.nav-cursor:not(.selected) {
+  background-color: alpha(@accent_bg_color, 0.18);
+}
+
+list.boxed-list.history-list > row.expander.nav-cursor:not(.commit-open) > box {
+  border-color: @accent_bg_color;
+}
+
 .boxed-list > row.commit-file.selected .commit-file-name,
 .boxed-list > row.expander list > row.commit-file.selected .commit-file-name {
   color: @accent_fg_color;
