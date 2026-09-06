@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.51.0"
+version: "1.52.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/push-v1/OOO.md
+  - plan/archive/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
   - plan/archive/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
@@ -24,8 +24,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** push-v1  
-**Optional annex:** [plan/push-v1/](./plan/push-v1/)  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -39,27 +38,20 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — push-v1
+## Active program — none
 
-Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push would not fast-forward, then offer Pull or Cancel. Standalone Fetch stays.
+No multi-phase program is `active`. Last program **push-v1** is complete (annex archived).
 
-| Field | Value |
-|-------|--------|
-| **Goal** | One Push action that cannot overwrite remote commits |
-| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
-| **Optional annex** | [docs/plan/push-v1/](./plan/push-v1/) |
-| **Smoke / gates** | S0 docs author checklist. S1–S2: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
-
-### Phases
+### Last program — push-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA contracts T1–T12 | `done` | `216fdf8` | Tracker: [push-v1/OOO.md](./plan/push-v1/OOO.md) |
-| S1 | Classify HEAD vs upstream (even/ahead/behind/diverged) | `done` | `122c93d` | T1–T4; [s1.md](./plan/push-v1/s1.md) |
-| S2 | Push diagnostic + Pull + SECURITY | `done` | — | T5–T12; [s2.md](./plan/push-v1/s2.md) |
+| S0 | Register annex + QA contracts T1–T12 | `done` | `216fdf8` | Tracker: [archive/push-v1/OOO.md](./plan/archive/push-v1/OOO.md) |
+| S1 | Classify HEAD vs upstream (even/ahead/behind/diverged) | `done` | `122c93d` | T1–T4; [s1.md](./plan/archive/push-v1/s1.md) |
+| S2 | Push diagnostic + Pull + SECURITY | `done` | `f37b7c4` | T5–T12; [s2.md](./plan/archive/push-v1/s2.md) |
 | S3 | Pull from pause + SECURITY | `cancelled` | — | Merged into S2 so pause Pull is not a stub |
 
-### Last program — github-v3 (complete)
+### Prior program — github-v3 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -153,7 +145,8 @@ Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push w
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S2** Push diagnostic + Pull (T5–T12).
+- 2026-09-06 **push-v1 complete.** S2 Push diagnostic + Pull (`f37b7c4`); annex archived.
+- 2026-09-06 **S2** Push diagnostic + Pull (T5–T12) (`f37b7c4`).
 - 2026-09-06 **S1** Classify HEAD vs upstream (T1–T4) (`122c93d`).
 - 2026-09-06 **push-v1** merged S3 into S2 (Pull + SECURITY with diagnostic fetch).
 - 2026-09-06 Registered **push-v1**. S0 safe-Push map + QA T1–T12 (`216fdf8`).
@@ -189,11 +182,11 @@ Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push w
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| push-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v3 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -201,6 +194,7 @@ Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push w
 
 | Concern | Where |
 |---------|--------|
+| Safe Push (fetch then pause Pull) | [push-v1](./plan/archive/push-v1/) (archived) |
 | GitHub workspace features | [github-v3](./plan/archive/github-v3/) (archived) |
 | GitHub workspace (mode above Changes) | [github-v2](./plan/archive/github-v2/) (archived) |
 | GitHub Sign in | [github-v1](./plan/archive/github-v1/) (archived) |

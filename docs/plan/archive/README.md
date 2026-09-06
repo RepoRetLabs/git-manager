@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
-description: Index of archived Git Manager program annexes (github-v3, github-v2, github-v1, library-v2, pane-v1, work-v2, kit-upgrade-2.13, work-v1, home-v1, library-v1, modes-v2). Not the live workboard.
-version: "1.0.6"
+description: Index of archived Git Manager program annexes (push-v1, github-v3, github-v2, github-v1, library-v2, pane-v1, work-v2, kit-upgrade-2.13, work-v1, home-v1, library-v1, modes-v2). Not the live workboard.
+version: "1.0.7"
 status: current
 audience:
   - ai-agents
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [push-v1](./push-v1/) | 2026-09-06 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |
 | [github-v3](./github-v3/) | 2026-09-05 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |
 | [github-v2](./github-v2/) | 2026-09-05 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |
 | [github-v1](./github-v1/) | 2026-09-05 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · [SECURITY.md](../../../SECURITY.md) |

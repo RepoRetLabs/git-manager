@@ -2,26 +2,26 @@
 title: "push-v1 — order of operations"
 description: Owns the safe-Push feature map, QA contracts, and phased order of operations for fetch-then-compare-then-pause before push.
 version: "1.0.3"
-status: active
+status: current
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # push-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Fetch/Push explicit; no silent Git network; no force.  
-**Predecessor:** [github-v3](../archive/github-v3/OOO.md) (workspace features; archived). Git Pull / ahead-behind were parked here.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Fetch/Push explicit; Push fetches first; Pull is explicit merge; no force.  
+**Predecessor:** [github-v3](../github-v3/OOO.md) (workspace features; archived). Git Pull / ahead-behind were parked here.
 
 One **Push** action runs a diagnostic, then pushes only when that cannot overwrite remote commits.
 
