@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.48.0"
+version: "1.49.0"
 status: current
 audience:
   - ai-agents
@@ -46,18 +46,18 @@ Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push w
 | Field | Value |
 |-------|--------|
 | **Goal** | One Push action that cannot overwrite remote commits |
-| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S3: those plus SECURITY |
+| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
 | **Optional annex** | [docs/plan/push-v1/](./plan/push-v1/) |
-| **Smoke / gates** | S0 docs author checklist. S1–S3: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
+| **Smoke / gates** | S0 docs author checklist. S1–S2: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
 
 ### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA contracts T1–T12 | `done` | — | Tracker: [push-v1/OOO.md](./plan/push-v1/OOO.md) |
+| S0 | Register annex + QA contracts T1–T12 | `done` | `216fdf8` | Tracker: [push-v1/OOO.md](./plan/push-v1/OOO.md) |
 | S1 | Classify HEAD vs upstream (even/ahead/behind/diverged) | `open` | — | T1–T4 |
-| S2 | Push runs fetch + classify + pause | `open` | — | T5–T8; [OOO.md](./plan/push-v1/OOO.md) |
-| S3 | Pull from pause + SECURITY | `open` | — | T9–T12 |
+| S2 | Push diagnostic + Pull + SECURITY | `open` | — | T5–T12; former S3 absorbed |
+| S3 | Pull from pause + SECURITY | `cancelled` | — | Merged into S2 so pause Pull is not a stub |
 
 ### Last program — github-v3 (complete)
 
@@ -153,7 +153,8 @@ Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push w
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 Registered **push-v1**. S0 safe-Push map + QA T1–T12. Next is S1 (classify).
+- 2026-09-06 **push-v1** merged S3 into S2 (Pull + SECURITY with diagnostic fetch). Next is S1.
+- 2026-09-06 Registered **push-v1**. S0 safe-Push map + QA T1–T12 (`216fdf8`).
 - 2026-09-05 **github-v3 complete.** S6 OAuth as git HTTPS (`ca9f3ea`); annex archived.
 - 2026-09-05 **S6** OAuth as git HTTPS (T16–T17) (`ca9f3ea`).
 - 2026-09-05 **S5** In-app issues (T15) (`e09c090`).

@@ -1,7 +1,7 @@
 ---
 title: "push-v1 — order of operations"
 description: Owns the safe-Push feature map, QA contracts, and phased order of operations for fetch-then-compare-then-pause before push.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -102,17 +102,15 @@ github-v3  Parked Pull / ahead-behind               [archived]
         ▼
 push-v1    Safe Push (this program)
         │
-        ├─ S0  Annex + QA T1–T12                    [this phase]
+        ├─ S0  Annex + QA T1–T12                    [shipped]
         ├─ S1  Classify HEAD vs upstream            [next]
-        ├─ S2  Push runs fetch + classify + pause   [open]
-        └─ S3  Pull from pause + SECURITY           [open]
+        └─ S2  Push diagnostic + Pull + SECURITY    [open]
 ```
 
 | Phase | In the Push action | Needs | Must not |
 |-------|--------------------|-------|----------|
 | **S1** | Pure function: even / ahead / behind / diverged from two tips (and no-upstream). | `git.rs` graph; `file://` fixtures | Fetch, push, GTK |
-| **S2** | Push: fetch default remote → classify → even: toast, no push; ahead: confirm then push; behind/diverged: pause (no push). Pause shows both tips (short id + subject). | S1; existing Fetch auth helper | Pull/merge; force; silent fetch |
-| **S3** | Pause: **Pull** or **Cancel**. Pull = merge upstream into HEAD. Dirty/conflicted worktree refused. Merge conflict → existing Changes helper. Success does **not** push. | S2; SECURITY rewrite **same change set** | Rebase; auto-push; force |
+| **S2** | Push: fetch → classify → even: toast; ahead: confirm then push; behind/diverged: pause with **Pull** or **Cancel** (no push). Pull = merge upstream into HEAD. Dirty/conflicted worktree refused. Merge conflict → existing Changes helper. Success does **not** auto-push. SECURITY Network/Writes **same change set**. | S1; existing Fetch auth helper | Rebase; force; auto-push; silent fetch |
 
 **Classifier (locked):**
 
@@ -132,11 +130,11 @@ push-v1    Safe Push (this program)
 
 | Fact | Implication |
 |------|-------------|
-| `fetch_remote` does not merge | Diagnostic fetch is safe; Pull is a later write |
+| `fetch_remote` does not merge | Diagnostic fetch is safe; Pull is a separate merge in the same S2 action |
 | `push_current_branch` has no force | Keep as last line of defense after classify |
 | No ahead/behind API yet | S1 is graph-only; no GTK |
-| Merge exists in tests, not as product Pull | S3 is the first user merge-from-upstream |
-| Conflicts helper already exists | S3 must not invent a second resolver |
+| Merge exists in tests, not as product Pull | S2 is the first user merge-from-upstream |
+| Conflicts helper already exists | S2 must not invent a second resolver |
 | S6 HTTPS OAuth on Fetch/Push | Diagnostic fetch and Pull reuse that helper |
 | `cargo test` is not Domain A/B | Still required when a phase ships fixtures |
 
@@ -147,8 +145,8 @@ push-v1    Safe Push (this program)
 | Graph / fetch / push / merge | `crates/app/src/git.rs` |
 | Push / Pull chrome | `crates/app/src/window.rs` primary menu |
 | Auth | existing `github_https_auth_for_fetch_push` |
-| Trust | `SECURITY.md` (S3) |
-| L4 | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` (S2–S3) |
+| Trust | `SECURITY.md` (S2) |
+| L4 | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY (S2) |
 | Execution | workboard · this annex |
 
 ### Allow / deny
@@ -157,8 +155,7 @@ push-v1    Safe Push (this program)
 |-------|--------|------|
 | **S0** | This annex; workboard; plan/docs indexes; RULES map; PLAN-CONCEPT §8; README Operator prompts | Product Rust; CHANGELOG user-facing Push rewrite; SECURITY rewrite |
 | **S1** | `git.rs` classify + T1–T4; `file://` fixtures | Fetch-from-Push; Pull; GTK; live github.com |
-| **S2** | `window.rs` Push diagnostic fetch + pause; T5–T8; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` | Pull/merge; force; silent fetch; live github.com |
-| **S3** | `git.rs` merge-from-upstream; pause Pull; T9–T12; SECURITY rewrite; L4 | Rebase; auto-push; force; stash; live github.com |
+| **S2** | `window.rs` Push diagnostic fetch + pause; `git.rs` merge-from-upstream; T5–T12; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY | Rebase; auto-push; force; stash; silent fetch; live github.com |
 
 ---
 
@@ -175,26 +172,23 @@ push-v1    Safe Push (this program)
 | T5 | Diagnostic fetch runs only from explicit Push (or existing Fetch). Not on open, timer, FileMonitor, or GitHub mode enter | S2 | unit |
 | T6 | `Behind` or `Diverged` → `push_current_branch` is not called | S2 | unit |
 | T7 | `Ahead` may push (no force). `Even` does not push | S2 | unit |
-| T8 | Pause offers Pull and Cancel only (no Force) | S2 | unit |
-| T9 | Pull refuses a dirty or conflicted worktree | S3 | unit |
-| T10 | Pull is merge of upstream into HEAD; no rebase; conflict sets `MERGE_HEAD` | S3 | unit |
-| T11 | Successful Pull does not call `push_current_branch` | S3 | unit |
-| T12 | SECURITY Network / Writes rewritten in the same change set as first Pull | S3 | unit |
+| T8 | Pause offers Pull and Cancel only (no Force). Pull is implemented in this phase, not a stub | S2 | unit |
+| T9 | Pull refuses a dirty or conflicted worktree | S2 | unit |
+| T10 | Pull is merge of upstream into HEAD; no rebase; conflict sets `MERGE_HEAD` | S2 | unit |
+| T11 | Successful Pull does not call `push_current_branch` | S2 | unit |
+| T12 | SECURITY Network / Writes rewritten in the same change set as first diagnostic fetch and first Pull | S2 | unit |
 
-T5–T12 are **named** now. Fill fixture shapes when that phase is `active`. Do not implement them in S0/S1 beyond what that phase allow-list says.
+T5–T12 are **named** now. Fill fixture shapes when S2 is `active`. Do not implement them in S0/S1.
 
 Manual (not Domain A/B), after S2:
 
 1. Local ahead of origin: Push fetches, confirms, publishes.  
 2. Origin has a commit you lack: Push fetches, pauses, does not push.  
 3. Cancel on pause leaves HEAD and the remote unchanged.  
-4. Standalone Fetch still works. Entering GitHub mode still does not fetch.
-
-Manual, after S3:
-
-1. Pause → Pull with a clean tree fast-forwards or merges. Push is a new click.  
-2. Dirty tree: Pull refused.  
-3. Diverged merge conflict: Changes helper; Push still refused until resolved.
+4. Pause → Pull with a clean tree fast-forwards or merges. Push is a new click.  
+5. Dirty tree: Pull refused.  
+6. Diverged merge conflict: Changes helper; Push still refused until resolved.  
+7. Standalone Fetch still works. Entering GitHub mode still does not fetch.
 
 ---
 
@@ -209,20 +203,15 @@ S1 Classify HEAD vs upstream
    → T1–T4
         │
         ▼
-S2 Push diagnostic (fetch + pause)
-   → T5–T8; L4
-        │
-        ▼
-S3 Pull from pause
-   → T9–T12; SECURITY rewrite
+S2 Push diagnostic + Pull
+   → T5–T12; SECURITY rewrite; L4
 ```
 
 | Phase | Theme | Why this order | Exit criterion |
 |-------|--------|----------------|----------------|
 | **S0** | Plan | Named QA before merge-from-upstream | Annex linked; S1 brief filled |
 | **S1** | Graph | Classifier is the pause condition; no network in the unit | T1–T4 |
-| **S2** | Push UX | Fetch+pause without Pull still prevents overwrite | T5–T8; L4 |
-| **S3** | Pull | First product merge-from-upstream; trust rewrite last | T9–T12 |
+| **S2** | Push + Pull | One `confirm_push` rewrite; Pull is not a stub; one SECURITY rewrite | T5–T12 |
 
 Tracker for S1 is filled when S1 is `active`.
 
@@ -250,8 +239,8 @@ Declared Domain B/A from inventory. Python: skip.
 | Phase | Declared gates / checks |
 |-------|-------------------------|
 | **S0** | Author checklist; relative links; board Optional annex; no product Rust |
-| **S1–S3** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (that phase’s T-ids) |
-| **S3** | SECURITY author checklist (network + writes) |
+| **S1–S2** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (that phase’s T-ids) |
+| **S2** | SECURITY author checklist (network + writes) |
 
 Do not claim complete if a **declared** gate was skipped or failed.
 
@@ -263,8 +252,7 @@ Do not claim complete if a **declared** gate was skipped or failed.
 |-------|----------------|
 | S0 | PLAN-CONCEPT §8 pointer only; no user-facing CHANGELOG list claim |
 | S1 | None (no user-visible change) |
-| S2 | CHANGELOG + README + PLAN-CONCEPT + `git-mgr(1)`: Push fetches then pauses |
-| S3 | Those plus SECURITY Network / Writes |
+| S2 | CHANGELOG + README + PLAN-CONCEPT + `git-mgr(1)` + SECURITY Network / Writes |
 
 ---
 
@@ -279,7 +267,7 @@ Do not claim complete if a **declared** gate was skipped or failed.
 | Removing Fetch menu | Non-goal; keep it |
 | Classifier vs libgit2 push disagreement | Push stays no-force |
 
-Rollback: S1 unused if S2 never ships. S2 unused if the user still Fetches by hand. S3 unused if pause only Cancels.
+Rollback: S1 unused if S2 never ships. S2 unused if the user still Fetches by hand and never Pulls.
 
 ---
 
@@ -287,4 +275,5 @@ Rollback: S1 unused if S2 never ships. S2 unused if the user still Fetches by ha
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Merge former S3 into S2 (Pull + SECURITY same set as diagnostic fetch; no stub Pull) (2026-09-06) |
 | 1.0.0 | S0: safe-Push map + QA T1–T12 (2026-09-06) |

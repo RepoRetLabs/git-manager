@@ -1,7 +1,7 @@
 ---
 title: "push-v1 — program annex"
 description: Owns the push-v1 annex index (safe Push: fetch, compare HEAD to origin, pause before overwrite). Open only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -30,7 +30,7 @@ Depth is `docs/plan/push-v1/`; after archive, apply the substitution table in th
 | **Program id** | `push-v1` |
 | **Status** | `active` (S0 shipped; S1 next) |
 | **Next phase** | S1 — must match the board `open` / `active` / `blocked` row (same change set) |
-| **L4 owners to update on ship** | S1: none (API + tests). S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S3: those plus SECURITY |
+| **L4 owners to update on ship** | S1: none (API + tests). S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
 
 ## Contents of this annex
 
