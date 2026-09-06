@@ -42,6 +42,8 @@ if [ "$do_build" = 1 ]; then
     check_pc vte-2.91-gtk4 libvte-2.91-gtk4-dev
     check_pc libgit2 libgit2-dev
     check_pc gtksourceview-5 libgtksourceview-5-dev
+    check_pc libsoup-3.0 libsoup-3.0-dev
+    check_pc libsecret-1 libsecret-1-dev
     if [ -n "$missing_pc" ]; then
         echo "git-manager: pkg-config cannot find:${missing_pc}" >&2
         echo "Install:${missing_deb}" >&2
@@ -58,6 +60,16 @@ if [ "$do_build" = 1 ]; then
         case " ${missing_pc} " in
             *" vte-2.91-gtk4 "*)
                 echo "libvte-2.91-gtk4.so (runtime) does not provide vte-2.91-gtk4.pc; install libvte-2.91-gtk4-dev." >&2
+                ;;
+        esac
+        case " ${missing_pc} " in
+            *" libsoup-3.0 "*)
+                echo "libsoup-3.0-0 (runtime SONAME) does not provide libsoup-3.0.pc; install libsoup-3.0-dev." >&2
+                ;;
+        esac
+        case " ${missing_pc} " in
+            *" libsecret-1 "*)
+                echo "libsecret-1-0 (runtime SONAME) does not provide libsecret-1.pc; install libsecret-1-dev." >&2
                 ;;
         esac
         exit 1

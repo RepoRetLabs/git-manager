@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary: optional GitHub OAuth tokens in libsecret, no app password store, explicit Fetch/Push.
-version: "0.1.24"
+version: "0.1.25"
 status: current
 audience:
   - security
@@ -84,7 +84,7 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 | Item | Expectation |
 |------|-------------|
 | **Version / host** | Linux (Debian 13), GTK 4 + libadwaita |
-| **Libraries** | Distro libgit2, GTK stack, libvte-2.91-gtk4, libsoup3 + glib-networking, and libsecret |
+| **Libraries** | Distro libgit2, GTK stack, libvte-2.91-gtk4, `libsoup-3.0-0` + glib-networking, and `libsecret-1-0` |
 | **Starter tree** | `docs/gnome-app-wrapper/tree/` is copy-out memory; do not compile it as this product |
 
 ---
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.25 | Runtime libraries named as Debian SONAME packages (libsoup-3.0-0, libsecret-1-0) |
 | 0.1.24 | Optional GitHub OAuth tokens in libsecret; GSettings github-login is a public string; Fetch/Push unchanged |
 | 0.1.23 | Initiate Git writes local user.name/user.email only; GSettings autofill is identity strings, not secrets |
 | 0.1.20 | Tools pane terminal is a user-initiated VTE PTY; no hook execution to start it |

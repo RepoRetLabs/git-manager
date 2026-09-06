@@ -16,9 +16,12 @@ gnome = import('gnome')
 
 application_id = 'io.github.gitmanager.GitManager'
 
-# Probe toolkit .pc files. Cargo links gtk4, libadwaita, libgit2,
-# gtksourceview-5, vte-2.91-gtk4, libsoup-3.0, and libsecret-1;
-# Meson does not compile Rust itself.
+# Probe toolkit .pc files (pkg-config module names). Cargo links the
+# matching shared libraries; Meson does not compile Rust itself.
+# Debian runtime SONAME packages are not these strings:
+#   libsoup-3.0.pc  <- libsoup-3.0-dev  (runtime: libsoup-3.0-0)
+#   libsecret-1.pc  <- libsecret-1-dev  (runtime: libsecret-1-0)
+#   gtk4.pc         <- libgtk-4-dev     (runtime: libgtk-4-1)
 dependency('gtk4', version: '>= 4.18')
 dependency('libadwaita-1', version: '>= 1.7')
 dependency('vte-2.91-gtk4')

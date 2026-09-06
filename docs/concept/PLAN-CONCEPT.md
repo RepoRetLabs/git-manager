@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
-version: "1.1.38"
+version: "1.1.39"
 status: current
 audience:
   - developers
@@ -81,8 +81,8 @@ sudo apt install \
 | `libgtksourceview-5-dev` | Syntax highlighting widget (GtkSourceView 5) |
 | `libvte-2.91-gtk4-dev`   | VTE terminal widget (GTK 4)                  |
 | `libgit2-dev`            | Low-level Git library                        |
-| `libsecret-1-dev`        | GNOME Secret Service (GitHub OAuth tokens; Git helper) |
-| `libsoup-3.0-dev`        | HTTP client for GitHub OAuth (TLS via glib-networking) |
+| `libsecret-1-dev`        | Headers + `libsecret-1.pc`. Runtime `.deb` is `libsecret-1-0` |
+| `libsoup-3.0-dev`        | Headers + `libsoup-3.0.pc`. Runtime `.deb` is `libsoup-3.0-0` (TLS via glib-networking) |
 | `pkg-config`             | Required for discovering library flags       |
 | `meson` / `ninja-build`  | Recommended build system for GNOME apps      |
 | `build-essential`        | Compiler toolchain                           |
@@ -181,7 +181,7 @@ Browse and live refresh are local (no sockets). Restore is a confirmed one-branc
 
 ## 7. Recommended Installation Command (all-in-one)
 
-`libsecret-1-dev` is required for GitHub OAuth token storage. `libsoup-3.0-dev` is the GitHub HTTP client (glib-networking for TLS). `librust-auth-git2-dev` is for Fetch/Push ([SECURITY.md](../../SECURITY.md)).
+`libsecret-1-dev` / `libsoup-3.0-dev` are **build** packages (`*.pc` + headers). The shipped `.deb` Depends the runtime SONAMEs `libsecret-1-0` and `libsoup-3.0-0` plus `glib-networking` for soup TLS. Meson `dependency('libsoup-3.0')` is the pkg-config module, not the apt package `libsoup-3.0-0`. `librust-auth-git2-dev` is for Fetch/Push ([SECURITY.md](../../SECURITY.md)).
 
 ```bash
 sudo apt update

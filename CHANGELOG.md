@@ -163,6 +163,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Change-only hunk rules paint in the text vspace (they scroll with the file; no leftover overlay copies).
 - Preview Display Line Numbers drives one custom gutter; off hides digits; visible rows keep original aligned numbers.
 - Preview line numbers show again: the custom gutter now measures digit width instead of allocating a zero-width column.
+- Meson / `run-dev.sh` look for pkg-config `libsoup-3.0` (from `libsoup-3.0-dev`). The runtime apt package is `libsoup-3.0-0` and does not ship `libsoup-3.0.pc`. Same split for `libsecret-1` vs `libsecret-1-0`.
 
 #### Security
 
