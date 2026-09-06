@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — program annex"
 description: Owns the github-v3 annex index (GitHub workspace product features). Open only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -13,6 +13,7 @@ related:
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ./OOO.md
+  - ./s1.md
 last_updated: "2026-09-05"
 ---
 
@@ -28,8 +29,8 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-v3` |
-| **Status** | `active` (S0 shipped; S1 next) |
-| **Next phase** | S1 — must match the board `open` / `active` / `blocked` row (same change set) |
+| **Status** | `active` (S0–S1 shipped; S2 next) |
+| **Next phase** | S2 — must match the board `open` / `active` / `blocked` row (same change set) |
 | **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. Later phases: those plus SECURITY when network/secrets change |
 
 ## Contents of this annex
@@ -38,6 +39,7 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Remaining GitHub feature map, QA contracts, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (browser Open / Compare / PR) |
 
 ## Rules
 
@@ -47,4 +49,4 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 4. Features land in the **GitHub workspace** (sidebar + right pane). Git Pull / ahead-behind stay a Git program.  
 5. Tests and fixtures a phase ships are contracts (qa-rules): same change set.  
 6. Never commit a GitHub **client secret**. Do not open `github.com` in tests.  
-7. Extra App permissions require an explicit re-authorize (Sign out + Sign in). Do not start S1 code until S1 is `active`.
+7. Extra App permissions require an explicit re-authorize (Sign out + Sign in). Do not start S2 code until S2 is `active`.

@@ -489,6 +489,9 @@ struct HistoryReload {
     show_changes: gio::SimpleAction,
     show_history: gio::SimpleAction,
     show_github: gio::SimpleAction,
+    github_open_repo: gio::SimpleAction,
+    github_compare: gio::SimpleAction,
+    github_new_pr: gio::SimpleAction,
     sidebar_up: gio::SimpleAction,
     sidebar_down: gio::SimpleAction,
     to_changes: gtk::Button,
@@ -510,7 +513,7 @@ struct HistoryReload {
     refresh_pending: Rc<Cell<bool>>,
 }
 
-/// GitHub workspace home (S3): local login + remotes, no HTTP on enter.
+/// GitHub workspace home: local login + remotes + browser Open/Compare/PR.
 #[derive(Clone)]
 struct GitHubHomePane {
     content: adw::StatusPage,
@@ -518,6 +521,9 @@ struct GitHubHomePane {
     sign_in: gtk::Button,
     login_label: gtk::Label,
     repo_label: gtk::Label,
+    open_repo: gtk::Button,
+    compare: gtk::Button,
+    new_pr: gtk::Button,
 }
 
 /// Conflicts helper under Changes: remaining paths + ours/theirs/result.
@@ -976,6 +982,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     show_history.set_enabled(false);
     let show_github = gio::SimpleAction::new("show-github", None);
     show_github.set_enabled(false);
+    let github_open_repo = gio::SimpleAction::new("github-open-repo", None);
+    github_open_repo.set_enabled(false);
+    let github_compare = gio::SimpleAction::new("github-compare", None);
+    github_compare.set_enabled(false);
+    let github_new_pr = gio::SimpleAction::new("github-new-pr", None);
+    github_new_pr.set_enabled(false);
     let sidebar_up = gio::SimpleAction::new("sidebar-up", None);
     sidebar_up.set_enabled(false);
     let sidebar_down = gio::SimpleAction::new("sidebar-down", None);
@@ -1096,6 +1108,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_changes: show_changes.clone(),
         show_history: show_history.clone(),
         show_github: show_github.clone(),
+        github_open_repo: github_open_repo.clone(),
+        github_compare: github_compare.clone(),
+        github_new_pr: github_new_pr.clone(),
         sidebar_up: sidebar_up.clone(),
         sidebar_down: sidebar_down.clone(),
         to_changes: to_changes.clone(),
@@ -1424,6 +1439,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         }
     ));
+    reload.github_open_repo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::Open)
+    ));
+    reload.github_compare.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::Compare)
+    ));
+    reload.github_new_pr.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::NewPullRequest)
+    ));
     reload.changes.subject.buffer().connect_changed(clone!(
         #[strong]
         reload,
@@ -1673,6 +1703,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.show_github);
+    window.add_action(&reload.github_open_repo);
+    window.add_action(&reload.github_compare);
+    window.add_action(&reload.github_new_pr);
     window.add_action(&reload.sidebar_up);
     window.add_action(&reload.sidebar_down);
     window.add_action(&reload.commit_action);
@@ -3680,6 +3713,16 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
             sync_github_home(reload);
         }
     }
+    if mode != git::SidebarMode::GitHub {
+        sync_github_browser_actions(
+            reload,
+            github::GithubBrowserChrome {
+                show_open: false,
+                show_compare: false,
+                show_new_pr: false,
+            },
+        );
+    }
     sync_changes_file_actions(reload);
 }
 
@@ -3713,6 +3756,15 @@ fn activate_history_mode(reload: &HistoryReload) {
     apply_sidebar_mode(reload, git::SidebarMode::History, SidebarModeReason::Unload);
 }
 
+fn github_home_action_button(label: &str, action: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .label(label)
+        .action_name(action)
+        .halign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .build()
+}
+
 fn build_github_home_pane() -> GitHubHomePane {
     let sign_in = gtk::Button::builder()
         .label(github::AccountChrome::SIGN_IN_LABEL)
@@ -3720,11 +3772,20 @@ fn build_github_home_pane() -> GitHubHomePane {
         .halign(gtk::Align::Center)
         .css_classes(["pill", "suggested-action"])
         .build();
+    let open_repo = github_home_action_button("Open on GitHub", "win.github-open-repo");
+    let compare = github_home_action_button("Compare", "win.github-compare");
+    let new_pr = github_home_action_button("Open pull request", "win.github-new-pr");
+    let page_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    page_actions.set_halign(gtk::Align::Center);
+    page_actions.append(&sign_in);
+    page_actions.append(&open_repo);
+    page_actions.append(&compare);
+    page_actions.append(&new_pr);
     let content = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("web-browser-symbolic")
         .build();
-    content.set_child(Some(&sign_in));
+    content.set_child(Some(&page_actions));
     let login_label = gtk::Label::builder()
         .halign(gtk::Align::Start)
         .wrap(true)
@@ -3752,22 +3813,123 @@ fn build_github_home_pane() -> GitHubHomePane {
         sign_in,
         login_label,
         repo_label,
+        open_repo,
+        compare,
+        new_pr,
+    }
+}
+
+fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {
+    let path = reload.opened_repo.borrow();
+    let path = path.as_ref()?;
+    let remotes = git::list_remotes(path).ok()?;
+    let prefer = git::default_remote_name(&remotes).map(str::to_string);
+    github::github_repo_from_remotes(
+        remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
+        prefer.as_deref(),
+    )
+}
+
+fn github_home_base_head(reload: &HistoryReload) -> (Option<String>, Option<String>) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return (None, None);
+    };
+    let status = git::load_status(&path).ok();
+    let head = status.as_ref().and_then(|status| {
+        if status.detached || status.unborn {
+            None
+        } else {
+            status.branch.clone()
+        }
+    });
+    let branches = git::load_local_branches(&path).unwrap_or_else(|_| Vec::new());
+    let base = git::primary_branch(&branches)
+        .or(branches.first())
+        .map(|branch| branch.name.clone());
+    (base, head)
+}
+
+#[derive(Clone, Copy)]
+enum GithubBrowserKind {
+    Open,
+    Compare,
+    NewPullRequest,
+}
+
+fn sync_github_browser_actions(reload: &HistoryReload, chrome: github::GithubBrowserChrome) {
+    reload.github_open_repo.set_enabled(chrome.show_open);
+    reload.github_compare.set_enabled(chrome.show_compare);
+    reload.github_new_pr.set_enabled(chrome.show_new_pr);
+    reload.github_home.open_repo.set_visible(chrome.show_open);
+    reload.github_home.compare.set_visible(chrome.show_compare);
+    reload.github_home.new_pr.set_visible(chrome.show_new_pr);
+}
+
+fn launch_github_browser_action(reload: &HistoryReload, kind: GithubBrowserKind) {
+    let Some(repo) = github_home_repo(reload) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        return;
+    };
+    let (base, head) = github_home_base_head(reload);
+    let built = match kind {
+        GithubBrowserKind::Open => github::github_repo_page_url(&repo),
+        GithubBrowserKind::Compare => match (base.as_deref(), head.as_deref()) {
+            (Some(base), Some(head)) => github::github_compare_url(&repo, base, head),
+            _ => Err(github::GitHubError::InvalidBrowserUri(String::new())),
+        },
+        GithubBrowserKind::NewPullRequest => match (base.as_deref(), head.as_deref()) {
+            (Some(base), Some(head)) => github::github_new_pull_request_url(&repo, base, head),
+            _ => Err(github::GitHubError::InvalidBrowserUri(String::new())),
+        },
+    };
+    match built {
+        Ok(uri) => match github::github_browser_uri_to_open(&uri, &repo) {
+            Ok(ok_uri) => {
+                let parent = overlay_window(&reload.overlay);
+                gtk::UriLauncher::new(ok_uri).launch(
+                    parent.as_ref(),
+                    gio::Cancellable::NONE,
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |result| {
+                            if let Err(err) = result {
+                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Could not open GitHub: {err}"
+                                )));
+                            }
+                        }
+                    ),
+                );
+            }
+            Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        },
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
     }
 }
 
 fn sync_github_home(reload: &HistoryReload) {
     let login = settings::load_github_login(reload.settings.as_ref());
-    let repo = reload.opened_repo.borrow().as_ref().and_then(|path| {
-        let remotes = git::list_remotes(path).ok()?;
-        let prefer = git::default_remote_name(&remotes).map(str::to_string);
-        github::github_repo_from_remotes(
-            remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
-            prefer.as_deref(),
-        )
-    });
+    let repo = github_home_repo(reload);
+    let (base, head) = github_home_base_head(reload);
+    let chrome = github::github_browser_chrome(repo.as_ref(), base.as_deref(), head.as_deref());
     if github::github_mode_enter_uses_transport() {
         return;
     }
+    sync_github_browser_actions(reload, chrome);
+    if let (Some(base), Some(head)) = (base.as_deref(), head.as_deref()) {
+        if chrome.show_compare {
+            reload
+                .github_home
+                .compare
+                .set_label(&format!("Compare {head} with {base}"));
+        }
+    }
+    let repo_line = repo
+        .as_ref()
+        .map(|repo| format!("This repository is {} on github.com.", repo.slug()));
     match github::github_home_copy(&login, repo.as_ref()) {
         github::GitHubHomeCopy::SignedOut {
             title,
@@ -3781,12 +3943,13 @@ fn sync_github_home(reload: &HistoryReload) {
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_label(&action);
             reload.github_home.sign_in.set_visible(true);
-            reload
-                .github_home
-                .content
-                .set_child(Some(&reload.github_home.sign_in));
             reload.github_home.login_label.set_visible(false);
-            reload.github_home.repo_label.set_visible(false);
+            if let Some(line) = repo_line {
+                reload.github_home.repo_label.set_text(&line);
+                reload.github_home.repo_label.set_visible(true);
+            } else {
+                reload.github_home.repo_label.set_visible(false);
+            }
         }
         github::GitHubHomeCopy::SignedIn { title, description } => {
             reload.github_home.content.set_title(&title);
@@ -3795,7 +3958,6 @@ fn sync_github_home(reload: &HistoryReload) {
                 .content
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_visible(false);
-            reload.github_home.content.set_child(None::<&gtk::Widget>);
             reload.github_home.login_label.set_text(&title);
             reload.github_home.login_label.set_visible(true);
             reload.github_home.repo_label.set_text(&description);

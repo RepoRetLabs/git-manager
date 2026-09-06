@@ -7,7 +7,9 @@
 //! [`GitHubTransport`]. Production tokens go to [`LibsecretTokenStore`];
 //! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
 //! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
-//! [`sign_out_session`], [`verification_uri_to_open`], [`github_home_copy`])
+//! [`sign_out_session`], [`verification_uri_to_open`], [`github_home_copy`],
+//! [`github_repo_page_url`], [`github_compare_url`],
+//! [`github_new_pull_request_url`], [`github_browser_uri_to_open`])
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
 //! Device-flow parsers and the memory store are used from tests; the bin
@@ -88,6 +90,8 @@ pub enum GitHubError {
     MissingField(&'static str),
     /// `verification_uri` was not the allowlisted device page (value is the URI).
     InvalidVerificationUri(String),
+    /// Browser URL was not an allowlisted github.com page for this repository.
+    InvalidBrowserUri(String),
     /// `GET /user` returned 401.
     SessionInvalid,
     /// HTTP status that is not otherwise classified.
@@ -111,6 +115,9 @@ impl fmt::Display for GitHubError {
             Self::MissingField(name) => write!(f, "GitHub response missing field {name}"),
             Self::InvalidVerificationUri(_) => {
                 f.write_str("GitHub verification URI is not the allowlisted device page")
+            }
+            Self::InvalidBrowserUri(_) => {
+                f.write_str("GitHub URL is not an allowlisted page for this repository")
             }
             Self::SessionInvalid => f.write_str("GitHub session is invalid"),
             Self::HttpStatus(status) => write!(f, "GitHub HTTP status {status}"),
@@ -442,6 +449,119 @@ pub fn github_repo_from_remotes<'a>(
     remotes
         .iter()
         .find_map(|(_, url)| parse_github_repo_url(url))
+}
+
+const GITHUB_HTTPS: &str = "https://github.com";
+
+/// Which browser actions the GitHub home may show (T5, T7). Independent of
+/// signed-in vs signed-out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GithubBrowserChrome {
+    /// Open `https://github.com/owner/repo`.
+    pub show_open: bool,
+    /// Open the compare URL for local base...head.
+    pub show_compare: bool,
+    /// Open the compare URL with `?expand=1`.
+    pub show_new_pr: bool,
+}
+
+/// `true` when a github.com remote exists. Compare/PR also need non-empty
+/// local `base` and `head` (not detached/unborn).
+#[must_use]
+pub fn github_browser_chrome(
+    repo: Option<&GithubRepoRef>,
+    base: Option<&str>,
+    head: Option<&str>,
+) -> GithubBrowserChrome {
+    let show_open = repo.is_some();
+    let show_compare = repo.is_some()
+        && base.is_some_and(|s| !s.trim().is_empty())
+        && head.is_some_and(|s| !s.trim().is_empty());
+    GithubBrowserChrome {
+        show_open,
+        show_compare,
+        show_new_pr: show_compare,
+    }
+}
+
+fn encode_ref_name(name: &str) -> Result<String, GitHubError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(GitHubError::InvalidBrowserUri(name.to_string()));
+    }
+    let mut out = String::new();
+    for byte in name.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(char::from(byte));
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    Ok(out)
+}
+
+/// `https://github.com/{owner}/{repo}` (T1). No `.git`, no trailing slash.
+pub fn github_repo_page_url(repo: &GithubRepoRef) -> Result<String, GitHubError> {
+    if !github_path_segment(&repo.owner) || !github_path_segment(&repo.name) {
+        return Err(GitHubError::InvalidBrowserUri(repo.slug()));
+    }
+    Ok(format!("{GITHUB_HTTPS}/{}/{}", repo.owner, repo.name))
+}
+
+/// `https://github.com/{owner}/{repo}/compare/{base}...{head}` (T2).
+pub fn github_compare_url(
+    repo: &GithubRepoRef,
+    base: &str,
+    head: &str,
+) -> Result<String, GitHubError> {
+    let page = github_repo_page_url(repo)?;
+    let base = encode_ref_name(base)?;
+    let head = encode_ref_name(head)?;
+    Ok(format!("{page}/compare/{base}...{head}"))
+}
+
+/// Compare URL plus `?expand=1` (T3).
+pub fn github_new_pull_request_url(
+    repo: &GithubRepoRef,
+    base: &str,
+    head: &str,
+) -> Result<String, GitHubError> {
+    Ok(format!(
+        "{}?expand=1",
+        github_compare_url(repo, base, head)?
+    ))
+}
+
+/// `Ok` only for this repo’s page, compare, or new-PR URL (T4). Does not launch.
+pub fn github_browser_uri_to_open<'a>(
+    uri: &'a str,
+    repo: &GithubRepoRef,
+) -> Result<&'a str, GitHubError> {
+    let Ok(page) = github_repo_page_url(repo) else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    if uri == page {
+        return Ok(uri);
+    }
+    let Some(rest) = uri.strip_prefix(&format!("{page}/compare/")) else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    let path = match rest.split_once('?') {
+        Some((path, "expand=1")) => path,
+        Some(_) => return Err(GitHubError::InvalidBrowserUri(uri.to_string())),
+        None => rest,
+    };
+    if path.is_empty() || path.contains('#') || path.contains('/') {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    }
+    let Some((base, head)) = path.split_once("...") else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    if base.is_empty() || head.is_empty() {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    }
+    Ok(uri)
 }
 
 /// Delete the token store and clear `github-login` (T13).
@@ -1601,5 +1721,127 @@ mod tests {
         assert!(!github_mode_enter_uses_transport());
         let _ = github_home_copy("octocat", None);
         let _ = parse_github_repo_url("https://github.com/foo/bar");
+    }
+
+    fn sample_repo() -> GithubRepoRef {
+        GithubRepoRef {
+            owner: "acme".into(),
+            name: "app".into(),
+        }
+    }
+
+    #[test]
+    fn t1_github_repo_page_url() {
+        assert_eq!(
+            github_repo_page_url(&sample_repo()).unwrap(),
+            "https://github.com/acme/app"
+        );
+        assert!(!github_repo_page_url(&sample_repo()).unwrap().ends_with('/'));
+        assert!(!github_repo_page_url(&sample_repo())
+            .unwrap()
+            .contains(".git"));
+    }
+
+    #[test]
+    fn t2_github_compare_url_encodes_branch_names() {
+        assert_eq!(
+            github_compare_url(&sample_repo(), "main", "topic").unwrap(),
+            "https://github.com/acme/app/compare/main...topic"
+        );
+        assert_eq!(
+            github_compare_url(&sample_repo(), "main", "feat/x").unwrap(),
+            "https://github.com/acme/app/compare/main...feat%2Fx"
+        );
+        assert!(github_compare_url(&sample_repo(), "", "topic").is_err());
+        assert!(github_compare_url(&sample_repo(), "main", "  ").is_err());
+    }
+
+    #[test]
+    fn t3_github_new_pull_request_url_adds_expand() {
+        let compare = github_compare_url(&sample_repo(), "main", "topic").unwrap();
+        assert_eq!(
+            github_new_pull_request_url(&sample_repo(), "main", "topic").unwrap(),
+            format!("{compare}?expand=1")
+        );
+    }
+
+    #[test]
+    fn t4_github_browser_uri_allowlist() {
+        let repo = sample_repo();
+        let page = github_repo_page_url(&repo).unwrap();
+        let compare = github_compare_url(&repo, "main", "topic").unwrap();
+        let pr = github_new_pull_request_url(&repo, "main", "topic").unwrap();
+        assert_eq!(github_browser_uri_to_open(&page, &repo).unwrap(), page);
+        assert_eq!(
+            github_browser_uri_to_open(&compare, &repo).unwrap(),
+            compare
+        );
+        assert_eq!(github_browser_uri_to_open(&pr, &repo).unwrap(), pr);
+        let rejected = [
+            "http://github.com/acme/app",
+            "https://evil.example/acme/app",
+            "https://github.com/other/app",
+            "https://github.com/acme/app/",
+            "https://github.com/acme/app?foo=1",
+            "https://github.com/acme/app/compare/main...topic?foo=1",
+            "https://github.com/acme/app/issues",
+            "https://github.com/acme/app/compare/main",
+        ];
+        for uri in rejected {
+            assert!(github_browser_uri_to_open(uri, &repo).is_err(), "{uri}");
+        }
+    }
+
+    #[test]
+    fn t5_github_browser_chrome_hides_without_ref_or_branch() {
+        let repo = sample_repo();
+        assert_eq!(
+            github_browser_chrome(Some(&repo), Some("main"), Some("topic")),
+            GithubBrowserChrome {
+                show_open: true,
+                show_compare: true,
+                show_new_pr: true,
+            }
+        );
+        assert_eq!(
+            github_browser_chrome(None, Some("main"), Some("topic")),
+            GithubBrowserChrome {
+                show_open: false,
+                show_compare: false,
+                show_new_pr: false,
+            }
+        );
+        assert!(!github_browser_chrome(Some(&repo), None, Some("topic")).show_compare);
+        assert!(github_browser_chrome(Some(&repo), Some("main"), Some("")).show_open);
+        assert!(!github_browser_chrome(Some(&repo), Some("main"), Some("")).show_compare);
+        assert!(github_compare_url(&repo, "main", "").is_err());
+    }
+
+    #[test]
+    fn t6_browser_helpers_do_not_use_transport() {
+        assert!(!github_mode_enter_uses_transport());
+        let repo = sample_repo();
+        let _ = github_repo_page_url(&repo);
+        let _ = github_compare_url(&repo, "main", "topic");
+        let _ = github_new_pull_request_url(&repo, "main", "topic");
+        let _ = github_browser_chrome(Some(&repo), Some("main"), Some("topic"));
+        let _ = github_home_copy("", Some(&repo));
+        let _ = github_home_copy("octocat", Some(&repo));
+    }
+
+    #[test]
+    fn t7_signed_out_with_remote_shows_open_compare() {
+        let repo = sample_repo();
+        let chrome = github_browser_chrome(Some(&repo), Some("main"), Some("topic"));
+        assert!(chrome.show_open);
+        assert!(chrome.show_compare);
+        assert!(matches!(
+            github_home_copy("", Some(&repo)),
+            GitHubHomeCopy::SignedOut { .. }
+        ));
+        let none = github_browser_chrome(None, Some("main"), Some("topic"));
+        assert!(!none.show_open);
+        assert!(!none.show_compare);
+        assert!(!none.show_new_pr);
     }
 }

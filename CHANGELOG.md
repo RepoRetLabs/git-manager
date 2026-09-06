@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- On the GitHub pane, **Open on GitHub**, **Compare**, and **Open pull request** open the current repository in the browser (local remotes and the current branch; no GitHub API). Compare and Open pull request hide on a detached or unborn HEAD, or when there is no github.com remote.
 - GitHub sidebar mode sits above Changes. Signed out: Sign in CTA in the pane (same device flow as the primary menu). Signed in: public login plus a locally parsed github.com remote, or an honest “no github.com remote”. Entering the mode does not contact GitHub.
 - **Sign in with GitHub** (device flow) in the primary menu, above Open Repository; **Sign out** wipes the desktop keyring item and the public login string. The public GitHub App client ID is set in the app (first Sign in, or Preferences → Library). Fetch and Push are unchanged (`auth-git2`).
 - **Initiate Git** on a Ctrl+O Folder row opens a dialog for Name and Email (Git `user.name` / `user.email`). Completing it inits that folder locally (no hooks, no initial commit), remembers the identity for next time, and opens the new repository.

@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -83,7 +83,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | Sign in / Sign out (device flow, `GET /user`) | **github-v1** shipped |
 | GitHub mode above Changes; owns the right pane | **github-v2** S2 shipped |
 | Home: signed-out CTA; signed-in login + local `github.com` remote | **github-v2** S3 shipped |
-| Open this repo / compare / new PR in the **browser** | **S1** this program |
+| Open this repo / compare / new PR in the **browser** | **S1** shipped |
 | Clone from GitHub into the projects folder | **S2** |
 | Create a GitHub repository | **S3** |
 | In-app pull requests | **S4** |
@@ -104,7 +104,7 @@ github-v2  Pane + home                     [archived]
         ▼
 github-v3  Workspace features (this program)
         │
-        ├─ S1  Open / compare / new PR in browser   [no extra permission]
+        ├─ S1  Open / compare / new PR in browser   [shipped]
         ├─ S2  List + clone GitHub repos            [permission + re-authorize]
         ├─ S3  Create GitHub repository             [permission + re-authorize]
         ├─ S4  In-app pull requests                 [Pull requests permission]
@@ -249,11 +249,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S2–S6 widget lists until that phase is `active`. Create `s1.md` when S1 work starts.
+Defer S3–S6 widget lists until that phase is `active`. Fill the S2 brief when S2 is `active`. Tracker: **[s1.md](./s1.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** this change set. S1 is **`open`** (next). Do not start S1 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** this change set. S2 is **`open`** (next). Do not start S2 code until the board row is `active`.
 
 ### S1
 
@@ -326,4 +326,5 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: browser Open / Compare / Open pull request + T1–T7 (2026-09-05) |
 | 1.0.0 | S0: remaining GitHub feature map + QA T1–T17; S1 next (browser compare) (2026-09-05) |
