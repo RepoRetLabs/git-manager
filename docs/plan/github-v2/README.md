@@ -1,7 +1,7 @@
 ---
 title: "github-v2 — program annex"
 description: Owns the github-v2 annex index (GitHub sidebar mode above Changes). Open only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -28,8 +28,8 @@ Depth is `docs/plan/github-v2/`; after archive, apply the substitution table in 
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-v2` |
-| **Status** | `active` (S0 shipped; S1 next) |
-| **Next phase** | S1 — must match the board `open` / `active` / `blocked` row (same change set) |
+| **Status** | `active` (S0–S1 shipped; S2 next) |
+| **Next phase** | S2 — must match the board `open` / `active` / `blocked` row (same change set) |
 | **L4 owners to update on ship** | S2: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT §5 · `data/git-mgr.1`. S3: those plus `SECURITY.md` (GitHub mode is not a socket) |
 
 ## Contents of this annex
@@ -38,6 +38,7 @@ Depth is `docs/plan/github-v2/`; after archive, apply the substitution table in 
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Feature map, locked GitHub-above-Changes shell, QA contracts, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (GitHub mode helpers) |
 
 ## Rules
 
@@ -48,4 +49,4 @@ Depth is `docs/plan/github-v2/`; after archive, apply the substitution table in 
 5. Git **Pull** and ahead-behind are Git, not this pane.  
 6. Tests and fixtures a phase ships are contracts (qa-rules): same change set.  
 7. Never commit a GitHub **client secret**. Do not open `github.com` in tests.  
-8. Do not start S1 code until S1 is `active` on the board.
+8. Do not start a phase until it is `active` on the board. S1 helpers are shipped; S2 is the GitHub GTK page.

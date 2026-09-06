@@ -1,7 +1,7 @@
 ---
 title: "github-v2 — order of operations"
 description: Owns the GitHub feature map, locked GitHub-above-Changes workspace shell, QA contracts, and phased order of operations.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -350,29 +350,29 @@ Defer S2 widget lists and S3 copy until that phase is `active`. Create `s1.md` w
 
 ### Active phase brief
 
-S0 is **`done`** this change set. S1 is **`open`** (next). Do not start S1 code until the board row is `active`.
+S0 is **`done`** (`1a0a055`). S1 is **`done`** this change set. S2 is **`open`** (next). Do not start S2 code until the board row is `active`. Tracker: **[s1.md](./s1.md)**.
 
 ### S1
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `SidebarMode` is Changes \| History. `sidebar_slide` / live-target / Ctrl+Up know only those two. No GitHub stack child. |
-| **Issue** | G1–G4 need a third mode, neighbor steps, GitHub↔Changes slides, sticky live refresh, and a content-child name — testable before widgets. |
-| **Fix** | Add `SidebarMode::GitHub`. Extend `sidebar_slide`. Add `sidebar_neighbor`, `sidebar_content_child`. Live-target ignores GitHub. Width preset includes GitHub. Tests T1–T9. Keep current DropDown-free switcher; do not add GitHub buttons yet. |
-| **Allow** | `crates/app/src/git.rs` (`SidebarMode` + `default_sidebar_mode` tests); `crates/app/src/window.rs` helpers + `picker_size` tests; this annex; workboard |
-| **Deny** | New GTK pages/buttons; accel rebind; L4 product sentences; `github.rs` HTTP; soup/libsecret writes; Nautilus; live github.com |
-| **Exit** | T1–T9; shipped Changes↔History tests still green; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | Shipped this change set. `SidebarMode::GitHub`; neighbor/slide/live-target/content-child helpers; T1–T9. No GitHub stack child. |
+| **Issue** | — |
+| **Fix** | Enum + helpers + exhaustiveness stubs. |
+| **Allow** | `git.rs`; `window.rs` helpers |
+| **Deny** | GitHub GTK page |
+| **Exit** | T1–T9 (done) |
 
 ### S2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Helpers exist (after S1). Chrome is still two pages. Ctrl+Up still absolute Changes. |
+| **Current state** | Helpers exist. Chrome is still Changes/History pages. Ctrl+Up still absolute Changes. `apply_sidebar_mode(GitHub)` is a no-op page switch. |
 | **Issue** | G1–G4 need the GitHub stack child, the right content child, switchers, and spatial Ctrl+Up/Down. |
-| **Fix** | (Fill when S2 is `active`.) |
-| **Allow** | — |
-| **Deny** | — |
-| **Exit** | T10–T12; L4 chrome; gates |
+| **Fix** | Named `github` children on `sidebar_stack` and `content_host`; GitHub ▲ on Changes/wizard; Changes ▼ on the GitHub page; `apply_sidebar_mode` uses `sidebar_content_child`; Ctrl+Up/Down call `sidebar_neighbor`; hide the branch dropdown while GitHub is showing; L4 chrome; tests T10–T12. |
+| **Allow** | `crates/app/src/window.rs` (stack, switchers, accels, apply); `crates/app/src/chrome.rs` / help overlay if Ctrl+Up copy still says Changes; CHANGELOG · README · PLAN-CONCEPT §5 · `data/git-mgr.1`; this annex; workboard |
+| **Deny** | S3 home copy as product; GitHub HTTP; dead PR/clone rows; Pull; feeding token to git; auto-land GitHub; live github.com in tests |
+| **Exit** | T10–T12; G1–G4 chrome; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ### S3
 
@@ -434,4 +434,5 @@ Rollback: S1 unused if S2 never ships. S2 empty GitHub page is hideable by not a
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: `SidebarMode::GitHub` + neighbor/slide/live-target helpers + T1–T9 (2026-09-05) |
 | 1.0.0 | S0: GitHub-above-Changes workspace + feature map + QA T1–T15 (2026-09-05) |

@@ -1808,12 +1808,20 @@ fn sidebar_width_preset(_mode: git::SidebarMode) -> (f64, f64, f64) {
     (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
 }
 
-/// Stack slide for a user-initiated Changes ↔ History switch.
+/// Stack slide for a user-initiated sidebar switch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SidebarSlide {
     Up,
     Down,
     None,
+}
+
+/// One step toward GitHub (Up) or History (Down).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[allow(dead_code)] // S2 wires Ctrl+Up/Down and switchers.
+enum SidebarDir {
+    Up,
+    Down,
 }
 
 /// Why `apply_sidebar_mode` ran. Only a click animates.
@@ -1828,9 +1836,32 @@ enum SidebarModeReason {
 #[must_use]
 fn sidebar_slide(from: git::SidebarMode, to: git::SidebarMode) -> SidebarSlide {
     match (from, to) {
-        (git::SidebarMode::Changes, git::SidebarMode::History) => SidebarSlide::Up,
-        (git::SidebarMode::History, git::SidebarMode::Changes) => SidebarSlide::Down,
+        (git::SidebarMode::GitHub, git::SidebarMode::Changes)
+        | (git::SidebarMode::Changes, git::SidebarMode::History) => SidebarSlide::Up,
+        (git::SidebarMode::Changes, git::SidebarMode::GitHub)
+        | (git::SidebarMode::History, git::SidebarMode::Changes) => SidebarSlide::Down,
         _ => SidebarSlide::None,
+    }
+}
+
+#[must_use]
+#[allow(dead_code)] // S2 wires Ctrl+Up/Down and switchers.
+fn sidebar_neighbor(mode: git::SidebarMode, dir: SidebarDir) -> Option<git::SidebarMode> {
+    match (mode, dir) {
+        (git::SidebarMode::GitHub, SidebarDir::Down) => Some(git::SidebarMode::Changes),
+        (git::SidebarMode::Changes, SidebarDir::Up) => Some(git::SidebarMode::GitHub),
+        (git::SidebarMode::Changes, SidebarDir::Down) => Some(git::SidebarMode::History),
+        (git::SidebarMode::History, SidebarDir::Up) => Some(git::SidebarMode::Changes),
+        _ => None,
+    }
+}
+
+#[must_use]
+#[allow(dead_code)] // S2 sets content_host from this name.
+fn sidebar_content_child(mode: git::SidebarMode) -> &'static str {
+    match mode {
+        git::SidebarMode::GitHub => "github",
+        git::SidebarMode::Changes | git::SidebarMode::History => "preview",
     }
 }
 
@@ -1848,6 +1879,9 @@ fn sidebar_live_target(
     has_work: bool,
     inspecting: bool,
 ) -> Option<git::SidebarMode> {
+    if current == git::SidebarMode::GitHub {
+        return None;
+    }
     if !has_work {
         return (current != git::SidebarMode::History).then_some(git::SidebarMode::History);
     }
@@ -2366,6 +2400,7 @@ fn handle_sidebar_key(
     match reload.sidebar_mode.get() {
         git::SidebarMode::Changes => handle_changes_sidebar_key(reload, action),
         git::SidebarMode::History => handle_history_sidebar_key(reload, action),
+        git::SidebarMode::GitHub => glib::Propagation::Proceed,
     }
 }
 
@@ -2480,6 +2515,7 @@ fn sidebar_file_is_selected(
     match mode {
         git::SidebarMode::Changes => changes_file,
         git::SidebarMode::History => history_file,
+        git::SidebarMode::GitHub => false,
     }
 }
 
@@ -3449,6 +3485,7 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
             refresh_changes(reload);
             maybe_select_changes_branch(reload);
         }
+        git::SidebarMode::GitHub => {}
     }
     sync_changes_file_actions(reload);
 }
@@ -5115,6 +5152,7 @@ fn clear_sidebar_file_preview(reload: &HistoryReload) {
                 apply_history_cursor(reload, cursor, false);
             }
         }
+        git::SidebarMode::GitHub => {}
     }
     maybe_live_sidebar_switch(reload);
 }
@@ -8258,13 +8296,13 @@ mod picker_size {
         picker_key_action, picker_nav_index, picker_nav_restricting_mod, picker_overlay_rect,
         picker_placement, picker_prefix_index, picker_typeahead_char,
         picker_typeahead_should_restart, picker_typeahead_step, point_in_rect, repo_chrome_visible,
-        sidebar_file_is_selected, sidebar_is_inspecting_state, sidebar_key, sidebar_live_target,
-        sidebar_mode_animates, sidebar_page_step, sidebar_row_height, sidebar_slide,
-        sidebar_stack_transition, sidebar_width_preset, HistoryCursor, HistoryDrill, HistoryEscape,
-        PickerKeyAction, PickerNav, SidebarKey, SidebarModeReason, SidebarSlide,
-        PATH_BUTTON_WIDTH_PX, PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX,
-        PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_PAGE_FALLBACK,
-        SIDEBAR_ROW_PX,
+        sidebar_content_child, sidebar_file_is_selected, sidebar_is_inspecting_state, sidebar_key,
+        sidebar_live_target, sidebar_mode_animates, sidebar_neighbor, sidebar_page_step,
+        sidebar_row_height, sidebar_slide, sidebar_stack_transition, sidebar_width_preset,
+        HistoryCursor, HistoryDrill, HistoryEscape, PickerKeyAction, PickerNav, SidebarDir,
+        SidebarKey, SidebarModeReason, SidebarSlide, PATH_BUTTON_WIDTH_PX,
+        PICKER_DROPDOWN_WIDTH_PX, PICKER_JOIN_OVERLAP_PX, PICKER_TYPEAHEAD_MS, SIDEBAR_FRACTION,
+        SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_PAGE_FALLBACK, SIDEBAR_ROW_PX,
     };
     use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
@@ -8430,6 +8468,14 @@ mod picker_size {
             sidebar_width_preset(SidebarMode::Changes)
         );
         assert_eq!(
+            sidebar_width_preset(SidebarMode::GitHub),
+            sidebar_width_preset(SidebarMode::Changes)
+        );
+        assert_eq!(
+            sidebar_width_preset(SidebarMode::GitHub),
+            (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
+        );
+        assert_eq!(
             sidebar_width_preset(SidebarMode::History),
             (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
         );
@@ -8464,6 +8510,70 @@ mod picker_size {
             sidebar_slide(SidebarMode::History, SidebarMode::History),
             SidebarSlide::None
         );
+        assert_eq!(
+            sidebar_slide(SidebarMode::GitHub, SidebarMode::GitHub),
+            SidebarSlide::None
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_github_to_changes_is_up() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::GitHub, SidebarMode::Changes),
+            SidebarSlide::Up
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_changes_to_github_is_down() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::Changes, SidebarMode::GitHub),
+            SidebarSlide::Down
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_github_history_skip_is_none() {
+        assert_eq!(
+            sidebar_slide(SidebarMode::GitHub, SidebarMode::History),
+            SidebarSlide::None
+        );
+        assert_eq!(
+            sidebar_slide(SidebarMode::History, SidebarMode::GitHub),
+            SidebarSlide::None
+        );
+    }
+
+    #[test]
+    fn sidebar_neighbor_steps_one_mode() {
+        assert_eq!(
+            sidebar_neighbor(SidebarMode::GitHub, SidebarDir::Down),
+            Some(SidebarMode::Changes)
+        );
+        assert_eq!(
+            sidebar_neighbor(SidebarMode::Changes, SidebarDir::Up),
+            Some(SidebarMode::GitHub)
+        );
+        assert_eq!(
+            sidebar_neighbor(SidebarMode::Changes, SidebarDir::Down),
+            Some(SidebarMode::History)
+        );
+        assert_eq!(
+            sidebar_neighbor(SidebarMode::History, SidebarDir::Up),
+            Some(SidebarMode::Changes)
+        );
+        assert_eq!(sidebar_neighbor(SidebarMode::GitHub, SidebarDir::Up), None);
+        assert_eq!(
+            sidebar_neighbor(SidebarMode::History, SidebarDir::Down),
+            None
+        );
+    }
+
+    #[test]
+    fn sidebar_content_child_github_is_github() {
+        assert_eq!(sidebar_content_child(SidebarMode::GitHub), "github");
+        assert_eq!(sidebar_content_child(SidebarMode::Changes), "preview");
+        assert_eq!(sidebar_content_child(SidebarMode::History), "preview");
     }
 
     #[test]
@@ -8728,6 +8838,7 @@ mod picker_size {
         assert!(!sidebar_file_is_selected(SidebarMode::Changes, false, true));
         assert!(sidebar_file_is_selected(SidebarMode::History, false, true));
         assert!(!sidebar_file_is_selected(SidebarMode::History, true, false));
+        assert!(!sidebar_file_is_selected(SidebarMode::GitHub, true, true));
     }
 
     #[test]
@@ -8792,6 +8903,22 @@ mod picker_size {
             Some(SidebarMode::Changes)
         );
         assert_eq!(sidebar_live_target(SidebarMode::History, true, true), None);
+    }
+
+    #[test]
+    fn sidebar_live_target_github_stays() {
+        assert_eq!(sidebar_live_target(SidebarMode::GitHub, false, false), None);
+        assert_eq!(sidebar_live_target(SidebarMode::GitHub, false, true), None);
+        assert_eq!(sidebar_live_target(SidebarMode::GitHub, true, false), None);
+        assert_eq!(sidebar_live_target(SidebarMode::GitHub, true, true), None);
+        assert_ne!(
+            sidebar_live_target(SidebarMode::History, true, false),
+            Some(SidebarMode::GitHub)
+        );
+        assert_ne!(
+            sidebar_live_target(SidebarMode::Changes, false, false),
+            Some(SidebarMode::GitHub)
+        );
     }
 
     #[test]

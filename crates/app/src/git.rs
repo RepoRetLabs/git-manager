@@ -1122,8 +1122,10 @@ pub enum StatusSide {
 }
 
 /// Sidebar landing after a successful repository open. Not a Conflicts mode.
+/// `GitHub` is never the open default (`default_sidebar_mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarMode {
+    GitHub,
     Changes,
     History,
 }
@@ -3212,6 +3214,7 @@ Binary files /dev/null and b/nul.bin differ
     #[test]
     fn default_sidebar_mode_clean_is_history() {
         assert_eq!(default_sidebar_mode(false, false), SidebarMode::History);
+        assert_ne!(default_sidebar_mode(false, false), SidebarMode::GitHub);
         let tmp = tempfile::tempdir().expect("temp dir");
         drop(build_fixture(tmp.path()));
         let status = load_status(tmp.path()).expect("status");
@@ -3223,6 +3226,9 @@ Binary files /dev/null and b/nul.bin differ
         assert_eq!(default_sidebar_mode(false, true), SidebarMode::Changes);
         assert_eq!(default_sidebar_mode(true, false), SidebarMode::Changes);
         assert_eq!(default_sidebar_mode(true, true), SidebarMode::Changes);
+        assert_ne!(default_sidebar_mode(false, true), SidebarMode::GitHub);
+        assert_ne!(default_sidebar_mode(true, false), SidebarMode::GitHub);
+        assert_ne!(default_sidebar_mode(true, true), SidebarMode::GitHub);
     }
 
     fn status_with(

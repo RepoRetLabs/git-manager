@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.34.0"
+version: "1.35.0"
 status: current
 audience:
   - ai-agents
@@ -52,9 +52,9 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | — | Tracker: [github-v2/OOO.md](./plan/github-v2/OOO.md) |
-| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `open` | — | T1–T9; [OOO S1 brief](./plan/github-v2/OOO.md#s1) |
-| S2 | GTK GitHub page + content host + switchers + Ctrl step | `open` | — | T10–T12; L4 chrome |
+| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | `1a0a055` | Tracker: [github-v2/OOO.md](./plan/github-v2/OOO.md) |
+| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `done` | — | T1–T9; [s1.md](./plan/github-v2/s1.md) |
+| S2 | GTK GitHub page + content host + switchers + Ctrl step | `open` | — | T10–T12; [OOO S2 brief](./plan/github-v2/OOO.md#s2) |
 | S3 | GitHub home (Sign in CTA, login, local remotes) | `open` | — | T13–T15; SECURITY |
 
 ### Last program — github-v1 (complete)
@@ -130,7 +130,8 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15. Next is S1 (mode helpers).
+- 2026-09-05 **S1** GitHub mode helpers (T1–T9). Next is S2 (GTK GitHub page).
+- 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
 - 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
 - 2026-09-05 **S3** GTK Sign in / Sign out (`3f55aab`). T12–T14.
 - 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11.
@@ -144,7 +145,6 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 - 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree).
 - 2026-09-05 **S2** Tools pane tabs; last close hides.
 - 2026-09-05 **S1** right Tools pane overlay vs dock (F4).
-- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`).
 
 ---
 
