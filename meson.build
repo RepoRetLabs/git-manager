@@ -17,12 +17,15 @@ gnome = import('gnome')
 application_id = 'io.github.gitmanager.GitManager'
 
 # Probe toolkit .pc files. Cargo links gtk4, libadwaita, libgit2,
-# gtksourceview-5, and vte-2.91-gtk4; Meson does not compile Rust itself.
+# gtksourceview-5, vte-2.91-gtk4, libsoup-3.0, and libsecret-1;
+# Meson does not compile Rust itself.
 dependency('gtk4', version: '>= 4.18')
 dependency('libadwaita-1', version: '>= 1.7')
 dependency('vte-2.91-gtk4')
 dependency('libgit2')
 dependency('gtksourceview-5', version: '>= 5.16')
+dependency('libsoup-3.0')
+dependency('libsecret-1')
 
 conf = configuration_data()
 conf.set('app_id', application_id)

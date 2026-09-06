@@ -47,5 +47,10 @@
       <summary>Git user email</summary>
       <description>Last used Git user.email for Initiate Git autofill. Identity string only; never a password, token, or key. Empty means unset. The application does not write this value to global Git config.</description>
     </key>
+    <key name="github-login" type="s">
+      <default>''</default>
+      <summary>GitHub login</summary>
+      <description>Public GitHub login for chrome (Signed in as …). Never a token, password, or key. Empty means signed out.</description>
+    </key>
   </schema>
 </schemalist>

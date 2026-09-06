@@ -4,6 +4,7 @@
 //! Compiles the local schema when it is not installed so uninstalled runs
 //! (`meson compile`, `cargo run`) still work.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -22,6 +23,9 @@ pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
 pub const KEY_GIT_USER_NAME: &str = "git-user-name";
 /// Last used Git `user.email` for Initiate Git autofill. Identity string, not a secret.
 pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
+/// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
+#[allow(dead_code)] // Sign in chrome is S3.
+pub const KEY_GITHUB_LOGIN: &str = "github-login";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
@@ -127,6 +131,64 @@ pub fn store_git_identity(settings: Option<&gio::Settings>, name: &str, email: &
     let _ = settings.set_string(KEY_GIT_USER_EMAIL, &normalize_git_identity_value(email));
 }
 
+/// Why a GitHub login string was refused. Must not hold token bytes.
+#[allow(dead_code)] // Sign in chrome is S3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubLoginError {
+    /// Trimmed value contains `ghu_` or `ghr_`.
+    TokenShaped,
+}
+
+impl fmt::Display for GithubLoginError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TokenShaped => {
+                f.write_str("GitHub login must not look like an access or refresh token")
+            }
+        }
+    }
+}
+
+impl std::error::Error for GithubLoginError {}
+
+/// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.
+#[allow(dead_code)] // Sign in chrome is S3.
+pub fn normalize_github_login(value: &str) -> Result<String, GithubLoginError> {
+    let trimmed = value.trim();
+    if github_login_looks_like_token(trimmed) {
+        return Err(GithubLoginError::TokenShaped);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Load the public GitHub login. Empty means signed out. Token-shaped stored values are ignored.
+#[allow(dead_code)] // Sign in chrome is S3.
+#[must_use]
+pub fn load_github_login(settings: Option<&gio::Settings>) -> String {
+    let Some(settings) = settings else {
+        return String::new();
+    };
+    normalize_github_login(&settings.string(KEY_GITHUB_LOGIN)).unwrap_or_default()
+}
+
+/// Store a public GitHub login (trimmed). Empty clears the key. Token-shaped values are not written.
+#[allow(dead_code)] // Sign in chrome is S3.
+pub fn store_github_login(
+    settings: Option<&gio::Settings>,
+    login: &str,
+) -> Result<(), GithubLoginError> {
+    let normalized = normalize_github_login(login)?;
+    if let Some(settings) = settings {
+        let _ = settings.set_string(KEY_GITHUB_LOGIN, &normalized);
+    }
+    Ok(())
+}
+
+#[allow(dead_code)] // Called from helpers unused until S3.
+fn github_login_looks_like_token(value: &str) -> bool {
+    value.contains("ghu_") || value.contains("ghr_")
+}
+
 fn compile_if_needed(dir: &Path) {
     let xml = dir.join(SCHEMA_XML);
     let compiled = dir.join("gschemas.compiled");
@@ -230,5 +292,34 @@ mod tests {
         );
         assert_eq!(normalize_git_identity_value("   "), "");
         assert_eq!(normalize_git_identity_value(""), "");
+    }
+
+    #[test]
+    fn t10_github_login_trim_empty_and_refuse_tokens() {
+        assert_eq!(normalize_github_login("  octocat  ").unwrap(), "octocat");
+        assert_eq!(normalize_github_login("   ").unwrap(), "");
+        assert_eq!(normalize_github_login("").unwrap(), "");
+        assert_eq!(
+            normalize_github_login("ghu_testaccesstokenfixture"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
+            normalize_github_login("ghr_testrefreshtokenfixture"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
+            normalize_github_login("  ghu_abc  "),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
+            normalize_github_login("login-ghr_embedded"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
+            store_github_login(None, "ghu_must_not_store"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(store_github_login(None, "  ada  "), Ok(()));
+        assert_eq!(load_github_login(None), "");
     }
 }

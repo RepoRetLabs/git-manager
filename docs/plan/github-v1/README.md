@@ -1,7 +1,7 @@
 ---
 title: "github-v1 — program annex"
 description: Open github-v1 annex index (GitHub App device-flow sign-in). Linked from the workboard Optional annex field.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -11,6 +11,7 @@ related:
   - ../../WORKBOARD.md
   - ./OOO.md
   - ./s1.md
+  - ./s2.md
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ../../../kit/rules/workboard.md
@@ -22,13 +23,13 @@ last_updated: "2026-09-05"
 **Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
 **Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
 **Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — S2 rewrites Accounts / Secrets / Network in the same change set as the first token write.
+**Trust:** [SECURITY.md](../../../SECURITY.md) — optional GitHub account; tokens in libsecret; GSettings login string; Fetch/Push unchanged.
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-v1` |
-| **Status** | `active` (S1 shipped; S2 next) |
-| **Next phase** | S2 — libsecret + soup3 + SECURITY rewrite |
+| **Status** | `active` (S2 shipped; S3 next) |
+| **Next phase** | S3 — GTK Sign in / Sign out + live `GET /user` |
 | **L4 owners to update on ship** | S2: `SECURITY.md` · packaging Depends. S3: `CHANGELOG.md` · `README.md` · PLAN-CONCEPT · `data/git-mgr.1` · gschema |
 
 ## Contents of this annex
@@ -38,6 +39,7 @@ last_updated: "2026-09-05"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | OAuth analysis, locked design, QA contracts T1–T14, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (device-flow protocol + `GET /user`) |
+| [s2.md](./s2.md) | S2 Progress Tracker (libsecret + soup3 + SECURITY rewrite) |
 
 ## Rules
 

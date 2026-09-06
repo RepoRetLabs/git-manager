@@ -28,3 +28,7 @@ sourceview5 = { version = "0.11", features = ["v5_16"] }
 vte4 = { version = "0.10", features = ["v0_80"] }
 # GitHub JSON (device-flow / GET /user). Not an HTTP client.
 serde_json = "1"
+# Distro libsoup 3 + glib-networking (not rustls). 0.8 pins glib 0.21; 0.9 matches gtk 0.11 / glib 0.22.
+soup3 = "0.9"
+# Distro libsecret. 0.8 pins glib 0.21; 0.9 matches glib 0.22 (crate rust-version 1.92).
+libsecret = "0.9"

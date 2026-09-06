@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, and credential model. Not a substitute for shipped L4 contracts.
-version: "1.1.37"
+version: "1.1.38"
 status: current
 audience:
   - developers
@@ -43,7 +43,7 @@ Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout,
 - Single main window. History split: left commit list, right before/after GtkSourceView.
 - Sidebar **History / Changes switcher buttons** (not HeaderBar icons, not a title DropDown). History sits below Changes in the stack: a History button at the bottom of Changes (above the commit composer) slides down to History; a Changes button at the top of History slides up. On open, dirty or conflicted worktrees show Changes; a clean tree shows History. Live refresh repeats that switch when History is idle (no file, no expanded commit, no History cursor); History shows a pending dot on the Changes button while the tree has uncommitted work. Changes is local status/stage/confirmed commit. Merge conflicts are a helper under Changes (ours/theirs/result plus confirmed write and stage).
 - Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
-- Credentials and privacy: [SECURITY.md](../../SECURITY.md) (no app-side store; fetch/push use Git’s helper / SSH agent).
+- Credentials and privacy: [SECURITY.md](../../SECURITY.md).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
 **Technology stack**:
@@ -67,6 +67,7 @@ sudo apt install \
   libvte-2.91-gtk4-dev \
   libgit2-dev \
   libsecret-1-dev \
+  libsoup-3.0-dev \
   pkg-config \
   meson \
   ninja-build \
@@ -80,7 +81,8 @@ sudo apt install \
 | `libgtksourceview-5-dev` | Syntax highlighting widget (GtkSourceView 5) |
 | `libvte-2.91-gtk4-dev`   | VTE terminal widget (GTK 4)                  |
 | `libgit2-dev`            | Low-level Git library                        |
-| `libsecret-1-dev`        | Optional: GNOME keyring integration          |
+| `libsecret-1-dev`        | GNOME Secret Service (GitHub OAuth tokens; Git helper) |
+| `libsoup-3.0-dev`        | HTTP client for GitHub OAuth (TLS via glib-networking) |
 | `pkg-config`             | Required for discovering library flags       |
 | `meson` / `ninja-build`  | Recommended build system for GNOME apps      |
 | `build-essential`        | Compiler toolchain                           |
@@ -133,7 +135,7 @@ anyhow = "1"
 
 | Package / Tool       | When to install                                      |
 |----------------------|------------------------------------------------------|
-| `gh` (GitHub CLI)    | Only if you want to fall back to CLI for GitHub auth |
+| `gh` (GitHub CLI)    | Unused. Sign-in is GitHub App device flow in the app |
 | `git`                | Always useful; credential helper configuration       |
 | `libssh2-1-dev`      | Usually pulled in by libgit2; explicit if needed     |
 | `openssh-client`     | Required for SSH agent usage                         |
@@ -173,19 +175,19 @@ Chrome: one OverlaySplitView. Sidebar switches **Changes** and **History** with 
 
 Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
 
-Browse and live refresh are local (no sockets). Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write. Conflict resolution is a confirmed worktree + index write. Initiate Git is a confirmed local init plus local `user.name` / `user.email` (GSettings autofill is identity strings, not secrets). Fetch/Push are explicit and use `auth-git2` (no app secret store).
+Browse and live refresh are local (no sockets). Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write. Conflict resolution is a confirmed worktree + index write. Initiate Git is a confirmed local init plus local `user.name` / `user.email` (GSettings autofill is identity strings, not secrets). Optional GitHub OAuth access and refresh tokens live in libsecret. GSettings `github-login` is a public login string (empty = signed out). Fetch/Push are explicit and still use `auth-git2` (this session is API identity, not git transport).
 
 ---
 
 ## 7. Recommended Installation Command (all-in-one)
 
-`libsecret-1-dev` and `librust-auth-git2-dev` are for later fetch/push ([SECURITY.md](../../SECURITY.md)), not v1 local history.
+`libsecret-1-dev` is required for GitHub OAuth token storage. `libsoup-3.0-dev` is the GitHub HTTP client (glib-networking for TLS). `librust-auth-git2-dev` is for Fetch/Push ([SECURITY.md](../../SECURITY.md)).
 
 ```bash
 sudo apt update
 sudo apt install \
   libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
-  libvte-2.91-gtk4-dev libgit2-dev libsecret-1-dev \
+  libvte-2.91-gtk4-dev libgit2-dev libsecret-1-dev libsoup-3.0-dev \
   librust-gtk4-dev librust-libadwaita-dev librust-sourceview5-dev \
   librust-git2-dev librust-auth-git2-dev \
   pkg-config meson ninja-build build-essential git
@@ -195,7 +197,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**github-v1**). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/github-v1/OOO.md) (S0–S1 shipped; S2 next).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**github-v1**). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/github-v1/OOO.md) (S0–S2 shipped; S3 next).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 

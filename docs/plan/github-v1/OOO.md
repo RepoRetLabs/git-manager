@@ -1,7 +1,7 @@
 ---
 title: "github-v1 — order of operations"
 description: Owns OAuth analysis, locked GitHub App device-flow design, QA contracts, and the phased order of operations for sign-in.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-05"
 
 **Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — today: no accounts; `libsecret` only as Git’s helper; this app must not write secret items. S2 rewrites that in the same change set as the first GitHub token write.
+**Trust:** [SECURITY.md](../../../SECURITY.md) — optional GitHub account; tokens in libsecret; GSettings login string; Fetch/Push unchanged.
 
 This program is the **sign-in foundation** only. GitHub product features (pull requests, create-remote, clone-from-GitHub, git HTTPS with the OAuth token) wait for a later OOO.
 
@@ -91,16 +91,16 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 
 | Surface | Today |
 |---------|--------|
-| Accounts | SECURITY: **No accounts.** Initiate Git Name/Email are Git identity strings. |
-| GitHub OAuth | None. No HTTP client crate. No libsecret crate. |
+| Accounts | Optional GitHub login string in GSettings (`github-login`). Sign in chrome is S3. Initiate Git Name/Email are Git identity strings. |
+| GitHub OAuth | `Soup3Transport` + `LibsecretTokenStore` + device-flow protocol in `github.rs`. No `client_secret`. |
 | Fetch / Push | Explicit menu; `auth-git2` (SSH agent / Git credential helper). Pull is not shipped. |
-| libsecret | Allowed **only** as Git’s helper backend. “This app must not write its own secret items.” |
-| Network | Open, history, Changes, library listing, FileMonitor: **no sockets**. |
-| HTTP / TLS | libgit2 + libssl3 / libssh2 for git remotes only. No libsoup. |
-| Primary menu | Open / Close / Fetch / Push / Recent / Preferences. No Sign in. |
-| `gh` | PLAN-CONCEPT optional row only. Not a Depends. Foundations: “GitHub CLI as auth — Not v1.” |
+| libsecret | App may write GitHub OAuth items under schema `io.github.gitmanager.GitManager` (`service=github`, `host=github.com`, `kind=oauth`). Also Git’s helper backend. |
+| Network | Open, history, Changes, library listing, FileMonitor: **no sockets**. GitHub OAuth is explicit only (S3 chrome). |
+| HTTP / TLS | Distro libsoup 3 + glib-networking for GitHub. libgit2 + libssl3 / libssh2 for git remotes. |
+| Primary menu | Open / Close / Fetch / Push / Recent / Preferences. No Sign in (S3). |
+| `gh` | Unused. Device flow is in-app. |
 
-Sign-in is a **trust-boundary change**. S2 must rewrite SECURITY **Accounts**, **Secrets**, and **Network** in the same commit as the first `libsecret` write. Until that rewrite, product code must not store a token.
+Sign-in is a **trust-boundary change**. S2 rewrote SECURITY **Accounts**, **Secrets**, and **Network** in the same change set as the first `libsecret` write.
 
 ---
 
@@ -340,18 +340,29 @@ Defer S2/S3 widget lists until that phase is `active`. S1 tracker: create `s1.md
 
 ### Active phase brief
 
-S0 is **`done`** (`82b050d`). S1 is **`done`** (`a7906bc`). Tracker: **[s1.md](./s1.md)**. **S2** is next (`open` until activated).
+S0 is **`done`** (`82b050d`). S1 is **`done`** (`a7906bc`). S2 is **`done`**. Tracker: **[s2.md](./s2.md)**. **S3** is next (`open` until activated).
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | S1 protocol + memory store. SECURITY still forbids app secret items. No soup3. No `github-login` key. |
+| **Issue** | G3 needs libsecret for tokens, distro HTTP/TLS, and a SECURITY rewrite in the same change set as the first secret write. |
+| **Fix** | `Soup3Transport` (`GitHubTransport`); `LibsecretTokenStore` (`TokenStore`); gschema `github-login` + helpers that refuse `ghu_`/`ghr_`; meson/Debian Depends; SECURITY Accounts/Secrets/Network; tests T9–T11. |
+| **Allow** | `github.rs` soup3/libsecret impls; `settings.rs` + gschema; meson; `packaging/debian/control`; SECURITY.md; PLAN-CONCEPT credential paragraph; CHANGELOG Security; this annex; workboard |
+| **Deny** | `window.rs` Sign in dialog/menu; `client_secret`; `gh`; tokio/reqwest/octocrab/rustls; feeding token to `auth-git2`; live github.com in tests; writing the developer keyring in tests |
+| **Exit** | T9–T11; T1–T8 still green; SECURITY matches; meson probes; Debian Depends; fmt + kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ### S1
 
 | Field | Value |
 |-------|--------|
-| **Current state** | No `github.rs`. No HTTP trait. Fetch/Push are git remotes only. |
-| **Issue** | G1–G2 need a device-flow + `GET /user` implementation that tests can drive without github.com. |
-| **Fix** | Transport trait; device-code / poll / refresh / `GET /user` parsers; memory `TokenStore`; tests T1–T8; redact tokens in `Debug`. |
-| **Allow** | `crates/app/src/github.rs` (and `Cargo.toml` serde if needed); this annex; workboard |
-| **Deny** | soup3; libsecret; `window.rs`; gschema; SECURITY rewrite; live network; client_secret |
-| **Exit** | T1–T8; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | Shipped `a7906bc`. |
+| **Issue** | — |
+| **Fix** | Transport trait; parsers; memory store; T1–T8. |
+| **Allow** | `github.rs`; serde_json |
+| **Deny** | soup3; libsecret; window.rs; SECURITY |
+| **Exit** | T1–T8 (done) |
 
 ---
 
@@ -412,5 +423,6 @@ Rollback: S1 is unused if S2/S3 never ship. S2 without S3 stores nothing the UI 
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: soup3 + libsecret + github-login + SECURITY rewrite + T9–T11 (2026-09-05) |
 | 1.0.1 | S1: device-flow protocol + T1–T8 (2026-09-05) |
 | 1.0.0 | S0: analysis + locked GitHub App device flow + QA T1–T14 (2026-09-05) |

@@ -21,6 +21,8 @@ auth-git2.workspace = true
 sourceview5.workspace = true
 vte4.workspace = true
 serde_json.workspace = true
+soup3.workspace = true
+libsecret.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

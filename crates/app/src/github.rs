@@ -1,17 +1,23 @@
 //! GitHub App OAuth **device flow** (RFC 8628) and `GET /user`.
 //!
 //! Public client only: a `client_id` may be empty or the test id [`TEST_CLIENT_ID`].
-//! There is no `client_secret` field or constant. This module does not open
-//! sockets; callers inject [`GitHubTransport`]. Production soup3 is a later
-//! phase. Tokens are stored only through [`TokenStore`] ([`MemoryTokenStore`]
-//! here). Access and refresh values are redacted in `Debug` / `Display`.
+//! There is no `client_secret` field or constant. Production HTTP is
+//! [`Soup3Transport`] (distro libsoup 3 + glib-networking, not rustls). This
+//! module still does not open sockets except through the injected
+//! [`GitHubTransport`]. Production tokens go to [`LibsecretTokenStore`];
+//! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
+//! in `Debug` / `Display`.
 
-// Wired by S2 (soup3) and S3 (Sign in). The bin target has no callers yet.
+// Sign in chrome is S3; the bin target has no UI callers yet.
 #![allow(dead_code)]
 
+use std::collections::HashMap;
 use std::fmt;
 
+use gtk::gio;
+use gtk::glib;
 use serde_json::{Map, Value};
+use soup::prelude::*;
 
 /// Exact `verification_uri` GitHub must return. Any other URI is a protocol error.
 pub const ALLOWED_VERIFICATION_URI: &str = "https://github.com/login/device";
@@ -33,6 +39,39 @@ pub const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:devic
 
 /// Refresh grant. Posted as `grant_type` on refresh. No `client_secret`.
 pub const REFRESH_GRANT_TYPE: &str = "refresh_token";
+
+/// `Accept` on OAuth device-code and token URLs.
+pub const ACCEPT_JSON: &str = "application/json";
+
+/// `Accept` on `GET /user`.
+pub const ACCEPT_GITHUB_JSON: &str = "application/vnd.github+json";
+
+/// `X-GitHub-Api-Version` on `GET /user` (current documented calendar version).
+pub const GITHUB_API_VERSION: &str = "2026-03-10";
+
+/// libsecret schema name (lockstep with [`crate::identity::APP_ID`]).
+pub const SECRET_SCHEMA_NAME: &str = "io.github.gitmanager.GitManager";
+
+/// libsecret attribute key for the service name.
+pub const SECRET_ATTR_SERVICE: &str = "service";
+
+/// libsecret attribute key for the host.
+pub const SECRET_ATTR_HOST: &str = "host";
+
+/// libsecret attribute key for the secret kind.
+pub const SECRET_ATTR_KIND: &str = "kind";
+
+/// libsecret `service` attribute for GitHub OAuth.
+pub const SECRET_SERVICE_GITHUB: &str = "github";
+
+/// libsecret `host` attribute (github.com only).
+pub const SECRET_HOST_GITHUB: &str = "github.com";
+
+/// libsecret `kind` attribute for the OAuth item.
+pub const SECRET_KIND_OAUTH: &str = "oauth";
+
+/// libsecret item label. Not a secret.
+pub const SECRET_LABEL_GITHUB_OAUTH: &str = "Git Manager GitHub OAuth";
 
 const SLOW_DOWN_DEFAULT_EXTRA_SECONDS: u64 = 5;
 
@@ -57,6 +96,8 @@ pub enum GitHubError {
     OAuthError(String),
     /// Transport failed before a body was available.
     Transport(String),
+    /// Secret Service / libsecret failed. Must not hold token bytes.
+    Store(String),
 }
 
 impl fmt::Display for GitHubError {
@@ -73,6 +114,7 @@ impl fmt::Display for GitHubError {
             Self::BadRefreshToken => f.write_str("GitHub refresh token is invalid"),
             Self::OAuthError(code) => write!(f, "GitHub OAuth error: {code}"),
             Self::Transport(msg) => write!(f, "GitHub transport: {msg}"),
+            Self::Store(msg) => write!(f, "GitHub token store: {msg}"),
         }
     }
 }
@@ -86,7 +128,7 @@ pub struct TransportResponse {
     pub body: String,
 }
 
-/// Injectable HTTP. Tests supply a mock; soup3 is not used here.
+/// Injectable HTTP. Tests supply a mock; production is [`Soup3Transport`].
 pub trait GitHubTransport {
     fn post_form(
         &self,
@@ -97,7 +139,7 @@ pub trait GitHubTransport {
     fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError>;
 }
 
-/// Persist a [`TokenSet`]. S1 is memory only; libsecret is a later phase.
+/// Persist a [`TokenSet`]. Production is [`LibsecretTokenStore`].
 pub trait TokenStore {
     fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError>;
     fn load(&self) -> Result<Option<TokenSet>, GitHubError>;
@@ -280,6 +322,235 @@ impl TokenStore for MemoryTokenStore {
     fn delete(&mut self) -> Result<(), GitHubError> {
         self.inner = None;
         Ok(())
+    }
+}
+
+/// Distro libsoup 3 + glib-networking. Does not vendor TLS.
+pub struct Soup3Transport {
+    session: soup::Session,
+}
+
+impl Soup3Transport {
+    /// Constructs a session. Does not send.
+    #[must_use]
+    pub fn new() -> Self {
+        let session = soup::Session::new();
+        session.set_user_agent(&github_user_agent());
+        Self { session }
+    }
+
+    fn send_message(&self, msg: &soup::Message) -> Result<TransportResponse, GitHubError> {
+        let bytes = self
+            .session
+            .send_and_read(msg, gio::Cancellable::NONE)
+            .map_err(|err| GitHubError::Transport(sanitize_error_text(&err.to_string())))?;
+        let status = u16::try_from(msg.status_code()).unwrap_or(0);
+        let body = String::from_utf8_lossy(bytes.as_ref()).into_owned();
+        Ok(TransportResponse { status, body })
+    }
+}
+
+impl Default for Soup3Transport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GitHubTransport for Soup3Transport {
+    fn post_form(
+        &self,
+        url: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<TransportResponse, GitHubError> {
+        let body = encode_form_urlencoded(fields);
+        let msg = soup::Message::new("POST", url)
+            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+        let Some(headers) = msg.request_headers() else {
+            return Err(GitHubError::Transport("missing request headers".into()));
+        };
+        headers.replace("Accept", ACCEPT_JSON);
+        msg.set_request_body_from_bytes(
+            Some("application/x-www-form-urlencoded"),
+            Some(&glib::Bytes::from(body.as_bytes())),
+        );
+        self.send_message(&msg)
+    }
+
+    fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError> {
+        let msg = soup::Message::new("GET", url)
+            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+        let Some(headers) = msg.request_headers() else {
+            return Err(GitHubError::Transport("missing request headers".into()));
+        };
+        headers.replace("Accept", ACCEPT_GITHUB_JSON);
+        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
+        let authorization = format!("Bearer {access_token}");
+        headers.replace("Authorization", &authorization);
+        self.send_message(&msg)
+    }
+}
+
+/// libsecret [`TokenStore`] for GitHub OAuth. Does not hold token bytes.
+#[derive(Clone, Default)]
+pub struct LibsecretTokenStore;
+
+impl fmt::Debug for LibsecretTokenStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LibsecretTokenStore").finish()
+    }
+}
+
+impl LibsecretTokenStore {
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl TokenStore for LibsecretTokenStore {
+    fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError> {
+        let payload = token_set_secret_json(tokens)?;
+        libsecret::password_store_sync(
+            Some(&github_oauth_schema()),
+            github_oauth_secret_attributes(),
+            None,
+            SECRET_LABEL_GITHUB_OAUTH,
+            &payload,
+            gio::Cancellable::NONE,
+        )
+        .map_err(|err| GitHubError::Store(sanitize_error_text(&err.to_string())))
+    }
+
+    fn load(&self) -> Result<Option<TokenSet>, GitHubError> {
+        match libsecret::password_lookup_sync(
+            Some(&github_oauth_schema()),
+            github_oauth_secret_attributes(),
+            gio::Cancellable::NONE,
+        ) {
+            Ok(Some(secret)) => parse_stored_token_set(&secret).map(Some),
+            Ok(None) => Ok(None),
+            Err(err) => Err(GitHubError::Store(sanitize_error_text(&err.to_string()))),
+        }
+    }
+
+    fn delete(&mut self) -> Result<(), GitHubError> {
+        libsecret::password_clear_sync(
+            Some(&github_oauth_schema()),
+            github_oauth_secret_attributes(),
+            gio::Cancellable::NONE,
+        )
+        .map_err(|err| GitHubError::Store(sanitize_error_text(&err.to_string())))
+    }
+}
+
+/// Locked libsecret attributes for the GitHub OAuth item (T9).
+#[must_use]
+pub fn github_oauth_secret_attributes() -> HashMap<&'static str, &'static str> {
+    HashMap::from([
+        (SECRET_ATTR_SERVICE, SECRET_SERVICE_GITHUB),
+        (SECRET_ATTR_HOST, SECRET_HOST_GITHUB),
+        (SECRET_ATTR_KIND, SECRET_KIND_OAUTH),
+    ])
+}
+
+fn github_oauth_schema() -> libsecret::Schema {
+    libsecret::Schema::new(
+        SECRET_SCHEMA_NAME,
+        libsecret::SchemaFlags::NONE,
+        HashMap::from([
+            (SECRET_ATTR_SERVICE, libsecret::SchemaAttributeType::String),
+            (SECRET_ATTR_HOST, libsecret::SchemaAttributeType::String),
+            (SECRET_ATTR_KIND, libsecret::SchemaAttributeType::String),
+        ]),
+    )
+}
+
+fn github_user_agent() -> String {
+    format!(
+        "{}/{} (+{})",
+        crate::identity::BINARY,
+        env!("CARGO_PKG_VERSION"),
+        crate::identity::APP_ID
+    )
+}
+
+fn encode_form_urlencoded(fields: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for (i, (key, value)) in fields.iter().enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
+        append_form_component(&mut out, key);
+        out.push('=');
+        append_form_component(&mut out, value);
+    }
+    out
+}
+
+fn append_form_component(out: &mut String, value: &str) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for byte in value.as_bytes() {
+        match *byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(char::from(*byte));
+            }
+            b' ' => out.push('+'),
+            other => {
+                out.push('%');
+                out.push(char::from(HEX[(other >> 4) as usize]));
+                out.push(char::from(HEX[(other & 0x0f) as usize]));
+            }
+        }
+    }
+}
+
+fn token_set_secret_json(tokens: &TokenSet) -> Result<String, GitHubError> {
+    let mut map = Map::new();
+    map.insert(
+        "access_token".into(),
+        Value::String(tokens.access_token.clone()),
+    );
+    if let Some(refresh) = &tokens.refresh_token {
+        map.insert("refresh_token".into(), Value::String(refresh.clone()));
+    }
+    if let Some(expires_in) = tokens.expires_in {
+        map.insert("expires_in".into(), Value::Number(expires_in.into()));
+    }
+    if let Some(refresh_expires) = tokens.refresh_token_expires_in {
+        map.insert(
+            "refresh_token_expires_in".into(),
+            Value::Number(refresh_expires.into()),
+        );
+    }
+    if let Some(token_type) = &tokens.token_type {
+        map.insert("token_type".into(), Value::String(token_type.clone()));
+    }
+    serde_json::to_string(&Value::Object(map))
+        .map_err(|_| GitHubError::Json("could not encode token payload".into()))
+}
+
+fn parse_stored_token_set(secret: &str) -> Result<TokenSet, GitHubError> {
+    let value: Value = serde_json::from_str(secret)
+        .map_err(|_| GitHubError::Json("stored token payload is not JSON".into()))?;
+    let Value::Object(map) = value else {
+        return Err(GitHubError::Json(
+            "stored token payload is not a JSON object".into(),
+        ));
+    };
+    parse_token_set(&map)
+}
+
+fn sanitize_error_text(text: &str) -> String {
+    if text.contains("ghu_")
+        || text.contains("ghr_")
+        || text.contains("Bearer ")
+        || text.contains("access_token")
+        || text.contains("refresh_token")
+        || text.contains("Authorization")
+    {
+        "request failed".into()
+    } else {
+        text.to_string()
     }
 }
 
@@ -893,5 +1164,44 @@ mod tests {
             vec![("client_id".into(), TEST_CLIENT_ID.into())]
         );
         assert!(posts[0].fields.iter().all(|(key, _)| key != "scope"));
+    }
+
+    #[test]
+    fn t9_libsecret_attribute_map() {
+        assert_eq!(SECRET_SCHEMA_NAME, "io.github.gitmanager.GitManager");
+        assert_eq!(SECRET_SCHEMA_NAME, crate::identity::APP_ID);
+        assert_eq!(SECRET_ATTR_SERVICE, "service");
+        assert_eq!(SECRET_ATTR_HOST, "host");
+        assert_eq!(SECRET_ATTR_KIND, "kind");
+        assert_eq!(SECRET_SERVICE_GITHUB, "github");
+        assert_eq!(SECRET_HOST_GITHUB, "github.com");
+        assert_eq!(SECRET_KIND_OAUTH, "oauth");
+        let attrs = github_oauth_secret_attributes();
+        assert_eq!(attrs.len(), 3);
+        assert_eq!(attrs.get("service"), Some(&"github"));
+        assert_eq!(attrs.get("host"), Some(&"github.com"));
+        assert_eq!(attrs.get("kind"), Some(&"oauth"));
+        let debug = format!("{:?}", LibsecretTokenStore::new());
+        assert!(!debug.contains(FIXTURE_ACCESS));
+        assert!(!debug.contains("ghu_"));
+        assert!(!debug.contains("ghr_"));
+        assert!(!debug.contains("access_token"));
+    }
+
+    #[test]
+    fn t11_soup3_constructs_without_sending_empty_client_id_ok() {
+        let _transport = Soup3Transport::new();
+        let client = GitHubClient::new("");
+        assert!(!client.is_configured());
+        assert_eq!(client.client_id(), "");
+        assert_eq!(
+            github_user_agent(),
+            format!(
+                "{}/{} (+{})",
+                crate::identity::BINARY,
+                env!("CARGO_PKG_VERSION"),
+                crate::identity::APP_ID
+            )
+        );
     }
 }

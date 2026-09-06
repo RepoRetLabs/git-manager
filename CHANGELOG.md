@@ -163,3 +163,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Change-only hunk rules paint in the text vspace (they scroll with the file; no leftover overlay copies).
 - Preview Display Line Numbers drives one custom gutter; off hides digits; visible rows keep original aligned numbers.
 - Preview line numbers show again: the custom gutter now measures digit width instead of allocating a zero-width column.
+
+#### Security
+
+- GitHub OAuth access and refresh tokens **may** be stored in libsecret (schema `io.github.gitmanager.GitManager`, attributes `service=github`, `host=github.com`, `kind=oauth`). Sign in chrome is not shipped yet. Fetch and Push still use `auth-git2` and do not use this token.
