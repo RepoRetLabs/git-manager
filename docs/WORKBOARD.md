@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.57.0"
+version: "1.58.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/library-v4/OOO.md
+  - plan/archive/library-v4/OOO.md
   - plan/archive/library-v3/OOO.md
   - plan/archive/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
@@ -23,7 +23,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** library-v4  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -37,25 +37,18 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — library-v4
+## Active program — none
 
-Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
+No multi-phase program is `active`. Last program **library-v4** is complete (annex archived).
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Fast Ctrl+O; GitHub group collapsed until expand; `GET /user/repos` includes private |
-| **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
-| **Optional annex** | [docs/plan/library-v4/](./plan/library-v4/) |
-| **Smoke / gates** | S0: author checklist. S1: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`. Python skip |
-
-### Phases
+### Last program — library-v4 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA T1–T6 | `done` | `bb3b179` | Tracker: [library-v4/OOO.md](./plan/library-v4/OOO.md) |
-| S1 | Expander + skip remotes + visibility=all | `done` | — | T1–T6; [s1.md](./plan/library-v4/s1.md) |
+| S0 | Register annex + QA T1–T6 | `done` | `bb3b179` | Tracker: [archive/library-v4/OOO.md](./plan/archive/library-v4/OOO.md) |
+| S1 | Expander + skip remotes + visibility=all | `done` | `020c9cb` | T1–T6; [s1.md](./plan/archive/library-v4/s1.md) |
 
-### Last program — library-v3 (complete)
+### Prior program — library-v3 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -65,7 +58,8 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S1** GitHub expander + skip remotes + visibility=all (T1–T6).
+- 2026-09-06 **library-v4 complete.** S1 GitHub expander (`020c9cb`); annex archived.
+- 2026-09-06 **S1** GitHub expander + skip remotes + visibility=all (T1–T6) (`020c9cb`).
 - 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6 (`bb3b179`).
 - 2026-09-06 **library-v3 complete.** S2 Ctrl+O GitHub group (`55b4f59`); annex archived.
 - 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12) (`55b4f59`).
@@ -79,9 +73,6 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 - 2026-09-05 **github-v3 complete.** S6 OAuth as git HTTPS (`ca9f3ea`); annex archived.
 - 2026-09-05 **S6** OAuth as git HTTPS (T16–T17) (`ca9f3ea`).
 - 2026-09-05 **S5** In-app issues (T15) (`e09c090`).
-- 2026-09-05 **S4** In-app pull requests (T13–T14) (`1eaaae2`).
-- 2026-09-05 **S3** Create GitHub repository (T11–T12) (`2ee6123`).
-- 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10) (`b9c214f`).
 
 ---
 
@@ -99,11 +90,11 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-v4 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | push-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v3 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -111,6 +102,7 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 
 | Concern | Where |
 |---------|--------|
+| Ctrl+O GitHub expander | [library-v4](./plan/archive/library-v4/) (archived) |
 | Ctrl+O GitHub match | [library-v3](./plan/archive/library-v3/) (archived) |
 | Safe Push (fetch then pause Pull) | [push-v1](./plan/archive/push-v1/) (archived) |
 | GitHub workspace features | [github-v3](./plan/archive/github-v3/) (archived) |

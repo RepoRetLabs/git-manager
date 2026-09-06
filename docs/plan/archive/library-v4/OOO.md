@@ -9,17 +9,17 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # library-v4 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — opening Ctrl+O still does not `GET /user/repos`; expanding the GitHub group is explicit.
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — opening Ctrl+O still does not `GET /user/repos`; expanding the GitHub group is explicit.
 
 library-v3 painted every uncloned GitHub row and opened every local worktree (`list_remotes`) when Ctrl+O opened. That lags keyboard movement. `GET /user/repos` omitted `visibility=all`, so GitHub App user tokens often returned only public repos.
 
