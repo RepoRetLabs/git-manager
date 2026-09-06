@@ -45,7 +45,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO + QA contracts T1–T14 | `done` | `82b050d` | Tracker: [github-v1/OOO.md](./plan/github-v1/OOO.md) |
 | S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | `a7906bc` | T1–T8; [s1.md](./plan/github-v1/s1.md) |
-| S2 | libsecret + soup3 + SECURITY rewrite | `done` | — | T9–T11; [s2.md](./plan/github-v1/s2.md) |
+| S2 | libsecret + soup3 + SECURITY rewrite | `done` | `1c1559d` | T9–T11; [s2.md](./plan/github-v1/s2.md) |
 | S3 | GTK Sign in / Sign out + live `GET /user` | `open` | — | T12–T14; L4 |
 
 ### Last program — library-v2 (complete)
@@ -112,7 +112,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite. T9–T11. Next is S3.
+- 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11. Next is S3.
 - 2026-09-05 **S2** `active` — libsecret + soup3 + SECURITY rewrite. T9–T11.
 - 2026-09-05 **S1** device-flow protocol + `GET /user` (`a7906bc`). T1–T8. Next was S2.
 - 2026-09-05 **S1** `active` — device-flow protocol + `GET /user` (mock HTTP). T1–T8.
