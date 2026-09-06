@@ -6110,6 +6110,14 @@ fn start_github_sign_in(reload: &HistoryReload) {
                     });
                     return;
                 }
+                // Poll success/error calls dialog.close(), which emits this
+                // cancel response. Do not borrow the session if finish() still
+                // holds it, and do not treat that close as a user cancel.
+                if !github_sign_in_should_treat_close_as_cancel(
+                    session.try_borrow().map(|s| s.finished).unwrap_or(true),
+                ) {
+                    return;
+                }
                 cancel_github_sign_in(&session, &reload);
             }
         ),
@@ -6142,8 +6150,16 @@ fn open_github_verification(reload: &HistoryReload, uri: &str) {
     }
 }
 
+/// `dialog.close()` from a poll finish emits the cancel response while the
+/// finish function may still be on the stack. Nested `borrow_mut` panics.
+fn github_sign_in_should_treat_close_as_cancel(finished: bool) -> bool {
+    !finished
+}
+
 fn cancel_github_sign_in(session: &Rc<RefCell<GithubSignInSession>>, reload: &HistoryReload) {
-    let mut state = session.borrow_mut();
+    let Ok(mut state) = session.try_borrow_mut() else {
+        return;
+    };
     if state.finished {
         return;
     }
@@ -6214,6 +6230,9 @@ fn github_poll_tick(session: &Rc<RefCell<GithubSignInSession>>, reload: &History
             schedule_github_poll(Rc::clone(session), reload.clone(), github_poll_delay(next));
         }
         Ok(github::PollStatus::Success(tokens)) => {
+            if session.borrow().cancelled || session.borrow().finished {
+                return;
+            }
             finish_github_sign_in_success(session, reload, tokens);
         }
         Ok(github::PollStatus::Denied) => {
@@ -6237,20 +6256,40 @@ fn finish_github_sign_in_error(
     reload: &HistoryReload,
     message: &str,
 ) {
-    {
-        let mut state = session.borrow_mut();
-        if state.finished {
-            return;
-        }
-        state.finished = true;
-        state.cancelled = true;
-        if let Some(id) = state.poll_id.take() {
-            id.remove();
-        }
-        state.dialog.close();
-    }
+    let Some(dialog) = take_github_sign_in_dialog(session) else {
+        return;
+    };
     reload.github_sign_in_busy.set(false);
+    dialog.close();
     reload.overlay.add_toast(adw::Toast::new(message));
+}
+
+fn take_github_sign_in_dialog(
+    session: &Rc<RefCell<GithubSignInSession>>,
+) -> Option<adw::AlertDialog> {
+    let mut state = session.borrow_mut();
+    let mut finished = state.finished;
+    let mut cancelled = state.cancelled;
+    if !github_sign_in_mark_done(&mut finished, &mut cancelled) {
+        return None;
+    }
+    state.finished = finished;
+    state.cancelled = cancelled;
+    if let Some(id) = state.poll_id.take() {
+        id.remove();
+    }
+    Some(state.dialog.clone())
+}
+
+/// Mark the session finished. Caller must drop the RefCell borrow before
+/// `dialog.close()` (Adw emits `response` on close).
+fn github_sign_in_mark_done(finished: &mut bool, cancelled: &mut bool) -> bool {
+    if *finished {
+        return false;
+    }
+    *finished = true;
+    *cancelled = true;
+    true
 }
 
 fn finish_github_sign_in_success(
@@ -6258,19 +6297,11 @@ fn finish_github_sign_in_success(
     reload: &HistoryReload,
     tokens: github::TokenSet,
 ) {
-    {
-        let mut state = session.borrow_mut();
-        if state.finished || state.cancelled {
-            return;
-        }
-        state.finished = true;
-        state.cancelled = true;
-        if let Some(id) = state.poll_id.take() {
-            id.remove();
-        }
-        state.dialog.close();
-    }
+    let Some(dialog) = take_github_sign_in_dialog(session) else {
+        return;
+    };
     reload.github_sign_in_busy.set(false);
+    dialog.close();
 
     let mut store = github::LibsecretTokenStore::new();
     if let Err(err) = store.save(&tokens) {
@@ -8172,6 +8203,44 @@ fn wire_fullscreen_chrome(
         apply_state,
         move |window| apply_state(window)
     ));
+}
+
+#[cfg(test)]
+mod github_sign_in_session {
+    use super::{github_sign_in_mark_done, github_sign_in_should_treat_close_as_cancel};
+
+    #[test]
+    fn t15_close_after_finish_is_not_user_cancel() {
+        assert!(github_sign_in_should_treat_close_as_cancel(false));
+        assert!(!github_sign_in_should_treat_close_as_cancel(true));
+    }
+
+    #[test]
+    fn t15_mark_done_is_idempotent() {
+        let mut finished = false;
+        let mut cancelled = false;
+        assert!(github_sign_in_mark_done(&mut finished, &mut cancelled));
+        assert!(finished && cancelled);
+        assert!(!github_sign_in_mark_done(&mut finished, &mut cancelled));
+    }
+
+    #[test]
+    fn t15_nested_borrow_after_mark_does_not_panic() {
+        use std::cell::RefCell;
+        let session = RefCell::new((false, false));
+        let should_close = {
+            let mut state = session.borrow_mut();
+            let mut finished = state.0;
+            let mut cancelled = state.1;
+            let ok = github_sign_in_mark_done(&mut finished, &mut cancelled);
+            state.0 = finished;
+            state.1 = cancelled;
+            ok
+        };
+        assert!(should_close);
+        let nested = session.try_borrow_mut().expect("borrow after mark");
+        assert!(!github_sign_in_should_treat_close_as_cancel(nested.0));
+    }
 }
 
 #[cfg(test)]
