@@ -1,19 +1,17 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.52.0"
+version: "1.53.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/library-v3/OOO.md
   - plan/archive/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
-  - plan/archive/github-v2/OOO.md
-  - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
-  - plan/archive/pane-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -24,7 +22,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** none  
+**Primary program:** library-v3  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -38,113 +36,28 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — library-v3
 
-No multi-phase program is `active`. Last program **push-v1** is complete (annex archived).
+Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repos sit below Repositories and above Folders; select-to-clone.
 
-### Last program — push-v1 (complete)
+| Field | Value |
+|-------|--------|
+| **Goal** | Signed-in GitHub repos participate in the Ctrl+O library (badge + uncloned group + confirm clone) without HTTP on picker open |
+| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
+| **Optional annex** | [docs/plan/library-v3/](./plan/library-v3/) |
+| **Smoke / gates** | S0: author checklist. S1–S2: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`. Python skip |
 
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + QA contracts T1–T12 | `done` | `216fdf8` | Tracker: [archive/push-v1/OOO.md](./plan/archive/push-v1/OOO.md) |
-| S1 | Classify HEAD vs upstream (even/ahead/behind/diverged) | `done` | `122c93d` | T1–T4; [s1.md](./plan/archive/push-v1/s1.md) |
-| S2 | Push diagnostic + Pull + SECURITY | `done` | `f37b7c4` | T5–T12; [s2.md](./plan/archive/push-v1/s2.md) |
-| S3 | Pull from pause + SECURITY | `cancelled` | — | Merged into S2 so pause Pull is not a stub |
-
-### Prior program — github-v3 (complete)
+### Phases
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + remaining feature map + QA T1–T17 | `done` | `da1cf4c` | Tracker: [archive/github-v3/OOO.md](./plan/archive/github-v3/OOO.md) |
-| S1 | Open / compare / new PR in the browser | `done` | `fc51ccb` | T1–T7; [s1.md](./plan/archive/github-v3/s1.md) |
-| S2 | Clone from GitHub (list + projects-grant jail) | `done` | `b9c214f` | T8–T10; [s2.md](./plan/archive/github-v3/s2.md) |
-| S3 | Create GitHub repository | `done` | `2ee6123` | T11–T12; [s3.md](./plan/archive/github-v3/s3.md) |
-| S4 | In-app pull requests | `done` | `1eaaae2` | T13–T14; [s4.md](./plan/archive/github-v3/s4.md) |
-| S5 | In-app issues | `done` | `e09c090` | T15; [s5.md](./plan/archive/github-v3/s5.md) |
-| S6 | OAuth token as git HTTPS | `done` | `ca9f3ea` | T16–T17; [s6.md](./plan/archive/github-v3/s6.md) |
-
-### Prior program — github-v2 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | `1a0a055` | Tracker: [archive/github-v2/OOO.md](./plan/archive/github-v2/OOO.md) |
-| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `done` | `3e025c9` | T1–T9; [s1.md](./plan/archive/github-v2/s1.md) |
-| S2 | GTK GitHub page + content host + switchers + Ctrl step | `done` | `85f148a` | T10–T12; [s2.md](./plan/archive/github-v2/s2.md) |
-| S3 | GitHub home (Sign in CTA, login, local remotes) | `done` | `99c93cd` | T13–T15; [s3.md](./plan/archive/github-v2/s3.md) |
-
-### Prior program — github-v1 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts T1–T14 | `done` | `82b050d` | Tracker: [archive/github-v1/OOO.md](./plan/archive/github-v1/OOO.md) |
-| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | `a7906bc` | T1–T8; [s1.md](./plan/archive/github-v1/s1.md) |
-| S2 | libsecret + soup3 + SECURITY rewrite | `done` | `1c1559d` | T9–T11; [s2.md](./plan/archive/github-v1/s2.md) |
-| S3 | GTK Sign in / Sign out + live `GET /user` | `done` | `3f55aab` | T12–T14; [s3.md](./plan/archive/github-v1/s3.md) |
-
-### Prior program — library-v2 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts T1–T12 | `done` | `8a12e24` | Tracker: [archive/library-v2/OOO.md](./plan/archive/library-v2/OOO.md) |
-| S1 | Repositories vs Folders lists; picker nav | `done` | `1315ea6` | T1–T6; [s1.md](./plan/archive/library-v2/s1.md) |
-| S2 | Initiate Git + Name/Email dialog + GSettings autofill | `done` | `f4895b3` | T7–T12; [s2.md](./plan/archive/library-v2/s2.md) |
-
-### Prior program — pane-v1 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | `3832083` | Tracker: [archive/pane-v1/OOO.md](./plan/archive/pane-v1/OOO.md) |
-| S1 | Right OverlaySplitView; Temporary overlay vs Persistent dock; F4 | `done` | `1c1ebb3` | pin fix `6cd34eb` |
-| S2 | AdwTabView tabs; last close hides pane | `done` | `c3c672e` | [s2.md](./plan/archive/pane-v1/s2.md) |
-| S3 | VTE terminal + SECURITY + meson/Debian | `done` | `3ab157b` | [s3.md](./plan/archive/pane-v1/s3.md) |
-
-### Prior program — work-v2 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts | `done` | `3bfc1b6` | Tracker: [archive/work-v2/OOO.md](./plan/archive/work-v2/OOO.md) |
-| S1 | Unified width + `SidebarSlide` helpers | `done` | `9536e91` | Both modes 240–300 / 0.27 |
-| S2 | Switcher buttons + stack animation + L4 | `done` | `d8ad02f` | DropDown removed; G2–G3; L4 |
-
-### Prior program — kit-upgrade-2.13 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| K0 | Register annex + focused merge inventory | `done` | `9f75e06` | Tracker: [archive/kit-upgrade-2.13/OOO.md](./plan/archive/kit-upgrade-2.13/OOO.md) |
-| K1 | Merge portable `kit/` payload; restore cert-track overlay | `done` | `70ff9af` | files.md in; SETUP absent; cert pair still tracked |
-| K2 | Overlay filled `kit/RULES.md`; baseline 2.13.0 | `done` | `5f10967` | files.md map row; commit-note Must; baseline 2.13.0 |
-| K3 | Project CHANGELOG + docs-only verify + archive | `done` | `f241d5d` | One kit-upgrade note; annex archived |
-
-### Prior program — work-v1 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| W0 | Worktree/index `FileSides` + `default_sidebar_mode` | `done` | `4cde197` | Tracker: [archive/work-v1/w0.md](./plan/archive/work-v1/w0.md) |
-| W1 | One split; Changes/History dropdown; remove HeaderBar cluster | `done` | `1635823` | Tracker: [archive/work-v1/w1.md](./plan/archive/work-v1/w1.md) |
-| W2 | Changes rows clickable → A/B; composer on content bar | `done` | `fd530cb` | Tracker: [archive/work-v1/w2.md](./plan/archive/work-v1/w2.md) |
-| W3 | Conflicts wizard under Changes; auto-mode on repo open | `done` | `bcadca7` | Tracker: [archive/work-v1/w3.md](./plan/archive/work-v1/w3.md) |
-
-### Prior program — home-v1 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| H1 | Path button + repository panel | `done` | `38c8087` | Tracker: [archive/home-v1/h1.md](./plan/archive/home-v1/h1.md) |
-| H1b | Panel: no recents section; last-opened then mtime; Choose Folder at bottom | `done` | `3d35496` | Tracker: [archive/home-v1/h1b.md](./plan/archive/home-v1/h1b.md) |
-| H1c | Overlay dropdown: no canvas shift; 90% window height; width = path button | `done` | `cddf97e` | Tracker: [archive/home-v1/h1c.md](./plan/archive/home-v1/h1c.md) |
-| H2 | Hide Fetch/Push/F9/modes until a repo is open | `done` | `f55965f` | Tracker: [archive/home-v1/h2.md](./plan/archive/home-v1/h2.md) |
-| H3 | Close repository returns to empty canvas; panel stays | `done` | `604f0a1` | Tracker: [archive/home-v1/h3.md](./plan/archive/home-v1/h3.md) |
-
-### Prior program — library-v1 (complete)
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| P0 | Projects-folder grant (GSettings + Preferences + honest copy) | `done` | `b2b0c18` | Tracker: [archive/library-v1/p0.md](./plan/archive/library-v1/p0.md) |
-| P1 | `list_worktrees_under` + path jail after canonicalize | `done` | `641a56a` | Tracker: [archive/library-v1/p1.md](./plan/archive/library-v1/p1.md) |
-| P2 | In-app explorer (worktree rows, real paths) | `done` | `2a194d8` | Tracker: [archive/library-v1/p2.md](./plan/archive/library-v1/p2.md) |
-| P3 | Visible-row local needs-work; no fetch | `done` | `7883afe` | Tracker: [archive/library-v1/p3.md](./plan/archive/library-v1/p3.md) |
+| S0 | Register annex + QA contracts T1–T12 | `done` | — | Tracker: [library-v3/OOO.md](./plan/library-v3/OOO.md) |
+| S1 | Match cloned remotes to GitHub list (partition) | `open` | — | T1–T8; [OOO S1 brief](./plan/library-v3/OOO.md) |
+| S2 | Picker indicator + GitHub group + clone + SECURITY | `open` | — | T9–T12 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **library-v3**. S0 Ctrl+O GitHub match map + QA T1–T12.
 - 2026-09-06 **push-v1 complete.** S2 Push diagnostic + Pull (`f37b7c4`); annex archived.
 - 2026-09-06 **S2** Push diagnostic + Pull (T5–T12) (`f37b7c4`).
 - 2026-09-06 **S1** Classify HEAD vs upstream (T1–T4) (`122c93d`).
@@ -159,12 +72,6 @@ No multi-phase program is `active`. Last program **push-v1** is complete (annex 
 - 2026-09-05 **S1** Open / Compare / Open pull request in the browser (T1–T7) (`fc51ccb`).
 - 2026-09-05 Registered **github-v3**. S0 remaining GitHub feature map + QA T1–T17 (`da1cf4c`).
 - 2026-09-05 **github-v2 complete.** S3 home (`99c93cd`); annex archived.
-- 2026-09-05 **S3** GitHub home (T13–T15) (`99c93cd`).
-- 2026-09-05 **S2** GitHub GTK page + switchers + Ctrl step (T10–T12) (`85f148a`).
-- 2026-09-05 **S1** GitHub mode helpers (T1–T9) (`3e025c9`).
-- 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
-- 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
-- 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`).
 
 ---
 
@@ -194,6 +101,7 @@ No multi-phase program is `active`. Last program **push-v1** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Ctrl+O GitHub match (this program) | [library-v3](./plan/library-v3/) |
 | Safe Push (fetch then pause Pull) | [push-v1](./plan/archive/push-v1/) (archived) |
 | GitHub workspace features | [github-v3](./plan/archive/github-v3/) (archived) |
 | GitHub workspace (mode above Changes) | [github-v2](./plan/archive/github-v2/) (archived) |
