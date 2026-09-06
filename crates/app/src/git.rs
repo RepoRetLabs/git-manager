@@ -16,7 +16,8 @@
 //! [`HttpsPlaintextAuth`] for HTTPS github.com; the token is not written to
 //! git config. SSH remotes still use the SSH agent.
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
-//! fetch, push, or merge. [`add_origin`] sets `origin` once and refuses
+//! fetch, push, or merge. [`pull_upstream`] merges the tracking tip into
+//! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
 //! userinfo.
 
 use std::cmp::Ordering;
@@ -1855,18 +1856,15 @@ fn push_target(
 }
 
 /// Short id length in Debug/Display (T4).
-#[allow(dead_code)]
 const TIP_SHORT_LEN: usize = 7;
 
 /// One commit tip for Push classify (full id + subject). Debug shows the short id.
-#[allow(dead_code)]
 #[derive(Clone, PartialEq, Eq)]
 pub struct CommitTip {
     id: String,
     subject: String,
 }
 
-#[allow(dead_code)]
 impl CommitTip {
     fn from_commit(commit: &git2::Commit<'_>) -> Self {
         Self {
@@ -1876,6 +1874,7 @@ impl CommitTip {
     }
 
     #[must_use]
+    #[allow(dead_code)]
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -1908,7 +1907,6 @@ impl fmt::Display for CommitTip {
 }
 
 /// HEAD versus the upstream tracking tip. Does not fetch, push, or merge.
-#[allow(dead_code)]
 #[derive(Clone, PartialEq, Eq)]
 pub enum PushReadiness {
     Even {
@@ -1932,9 +1930,9 @@ pub enum PushReadiness {
     },
 }
 
-#[allow(dead_code)]
 impl PushReadiness {
     #[must_use]
+    #[allow(dead_code)]
     pub fn may_push(&self) -> bool {
         matches!(self, Self::Ahead { .. } | Self::NoUpstream { .. })
     }
@@ -1960,6 +1958,32 @@ impl PushReadiness {
             Self::NoUpstream { .. } => None,
         }
     }
+}
+
+/// What Push should do after classify (T6–T8). There is no force action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushAction {
+    SkipEven,
+    ConfirmPush,
+    PauseForPull,
+}
+
+/// Map readiness to the Push UI. Does not fetch, push, or merge.
+#[must_use]
+pub fn push_action(readiness: &PushReadiness) -> PushAction {
+    match readiness {
+        PushReadiness::Even { .. } => PushAction::SkipEven,
+        PushReadiness::Ahead { .. } | PushReadiness::NoUpstream { .. } => PushAction::ConfirmPush,
+        PushReadiness::Behind { .. } | PushReadiness::Diverged { .. } => PushAction::PauseForPull,
+    }
+}
+
+/// Result of merging the upstream tracking tip into HEAD. Does not push.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullResult {
+    FastForward,
+    Merged,
+    Conflicts,
 }
 
 impl fmt::Debug for PushReadiness {
@@ -2013,12 +2037,10 @@ impl fmt::Display for PushReadiness {
     }
 }
 
-#[allow(dead_code)]
 fn commit_tip(repo: &git2::Repository, oid: git2::Oid) -> Result<CommitTip, git2::Error> {
     Ok(CommitTip::from_commit(&repo.find_commit(oid)?))
 }
 
-#[allow(dead_code)]
 fn upstream_tracking_oid(
     repo: &git2::Repository,
     branch: &str,
@@ -2045,7 +2067,6 @@ fn upstream_tracking_oid(
     }
 }
 
-#[allow(dead_code)]
 fn classify_oids(
     repo: &git2::Repository,
     head: git2::Oid,
@@ -2077,7 +2098,6 @@ fn classify_oids(
 }
 
 /// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
-#[allow(dead_code)]
 pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
     let repo = open_repository(path)?;
     let head = match repo.head() {
@@ -2103,6 +2123,92 @@ pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error
         });
     };
     classify_oids(&repo, head_oid, upstream_oid)
+}
+
+/// Merge the upstream tracking tip into HEAD. No rebase. Does not push (T11).
+pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            return Err(git2::Error::from_str("unborn HEAD"));
+        }
+        Err(err) => return Err(err),
+    };
+    if repo.head_detached()? || !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head_oid = head
+        .target()
+        .ok_or_else(|| git2::Error::from_str("unborn HEAD"))?;
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
+        .to_string();
+    if merge_head_oid(&repo)?.is_some() {
+        return Err(git2::Error::from_str("merge in progress"));
+    }
+    let status = worktree_status(&repo)?;
+    if status.has_conflicts() || !status.is_clean() {
+        return Err(git2::Error::from_str("dirty worktree"));
+    }
+    let Some(upstream_oid) = upstream_tracking_oid(&repo, &branch)? else {
+        return Err(git2::Error::from_str("no upstream"));
+    };
+    if head_oid == upstream_oid {
+        return Ok(PullResult::FastForward);
+    }
+    let annotated = repo.find_annotated_commit(upstream_oid)?;
+    let (analysis, _) = repo.merge_analysis(&[&annotated])?;
+    if analysis.is_up_to_date() {
+        return Ok(PullResult::FastForward);
+    }
+    let local_ref = format!("refs/heads/{branch}");
+    if analysis.is_fast_forward() {
+        let mut reference = repo.find_reference(&local_ref)?;
+        reference.set_target(upstream_oid, "pull: fast-forward")?;
+        repo.set_head(&local_ref)?;
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.disable_filters(true);
+        repo.checkout_head(Some(&mut checkout))?;
+        return Ok(PullResult::FastForward);
+    }
+    if !analysis.is_normal() {
+        return Err(git2::Error::from_str("cannot merge"));
+    }
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout
+        .allow_conflicts(true)
+        .conflict_style_merge(true)
+        .disable_filters(true);
+    repo.merge(&[&annotated], None, Some(&mut checkout))?;
+    let mut index = repo.index()?;
+    if index.has_conflicts() {
+        return Ok(PullResult::Conflicts);
+    }
+    index.write()?;
+    let tree_id = index.write_tree()?;
+    let tree = repo.find_tree(tree_id)?;
+    let sig = repo.signature()?;
+    let parent = repo.find_commit(head_oid)?;
+    let merge_parent = repo.find_commit(upstream_oid)?;
+    let label = repo
+        .branch_upstream_name(&local_ref)
+        .ok()
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "upstream".to_string());
+    let message = format!("Merge {label}");
+    repo.commit(
+        Some("HEAD"),
+        &sig,
+        &sig,
+        &message,
+        &tree,
+        &[&parent, &merge_parent],
+    )?;
+    repo.cleanup_state()?;
+    Ok(PullResult::Merged)
 }
 
 fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid>, git2::Error> {
@@ -4139,6 +4245,93 @@ Binary files /dev/null and b/nul.bin differ
         assert!(leaked_debug.contains("aaaaaaa"));
         assert!(!leaked_debug.contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
         assert_eq!(tokenish.short_id(), "abc1234");
+    }
+
+    #[test]
+    fn t6_t7_t8_push_action_pauses_behind_and_never_forces() {
+        let (origin, _parent, dest) = clone_fixture();
+        let even = classify_push_readiness(&dest).expect("even");
+        assert_eq!(push_action(&even), PushAction::SkipEven);
+
+        extra_commit(&dest, "ahead", "ahead\n", 1_800_000_300);
+        let ahead = classify_push_readiness(&dest).expect("ahead");
+        assert_eq!(push_action(&ahead), PushAction::ConfirmPush);
+        assert_ne!(push_action(&ahead), PushAction::PauseForPull);
+
+        extra_commit(origin.path(), "behind", "behind\n", 1_800_000_360);
+        fetch_remote(&dest, "origin", None).expect("fetch");
+        let diverged = classify_push_readiness(&dest).expect("diverged");
+        assert_eq!(push_action(&diverged), PushAction::PauseForPull);
+
+        let (origin_b, _parent_b, dest_b) = clone_fixture();
+        extra_commit(origin_b.path(), "only behind", "ob\n", 1_800_000_380);
+        fetch_remote(&dest_b, "origin", None).expect("fetch behind");
+        let behind = classify_push_readiness(&dest_b).expect("behind");
+        assert_eq!(push_action(&behind), PushAction::PauseForPull);
+
+        let missing = tempfile::tempdir().expect("missing");
+        drop(build_fixture(missing.path()));
+        let none = classify_push_readiness(missing.path()).expect("none");
+        assert_eq!(push_action(&none), PushAction::ConfirmPush);
+    }
+
+    #[test]
+    fn t9_pull_refuses_dirty_or_conflicted() {
+        let (_origin, _parent, dest) = clone_fixture();
+        std::fs::write(dest.join("note.txt"), "dirty\n").expect("dirty");
+        let err = pull_upstream(&dest).expect_err("dirty");
+        assert!(err.message().contains("dirty"), "{}", err.message());
+
+        let tmp = tempfile::tempdir().expect("conflicted");
+        drop(two_file_merge_conflict(tmp.path()));
+        let err = pull_upstream(tmp.path()).expect_err("conflicted");
+        assert!(
+            err.message().contains("dirty") || err.message().contains("merge"),
+            "{}",
+            err.message()
+        );
+    }
+
+    #[test]
+    fn t10_t11_pull_merges_without_push() {
+        let (origin, _parent, dest) = clone_fixture();
+        extra_commit(origin.path(), "origin behind", "behind\n", 1_800_000_460);
+        fetch_remote(&dest, "origin", None).expect("fetch");
+        let origin_oid = open_repository(origin.path())
+            .expect("origin")
+            .refname_to_id("HEAD")
+            .expect("origin head");
+        assert_eq!(pull_upstream(&dest).expect("ff"), PullResult::FastForward);
+        assert!(!merge_in_progress(&dest).expect("no merge"));
+        let origin_after = open_repository(origin.path())
+            .expect("origin")
+            .refname_to_id("HEAD")
+            .expect("origin head");
+        assert_eq!(origin_oid, origin_after);
+
+        let (origin_d, _parent_d, dest_d) = clone_fixture();
+        extra_commit(&dest_d, "local diverge", "local-d\n", 1_800_000_520);
+        extra_commit(
+            origin_d.path(),
+            "origin diverge",
+            "origin-d\n",
+            1_800_000_580,
+        );
+        fetch_remote(&dest_d, "origin", None).expect("fetch");
+        assert_eq!(
+            pull_upstream(&dest_d).expect("conflicts"),
+            PullResult::Conflicts
+        );
+        assert!(merge_in_progress(&dest_d).expect("MERGE_HEAD"));
+        let origin_d_oid = open_repository(origin_d.path())
+            .expect("origin")
+            .refname_to_id("HEAD")
+            .expect("head");
+        let origin_d_after = open_repository(origin_d.path())
+            .expect("origin")
+            .refname_to_id("HEAD")
+            .expect("head");
+        assert_eq!(origin_d_oid, origin_d_after);
     }
 
     #[test]

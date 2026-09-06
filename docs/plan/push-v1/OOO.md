@@ -1,7 +1,7 @@
 ---
 title: "push-v1 — order of operations"
 description: Owns the safe-Push feature map, QA contracts, and phased order of operations for fetch-then-compare-then-pause before push.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -104,7 +104,7 @@ push-v1    Safe Push (this program)
         │
         ├─ S0  Annex + QA T1–T12                    [shipped]
         ├─ S1  Classify HEAD vs upstream            [shipped]
-        └─ S2  Push diagnostic + Pull + SECURITY    [open]
+        └─ S2  Push diagnostic + Pull + SECURITY    [shipped]
 ```
 
 | Phase | In the Push action | Needs | Must not |
@@ -217,7 +217,7 @@ Tracker for S1 is filled when S1 is `active`.
 
 ### Active phase brief
 
-S0 is **`done`** (`216fdf8`). S1 is **`done`** this change set. S2 is **`open`**.
+S0 is **`done`** (`216fdf8`). S1 is **`done`** (`122c93d`). S2 is **`done`** this change set.
 
 ### S1
 
@@ -275,6 +275,7 @@ Rollback: S1 unused if S2 never ships. S2 unused if the user still Fetches by ha
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S2: Push diagnostic + Pull + T5–T12 + SECURITY (2026-09-06) |
 | 1.0.2 | S1: classify HEAD vs upstream + T1–T4 (2026-09-06) |
 | 1.0.1 | Merge former S3 into S2 (Pull + SECURITY same set as diagnostic fetch; no stub Pull) (2026-09-06) |
 | 1.0.0 | S0: safe-Push map + QA T1–T12 (2026-09-06) |

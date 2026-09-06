@@ -377,7 +377,7 @@ pub fn github_mode_enter_uses_transport() -> bool {
 pub enum GithubNetworkReason {
     /// User confirmed Clone, Create, or Push in a dialog (T10, T11, T17).
     UserConfirm,
-    /// User invoked Fetch from the menu (T17).
+    /// User invoked Fetch from the menu, or Push diagnostic fetch (T5, T17).
     UserAction,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,
@@ -431,6 +431,12 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
         reason,
         GithubNetworkReason::UserConfirm | GithubNetworkReason::UserAction
     )
+}
+
+/// Push diagnostic fetch is explicit only (T5). Not on open, timer, or mode enter.
+#[must_use]
+pub fn github_push_diagnostic_is_allowed(reason: GithubNetworkReason) -> bool {
+    github_oauth_git_https_is_allowed(reason)
 }
 
 /// OAuth credentials for HTTPS github.com git (T16). SSH and other hosts are `None`.
@@ -2688,6 +2694,26 @@ mod tests {
             GithubNetworkReason::Timer
         ));
         assert!(!github_oauth_git_https_is_allowed(
+            GithubNetworkReason::OpenRepo
+        ));
+        assert!(!github_mode_enter_uses_transport());
+    }
+
+    #[test]
+    fn t5_push_diagnostic_fetch_is_explicit() {
+        assert!(github_push_diagnostic_is_allowed(
+            GithubNetworkReason::UserAction
+        ));
+        assert!(github_push_diagnostic_is_allowed(
+            GithubNetworkReason::UserConfirm
+        ));
+        assert!(!github_push_diagnostic_is_allowed(
+            GithubNetworkReason::ModeEnter
+        ));
+        assert!(!github_push_diagnostic_is_allowed(
+            GithubNetworkReason::Timer
+        ));
+        assert!(!github_push_diagnostic_is_allowed(
             GithubNetworkReason::OpenRepo
         ));
         assert!(!github_mode_enter_uses_transport());

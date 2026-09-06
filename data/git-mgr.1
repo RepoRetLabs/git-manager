@@ -12,6 +12,8 @@ It walks a repository on this machine, lists commits in an accordion,
 and previews each file before and after.
 Opening a repository does not use the network.
 Fetch and Push are explicit actions in the application.
+Push fetches first and pauses if the remote has commits
+you lack; Pull merges those commits into HEAD.
 .PP
 History browse is read-only.
 Restore of one local branch is confirmed in the application
@@ -21,7 +23,8 @@ and uses the Git user.name / user.email identity.
 Merge-conflict resolution (ours/theirs/result) is confirmed
 in the application; it does not run a mergetool.
 Fetch and Push use Git’s credential helper or the SSH agent
-(not this command line). HTTPS github.com remotes may use
+(not this command line). Push fetches before it pushes.
+HTTPS github.com remotes may use
 the signed-in GitHub token as x-access-token; it is not
 written to git config. They do not run on startup.
 Sign in with GitHub is an explicit action in the primary menu.

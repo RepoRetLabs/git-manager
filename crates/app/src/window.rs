@@ -6327,6 +6327,12 @@ fn do_fetch(reload: &HistoryReload) {
 }
 
 fn confirm_push(reload: &HistoryReload) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_push_diagnostic_is_allowed(github::GithubNetworkReason::UserAction) {
+        return;
+    }
     let Some(path) = reload.opened_repo.borrow().clone() else {
         reload
             .overlay
@@ -6348,15 +6354,56 @@ fn confirm_push(reload: &HistoryReload) {
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     }
+    let remote_name = git::default_remote_name(&remotes)
+        .unwrap_or("origin")
+        .to_string();
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == remote_name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
+    if let Err(err) = git::fetch_remote(&path, &remote_name, auth.as_ref()) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}")));
+        return;
+    }
+    reload_history_scope(&path, reload);
+    let readiness = match git::classify_push_readiness(&path) {
+        Ok(readiness) => readiness,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not compare with {remote_name}: {err}"
+            )));
+            return;
+        }
+    };
+    match git::push_action(&readiness) {
+        git::PushAction::SkipEven => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Already up to date with {remote_name}."
+            )));
+        }
+        git::PushAction::ConfirmPush => present_push_confirm(reload, &path, &remotes, &remote_name),
+        git::PushAction::PauseForPull => {
+            present_push_pause(reload, &path, &remote_name, &readiness)
+        }
+    }
+}
+
+fn present_push_confirm(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remotes: &[git::RemoteInfo],
+    remote_name: &str,
+) {
     let branch = reload
         .selected_branch
         .borrow()
         .clone()
         .filter(|name| name != VIEW_ALL_LABEL)
         .unwrap_or_else(|| "HEAD".to_string());
-    let remote_name = git::default_remote_name(&remotes)
-        .unwrap_or("origin")
-        .to_string();
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Push {branch}?"))
         .body(format!(
@@ -6368,6 +6415,9 @@ fn confirm_push(reload: &HistoryReload) {
     dialog.set_response_appearance("push", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
+    let path = path.to_path_buf();
+    let remotes = remotes.to_vec();
+    let remote_name = remote_name.to_string();
     dialog.connect_response(
         None,
         clone!(
@@ -6377,30 +6427,98 @@ fn confirm_push(reload: &HistoryReload) {
                 if response != "push" {
                     return;
                 }
-                let url = remotes
-                    .iter()
-                    .find(|remote| remote.name == remote_name)
-                    .map(|remote| remote.url.clone())
-                    .unwrap_or_default();
-                let auth = github_https_auth_for_fetch_push(
-                    &url,
-                    github::GithubNetworkReason::UserConfirm,
-                );
-                match git::push_current_branch(&path, auth.as_ref()) {
-                    Ok((remote, dst)) => {
-                        reload
-                            .overlay
-                            .add_toast(adw::Toast::new(&format!("Pushed to {remote} ({dst}).")));
-                        reload_history_scope(&path, &reload);
-                    }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
-                }
+                execute_push(&reload, &path, &remotes, &remote_name);
             }
         ),
     );
     dialog.present(Some(&reload.overlay));
+}
+
+fn present_push_pause(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remote_name: &str,
+    readiness: &git::PushReadiness,
+) {
+    let head = readiness.head();
+    let upstream = readiness.upstream();
+    let origin_line = match upstream {
+        Some(tip) => format!("{remote_name} is {} ({}).", tip.short_id(), tip.subject()),
+        None => format!("{remote_name} has no tracking tip."),
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Cannot push yet")
+        .body(format!(
+            "HEAD is {} ({}).\n{origin_line}\nPull to merge, then Push again. This is not a force push.",
+            head.short_id(),
+            head.subject()
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("pull", "Pull");
+    dialog.set_response_appearance("pull", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let path = path.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "pull" {
+                    return;
+                }
+                match git::pull_upstream(&path) {
+                    Ok(git::PullResult::FastForward) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Pulled (fast-forward). Push again if you have commits to publish.",
+                        ));
+                    }
+                    Ok(git::PullResult::Merged) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Merged into this branch. Push again to publish.",
+                        ));
+                    }
+                    Ok(git::PullResult::Conflicts) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Pull left conflicts. Resolve them in Changes, then commit.",
+                        ));
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}"))),
+                }
+                reload_history_scope(&path, &reload);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn execute_push(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remotes: &[git::RemoteInfo],
+    remote_name: &str,
+) {
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == remote_name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
+    match git::push_current_branch(path, auth.as_ref()) {
+        Ok((remote, dst)) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Pushed to {remote} ({dst}).")));
+            reload_history_scope(path, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
+    }
 }
 
 fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
