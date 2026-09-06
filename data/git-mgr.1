@@ -22,6 +22,9 @@ Merge-conflict resolution (ours/theirs/result) is confirmed
 in the application; it does not run a mergetool.
 Fetch and Push use Git’s credential helper or the SSH agent
 (not this command line). They do not run on startup.
+Sign in with GitHub is an explicit action in the primary menu.
+It does not run on startup.
+Access tokens are stored in the desktop keyring, not GSettings.
 .PP
 Each
 .I PATH
@@ -164,7 +167,8 @@ The process failed to start, or GTK/GIO reported an error.
 .B io.github.gitmanager.GitManager
 GSettings schema (path
 .IR /io/github/gitmanager/GitManager/ ).
-Stores style, preview display, and recent repository paths only.
+Stores style, preview display, recent repository paths,
+and an optional GitHub login string (not a token).
 .SH SEE ALSO
 .BR git (1),
 .BR gsettings (1)

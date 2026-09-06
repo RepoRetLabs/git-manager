@@ -48,6 +48,9 @@ custom_target(
   build_by_default: true,
   install: true,
   install_dir: get_option('bindir'),
+  env: {
+    'GIT_MANAGER_GITHUB_CLIENT_ID': get_option('github-client-id'),
+  },
   command: [
     cargo_wrapper,
     meson.project_build_root(),

@@ -340,7 +340,18 @@ Defer S2/S3 widget lists until that phase is `active`. S1 tracker: create `s1.md
 
 ### Active phase brief
 
-S0 is **`done`** (`82b050d`). S1 is **`done`** (`a7906bc`). S2 is **`done`** (`1c1559d`). Tracker: **[s2.md](./s2.md)**. **S3** is next (`open` until activated).
+S0 is **`done`** (`82b050d`). S1 is **`done`** (`a7906bc`). S2 is **`done`** (`1c1559d`). S3 is **`done`**. Tracker: **[s3.md](./s3.md)**.
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Protocol, soup3, libsecret, `github-login` shipped. No Sign in menu. Empty compile-time client id. |
+| **Issue** | G1–G3 need primary-menu Sign in / Sign out, a device-flow dialog, and one `GET /user` after the token. |
+| **Fix** | Account section above Open Repository; `AdwAlertDialog` user_code + Open GitHub (`UriLauncher`, T2 allowlist); poll with GLib timeout; libsecret + `github-login` on success; meson `github-client-id` → `GIT_MANAGER_GITHUB_CLIENT_ID`; helpers T12–T14; L4 Sign in copy. |
+| **Allow** | `window.rs` menu + dialog; `github.rs` chrome helpers; meson_options + `cargo.sh` env; CHANGELOG · README · PLAN-CONCEPT chrome · `git-mgr(1)`; SECURITY “later phase” → shipped Sign in; this annex |
+| **Deny** | PKCE/loopback HTTP server; WebKit; PRs/clone; feeding token to `auth-git2`; silent refresh/`GET /user` on open; `client_secret`; `gh`; live github.com in unit tests; writing the developer keyring in tests |
+| **Exit** | T12–T14; T1–T11 still green; empty client_id hides Sign in; L4; fmt + kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ### S2
 

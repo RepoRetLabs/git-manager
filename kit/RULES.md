@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.24"
+version: "2.7.25"
 status: current
 audience:
   - developers
@@ -179,7 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| github-v1 annex | [docs/plan/github-v1/](../docs/plan/github-v1/) — GitHub App device-flow sign-in (S0–S2 shipped; S3 next) |
+| github-v1 annex | [docs/plan/github-v1/](../docs/plan/github-v1/) — GitHub App device-flow sign-in (S0–S3 shipped) |
 | library-v2 annex | [docs/plan/archive/library-v2/](../docs/plan/archive/library-v2/) — archaeology (S0–S2 shipped) |
 | pane-v1 annex | [docs/plan/archive/pane-v1/](../docs/plan/archive/pane-v1/) — archaeology (S0–S3 shipped) |
 | Foundations v1 annex | [docs/plan/foundations-v1/](../docs/plan/foundations-v1/) — OOO; program complete (P0–P5) |
@@ -335,6 +335,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.25 | github-v1 S3 shipped (Sign in / Sign out chrome) (2026-09-05) |
 | 2.7.24 | github-v1 S2 shipped (libsecret + soup3 + SECURITY); S3 next (2026-09-05) |
 | 2.7.23 | github-v1 S1 shipped (device-flow protocol); S2 next (2026-09-05) |
 | 2.7.22 | Map github-v1 Optional annex (GitHub App device-flow sign-in) (2026-09-05) |

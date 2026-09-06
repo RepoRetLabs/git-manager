@@ -24,7 +24,6 @@ pub const KEY_GIT_USER_NAME: &str = "git-user-name";
 /// Last used Git `user.email` for Initiate Git autofill. Identity string, not a secret.
 pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 /// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
-#[allow(dead_code)] // Sign in chrome is S3.
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
@@ -132,7 +131,6 @@ pub fn store_git_identity(settings: Option<&gio::Settings>, name: &str, email: &
 }
 
 /// Why a GitHub login string was refused. Must not hold token bytes.
-#[allow(dead_code)] // Sign in chrome is S3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubLoginError {
     /// Trimmed value contains `ghu_` or `ghr_`.
@@ -152,7 +150,6 @@ impl fmt::Display for GithubLoginError {
 impl std::error::Error for GithubLoginError {}
 
 /// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.
-#[allow(dead_code)] // Sign in chrome is S3.
 pub fn normalize_github_login(value: &str) -> Result<String, GithubLoginError> {
     let trimmed = value.trim();
     if github_login_looks_like_token(trimmed) {
@@ -162,7 +159,6 @@ pub fn normalize_github_login(value: &str) -> Result<String, GithubLoginError> {
 }
 
 /// Load the public GitHub login. Empty means signed out. Token-shaped stored values are ignored.
-#[allow(dead_code)] // Sign in chrome is S3.
 #[must_use]
 pub fn load_github_login(settings: Option<&gio::Settings>) -> String {
     let Some(settings) = settings else {
@@ -172,7 +168,6 @@ pub fn load_github_login(settings: Option<&gio::Settings>) -> String {
 }
 
 /// Store a public GitHub login (trimmed). Empty clears the key. Token-shaped values are not written.
-#[allow(dead_code)] // Sign in chrome is S3.
 pub fn store_github_login(
     settings: Option<&gio::Settings>,
     login: &str,
@@ -184,7 +179,6 @@ pub fn store_github_login(
     Ok(())
 }
 
-#[allow(dead_code)] // Called from helpers unused until S3.
 fn github_login_looks_like_token(value: &str) -> bool {
     value.contains("ghu_") || value.contains("ghr_")
 }

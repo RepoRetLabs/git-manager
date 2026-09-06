@@ -1,0 +1,6 @@
+option(
+  'github-client-id',
+  type: 'string',
+  value: '',
+  description: 'Public GitHub App client ID (Iv1.…). Empty hides Sign in.',
+)

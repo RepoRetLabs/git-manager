@@ -6,10 +6,8 @@
 //! module still does not open sockets except through the injected
 //! [`GitHubTransport`]. Production tokens go to [`LibsecretTokenStore`];
 //! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
-//! in `Debug` / `Display`.
-
-// Sign in chrome is S3; the bin target has no UI callers yet.
-#![allow(dead_code)]
+//! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
+//! [`sign_out_session`], [`verification_uri_to_open`]) do not open a browser.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -236,6 +234,63 @@ pub enum PollStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitHubUser {
     pub login: String,
+}
+
+/// Compile-time public GitHub App client id. Empty hides Sign in.
+#[must_use]
+pub fn configured_client_id() -> &'static str {
+    option_env!("GIT_MANAGER_GITHUB_CLIENT_ID")
+        .unwrap_or("")
+        .trim()
+}
+
+/// Primary-menu account chrome (T12). Login is a public string, never a token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccountChrome {
+    /// Empty / whitespace login: show Sign in.
+    SignedOut,
+    /// Non-empty trimmed login: show identity + Sign out.
+    SignedIn {
+        /// Public GitHub login (not a token).
+        login: String,
+    },
+}
+
+impl AccountChrome {
+    /// Menu label when signed out.
+    pub const SIGN_IN_LABEL: &'static str = "Sign in with GitHub";
+    /// Menu label when signed in.
+    pub const SIGN_OUT_LABEL: &'static str = "Sign out";
+
+    /// “Signed in as {login}”. `login` is not a secret.
+    #[must_use]
+    pub fn signed_in_label(login: &str) -> String {
+        format!("Signed in as {login}")
+    }
+}
+
+/// Empty / whitespace → [`AccountChrome::SignedOut`]. Non-empty trimmed → signed in.
+#[must_use]
+pub fn account_chrome(login: &str) -> AccountChrome {
+    let login = login.trim();
+    if login.is_empty() {
+        AccountChrome::SignedOut
+    } else {
+        AccountChrome::SignedIn {
+            login: login.to_string(),
+        }
+    }
+}
+
+/// Delete the token store and clear `github-login` (T13).
+pub fn sign_out_session(
+    store: &mut impl TokenStore,
+    settings: Option<&gio::Settings>,
+) -> Result<(), GitHubError> {
+    let deleted = store.delete();
+    crate::settings::store_github_login(settings, "")
+        .map_err(|err| GitHubError::Store(err.to_string()))?;
+    deleted
 }
 
 /// Public GitHub App client id. Empty is valid; requests then error.
@@ -558,6 +613,15 @@ fn sanitize_error_text(text: &str) -> String {
 #[must_use]
 pub fn is_allowed_verification_uri(uri: &str) -> bool {
     uri == ALLOWED_VERIFICATION_URI
+}
+
+/// `Ok` only for the allowlisted device page. Does not invoke `UriLauncher` (T14).
+pub fn verification_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
+    if is_allowed_verification_uri(uri) {
+        Ok(ALLOWED_VERIFICATION_URI)
+    } else {
+        Err(GitHubError::InvalidVerificationUri(uri.to_string()))
+    }
 }
 
 /// `POST` `client_id` only (no secret, no scopes).
@@ -1203,5 +1267,79 @@ mod tests {
                 crate::identity::APP_ID
             )
         );
+    }
+
+    #[test]
+    fn t12_account_chrome_signed_out_and_signed_in() {
+        assert_eq!(account_chrome(""), AccountChrome::SignedOut);
+        assert_eq!(account_chrome("   "), AccountChrome::SignedOut);
+        assert_eq!(account_chrome("\t\n"), AccountChrome::SignedOut);
+        assert_eq!(
+            account_chrome("octocat"),
+            AccountChrome::SignedIn {
+                login: "octocat".into()
+            }
+        );
+        assert_eq!(
+            account_chrome("  octocat  "),
+            AccountChrome::SignedIn {
+                login: "octocat".into()
+            }
+        );
+        assert_eq!(AccountChrome::SIGN_IN_LABEL, "Sign in with GitHub");
+        assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
+        assert_eq!(
+            AccountChrome::signed_in_label("octocat"),
+            "Signed in as octocat"
+        );
+        match account_chrome("octocat") {
+            AccountChrome::SignedIn { login } => {
+                assert_eq!(
+                    AccountChrome::signed_in_label(&login),
+                    "Signed in as octocat"
+                );
+            }
+            AccountChrome::SignedOut => panic!("expected signed in"),
+        }
+    }
+
+    #[test]
+    fn t13_sign_out_session_clears_store_and_login() {
+        let mut store = MemoryTokenStore::new();
+        store
+            .save(&TokenSet {
+                access_token: FIXTURE_ACCESS.into(),
+                refresh_token: Some(FIXTURE_REFRESH.into()),
+                expires_in: Some(60),
+                refresh_token_expires_in: None,
+                token_type: Some("bearer".into()),
+            })
+            .unwrap();
+        assert!(store.load().unwrap().is_some());
+        sign_out_session(&mut store, None).unwrap();
+        assert_eq!(store.load().unwrap(), None);
+        assert_eq!(crate::settings::load_github_login(None), "");
+    }
+
+    #[test]
+    fn t14_verification_uri_to_open_allowlist_only() {
+        // Window code must call gtk::UriLauncher only after this helper returns
+        // Ok. This test does not construct UriLauncher or open a socket.
+        assert_eq!(
+            verification_uri_to_open(ALLOWED_VERIFICATION_URI),
+            Ok(ALLOWED_VERIFICATION_URI)
+        );
+        let rejected = [
+            "http://github.com/login/device",
+            "https://github.com/login/device?foo=1",
+            "https://github.com/login/device/extra",
+            "https://github.com/login/device/",
+            "https://evil.example/login/device",
+            "https://github.com.evil/login/device",
+        ];
+        for uri in rejected {
+            let err = verification_uri_to_open(uri).expect_err(uri);
+            assert_eq!(err, GitHubError::InvalidVerificationUri(uri.to_string()));
+        }
     }
 }

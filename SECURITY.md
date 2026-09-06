@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
-description: Privacy-first trust boundary: optional GitHub OAuth tokens in libsecret, no app password store, explicit Fetch/Push.
-version: "0.1.25"
+description: Privacy-first trust boundary: optional GitHub Sign in (device flow) stores OAuth tokens in libsecret, no app password store, explicit Fetch/Push.
+version: "0.1.26"
 status: current
 audience:
   - security
@@ -19,7 +19,7 @@ last_updated: "2026-09-05"
 
 # Git Manager — Security & Execution Notes
 
-Privacy-first **local** Git history viewer on Debian 13. GitHub sign-in is optional; OAuth access and refresh tokens live in **libsecret** only. The application does **not** keep an app-side password store. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper) and do not use the GitHub OAuth token. **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (helper under Changes) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks. **Initiate Git** is an explicit dialog that creates `.git` in a first-level folder under the projects grant and writes **local** `user.name` / `user.email` only (no template hooks, no initial commit, no global gitconfig). The Tools pane **terminal** is an explicit user-opened VTE PTY (`$SHELL` in the worktree); the app does not run hooks to start it.
+Privacy-first **local** Git history viewer on Debian 13. GitHub sign-in is optional and an explicit primary-menu action; OAuth access and refresh tokens live in **libsecret** only. The application does **not** keep an app-side password store. Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** and **Push** are explicit menu actions using `auth-git2` (SSH agent / Git credential helper) and do not use the GitHub OAuth token. **Restore** is an explicit, confirmed move of **one local branch** to a selected commit. If that branch is HEAD, it is a hard reset (worktree follows). Other branches are not changed. **Commit** (Changes) is an explicit, confirmed write of the staged index as one new commit on the current local branch (a merge commit when `MERGE_HEAD` is set). **Conflict resolution** (helper under Changes) is an explicit, confirmed write of a resolved file plus the index. It does not run repo hooks. **Initiate Git** is an explicit dialog that creates `.git` in a first-level folder under the projects grant and writes **local** `user.name` / `user.email` only (no template hooks, no initial commit, no global gitconfig). The Tools pane **terminal** is an explicit user-opened VTE PTY (`$SHELL` in the worktree); the app does not run hooks to start it.
 
 **Package version:** 0.1.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process (planned)  
@@ -37,7 +37,7 @@ Local history viewer. Nothing phones home.
 |---------|--------|
 | **Telemetry / analytics** | None |
 | **Phone-home** | None. No update pings, usage beacons, or vendor endpoints |
-| **Accounts / identity** | Optional GitHub login via OAuth device flow (Sign in chrome is a later phase). GSettings `github-login` is a **public login string** (empty = signed out), never a token. Initiate Git prompts for Name and Email (Git `user.name` / `user.email`) and may remember those strings in GSettings for autofill. Not passwords, tokens, or keys |
+| **Accounts / identity** | Optional GitHub login via OAuth device flow. **Sign in with GitHub** is an explicit primary-menu action (empty compile-time client id hides it; it does not run on startup or repo open). After success, `GET /user` verifies the login. GSettings `github-login` is a **public login string** (empty = signed out), never a token. Sign out wipes the libsecret item and the login string locally (no GitHub revoke API). Initiate Git prompts for Name and Email (Git `user.name` / `user.email`) and may remember those strings in GSettings for autofill. Not passwords, tokens, or keys |
 | **Crash relays** | None |
 | **Remote config** | None. Behavior is local (GSettings / XDG when those exist) |
 | **Runtime CDN** | Forbidden |
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.26 | Sign in with GitHub is an explicit primary-menu action (no longer a later phase) |
 | 0.1.25 | Runtime libraries named as Debian SONAME packages (libsoup-3.0-0, libsecret-1-0) |
 | 0.1.24 | Optional GitHub OAuth tokens in libsecret; GSettings github-login is a public string; Fetch/Push unchanged |
 | 0.1.23 | Initiate Git writes local user.name/user.email only; GSettings autofill is identity strings, not secrets |

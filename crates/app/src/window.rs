@@ -28,6 +28,7 @@ use vte4::prelude::TerminalExt;
 
 use crate::chrome;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
 use crate::library;
 use crate::pane::{self, ToolsPaneMode};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
@@ -431,6 +432,8 @@ struct HistoryReload {
     picker_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     picker_anim_gen: Rc<Cell<u32>>,
     recent_menu: gio::Menu,
+    account_menu: gio::Menu,
+    github_sign_in_busy: Rc<Cell<bool>>,
     library_list: gtk::ListBox,
     library_folders: gtk::ListBox,
     library_folders_heading: gtk::Label,
@@ -833,6 +836,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     theme_section.append_item(&theme_item);
     menu.append_section(None, &theme_section);
 
+    let account_menu = gio::Menu::new();
+    if !github::configured_client_id().is_empty() {
+        fill_account_menu(&account_menu, settings.as_ref());
+        menu.append_section(None, &account_menu);
+    }
+
     let file_section = gio::Menu::new();
     file_section.append(Some("_Open Repository…"), Some("win.open-repository"));
     let close_item = gio::MenuItem::new(Some("_Close Repository"), Some("win.close-repository"));
@@ -996,6 +1005,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_anim: Rc::new(RefCell::new(None)),
         picker_anim_gen: Rc::new(Cell::new(0)),
         recent_menu: recent_menu.clone(),
+        account_menu: account_menu.clone(),
+        github_sign_in_busy: Rc::new(Cell::new(false)),
         library_list: library_list.clone(),
         library_folders: library_folders.clone(),
         library_folders_heading: library_folders_heading.clone(),
@@ -1561,6 +1572,24 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             }
         ));
         window.add_action(&open_path);
+    }
+    {
+        let github_sign_in = gio::SimpleAction::new("github-sign-in", None);
+        github_sign_in.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| start_github_sign_in(&reload)
+        ));
+        window.add_action(&github_sign_in);
+    }
+    {
+        let github_sign_out = gio::SimpleAction::new("github-sign-out", None);
+        github_sign_out.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| do_github_sign_out(&reload)
+        ));
+        window.add_action(&github_sign_out);
     }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
@@ -5919,6 +5948,320 @@ fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
             Some(&path.to_variant()),
         );
         menu.append_item(&item);
+    }
+}
+
+fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
+    menu.remove_all();
+    if github::configured_client_id().is_empty() {
+        return;
+    }
+    match github::account_chrome(&settings::load_github_login(settings)) {
+        github::AccountChrome::SignedOut => {
+            menu.append(
+                Some(&format!("_{}", github::AccountChrome::SIGN_IN_LABEL)),
+                Some("win.github-sign-in"),
+            );
+        }
+        github::AccountChrome::SignedIn { login } => {
+            let label = github::AccountChrome::signed_in_label(&login).replace('_', "__");
+            menu.append_item(&gio::MenuItem::new(Some(&label), None));
+            menu.append(
+                Some(&format!("_{}", github::AccountChrome::SIGN_OUT_LABEL)),
+                Some("win.github-sign-out"),
+            );
+        }
+    }
+}
+
+struct GithubSignInSession {
+    cancelled: bool,
+    finished: bool,
+    poll_id: Option<glib::SourceId>,
+    interval: u64,
+    device_code: String,
+    client_id: String,
+    deadline: Instant,
+    dialog: adw::AlertDialog,
+}
+
+fn overlay_window(overlay: &adw::ToastOverlay) -> Option<gtk::Window> {
+    overlay
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
+}
+
+fn github_poll_delay(seconds: u64) -> Duration {
+    Duration::from_secs(seconds.max(1))
+}
+
+fn start_github_sign_in(reload: &HistoryReload) {
+    let client_id = github::configured_client_id();
+    if client_id.is_empty() || reload.github_sign_in_busy.get() {
+        return;
+    }
+    reload.github_sign_in_busy.set(true);
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(client_id);
+    let device = match client.request_device_code(&transport) {
+        Ok(device) => device,
+        Err(err) => {
+            reload.github_sign_in_busy.set(false);
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+
+    let code = gtk::Label::builder()
+        .label(&device.user_code)
+        .selectable(true)
+        .css_classes(["monospace", "title-1"])
+        .halign(gtk::Align::Center)
+        .build();
+    let dialog = adw::AlertDialog::builder()
+        .heading("Sign in with GitHub")
+        .body("Enter this code on GitHub.")
+        .extra_child(&code)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("open", "Open GitHub");
+    dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("open"));
+    dialog.set_close_response("cancel");
+
+    let session = Rc::new(RefCell::new(GithubSignInSession {
+        cancelled: false,
+        finished: false,
+        poll_id: None,
+        interval: device.interval.max(1),
+        device_code: device.device_code.clone(),
+        client_id: client_id.to_string(),
+        deadline: Instant::now() + github_poll_delay(device.expires_in),
+        dialog: dialog.clone(),
+    }));
+    let verification_uri = device.verification_uri.clone();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            session,
+            move |dialog, response| {
+                if response == "open" {
+                    open_github_verification(&reload, &verification_uri);
+                    let dialog = dialog.clone();
+                    let overlay = reload.overlay.clone();
+                    glib::idle_add_local_once(move || {
+                        dialog.present(Some(&overlay));
+                    });
+                    return;
+                }
+                cancel_github_sign_in(&session, &reload);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+    schedule_github_poll(session, reload.clone(), github_poll_delay(device.interval));
+}
+
+fn open_github_verification(reload: &HistoryReload, uri: &str) {
+    match github::verification_uri_to_open(uri) {
+        Ok(ok_uri) => {
+            let parent = overlay_window(&reload.overlay);
+            gtk::UriLauncher::new(ok_uri).launch(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move |result| {
+                        if let Err(err) = result {
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Could not open GitHub: {err}"
+                            )));
+                        }
+                    }
+                ),
+            );
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn cancel_github_sign_in(session: &Rc<RefCell<GithubSignInSession>>, reload: &HistoryReload) {
+    let mut state = session.borrow_mut();
+    if state.finished {
+        return;
+    }
+    state.cancelled = true;
+    if let Some(id) = state.poll_id.take() {
+        id.remove();
+    }
+    reload.github_sign_in_busy.set(false);
+}
+
+fn schedule_github_poll(
+    session: Rc<RefCell<GithubSignInSession>>,
+    reload: HistoryReload,
+    wait: Duration,
+) {
+    {
+        let state = session.borrow();
+        if state.cancelled || state.finished {
+            return;
+        }
+    }
+    let session_tick = Rc::clone(&session);
+    let reload_tick = reload.clone();
+    let id = glib::timeout_add_local_once(wait, move || {
+        github_poll_tick(&session_tick, &reload_tick);
+    });
+    let mut state = session.borrow_mut();
+    if state.cancelled || state.finished {
+        id.remove();
+        return;
+    }
+    state.poll_id = Some(id);
+}
+
+fn github_poll_tick(session: &Rc<RefCell<GithubSignInSession>>, reload: &HistoryReload) {
+    let (cancelled, finished, interval, device_code, client_id, deadline) = {
+        let mut state = session.borrow_mut();
+        state.poll_id = None;
+        (
+            state.cancelled,
+            state.finished,
+            state.interval,
+            state.device_code.clone(),
+            state.client_id.clone(),
+            state.deadline,
+        )
+    };
+    if cancelled || finished {
+        return;
+    }
+    if Instant::now() >= deadline {
+        finish_github_sign_in_error(session, reload, "GitHub sign-in expired");
+        return;
+    }
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(client_id);
+    match client.exchange_device_code(&transport, &device_code) {
+        Ok(github::PollStatus::Pending) => {
+            schedule_github_poll(
+                Rc::clone(session),
+                reload.clone(),
+                github_poll_delay(interval),
+            );
+        }
+        Ok(github::PollStatus::SlowDown { extra_seconds }) => {
+            let next = interval.saturating_add(extra_seconds).max(1);
+            session.borrow_mut().interval = next;
+            schedule_github_poll(Rc::clone(session), reload.clone(), github_poll_delay(next));
+        }
+        Ok(github::PollStatus::Success(tokens)) => {
+            finish_github_sign_in_success(session, reload, tokens);
+        }
+        Ok(github::PollStatus::Denied) => {
+            finish_github_sign_in_error(session, reload, "GitHub sign-in was denied");
+        }
+        Ok(github::PollStatus::Expired) => {
+            finish_github_sign_in_error(session, reload, "GitHub sign-in expired");
+        }
+        Ok(github::PollStatus::DeviceFlowDisabled) => {
+            finish_github_sign_in_error(session, reload, "GitHub device flow is disabled");
+        }
+        Ok(github::PollStatus::IncorrectDeviceCode) => {
+            finish_github_sign_in_error(session, reload, "GitHub device code is incorrect");
+        }
+        Err(err) => finish_github_sign_in_error(session, reload, &err.to_string()),
+    }
+}
+
+fn finish_github_sign_in_error(
+    session: &Rc<RefCell<GithubSignInSession>>,
+    reload: &HistoryReload,
+    message: &str,
+) {
+    {
+        let mut state = session.borrow_mut();
+        if state.finished {
+            return;
+        }
+        state.finished = true;
+        state.cancelled = true;
+        if let Some(id) = state.poll_id.take() {
+            id.remove();
+        }
+        state.dialog.close();
+    }
+    reload.github_sign_in_busy.set(false);
+    reload.overlay.add_toast(adw::Toast::new(message));
+}
+
+fn finish_github_sign_in_success(
+    session: &Rc<RefCell<GithubSignInSession>>,
+    reload: &HistoryReload,
+    tokens: github::TokenSet,
+) {
+    {
+        let mut state = session.borrow_mut();
+        if state.finished || state.cancelled {
+            return;
+        }
+        state.finished = true;
+        state.cancelled = true;
+        if let Some(id) = state.poll_id.take() {
+            id.remove();
+        }
+        state.dialog.close();
+    }
+    reload.github_sign_in_busy.set(false);
+
+    let mut store = github::LibsecretTokenStore::new();
+    if let Err(err) = store.save(&tokens) {
+        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+        return;
+    }
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::configured_client_id());
+    match client.get_user(&transport, &tokens.access_token) {
+        Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
+            Ok(()) => {
+                fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Signed in as {}", user.login)));
+            }
+            Err(err) => {
+                let _ = store.delete();
+                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            }
+        },
+        Err(err) => {
+            let _ = store.delete();
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+        }
+    }
+}
+
+fn do_github_sign_out(reload: &HistoryReload) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let mut store = github::LibsecretTokenStore::new();
+    match github::sign_out_session(&mut store, reload.settings.as_ref()) {
+        Ok(()) => {
+            fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            if !login.is_empty() {
+                reload.overlay.add_toast(adw::Toast::new("Signed out"));
+            }
+        }
+        Err(err) => {
+            fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            if !login.is_empty() {
+                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            }
+        }
     }
 }
 
