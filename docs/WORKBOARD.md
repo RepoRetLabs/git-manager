@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.56.0"
+version: "1.57.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/library-v4/OOO.md
   - plan/archive/library-v3/OOO.md
   - plan/archive/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
@@ -22,7 +23,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** none  
+**Primary program:** library-v4  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,9 +37,23 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — library-v4
 
-No multi-phase program is `active`. Last program **library-v3** is complete (annex archived).
+Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
+
+| Field | Value |
+|-------|--------|
+| **Goal** | Fast Ctrl+O; GitHub group collapsed until expand; `GET /user/repos` includes private |
+| **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
+| **Optional annex** | [docs/plan/library-v4/](./plan/library-v4/) |
+| **Smoke / gates** | S0: author checklist. S1: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`. Python skip |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + QA T1–T6 | `done` | — | Tracker: [library-v4/OOO.md](./plan/library-v4/OOO.md) |
+| S1 | Expander + skip remotes + visibility=all | `open` | — | T1–T6 |
 
 ### Last program — library-v3 (complete)
 
@@ -50,6 +65,7 @@ No multi-phase program is `active`. Last program **library-v3** is complete (ann
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6.
 - 2026-09-06 **library-v3 complete.** S2 Ctrl+O GitHub group (`55b4f59`); annex archived.
 - 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12) (`55b4f59`).
 - 2026-09-06 **S1** Match cloned remotes to GitHub list (T1–T8) (`d6ad851`).
