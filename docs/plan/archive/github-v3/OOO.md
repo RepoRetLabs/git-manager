@@ -2,26 +2,26 @@
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
 version: "1.0.6"
-status: active
+status: current
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-05"
 ---
 
 # github-v3 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Sign in explicit; tokens in libsecret; Fetch/Push may use OAuth on HTTPS github.com; GitHub mode enter is not a socket.  
-**Predecessor:** [github-v2](../archive/github-v2/OOO.md) (workspace + home; archived).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Sign in explicit; tokens in libsecret; Fetch/Push may use OAuth on HTTPS github.com; GitHub mode enter is not a socket.  
+**Predecessor:** [github-v2](../github-v2/OOO.md) (workspace + home; archived).
 
 github-v1 proved identity. github-v2 proved the **pane**. This program fills that pane with GitHub product actions, **permission-ordered**. Later phases stay unnamed in code until they are `active`.
 

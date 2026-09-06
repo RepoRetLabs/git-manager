@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.46.0"
+version: "1.47.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/github-v3/OOO.md
+  - plan/archive/github-v3/OOO.md
   - plan/archive/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
@@ -23,8 +23,7 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** github-v3  
-**Optional annex:** [plan/github-v3/](./plan/github-v3/)  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -38,30 +37,23 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — github-v3
+## Active program — none
 
-Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6 is OAuth as git HTTPS for Fetch/Push (SECURITY rewrite).
+No multi-phase program is `active`. Last program **github-v3** is complete (annex archived).
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Fill the GitHub pane with product actions; S6 OAuth as git HTTPS shipped |
-| **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S2+: SECURITY when network/secrets change |
-| **Optional annex** | [docs/plan/github-v3/](./plan/github-v3/) |
-| **Smoke / gates** | S0 docs author checklist. S1–S6: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
-
-### Phases
+### Last program — github-v3 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + remaining feature map + QA T1–T17 | `done` | `da1cf4c` | Tracker: [github-v3/OOO.md](./plan/github-v3/OOO.md) |
-| S1 | Open / compare / new PR in the browser | `done` | `fc51ccb` | T1–T7; [s1.md](./plan/github-v3/s1.md) |
-| S2 | Clone from GitHub (list + projects-grant jail) | `done` | `b9c214f` | T8–T10; [s2.md](./plan/github-v3/s2.md) |
-| S3 | Create GitHub repository | `done` | `2ee6123` | T11–T12; [s3.md](./plan/github-v3/s3.md) |
-| S4 | In-app pull requests | `done` | `1eaaae2` | T13–T14; [s4.md](./plan/github-v3/s4.md) |
-| S5 | In-app issues | `done` | `e09c090` | T15; [s5.md](./plan/github-v3/s5.md) |
-| S6 | OAuth token as git HTTPS | `done` | — | T16–T17; [s6.md](./plan/github-v3/s6.md) |
+| S0 | Register annex + remaining feature map + QA T1–T17 | `done` | `da1cf4c` | Tracker: [archive/github-v3/OOO.md](./plan/archive/github-v3/OOO.md) |
+| S1 | Open / compare / new PR in the browser | `done` | `fc51ccb` | T1–T7; [s1.md](./plan/archive/github-v3/s1.md) |
+| S2 | Clone from GitHub (list + projects-grant jail) | `done` | `b9c214f` | T8–T10; [s2.md](./plan/archive/github-v3/s2.md) |
+| S3 | Create GitHub repository | `done` | `2ee6123` | T11–T12; [s3.md](./plan/archive/github-v3/s3.md) |
+| S4 | In-app pull requests | `done` | `1eaaae2` | T13–T14; [s4.md](./plan/archive/github-v3/s4.md) |
+| S5 | In-app issues | `done` | `e09c090` | T15; [s5.md](./plan/archive/github-v3/s5.md) |
+| S6 | OAuth token as git HTTPS | `done` | `ca9f3ea` | T16–T17; [s6.md](./plan/archive/github-v3/s6.md) |
 
-### Last program — github-v2 (complete)
+### Prior program — github-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -143,7 +135,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S6** OAuth as git HTTPS (T16–T17).
+- 2026-09-05 **github-v3 complete.** S6 OAuth as git HTTPS (`ca9f3ea`); annex archived.
+- 2026-09-05 **S6** OAuth as git HTTPS (T16–T17) (`ca9f3ea`).
 - 2026-09-05 **S5** In-app issues (T15) (`e09c090`).
 - 2026-09-05 **S4** In-app pull requests (T13–T14) (`1eaaae2`).
 - 2026-09-05 **S3** Create GitHub repository (T11–T12) (`2ee6123`).
@@ -156,13 +149,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6
 - 2026-09-05 **S1** GitHub mode helpers (T1–T9) (`3e025c9`).
 - 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
 - 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
-- 2026-09-05 **S3** GTK Sign in / Sign out (`3f55aab`). T12–T14.
-- 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11.
-- 2026-09-05 **S1** device-flow protocol + `GET /user` (`a7906bc`). T1–T8.
 - 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`).
 - 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
-- 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
-- 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`).
 
 ---
 
@@ -180,11 +168,11 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| github-v3 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 
 ---
 
@@ -192,6 +180,7 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6
 
 | Concern | Where |
 |---------|--------|
+| GitHub workspace features | [github-v3](./plan/archive/github-v3/) (archived) |
 | GitHub workspace (mode above Changes) | [github-v2](./plan/archive/github-v2/) (archived) |
 | GitHub Sign in | [github-v1](./plan/archive/github-v1/) (archived) |
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
