@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes (push-v1 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.25"
+version: "1.0.26"
 status: current
 audience:
   - ai-agents
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [push-v1](./push-v1/) | active | Safe Push: fetch, compare HEAD to origin, pause before overwrite. S0 shipped; S1 next. |
+| [push-v1](./push-v1/) | active | Safe Push: fetch, compare HEAD to origin, pause before overwrite. S0–S1 shipped; S2 next. |
 | [archive/github-v3](./archive/github-v3/) | done | GitHub workspace features. Archaeology. |
 | [archive/github-v2](./archive/github-v2/) | done | GitHub sidebar mode above Changes. Archaeology. |
 | [archive/github-v1](./archive/github-v1/) | done | GitHub App device-flow sign-in. Archaeology. |

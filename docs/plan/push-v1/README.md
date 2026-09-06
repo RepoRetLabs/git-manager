@@ -1,7 +1,7 @@
 ---
 title: "push-v1 — program annex"
 description: Owns the push-v1 annex index (safe Push: fetch, compare HEAD to origin, pause before overwrite). Open only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -13,6 +13,7 @@ related:
   - ../../concept/PLAN-CONCEPT.md
   - ../../../SECURITY.md
   - ./OOO.md
+  - ./s1.md
 last_updated: "2026-09-06"
 ---
 
@@ -28,8 +29,8 @@ Depth is `docs/plan/push-v1/`; after archive, apply the substitution table in th
 | Field | Value |
 |-------|--------|
 | **Program id** | `push-v1` |
-| **Status** | `active` (S0 shipped; S1 next) |
-| **Next phase** | S1 — must match the board `open` / `active` / `blocked` row (same change set) |
+| **Status** | `active` (S0–S1 shipped; S2 next) |
+| **Next phase** | S2 — must match the board `open` / `active` / `blocked` row (same change set) |
 | **L4 owners to update on ship** | S1: none (API + tests). S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
 
 ## Contents of this annex
@@ -38,6 +39,7 @@ Depth is `docs/plan/push-v1/`; after archive, apply the substitution table in th
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Safe-Push feature map, QA contracts, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (classify HEAD vs upstream) |
 
 ## Rules
 

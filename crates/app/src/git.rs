@@ -14,8 +14,10 @@
 //! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
 //! (credential helper / SSH agent). Fetch/Push may use optional
 //! [`HttpsPlaintextAuth`] for HTTPS github.com; the token is not written to
-//! git config. SSH remotes still use the SSH agent. [`add_origin`]
-//! sets `origin` once and refuses userinfo.
+//! git config. SSH remotes still use the SSH agent.
+//! [`classify_push_readiness`] compares HEAD to the upstream tip without
+//! fetch, push, or merge. [`add_origin`] sets `origin` once and refuses
+//! userinfo.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -1850,6 +1852,257 @@ fn push_target(
         .ok_or_else(|| git2::Error::from_str("no remotes configured"))?
         .to_string();
     Ok((remote, format!("refs/heads/{branch}")))
+}
+
+/// Short id length in Debug/Display (T4).
+#[allow(dead_code)]
+const TIP_SHORT_LEN: usize = 7;
+
+/// One commit tip for Push classify (full id + subject). Debug shows the short id.
+#[allow(dead_code)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct CommitTip {
+    id: String,
+    subject: String,
+}
+
+#[allow(dead_code)]
+impl CommitTip {
+    fn from_commit(commit: &git2::Commit<'_>) -> Self {
+        Self {
+            id: commit.id().to_string(),
+            subject: commit.summary().unwrap_or("").to_string(),
+        }
+    }
+
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    #[must_use]
+    pub fn short_id(&self) -> &str {
+        let end = self.id.len().min(TIP_SHORT_LEN);
+        &self.id[..end]
+    }
+
+    #[must_use]
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+}
+
+impl fmt::Debug for CommitTip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CommitTip")
+            .field("id", &self.short_id())
+            .field("subject", &self.subject)
+            .finish()
+    }
+}
+
+impl fmt::Display for CommitTip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.short_id(), self.subject)
+    }
+}
+
+/// HEAD versus the upstream tracking tip. Does not fetch, push, or merge.
+#[allow(dead_code)]
+#[derive(Clone, PartialEq, Eq)]
+pub enum PushReadiness {
+    Even {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Ahead {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Behind {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Diverged {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    NoUpstream {
+        head: CommitTip,
+    },
+}
+
+#[allow(dead_code)]
+impl PushReadiness {
+    #[must_use]
+    pub fn may_push(&self) -> bool {
+        matches!(self, Self::Ahead { .. } | Self::NoUpstream { .. })
+    }
+
+    #[must_use]
+    pub fn head(&self) -> &CommitTip {
+        match self {
+            Self::Even { head, .. }
+            | Self::Ahead { head, .. }
+            | Self::Behind { head, .. }
+            | Self::Diverged { head, .. }
+            | Self::NoUpstream { head } => head,
+        }
+    }
+
+    #[must_use]
+    pub fn upstream(&self) -> Option<&CommitTip> {
+        match self {
+            Self::Even { upstream, .. }
+            | Self::Ahead { upstream, .. }
+            | Self::Behind { upstream, .. }
+            | Self::Diverged { upstream, .. } => Some(upstream),
+            Self::NoUpstream { .. } => None,
+        }
+    }
+}
+
+impl fmt::Debug for PushReadiness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Even { head, upstream } => f
+                .debug_struct("Even")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Ahead { head, upstream } => f
+                .debug_struct("Ahead")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Behind { head, upstream } => f
+                .debug_struct("Behind")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Diverged { head, upstream } => f
+                .debug_struct("Diverged")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::NoUpstream { head } => f
+                .debug_struct("NoUpstream")
+                .field("head", &head.short_id())
+                .finish(),
+        }
+    }
+}
+
+impl fmt::Display for PushReadiness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Even { head, upstream } => {
+                write!(f, "Even {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Ahead { head, upstream } => {
+                write!(f, "Ahead {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Behind { head, upstream } => {
+                write!(f, "Behind {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Diverged { head, upstream } => {
+                write!(f, "Diverged {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::NoUpstream { head } => write!(f, "NoUpstream {{ head: {head} }}"),
+        }
+    }
+}
+
+#[allow(dead_code)]
+fn commit_tip(repo: &git2::Repository, oid: git2::Oid) -> Result<CommitTip, git2::Error> {
+    Ok(CommitTip::from_commit(&repo.find_commit(oid)?))
+}
+
+#[allow(dead_code)]
+fn upstream_tracking_oid(
+    repo: &git2::Repository,
+    branch: &str,
+) -> Result<Option<git2::Oid>, git2::Error> {
+    let local_ref = format!("refs/heads/{branch}");
+    if let Ok(name) = repo.branch_upstream_name(&local_ref) {
+        if let Some(name) = name.as_str().filter(|name| !name.is_empty()) {
+            match repo.refname_to_id(name) {
+                Ok(oid) => return Ok(Some(oid)),
+                Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    let remotes = remotes_of(repo)?;
+    let Some(remote) = default_remote_name(&remotes) else {
+        return Ok(None);
+    };
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    match repo.refname_to_id(&tracking) {
+        Ok(oid) => Ok(Some(oid)),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+#[allow(dead_code)]
+fn classify_oids(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    upstream: git2::Oid,
+) -> Result<PushReadiness, git2::Error> {
+    let head_tip = commit_tip(repo, head)?;
+    let upstream_tip = commit_tip(repo, upstream)?;
+    if head == upstream {
+        return Ok(PushReadiness::Even {
+            head: head_tip,
+            upstream: upstream_tip,
+        });
+    }
+    let (ahead, behind) = repo.graph_ahead_behind(head, upstream)?;
+    Ok(match (ahead, behind) {
+        (_, 0) => PushReadiness::Ahead {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+        (0, _) => PushReadiness::Behind {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+        _ => PushReadiness::Diverged {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+    })
+}
+
+/// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
+#[allow(dead_code)]
+pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            return Err(git2::Error::from_str("unborn HEAD"));
+        }
+        Err(err) => return Err(err),
+    };
+    if repo.head_detached()? || !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head_oid = head
+        .target()
+        .ok_or_else(|| git2::Error::from_str("unborn HEAD"))?;
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?;
+    let Some(upstream_oid) = upstream_tracking_oid(&repo, branch)? else {
+        return Ok(PushReadiness::NoUpstream {
+            head: commit_tip(&repo, head_oid)?,
+        });
+    };
+    classify_oids(&repo, head_oid, upstream_oid)
 }
 
 fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid>, git2::Error> {
@@ -3726,6 +3979,166 @@ Binary files /dev/null and b/nul.bin differ
         assert!(!debug.contains("ghu_"));
         assert!(!display.contains("ghu_"));
         assert!(debug.contains("[redacted]"));
+    }
+
+    fn clone_fixture() -> (tempfile::TempDir, tempfile::TempDir, PathBuf) {
+        let origin = tempfile::tempdir().expect("origin");
+        let parent = tempfile::tempdir().expect("parent");
+        let origin_repo = build_fixture(origin.path());
+        set_identity(&origin_repo);
+        drop(origin_repo);
+        let dest = parent.path().join("app");
+        clone_repository(&file_url(origin.path()), &dest).expect("clone");
+        (origin, parent, dest)
+    }
+
+    fn extra_commit(
+        dir: &Path,
+        subject: &'static str,
+        content: &'static str,
+        time: i64,
+    ) -> git2::Oid {
+        let repo = open_repository(dir).expect("open");
+        set_identity(&repo);
+        let parent = repo
+            .head()
+            .expect("head")
+            .peel_to_commit()
+            .expect("commit")
+            .id();
+        write_commit(
+            &repo,
+            &FixtureSpec {
+                subject,
+                author_name: "M1 Tester",
+                author_email: "m1@example.test",
+                time,
+                content,
+            },
+            Some(parent),
+        )
+    }
+
+    #[test]
+    fn t1_file_url_tips_even_ahead_behind_diverged() {
+        let (origin, _parent, dest) = clone_fixture();
+        let even = classify_push_readiness(&dest).expect("even");
+        assert!(matches!(even, PushReadiness::Even { .. }), "{even:?}");
+        assert!(!even.may_push());
+
+        extra_commit(&dest, "local ahead", "ahead\n", 1_800_000_000);
+        let ahead = classify_push_readiness(&dest).expect("ahead");
+        assert!(matches!(ahead, PushReadiness::Ahead { .. }), "{ahead:?}");
+        assert!(ahead.may_push());
+
+        let (origin_b, _parent_b, dest_b) = clone_fixture();
+        extra_commit(origin_b.path(), "origin behind", "behind\n", 1_800_000_060);
+        fetch_remote(&dest_b, "origin", None).expect("fetch behind");
+        let behind = classify_push_readiness(&dest_b).expect("behind");
+        assert!(matches!(behind, PushReadiness::Behind { .. }), "{behind:?}");
+        assert!(!behind.may_push());
+
+        extra_commit(&dest, "local diverge", "diverge-local\n", 1_800_000_120);
+        extra_commit(
+            origin.path(),
+            "origin diverge",
+            "diverge-origin\n",
+            1_800_000_180,
+        );
+        fetch_remote(&dest, "origin", None).expect("fetch diverge");
+        let diverged = classify_push_readiness(&dest).expect("diverged");
+        assert!(
+            matches!(diverged, PushReadiness::Diverged { .. }),
+            "{diverged:?}"
+        );
+        assert!(!diverged.may_push());
+    }
+
+    #[test]
+    fn t2_detached_unborn_missing_upstream_are_not_ahead() {
+        let unborn = tempfile::tempdir().expect("unborn");
+        drop(init_repo(unborn.path()));
+        let err = classify_push_readiness(unborn.path()).expect_err("unborn");
+        assert!(err.message().contains("unborn"), "{}", err.message());
+
+        let detached = tempfile::tempdir().expect("detached");
+        let repo = build_fixture(detached.path());
+        let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+        repo.set_head_detached(tip.id()).expect("detach");
+        drop(tip);
+        drop(repo);
+        let err = classify_push_readiness(detached.path()).expect_err("detached");
+        assert!(err.message().contains("detached"), "{}", err.message());
+
+        let missing = tempfile::tempdir().expect("missing");
+        drop(build_fixture(missing.path()));
+        let none = classify_push_readiness(missing.path()).expect("no upstream");
+        assert!(matches!(none, PushReadiness::NoUpstream { .. }), "{none:?}");
+        assert!(none.may_push());
+        assert!(none.upstream().is_none());
+    }
+
+    #[test]
+    fn t3_classify_does_not_fetch_push_or_merge() {
+        let (_origin, _parent, dest) = clone_fixture();
+        extra_commit(&dest, "local only", "local\n", 1_800_000_240);
+        let head_before = open_repository(&dest)
+            .expect("open")
+            .refname_to_id("HEAD")
+            .expect("head");
+        let origin_before = open_repository(&dest)
+            .expect("open")
+            .refname_to_id("refs/remotes/origin/main")
+            .expect("origin/main");
+        let config_before = fs::read_to_string(dest.join(".git/config")).expect("config");
+        let classified = classify_push_readiness(&dest).expect("ahead");
+        assert!(matches!(classified, PushReadiness::Ahead { .. }));
+        let head_after = open_repository(&dest)
+            .expect("open")
+            .refname_to_id("HEAD")
+            .expect("head");
+        let origin_after = open_repository(&dest)
+            .expect("open")
+            .refname_to_id("refs/remotes/origin/main")
+            .expect("origin/main");
+        assert_eq!(head_before, head_after);
+        assert_eq!(origin_before, origin_after);
+        assert!(!merge_in_progress(&dest).expect("merge"));
+        let config_after = fs::read_to_string(dest.join(".git/config")).expect("config");
+        assert_eq!(config_before, config_after);
+    }
+
+    #[test]
+    fn t4_readiness_debug_uses_short_ids_never_tokens() {
+        let (_origin, _parent, dest) = clone_fixture();
+        let even = classify_push_readiness(&dest).expect("even");
+        let debug = format!("{even:?}");
+        let display = format!("{even}");
+        let full = even.head().id();
+        let short = even.head().short_id();
+        assert_eq!(short.len(), 7);
+        assert!(full.starts_with(short));
+        assert!(debug.contains(short));
+        assert!(display.contains(short));
+        assert!(!even.head().subject().is_empty());
+        assert!(!debug.contains("ghu_"));
+        assert!(!display.contains("ghu_"));
+        assert!(!debug.contains("ghr_"));
+        assert!(!display.contains("ghr_"));
+        let tokenish = CommitTip {
+            id: "abc1234deadbeef".into(),
+            subject: "msg".into(),
+        };
+        let leaked = PushReadiness::NoUpstream {
+            head: CommitTip {
+                id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                subject: "ghu_secretfixture".into(),
+            },
+        };
+        let leaked_debug = format!("{leaked:?}");
+        assert!(leaked_debug.contains("aaaaaaa"));
+        assert!(!leaked_debug.contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        assert_eq!(tokenish.short_id(), "abc1234");
     }
 
     #[test]
