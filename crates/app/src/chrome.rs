@@ -48,8 +48,8 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "New Tools tab", "<Ctrl><Shift>t");
     add_shortcut(&general, "Switch session", "<Ctrl>equal");
-    add_shortcut(&general, "Changes", "<Ctrl>Up");
-    add_shortcut(&general, "History", "<Ctrl>Down");
+    add_shortcut(&general, "Previous sidebar mode", "<Ctrl>Up");
+    add_shortcut(&general, "Next sidebar mode", "<Ctrl>Down");
     add_shortcut(&general, "Commit", "<Ctrl>Return");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
     add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");

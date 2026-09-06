@@ -58,10 +58,15 @@ Use Open in the app for any local folder.
 The application does not restore the last session.
 Close Repository in the primary menu returns to the empty canvas;
 the window stays.
-The sidebar switches Changes and History with buttons
-(History at the bottom of Changes, above the commit composer;
-Changes at the top of History) and a short slide animation.
-Ctrl+Up shows Changes; Ctrl+Down shows History.
+The sidebar switches GitHub, Changes, and History with buttons
+(GitHub at the top of Changes;
+History at the bottom of Changes, above the commit composer;
+Changes at the top of History and at the bottom of GitHub)
+and a short slide animation.
+Ctrl+Up and Ctrl+Down move one step
+(History to Changes to GitHub and back).
+While GitHub is showing, the right pane is GitHub content
+(not the file before/after preview).
 F4 or Ctrl+] opens a right Tools pane over the preview;
 the pane covers half the file preview
 and stays even when the window is resized;
@@ -102,6 +107,8 @@ like History.
 In Changes, Up/Down move between files,
 + stages the selected file, - unstages it,
 Ctrl++ stages all, and Ctrl+- unstages all.
+Up past the first file focuses the GitHub button;
+Enter opens GitHub.
 Down past the last file focuses the History button;
 Enter opens History.
 After that switch, Down selects the first commit.

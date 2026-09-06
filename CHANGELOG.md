@@ -26,6 +26,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Sidebar order is GitHub above Changes above History. Ctrl+Up / Ctrl+Down move one step along that stack (not an absolute jump to Changes). While GitHub is showing, the right pane is GitHub content, not Before/After.
 - **Stage all** is Ctrl++ (and the keypad plus). Ctrl+= switches Tools sessions.
 - Tools terminal colors follow the GNOME (Ptyxis) light and dark palettes, `COLORFGBG`, and the system accent for selection. They update when the app style or accent changes.
 - The Tools pane chrome is a maximize control and New tab on the left, then tabs. Maximize and restore use the window-maximize and window-restore icons; the maximize glyph is larger inside the same 34px control. New tab uses the GNOME Terminal `tab-new` icon. Maximize width is kept when hiding and showing the pane (Close Repository forgets it). There is no pin or collapse; the overlay stays until F4, Ctrl+], last-tab close, Esc in the pane, or `exit` in the last tab.
@@ -45,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub sidebar mode (empty workspace in this version; Sign in remains in the primary menu). GitHub sits above Changes; the Conflicts wizard also has a GitHub button.
 - **Sign in with GitHub** (device flow) in the primary menu, above Open Repository; **Sign out** wipes the desktop keyring item and the public login string. The public GitHub App client ID is set in the app (first Sign in, or Preferences → Library). Fetch and Push are unchanged (`auth-git2`).
 - **Initiate Git** on a Ctrl+O Folder row opens a dialog for Name and Email (Git `user.name` / `user.email`). Completing it inits that folder locally (no hooks, no initial commit), remembers the identity for next time, and opens the new repository.
 - Ctrl+O lists **Repositories** (first-level worktrees) separately from **Folders** (first-level directories without `.git`) below the repository list and above **Change Repo Folder**. Nested git stays under the parent folder.

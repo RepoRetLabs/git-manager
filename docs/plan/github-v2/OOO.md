@@ -1,7 +1,7 @@
 ---
 title: "github-v2 — order of operations"
 description: Owns the GitHub feature map, locked GitHub-above-Changes workspace shell, QA contracts, and phased order of operations.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -350,7 +350,7 @@ Defer S2 widget lists and S3 copy until that phase is `active`. Create `s1.md` w
 
 ### Active phase brief
 
-S0 is **`done`** (`1a0a055`). S1 is **`done`** this change set. S2 is **`open`** (next). Do not start S2 code until the board row is `active`. Tracker: **[s1.md](./s1.md)**.
+S0 is **`done`** (`1a0a055`). S1 is **`done`** (`3e025c9`). S2 is **`done`** this change set. S3 is **`open`** (next). Do not start S3 code until the board row is `active`. Tracker: **[s2.md](./s2.md)**.
 
 ### S1
 
@@ -367,23 +367,23 @@ S0 is **`done`** (`1a0a055`). S1 is **`done`** this change set. S2 is **`open`**
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Helpers exist. Chrome is still Changes/History pages. Ctrl+Up still absolute Changes. `apply_sidebar_mode(GitHub)` is a no-op page switch. |
-| **Issue** | G1–G4 need the GitHub stack child, the right content child, switchers, and spatial Ctrl+Up/Down. |
-| **Fix** | Named `github` children on `sidebar_stack` and `content_host`; GitHub ▲ on Changes/wizard; Changes ▼ on the GitHub page; `apply_sidebar_mode` uses `sidebar_content_child`; Ctrl+Up/Down call `sidebar_neighbor`; hide the branch dropdown while GitHub is showing; L4 chrome; tests T10–T12. |
-| **Allow** | `crates/app/src/window.rs` (stack, switchers, accels, apply); `crates/app/src/chrome.rs` / help overlay if Ctrl+Up copy still says Changes; CHANGELOG · README · PLAN-CONCEPT §5 · `data/git-mgr.1`; this annex; workboard |
-| **Deny** | S3 home copy as product; GitHub HTTP; dead PR/clone rows; Pull; feeding token to git; auto-land GitHub; live github.com in tests |
-| **Exit** | T10–T12; G1–G4 chrome; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | Shipped this change set. GitHub stack + content children; switchers; Ctrl+Up/Down one step; T10–T12. |
+| **Issue** | — |
+| **Fix** | GTK page + L4 chrome. |
+| **Allow** | `window.rs`; `chrome.rs`; L4 |
+| **Deny** | S3 home copy |
+| **Exit** | T10–T12 (done) |
 
 ### S3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Empty GitHub page (after S2). |
+| **Current state** | Empty GitHub StatusPage titled “GitHub”. Sign in is still primary-menu only. No remote parse in the pane. |
 | **Issue** | Signed-out users need a Sign in CTA in the workspace; signed-in users need login + local github.com remotes without a socket on enter. |
-| **Fix** | (Fill when S3 is `active`.) |
-| **Allow** | — |
-| **Deny** | — |
-| **Exit** | T13–T15; SECURITY sentence; gates |
+| **Fix** | Signed-out home: StatusPage Sign in CTA → existing `win.github-sign-in`. Signed-in: “Signed in as {login}” plus local `github.com` owner/repo if a remote parses. No `GET /user` or refresh on mode enter. T13–T15. SECURITY: entering GitHub mode does not open a socket. |
+| **Allow** | `window.rs` GitHub home chrome; `github.rs` copy helpers if needed; local remote parse (`git.rs` remotes already exist); SECURITY.md one sentence; CHANGELOG; README / PLAN-CONCEPT / `git-mgr(1)` home copy; this annex; workboard |
+| **Deny** | `GET /repos`; clone/create/PR widgets; new App permissions; dead feature rows; feeding token to git; live github.com in tests; writing the developer keyring in tests |
+| **Exit** | T13–T15; no HTTP on enter; SECURITY sentence; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -434,5 +434,6 @@ Rollback: S1 unused if S2 never ships. S2 empty GitHub page is hideable by not a
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: GitHub GTK page + switchers + Ctrl step + T10–T12 (2026-09-05) |
 | 1.0.1 | S1: `SidebarMode::GitHub` + neighbor/slide/live-target helpers + T1–T9 (2026-09-05) |
 | 1.0.0 | S0: GitHub-above-Changes workspace + feature map + QA T1–T15 (2026-09-05) |
