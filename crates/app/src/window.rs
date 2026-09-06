@@ -837,10 +837,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &theme_section);
 
     let account_menu = gio::Menu::new();
-    if !github::configured_client_id().is_empty() {
-        fill_account_menu(&account_menu, settings.as_ref());
-        menu.append_section(None, &account_menu);
-    }
+    fill_account_menu(&account_menu, settings.as_ref());
+    menu.append_section(None, &account_menu);
 
     let file_section = gio::Menu::new();
     file_section.append(Some("_Open Repository…"), Some("win.open-repository"));
@@ -5953,9 +5951,6 @@ fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
 
 fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
     menu.remove_all();
-    if github::configured_client_id().is_empty() {
-        return;
-    }
     match github::account_chrome(&settings::load_github_login(settings)) {
         github::AccountChrome::SignedOut => {
             menu.append(
@@ -5995,14 +5990,72 @@ fn github_poll_delay(seconds: u64) -> Duration {
     Duration::from_secs(seconds.max(1))
 }
 
+fn prompt_github_client_id(reload: &HistoryReload) {
+    let row = adw::EntryRow::builder()
+        .title("Client ID")
+        .text(github::compile_time_client_id())
+        .build();
+    let fields = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    fields.append(&row);
+    let dialog = adw::AlertDialog::builder()
+        .heading("GitHub App client ID")
+        .body("This is the public Client ID from a GitHub App with Device Flow enabled (Iv1.…). It is not a secret. You can also set it in Preferences.")
+        .extra_child(&fields)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("save", "Continue");
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("save"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_enabled("save", !row.text().trim().is_empty());
+    row.connect_changed(clone!(
+        #[strong]
+        dialog,
+        move |row| {
+            dialog.set_response_enabled("save", !row.text().trim().is_empty());
+        }
+    ));
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            row,
+            move |_, response| {
+                if response != "save" {
+                    return;
+                }
+                match settings::store_github_client_id(
+                    reload.settings.as_ref(),
+                    row.text().as_str(),
+                ) {
+                    Ok(()) => start_github_sign_in(&reload),
+                    Err(err) => {
+                        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                    }
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
 fn start_github_sign_in(reload: &HistoryReload) {
-    let client_id = github::configured_client_id();
-    if client_id.is_empty() || reload.github_sign_in_busy.get() {
+    if reload.github_sign_in_busy.get() {
+        return;
+    }
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    if client_id.is_empty() {
+        prompt_github_client_id(reload);
         return;
     }
     reload.github_sign_in_busy.set(true);
     let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(client_id);
+    let client = github::GitHubClient::new(client_id.clone());
     let device = match client.request_device_code(&transport) {
         Ok(device) => device,
         Err(err) => {
@@ -6035,7 +6088,7 @@ fn start_github_sign_in(reload: &HistoryReload) {
         poll_id: None,
         interval: device.interval.max(1),
         device_code: device.device_code.clone(),
-        client_id: client_id.to_string(),
+        client_id,
         deadline: Instant::now() + github_poll_delay(device.expires_in),
         dialog: dialog.clone(),
     }));
@@ -6225,7 +6278,7 @@ fn finish_github_sign_in_success(
         return;
     }
     let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::configured_client_id());
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
     match client.get_user(&transport, &tokens.access_token) {
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {

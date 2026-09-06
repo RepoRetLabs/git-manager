@@ -8,6 +8,10 @@
 //! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
 //! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
 //! [`sign_out_session`], [`verification_uri_to_open`]) do not open a browser.
+//! Device-flow parsers and the memory store are used from tests; the bin
+//! target has no extra callers.
+
+#![allow(dead_code)]
 
 use std::collections::HashMap;
 use std::fmt;
@@ -236,12 +240,22 @@ pub struct GitHubUser {
     pub login: String,
 }
 
-/// Compile-time public GitHub App client id. Empty hides Sign in.
+/// Packager-baked public GitHub App client id. Empty is unset, not a secret.
 #[must_use]
-pub fn configured_client_id() -> &'static str {
+pub fn compile_time_client_id() -> &'static str {
     option_env!("GIT_MANAGER_GITHUB_CLIENT_ID")
         .unwrap_or("")
         .trim()
+}
+
+/// GSettings client id if set, else [`compile_time_client_id`]. Empty means none yet.
+#[must_use]
+pub fn effective_client_id(settings: Option<&gio::Settings>) -> String {
+    let stored = crate::settings::load_github_client_id(settings);
+    if !stored.is_empty() {
+        return stored;
+    }
+    compile_time_client_id().to_string()
 }
 
 /// Primary-menu account chrome (T12). Login is a public string, never a token.
@@ -1266,6 +1280,15 @@ mod tests {
                 env!("CARGO_PKG_VERSION"),
                 crate::identity::APP_ID
             )
+        );
+    }
+
+    #[test]
+    fn effective_client_id_uses_stored_then_compile_time() {
+        assert_eq!(effective_client_id(None), compile_time_client_id());
+        assert_eq!(
+            crate::settings::normalize_github_client_id("  Iv1.abc  ").unwrap(),
+            "Iv1.abc"
         );
     }
 

@@ -11,7 +11,9 @@ use gtk::glib::object::IsA;
 use gtk::prelude::{Cast, SettingsExtManual, WidgetExt};
 
 use crate::recents;
-use crate::settings::{self, KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::settings::{
+    self, KEY_GITHUB_CLIENT_ID, KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
+};
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
 pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
@@ -134,6 +136,19 @@ fn library_page(
 
     group.add(&row);
     page.add(&group);
+
+    let github = adw::PreferencesGroup::builder()
+        .title("GitHub")
+        .description(
+            "Public GitHub App client ID (Iv1.…). Create an app with Device Flow enabled. This is not a token or password. Sign in is in the primary menu.",
+        )
+        .build();
+    let client_id = adw::EntryRow::builder().title("Client ID").build();
+    settings
+        .bind(KEY_GITHUB_CLIENT_ID, &client_id, "text")
+        .build();
+    github.add(&client_id);
+    page.add(&github);
     page
 }
 

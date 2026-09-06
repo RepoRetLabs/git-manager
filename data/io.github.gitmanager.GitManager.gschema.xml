@@ -52,5 +52,10 @@
       <summary>GitHub login</summary>
       <description>Public GitHub login for chrome (Signed in as …). Never a token, password, or key. Empty means signed out.</description>
     </key>
+    <key name="github-client-id" type="s">
+      <default>''</default>
+      <summary>GitHub App client ID</summary>
+      <description>Public GitHub App client ID (Iv1.…). Not a secret, token, or password. Empty means unset; Sign in then asks for it. A compile-time meson option may supply a packager default.</description>
+    </key>
   </schema>
 </schemalist>

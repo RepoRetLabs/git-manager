@@ -6,6 +6,8 @@
 #   ./build-aux/run-dev.sh
 #   ./build-aux/run-dev.sh --no-build
 #
+# This is the uninstalled developer command. GitHub Sign in lives in the
+# primary menu; set the public Client ID there (or Preferences → Library).
 # Remaining arguments are passed to the binary.
 
 set -eu

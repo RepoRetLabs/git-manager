@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Privacy-first trust boundary: optional GitHub Sign in (device flow) stores OAuth tokens in libsecret, no app password store, explicit Fetch/Push.
-version: "0.1.26"
+version: "0.1.27"
 status: current
 audience:
   - security
@@ -37,13 +37,13 @@ Local history viewer. Nothing phones home.
 |---------|--------|
 | **Telemetry / analytics** | None |
 | **Phone-home** | None. No update pings, usage beacons, or vendor endpoints |
-| **Accounts / identity** | Optional GitHub login via OAuth device flow. **Sign in with GitHub** is an explicit primary-menu action (empty compile-time client id hides it; it does not run on startup or repo open). After success, `GET /user` verifies the login. GSettings `github-login` is a **public login string** (empty = signed out), never a token. Sign out wipes the libsecret item and the login string locally (no GitHub revoke API). Initiate Git prompts for Name and Email (Git `user.name` / `user.email`) and may remember those strings in GSettings for autofill. Not passwords, tokens, or keys |
+| **Accounts / identity** | Optional GitHub login via OAuth device flow. **Sign in with GitHub** is always in the primary menu (it does not run on startup or repo open). If no public GitHub App client ID is stored, Sign in asks for it (also Preferences → Library). After success, `GET /user` verifies the login. GSettings `github-login` is a **public login string** (empty = signed out). GSettings `github-client-id` is a **public** GitHub App client ID (`Iv1.…`), never a token. Sign out wipes the libsecret item and the login string locally (no GitHub revoke API). Initiate Git prompts for Name and Email (Git `user.name` / `user.email`) and may remember those strings in GSettings for autofill. Not passwords, tokens, or keys |
 | **Crash relays** | None |
 | **Remote config** | None. Behavior is local (GSettings / XDG when those exist) |
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**), never secrets, diffs, or file contents.
 
 ---
 
@@ -53,7 +53,7 @@ Working application ID is `io.github.gitmanager.GitManager` (replace when a real
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
 | **Network** | Opening a repo, listing local branches, walking commits, diffs, live `GFileMonitor` refresh, library needs-work hints, and Changes status idle **must not** open sockets. GitHub OAuth (device code, poll, `GET /user`, refresh) is explicit only — **not** on open, timer, FileMonitor, or Ctrl+O. **Fetch** and **Push** are explicit menu actions only (`auth-git2`). They do not run on open, on a timer, from FileMonitor, or from the projects library. Pull (fetch+merge) is not in this version. |
-| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in GSettings, XDG, or logs. The app **may** write GitHub OAuth access and refresh tokens to libsecret under schema `io.github.gitmanager.GitManager` with attributes `service=github`, `host=github.com`, `kind=oauth`. There is no `client_secret` in the app. GSettings `github-login` is a public login string. GSettings `git-user-name` / `git-user-email` are Git identity **strings** for Initiate Git autofill, not credentials. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. libsecret also remains Git’s helper backend. |
+| **Secrets / identity** | **Never** store passwords, tokens, passphrases, or keys in GSettings, XDG, or logs. The app **may** write GitHub OAuth access and refresh tokens to libsecret under schema `io.github.gitmanager.GitManager` with attributes `service=github`, `host=github.com`, `kind=oauth`. There is no `client_secret` in the app. GSettings `github-login` is a public login string. GSettings `github-client-id` is a public GitHub App client ID. GSettings `git-user-name` / `git-user-email` are Git identity **strings** for Initiate Git autofill, not credentials. Fetch/push use `auth-git2`: SSH agent, SSH keys (optional passphrase prompt via Git askpass/terminal), or the configured Git credential helper. libsecret also remains Git’s helper backend. |
 | **Writes** | Browse is read-only. **Restore** is a user-confirmed move of one local branch to the selected commit (later commits on that branch discarded). If the branch is HEAD, the worktree is hard-reset; otherwise only that ref moves. Other branches are not changed. **Commit** is a user-confirmed creation of one commit from the staged index on the current local branch (or the first commit if HEAD is unborn; a two-parent merge commit when `MERGE_HEAD` is set). Detached HEAD, an empty message, nothing staged, a missing Git identity, and a conflicted index are refused. **Conflict resolution** is a user-confirmed write of result bytes to the worktree and index (`add_frombuffer`, conflict dropped). Staging and resolution copy bytes as data (no smudge/clean). **Initiate Git** is a user-confirmed `git2` init in a first-level folder under the projects grant: `.git` plus **local** `user.name` / `user.email`, no template hooks, no initial commit, no write to `~/.gitconfig`. Paths outside the grant and folders that already have `.git` are refused. **Push** updates a remote branch after confirm (no force). No silent reset, commit, checkout, fetch, push, or init; no amend; no hook execution. |
 | **Open file** | Explicit After-bar **Open** launches the desktop default handler for the **worktree** path of the selected file. It does not write commit blobs to disk or run repo hooks. |
 | **Tools terminal** | Explicit user action (F4 / Ctrl+] / Ctrl+Shift+T / New tab) spawns a distro **VTE** PTY with `$SHELL` (else `/bin/bash`) and cwd the open worktree. Switching to another worktree while Tools tabs already exist may spawn one tab for the new tree (same PTY rules). Tabs for other worktrees stay parked until that tree is opened again. The app does not execute repo hooks, smudge/clean, or `.git` scripts to start the shell. Close Repository destroys remaining PTYs (visible and parked). The user’s shell may write files or open sockets; that is the user’s process, not silent app network. No spawn when no repository is open. |
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.27 | Sign in is always in the primary menu; public GitHub App client ID is GSettings (or first Sign in / Preferences) |
 | 0.1.26 | Sign in with GitHub is an explicit primary-menu action (no longer a later phase) |
 | 0.1.25 | Runtime libraries named as Debian SONAME packages (libsoup-3.0-0, libsecret-1-0) |
 | 0.1.24 | Optional GitHub OAuth tokens in libsecret; GSettings github-login is a public string; Fetch/Push unchanged |

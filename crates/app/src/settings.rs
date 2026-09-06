@@ -25,6 +25,8 @@ pub const KEY_GIT_USER_NAME: &str = "git-user-name";
 pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 /// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
+/// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
+pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
 
@@ -183,6 +185,32 @@ fn github_login_looks_like_token(value: &str) -> bool {
     value.contains("ghu_") || value.contains("ghr_")
 }
 
+/// Trim a public GitHub App client ID. Empty after trim is unset. Token-shaped values are refused.
+pub fn normalize_github_client_id(value: &str) -> Result<String, GithubLoginError> {
+    normalize_github_login(value)
+}
+
+/// Load the public GitHub App client ID. Empty means unset.
+#[must_use]
+pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
+    let Some(settings) = settings else {
+        return String::new();
+    };
+    normalize_github_client_id(&settings.string(KEY_GITHUB_CLIENT_ID)).unwrap_or_default()
+}
+
+/// Store a public GitHub App client ID (trimmed). Empty clears the key. Token-shaped values are not written.
+pub fn store_github_client_id(
+    settings: Option<&gio::Settings>,
+    client_id: &str,
+) -> Result<(), GithubLoginError> {
+    let normalized = normalize_github_client_id(client_id)?;
+    if let Some(settings) = settings {
+        let _ = settings.set_string(KEY_GITHUB_CLIENT_ID, &normalized);
+    }
+    Ok(())
+}
+
 fn compile_if_needed(dir: &Path) {
     let xml = dir.join(SCHEMA_XML);
     let compiled = dir.join("gschemas.compiled");
@@ -315,5 +343,23 @@ mod tests {
         );
         assert_eq!(store_github_login(None, "  ada  "), Ok(()));
         assert_eq!(load_github_login(None), "");
+    }
+
+    #[test]
+    fn github_client_id_trim_empty_and_refuse_tokens() {
+        assert_eq!(
+            normalize_github_client_id("  Iv1.example  ").unwrap(),
+            "Iv1.example"
+        );
+        assert_eq!(normalize_github_client_id("").unwrap(), "");
+        assert_eq!(
+            normalize_github_client_id("ghu_testaccesstokenfixture"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(
+            store_github_client_id(None, "ghu_must_not_store"),
+            Err(GithubLoginError::TokenShaped)
+        );
+        assert_eq!(load_github_client_id(None), "");
     }
 }

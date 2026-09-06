@@ -182,6 +182,7 @@ pub fn dir_mtime(path: &Path) -> SystemTime {
 /// listed. Does not parse gitdir or call `git2`. Order is mtime (newer first)
 /// when `opened` is empty — see [`list_worktrees_ordered`].
 #[must_use]
+#[allow(dead_code)] // list_worktrees_ordered is the product path; this wrap is for callers/tests.
 pub fn list_worktrees_under(root: &Path, depth: u32) -> WorktreeList {
     list_worktrees_ordered(root, depth, &[])
 }
