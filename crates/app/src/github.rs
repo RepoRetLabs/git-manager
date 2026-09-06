@@ -46,7 +46,15 @@ pub const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 pub const USER_URL: &str = "https://api.github.com/user";
 
 /// List repositories for the signed-in user (transport GET target).
-pub const USER_REPOS_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name";
+/// `visibility=all` is required for GitHub App user tokens to include private
+/// repos. Do not send `type=` together with `visibility` (API 422).
+pub const USER_REPOS_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name&visibility=all&affiliation=owner,collaborator,organization_member";
+
+/// Page size for [`USER_REPOS_URL`].
+pub const USER_REPOS_PER_PAGE: usize = 100;
+
+/// Stop after this many `GET /user/repos` pages (500 repos).
+pub const USER_REPOS_MAX_PAGES: u32 = 5;
 
 /// Create a repository for the signed-in user (transport POST JSON target).
 pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";
@@ -409,10 +417,14 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
 }
 
-/// `GET /user/repos` runs only on Refresh, not on mode enter.
+/// `GET /user/repos` runs on pane Refresh or first expand of the Ctrl+O
+/// GitHub group, not on picker open or mode enter.
 #[must_use]
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
-    reason == GithubNetworkReason::UserRefresh
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
 }
 
 /// Create runs only after an explicit confirm (T11).
@@ -482,6 +494,28 @@ pub fn github_picker_uncloned(
         .filter(|remote| !local.iter().any(|loc| github_picker_slug_eq(loc, remote)))
         .cloned()
         .collect()
+}
+
+/// Opening git2 remotes for badges is skipped when the GitHub cache is empty.
+#[must_use]
+pub fn github_picker_should_read_remotes(remotes: &[GithubRemoteRepo]) -> bool {
+    !remotes.is_empty()
+}
+
+/// Ctrl+O GitHub group starts collapsed (library-v4 T4).
+#[must_use]
+pub fn github_picker_group_starts_collapsed() -> bool {
+    true
+}
+
+/// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
+#[must_use]
+pub fn github_user_repos_page_url(page: u32) -> String {
+    if page <= 1 {
+        USER_REPOS_URL.to_string()
+    } else {
+        format!("{USER_REPOS_URL}&page={page}")
+    }
 }
 
 /// OAuth credentials for HTTPS github.com git (T16). SSH and other hosts are `None`.
@@ -1288,7 +1322,8 @@ pub fn parse_user(body: &str) -> Result<GitHubUser, GitHubError> {
     })
 }
 
-/// `GET /user/repos` with a bearer access token (T8).
+/// `GET /user/repos` with a bearer access token (T8). Follows pages until a
+/// short page or [`USER_REPOS_MAX_PAGES`].
 pub fn list_user_repos(
     transport: &impl GitHubTransport,
     access_token: &str,
@@ -1296,12 +1331,24 @@ pub fn list_user_repos(
     if access_token.is_empty() {
         return Err(GitHubError::MissingField("access_token"));
     }
-    let response = transport.get_bearer(USER_REPOS_URL, access_token)?;
-    match response.status {
-        200 => parse_user_repos(&response.body),
-        401 => Err(GitHubError::SessionInvalid),
-        other => Err(GitHubError::HttpStatus(other)),
+    let mut all = Vec::new();
+    for page in 1..=USER_REPOS_MAX_PAGES {
+        let url = github_user_repos_page_url(page);
+        let response = transport.get_bearer(&url, access_token)?;
+        match response.status {
+            200 => {
+                let batch = parse_user_repos(&response.body)?;
+                let n = batch.len();
+                all.extend(batch);
+                if n < USER_REPOS_PER_PAGE {
+                    break;
+                }
+            }
+            401 => return Err(GitHubError::SessionInvalid),
+            other => return Err(GitHubError::HttpStatus(other)),
+        }
     }
+    Ok(all)
 }
 
 /// Parse `GET /user/repos` JSON array (T8).
@@ -2568,7 +2615,44 @@ mod tests {
         assert!(github_list_repos_is_allowed(
             GithubNetworkReason::UserRefresh
         ));
+        assert!(github_list_repos_is_allowed(
+            GithubNetworkReason::FirstEnter
+        ));
         assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
+    }
+
+    #[test]
+    fn t1_user_repos_url_asks_visibility_all() {
+        assert!(USER_REPOS_URL.contains("visibility=all"));
+        assert!(USER_REPOS_URL.contains("affiliation=owner,collaborator,organization_member"));
+        assert!(!USER_REPOS_URL.contains("type="));
+        assert_eq!(github_user_repos_page_url(1), USER_REPOS_URL);
+        assert!(github_user_repos_page_url(2).ends_with("&page=2"));
+        assert!(!github_user_repos_page_url(2).contains("type="));
+    }
+
+    #[test]
+    fn t2_picker_skips_remotes_when_cache_empty() {
+        assert!(!github_picker_should_read_remotes(&[]));
+        assert!(github_picker_should_read_remotes(&[picker_remote(
+            "acme", "app"
+        )]));
+    }
+
+    #[test]
+    fn t3_picker_expand_may_list_open_must_not() {
+        assert!(github_list_repos_is_allowed(
+            GithubNetworkReason::FirstEnter
+        ));
+        assert!(!github_list_repos_is_allowed(
+            GithubNetworkReason::PickerOpen
+        ));
+        assert!(!github_picker_open_uses_transport());
+    }
+
+    #[test]
+    fn t4_picker_github_group_starts_collapsed() {
+        assert!(github_picker_group_starts_collapsed());
     }
 
     #[test]

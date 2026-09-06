@@ -1,7 +1,7 @@
 ---
 title: "library-v4 — order of operations"
 description: Owns QA contracts and the order of operations for a collapsed Ctrl+O GitHub group, deferred remotes, and listing private GitHub repos.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -90,9 +90,11 @@ S1 Expander + skip remotes + visibility=all
 
 ### S1 brief
 
+S1 is **`done`** this change set. Tracker: **[s1.md](./s1.md)**.
+
 | Field | Value |
 |-------|--------|
-| **Current state** | `fill_library` calls `list_remotes` per worktree; GitHub group is a flat list; URL has no `visibility`. |
+| **Current state** | Collapsed expander; remotes on expand; `visibility=all`. |
 | **Issue** | Lag on open/move; private repos missing; 100 rows in the nav walk. |
 | **Fix** | Collapsed expander; remotes and children on expand; `visibility=all` + affiliation; paginate up to 5×100. |
 | **Allow** | `github.rs` URL/list allow; `window.rs` expander; tests T1–T6; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; annex; workboard |
@@ -114,4 +116,5 @@ S1 Expander + skip remotes + visibility=all
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: expander + skip remotes + visibility=all + T1–T6 (2026-09-06) |
 | 1.0.0 | S0: expander / private-repos map + QA T1–T6 (2026-09-06) |

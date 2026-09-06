@@ -52,8 +52,8 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA T1–T6 | `done` | — | Tracker: [library-v4/OOO.md](./plan/library-v4/OOO.md) |
-| S1 | Expander + skip remotes + visibility=all | `open` | — | T1–T6 |
+| S0 | Register annex + QA T1–T6 | `done` | `bb3b179` | Tracker: [library-v4/OOO.md](./plan/library-v4/OOO.md) |
+| S1 | Expander + skip remotes + visibility=all | `done` | — | T1–T6; [s1.md](./plan/library-v4/s1.md) |
 
 ### Last program — library-v3 (complete)
 
@@ -65,7 +65,8 @@ Collapsed Ctrl+O GitHub expander, no remotes until expand, list private repos.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6.
+- 2026-09-06 **S1** GitHub expander + skip remotes + visibility=all (T1–T6).
+- 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6 (`bb3b179`).
 - 2026-09-06 **library-v3 complete.** S2 Ctrl+O GitHub group (`55b4f59`); annex archived.
 - 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12) (`55b4f59`).
 - 2026-09-06 **S1** Match cloned remotes to GitHub list (T1–T8) (`d6ad851`).

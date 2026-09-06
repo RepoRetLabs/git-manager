@@ -37,8 +37,6 @@ use crate::terminal;
 
 /// Last item in the Git History branch dropdown. Not a git ref.
 const VIEW_ALL_LABEL: &str = "View all";
-/// Ctrl+O GitHub group: explicit Refresh when the in-memory list is empty.
-const LIBRARY_GITHUB_REFRESH_TITLE: &str = "Refresh repositories";
 /// Path button width. Fits “Select a repository” with ellipsis.
 const PATH_BUTTON_WIDTH_PX: i32 = 240;
 /// Overlay ring on the path button while no repository is open.
@@ -447,6 +445,8 @@ struct HistoryReload {
     library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
     library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Label)>>>,
     library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    library_github_marks: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    github_picker_loaded: Rc<Cell<bool>>,
     settings: Option<gio::Settings>,
     opened_repo: Rc<RefCell<Option<PathBuf>>>,
     stored: Rc<RefCell<Vec<CommitInfo>>>,
@@ -1125,6 +1125,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_hint_debounce: Rc::new(RefCell::new(None)),
         library_hints: Rc::new(RefCell::new(Vec::new())),
         library_session_dots: Rc::new(RefCell::new(Vec::new())),
+        library_github_marks: Rc::new(RefCell::new(Vec::new())),
+        github_picker_loaded: Rc::new(Cell::new(false)),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         stored: commits.clone(),
@@ -1532,7 +1534,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     reload.github_refresh_repos.connect_activate(clone!(
         #[strong]
         reload,
-        move |_, _| refresh_github_repos(&reload)
+        move |_, _| refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true)
     ));
     reload.github_create_repo.connect_activate(clone!(
         #[strong]
@@ -1609,12 +1611,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
                 return;
             };
-            let title = action.title();
-            if title.as_str() == LIBRARY_GITHUB_REFRESH_TITLE {
-                refresh_github_repos(&reload);
-                return;
-            }
-            confirm_github_clone(&reload, title.as_str());
+            confirm_github_clone(&reload, action.title().as_str());
         }
     ));
     reload.changes.subject.buffer().connect_changed(clone!(
@@ -4654,7 +4651,7 @@ fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
         reload.github_home.repos_list.set_visible(false);
         return;
     }
-    let capped = repos.len() >= 100;
+    let capped = repos.len() >= github::USER_REPOS_PER_PAGE * github::USER_REPOS_MAX_PAGES as usize;
     reload.github_home.repos_list.set_visible(true);
     for repo in repos.iter() {
         let subtitle = if repo.private {
@@ -4673,18 +4670,26 @@ fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
         reload
             .github_home
             .repos_empty
-            .set_text("Showing the first 100 repositories.");
+            .set_text("Showing the first 500 repositories.");
         reload.github_home.repos_empty.set_visible(true);
     } else {
         reload.github_home.repos_empty.set_visible(false);
     }
 }
 
-fn refresh_github_repos(reload: &HistoryReload) {
+fn refresh_github_repos(
+    reload: &HistoryReload,
+    reason: github::GithubNetworkReason,
+    rebuild_picker: bool,
+) {
     if github::github_mode_enter_uses_transport() {
         return;
     }
-    if !github::github_list_repos_is_allowed(github::GithubNetworkReason::UserRefresh) {
+    if !github::github_list_repos_is_allowed(reason) {
+        return;
+    }
+    if reason == github::GithubNetworkReason::FirstEnter && !reload.github_repos.borrow().is_empty()
+    {
         return;
     }
     let store = github::LibsecretTokenStore::new();
@@ -4708,7 +4713,9 @@ fn refresh_github_repos(reload: &HistoryReload) {
             let n = repos.len();
             *reload.github_repos.borrow_mut() = repos;
             paint_github_repo_list(reload, true);
-            fill_library(reload);
+            if rebuild_picker {
+                fill_library(reload);
+            }
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Listed {n} GitHub repositor{}",
                 if n == 1 { "y" } else { "ies" }
@@ -8144,6 +8151,8 @@ fn fill_library(reload: &HistoryReload) {
     }
     reload.library_hints.borrow_mut().clear();
     reload.library_session_dots.borrow_mut().clear();
+    reload.library_github_marks.borrow_mut().clear();
+    reload.github_picker_loaded.set(false);
     reload.library_monitors.borrow_mut().clear();
     if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
         id.remove();
@@ -8173,23 +8182,14 @@ fn fill_library(reload: &HistoryReload) {
     let signed_in = !settings::load_github_login(reload.settings.as_ref())
         .trim()
         .is_empty();
-    let github_cache = if signed_in {
-        reload.github_repos.borrow().clone()
-    } else {
-        Vec::new()
-    };
     let mut pending: Vec<PickerSort> = listed
         .paths
         .iter()
-        .map(|path| {
-            let badge =
-                github::github_picker_badge(library_github_ref(path).as_ref(), &github_cache);
-            PickerSort {
-                rank: library::opened_rank(&opened, path),
-                mtime: library::worktree_mtime(path),
-                path: path.clone(),
-                row: library_worktree_row(path, &grant, reload, badge).upcast(),
-            }
+        .map(|path| PickerSort {
+            rank: library::opened_rank(&opened, path),
+            mtime: library::worktree_mtime(path),
+            path: path.clone(),
+            row: library_worktree_row(path, &grant, reload).upcast(),
         })
         .collect();
     pending.sort_by(cmp_picker_sort);
@@ -8199,12 +8199,6 @@ fn fill_library(reload: &HistoryReload) {
     }
     reload.library_list.set_visible(rows > 0);
     reload.library_empty.set_visible(rows == 0);
-
-    let mut local_refs: Vec<github::GithubRepoRef> = listed
-        .paths
-        .iter()
-        .filter_map(|path| library_github_ref(path))
-        .collect();
 
     let folders = library::list_plain_dirs_under(&grant);
     if folders.truncated {
@@ -8232,12 +8226,7 @@ fn fill_library(reload: &HistoryReload) {
             expander.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
             expander.add_suffix(&init_git_button(&grant, &dir, reload));
             for path in &nested.paths {
-                let local = library_github_ref(path);
-                if let Some(remote) = local.clone() {
-                    local_refs.push(remote);
-                }
-                let badge = github::github_picker_badge(local.as_ref(), &github_cache);
-                expander.add_row(&library_worktree_row(path, &grant, reload, badge));
+                expander.add_row(&library_worktree_row(path, &grant, reload));
             }
             expander.connect_notify_local(
                 Some("expanded"),
@@ -8276,7 +8265,7 @@ fn fill_library(reload: &HistoryReload) {
     let show_folders = folder_rows > 0;
     reload.library_folders.set_visible(show_folders);
     reload.library_folders_heading.set_visible(show_folders);
-    fill_library_github(reload, signed_in, &github_cache, &local_refs);
+    fill_library_github(reload, signed_in);
     schedule_library_hints(reload);
     start_library_watches(reload);
     if reload.picker_open.get() {
@@ -8421,12 +8410,7 @@ fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-fn fill_library_github(
-    reload: &HistoryReload,
-    signed_in: bool,
-    cache: &[github::GithubRemoteRepo],
-    local: &[github::GithubRepoRef],
-) {
+fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     while let Some(row) = reload.library_github.row_at_index(0) {
         reload.library_github.remove(&row);
     }
@@ -8435,36 +8419,74 @@ fn fill_library_github(
         reload.library_github_heading.set_visible(false);
         return;
     }
-    if cache.is_empty() {
-        reload.library_github.append(&library_github_refresh_row());
-        reload.library_github.set_visible(true);
-        reload.library_github_heading.set_visible(true);
+    let expander = adw::ExpanderRow::builder()
+        .title("GitHub")
+        .subtitle("Expand to list repositories not cloned yet.")
+        .expanded(!github::github_picker_group_starts_collapsed())
+        .build();
+    expander.add_prefix(&gtk::Image::from_icon_name("web-browser-symbolic"));
+    expander.connect_notify_local(
+        Some("expanded"),
+        clone!(
+            #[strong]
+            reload,
+            move |expander, _| {
+                if !expander.is_expanded() {
+                    return;
+                }
+                load_github_picker_group(&reload, expander);
+            }
+        ),
+    );
+    reload.library_github.append(&expander);
+    reload.library_github.set_visible(true);
+    reload.library_github_heading.set_visible(false);
+}
+
+fn load_github_picker_group(reload: &HistoryReload, expander: &adw::ExpanderRow) {
+    if reload.github_picker_loaded.get() {
         return;
     }
-    let uncloned = github::github_picker_uncloned(cache, local);
-    for repo in &uncloned {
-        reload
-            .library_github
-            .append(&library_github_clone_row(repo));
+    if reload.github_repos.borrow().is_empty() {
+        refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     }
-    let show = !uncloned.is_empty();
-    reload.library_github.set_visible(show);
-    reload.library_github_heading.set_visible(show);
+    reload.github_picker_loaded.set(true);
+    let cache = reload.github_repos.borrow().clone();
+    if cache.is_empty() {
+        expander.set_subtitle("No GitHub repositories listed. Try Refresh in the GitHub pane.");
+        return;
+    }
+    let mut local_refs = Vec::new();
+    for (path, mark) in reload.library_github_marks.borrow().iter() {
+        let local = if github::github_picker_should_read_remotes(&cache) {
+            library_github_ref(path)
+        } else {
+            None
+        };
+        if let Some(remote) = local.clone() {
+            local_refs.push(remote);
+        }
+        mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
+    }
+    let uncloned = github::github_picker_uncloned(&cache, &local_refs);
+    for repo in &uncloned {
+        expander.add_row(&library_github_clone_row(reload, repo));
+    }
+    if uncloned.is_empty() {
+        expander.set_subtitle("All listed GitHub repositories are cloned.");
+    } else {
+        expander.set_subtitle("");
+    }
+    if reload.picker_open.get() {
+        size_picker_dropdown(reload);
+        picker_sync_cursor(reload);
+    }
 }
 
-fn library_github_refresh_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title(LIBRARY_GITHUB_REFRESH_TITLE)
-        .subtitle("List repositories on GitHub.")
-        .activatable(true)
-        .build();
-    let icon = gtk::Image::from_icon_name("view-refresh-symbolic");
-    icon.set_valign(gtk::Align::Center);
-    row.add_prefix(&icon);
-    row
-}
-
-fn library_github_clone_row(repo: &github::GithubRemoteRepo) -> adw::ActionRow {
+fn library_github_clone_row(
+    reload: &HistoryReload,
+    repo: &github::GithubRemoteRepo,
+) -> adw::ActionRow {
     let subtitle = if repo.private {
         "Private · Clone"
     } else {
@@ -8478,15 +8500,16 @@ fn library_github_clone_row(repo: &github::GithubRemoteRepo) -> adw::ActionRow {
     let icon = gtk::Image::from_icon_name("web-browser-symbolic");
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
+    let slug = repo.slug();
+    row.connect_activated(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_github_clone(&reload, &slug)
+    ));
     row
 }
 
-fn library_worktree_row(
-    path: &Path,
-    grant: &Path,
-    reload: &HistoryReload,
-    github_badge: bool,
-) -> adw::ActionRow {
+fn library_worktree_row(path: &Path, grant: &Path, reload: &HistoryReload) -> adw::ActionRow {
     let title = recents::basename_label(path);
     let row = adw::ActionRow::builder()
         .title(&title)
@@ -8516,18 +8539,21 @@ fn library_worktree_row(
     dot_slot.append(&session_dot);
     prefixes.append(&dot_slot);
     prefixes.append(&folder);
-    if github_badge {
-        let mark = gtk::Image::from_icon_name("web-browser-symbolic");
-        mark.set_valign(gtk::Align::Center);
-        mark.set_tooltip_text(Some("GitHub repository"));
-        mark.update_property(&[gtk::accessible::Property::Label("GitHub repository")]);
-        prefixes.append(&mark);
-    }
+    let mark = gtk::Image::from_icon_name("web-browser-symbolic");
+    mark.set_valign(gtk::Align::Center);
+    mark.set_tooltip_text(Some("GitHub repository"));
+    mark.update_property(&[gtk::accessible::Property::Label("GitHub repository")]);
+    mark.set_visible(false);
+    prefixes.append(&mark);
     row.add_prefix(&prefixes);
     reload
         .library_session_dots
         .borrow_mut()
         .push((path.to_path_buf(), session_dot));
+    reload
+        .library_github_marks
+        .borrow_mut()
+        .push((path.to_path_buf(), mark));
     let hint = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(12)
