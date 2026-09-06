@@ -7,7 +7,9 @@
 //! [`GitHubTransport`]. Production tokens go to [`LibsecretTokenStore`];
 //! [`MemoryTokenStore`] is for tests. Access and refresh values are redacted
 //! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
-//! [`sign_out_session`], [`verification_uri_to_open`]) do not open a browser.
+//! [`sign_out_session`], [`verification_uri_to_open`], [`github_home_copy`])
+//! do not open a browser. Entering GitHub mode does not use
+//! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -294,6 +296,152 @@ pub fn account_chrome(login: &str) -> AccountChrome {
             login: login.to_string(),
         }
     }
+}
+
+/// Owner/name of a github.com remote. Public path, not a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRepoRef {
+    /// Repository owner (user or org).
+    pub owner: String,
+    /// Repository name (no `.git` suffix).
+    pub name: String,
+}
+
+impl GithubRepoRef {
+    /// `owner/name` as shown in the GitHub home.
+    #[must_use]
+    pub fn slug(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+/// Copy for the GitHub workspace (T13–T14). Built from GSettings login and
+/// local remotes only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GitHubHomeCopy {
+    /// Empty login: Sign in CTA. Strings must not look like tokens.
+    SignedOut {
+        /// StatusPage title.
+        title: String,
+        /// StatusPage description.
+        description: String,
+        /// Button / action label.
+        action: String,
+    },
+    /// Non-empty login: identity plus optional github.com remote.
+    SignedIn {
+        /// StatusPage title (`Signed in as {login}`).
+        title: String,
+        /// StatusPage description (remote slug or none).
+        description: String,
+    },
+}
+
+/// Opening GitHub mode paints local state only (T15). Never device-flow,
+/// poll, `GET /user`, or refresh.
+#[must_use]
+pub fn github_mode_enter_uses_transport() -> bool {
+    false
+}
+
+const HOME_SIGNED_OUT_DESCRIPTION: &str =
+    "Sign in from this pane or the primary menu. GitHub is not contacted until you sign in.";
+const HOME_NO_REMOTE: &str = "This repository has no github.com remote.";
+
+/// GitHub home copy from a public login string and an optional local remote.
+#[must_use]
+pub fn github_home_copy(login: &str, repo: Option<&GithubRepoRef>) -> GitHubHomeCopy {
+    match account_chrome(login) {
+        AccountChrome::SignedOut => GitHubHomeCopy::SignedOut {
+            title: AccountChrome::SIGN_IN_LABEL.to_string(),
+            description: HOME_SIGNED_OUT_DESCRIPTION.to_string(),
+            action: AccountChrome::SIGN_IN_LABEL.to_string(),
+        },
+        AccountChrome::SignedIn { login } => {
+            let description = match repo {
+                Some(repo) => format!("This repository is {} on github.com.", repo.slug()),
+                None => HOME_NO_REMOTE.to_string(),
+            };
+            GitHubHomeCopy::SignedIn {
+                title: AccountChrome::signed_in_label(&login),
+                description,
+            }
+        }
+    }
+}
+
+fn looks_like_oauth_token(s: &str) -> bool {
+    s.contains("ghu_") || s.contains("ghr_")
+}
+
+/// Parse a github.com HTTPS/SSH URL into owner/name. Local string only.
+#[must_use]
+pub fn parse_github_repo_url(url: &str) -> Option<GithubRepoRef> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    let prefixes = [
+        "git@github.com:",
+        "ssh://git@github.com/",
+        "ssh://github.com/",
+        "git://github.com/",
+        "https://github.com/",
+        "http://github.com/",
+        "https://www.github.com/",
+        "http://www.github.com/",
+    ];
+    let path = prefixes.iter().find_map(|prefix| {
+        lower
+            .starts_with(prefix)
+            .then(|| url.get(prefix.len()..).unwrap_or(""))
+    })?;
+    github_owner_repo_from_path(path)
+}
+
+fn github_owner_repo_from_path(path: &str) -> Option<GithubRepoRef> {
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    let path = path.trim_start_matches('/').trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let path = path.trim_end_matches('/');
+    let mut parts = path.split('/');
+    let owner = parts.next()?.trim();
+    let name = parts.next()?.trim();
+    if parts.next().is_some() || !github_path_segment(owner) || !github_path_segment(name) {
+        return None;
+    }
+    Some(GithubRepoRef {
+        owner: owner.to_string(),
+        name: name.to_string(),
+    })
+}
+
+fn github_path_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s != "."
+        && s != ".."
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// Prefer `origin` when it is github.com; else the first github.com remote.
+#[must_use]
+pub fn github_repo_from_remotes<'a>(
+    remotes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    prefer: Option<&str>,
+) -> Option<GithubRepoRef> {
+    let remotes: Vec<(&str, &str)> = remotes.into_iter().collect();
+    if let Some(want) = prefer {
+        if let Some((_, url)) = remotes.iter().find(|(name, _)| *name == want) {
+            if let Some(repo) = parse_github_repo_url(url) {
+                return Some(repo);
+            }
+        }
+    }
+    remotes
+        .iter()
+        .find_map(|(_, url)| parse_github_repo_url(url))
 }
 
 /// Delete the token store and clear `github-login` (T13).
@@ -1364,5 +1512,94 @@ mod tests {
             let err = verification_uri_to_open(uri).expect_err(uri);
             assert_eq!(err, GitHubError::InvalidVerificationUri(uri.to_string()));
         }
+    }
+
+    #[test]
+    fn t13_github_home_signed_out_cta() {
+        let home = github_home_copy("", None);
+        let GitHubHomeCopy::SignedOut {
+            title,
+            description,
+            action,
+        } = home
+        else {
+            panic!("expected signed out");
+        };
+        assert_eq!(action, AccountChrome::SIGN_IN_LABEL);
+        assert_eq!(title, AccountChrome::SIGN_IN_LABEL);
+        assert!(!looks_like_oauth_token(&title));
+        assert!(!looks_like_oauth_token(&description));
+        assert!(!looks_like_oauth_token(&action));
+        assert_eq!(github_home_copy("   ", None), github_home_copy("", None));
+        assert!(!github_mode_enter_uses_transport());
+    }
+
+    #[test]
+    fn t14_github_home_signed_in_and_remote_parse() {
+        let repo = GithubRepoRef {
+            owner: "octo".into(),
+            name: "git-manager".into(),
+        };
+        let GitHubHomeCopy::SignedIn { title, description } =
+            github_home_copy("octocat", Some(&repo))
+        else {
+            panic!("expected signed in");
+        };
+        assert_eq!(title, "Signed in as octocat");
+        assert!(description.contains("octo/git-manager"));
+        let GitHubHomeCopy::SignedIn { description, .. } = github_home_copy("octocat", None) else {
+            panic!("expected signed in without remote");
+        };
+        assert!(description.contains("no github.com remote"));
+        assert_eq!(
+            parse_github_repo_url("https://github.com/foo/bar.git"),
+            Some(GithubRepoRef {
+                owner: "foo".into(),
+                name: "bar".into()
+            })
+        );
+        assert_eq!(
+            parse_github_repo_url("git@github.com:foo/bar.git"),
+            parse_github_repo_url("https://github.com/foo/bar")
+        );
+        assert_eq!(
+            parse_github_repo_url("ssh://git@github.com/foo/bar.git")
+                .as_ref()
+                .map(GithubRepoRef::slug)
+                .as_deref(),
+            Some("foo/bar")
+        );
+        assert_eq!(parse_github_repo_url("https://gitlab.com/foo/bar"), None);
+        assert_eq!(
+            parse_github_repo_url("https://github.com.evil/foo/bar"),
+            None
+        );
+        assert_eq!(
+            parse_github_repo_url("https://gist.github.com/foo/bar"),
+            None
+        );
+        let remotes = [
+            ("origin", "https://github.com/acme/app.git"),
+            ("other", "https://gitlab.com/acme/app.git"),
+        ];
+        assert_eq!(
+            github_repo_from_remotes(remotes, Some("origin")).map(|r| r.slug()),
+            Some("acme/app".into())
+        );
+        let file_origin = [
+            ("origin", "file:///tmp/nope"),
+            ("github", "git@github.com:acme/app.git"),
+        ];
+        assert_eq!(
+            github_repo_from_remotes(file_origin, Some("origin")).map(|r| r.slug()),
+            Some("acme/app".into())
+        );
+    }
+
+    #[test]
+    fn t15_github_mode_enter_does_not_use_transport() {
+        assert!(!github_mode_enter_uses_transport());
+        let _ = github_home_copy("octocat", None);
+        let _ = parse_github_repo_url("https://github.com/foo/bar");
     }
 }

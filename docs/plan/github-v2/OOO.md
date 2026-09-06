@@ -1,7 +1,7 @@
 ---
 title: "github-v2 — order of operations"
 description: Owns the GitHub feature map, locked GitHub-above-Changes workspace shell, QA contracts, and phased order of operations.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -350,7 +350,7 @@ Defer S2 widget lists and S3 copy until that phase is `active`. Create `s1.md` w
 
 ### Active phase brief
 
-S0 is **`done`** (`1a0a055`). S1 is **`done`** (`3e025c9`). S2 is **`done`** this change set. S3 is **`open`** (next). Do not start S3 code until the board row is `active`. Tracker: **[s2.md](./s2.md)**.
+S0 is **`done`** (`1a0a055`). S1 is **`done`** (`3e025c9`). S2 is **`done`** (`85f148a`). S3 is **`done`** this change set. Tracker: **[s3.md](./s3.md)**.
 
 ### S1
 
@@ -378,12 +378,12 @@ S0 is **`done`** (`1a0a055`). S1 is **`done`** (`3e025c9`). S2 is **`done`** thi
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Empty GitHub StatusPage titled “GitHub”. Sign in is still primary-menu only. No remote parse in the pane. |
-| **Issue** | Signed-out users need a Sign in CTA in the workspace; signed-in users need login + local github.com remotes without a socket on enter. |
-| **Fix** | Signed-out home: StatusPage Sign in CTA → existing `win.github-sign-in`. Signed-in: “Signed in as {login}” plus local `github.com` owner/repo if a remote parses. No `GET /user` or refresh on mode enter. T13–T15. SECURITY: entering GitHub mode does not open a socket. |
-| **Allow** | `window.rs` GitHub home chrome; `github.rs` copy helpers if needed; local remote parse (`git.rs` remotes already exist); SECURITY.md one sentence; CHANGELOG; README / PLAN-CONCEPT / `git-mgr(1)` home copy; this annex; workboard |
-| **Deny** | `GET /repos`; clone/create/PR widgets; new App permissions; dead feature rows; feeding token to git; live github.com in tests; writing the developer keyring in tests |
-| **Exit** | T13–T15; no HTTP on enter; SECURITY sentence; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | Shipped this change set. Signed-out CTA; signed-in login + local github.com remotes; T13–T15. |
+| **Issue** | — |
+| **Fix** | Home copy helpers + pane sync; no transport on enter. |
+| **Allow** | `github.rs`; `window.rs`; SECURITY; L4 |
+| **Deny** | `GET /repos` |
+| **Exit** | T13–T15 (done) |
 
 ---
 
@@ -434,6 +434,7 @@ Rollback: S1 unused if S2 never ships. S2 empty GitHub page is hideable by not a
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3: GitHub home + T13–T15 + SECURITY mode-is-not-a-socket (2026-09-05) |
 | 1.0.2 | S2: GitHub GTK page + switchers + Ctrl step + T10–T12 (2026-09-05) |
 | 1.0.1 | S1: `SidebarMode::GitHub` + neighbor/slide/live-target helpers + T1–T9 (2026-09-05) |
 | 1.0.0 | S0: GitHub-above-Changes workspace + feature map + QA T1–T15 (2026-09-05) |

@@ -493,6 +493,7 @@ struct HistoryReload {
     sidebar_down: gio::SimpleAction,
     to_changes: gtk::Button,
     github_to_changes: gtk::Button,
+    github_home: GitHubHomePane,
     history_on_switcher: Rc<Cell<bool>>,
     /// Set when Enter on the History switcher opens History so the next
     /// Down selects the first commit instead of continuing a leftover cursor.
@@ -507,6 +508,16 @@ struct HistoryReload {
     debounce: Rc<RefCell<Option<glib::SourceId>>>,
     refreshing: Rc<Cell<bool>>,
     refresh_pending: Rc<Cell<bool>>,
+}
+
+/// GitHub workspace home (S3): local login + remotes, no HTTP on enter.
+#[derive(Clone)]
+struct GitHubHomePane {
+    content: adw::StatusPage,
+    sidebar: gtk::Box,
+    sign_in: gtk::Button,
+    login_label: gtk::Label,
+    repo_label: gtk::Label,
 }
 
 /// Conflicts helper under Changes: remaining paths + ours/theirs/result.
@@ -706,15 +717,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         "win.show-changes",
         None,
     );
-    let github_sidebar_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    github_sidebar_body.set_vexpand(true);
+    let github_home = build_github_home_pane();
     let github_page = adw::ToolbarView::new();
-    github_page.set_content(Some(&github_sidebar_body));
+    github_page.set_content(Some(&github_home.sidebar));
     github_page.add_bottom_bar(&github_to_changes);
-    let github_content = adw::StatusPage::builder()
-        .title("GitHub")
-        .icon_name("web-browser-symbolic")
-        .build();
     let changes = build_changes_pane();
     let conflicts = build_conflicts_pane();
     let sidebar_stack = gtk::Stack::new();
@@ -738,7 +744,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
-    content_host.add_named(&github_content, Some("github"));
+    content_host.add_named(&github_home.content, Some("github"));
     content_host.set_visible_child_name("preview");
     let (
         tools_page,
@@ -1094,6 +1100,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         sidebar_down: sidebar_down.clone(),
         to_changes: to_changes.clone(),
         github_to_changes: github_to_changes.clone(),
+        github_home: github_home.clone(),
         history_on_switcher: Rc::new(Cell::new(false)),
         history_nav_fresh: Rc::new(Cell::new(false)),
         commit_action: commit_action.clone(),
@@ -3670,6 +3677,7 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
                 .content_host
                 .set_visible_child_name(sidebar_content_child(mode));
             reload.preview.show_none();
+            sync_github_home(reload);
         }
     }
     sync_changes_file_actions(reload);
@@ -3703,6 +3711,97 @@ fn sync_repo_chrome(reload: &HistoryReload) {
 
 fn activate_history_mode(reload: &HistoryReload) {
     apply_sidebar_mode(reload, git::SidebarMode::History, SidebarModeReason::Unload);
+}
+
+fn build_github_home_pane() -> GitHubHomePane {
+    let sign_in = gtk::Button::builder()
+        .label(github::AccountChrome::SIGN_IN_LABEL)
+        .action_name("win.github-sign-in")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    let content = adw::StatusPage::builder()
+        .title(github::AccountChrome::SIGN_IN_LABEL)
+        .icon_name("web-browser-symbolic")
+        .build();
+    content.set_child(Some(&sign_in));
+    let login_label = gtk::Label::builder()
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .visible(false)
+        .build();
+    let repo_label = gtk::Label::builder()
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build();
+    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    sidebar.set_vexpand(true);
+    sidebar.set_margin_start(12);
+    sidebar.set_margin_end(12);
+    sidebar.set_margin_top(12);
+    sidebar.append(&login_label);
+    sidebar.append(&repo_label);
+    GitHubHomePane {
+        content,
+        sidebar,
+        sign_in,
+        login_label,
+        repo_label,
+    }
+}
+
+fn sync_github_home(reload: &HistoryReload) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let repo = reload.opened_repo.borrow().as_ref().and_then(|path| {
+        let remotes = git::list_remotes(path).ok()?;
+        let prefer = git::default_remote_name(&remotes).map(str::to_string);
+        github::github_repo_from_remotes(
+            remotes.iter().map(|r| (r.name.as_str(), r.url.as_str())),
+            prefer.as_deref(),
+        )
+    });
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    match github::github_home_copy(&login, repo.as_ref()) {
+        github::GitHubHomeCopy::SignedOut {
+            title,
+            description,
+            action,
+        } => {
+            reload.github_home.content.set_title(&title);
+            reload
+                .github_home
+                .content
+                .set_description(Some(&description));
+            reload.github_home.sign_in.set_label(&action);
+            reload.github_home.sign_in.set_visible(true);
+            reload
+                .github_home
+                .content
+                .set_child(Some(&reload.github_home.sign_in));
+            reload.github_home.login_label.set_visible(false);
+            reload.github_home.repo_label.set_visible(false);
+        }
+        github::GitHubHomeCopy::SignedIn { title, description } => {
+            reload.github_home.content.set_title(&title);
+            reload
+                .github_home
+                .content
+                .set_description(Some(&description));
+            reload.github_home.sign_in.set_visible(false);
+            reload.github_home.content.set_child(None::<&gtk::Widget>);
+            reload.github_home.login_label.set_text(&title);
+            reload.github_home.login_label.set_visible(true);
+            reload.github_home.repo_label.set_text(&description);
+            reload.github_home.repo_label.set_visible(true);
+        }
+    }
 }
 
 /// Return to the empty canvas. The window and path button stay.
@@ -6565,6 +6664,9 @@ fn finish_github_sign_in_success(
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {
                 fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+                if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
+                    sync_github_home(reload);
+                }
                 reload
                     .overlay
                     .add_toast(adw::Toast::new(&format!("Signed in as {}", user.login)));
@@ -6587,12 +6689,18 @@ fn do_github_sign_out(reload: &HistoryReload) {
     match github::sign_out_session(&mut store, reload.settings.as_ref()) {
         Ok(()) => {
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
+                sync_github_home(reload);
+            }
             if !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new("Signed out"));
             }
         }
         Err(err) => {
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+            if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
+                sync_github_home(reload);
+            }
             if !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }

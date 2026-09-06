@@ -46,7 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- GitHub sidebar mode (empty workspace in this version; Sign in remains in the primary menu). GitHub sits above Changes; the Conflicts wizard also has a GitHub button.
+- GitHub sidebar mode sits above Changes. Signed out: Sign in CTA in the pane (same device flow as the primary menu). Signed in: public login plus a locally parsed github.com remote, or an honest “no github.com remote”. Entering the mode does not contact GitHub.
 - **Sign in with GitHub** (device flow) in the primary menu, above Open Repository; **Sign out** wipes the desktop keyring item and the public login string. The public GitHub App client ID is set in the app (first Sign in, or Preferences → Library). Fetch and Push are unchanged (`auth-git2`).
 - **Initiate Git** on a Ctrl+O Folder row opens a dialog for Name and Email (Git `user.name` / `user.email`). Completing it inits that folder locally (no hooks, no initial commit), remembers the identity for next time, and opens the new repository.
 - Ctrl+O lists **Repositories** (first-level worktrees) separately from **Folders** (first-level directories without `.git`) below the repository list and above **Change Repo Folder**. Nested git stays under the parent folder.

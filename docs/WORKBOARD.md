@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.36.0"
+version: "1.37.0"
 status: current
 audience:
   - ai-agents
@@ -54,8 +54,8 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 |----|------|--------|--------|-------|
 | S0 | Register annex + feature map + QA contracts T1–T15 | `done` | `1a0a055` | Tracker: [github-v2/OOO.md](./plan/github-v2/OOO.md) |
 | S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `done` | `3e025c9` | T1–T9; [s1.md](./plan/github-v2/s1.md) |
-| S2 | GTK GitHub page + content host + switchers + Ctrl step | `done` | — | T10–T12; [s2.md](./plan/github-v2/s2.md) |
-| S3 | GitHub home (Sign in CTA, login, local remotes) | `open` | — | T13–T15; [OOO S3 brief](./plan/github-v2/OOO.md#s3) |
+| S2 | GTK GitHub page + content host + switchers + Ctrl step | `done` | `85f148a` | T10–T12; [s2.md](./plan/github-v2/s2.md) |
+| S3 | GitHub home (Sign in CTA, login, local remotes) | `done` | — | T13–T15; [s3.md](./plan/github-v2/s3.md) |
 
 ### Last program — github-v1 (complete)
 
@@ -130,7 +130,8 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S2** GitHub GTK page + switchers + Ctrl step (T10–T12). Next is S3 (home).
+- 2026-09-05 **S3** GitHub home (T13–T15). github-v2 phases complete.
+- 2026-09-05 **S2** GitHub GTK page + switchers + Ctrl step (T10–T12) (`85f148a`).
 - 2026-09-05 **S1** GitHub mode helpers (T1–T9) (`3e025c9`).
 - 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
 - 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
