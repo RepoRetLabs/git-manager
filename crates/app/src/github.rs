@@ -16,7 +16,10 @@
 //! Listing, cloning, creating, and listing pull requests and issues are
 //! explicit (T8–T15). Fetch/Push may use the libsecret access token for
 //! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
-//! Clone still does not use the token.
+//! Clone still does not use the token. Opening Ctrl+O does not use
+//! [`GitHubTransport`] ([`github_picker_open_uses_transport`]). Picker match
+//! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
+//! slug compares (T1–T8).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -372,6 +375,13 @@ pub fn github_mode_enter_uses_transport() -> bool {
     false
 }
 
+/// Opening Ctrl+O paints from the in-memory GitHub list only. Never
+/// `GET /user/repos`, clone, or fetch (T8).
+#[must_use]
+pub fn github_picker_open_uses_transport() -> bool {
+    false
+}
+
 /// Why the UI asked to list GitHub repos or clone one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubNetworkReason {
@@ -389,6 +399,8 @@ pub enum GithubNetworkReason {
     Timer,
     /// Switching to GitHub mode.
     ModeEnter,
+    /// Opening the Ctrl+O repository picker (library-v3 T8).
+    PickerOpen,
 }
 
 /// Clone runs only after an explicit confirm (T10).
@@ -437,6 +449,39 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
 #[must_use]
 pub fn github_push_diagnostic_is_allowed(reason: GithubNetworkReason) -> bool {
     github_oauth_git_https_is_allowed(reason)
+}
+
+/// ASCII case-insensitive owner/name equality (T1).
+fn github_picker_slug_eq(local: &GithubRepoRef, remote: &GithubRemoteRepo) -> bool {
+    local.owner.eq_ignore_ascii_case(&remote.owner) && local.name.eq_ignore_ascii_case(&remote.name)
+}
+
+/// True when a local github.com remote matches a cached GitHub repo (T1–T3, T6).
+///
+/// Does not fetch, clone, or write. Folder basename is not a match key.
+#[must_use]
+pub fn github_picker_badge(local: Option<&GithubRepoRef>, remotes: &[GithubRemoteRepo]) -> bool {
+    let Some(local) = local else {
+        return false;
+    };
+    remotes
+        .iter()
+        .any(|remote| github_picker_slug_eq(local, remote))
+}
+
+/// Cached GitHub repos whose slug is not among local remotes (T4–T6).
+///
+/// Preserves `remotes` order. Does not fetch, clone, or write.
+#[must_use]
+pub fn github_picker_uncloned(
+    remotes: &[GithubRemoteRepo],
+    local: &[GithubRepoRef],
+) -> Vec<GithubRemoteRepo> {
+    remotes
+        .iter()
+        .filter(|remote| !local.iter().any(|loc| github_picker_slug_eq(loc, remote)))
+        .cloned()
+        .collect()
 }
 
 /// OAuth credentials for HTTPS github.com git (T16). SSH and other hosts are `None`.
@@ -2432,6 +2477,98 @@ mod tests {
         ));
         assert!(!github_list_repos_is_allowed(GithubNetworkReason::OpenRepo));
         assert!(!github_mode_enter_uses_transport());
+    }
+
+    fn picker_remote(owner: &str, name: &str) -> GithubRemoteRepo {
+        GithubRemoteRepo {
+            owner: owner.into(),
+            name: name.into(),
+            clone_url: format!("https://github.com/{owner}/{name}.git"),
+            private: false,
+        }
+    }
+
+    fn picker_local(owner: &str, name: &str) -> GithubRepoRef {
+        GithubRepoRef {
+            owner: owner.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn t1_picker_badge_matches_slug_case_insensitive() {
+        let remotes = [picker_remote("acme", "app")];
+        let local = picker_local("Acme", "App");
+        assert!(github_picker_badge(Some(&local), &remotes));
+        let from_ssh =
+            github_repo_from_remotes([("origin", "git@github.com:acme/app.git")], Some("origin"));
+        assert!(github_picker_badge(from_ssh.as_ref(), &remotes));
+    }
+
+    #[test]
+    fn t2_picker_badge_false_when_slug_not_in_list() {
+        let remotes = [picker_remote("acme", "app")];
+        let local = picker_local("other", "app");
+        assert!(!github_picker_badge(Some(&local), &remotes));
+    }
+
+    #[test]
+    fn t3_picker_badge_ignores_folder_basename() {
+        let remotes = [picker_remote("acme", "app")];
+        assert!(!github_picker_badge(None, &remotes));
+    }
+
+    #[test]
+    fn t4_picker_uncloned_omits_cloned_slug() {
+        let remotes = [picker_remote("acme", "app"), picker_remote("acme", "lib")];
+        let local = picker_local("acme", "app");
+        let uncloned = github_picker_uncloned(&remotes, std::slice::from_ref(&local));
+        assert_eq!(uncloned.len(), 1);
+        assert_eq!(uncloned[0].slug(), "acme/lib");
+        assert!(github_picker_badge(Some(&local), &remotes));
+    }
+
+    #[test]
+    fn t5_picker_two_locals_same_slug() {
+        let remotes = [picker_remote("acme", "app"), picker_remote("acme", "other")];
+        let a = picker_local("acme", "app");
+        let b = picker_local("acme", "app");
+        assert!(github_picker_badge(Some(&a), &remotes));
+        assert!(github_picker_badge(Some(&b), &remotes));
+        let uncloned = github_picker_uncloned(&remotes, &[a, b]);
+        assert_eq!(uncloned.len(), 1);
+        assert_eq!(uncloned[0].slug(), "acme/other");
+    }
+
+    #[test]
+    fn t6_picker_empty_remote_list() {
+        let local = picker_local("acme", "app");
+        assert!(!github_picker_badge(Some(&local), &[]));
+        assert!(github_picker_uncloned(&[], &[local]).is_empty());
+    }
+
+    #[test]
+    fn t7_picker_partition_does_not_mutate_inputs() {
+        let remotes = vec![picker_remote("acme", "app")];
+        let before = remotes.clone();
+        let local = picker_local("acme", "app");
+        let _ = github_picker_badge(Some(&local), &remotes);
+        let _ = github_picker_uncloned(&remotes, std::slice::from_ref(&local));
+        assert_eq!(remotes, before);
+    }
+
+    #[test]
+    fn t8_picker_open_does_not_use_transport() {
+        assert!(!github_picker_open_uses_transport());
+        assert!(!github_list_repos_is_allowed(
+            GithubNetworkReason::PickerOpen
+        ));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::PickerOpen));
+        assert!(!github_list_repos_is_allowed(GithubNetworkReason::Timer));
+        assert!(github_list_repos_is_allowed(
+            GithubNetworkReason::UserRefresh
+        ));
+        assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 title: "library-v3 — order of operations"
 description: Owns the Ctrl+O GitHub integration map, QA contracts, and phased order of operations for matching cloned remotes and listing uncloned GitHub repos.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -227,18 +227,7 @@ Tracker for S1 is filled when S1 is `active`.
 
 ### Active phase brief
 
-S0 is **`done`** this change set. S1 is **`open`**.
-
-### S1
-
-| Field | Value |
-|-------|--------|
-| **Current state** | `parse_user_repos` / `GithubRemoteRepo` exist. `github_repo_from_remotes` exists. No badge predicate. No uncloned filter. `GithubNetworkReason` has no `PickerOpen`. |
-| **Issue** | S2 cannot paint indicators or a GitHub group without a locked partition. |
-| **Fix** | `github.rs`: badge from local slug × remote list; uncloned = remotes not in the local slug set; `PickerOpen` denied for list and clone; `github_picker_open_uses_transport() == false`; tests T1–T8. |
-| **Allow** | `github.rs` + T1–T8; this annex; workboard |
-| **Deny** | `window.rs` picker widgets; `library.rs` nav rewrite; clone-from-picker; SECURITY; live github.com |
-| **Exit** | T1–T8; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+S0 is **`done`** (`a3fb49e`). S1 is **`done`** this change set. Tracker: **[s1.md](./s1.md)**. S2 is **`open`**.
 
 ---
 
@@ -286,4 +275,5 @@ Rollback: S1 unused if S2 never ships. S2 unused if the user still clones only f
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: match/uncloned partition + T1–T8 (2026-09-06) |
 | 1.0.0 | S0: Ctrl+O GitHub match map + QA T1–T12 (2026-09-06) |
