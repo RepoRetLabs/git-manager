@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.47.0"
+version: "1.48.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
   - plan/archive/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
@@ -17,13 +18,14 @@ related:
   - ../SECURITY.md
   - ../CHANGELOG.md
   - ../kit/RULES.md
-last_updated: "2026-09-05"
+last_updated: "2026-09-06"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-05  
-**Primary program:** none  
+**Updated:** 2026-09-06  
+**Primary program:** push-v1  
+**Optional annex:** [plan/push-v1/](./plan/push-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -37,9 +39,25 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — none
+## Active program — push-v1
 
-No multi-phase program is `active`. Last program **github-v3** is complete (annex archived).
+Safe **Push**: fetch origin, compare HEAD to the upstream tip, pause if a push would not fast-forward, then offer Pull or Cancel. Standalone Fetch stays.
+
+| Field | Value |
+|-------|--------|
+| **Goal** | One Push action that cannot overwrite remote commits |
+| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S3: those plus SECURITY |
+| **Optional annex** | [docs/plan/push-v1/](./plan/push-v1/) |
+| **Smoke / gates** | S0 docs author checklist. S1–S3: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + QA contracts T1–T12 | `done` | — | Tracker: [push-v1/OOO.md](./plan/push-v1/OOO.md) |
+| S1 | Classify HEAD vs upstream (even/ahead/behind/diverged) | `open` | — | T1–T4 |
+| S2 | Push runs fetch + classify + pause | `open` | — | T5–T8; [OOO.md](./plan/push-v1/OOO.md) |
+| S3 | Pull from pause + SECURITY | `open` | — | T9–T12 |
 
 ### Last program — github-v3 (complete)
 
@@ -135,6 +153,7 @@ No multi-phase program is `active`. Last program **github-v3** is complete (anne
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **push-v1**. S0 safe-Push map + QA T1–T12. Next is S1 (classify).
 - 2026-09-05 **github-v3 complete.** S6 OAuth as git HTTPS (`ca9f3ea`); annex archived.
 - 2026-09-05 **S6** OAuth as git HTTPS (T16–T17) (`ca9f3ea`).
 - 2026-09-05 **S5** In-app issues (T15) (`e09c090`).
@@ -150,7 +169,6 @@ No multi-phase program is `active`. Last program **github-v3** is complete (anne
 - 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
 - 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
 - 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`).
-- 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
 
 ---
 
