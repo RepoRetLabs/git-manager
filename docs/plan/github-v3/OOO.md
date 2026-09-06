@@ -1,0 +1,329 @@
+---
+title: "github-v3 — order of operations"
+description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
+version: "1.0.0"
+status: active
+audience:
+  - ai-agents
+  - developers
+doc_type: plan
+related:
+  - ./README.md
+  - ../../WORKBOARD.md
+  - ../../../SECURITY.md
+  - ../../../kit/rules/workboard.md
+  - ../../concept/PLAN-CONCEPT.md
+last_updated: "2026-09-05"
+---
+
+# github-v3 — order of operations
+
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Annex index:** [README.md](./README.md)  
+**Trust:** [SECURITY.md](../../../SECURITY.md) — Sign in explicit; tokens in libsecret; Fetch/Push `auth-git2`; GitHub mode enter is not a socket.  
+**Predecessor:** [github-v2](../archive/github-v2/OOO.md) (workspace + home; archived).
+
+github-v1 proved identity. github-v2 proved the **pane**. This program fills that pane with GitHub product actions, **permission-ordered**. Later phases stay unnamed in code until they are `active`.
+
+## Contents
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [Shipped vs remaining](#2-shipped-vs-remaining)
+3. [Feature map](#3-feature-map)
+4. [Constraint map](#4-constraint-map)
+5. [QA contracts](#5-qa-contracts)
+6. [Master order of operations](#6-master-order-of-operations)
+7. [Verification](#7-verification)
+8. [Docs and CHANGELOG on ship](#8-docs-and-changelog-on-ship)
+9. [Risks and rollback](#9-risks-and-rollback)
+10. [Document history](#document-history)
+
+---
+
+## 1. Goals and non-goals
+
+### Goals (must)
+
+| ID | Goal |
+|----|------|
+| G1 | Remaining GitHub product actions live in the **GitHub workspace** (sidebar + right pane), not a HeaderBar cluster and not `gh`. |
+| G2 | First ship **browser compare / open** from local remotes + the current local branch (`UriLauncher`, github.com allowlist). No extra App permission. |
+| G3 | Later API features (clone, create, in-app PRs/issues) each name a **permission bump** and an explicit **re-authorize**. |
+| G4 | Fixtures a phase ships are **contracts** (qa-rules): same change set. Live github.com is manual, not Domain A/B. |
+
+### Non-goals (must not in this program)
+
+| Item | Why |
+|------|-----|
+| Git **Pull**, ahead-behind, abort merge, rebase | Git, not GitHub API. Separate Git program |
+| Embedding `gh`, WebKit, `client_secret`, PKCE/loopback | github-v1 |
+| Silent GitHub HTTP on open, timer, FileMonitor, Ctrl+O, or **entering GitHub mode** | SECURITY |
+| Replacing GitHub’s full PR/issue product in v1 | In-app list/detail is enough |
+| Force-push, merge-via-API without confirm | Trust |
+| `MimeType=inode/directory` | Denied |
+
+### Invariants (hard)
+
+```text
+Do not start a phase until it is `active` on the workboard.
+UriLauncher only for allowlisted https://github.com/… URLs (T4).
+S1 does not call GitHubTransport.
+API phases use soup3 + the libsecret token; tests use the injectable transport.
+Extra App permissions: user updates the App, then Sign out + Sign in. No silent scope expand.
+Tokens stay in libsecret. Fetch/Push stay auth-git2 until S6 (SECURITY same change set).
+Tests never open github.com. Tests never write the developer keyring unless skipped.
+```
+
+---
+
+## 2. Shipped vs remaining
+
+| Surface | Status |
+|---------|--------|
+| Sign in / Sign out (device flow, `GET /user`) | **github-v1** shipped |
+| GitHub mode above Changes; owns the right pane | **github-v2** S2 shipped |
+| Home: signed-out CTA; signed-in login + local `github.com` remote | **github-v2** S3 shipped |
+| Open this repo / compare / new PR in the **browser** | **S1** this program |
+| Clone from GitHub into the projects folder | **S2** |
+| Create a GitHub repository | **S3** |
+| In-app pull requests | **S4** |
+| In-app issues | **S5** |
+| OAuth token as git HTTPS (Fetch/Push) | **S6** |
+| Git Pull / ahead-behind | **Not this program** |
+
+App today: **Account Metadata read-only**. S1 needs nothing more. S2+ do.
+
+---
+
+## 3. Feature map
+
+```text
+github-v1  Sign in                         [archived]
+github-v2  Pane + home                     [archived]
+        │
+        ▼
+github-v3  Workspace features (this program)
+        │
+        ├─ S1  Open / compare / new PR in browser   [no extra permission]
+        ├─ S2  List + clone GitHub repos            [permission + re-authorize]
+        ├─ S3  Create GitHub repository             [permission + re-authorize]
+        ├─ S4  In-app pull requests                 [Pull requests permission]
+        ├─ S5  In-app issues                        [Issues permission]
+        └─ S6  OAuth as git HTTPS                   [SECURITY rewrite]
+```
+
+| Phase | In the GitHub workspace | Needs | Must not |
+|-------|-------------------------|-------|----------|
+| **S1** | Rows/buttons: Open on GitHub; Compare `{branch}` with `{base}`; Open pull request. Right pane can show the same actions. `UriLauncher` only. | Local `GithubRepoRef` (v2); current local branch; base = primary local branch (usually `main`/`master`). No HTTP. | In-app review; invent a default branch via API |
+| **S2** | Sidebar: the user’s GitHub repos. Clone into the **projects folder** grant (`git2` clone, explicit confirm). | App permission bump + Sign out/in; soup3 `GET /user/repos`; projects grant | Silent clone; clone outside the grant |
+| **S3** | Create repo on github.com; optional `origin` on the open tree or a new folder. | Permission bump + confirm | Force; template hooks |
+| **S4** | Sidebar PR list for **this** `owner/repo`; right pane title/body (read). Open in browser still available. | Pull requests read; `GET /repos/…/pulls` | Merge API; silent poll |
+| **S5** | Same shell for issues. | Issues read | Replacing github.com |
+| **S6** | Fetch/Push may use the OAuth token for **HTTPS** github.com remotes. SSH agent unchanged. | SECURITY rewrite **same change set** as first use | Silent network; replacing SSH |
+
+**Re-authorize rule (S2+):** the maintainer adds the permission on the GitHub App (Device Flow stays on). The user **Sign out** then **Sign in** so the new user-to-server token intersects the new permissions. Do not keep using the old token.
+
+**Compare URL (S1, locked):**
+
+```text
+https://github.com/{owner}/{repo}
+https://github.com/{owner}/{repo}/compare/{base}...{head}
+https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
+```
+
+`head` is the current local branch (refuse detached/unborn). `base` is `primary_branch` (main, then master, then first listed) — local only.
+
+---
+
+## 4. Constraint map
+
+| Fact | Implication |
+|------|-------------|
+| GitHub home already paints login + `GithubRepoRef` | S1 adds actions when a remote parses; hide compare/PR if no remote or detached HEAD |
+| `UriLauncher` already used for device-flow allowlist | Same host allowlist pattern; path must be this `owner/repo` |
+| App is Metadata-only | S1 ships without a permission change |
+| `list_remotes` / `primary_branch` are local | S1 must not `GET /repos` for default_branch |
+| Projects folder is a user grant | S2 clone jail |
+| Fetch/Push are `auth-git2` | S6 is the first token-as-git-HTTPS; SECURITY same set |
+| `cargo test` is not Domain A/B | Still required when a phase ships fixtures |
+
+**Surfaces**
+
+| Surface | Paths |
+|---------|--------|
+| URL helpers | `crates/app/src/github.rs` |
+| Chrome | `crates/app/src/window.rs` GitHub home |
+| Clone / create | `git.rs` + github.rs (S2/S3) |
+| Trust | `SECURITY.md` (S2 network list; S6 secrets) |
+| L4 | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` |
+| Execution | workboard · this annex |
+
+### Allow / deny
+
+| Phase | Allow | Deny |
+|-------|--------|------|
+| **S0** | This annex; workboard; plan/docs indexes; RULES map; PLAN-CONCEPT §8; README Operator prompts | Product Rust; CHANGELOG user-facing compare; SECURITY rewrite; extra App permissions |
+| **S1** | `github.rs` URL builders + allowlist; GitHub home actions; `UriLauncher`; tests T1–T7; L4 | GitHubTransport; `GET /repos`; clone/create/PR API; token to git; WebKit |
+| **S2** | (Fill when `active`.) | — |
+| **S3–S6** | (Fill when `active`.) | — |
+
+---
+
+## 5. QA contracts
+
+`cargo test` is **not** Domain A/B. It **is** a product fixture check. Helpers and tests **ship in the same change set**. Python: **skip**. Do not open `github.com` in tests.
+
+| ID | Contract | Phase | Kind |
+|----|----------|-------|------|
+| T1 | `github_repo_page_url(ref)` → `https://github.com/{owner}/{repo}` (no `.git`, no trailing slash) | S1 | unit |
+| T2 | `github_compare_url(ref, base, head)` → `https://github.com/{owner}/{repo}/compare/{base}...{head}` with branch names percent-encoded | S1 | unit |
+| T3 | `github_new_pull_request_url` is the compare URL plus `?expand=1` | S1 | unit |
+| T4 | Launcher helper allows only `https://github.com/{owner}/{repo}` and the compare/PR paths for **that** ref. Other hosts, `http://`, extra query except `expand=1`, or a different owner/repo are error and must not launch | S1 | unit |
+| T5 | Missing `GithubRepoRef`, empty branch, or detached/unborn → no URL (error); chrome hides or disables the action | S1 | unit |
+| T6 | URL builders and home paint do not call `GitHubTransport` (`github_mode_enter_uses_transport` stays false) | S1 | unit |
+| T7 | Signed-out **with** a local github.com remote still gets Open/Compare (browser; no token). Signed-out **without** a remote: Sign in CTA only (v2) | S1 | unit |
+| T8 | `GET /user/repos` JSON parse: name, owner.login, clone_url, private; missing field is error | S2 | unit |
+| T9 | Clone destination must canonicalize under the projects grant; outside is refused | S2 | unit |
+| T10 | Clone is explicit confirm; not on open, timer, or mode enter | S2 | unit |
+| T11 | Create-repo JSON parse / error body; confirmed; no force | S3 | unit |
+| T12 | Optional `origin` URL after create is the github.com HTTPS URL; no token in git config | S3 | unit |
+| T13 | PR list JSON: number, title, html_url, draft; `html_url` must pass T4-style allowlist | S4 | unit |
+| T14 | PR list is explicit refresh (or first enter of the PR row), not a timer | S4 | unit |
+| T15 | Issue list JSON: number, title, html_url, state; allowlisted `html_url` | S5 | unit |
+| T16 | HTTPS git with OAuth: token never in Debug/logs; SECURITY Accounts/Network/Secrets rewritten in the same change set | S6 | unit |
+| T17 | Fetch/Push remain explicit after S6; SSH agent still works without the OAuth token | S6 | unit |
+
+T8–T17 are **named** now so the remaining set is testable. Fill fixture shapes when that phase is `active`. Do not implement them in S1.
+
+Manual (not Domain A/B), after S1:
+
+1. Open a repo whose `origin` is github.com. GitHub pane: Open on GitHub loads the repo.  
+2. On a feature branch, Compare opens `…/compare/{base}...{head}`. Open pull request adds `?expand=1`.  
+3. Detached HEAD: compare/PR disabled.  
+4. No github.com remote: those actions absent; signed-out CTA unchanged.  
+5. Entering GitHub mode still does not contact api.github.com.
+
+---
+
+## 6. Master order of operations
+
+```text
+github-v2 complete        [archive `88ab15e`]
+        │
+        ▼
+S0 Register annex + remaining feature map + QA T1–T17
+   → board Optional annex points here
+        │
+        ▼
+S1 Open / compare / new PR in the browser
+   → T1–T7; UriLauncher; L4
+        │
+        ▼
+S2 Clone from GitHub (list + grant jail)
+   → T8–T10; permission bump + re-authorize
+        │
+        ▼
+S3 Create GitHub repository
+   → T11–T12
+        │
+        ▼
+S4 In-app pull requests
+   → T13–T14
+        │
+        ▼
+S5 In-app issues
+   → T15
+        │
+        ▼
+S6 OAuth token as git HTTPS
+   → T16–T17; SECURITY rewrite
+```
+
+| Phase | Theme | Why this order | Exit criterion |
+|-------|--------|----------------|----------------|
+| **S0** | Plan | Named QA + permission order before widgets or API | Annex linked; S1 brief filled |
+| **S1** | Browser | Uses v2 remotes; no App change; unblocks “open this on GitHub” | T1–T7; L4; gates |
+| **S2** | Clone | First extra permission; needs grant + git2 clone | T8–T10; re-authorize documented |
+| **S3** | Create | Same permission family as clone; confirmed write | T11–T12 |
+| **S4** | PRs | Needs Pull requests permission; in-app after browser PR exists | T13–T14 |
+| **S5** | Issues | Same chrome as PRs | T15 |
+| **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
+
+Defer S2–S6 widget lists until that phase is `active`. Create `s1.md` when S1 work starts.
+
+### Active phase brief
+
+S0 is **`done`** this change set. S1 is **`open`** (next). Do not start S1 code until the board row is `active`.
+
+### S1
+
+| Field | Value |
+|-------|--------|
+| **Current state** | GitHub home shows login + local github.com remote (or none). No Open/Compare/PR actions. |
+| **Issue** | G2: users need to open the repo, compare the current branch, and start a PR in the browser without extra App permissions. |
+| **Fix** | URL builders T1–T3; allowlist T4; hide when T5; GitHub home buttons (Open on GitHub, Compare, Open pull request); `UriLauncher`; L4. No soup. |
+| **Allow** | `crates/app/src/github.rs` URL helpers + tests; `window.rs` GitHub home actions; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`; this annex; workboard |
+| **Deny** | `GitHubTransport`; `GET /repos`; clone/create; in-app PR/issue lists; feeding token to `auth-git2`; WebKit; extra App permissions; live github.com in tests |
+| **Exit** | T1–T7; T6 still false for transport; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (After S1.) Browser actions ship. Clone is not in-app. |
+| **Issue** | List + clone need API + grant jail + permission bump. |
+| **Fix** | (Fill when S2 is `active`.) |
+| **Allow** | — |
+| **Deny** | — |
+| **Exit** | T8–T10; gates |
+
+---
+
+## 7. Verification
+
+Declared Domain B/A from inventory. Python: skip.
+
+| Phase | Declared gates / checks |
+|-------|-------------------------|
+| **S0** | Author checklist; relative links; board Optional annex; no product Rust |
+| **S1** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (T1–T7) |
+| **S2–S6** | Same Domain B/A + that phase’s T-ids; SECURITY author checklist when network/secrets change |
+
+Do not claim complete if a **declared** gate was skipped or failed.
+
+---
+
+## 8. Docs and CHANGELOG on ship
+
+| Phase | L4 / CHANGELOG |
+|-------|----------------|
+| S0 | PLAN-CONCEPT §8 pointer only; no user-facing CHANGELOG list claim |
+| S1 | CHANGELOG + README + PLAN-CONCEPT + `git-mgr(1)`: Open / Compare / Open pull request |
+| S2 | CHANGELOG + README + SECURITY (explicit clone HTTP) + projects-grant copy |
+| S3 | CHANGELOG + README + confirmed create |
+| S4–S5 | CHANGELOG + README; SECURITY if new endpoints |
+| S6 | SECURITY Accounts / Network / Secrets **same change set**; CHANGELOG |
+
+---
+
+## 9. Risks and rollback
+
+| Risk | Mitigation |
+|------|------------|
+| Scope into a full GitHub client | Non-goals; one allow list per phase |
+| Fake compare URL (phishing) | T4 allowlist; never launch a host GitHub did not own |
+| Default branch wrong | S1 uses local `primary_branch` only; honest if missing |
+| Permission bump forgotten | S2+ blocked until re-authorize is in the phase brief |
+| Token leaks into git config on create/clone | T12; remote URL has no userinfo |
+| S6 SECURITY drift | Same change set as first HTTPS use of the OAuth token |
+| Pull parked on GitHub pane | Non-goal; Git program |
+
+Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added.
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | S0: remaining GitHub feature map + QA T1–T17; S1 next (browser compare) (2026-09-05) |

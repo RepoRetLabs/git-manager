@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.16"
+description: Index of Git Manager program annexes (github-v3 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.17"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [github-v3](./github-v3/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [github-v3](./github-v3/) | active | GitHub workspace features. S0 shipped; S1 next (browser compare). |
 | [archive/github-v2](./archive/github-v2/) | done | GitHub sidebar mode above Changes. Archaeology. |
 | [archive/github-v1](./archive/github-v1/) | done | GitHub App device-flow sign-in. Archaeology. |
 | [archive/library-v2](./archive/library-v2/) | done | Ctrl+O Repositories vs Folders; Initiate Git. Archaeology. |

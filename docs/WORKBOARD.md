@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.38.0"
+version: "1.39.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/github-v3/OOO.md
   - plan/archive/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
@@ -22,7 +23,8 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** none  
+**Primary program:** github-v3  
+**Optional annex:** [plan/github-v3/](./plan/github-v3/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,9 +38,28 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — none
+## Active program — github-v3
 
-No multi-phase program is `active`. Last program **github-v2** is complete (annex archived).
+Remaining **GitHub workspace features**, permission-ordered. S1 is browser Open / Compare / new PR (no extra App permission). Clone / create / in-app PRs / HTTPS are later phases.
+
+| Field | Value |
+|-------|--------|
+| **Goal** | Fill the GitHub pane with product actions; first ship browser compare/open |
+| **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S2+: SECURITY when network/secrets change |
+| **Optional annex** | [docs/plan/github-v3/](./plan/github-v3/) |
+| **Smoke / gates** | S0 docs author checklist. S1–S6: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + remaining feature map + QA T1–T17 | `done` | — | Tracker: [github-v3/OOO.md](./plan/github-v3/OOO.md) |
+| S1 | Open / compare / new PR in the browser | `open` | — | T1–T7; [OOO S1 brief](./plan/github-v3/OOO.md#s1) |
+| S2 | Clone from GitHub (list + projects-grant jail) | `open` | — | T8–T10; permission bump |
+| S3 | Create GitHub repository | `open` | — | T11–T12 |
+| S4 | In-app pull requests | `open` | — | T13–T14 |
+| S5 | In-app issues | `open` | — | T15 |
+| S6 | OAuth token as git HTTPS | `open` | — | T16–T17; SECURITY |
 
 ### Last program — github-v2 (complete)
 
@@ -122,6 +143,7 @@ No multi-phase program is `active`. Last program **github-v2** is complete (anne
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 Registered **github-v3**. S0 remaining GitHub feature map + QA T1–T17. Next is S1 (browser compare).
 - 2026-09-05 **github-v2 complete.** S3 home (`99c93cd`); annex archived.
 - 2026-09-05 **S3** GitHub home (T13–T15) (`99c93cd`).
 - 2026-09-05 **S2** GitHub GTK page + switchers + Ctrl step (T10–T12) (`85f148a`).
@@ -135,7 +157,6 @@ No multi-phase program is `active`. Last program **github-v2** is complete (anne
 - 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
 - 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
 - 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`).
-- 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`).
 
 ---
 
