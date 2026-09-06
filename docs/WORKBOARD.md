@@ -1,17 +1,17 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.33.0"
+version: "1.34.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
   - plan/archive/pane-v1/OOO.md
-  - plan/archive/work-v2/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -22,7 +22,8 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** none  
+**Primary program:** github-v2  
+**Optional annex:** [plan/github-v2/](./plan/github-v2/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,9 +37,25 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — none
+## Active program — github-v2
 
-No multi-phase program is `active`. Last program **github-v1** is complete (annex archived).
+GitHub **workspace**: third sidebar mode **above Changes**, plus the right content host. Clone / PRs / OAuth-as-git-HTTPS are later programs.
+
+| Field | Value |
+|-------|--------|
+| **Goal** | GitHub sits above Changes (Up from Changes → GitHub) and owns the file-preview column |
+| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT §5 · `git-mgr(1)`. S3: those plus SECURITY |
+| **Optional annex** | [docs/plan/github-v2/](./plan/github-v2/) |
+| **Smoke / gates** | S0 docs author checklist. S1–S3: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | — | Tracker: [github-v2/OOO.md](./plan/github-v2/OOO.md) |
+| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `open` | — | T1–T9; [OOO S1 brief](./plan/github-v2/OOO.md#s1) |
+| S2 | GTK GitHub page + content host + switchers + Ctrl step | `open` | — | T10–T12; L4 chrome |
+| S3 | GitHub home (Sign in CTA, login, local remotes) | `open` | — | T13–T15; SECURITY |
 
 ### Last program — github-v1 (complete)
 
@@ -113,51 +130,21 @@ No multi-phase program is `active`. Last program **github-v1** is complete (anne
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15. Next is S1 (mode helpers).
 - 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
 - 2026-09-05 **S3** GTK Sign in / Sign out (`3f55aab`). T12–T14.
-- 2026-09-05 **S3** `active` — GTK Sign in / Sign out + live `GET /user`. T12–T14.
-- 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11. Next was S3.
-- 2026-09-05 **S2** `active` — libsecret + soup3 + SECURITY rewrite. T9–T11.
-- 2026-09-05 **S1** device-flow protocol + `GET /user` (`a7906bc`). T1–T8. Next was S2.
-- 2026-09-05 **S1** `active` — device-flow protocol + `GET /user` (mock HTTP). T1–T8.
-- 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`). Next was S1.
+- 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11.
+- 2026-09-05 **S1** device-flow protocol + `GET /user` (`a7906bc`). T1–T8.
+- 2026-09-05 Registered **github-v1**. S0 annex + OAuth analysis + QA T1–T14 (`82b050d`).
 - 2026-09-05 **library-v2 complete.** S2 Initiate Git (`f4895b3`); annex archived.
 - 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
-- 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`). Next was S2.
-- 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`). Next was S1.
+- 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`).
+- 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`).
 - 2026-09-05 **pane-v1 complete.** S3 VTE (`3ab157b`); annex archived.
 - 2026-09-05 **S3** VTE Tools tabs (`$SHELL` in the worktree).
-- 2026-09-05 Tools chrome: pin, tabs, collapse on one bar (no Tools title).
-- 2026-09-05 **S2** Tools pane tabs; last close hides. Next is S3 (VTE).
-- 2026-09-05 **S1 fix** pin keeps width; unpin does not replay slide-out.
-- 2026-09-05 **S1** right Tools pane overlay vs dock (F4). Next is S2 (tabs).
-- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`). Next was S1.
-- 2026-09-04 **work-v2 complete.** S2 switcher (`d8ad02f`); annex archived.
-- 2026-09-04 **S1** unified width + `SidebarSlide` helpers (`9536e91`). Next is S2.
-- 2026-09-04 Registered **work-v2**. S0 annex + OOO (`3bfc1b6`). Next is S1 (unified width helpers).
-- 2026-09-04 **kit-upgrade-2.13 complete.** K3 CHANGELOG + archive (`f241d5d`).
-- 2026-09-04 **K2** filled hub overlay (`5f10967`).
-- 2026-09-04 **K1** portable kit 2.13.0 payload (`70ff9af`).
-- 2026-09-04 **K0** annex + board (`9f75e06`).
-- 2026-09-04 Registered **kit-upgrade-2.13**.
-- 2026-09-02 **work-v1 complete.** W3 Conflicts wizard (`bcadca7`); annex archived.
-- 2026-09-02 **W3** Conflicts wizard + auto-mode on open (`bcadca7`). work-v1 phases complete.
-- 2026-09-02 **W3** `active` — Conflicts wizard under Changes; auto-mode on open.
-- 2026-09-02 **W2** Changes Before/After (`fd530cb`). Next is W3.
-- 2026-09-02 **W2** `active` — Changes rows → Before/After; composer on content bar.
-- 2026-09-02 **W1** sidebar Changes/History dropdown (`1635823`). Next is W2.
-- 2026-09-02 **W1** `active` — one split; Changes/History dropdown; remove HeaderBar cluster.
-- 2026-09-02 **W0** worktree FileSides + `default_sidebar_mode` (`4cde197`). Next is W1.
-- 2026-09-02 **W0** `active` — worktree/index FileSides + default sidebar mode.
-- 2026-09-02 **work-v1 registered.** Dropdown Changes/History; Conflicts wizard under Changes. W0 next.
-- 2026-09-02 **home-v1 complete.** H3 Close repository (`604f0a1`); annex archived.
-- 2026-09-02 **H3** Close repository (`604f0a1`). home-v1 phases complete.
-- 2026-09-02 **H2** hide Fetch/Push/F9/modes until a repo is open (`f55965f`).
-- 2026-09-02 **H1c** overlay dropdown (`cddf97e`).
-- 2026-09-02 **H1b** panel list order (`3d35496`).
-- 2026-09-02 **H1** path button + repository panel (`38c8087`).
-- 2026-08-27 **library-v1 complete.** P3 local needs-work (`7883afe`); annex archived.
-- 2026-08-26 **modes-v2 complete.** F1 shipped (`166751b`); annex archived to `docs/plan/archive/modes-v2/`.
+- 2026-09-05 **S2** Tools pane tabs; last close hides.
+- 2026-09-05 **S1** right Tools pane overlay vs dock (F4).
+- 2026-09-05 Registered **pane-v1**. S0 annex + OOO + QA contracts (`3832083`).
 
 ---
 
