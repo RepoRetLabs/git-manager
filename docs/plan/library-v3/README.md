@@ -1,7 +1,7 @@
 ---
 title: "library-v3 — program annex"
 description: Owns the library-v3 annex index (Ctrl+O GitHub match and uncloned group). Open only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -27,8 +27,8 @@ last_updated: "2026-09-06"
 | Field | Value |
 |-------|--------|
 | **Program id** | `library-v3` |
-| **Status** | `active` (S0–S1 shipped; S2 `open`) |
-| **Next phase** | S2 — picker indicator + GitHub group + clone |
+| **Status** | `active` (S0–S2 shipped) |
+| **Next phase** | none |
 | **L4 owners to update on ship** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
 
 ## Contents of this annex
@@ -38,6 +38,7 @@ last_updated: "2026-09-06"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, locked picker, QA contracts, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (match / uncloned partition) |
+| [s2.md](./s2.md) | S2 Progress Tracker (picker GitHub group + clone) |
 
 ## Rules
 

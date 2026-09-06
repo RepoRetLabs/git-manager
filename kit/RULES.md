@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.46"
+version: "2.7.47"
 status: current
 audience:
   - developers
@@ -339,6 +339,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.47 | library-v3 S2 shipped (Ctrl+O GitHub group + clone); archive next (2026-09-06) |
 | 2.7.46 | library-v3 S1 shipped (match cloned remotes); S2 next (2026-09-06) |
 | 2.7.45 | Map library-v3 Optional annex (Ctrl+O GitHub match) (2026-09-06) |
 | 2.7.44 | Archive push-v1 annex (S0–S2 shipped) (2026-09-06) |

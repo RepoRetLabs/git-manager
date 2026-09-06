@@ -1,7 +1,7 @@
 ---
 title: "library-v3 — order of operations"
 description: Owns the Ctrl+O GitHub integration map, QA contracts, and phased order of operations for matching cloned remotes and listing uncloned GitHub repos.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -227,7 +227,7 @@ Tracker for S1 is filled when S1 is `active`.
 
 ### Active phase brief
 
-S0 is **`done`** (`a3fb49e`). S1 is **`done`** this change set. Tracker: **[s1.md](./s1.md)**. S2 is **`open`**.
+S0 is **`done`** (`a3fb49e`). S1 is **`done`** (`d6ad851`). S2 is **`done`** this change set. Tracker: **[s2.md](./s2.md)**.
 
 ---
 
@@ -275,5 +275,6 @@ Rollback: S1 unused if S2 never ships. S2 unused if the user still clones only f
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: picker indicator + GitHub group + clone + T9–T12 + SECURITY (2026-09-06) |
 | 1.0.1 | S1: match/uncloned partition + T1–T8 (2026-09-06) |
 | 1.0.0 | S0: Ctrl+O GitHub match map + QA T1–T12 (2026-09-06) |

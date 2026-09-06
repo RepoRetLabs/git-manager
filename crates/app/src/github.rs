@@ -2572,6 +2572,34 @@ mod tests {
     }
 
     #[test]
+    fn t10_picker_clone_is_user_confirm() {
+        assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::PickerOpen));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::Timer));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::ModeEnter));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::OpenRepo));
+        assert!(!github_picker_open_uses_transport());
+        assert!(!github_list_repos_is_allowed(
+            GithubNetworkReason::PickerOpen
+        ));
+    }
+
+    #[test]
+    fn t11_picker_clone_destination_stays_under_grant() {
+        let tmp = tempfile::TempDir::new().expect("tmp");
+        let grant = tmp.path();
+        std::fs::create_dir_all(grant).expect("grant");
+        let repo = picker_remote("acme", "app");
+        let dest = crate::library::resolve_clone_destination(grant, &repo.name).expect("dest");
+        assert_eq!(dest, grant.canonicalize().expect("canon").join("app"));
+        assert!(crate::library::is_clone_folder_name(&repo.name));
+        assert!(crate::library::resolve_clone_destination(grant, "..").is_err());
+        assert!(crate::library::resolve_clone_destination(grant, "a/b").is_err());
+        std::fs::create_dir_all(dest).expect("exists");
+        assert!(crate::library::resolve_clone_destination(grant, &repo.name).is_err());
+    }
+
+    #[test]
     fn t11_create_repo_parse_error_and_no_force() {
         let body = github_create_repo_body("app", true).expect("body");
         assert!(body.contains("\"auto_init\":false"));

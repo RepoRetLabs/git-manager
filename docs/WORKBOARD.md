@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.54.0"
+version: "1.55.0"
 status: current
 audience:
   - ai-agents
@@ -52,12 +52,13 @@ Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repo
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + QA contracts T1–T12 | `done` | `a3fb49e` | Tracker: [library-v3/OOO.md](./plan/library-v3/OOO.md) |
-| S1 | Match cloned remotes to GitHub list (partition) | `done` | — | T1–T8; [s1.md](./plan/library-v3/s1.md) |
-| S2 | Picker indicator + GitHub group + clone + SECURITY | `open` | — | T9–T12 |
+| S1 | Match cloned remotes to GitHub list (partition) | `done` | `d6ad851` | T1–T8; [s1.md](./plan/library-v3/s1.md) |
+| S2 | Picker indicator + GitHub group + clone + SECURITY | `done` | — | T9–T12; [s2.md](./plan/library-v3/s2.md) |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S1** Match cloned remotes to GitHub list (T1–T8).
+- 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12).
+- 2026-09-06 **S1** Match cloned remotes to GitHub list (T1–T8) (`d6ad851`).
 - 2026-09-06 Registered **library-v3**. S0 Ctrl+O GitHub match map + QA T1–T12 (`a3fb49e`).
 - 2026-09-06 **push-v1 complete.** S2 Push diagnostic + Pull (`f37b7c4`); annex archived.
 - 2026-09-06 **S2** Push diagnostic + Pull (T5–T12) (`f37b7c4`).
@@ -71,7 +72,6 @@ Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repo
 - 2026-09-05 **S3** Create GitHub repository (T11–T12) (`2ee6123`).
 - 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10) (`b9c214f`).
 - 2026-09-05 **S1** Open / Compare / Open pull request in the browser (T1–T7) (`fc51ccb`).
-- 2026-09-05 Registered **github-v3**. S0 remaining GitHub feature map + QA T1–T17 (`da1cf4c`).
 
 ---
 

@@ -1,4 +1,4 @@
-.TH GIT-MGR 1 "5 September 2026" "Git Manager" "User Commands"
+.TH GIT-MGR 1 "6 September 2026" "Git Manager" "User Commands"
 .SH NAME
 git-mgr \- local Git history viewer
 .SH SYNOPSIS
@@ -45,8 +45,12 @@ With no path, the window starts empty.
 The HeaderBar path button opens an overlay dropdown of
 Repositories (first-level worktrees under a chosen
 projects folder, if set; last-opened first then last
-modified) then Folders (first-level directories
-without .git) above Change Repo Folder.
+modified; a GitHub mark when a local github.com remote
+matches a signed-in GitHub repository) then, when
+signed in, GitHub (uncloned account repositories;
+select to confirm clone) then Folders (first-level
+directories without .git) above Change Repo Folder.
+Opening the dropdown does not contact GitHub.
 Initiate Git on a Folder asks for Name and Email
 (Git user.name and user.email), writes them in that
 repository only, and remembers them for next time.
@@ -84,8 +88,10 @@ open the current github.com repository in the browser
 Compare and Open pull request are hidden on a detached
 or unborn HEAD, or when there is no github.com remote.
 When signed in, Refresh repositories lists GitHub
-repositories (not on entering the mode). Clone confirms
-into the projects folder as a first-level directory.
+repositories (not on entering the mode, not on opening
+Ctrl+O). Clone confirms into the projects folder as a
+first-level directory from the GitHub pane or the
+Ctrl+O GitHub group.
 Clone uses Git credentials, not the GitHub sign-in token.
 Create repository makes an empty repo on github.com
 after confirm (no README). It may set origin on the

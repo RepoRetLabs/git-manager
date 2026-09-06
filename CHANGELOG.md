@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Ctrl+O: signed-in GitHub repos that are already cloned show a GitHub indicator; uncloned repos sit in a **GitHub** group below Repositories and above Folders. Select an uncloned row to confirm clone into the projects folder (same `auth-git2` grant jail as the GitHub pane). Opening Ctrl+O does not contact GitHub; Refresh in the GitHub pane (or a Refresh row when the list is empty) fills the cache.
 - **Push** fetches the default remote first, then compares HEAD to origin. If origin has commits you lack, it pauses with **Pull** or Cancel (not a force push). Pull merges upstream into HEAD; conflicts stay in Changes. Pull does not auto-push.
 - Explicit Fetch/Push may use the signed-in GitHub OAuth token for **HTTPS** github.com remotes (`x-access-token`, not written to git config). SSH remotes still use the SSH agent. Clone still uses Git credentials, not this token. Needs Contents (read/write), then Sign out and Sign in.
 - Signed-in GitHub pane: **Refresh issues** lists open issues for this github.com repository (pull requests are omitted). Select a row to read title and body; **Open in browser** loads the allowlisted `/issues/{n}` page. Not on entering the mode. Needs Issues (read), then Sign out and Sign in.
