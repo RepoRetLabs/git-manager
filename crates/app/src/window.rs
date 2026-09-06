@@ -4734,7 +4734,7 @@ fn refresh_github_repos(
             "GitHub session is invalid. Sign out and Sign in again.",
         )),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
+            "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
         )),
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
     }
