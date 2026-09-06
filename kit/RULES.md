@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.35"
+version: "2.7.36"
 status: current
 audience:
   - developers
@@ -179,7 +179,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| github-v3 annex | [docs/plan/github-v3/](../docs/plan/github-v3/) — GitHub workspace features (S0–S3 shipped; S4 next) |
+| github-v3 annex | [docs/plan/github-v3/](../docs/plan/github-v3/) — GitHub workspace features (S0–S4 shipped; S5 next) |
 | github-v2 annex | [docs/plan/archive/github-v2/](../docs/plan/archive/github-v2/) — archaeology (S0–S3 shipped) |
 | github-v1 annex | [docs/plan/archive/github-v1/](../docs/plan/archive/github-v1/) — archaeology (S0–S3 shipped) |
 | library-v2 annex | [docs/plan/archive/library-v2/](../docs/plan/archive/library-v2/) — archaeology (S0–S2 shipped) |
@@ -337,6 +337,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.36 | github-v3 S4 shipped (in-app PRs); S5 next (2026-09-05) |
 | 2.7.35 | github-v3 S3 shipped (create repo); S4 next (2026-09-05) |
 | 2.7.34 | github-v3 S2 shipped (list + clone); S3 next (2026-09-05) |
 | 2.7.33 | github-v3 S1 shipped (browser Open/Compare/PR); S2 next (2026-09-05) |

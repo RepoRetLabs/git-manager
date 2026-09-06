@@ -13,7 +13,7 @@
 //! [`parse_user_repos`])
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
-//! Listing, cloning, and creating repositories are explicit (T8–T12).
+//! Listing, cloning, creating, and listing pull requests are explicit (T8–T14).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -363,7 +363,7 @@ pub enum GitHubHomeCopy {
 }
 
 /// Opening GitHub mode paints local state only (T15). Never device-flow,
-/// poll, `GET /user`, `GET /user/repos`, `POST /user/repos`, clone, or refresh.
+/// poll, `GET /user`, `GET /user/repos`, `POST /user/repos`, pulls, clone, or refresh.
 #[must_use]
 pub fn github_mode_enter_uses_transport() -> bool {
     false
@@ -376,6 +376,8 @@ pub enum GithubNetworkReason {
     UserConfirm,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,
+    /// First click on the Pull requests row when the list is empty (T14).
+    FirstEnter,
     /// Opening a local repository.
     OpenRepo,
     /// GFileMonitor / idle timer.
@@ -400,6 +402,33 @@ pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
 #[must_use]
 pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
+}
+
+/// PR list runs on Refresh or first enter of the PR row, not a timer (T14).
+#[must_use]
+pub fn github_list_pulls_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
+}
+
+/// One open pull request from `GET /repos/…/pulls` (T13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubPull {
+    pub number: u64,
+    pub title: String,
+    pub html_url: String,
+    pub draft: bool,
+    /// Markdown body as data. Empty when GitHub sent null or omitted it.
+    pub body: String,
+}
+
+impl GithubPull {
+    #[must_use]
+    pub fn heading(&self) -> String {
+        format!("#{} {}", self.number, self.title)
+    }
 }
 
 /// One row from `GET /user/repos` (T8).
@@ -600,7 +629,8 @@ pub fn github_new_pull_request_url(
     ))
 }
 
-/// `Ok` only for this repo’s page, compare, or new-PR URL (T4). Does not launch.
+/// `Ok` only for this repo’s page, compare, new-PR, or `/pull/{n}` URL (T4, T13).
+/// Does not launch.
 pub fn github_browser_uri_to_open<'a>(
     uri: &'a str,
     repo: &GithubRepoRef,
@@ -610,6 +640,17 @@ pub fn github_browser_uri_to_open<'a>(
     };
     if uri == page {
         return Ok(uri);
+    }
+    if let Some(rest) = uri.strip_prefix(&format!("{page}/pull/")) {
+        if !rest.is_empty()
+            && rest.bytes().all(|b| b.is_ascii_digit())
+            && !rest.contains('?')
+            && !rest.contains('#')
+            && !rest.contains('/')
+        {
+            return Ok(uri);
+        }
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
     }
     let Some(rest) = uri.strip_prefix(&format!("{page}/compare/")) else {
         return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
@@ -715,6 +756,15 @@ impl GitHubClient {
         private: bool,
     ) -> Result<GithubRemoteRepo, GitHubError> {
         create_user_repo(transport, access_token, name, private)
+    }
+
+    pub fn list_repo_pulls(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        repo: &GithubRepoRef,
+    ) -> Result<Vec<GithubPull>, GitHubError> {
+        list_repo_pulls(transport, access_token, repo)
     }
 }
 
@@ -1140,6 +1190,67 @@ pub fn parse_user_repos(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError
         .iter()
         .map(parse_user_repo_value)
         .collect()
+}
+
+/// `GET /repos/{owner}/{repo}/pulls?state=open&per_page=100` (T13).
+pub fn github_pulls_api_url(repo: &GithubRepoRef) -> Result<String, GitHubError> {
+    if !github_path_segment(&repo.owner) || !github_path_segment(&repo.name) {
+        return Err(GitHubError::InvalidBrowserUri(repo.slug()));
+    }
+    Ok(format!(
+        "https://api.github.com/repos/{}/{}/pulls?state=open&per_page=100",
+        repo.owner, repo.name
+    ))
+}
+
+/// `GET /repos/…/pulls` with a bearer access token (T13).
+pub fn list_repo_pulls(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+    repo: &GithubRepoRef,
+) -> Result<Vec<GithubPull>, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let url = github_pulls_api_url(repo)?;
+    let response = transport.get_bearer(&url, access_token)?;
+    match response.status {
+        200 => parse_repo_pulls(&response.body, repo),
+        401 => Err(GitHubError::SessionInvalid),
+        other => match parse_github_error_message(&response.body) {
+            Ok(message) => Err(GitHubError::ApiMessage(message)),
+            Err(_) => Err(GitHubError::HttpStatus(other)),
+        },
+    }
+}
+
+/// Parse `GET /repos/…/pulls` JSON array (T13).
+pub fn parse_repo_pulls(body: &str, repo: &GithubRepoRef) -> Result<Vec<GithubPull>, GitHubError> {
+    json_array(body)?
+        .iter()
+        .map(|value| parse_pull_value(value, repo))
+        .collect()
+}
+
+fn parse_pull_value(value: &Value, repo: &GithubRepoRef) -> Result<GithubPull, GitHubError> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| GitHubError::Json("pull request is not a JSON object".into()))?;
+    let number = require_u64(map, "number")?;
+    if number == 0 {
+        return Err(GitHubError::MissingField("number"));
+    }
+    let title = require_string(map, "title")?;
+    let html_url = require_string(map, "html_url")?;
+    github_browser_uri_to_open(&html_url, repo)?;
+    let draft = require_bool(map, "draft")?;
+    Ok(GithubPull {
+        number,
+        title,
+        html_url,
+        draft,
+        body: optional_string(map, "body").unwrap_or_default(),
+    })
 }
 
 fn parse_user_repo_value(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
@@ -2235,5 +2346,80 @@ mod tests {
             ..repo.clone()
         };
         assert!(github_origin_url(&tokened).is_err());
+    }
+
+    fn sample_pulls_json() -> &'static str {
+        r#"[{"number":12,"title":"Fix the thing","html_url":"https://github.com/acme/app/pull/12","draft":false,"body":"Please review."},{"number":13,"title":"WIP","html_url":"https://github.com/acme/app/pull/13","draft":true,"body":null}]"#
+    }
+
+    #[test]
+    fn t13_parse_repo_pulls_requires_fields_and_allowlist() {
+        let repo = sample_repo();
+        let pulls = parse_repo_pulls(sample_pulls_json(), &repo).expect("pulls");
+        assert_eq!(pulls.len(), 2);
+        assert_eq!(pulls[0].number, 12);
+        assert_eq!(pulls[0].title, "Fix the thing");
+        assert_eq!(pulls[0].html_url, "https://github.com/acme/app/pull/12");
+        assert!(!pulls[0].draft);
+        assert_eq!(pulls[0].body, "Please review.");
+        assert!(pulls[1].draft);
+        assert!(pulls[1].body.is_empty());
+        assert_eq!(
+            github_browser_uri_to_open(&pulls[0].html_url, &repo).unwrap(),
+            pulls[0].html_url
+        );
+        assert!(parse_repo_pulls(
+            r#"[{"title":"x","html_url":"https://github.com/acme/app/pull/1","draft":false}]"#,
+            &repo
+        )
+        .is_err());
+        assert!(parse_repo_pulls(
+            r#"[{"number":1,"html_url":"https://github.com/acme/app/pull/1","draft":false}]"#,
+            &repo
+        )
+        .is_err());
+        assert!(parse_repo_pulls(r#"[{"number":1,"title":"x","draft":false}]"#, &repo).is_err());
+        assert!(parse_repo_pulls(
+            r#"[{"number":1,"title":"x","html_url":"https://github.com/acme/app/pull/1"}]"#,
+            &repo
+        )
+        .is_err());
+        assert!(parse_repo_pulls(
+            r#"[{"number":1,"title":"x","html_url":"https://evil.example/acme/app/pull/1","draft":false}]"#,
+            &repo
+        )
+        .is_err());
+        assert!(parse_repo_pulls(
+            r#"[{"number":1,"title":"x","html_url":"https://github.com/other/app/pull/1","draft":false}]"#,
+            &repo
+        )
+        .is_err());
+        assert!(parse_repo_pulls(
+            r#"[{"number":1,"title":"x","html_url":"https://github.com/acme/app/issues/1","draft":false}]"#,
+            &repo
+        )
+        .is_err());
+        let transport = MockTransport::json(200, sample_pulls_json());
+        let listed = list_repo_pulls(&transport, "ghu_test", &repo).expect("list");
+        assert_eq!(listed.len(), 2);
+        let gets = transport.gets.borrow();
+        assert_eq!(gets[0].url, github_pulls_api_url(&repo).unwrap());
+        assert_eq!(gets[0].access_token, "ghu_test");
+    }
+
+    #[test]
+    fn t14_pulls_list_is_explicit_not_timer() {
+        assert!(github_list_pulls_is_allowed(
+            GithubNetworkReason::UserRefresh
+        ));
+        assert!(github_list_pulls_is_allowed(
+            GithubNetworkReason::FirstEnter
+        ));
+        assert!(!github_list_pulls_is_allowed(
+            GithubNetworkReason::ModeEnter
+        ));
+        assert!(!github_list_pulls_is_allowed(GithubNetworkReason::Timer));
+        assert!(!github_list_pulls_is_allowed(GithubNetworkReason::OpenRepo));
+        assert!(!github_mode_enter_uses_transport());
     }
 }

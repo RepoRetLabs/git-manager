@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.3"
+version: "1.0.4"
 status: active
 audience:
   - ai-agents
@@ -86,7 +86,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | Open this repo / compare / new PR in the **browser** | **S1** shipped |
 | Clone from GitHub into the projects folder | **S2** shipped |
 | Create a GitHub repository | **S3** shipped |
-| In-app pull requests | **S4** |
+| In-app pull requests | **S4** shipped |
 | In-app issues | **S5** |
 | OAuth token as git HTTPS (Fetch/Push) | **S6** |
 | Git Pull / ahead-behind | **Not this program** |
@@ -107,7 +107,7 @@ github-v3  Workspace features (this program)
         ├─ S1  Open / compare / new PR in browser   [shipped]
         ├─ S2  List + clone GitHub repos            [shipped]
         ├─ S3  Create GitHub repository             [shipped]
-        ├─ S4  In-app pull requests                 [Pull requests permission]
+        ├─ S4  In-app pull requests                 [shipped]
         ├─ S5  In-app issues                        [Issues permission]
         └─ S6  OAuth as git HTTPS                   [SECURITY rewrite]
 ```
@@ -166,7 +166,8 @@ https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
 | **S1** | `github.rs` URL builders + allowlist; GitHub home actions; `UriLauncher`; tests T1–T7; L4 | GitHubTransport; `GET /repos`; clone/create/PR API; token to git; WebKit |
 | **S2** | `github.rs` `GET /user/repos` parse + clone-URL allowlist; `library.rs` dest jail; `git.rs` clone via `auth-git2` (no OAuth token); GitHub sidebar list + Refresh + confirm; tests T8–T10; L4 + SECURITY | Token as git HTTPS; silent list/clone on open/timer/mode enter; clone outside the grant; live github.com in tests; create-repo; in-app PRs |
 | **S3** | `github.rs` create body/parse/error + POST JSON bearer; `git.rs` add origin (no overwrite); GitHub Create dialog; tests T11–T12; L4 + SECURITY | Token as git HTTPS; force origin; `auto_init` / templates; silent create; live github.com in tests; in-app PRs |
-| **S4–S6** | (Fill when `active`.) | — |
+| **S4** | `github.rs` `GET /repos/…/pulls` parse + `/pull/{n}` allowlist; GitHub sidebar PR list + detail; tests T13–T14; L4 + SECURITY | Merge API; silent poll/timer/mode-enter; issues; token as git; live github.com in tests |
+| **S5–S6** | (Fill when `active`.) | — |
 
 ---
 
@@ -220,6 +221,13 @@ Manual, after S3:
 4. Or create an empty folder under the projects grant with that origin.  
 5. `git remote -v` / the remotes list shows `https://github.com/…` with no token.
 
+Manual, after S4:
+
+1. On the GitHub App, add Pull requests **read**. Sign out, then Sign in.  
+2. Open a github.com repo. GitHub pane: Refresh pull requests lists open PRs. Entering the mode still does not list.  
+3. Select a row: right pane shows title and body. Open in browser loads `…/pull/{n}`.  
+4. No github.com remote: PR list absent. Signed-out: no list.
+
 ---
 
 ## 6. Master order of operations
@@ -266,11 +274,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S4–S6 widget lists until that phase is `active`. Tracker: **[s3.md](./s3.md)**.
+Defer S5–S6 widget lists until that phase is `active`. Tracker: **[s4.md](./s4.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** this change set. S4 is **`open`** (next). Do not start S4 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** (`2ee6123`). S4 is **`done`** this change set. S5 is **`open`** (next). Do not start S5 code until the board row is `active`.
 
 ### S1
 
@@ -304,6 +312,17 @@ S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b
 | **Allow** | `github.rs` create body/parse/error + `post_json_bearer` + T11; `git.rs` `add_origin` (no overwrite) + T12; `window.rs` Create dialog; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
 | **Deny** | OAuth token as git HTTPS (S6); force-replace origin; GitHub `auto_init` / gitignore templates / git template hooks; silent create on open/timer/mode enter; live github.com in tests; in-app PRs (S4); WebKit; `client_secret` |
 | **Exit** | T11–T12; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S4
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Browser Open pull request and create ship. No in-app PR list or body. |
+| **Issue** | Users need a read-only list of PRs for **this** `owner/repo` plus title/body, without merge or a timer. |
+| **Fix** | `GET /repos/{owner}/{repo}/pulls` parse T13 (`number`, `title`, `html_url`, `draft`; `html_url` allowlisted `/pull/{n}`). List on Refresh or first enter of the PR row (T14), not mode enter. Right pane title/body; Open in browser. Permission: Pull requests **read**; Sign out then Sign in. L4 + SECURITY. |
+| **Allow** | `github.rs` pulls URL/parse/allowlist + T13–T14; `window.rs` PR sidebar + detail + UriLauncher; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
+| **Deny** | Merge API; silent poll, timer, or mode-enter list; issues (S5); token as git HTTPS; live github.com in tests; WebKit; `client_secret` |
+| **Exit** | T13–T14; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -354,6 +373,7 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S4: in-app PR list + title/body + T13–T14 (2026-09-05) |
 | 1.0.3 | S3: confirmed create + optional origin + T11–T12 (2026-09-05) |
 | 1.0.2 | S2: list + clone into the projects grant + T8–T10 (2026-09-05) |
 | 1.0.1 | S1: browser Open / Compare / Open pull request + T1–T7 (2026-09-05) |

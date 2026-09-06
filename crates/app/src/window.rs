@@ -494,7 +494,13 @@ struct HistoryReload {
     github_new_pr: gio::SimpleAction,
     github_refresh_repos: gio::SimpleAction,
     github_create_repo: gio::SimpleAction,
+    github_refresh_pulls: gio::SimpleAction,
+    github_open_pull: gio::SimpleAction,
     github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
+    github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
+    github_pulls_loaded: Rc<Cell<bool>>,
+    github_pulls_repo: Rc<RefCell<Option<String>>>,
+    github_selected_pull: Rc<RefCell<Option<github::GithubPull>>>,
     sidebar_up: gio::SimpleAction,
     sidebar_down: gio::SimpleAction,
     to_changes: gtk::Button,
@@ -532,6 +538,11 @@ struct GitHubHomePane {
     repos_heading: gtk::Label,
     repos_empty: gtk::Label,
     repos_list: gtk::ListBox,
+    refresh_pulls: gtk::Button,
+    open_pull: gtk::Button,
+    pulls_heading: gtk::Button,
+    pulls_empty: gtk::Label,
+    pulls_list: gtk::ListBox,
 }
 
 /// Conflicts helper under Changes: remaining paths + ours/theirs/result.
@@ -1000,6 +1011,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     github_refresh_repos.set_enabled(false);
     let github_create_repo = gio::SimpleAction::new("github-create-repo", None);
     github_create_repo.set_enabled(false);
+    let github_refresh_pulls = gio::SimpleAction::new("github-refresh-pulls", None);
+    github_refresh_pulls.set_enabled(false);
+    let github_open_pull = gio::SimpleAction::new("github-open-pull", None);
+    github_open_pull.set_enabled(false);
     let sidebar_up = gio::SimpleAction::new("sidebar-up", None);
     sidebar_up.set_enabled(false);
     let sidebar_down = gio::SimpleAction::new("sidebar-down", None);
@@ -1125,7 +1140,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_new_pr: github_new_pr.clone(),
         github_refresh_repos: github_refresh_repos.clone(),
         github_create_repo: github_create_repo.clone(),
+        github_refresh_pulls: github_refresh_pulls.clone(),
+        github_open_pull: github_open_pull.clone(),
         github_repos: Rc::new(RefCell::new(Vec::new())),
+        github_pulls: Rc::new(RefCell::new(Vec::new())),
+        github_pulls_loaded: Rc::new(Cell::new(false)),
+        github_pulls_repo: Rc::new(RefCell::new(None)),
+        github_selected_pull: Rc::new(RefCell::new(None)),
         sidebar_up: sidebar_up.clone(),
         sidebar_down: sidebar_down.clone(),
         to_changes: to_changes.clone(),
@@ -1479,6 +1500,35 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| confirm_github_create(&reload)
     ));
+    reload.github_refresh_pulls.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| refresh_github_pulls(&reload, github::GithubNetworkReason::UserRefresh)
+    ));
+    reload.github_open_pull.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_pull(&reload)
+    ));
+    reload.github_home.pulls_heading.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if !reload.github_pulls_loaded.get() {
+                refresh_github_pulls(&reload, github::GithubNetworkReason::FirstEnter);
+            }
+        }
+    ));
+    reload.github_home.pulls_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            select_github_pull(&reload, action.title().as_str());
+        }
+    ));
     reload.github_home.repos_list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -1743,6 +1793,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.github_new_pr);
     window.add_action(&reload.github_refresh_repos);
     window.add_action(&reload.github_create_repo);
+    window.add_action(&reload.github_refresh_pulls);
+    window.add_action(&reload.github_open_pull);
     window.add_action(&reload.sidebar_up);
     window.add_action(&reload.sidebar_down);
     window.add_action(&reload.commit_action);
@@ -3817,6 +3869,11 @@ fn build_github_home_pane() -> GitHubHomePane {
     refresh_repos.set_visible(false);
     let create_repo = github_home_action_button("Create repository", "win.github-create-repo");
     create_repo.set_visible(false);
+    let refresh_pulls =
+        github_home_action_button("Refresh pull requests", "win.github-refresh-pulls");
+    refresh_pulls.set_visible(false);
+    let open_pull = github_home_action_button("Open in browser", "win.github-open-pull");
+    open_pull.set_visible(false);
     let page_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     page_actions.set_halign(gtk::Align::Center);
     page_actions.append(&sign_in);
@@ -3825,6 +3882,8 @@ fn build_github_home_pane() -> GitHubHomePane {
     page_actions.append(&new_pr);
     page_actions.append(&refresh_repos);
     page_actions.append(&create_repo);
+    page_actions.append(&refresh_pulls);
+    page_actions.append(&open_pull);
     let content = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("web-browser-symbolic")
@@ -3868,6 +3927,31 @@ fn build_github_home_pane() -> GitHubHomePane {
         .vexpand(true)
         .build();
     repos_scroll.set_child(Some(&repos_list));
+    let pulls_heading = gtk::Button::builder()
+        .label("Pull requests")
+        .halign(gtk::Align::Start)
+        .has_frame(false)
+        .css_classes(["flat", "heading"])
+        .visible(false)
+        .build();
+    let pulls_empty = gtk::Label::builder()
+        .label("Refresh to list pull requests for this repository.")
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build();
+    let pulls_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .visible(false)
+        .build();
+    let pulls_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .build();
+    pulls_scroll.set_child(Some(&pulls_list));
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 8);
     sidebar.set_vexpand(true);
     sidebar.set_margin_start(12);
@@ -3878,6 +3962,9 @@ fn build_github_home_pane() -> GitHubHomePane {
     sidebar.append(&repos_heading);
     sidebar.append(&repos_empty);
     sidebar.append(&repos_scroll);
+    sidebar.append(&pulls_heading);
+    sidebar.append(&pulls_empty);
+    sidebar.append(&pulls_scroll);
     GitHubHomePane {
         content,
         sidebar,
@@ -3892,6 +3979,11 @@ fn build_github_home_pane() -> GitHubHomePane {
         repos_heading,
         repos_empty,
         repos_list,
+        refresh_pulls,
+        open_pull,
+        pulls_heading,
+        pulls_empty,
+        pulls_list,
     }
 }
 
@@ -4027,6 +4119,7 @@ fn sync_github_home(reload: &HistoryReload) {
                 reload.github_home.repo_label.set_visible(false);
             }
             sync_github_clone_chrome(reload, false);
+            sync_github_pulls_chrome(reload, false);
         }
         github::GitHubHomeCopy::SignedIn { title, description } => {
             reload.github_home.content.set_title(&title);
@@ -4040,8 +4133,10 @@ fn sync_github_home(reload: &HistoryReload) {
             reload.github_home.repo_label.set_text(&description);
             reload.github_home.repo_label.set_visible(true);
             sync_github_clone_chrome(reload, true);
+            sync_github_pulls_chrome(reload, true);
         }
     }
+    paint_github_pull_detail(reload);
 }
 
 fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
@@ -4054,6 +4149,206 @@ fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
         reload.github_repos.borrow_mut().clear();
     }
     paint_github_repo_list(reload, signed_in);
+}
+
+fn sync_github_pulls_chrome(reload: &HistoryReload, signed_in: bool) {
+    let repo = github_home_repo(reload);
+    let show = signed_in && repo.is_some();
+    let slug = repo.as_ref().map(github::GithubRepoRef::slug);
+    let stale = slug.as_deref() != reload.github_pulls_repo.borrow().as_deref();
+    if !show || stale {
+        reload.github_pulls.borrow_mut().clear();
+        reload.github_pulls_loaded.set(false);
+        *reload.github_pulls_repo.borrow_mut() = None;
+        reload.github_selected_pull.borrow_mut().take();
+    }
+    reload.github_refresh_pulls.set_enabled(show);
+    reload.github_home.refresh_pulls.set_visible(show);
+    reload.github_home.pulls_heading.set_visible(show);
+    paint_github_pull_list(reload, show);
+}
+
+fn paint_github_pull_list(reload: &HistoryReload, show: bool) {
+    clear_listbox(&reload.github_home.pulls_list);
+    if !show {
+        reload.github_home.pulls_empty.set_visible(false);
+        reload.github_home.pulls_list.set_visible(false);
+        reload.github_open_pull.set_enabled(false);
+        reload.github_home.open_pull.set_visible(false);
+        return;
+    }
+    let pulls = reload.github_pulls.borrow();
+    if pulls.is_empty() {
+        reload
+            .github_home
+            .pulls_empty
+            .set_text(if reload.github_pulls_loaded.get() {
+                "No open pull requests."
+            } else {
+                "Refresh to list pull requests for this repository."
+            });
+        reload.github_home.pulls_empty.set_visible(true);
+        reload.github_home.pulls_list.set_visible(false);
+        return;
+    }
+    reload
+        .github_home
+        .pulls_empty
+        .set_visible(pulls.len() >= 100);
+    if pulls.len() >= 100 {
+        reload
+            .github_home
+            .pulls_empty
+            .set_text("Showing the first 100 pull requests.");
+    }
+    reload.github_home.pulls_list.set_visible(true);
+    for pull in pulls.iter() {
+        let subtitle = if pull.draft {
+            format!("{} · Draft", pull.title)
+        } else {
+            pull.title.clone()
+        };
+        let row = adw::ActionRow::builder()
+            .title(format!("#{}", pull.number))
+            .subtitle(&subtitle)
+            .activatable(true)
+            .build();
+        reload.github_home.pulls_list.append(&row);
+    }
+}
+
+fn paint_github_pull_detail(reload: &HistoryReload) {
+    let Some(pull) = reload.github_selected_pull.borrow().clone() else {
+        reload.github_open_pull.set_enabled(false);
+        reload.github_home.open_pull.set_visible(false);
+        return;
+    };
+    reload.github_home.content.set_title(&pull.heading());
+    let body = if pull.body.is_empty() {
+        "No description."
+    } else {
+        pull.body.as_str()
+    };
+    reload.github_home.content.set_description(Some(body));
+    reload.github_open_pull.set_enabled(true);
+    reload.github_home.open_pull.set_visible(true);
+}
+
+fn refresh_github_pulls(reload: &HistoryReload, reason: github::GithubNetworkReason) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_list_pulls_is_allowed(reason) {
+        return;
+    }
+    let Some(repo) = github_home_repo(reload) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        return;
+    };
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Sign in with GitHub to list pull requests.",
+            ));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    match client.list_repo_pulls(&transport, &tokens.access_token, &repo) {
+        Ok(pulls) => {
+            let n = pulls.len();
+            let selected_num = reload
+                .github_selected_pull
+                .borrow()
+                .as_ref()
+                .map(|pull| pull.number);
+            *reload.github_pulls.borrow_mut() = pulls;
+            reload.github_pulls_loaded.set(true);
+            *reload.github_pulls_repo.borrow_mut() = Some(repo.slug());
+            if let Some(num) = selected_num {
+                let next = reload
+                    .github_pulls
+                    .borrow()
+                    .iter()
+                    .find(|pull| pull.number == num)
+                    .cloned();
+                *reload.github_selected_pull.borrow_mut() = next;
+            }
+            paint_github_pull_list(reload, true);
+            paint_github_pull_detail(reload);
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Listed {n} pull request{}",
+                if n == 1 { "" } else { "s" }
+            )));
+        }
+        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub session is invalid. Sign out and Sign in again.",
+        )),
+        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub needs Pull requests (read). Update the App, then Sign out and Sign in.",
+        )),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn select_github_pull(reload: &HistoryReload, title: &str) {
+    let number = title.trim().trim_start_matches('#').parse::<u64>().ok();
+    let Some(number) = number else {
+        return;
+    };
+    if !reload.github_pulls_loaded.get() {
+        refresh_github_pulls(reload, github::GithubNetworkReason::FirstEnter);
+    }
+    let pull = reload
+        .github_pulls
+        .borrow()
+        .iter()
+        .find(|pull| pull.number == number)
+        .cloned();
+    *reload.github_selected_pull.borrow_mut() = pull;
+    paint_github_pull_detail(reload);
+}
+
+fn launch_github_pull(reload: &HistoryReload) {
+    let Some(pull) = reload.github_selected_pull.borrow().clone() else {
+        return;
+    };
+    let Some(repo) = github_home_repo(reload) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+        return;
+    };
+    match github::github_browser_uri_to_open(&pull.html_url, &repo) {
+        Ok(ok_uri) => {
+            let parent = overlay_window(&reload.overlay);
+            gtk::UriLauncher::new(ok_uri).launch(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move |result| {
+                        if let Err(err) = result {
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Could not open GitHub: {err}"
+                            )));
+                        }
+                    }
+                ),
+            );
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
 }
 
 fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
