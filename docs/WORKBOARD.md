@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.41.0"
+version: "1.42.0"
 status: current
 audience:
   - ai-agents
@@ -40,11 +40,11 @@ last_updated: "2026-09-05"
 
 ## Active program — github-v3
 
-Remaining **GitHub workspace features**, permission-ordered. S1–S2 shipped (browser Open/Compare/PR; list + clone). Next is S3 create repo. In-app PRs / HTTPS are later.
+Remaining **GitHub workspace features**, permission-ordered. S1–S3 shipped (browser, clone, create). Next is S4 in-app pull requests. HTTPS is later.
 
 | Field | Value |
 |-------|--------|
-| **Goal** | Fill the GitHub pane with product actions; S2 list + clone shipped |
+| **Goal** | Fill the GitHub pane with product actions; S3 create shipped |
 | **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S2+: SECURITY when network/secrets change |
 | **Optional annex** | [docs/plan/github-v3/](./plan/github-v3/) |
 | **Smoke / gates** | S0 docs author checklist. S1–S6: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
@@ -55,8 +55,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S2 shipped (br
 |----|------|--------|--------|-------|
 | S0 | Register annex + remaining feature map + QA T1–T17 | `done` | `da1cf4c` | Tracker: [github-v3/OOO.md](./plan/github-v3/OOO.md) |
 | S1 | Open / compare / new PR in the browser | `done` | `fc51ccb` | T1–T7; [s1.md](./plan/github-v3/s1.md) |
-| S2 | Clone from GitHub (list + projects-grant jail) | `done` | — | T8–T10; [s2.md](./plan/github-v3/s2.md) |
-| S3 | Create GitHub repository | `open` | — | T11–T12 |
+| S2 | Clone from GitHub (list + projects-grant jail) | `done` | `b9c214f` | T8–T10; [s2.md](./plan/github-v3/s2.md) |
+| S3 | Create GitHub repository | `done` | — | T11–T12; [s3.md](./plan/github-v3/s3.md) |
 | S4 | In-app pull requests | `open` | — | T13–T14 |
 | S5 | In-app issues | `open` | — | T15 |
 | S6 | OAuth token as git HTTPS | `open` | — | T16–T17; SECURITY |
@@ -143,7 +143,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S2 shipped (br
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10). Next is S3 (create).
+- 2026-09-05 **S3** Create GitHub repository (T11–T12). Next is S4 (in-app PRs).
+- 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10) (`b9c214f`).
 - 2026-09-05 **S1** Open / Compare / Open pull request in the browser (T1–T7) (`fc51ccb`).
 - 2026-09-05 Registered **github-v3**. S0 remaining GitHub feature map + QA T1–T17 (`da1cf4c`).
 - 2026-09-05 **github-v2 complete.** S3 home (`99c93cd`); annex archived.

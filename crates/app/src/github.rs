@@ -13,7 +13,7 @@
 //! [`parse_user_repos`])
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
-//! Listing repositories and cloning are explicit (T8–T10).
+//! Listing, cloning, and creating repositories are explicit (T8–T12).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -41,6 +41,9 @@ pub const USER_URL: &str = "https://api.github.com/user";
 
 /// List repositories for the signed-in user (transport GET target).
 pub const USER_REPOS_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name";
+
+/// Create a repository for the signed-in user (transport POST JSON target).
+pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";
 
 /// Public test client id. Not a secret.
 pub const TEST_CLIENT_ID: &str = "Iv1.test";
@@ -111,6 +114,8 @@ pub enum GitHubError {
     Transport(String),
     /// Secret Service / libsecret failed. Must not hold token bytes.
     Store(String),
+    /// GitHub API error JSON `message` (not a token).
+    ApiMessage(String),
 }
 
 impl fmt::Display for GitHubError {
@@ -131,6 +136,7 @@ impl fmt::Display for GitHubError {
             Self::OAuthError(code) => write!(f, "GitHub OAuth error: {code}"),
             Self::Transport(msg) => write!(f, "GitHub transport: {msg}"),
             Self::Store(msg) => write!(f, "GitHub token store: {msg}"),
+            Self::ApiMessage(msg) => write!(f, "{msg}"),
         }
     }
 }
@@ -153,6 +159,13 @@ pub trait GitHubTransport {
     ) -> Result<TransportResponse, GitHubError>;
 
     fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError>;
+
+    fn post_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError>;
 }
 
 /// Persist a [`TokenSet`]. Production is [`LibsecretTokenStore`].
@@ -350,7 +363,7 @@ pub enum GitHubHomeCopy {
 }
 
 /// Opening GitHub mode paints local state only (T15). Never device-flow,
-/// poll, `GET /user`, `GET /user/repos`, clone, or refresh.
+/// poll, `GET /user`, `GET /user/repos`, `POST /user/repos`, clone, or refresh.
 #[must_use]
 pub fn github_mode_enter_uses_transport() -> bool {
     false
@@ -359,7 +372,7 @@ pub fn github_mode_enter_uses_transport() -> bool {
 /// Why the UI asked to list GitHub repos or clone one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubNetworkReason {
-    /// User confirmed Clone in a dialog (T10).
+    /// User confirmed Clone or Create in a dialog (T10, T11).
     UserConfirm,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,
@@ -381,6 +394,12 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
 #[must_use]
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserRefresh
+}
+
+/// Create runs only after an explicit confirm (T11).
+#[must_use]
+pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
 }
 
 /// One row from `GET /user/repos` (T8).
@@ -687,6 +706,16 @@ impl GitHubClient {
     ) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
         list_user_repos(transport, access_token)
     }
+
+    pub fn create_user_repo(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        name: &str,
+        private: bool,
+    ) -> Result<GithubRemoteRepo, GitHubError> {
+        create_user_repo(transport, access_token, name, private)
+    }
 }
 
 /// In-memory [`TokenStore`]. Does not touch the session bus or disk.
@@ -779,6 +808,28 @@ impl GitHubTransport for Soup3Transport {
         headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
         let authorization = format!("Bearer {access_token}");
         headers.replace("Authorization", &authorization);
+        self.send_message(&msg)
+    }
+
+    fn post_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError> {
+        let msg = soup::Message::new("POST", url)
+            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+        let Some(headers) = msg.request_headers() else {
+            return Err(GitHubError::Transport("missing request headers".into()));
+        };
+        headers.replace("Accept", ACCEPT_GITHUB_JSON);
+        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
+        let authorization = format!("Bearer {access_token}");
+        headers.replace("Authorization", &authorization);
+        msg.set_request_body_from_bytes(
+            Some("application/json"),
+            Some(&glib::Bytes::from(body.as_bytes())),
+        );
         self.send_message(&msg)
     }
 }
@@ -1133,6 +1184,64 @@ pub fn github_clone_url_to_fetch(repo: &GithubRemoteRepo) -> Result<&str, GitHub
     Ok(url)
 }
 
+/// `POST /user/repos` JSON: name, private, `auto_init: false`. No force (T11).
+pub fn github_create_repo_body(name: &str, private: bool) -> Result<String, GitHubError> {
+    let name = name.trim();
+    if !github_path_segment(name) {
+        return Err(GitHubError::InvalidBrowserUri(name.to_string()));
+    }
+    Ok(serde_json::json!({
+        "name": name,
+        "private": private,
+        "auto_init": false,
+    })
+    .to_string())
+}
+
+/// Parse create-repo success JSON (same fields as list rows) (T11).
+pub fn parse_created_repo(body: &str) -> Result<GithubRemoteRepo, GitHubError> {
+    let value: Value =
+        serde_json::from_str(body).map_err(|err| GitHubError::Json(err.to_string()))?;
+    parse_user_repo_value(&value)
+}
+
+/// Parse GitHub error JSON `message` (T11).
+pub fn parse_github_error_message(body: &str) -> Result<String, GitHubError> {
+    let map = json_object(body)?;
+    require_string(&map, "message")
+}
+
+/// Allowlisted origin URL for git config. No userinfo or token (T12).
+pub fn github_origin_url(repo: &GithubRemoteRepo) -> Result<String, GitHubError> {
+    let url = github_clone_url_to_fetch(repo)?;
+    if looks_like_oauth_token(url) {
+        return Err(GitHubError::InvalidBrowserUri(url.to_string()));
+    }
+    Ok(url.to_string())
+}
+
+/// `POST /user/repos` with a bearer access token (T11).
+pub fn create_user_repo(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+    name: &str,
+    private: bool,
+) -> Result<GithubRemoteRepo, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let body = github_create_repo_body(name, private)?;
+    let response = transport.post_json_bearer(USER_REPOS_CREATE_URL, access_token, &body)?;
+    match response.status {
+        201 => parse_created_repo(&response.body),
+        401 => Err(GitHubError::SessionInvalid),
+        other => match parse_github_error_message(&response.body) {
+            Ok(message) => Err(GitHubError::ApiMessage(message)),
+            Err(_) => Err(GitHubError::HttpStatus(other)),
+        },
+    }
+}
+
 fn parse_device_code_map(map: &Map<String, Value>) -> Result<DeviceCode, GitHubError> {
     let user_code = require_string(map, "user_code")?;
     let device_code = require_string(map, "device_code")?;
@@ -1288,10 +1397,17 @@ mod tests {
         access_token: String,
     }
 
+    struct RecordedJsonPost {
+        url: String,
+        access_token: String,
+        body: String,
+    }
+
     struct MockTransport {
         responses: RefCell<VecDeque<Result<TransportResponse, GitHubError>>>,
         posts: RefCell<Vec<RecordedPost>>,
         gets: RefCell<Vec<RecordedGet>>,
+        json_posts: RefCell<Vec<RecordedJsonPost>>,
     }
 
     impl MockTransport {
@@ -1300,6 +1416,7 @@ mod tests {
                 responses: RefCell::new(responses.into_iter().map(Ok).collect()),
                 posts: RefCell::new(Vec::new()),
                 gets: RefCell::new(Vec::new()),
+                json_posts: RefCell::new(Vec::new()),
             }
         }
 
@@ -1347,6 +1464,23 @@ mod tests {
             self.gets.borrow_mut().push(RecordedGet {
                 url: url.to_string(),
                 access_token: access_token.to_string(),
+            });
+            self.responses
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or(Err(GitHubError::Transport("no scripted response".into())))
+        }
+
+        fn post_json_bearer(
+            &self,
+            url: &str,
+            access_token: &str,
+            body: &str,
+        ) -> Result<TransportResponse, GitHubError> {
+            self.json_posts.borrow_mut().push(RecordedJsonPost {
+                url: url.to_string(),
+                access_token: access_token.to_string(),
+                body: body.to_string(),
             });
             self.responses
                 .borrow_mut()
@@ -2034,5 +2168,72 @@ mod tests {
         ));
         assert!(!github_list_repos_is_allowed(GithubNetworkReason::OpenRepo));
         assert!(!github_mode_enter_uses_transport());
+    }
+
+    #[test]
+    fn t11_create_repo_parse_error_and_no_force() {
+        let body = github_create_repo_body("app", true).expect("body");
+        assert!(body.contains("\"auto_init\":false"));
+        assert!(!body.contains("force"));
+        assert!(github_create_repo_body("", false).is_err());
+        assert!(github_create_repo_body("a/b", false).is_err());
+        let created = parse_created_repo(
+            r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":true}"#,
+        )
+        .expect("created");
+        assert_eq!(created.slug(), "acme/app");
+        assert!(created.private);
+        assert!(parse_created_repo(r#"{"owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}"#).is_err());
+        assert_eq!(
+            parse_github_error_message(r#"{"message":"name already exists on this account"}"#)
+                .unwrap(),
+            "name already exists on this account"
+        );
+        assert!(parse_github_error_message("{}").is_err());
+        assert!(github_create_repo_is_allowed(
+            GithubNetworkReason::UserConfirm
+        ));
+        assert!(!github_create_repo_is_allowed(
+            GithubNetworkReason::ModeEnter
+        ));
+        assert!(!github_create_repo_is_allowed(GithubNetworkReason::Timer));
+        assert!(!github_mode_enter_uses_transport());
+        let transport = MockTransport::json(
+            201,
+            r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}"#,
+        );
+        let repo = create_user_repo(&transport, "ghu_test", "app", false).expect("create");
+        assert_eq!(repo.slug(), "acme/app");
+        let posts = transport.json_posts.borrow();
+        assert_eq!(posts[0].url, USER_REPOS_CREATE_URL);
+        assert!(!posts[0].body.contains("force"));
+        let err_transport =
+            MockTransport::json(422, r#"{"message":"name already exists on this account"}"#);
+        match create_user_repo(&err_transport, "ghu_test", "app", false) {
+            Err(GitHubError::ApiMessage(msg)) => {
+                assert_eq!(msg, "name already exists on this account");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn t12_origin_url_is_https_without_token() {
+        let repo = GithubRemoteRepo {
+            owner: "acme".into(),
+            name: "app".into(),
+            clone_url: "https://github.com/acme/app.git".into(),
+            private: false,
+        };
+        assert_eq!(
+            github_origin_url(&repo).unwrap(),
+            "https://github.com/acme/app.git"
+        );
+        assert!(!github_origin_url(&repo).unwrap().contains('@'));
+        let tokened = GithubRemoteRepo {
+            clone_url: "https://ghu_leak@github.com/acme/app.git".into(),
+            ..repo.clone()
+        };
+        assert!(github_origin_url(&tokened).is_err());
     }
 }

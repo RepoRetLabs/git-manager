@@ -493,6 +493,7 @@ struct HistoryReload {
     github_compare: gio::SimpleAction,
     github_new_pr: gio::SimpleAction,
     github_refresh_repos: gio::SimpleAction,
+    github_create_repo: gio::SimpleAction,
     github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
     sidebar_up: gio::SimpleAction,
     sidebar_down: gio::SimpleAction,
@@ -527,6 +528,7 @@ struct GitHubHomePane {
     compare: gtk::Button,
     new_pr: gtk::Button,
     refresh_repos: gtk::Button,
+    create_repo: gtk::Button,
     repos_heading: gtk::Label,
     repos_empty: gtk::Label,
     repos_list: gtk::ListBox,
@@ -996,6 +998,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     github_new_pr.set_enabled(false);
     let github_refresh_repos = gio::SimpleAction::new("github-refresh-repos", None);
     github_refresh_repos.set_enabled(false);
+    let github_create_repo = gio::SimpleAction::new("github-create-repo", None);
+    github_create_repo.set_enabled(false);
     let sidebar_up = gio::SimpleAction::new("sidebar-up", None);
     sidebar_up.set_enabled(false);
     let sidebar_down = gio::SimpleAction::new("sidebar-down", None);
@@ -1120,6 +1124,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_compare: github_compare.clone(),
         github_new_pr: github_new_pr.clone(),
         github_refresh_repos: github_refresh_repos.clone(),
+        github_create_repo: github_create_repo.clone(),
         github_repos: Rc::new(RefCell::new(Vec::new())),
         sidebar_up: sidebar_up.clone(),
         sidebar_down: sidebar_down.clone(),
@@ -1469,6 +1474,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| refresh_github_repos(&reload)
     ));
+    reload.github_create_repo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| confirm_github_create(&reload)
+    ));
     reload.github_home.repos_list.connect_row_activated(clone!(
         #[strong]
         reload,
@@ -1732,6 +1742,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.github_compare);
     window.add_action(&reload.github_new_pr);
     window.add_action(&reload.github_refresh_repos);
+    window.add_action(&reload.github_create_repo);
     window.add_action(&reload.sidebar_up);
     window.add_action(&reload.sidebar_down);
     window.add_action(&reload.commit_action);
@@ -3804,6 +3815,8 @@ fn build_github_home_pane() -> GitHubHomePane {
     let refresh_repos =
         github_home_action_button("Refresh repositories", "win.github-refresh-repos");
     refresh_repos.set_visible(false);
+    let create_repo = github_home_action_button("Create repository", "win.github-create-repo");
+    create_repo.set_visible(false);
     let page_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     page_actions.set_halign(gtk::Align::Center);
     page_actions.append(&sign_in);
@@ -3811,6 +3824,7 @@ fn build_github_home_pane() -> GitHubHomePane {
     page_actions.append(&compare);
     page_actions.append(&new_pr);
     page_actions.append(&refresh_repos);
+    page_actions.append(&create_repo);
     let content = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("web-browser-symbolic")
@@ -3874,6 +3888,7 @@ fn build_github_home_pane() -> GitHubHomePane {
         compare,
         new_pr,
         refresh_repos,
+        create_repo,
         repos_heading,
         repos_empty,
         repos_list,
@@ -4031,7 +4046,9 @@ fn sync_github_home(reload: &HistoryReload) {
 
 fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
     reload.github_refresh_repos.set_enabled(signed_in);
+    reload.github_create_repo.set_enabled(signed_in);
     reload.github_home.refresh_repos.set_visible(signed_in);
+    reload.github_home.create_repo.set_visible(signed_in);
     reload.github_home.repos_heading.set_visible(signed_in);
     if !signed_in {
         reload.github_repos.borrow_mut().clear();
@@ -4206,6 +4223,245 @@ fn do_github_clone(reload: &HistoryReload, url: &str, dest: &Path) {
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
     }
+}
+
+fn github_open_has_origin(reload: &HistoryReload) -> bool {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    git::list_remotes(&path)
+        .ok()
+        .is_some_and(|remotes| remotes.iter().any(|remote| remote.name == "origin"))
+}
+
+fn confirm_github_create(reload: &HistoryReload) {
+    if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    let can_origin = reload.opened_repo.borrow().is_some() && !github_open_has_origin(reload);
+    let grant = settings::load_projects_folder(reload.settings.as_ref());
+    let (id_name, id_email) = settings::load_git_identity(reload.settings.as_ref());
+    let can_folder = grant.is_some() && git::git_identity_ready(&id_name, &id_email);
+    let name_row = adw::EntryRow::builder().title("Name").build();
+    let private_row = adw::SwitchRow::builder()
+        .title("Private")
+        .active(false)
+        .build();
+    let origin_row = adw::SwitchRow::builder()
+        .title("Set origin on this repository")
+        .subtitle("Refused if origin already exists.")
+        .active(can_origin)
+        .visible(can_origin)
+        .build();
+    let folder_row = adw::SwitchRow::builder()
+        .title("Create empty folder in projects")
+        .subtitle("Init locally and set origin. No README on GitHub.")
+        .active(can_folder && !can_origin)
+        .visible(can_folder)
+        .build();
+    if can_origin && can_folder {
+        origin_row.connect_active_notify(clone!(
+            #[strong]
+            folder_row,
+            move |row| {
+                if row.is_active() {
+                    folder_row.set_active(false);
+                }
+            }
+        ));
+        folder_row.connect_active_notify(clone!(
+            #[strong]
+            origin_row,
+            move |row| {
+                if row.is_active() {
+                    origin_row.set_active(false);
+                }
+            }
+        ));
+    }
+    let fields = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    fields.append(&name_row);
+    fields.append(&private_row);
+    fields.append(&origin_row);
+    fields.append(&folder_row);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Create GitHub repository")
+        .body("Creates an empty repository on github.com (no README, no force).")
+        .build();
+    dialog.set_extra_child(Some(&fields));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("create", "Create");
+    dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_enabled("create", false);
+    name_row.connect_changed(clone!(
+        #[strong]
+        dialog,
+        move |name_row| {
+            dialog.set_response_enabled(
+                "create",
+                library::is_clone_folder_name(name_row.text().trim()),
+            );
+        }
+    ));
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            name_row,
+            #[strong]
+            private_row,
+            #[strong]
+            origin_row,
+            #[strong]
+            folder_row,
+            move |_, response| {
+                if response != "create" {
+                    return;
+                }
+                let name = name_row.text().as_str().trim().to_string();
+                do_github_create(
+                    &reload,
+                    &name,
+                    private_row.is_active(),
+                    origin_row.is_visible() && origin_row.is_active(),
+                    folder_row.is_visible() && folder_row.is_active(),
+                );
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn do_github_create(
+    reload: &HistoryReload,
+    name: &str,
+    private: bool,
+    add_origin: bool,
+    make_folder: bool,
+) {
+    if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Sign in with GitHub to create a repository.",
+            ));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let created = match client.create_user_repo(&transport, &tokens.access_token, name, private) {
+        Ok(repo) => repo,
+        Err(github::GitHubError::SessionInvalid) => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "GitHub session is invalid. Sign out and Sign in again.",
+            ));
+            return;
+        }
+        Err(github::GitHubError::HttpStatus(403)) => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "GitHub needs Repository Administration (write). Update the App, then Sign out and Sign in.",
+            ));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let url = match github::github_origin_url(&created) {
+        Ok(url) => url,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    reload.github_repos.borrow_mut().insert(0, created.clone());
+    paint_github_repo_list(reload, true);
+    if add_origin {
+        if let Some(path) = reload.opened_repo.borrow().clone() {
+            match git::add_origin(&path, &url) {
+                Ok(()) => {
+                    sync_github_home(reload);
+                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Created {} and set origin.",
+                        created.slug()
+                    )));
+                    return;
+                }
+                Err(err) => {
+                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Created {} on GitHub, but origin was not set: {err}",
+                        created.slug()
+                    )));
+                    return;
+                }
+            }
+        }
+    }
+    if make_folder {
+        let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Created {} on GitHub. Set a projects folder to create a local copy.",
+                created.slug()
+            )));
+            return;
+        };
+        let (id_name, id_email) = settings::load_git_identity(reload.settings.as_ref());
+        match library::resolve_clone_destination(&grant, &created.name) {
+            Ok(dest) => match std::fs::create_dir_all(&dest) {
+                Ok(()) => match library::init_from_library(&grant, &dest, &id_name, &id_email) {
+                    Ok(opened) => match git::add_origin(&opened, &url) {
+                        Ok(()) => {
+                            fill_library(reload);
+                            load_history(&opened, reload);
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Created {} locally.",
+                                created.slug()
+                            )));
+                            return;
+                        }
+                        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                            "Created {} on GitHub; local origin failed: {err}",
+                            created.slug()
+                        ))),
+                    },
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Created {} on GitHub; local init failed: {err}",
+                        created.slug()
+                    ))),
+                },
+                Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Created {} on GitHub; could not create folder: {err}",
+                    created.slug()
+                ))),
+            },
+            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Created {} on GitHub; local folder refused: {err}",
+                created.slug()
+            ))),
+        }
+        return;
+    }
+    reload.overlay.add_toast(adw::Toast::new(&format!(
+        "Created {} on GitHub.",
+        created.slug()
+    )));
 }
 
 /// Return to the empty canvas. The window and path button stay.

@@ -12,7 +12,8 @@
 //! `auth-git2`. Never fetch from open or from file monitors. No hooks.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
-//! (credential helper / SSH agent), not a GitHub OAuth token.
+//! (credential helper / SSH agent), not a GitHub OAuth token. [`add_origin`]
+//! sets `origin` once and refuses userinfo.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -846,6 +847,26 @@ pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> 
             Err(err)
         }
     }
+}
+
+/// Add `origin` with `url`. Refuses an existing `origin` (no force). Refuses
+/// URLs with userinfo (`@`) so a token cannot land in git config (T12).
+pub fn add_origin(path: &Path, url: &str) -> Result<(), git2::Error> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(git2::Error::from_str("origin URL is empty"));
+    }
+    if url.contains('@') {
+        return Err(git2::Error::from_str(
+            "origin URL must not contain userinfo",
+        ));
+    }
+    let repo = open_repository(path)?;
+    if repo.find_remote("origin").is_ok() {
+        return Err(git2::Error::from_str("origin already exists"));
+    }
+    repo.remote("origin", url)?;
+    Ok(())
 }
 
 /// Open `path` and list commits reachable from HEAD, newest first.
@@ -3601,6 +3622,23 @@ Binary files /dev/null and b/nul.bin differ
         assert!(remotes[0].url.starts_with("file://"), "{}", remotes[0].url);
         assert!(!remotes[0].url.contains('@'));
         assert!(clone_repository(&file_url(src.path()), &dest).is_err());
+    }
+
+    #[test]
+    fn add_origin_refuses_existing_and_userinfo() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        drop(init_repo(tmp.path()));
+        add_origin(tmp.path(), "https://github.com/acme/app.git").expect("add");
+        let remotes = list_remotes(tmp.path()).expect("list");
+        assert_eq!(remotes.len(), 1);
+        assert_eq!(remotes[0].name, "origin");
+        assert_eq!(remotes[0].url, "https://github.com/acme/app.git");
+        assert!(!remotes[0].url.contains('@'));
+        assert!(add_origin(tmp.path(), "https://github.com/acme/app.git").is_err());
+        let other = tempfile::tempdir().expect("other");
+        drop(init_repo(other.path()));
+        assert!(add_origin(other.path(), "https://ghu_leak@github.com/acme/app.git").is_err());
+        assert!(list_remotes(other.path()).expect("none").is_empty());
     }
 
     #[test]

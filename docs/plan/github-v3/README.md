@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — program annex"
 description: Owns the github-v3 annex index (GitHub workspace product features). Open only while the workboard Optional annex field points here.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -15,6 +15,7 @@ related:
   - ./OOO.md
   - ./s1.md
   - ./s2.md
+  - ./s3.md
 last_updated: "2026-09-05"
 ---
 
@@ -30,9 +31,9 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-v3` |
-| **Status** | `active` (S0–S2 shipped; S3 next) |
-| **Next phase** | S3 — must match the board `open` / `active` / `blocked` row (same change set) |
-| **L4 owners to update on ship** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
+| **Status** | `active` (S0–S3 shipped; S4 next) |
+| **Next phase** | S4 — must match the board `open` / `active` / `blocked` row (same change set) |
+| **L4 owners to update on ship** | S3: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
 
 ## Contents of this annex
 
@@ -42,6 +43,7 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 | [OOO.md](./OOO.md) | Remaining GitHub feature map, QA contracts, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (browser Open / Compare / PR) |
 | [s2.md](./s2.md) | S2 Progress Tracker (list + clone) |
+| [s3.md](./s3.md) | S3 Progress Tracker (create repo) |
 
 ## Rules
 
@@ -51,4 +53,4 @@ Depth is `docs/plan/github-v3/`; after archive, apply the substitution table in 
 4. Features land in the **GitHub workspace** (sidebar + right pane). Git Pull / ahead-behind stay a Git program.  
 5. Tests and fixtures a phase ships are contracts (qa-rules): same change set.  
 6. Never commit a GitHub **client secret**. Do not open `github.com` in tests.  
-7. Extra App permissions require an explicit re-authorize (Sign out + Sign in). Do not start S3 code until S3 is `active`.
+7. Extra App permissions require an explicit re-authorize (Sign out + Sign in). Do not start S4 code until S4 is `active`.

@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -85,7 +85,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | Home: signed-out CTA; signed-in login + local `github.com` remote | **github-v2** S3 shipped |
 | Open this repo / compare / new PR in the **browser** | **S1** shipped |
 | Clone from GitHub into the projects folder | **S2** shipped |
-| Create a GitHub repository | **S3** |
+| Create a GitHub repository | **S3** shipped |
 | In-app pull requests | **S4** |
 | In-app issues | **S5** |
 | OAuth token as git HTTPS (Fetch/Push) | **S6** |
@@ -106,7 +106,7 @@ github-v3  Workspace features (this program)
         │
         ├─ S1  Open / compare / new PR in browser   [shipped]
         ├─ S2  List + clone GitHub repos            [shipped]
-        ├─ S3  Create GitHub repository             [permission + re-authorize]
+        ├─ S3  Create GitHub repository             [shipped]
         ├─ S4  In-app pull requests                 [Pull requests permission]
         ├─ S5  In-app issues                        [Issues permission]
         └─ S6  OAuth as git HTTPS                   [SECURITY rewrite]
@@ -165,7 +165,8 @@ https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
 | **S0** | This annex; workboard; plan/docs indexes; RULES map; PLAN-CONCEPT §8; README Operator prompts | Product Rust; CHANGELOG user-facing compare; SECURITY rewrite; extra App permissions |
 | **S1** | `github.rs` URL builders + allowlist; GitHub home actions; `UriLauncher`; tests T1–T7; L4 | GitHubTransport; `GET /repos`; clone/create/PR API; token to git; WebKit |
 | **S2** | `github.rs` `GET /user/repos` parse + clone-URL allowlist; `library.rs` dest jail; `git.rs` clone via `auth-git2` (no OAuth token); GitHub sidebar list + Refresh + confirm; tests T8–T10; L4 + SECURITY | Token as git HTTPS; silent list/clone on open/timer/mode enter; clone outside the grant; live github.com in tests; create-repo; in-app PRs |
-| **S3–S6** | (Fill when `active`.) | — |
+| **S3** | `github.rs` create body/parse/error + POST JSON bearer; `git.rs` add origin (no overwrite); GitHub Create dialog; tests T11–T12; L4 + SECURITY | Token as git HTTPS; force origin; `auto_init` / templates; silent create; live github.com in tests; in-app PRs |
+| **S4–S6** | (Fill when `active`.) | — |
 
 ---
 
@@ -210,6 +211,14 @@ Manual, after S2:
 3. Clone confirms into `{projects-folder}/{name}` and opens the worktree.  
 4. No projects folder: clone is refused with honest copy. Destination outside the grant is refused.  
 5. Signed-out: no list. Private clone uses the Git credential helper / SSH agent, not the OAuth token.
+
+Manual, after S3:
+
+1. On the GitHub App, add Repository **Administration (write)**. Sign out, then Sign in.  
+2. GitHub pane: Create repository. Confirm. Entering the mode still does not POST.  
+3. Open tree with no origin: optional “Set origin on this repository”. Existing origin is not replaced.  
+4. Or create an empty folder under the projects grant with that origin.  
+5. `git remote -v` / the remotes list shows `https://github.com/…` with no token.
 
 ---
 
@@ -257,11 +266,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S3–S6 widget lists until that phase is `active`. Tracker: **[s2.md](./s2.md)**.
+Defer S4–S6 widget lists until that phase is `active`. Tracker: **[s3.md](./s3.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** this change set. S3 is **`open`** (next). Do not start S3 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** this change set. S4 is **`open`** (next). Do not start S4 code until the board row is `active`.
 
 ### S1
 
@@ -284,6 +293,17 @@ S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** thi
 | **Allow** | `crates/app/src/github.rs` list parse + clone-URL allowlist + T8/T10; `library.rs` dest jail T9; `git.rs` `clone_repository`; `window.rs` list + Refresh + confirm; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
 | **Deny** | OAuth token as git HTTPS (S6); silent list/clone on open, timer, FileMonitor, or mode enter; clone outside the grant; live github.com in tests; create-repo (S3); in-app PRs/issues; WebKit; `client_secret` |
 | **Exit** | T8–T10; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | List + clone ship. Create on github.com is not in-app. App still lacks Administration write. |
+| **Issue** | Users need a confirmed create (`POST /user/repos`) and an optional local `origin` without putting the OAuth token in git config. |
+| **Fix** | Create JSON body (`name`, `private`, `auto_init: false`, no force) + parse/error T11. Confirm dialog. Optional origin on the open tree (refused if `origin` exists) or a new empty folder under the grant. Origin URL is allowlisted github.com HTTPS (T12). Permission: Repository **Administration (write)**; Sign out then Sign in. L4 + SECURITY. |
+| **Allow** | `github.rs` create body/parse/error + `post_json_bearer` + T11; `git.rs` `add_origin` (no overwrite) + T12; `window.rs` Create dialog; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
+| **Deny** | OAuth token as git HTTPS (S6); force-replace origin; GitHub `auto_init` / gitignore templates / git template hooks; silent create on open/timer/mode enter; live github.com in tests; in-app PRs (S4); WebKit; `client_secret` |
+| **Exit** | T11–T12; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -334,6 +354,7 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3: confirmed create + optional origin + T11–T12 (2026-09-05) |
 | 1.0.2 | S2: list + clone into the projects grant + T8–T10 (2026-09-05) |
 | 1.0.1 | S1: browser Open / Compare / Open pull request + T1–T7 (2026-09-05) |
 | 1.0.0 | S0: remaining GitHub feature map + QA T1–T17; S1 next (browser compare) (2026-09-05) |
