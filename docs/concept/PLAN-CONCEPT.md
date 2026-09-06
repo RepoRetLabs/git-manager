@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, credential model, and primary-menu GitHub Sign in. Not a substitute for shipped L4 contracts.
-version: "1.1.58"
+version: "1.1.59"
 status: current
 audience:
   - developers
@@ -197,7 +197,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) ([library-v3](../plan/library-v3/) annex). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/archive/github-v1/OOO.md) (S0–S3 shipped). GitHub workspace: [github-v2](../plan/archive/github-v2/OOO.md) (S0–S3 shipped). GitHub features: [github-v3](../plan/archive/github-v3/OOO.md) (S0–S6 shipped). Safe Push: [push-v1](../plan/archive/push-v1/OOO.md) (S0–S2 shipped). Ctrl+O GitHub match: [library-v3](../plan/library-v3/OOO.md) (S2 shipped).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (no active program). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/archive/github-v1/OOO.md) (S0–S3 shipped). GitHub workspace: [github-v2](../plan/archive/github-v2/OOO.md) (S0–S3 shipped). GitHub features: [github-v3](../plan/archive/github-v3/OOO.md) (S0–S6 shipped). Safe Push: [push-v1](../plan/archive/push-v1/OOO.md) (S0–S2 shipped). Ctrl+O GitHub match: [library-v3](../plan/archive/library-v3/OOO.md) (S0–S2 shipped).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 

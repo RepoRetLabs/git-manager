@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # library-v3 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Ctrl+O does not open GitHub sockets; clone is confirmed `auth-git2` into the projects grant; tokens stay in libsecret.  
-**Predecessor:** [library-v2](../archive/library-v2/OOO.md) (Repositories vs Folders). GitHub clone list: [github-v3](../archive/github-v3/OOO.md) S2 (GitHub pane only).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Ctrl+O does not open GitHub sockets; clone is confirmed `auth-git2` into the projects grant; tokens stay in libsecret.  
+**Predecessor:** [library-v2](../library-v2/OOO.md) (Repositories vs Folders). GitHub clone list: [github-v3](../github-v3/OOO.md) S2 (GitHub pane only).
 
 Once signed in, GitHub repositories are listed only under the GitHub sidebar. This program puts that list into **Ctrl+O**: cloned matches get an indicator; uncloned repos sit in their own group below Repositories and above Folders; activating an uncloned row confirms clone and moves the worktree into Repositories.
 

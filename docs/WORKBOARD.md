@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.55.0"
+version: "1.56.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/library-v3/OOO.md
+  - plan/archive/library-v3/OOO.md
   - plan/archive/push-v1/OOO.md
   - plan/archive/github-v3/OOO.md
   - plan/archive/library-v2/OOO.md
@@ -22,7 +22,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** library-v3  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,28 +36,22 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — library-v3
+## Active program — none
 
-Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repos sit below Repositories and above Folders; select-to-clone.
+No multi-phase program is `active`. Last program **library-v3** is complete (annex archived).
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Signed-in GitHub repos participate in the Ctrl+O library (badge + uncloned group + confirm clone) without HTTP on picker open |
-| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY |
-| **Optional annex** | [docs/plan/library-v3/](./plan/library-v3/) |
-| **Smoke / gates** | S0: author checklist. S1–S2: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`. Python skip |
-
-### Phases
+### Last program — library-v3 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA contracts T1–T12 | `done` | `a3fb49e` | Tracker: [library-v3/OOO.md](./plan/library-v3/OOO.md) |
-| S1 | Match cloned remotes to GitHub list (partition) | `done` | `d6ad851` | T1–T8; [s1.md](./plan/library-v3/s1.md) |
-| S2 | Picker indicator + GitHub group + clone + SECURITY | `done` | — | T9–T12; [s2.md](./plan/library-v3/s2.md) |
+| S0 | Register annex + QA contracts T1–T12 | `done` | `a3fb49e` | Tracker: [archive/library-v3/OOO.md](./plan/archive/library-v3/OOO.md) |
+| S1 | Match cloned remotes to GitHub list (partition) | `done` | `d6ad851` | T1–T8; [s1.md](./plan/archive/library-v3/s1.md) |
+| S2 | Picker indicator + GitHub group + clone + SECURITY | `done` | `55b4f59` | T9–T12; [s2.md](./plan/archive/library-v3/s2.md) |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12).
+- 2026-09-06 **library-v3 complete.** S2 Ctrl+O GitHub group (`55b4f59`); annex archived.
+- 2026-09-06 **S2** Picker GitHub indicator + uncloned group + clone (T9–T12) (`55b4f59`).
 - 2026-09-06 **S1** Match cloned remotes to GitHub list (T1–T8) (`d6ad851`).
 - 2026-09-06 Registered **library-v3**. S0 Ctrl+O GitHub match map + QA T1–T12 (`a3fb49e`).
 - 2026-09-06 **push-v1 complete.** S2 Push diagnostic + Pull (`f37b7c4`); annex archived.
@@ -71,7 +65,6 @@ Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repo
 - 2026-09-05 **S4** In-app pull requests (T13–T14) (`1eaaae2`).
 - 2026-09-05 **S3** Create GitHub repository (T11–T12) (`2ee6123`).
 - 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10) (`b9c214f`).
-- 2026-09-05 **S1** Open / Compare / Open pull request in the browser (T1–T7) (`fc51ccb`).
 
 ---
 
@@ -89,11 +82,11 @@ Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repo
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | push-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v3 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -101,7 +94,7 @@ Ctrl+O GitHub integration: cloned matches get an indicator; uncloned GitHub repo
 
 | Concern | Where |
 |---------|--------|
-| Ctrl+O GitHub match (this program) | [library-v3](./plan/library-v3/) |
+| Ctrl+O GitHub match | [library-v3](./plan/archive/library-v3/) (archived) |
 | Safe Push (fetch then pause Pull) | [push-v1](./plan/archive/push-v1/) (archived) |
 | GitHub workspace features | [github-v3](./plan/archive/github-v3/) (archived) |
 | GitHub workspace (mode above Changes) | [github-v2](./plan/archive/github-v2/) (archived) |
