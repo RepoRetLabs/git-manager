@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.4"
+version: "1.0.5"
 status: active
 audience:
   - ai-agents
@@ -87,7 +87,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | Clone from GitHub into the projects folder | **S2** shipped |
 | Create a GitHub repository | **S3** shipped |
 | In-app pull requests | **S4** shipped |
-| In-app issues | **S5** |
+| In-app issues | **S5** shipped |
 | OAuth token as git HTTPS (Fetch/Push) | **S6** |
 | Git Pull / ahead-behind | **Not this program** |
 
@@ -108,7 +108,7 @@ github-v3  Workspace features (this program)
         ├─ S2  List + clone GitHub repos            [shipped]
         ├─ S3  Create GitHub repository             [shipped]
         ├─ S4  In-app pull requests                 [shipped]
-        ├─ S5  In-app issues                        [Issues permission]
+        ├─ S5  In-app issues                        [shipped]
         └─ S6  OAuth as git HTTPS                   [SECURITY rewrite]
 ```
 
@@ -167,7 +167,8 @@ https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
 | **S2** | `github.rs` `GET /user/repos` parse + clone-URL allowlist; `library.rs` dest jail; `git.rs` clone via `auth-git2` (no OAuth token); GitHub sidebar list + Refresh + confirm; tests T8–T10; L4 + SECURITY | Token as git HTTPS; silent list/clone on open/timer/mode enter; clone outside the grant; live github.com in tests; create-repo; in-app PRs |
 | **S3** | `github.rs` create body/parse/error + POST JSON bearer; `git.rs` add origin (no overwrite); GitHub Create dialog; tests T11–T12; L4 + SECURITY | Token as git HTTPS; force origin; `auto_init` / templates; silent create; live github.com in tests; in-app PRs |
 | **S4** | `github.rs` `GET /repos/…/pulls` parse + `/pull/{n}` allowlist; GitHub sidebar PR list + detail; tests T13–T14; L4 + SECURITY | Merge API; silent poll/timer/mode-enter; issues; token as git; live github.com in tests |
-| **S5–S6** | (Fill when `active`.) | — |
+| **S5** | `github.rs` `GET /repos/…/issues` parse + `/issues/{n}` allowlist; skip PR items; GitHub sidebar issue list + detail; tests T15; L4 + SECURITY | Replacing github.com; silent poll/timer/mode-enter; token as git; live github.com in tests |
+| **S6** | (Fill when `active`.) | — |
 
 ---
 
@@ -228,6 +229,13 @@ Manual, after S4:
 3. Select a row: right pane shows title and body. Open in browser loads `…/pull/{n}`.  
 4. No github.com remote: PR list absent. Signed-out: no list.
 
+Manual, after S5:
+
+1. On the GitHub App, add Issues **read**. Sign out, then Sign in.  
+2. Open a github.com repo. GitHub pane: Refresh issues lists open issues (not PRs). Entering the mode still does not list.  
+3. Select a row: right pane shows title and body. Open in browser loads `…/issues/{n}`.  
+4. No github.com remote: issue list absent. Signed-out: no list.
+
 ---
 
 ## 6. Master order of operations
@@ -274,11 +282,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S5–S6 widget lists until that phase is `active`. Tracker: **[s4.md](./s4.md)**.
+Defer S6 widget lists until that phase is `active`. Tracker: **[s5.md](./s5.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** (`2ee6123`). S4 is **`done`** this change set. S5 is **`open`** (next). Do not start S5 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** (`2ee6123`). S4 is **`done`** (`1eaaae2`). S5 is **`done`** this change set. S6 is **`open`** (next). Do not start S6 code until the board row is `active`.
 
 ### S1
 
@@ -323,6 +331,17 @@ S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b
 | **Allow** | `github.rs` pulls URL/parse/allowlist + T13–T14; `window.rs` PR sidebar + detail + UriLauncher; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
 | **Deny** | Merge API; silent poll, timer, or mode-enter list; issues (S5); token as git HTTPS; live github.com in tests; WebKit; `client_secret` |
 | **Exit** | T13–T14; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S5
+
+| Field | Value |
+|-------|--------|
+| **Current state** | In-app PRs ship. No issue list. |
+| **Issue** | Users need a read-only list of issues for **this** `owner/repo`, same shell as PRs, without replacing github.com. |
+| **Fix** | `GET /repos/{owner}/{repo}/issues` parse T15 (`number`, `title`, `html_url`, `state`; skip `pull_request` items; `html_url` allowlisted `/issues/{n}`). List on Refresh or first enter, not mode enter. Right pane title/body; Open in browser. Permission: Issues **read**; Sign out then Sign in. L4 + SECURITY. |
+| **Allow** | `github.rs` issues URL/parse/allowlist + T15; `window.rs` issue sidebar + detail + UriLauncher; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
+| **Deny** | Replacing github.com; silent poll, timer, or mode-enter list; token as git HTTPS; live github.com in tests; WebKit; `client_secret` |
+| **Exit** | T15; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -373,6 +392,7 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | S5: in-app issue list + title/body + T15 (2026-09-05) |
 | 1.0.4 | S4: in-app PR list + title/body + T13–T14 (2026-09-05) |
 | 1.0.3 | S3: confirmed create + optional origin + T11–T12 (2026-09-05) |
 | 1.0.2 | S2: list + clone into the projects grant + T8–T10 (2026-09-05) |

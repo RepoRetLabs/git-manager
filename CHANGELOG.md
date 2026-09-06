@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Signed-in GitHub pane: **Refresh issues** lists open issues for this github.com repository (pull requests are omitted). Select a row to read title and body; **Open in browser** loads the allowlisted `/issues/{n}` page. Not on entering the mode. Needs Issues (read), then Sign out and Sign in.
 - Signed-in GitHub pane: **Refresh pull requests** lists open PRs for this github.com repository. Select a row to read title and body; **Open in browser** loads the allowlisted `/pull/{n}` page. Not on entering the mode. Needs Pull requests (read), then Sign out and Sign in.
 - Signed-in GitHub pane: **Create repository** confirms `POST /user/repos` (empty repo, no README). Optionally sets `origin` on the open tree (never overwrites) or inits an empty folder under the projects grant. Origin is github.com HTTPS with no token. Needs Repository Administration (write), then Sign out and Sign in.
 - Signed-in GitHub pane: **Refresh repositories** lists GitHub repos (`GET /user/repos`); **Clone** confirms into the projects folder (`{folder}/{name}`). Clone uses Git credentials (`auth-git2`), not the GitHub sign-in token. Entering GitHub mode still does not contact GitHub. Needs Repository Metadata (read) on the App, then Sign out and Sign in.
