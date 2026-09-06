@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Signed-in GitHub pane: **Refresh repositories** lists GitHub repos (`GET /user/repos`); **Clone** confirms into the projects folder (`{folder}/{name}`). Clone uses Git credentials (`auth-git2`), not the GitHub sign-in token. Entering GitHub mode still does not contact GitHub. Needs Repository Metadata (read) on the App, then Sign out and Sign in.
 - On the GitHub pane, **Open on GitHub**, **Compare**, and **Open pull request** open the current repository in the browser (local remotes and the current branch; no GitHub API). Compare and Open pull request hide on a detached or unborn HEAD, or when there is no github.com remote.
 - GitHub sidebar mode sits above Changes. Signed out: Sign in CTA in the pane (same device flow as the primary menu). Signed in: public login plus a locally parsed github.com remote, or an honest “no github.com remote”. Entering the mode does not contact GitHub.
 - **Sign in with GitHub** (device flow) in the primary menu, above Open Repository; **Sign out** wipes the desktop keyring item and the public login string. The public GitHub App client ID is set in the app (first Sign in, or Preferences → Library). Fetch and Push are unchanged (`auth-git2`).

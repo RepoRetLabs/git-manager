@@ -492,6 +492,8 @@ struct HistoryReload {
     github_open_repo: gio::SimpleAction,
     github_compare: gio::SimpleAction,
     github_new_pr: gio::SimpleAction,
+    github_refresh_repos: gio::SimpleAction,
+    github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
     sidebar_up: gio::SimpleAction,
     sidebar_down: gio::SimpleAction,
     to_changes: gtk::Button,
@@ -513,7 +515,7 @@ struct HistoryReload {
     refresh_pending: Rc<Cell<bool>>,
 }
 
-/// GitHub workspace home: local login + remotes + browser Open/Compare/PR.
+/// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
 #[derive(Clone)]
 struct GitHubHomePane {
     content: adw::StatusPage,
@@ -524,6 +526,10 @@ struct GitHubHomePane {
     open_repo: gtk::Button,
     compare: gtk::Button,
     new_pr: gtk::Button,
+    refresh_repos: gtk::Button,
+    repos_heading: gtk::Label,
+    repos_empty: gtk::Label,
+    repos_list: gtk::ListBox,
 }
 
 /// Conflicts helper under Changes: remaining paths + ours/theirs/result.
@@ -988,6 +994,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     github_compare.set_enabled(false);
     let github_new_pr = gio::SimpleAction::new("github-new-pr", None);
     github_new_pr.set_enabled(false);
+    let github_refresh_repos = gio::SimpleAction::new("github-refresh-repos", None);
+    github_refresh_repos.set_enabled(false);
     let sidebar_up = gio::SimpleAction::new("sidebar-up", None);
     sidebar_up.set_enabled(false);
     let sidebar_down = gio::SimpleAction::new("sidebar-down", None);
@@ -1111,6 +1119,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_open_repo: github_open_repo.clone(),
         github_compare: github_compare.clone(),
         github_new_pr: github_new_pr.clone(),
+        github_refresh_repos: github_refresh_repos.clone(),
+        github_repos: Rc::new(RefCell::new(Vec::new())),
         sidebar_up: sidebar_up.clone(),
         sidebar_down: sidebar_down.clone(),
         to_changes: to_changes.clone(),
@@ -1454,6 +1464,21 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::NewPullRequest)
     ));
+    reload.github_refresh_repos.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| refresh_github_repos(&reload)
+    ));
+    reload.github_home.repos_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            confirm_github_clone(&reload, action.title().as_str());
+        }
+    ));
     reload.changes.subject.buffer().connect_changed(clone!(
         #[strong]
         reload,
@@ -1706,6 +1731,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.github_open_repo);
     window.add_action(&reload.github_compare);
     window.add_action(&reload.github_new_pr);
+    window.add_action(&reload.github_refresh_repos);
     window.add_action(&reload.sidebar_up);
     window.add_action(&reload.sidebar_down);
     window.add_action(&reload.commit_action);
@@ -3775,12 +3801,16 @@ fn build_github_home_pane() -> GitHubHomePane {
     let open_repo = github_home_action_button("Open on GitHub", "win.github-open-repo");
     let compare = github_home_action_button("Compare", "win.github-compare");
     let new_pr = github_home_action_button("Open pull request", "win.github-new-pr");
+    let refresh_repos =
+        github_home_action_button("Refresh repositories", "win.github-refresh-repos");
+    refresh_repos.set_visible(false);
     let page_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     page_actions.set_halign(gtk::Align::Center);
     page_actions.append(&sign_in);
     page_actions.append(&open_repo);
     page_actions.append(&compare);
     page_actions.append(&new_pr);
+    page_actions.append(&refresh_repos);
     let content = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("web-browser-symbolic")
@@ -3800,6 +3830,30 @@ fn build_github_home_pane() -> GitHubHomePane {
         .css_classes(["dim-label"])
         .visible(false)
         .build();
+    let repos_heading = gtk::Label::builder()
+        .label("GitHub repositories")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .visible(false)
+        .build();
+    let repos_empty = gtk::Label::builder()
+        .label("Refresh to list repositories on GitHub.")
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build();
+    let repos_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .visible(false)
+        .build();
+    let repos_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .build();
+    repos_scroll.set_child(Some(&repos_list));
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 8);
     sidebar.set_vexpand(true);
     sidebar.set_margin_start(12);
@@ -3807,6 +3861,9 @@ fn build_github_home_pane() -> GitHubHomePane {
     sidebar.set_margin_top(12);
     sidebar.append(&login_label);
     sidebar.append(&repo_label);
+    sidebar.append(&repos_heading);
+    sidebar.append(&repos_empty);
+    sidebar.append(&repos_scroll);
     GitHubHomePane {
         content,
         sidebar,
@@ -3816,6 +3873,10 @@ fn build_github_home_pane() -> GitHubHomePane {
         open_repo,
         compare,
         new_pr,
+        refresh_repos,
+        repos_heading,
+        repos_empty,
+        repos_list,
     }
 }
 
@@ -3950,6 +4011,7 @@ fn sync_github_home(reload: &HistoryReload) {
             } else {
                 reload.github_home.repo_label.set_visible(false);
             }
+            sync_github_clone_chrome(reload, false);
         }
         github::GitHubHomeCopy::SignedIn { title, description } => {
             reload.github_home.content.set_title(&title);
@@ -3962,7 +4024,187 @@ fn sync_github_home(reload: &HistoryReload) {
             reload.github_home.login_label.set_visible(true);
             reload.github_home.repo_label.set_text(&description);
             reload.github_home.repo_label.set_visible(true);
+            sync_github_clone_chrome(reload, true);
         }
+    }
+}
+
+fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
+    reload.github_refresh_repos.set_enabled(signed_in);
+    reload.github_home.refresh_repos.set_visible(signed_in);
+    reload.github_home.repos_heading.set_visible(signed_in);
+    if !signed_in {
+        reload.github_repos.borrow_mut().clear();
+    }
+    paint_github_repo_list(reload, signed_in);
+}
+
+fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
+    clear_listbox(&reload.github_home.repos_list);
+    if !signed_in {
+        reload.github_home.repos_empty.set_visible(false);
+        reload.github_home.repos_list.set_visible(false);
+        return;
+    }
+    let repos = reload.github_repos.borrow();
+    if repos.is_empty() {
+        reload
+            .github_home
+            .repos_empty
+            .set_text("Refresh to list repositories on GitHub.");
+        reload.github_home.repos_empty.set_visible(true);
+        reload.github_home.repos_list.set_visible(false);
+        return;
+    }
+    let capped = repos.len() >= 100;
+    reload.github_home.repos_list.set_visible(true);
+    for repo in repos.iter() {
+        let subtitle = if repo.private {
+            "Private · Clone"
+        } else {
+            "Public · Clone"
+        };
+        let row = adw::ActionRow::builder()
+            .title(repo.slug())
+            .subtitle(subtitle)
+            .activatable(true)
+            .build();
+        reload.github_home.repos_list.append(&row);
+    }
+    if capped {
+        reload
+            .github_home
+            .repos_empty
+            .set_text("Showing the first 100 repositories.");
+        reload.github_home.repos_empty.set_visible(true);
+    } else {
+        reload.github_home.repos_empty.set_visible(false);
+    }
+}
+
+fn refresh_github_repos(reload: &HistoryReload) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_list_repos_is_allowed(github::GithubNetworkReason::UserRefresh) {
+        return;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Sign in with GitHub to list repositories."));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    match client.list_user_repos(&transport, &tokens.access_token) {
+        Ok(repos) => {
+            let n = repos.len();
+            *reload.github_repos.borrow_mut() = repos;
+            paint_github_repo_list(reload, true);
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Listed {n} GitHub repositor{}",
+                if n == 1 { "y" } else { "ies" }
+            )));
+        }
+        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub session is invalid. Sign out and Sign in again.",
+        )),
+        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
+        )),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
+    if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    let repo = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .find(|repo| repo.slug() == slug)
+        .cloned();
+    let Some(repo) = repo else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Refresh the GitHub repository list first."));
+        return;
+    };
+    let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload.overlay.add_toast(adw::Toast::new(
+            "Set a projects folder in Preferences to clone.",
+        ));
+        return;
+    };
+    let dest = match library::resolve_clone_destination(&grant, &repo.name) {
+        Ok(dest) => dest,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let url = match github::github_clone_url_to_fetch(&repo) {
+        Ok(url) => url.to_string(),
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Clone {}?", repo.slug()))
+        .body(format!(
+            "Clone into {}. This uses Git credentials, not the GitHub sign-in token.",
+            recents::display_path(&dest)
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("clone", "Clone");
+    dialog.set_response_appearance("clone", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "clone" {
+                    return;
+                }
+                do_github_clone(&reload, &url, &dest);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn do_github_clone(reload: &HistoryReload, url: &str, dest: &Path) {
+    if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    match git::clone_repository(url, dest) {
+        Ok(path) => {
+            fill_library(reload);
+            load_history(&path, reload);
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Cloned {}",
+                recents::basename_label(&path)
+            )));
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
     }
 }
 

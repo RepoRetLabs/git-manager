@@ -33,6 +33,12 @@ impl LibraryError {
             message: "already a Git repository".into(),
         }
     }
+
+    fn dest_exists() -> Self {
+        Self {
+            message: "destination already exists".into(),
+        }
+    }
 }
 
 impl fmt::Display for LibraryError {
@@ -313,6 +319,44 @@ pub fn init_from_library(
         return Err(LibraryError::already_repo());
     }
     Ok(git::init_repository(path, name, email)?)
+}
+
+/// First-level folder name under the grant (T9). Rejects `..`, separators, and
+/// empty names so a clone dest cannot walk out of the projects folder.
+#[must_use]
+pub fn is_clone_folder_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// `{grant}/{name}` for a clone that does not yet exist (T9).
+///
+/// `grant` must canonicalize. `name` is a single folder component. Existing
+/// dest (worktree or not) is refused. A name that would escape is refused.
+pub fn resolve_clone_destination(grant: &Path, name: &str) -> Result<PathBuf, LibraryError> {
+    if !is_clone_folder_name(name) {
+        return Err(LibraryError::outside_grant());
+    }
+    let grant = fs::canonicalize(grant).map_err(|_| LibraryError::outside_grant())?;
+    let dest = grant.join(name);
+    if dest.exists() {
+        let canon = fs::canonicalize(&dest).map_err(|_| LibraryError::outside_grant())?;
+        if !path_is_under_grant(&grant, &canon) {
+            return Err(LibraryError::outside_grant());
+        }
+        if is_worktree_dir(&canon) {
+            return Err(LibraryError::already_repo());
+        }
+        return Err(LibraryError::dest_exists());
+    }
+    if dest.parent() != Some(grant.as_path()) {
+        return Err(LibraryError::outside_grant());
+    }
+    Ok(dest)
 }
 
 /// Local library badge. Never fetch.
@@ -722,5 +766,30 @@ mod tests {
         assert!(is_worktree_dir(&plain));
         let _ = std::fs::remove_dir_all(&grant);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn t9_clone_destination_stays_under_grant() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        let dest = resolve_clone_destination(&grant, "app").expect("dest");
+        assert_eq!(dest, grant.canonicalize().expect("canon").join("app"));
+        assert!(is_clone_folder_name("app"));
+        assert!(is_clone_folder_name("git-manager"));
+        assert!(!is_clone_folder_name(""));
+        assert!(!is_clone_folder_name(".."));
+        assert!(!is_clone_folder_name("."));
+        assert!(!is_clone_folder_name("a/b"));
+        assert!(!is_clone_folder_name("../escape"));
+        assert!(resolve_clone_destination(&grant, "..").is_err());
+        assert!(resolve_clone_destination(&grant, "a/b").is_err());
+        let existing = grant.join("notes");
+        std::fs::create_dir_all(&existing).expect("notes");
+        let err = resolve_clone_destination(&grant, "notes").expect_err("exists");
+        assert!(err.to_string().contains("exists"));
+        init_repo(&grant.join("repo"));
+        let err = resolve_clone_destination(&grant, "repo").expect_err("repo");
+        assert!(err.to_string().contains("already"));
+        let _ = std::fs::remove_dir_all(&grant);
     }
 }

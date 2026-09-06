@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -84,7 +84,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | GitHub mode above Changes; owns the right pane | **github-v2** S2 shipped |
 | Home: signed-out CTA; signed-in login + local `github.com` remote | **github-v2** S3 shipped |
 | Open this repo / compare / new PR in the **browser** | **S1** shipped |
-| Clone from GitHub into the projects folder | **S2** |
+| Clone from GitHub into the projects folder | **S2** shipped |
 | Create a GitHub repository | **S3** |
 | In-app pull requests | **S4** |
 | In-app issues | **S5** |
@@ -105,7 +105,7 @@ github-v2  Pane + home                     [archived]
 github-v3  Workspace features (this program)
         │
         ├─ S1  Open / compare / new PR in browser   [shipped]
-        ├─ S2  List + clone GitHub repos            [permission + re-authorize]
+        ├─ S2  List + clone GitHub repos            [shipped]
         ├─ S3  Create GitHub repository             [permission + re-authorize]
         ├─ S4  In-app pull requests                 [Pull requests permission]
         ├─ S5  In-app issues                        [Issues permission]
@@ -164,7 +164,7 @@ https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
 |-------|--------|------|
 | **S0** | This annex; workboard; plan/docs indexes; RULES map; PLAN-CONCEPT §8; README Operator prompts | Product Rust; CHANGELOG user-facing compare; SECURITY rewrite; extra App permissions |
 | **S1** | `github.rs` URL builders + allowlist; GitHub home actions; `UriLauncher`; tests T1–T7; L4 | GitHubTransport; `GET /repos`; clone/create/PR API; token to git; WebKit |
-| **S2** | (Fill when `active`.) | — |
+| **S2** | `github.rs` `GET /user/repos` parse + clone-URL allowlist; `library.rs` dest jail; `git.rs` clone via `auth-git2` (no OAuth token); GitHub sidebar list + Refresh + confirm; tests T8–T10; L4 + SECURITY | Token as git HTTPS; silent list/clone on open/timer/mode enter; clone outside the grant; live github.com in tests; create-repo; in-app PRs |
 | **S3–S6** | (Fill when `active`.) | — |
 
 ---
@@ -202,6 +202,14 @@ Manual (not Domain A/B), after S1:
 3. Detached HEAD: compare/PR disabled.  
 4. No github.com remote: those actions absent; signed-out CTA unchanged.  
 5. Entering GitHub mode still does not contact api.github.com.
+
+Manual, after S2:
+
+1. On the GitHub App, add Repository **Metadata (read)**. Sign out, then Sign in.  
+2. GitHub pane: Refresh lists repositories. Entering the mode still does not list.  
+3. Clone confirms into `{projects-folder}/{name}` and opens the worktree.  
+4. No projects folder: clone is refused with honest copy. Destination outside the grant is refused.  
+5. Signed-out: no list. Private clone uses the Git credential helper / SSH agent, not the OAuth token.
 
 ---
 
@@ -249,11 +257,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S3–S6 widget lists until that phase is `active`. Fill the S2 brief when S2 is `active`. Tracker: **[s1.md](./s1.md)**.
+Defer S3–S6 widget lists until that phase is `active`. Tracker: **[s2.md](./s2.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** (`da1cf4c`). S1 is **`done`** this change set. S2 is **`open`** (next). Do not start S2 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** this change set. S3 is **`open`** (next). Do not start S3 code until the board row is `active`.
 
 ### S1
 
@@ -270,12 +278,12 @@ S0 is **`done`** (`da1cf4c`). S1 is **`done`** this change set. S2 is **`open`**
 
 | Field | Value |
 |-------|--------|
-| **Current state** | (After S1.) Browser actions ship. Clone is not in-app. |
-| **Issue** | List + clone need API + grant jail + permission bump. |
-| **Fix** | (Fill when S2 is `active`.) |
-| **Allow** | — |
-| **Deny** | — |
-| **Exit** | T8–T10; gates |
+| **Current state** | Browser Open/Compare/PR ship. GitHub home has no repo list. Clone is not in-app. App is Account Metadata only. |
+| **Issue** | List + clone need `GET /user/repos`, a projects-grant jail, and an explicit confirm. Extra App permission + re-authorize. |
+| **Fix** | Parse T8; dest jail T9; clone only on UserConfirm T10. Sidebar list + Refresh (not on mode enter). Confirm dialog. `git2` clone via `auth-git2` (credential helper / SSH agent; no OAuth token). Folder is `{grant}/{name}`. Permission: Repository **Metadata (read)**; user Sign out then Sign in. L4 + SECURITY. |
+| **Allow** | `crates/app/src/github.rs` list parse + clone-URL allowlist + T8/T10; `library.rs` dest jail T9; `git.rs` `clone_repository`; `window.rs` list + Refresh + confirm; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY; this annex; workboard |
+| **Deny** | OAuth token as git HTTPS (S6); silent list/clone on open, timer, FileMonitor, or mode enter; clone outside the grant; live github.com in tests; create-repo (S3); in-app PRs/issues; WebKit; `client_secret` |
+| **Exit** | T8–T10; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -326,5 +334,6 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: list + clone into the projects grant + T8–T10 (2026-09-05) |
 | 1.0.1 | S1: browser Open / Compare / Open pull request + T1–T7 (2026-09-05) |
 | 1.0.0 | S0: remaining GitHub feature map + QA T1–T17; S1 next (browser compare) (2026-09-05) |

@@ -9,9 +9,11 @@
 //! in `Debug` / `Display`. Sign in chrome helpers ([`account_chrome`],
 //! [`sign_out_session`], [`verification_uri_to_open`], [`github_home_copy`],
 //! [`github_repo_page_url`], [`github_compare_url`],
-//! [`github_new_pull_request_url`], [`github_browser_uri_to_open`])
+//! [`github_new_pull_request_url`], [`github_browser_uri_to_open`],
+//! [`parse_user_repos`])
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
+//! Listing repositories and cloning are explicit (T8–T10).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -36,6 +38,9 @@ pub const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 
 /// Identity verify URL (transport GET target).
 pub const USER_URL: &str = "https://api.github.com/user";
+
+/// List repositories for the signed-in user (transport GET target).
+pub const USER_REPOS_URL: &str = "https://api.github.com/user/repos?per_page=100&sort=full_name";
 
 /// Public test client id. Not a secret.
 pub const TEST_CLIENT_ID: &str = "Iv1.test";
@@ -345,10 +350,53 @@ pub enum GitHubHomeCopy {
 }
 
 /// Opening GitHub mode paints local state only (T15). Never device-flow,
-/// poll, `GET /user`, or refresh.
+/// poll, `GET /user`, `GET /user/repos`, clone, or refresh.
 #[must_use]
 pub fn github_mode_enter_uses_transport() -> bool {
     false
+}
+
+/// Why the UI asked to list GitHub repos or clone one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubNetworkReason {
+    /// User confirmed Clone in a dialog (T10).
+    UserConfirm,
+    /// User clicked Refresh on the GitHub pane.
+    UserRefresh,
+    /// Opening a local repository.
+    OpenRepo,
+    /// GFileMonitor / idle timer.
+    Timer,
+    /// Switching to GitHub mode.
+    ModeEnter,
+}
+
+/// Clone runs only after an explicit confirm (T10).
+#[must_use]
+pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
+/// `GET /user/repos` runs only on Refresh, not on mode enter.
+#[must_use]
+pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserRefresh
+}
+
+/// One row from `GET /user/repos` (T8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRemoteRepo {
+    pub owner: String,
+    pub name: String,
+    pub clone_url: String,
+    pub private: bool,
+}
+
+impl GithubRemoteRepo {
+    #[must_use]
+    pub fn slug(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
 }
 
 const HOME_SIGNED_OUT_DESCRIPTION: &str =
@@ -630,6 +678,14 @@ impl GitHubClient {
         access_token: &str,
     ) -> Result<GitHubUser, GitHubError> {
         get_user(transport, access_token)
+    }
+
+    pub fn list_user_repos(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+    ) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+        list_user_repos(transport, access_token)
     }
 }
 
@@ -1011,6 +1067,72 @@ pub fn parse_user(body: &str) -> Result<GitHubUser, GitHubError> {
     })
 }
 
+/// `GET /user/repos` with a bearer access token (T8).
+pub fn list_user_repos(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let response = transport.get_bearer(USER_REPOS_URL, access_token)?;
+    match response.status {
+        200 => parse_user_repos(&response.body),
+        401 => Err(GitHubError::SessionInvalid),
+        other => Err(GitHubError::HttpStatus(other)),
+    }
+}
+
+/// Parse `GET /user/repos` JSON array (T8).
+pub fn parse_user_repos(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+    json_array(body)?
+        .iter()
+        .map(parse_user_repo_value)
+        .collect()
+}
+
+fn parse_user_repo_value(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| GitHubError::Json("repository is not a JSON object".into()))?;
+    let name = require_string(map, "name")?;
+    if !github_path_segment(&name) {
+        return Err(GitHubError::InvalidBrowserUri(name));
+    }
+    let owner = map
+        .get("owner")
+        .and_then(Value::as_object)
+        .ok_or(GitHubError::MissingField("owner"))?;
+    let owner_login = require_string(owner, "login")?;
+    if !github_path_segment(&owner_login) {
+        return Err(GitHubError::InvalidBrowserUri(owner_login));
+    }
+    let clone_url = require_string(map, "clone_url")?;
+    let private = require_bool(map, "private")?;
+    let repo = GithubRemoteRepo {
+        owner: owner_login,
+        name,
+        clone_url,
+        private,
+    };
+    github_clone_url_to_fetch(&repo)?;
+    Ok(repo)
+}
+
+/// Allowlisted HTTPS clone URL for this row. No userinfo (T8).
+pub fn github_clone_url_to_fetch(repo: &GithubRemoteRepo) -> Result<&str, GitHubError> {
+    let url = repo.clone_url.trim();
+    if url.contains('@') || !url.starts_with("https://github.com/") {
+        return Err(GitHubError::InvalidBrowserUri(url.to_string()));
+    }
+    let parsed = parse_github_repo_url(url)
+        .ok_or_else(|| GitHubError::InvalidBrowserUri(url.to_string()))?;
+    if parsed.owner != repo.owner || parsed.name != repo.name {
+        return Err(GitHubError::InvalidBrowserUri(url.to_string()));
+    }
+    Ok(url)
+}
+
 fn parse_device_code_map(map: &Map<String, Value>) -> Result<DeviceCode, GitHubError> {
     let user_code = require_string(map, "user_code")?;
     let device_code = require_string(map, "device_code")?;
@@ -1077,6 +1199,22 @@ fn parse_token_set(map: &Map<String, Value>) -> Result<TokenSet, GitHubError> {
         refresh_token_expires_in: optional_u64(map, "refresh_token_expires_in"),
         token_type: optional_string(map, "token_type"),
     })
+}
+
+fn json_array(body: &str) -> Result<Vec<Value>, GitHubError> {
+    let value: Value =
+        serde_json::from_str(body).map_err(|err| GitHubError::Json(err.to_string()))?;
+    match value {
+        Value::Array(items) => Ok(items),
+        _ => Err(GitHubError::Json("response is not a JSON array".into())),
+    }
+}
+
+fn require_bool(map: &Map<String, Value>, key: &'static str) -> Result<bool, GitHubError> {
+    match map.get(key) {
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => Err(GitHubError::MissingField(key)),
+    }
 }
 
 fn json_object(body: &str) -> Result<Map<String, Value>, GitHubError> {
@@ -1843,5 +1981,58 @@ mod tests {
         assert!(!none.show_open);
         assert!(!none.show_compare);
         assert!(!none.show_new_pr);
+    }
+
+    fn sample_repos_json() -> &'static str {
+        r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false},{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]"#
+    }
+
+    #[test]
+    fn t8_parse_user_repos_requires_fields() {
+        let repos = parse_user_repos(sample_repos_json()).expect("repos");
+        assert_eq!(repos.len(), 2);
+        assert_eq!(repos[0].slug(), "acme/app");
+        assert!(!repos[0].private);
+        assert_eq!(
+            github_clone_url_to_fetch(&repos[0]).unwrap(),
+            "https://github.com/acme/app.git"
+        );
+        assert!(repos[1].private);
+        assert!(parse_user_repos(r#"[{"owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#).is_err());
+        assert!(parse_user_repos(
+            r#"[{"name":"app","clone_url":"https://github.com/acme/app.git","private":false}]"#
+        )
+        .is_err());
+        assert!(
+            parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"private":false}]"#)
+                .is_err()
+        );
+        assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git"}]"#).is_err());
+        assert!(parse_user_repos(r#"{"name":"app"}"#).is_err());
+        assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/app.git","private":false}]"#).is_err());
+        assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/other/app.git","private":false}]"#).is_err());
+        let transport = MockTransport::json(200, sample_repos_json());
+        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        assert_eq!(listed.len(), 2);
+        let gets = transport.gets.borrow();
+        assert_eq!(gets[0].url, USER_REPOS_URL);
+        assert_eq!(gets[0].access_token, "ghu_test");
+    }
+
+    #[test]
+    fn t10_clone_is_explicit_confirm() {
+        assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::UserRefresh));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::OpenRepo));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::Timer));
+        assert!(!github_clone_is_allowed(GithubNetworkReason::ModeEnter));
+        assert!(github_list_repos_is_allowed(
+            GithubNetworkReason::UserRefresh
+        ));
+        assert!(!github_list_repos_is_allowed(
+            GithubNetworkReason::ModeEnter
+        ));
+        assert!(!github_list_repos_is_allowed(GithubNetworkReason::OpenRepo));
+        assert!(!github_mode_enter_uses_transport());
     }
 }

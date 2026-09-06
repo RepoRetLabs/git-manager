@@ -11,7 +11,8 @@
 //! only from explicit UI via
 //! `auth-git2`. Never fetch from open or from file monitors. No hooks.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
-//! `user.email` only.
+//! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
+//! (credential helper / SSH agent), not a GitHub OAuth token.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -813,6 +814,38 @@ pub fn init_repository(path: &Path, name: &str, email: &str) -> Result<PathBuf, 
     local.set_str("user.name", &name)?;
     local.set_str("user.email", &email)?;
     Ok(path.to_path_buf())
+}
+
+/// Clone `url` into `dest` using `auth-git2`. Does not write a GitHub OAuth
+/// token into the remote URL. Refuses an existing dest. Checkout disables
+/// smudge/clean filters.
+pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> {
+    if url.is_empty() {
+        return Err(git2::Error::from_str("clone URL is empty"));
+    }
+    if dest.exists() {
+        return Err(git2::Error::from_str("destination already exists"));
+    }
+    let auth = GitAuthenticator::new();
+    let git_config = git2::Config::open_default()?;
+    let mut repo_builder = git2::build::RepoBuilder::new();
+    let mut fetch_options = git2::FetchOptions::new();
+    let mut remote_callbacks = git2::RemoteCallbacks::new();
+    remote_callbacks.credentials(auth.credentials(&git_config));
+    fetch_options.remote_callbacks(remote_callbacks);
+    repo_builder.fetch_options(fetch_options);
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.disable_filters(true);
+    repo_builder.with_checkout(checkout);
+    match repo_builder.clone(url, dest) {
+        Ok(_) => Ok(dest.to_path_buf()),
+        Err(err) => {
+            if dest.exists() {
+                let _ = fs::remove_dir_all(dest);
+            }
+            Err(err)
+        }
+    }
 }
 
 /// Open `path` and list commits reachable from HEAD, newest first.
@@ -3551,6 +3584,23 @@ Binary files /dev/null and b/nul.bin differ
             .refname_to_id("refs/heads/main")
             .expect("src main");
         assert_eq!(oid, src_oid);
+    }
+
+    #[test]
+    fn clone_repository_from_file_url() {
+        let src = tempfile::tempdir().expect("src");
+        let dst_parent = tempfile::tempdir().expect("dst parent");
+        let src_repo = build_fixture(src.path());
+        set_identity(&src_repo);
+        drop(src_repo);
+        let dest = dst_parent.path().join("app");
+        clone_repository(&file_url(src.path()), &dest).expect("clone");
+        assert!(dest.join(".git").exists());
+        let remotes = list_remotes(&dest).expect("remotes");
+        assert_eq!(remotes.len(), 1);
+        assert!(remotes[0].url.starts_with("file://"), "{}", remotes[0].url);
+        assert!(!remotes[0].url.contains('@'));
+        assert!(clone_repository(&file_url(src.path()), &dest).is_err());
     }
 
     #[test]
