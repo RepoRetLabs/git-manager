@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.8"
+version: "1.0.9"
 status: current
 audience:
   - ai-agents
@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open annex: [github-v2](./plan/github-v2/). Archaeology: [github-v1](./plan/archive/github-v1/), [library-v2](./plan/archive/library-v2/), [pane-v1](./plan/archive/pane-v1/), [work-v2](./plan/archive/work-v2/), [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [github-v2](./plan/archive/github-v2/), [github-v1](./plan/archive/github-v1/), [library-v2](./plan/archive/library-v2/), [pane-v1](./plan/archive/pane-v1/), [work-v2](./plan/archive/work-v2/), [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -54,7 +54,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
-| github-v2 OOO | `docs/plan/github-v2/OOO.md` — GitHub sidebar mode above Changes (open) |
+| github-v2 OOO | `docs/plan/archive/github-v2/OOO.md` — archived; GitHub sidebar mode above Changes |
 | github-v1 OOO | `docs/plan/archive/github-v1/OOO.md` — archived; GitHub App device-flow sign-in |
 | library-v2 OOO | `docs/plan/archive/library-v2/OOO.md` — archived; Ctrl+O folders + Initiate Git |
 | pane-v1 OOO | `docs/plan/archive/pane-v1/OOO.md` — archived; right tools pane |

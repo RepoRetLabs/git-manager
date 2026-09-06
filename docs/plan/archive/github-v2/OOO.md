@@ -2,26 +2,26 @@
 title: "github-v2 — order of operations"
 description: Owns the GitHub feature map, locked GitHub-above-Changes workspace shell, QA contracts, and phased order of operations.
 version: "1.0.3"
-status: active
+status: current
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-05"
 ---
 
 # github-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Sign in stays explicit; tokens in libsecret; Fetch/Push unchanged (`auth-git2`).  
-**Predecessor:** [github-v1](../archive/github-v1/OOO.md) (device-flow identity; archived).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Sign in stays explicit; tokens in libsecret; Fetch/Push unchanged (`auth-git2`).  
+**Predecessor:** [github-v1](../github-v1/OOO.md) (device-flow identity; archived).
 
 This program is the **GitHub workspace**: a third sidebar mode **above Changes** that also owns the right content area (the space History/Changes use for Before/After). Later GitHub product features land in that workspace; they are named here and are **not** this program’s code.
 
@@ -285,7 +285,7 @@ Parse remotes with **local** git config (no HTTP). Not a github.com origin: say 
 
 ## 6. QA contracts
 
-`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip**. Do not open `github.com` in tests.
+`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip**. Do not open `github.com` in tests.
 
 | ID | Contract | Phase | Kind |
 |----|----------|-------|------|

@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.37.0"
+version: "1.38.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/github-v2/OOO.md
+  - plan/archive/github-v2/OOO.md
   - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
   - plan/archive/pane-v1/OOO.md
@@ -22,8 +22,7 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** github-v2  
-**Optional annex:** [plan/github-v2/](./plan/github-v2/)  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -37,27 +36,20 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — github-v2
+## Active program — none
 
-GitHub **workspace**: third sidebar mode **above Changes**, plus the right content host. Clone / PRs / OAuth-as-git-HTTPS are later programs.
+No multi-phase program is `active`. Last program **github-v2** is complete (annex archived).
 
-| Field | Value |
-|-------|--------|
-| **Goal** | GitHub sits above Changes (Up from Changes → GitHub) and owns the file-preview column |
-| **L4 docs to update** | S2: CHANGELOG · README · PLAN-CONCEPT §5 · `git-mgr(1)`. S3: those plus SECURITY |
-| **Optional annex** | [docs/plan/github-v2/](./plan/github-v2/) |
-| **Smoke / gates** | S0 docs author checklist. S1–S3: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
-
-### Phases
+### Last program — github-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | `1a0a055` | Tracker: [github-v2/OOO.md](./plan/github-v2/OOO.md) |
-| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `done` | `3e025c9` | T1–T9; [s1.md](./plan/github-v2/s1.md) |
-| S2 | GTK GitHub page + content host + switchers + Ctrl step | `done` | `85f148a` | T10–T12; [s2.md](./plan/github-v2/s2.md) |
-| S3 | GitHub home (Sign in CTA, login, local remotes) | `done` | — | T13–T15; [s3.md](./plan/github-v2/s3.md) |
+| S0 | Register annex + feature map + QA contracts T1–T15 | `done` | `1a0a055` | Tracker: [archive/github-v2/OOO.md](./plan/archive/github-v2/OOO.md) |
+| S1 | `SidebarMode::GitHub` + neighbor/slide/live-target helpers | `done` | `3e025c9` | T1–T9; [s1.md](./plan/archive/github-v2/s1.md) |
+| S2 | GTK GitHub page + content host + switchers + Ctrl step | `done` | `85f148a` | T10–T12; [s2.md](./plan/archive/github-v2/s2.md) |
+| S3 | GitHub home (Sign in CTA, login, local remotes) | `done` | `99c93cd` | T13–T15; [s3.md](./plan/archive/github-v2/s3.md) |
 
-### Last program — github-v1 (complete)
+### Prior program — github-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -130,7 +122,8 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S3** GitHub home (T13–T15). github-v2 phases complete.
+- 2026-09-05 **github-v2 complete.** S3 home (`99c93cd`); annex archived.
+- 2026-09-05 **S3** GitHub home (T13–T15) (`99c93cd`).
 - 2026-09-05 **S2** GitHub GTK page + switchers + Ctrl step (T10–T12) (`85f148a`).
 - 2026-09-05 **S1** GitHub mode helpers (T1–T9) (`3e025c9`).
 - 2026-09-05 Registered **github-v2**. S0 annex + GitHub-above-Changes shell + QA T1–T15 (`1a0a055`).
@@ -143,7 +136,6 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 - 2026-09-05 **S2** Initiate Git + Name/Email autofill (`f4895b3`).
 - 2026-09-05 **S1** Repositories vs Folders lists (`1315ea6`).
 - 2026-09-05 Registered **library-v2**. S0 annex + OOO + QA T1–T12 (`8a12e24`).
-- 2026-09-05 **pane-v1 complete.** S3 VTE (`3ab157b`); annex archived.
 
 ---
 
@@ -161,11 +153,11 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| github-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
-| kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
 
 ---
 
@@ -173,6 +165,7 @@ GitHub **workspace**: third sidebar mode **above Changes**, plus the right conte
 
 | Concern | Where |
 |---------|--------|
+| GitHub workspace (mode above Changes) | [github-v2](./plan/archive/github-v2/) (archived) |
 | GitHub Sign in | [github-v1](./plan/archive/github-v1/) (archived) |
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
 | Right tools pane | [pane-v1](./plan/archive/pane-v1/) (archived) |
