@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.32.0"
+version: "1.33.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/github-v1/OOO.md
+  - plan/archive/github-v1/OOO.md
   - plan/archive/library-v2/OOO.md
   - plan/archive/pane-v1/OOO.md
   - plan/archive/work-v2/OOO.md
@@ -22,8 +22,7 @@ last_updated: "2026-09-05"
 # Workboard
 
 **Updated:** 2026-09-05  
-**Primary program:** github-v1  
-**Optional annex:** [plan/github-v1/](./plan/github-v1/)  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -37,18 +36,20 @@ last_updated: "2026-09-05"
 
 ---
 
-## Active program — github-v1
+## Active program — none
 
-GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). Pull requests / clone-from-GitHub are a later program.
+No multi-phase program is `active`. Last program **github-v1** is complete (annex archived).
+
+### Last program — github-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + OOO + QA contracts T1–T14 | `done` | `82b050d` | Tracker: [github-v1/OOO.md](./plan/github-v1/OOO.md) |
-| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | `a7906bc` | T1–T8; [s1.md](./plan/github-v1/s1.md) |
-| S2 | libsecret + soup3 + SECURITY rewrite | `done` | `1c1559d` | T9–T11; [s2.md](./plan/github-v1/s2.md) |
-| S3 | GTK Sign in / Sign out + live `GET /user` | `done` | `3f55aab` | T12–T14; [s3.md](./plan/github-v1/s3.md) |
+| S0 | Register annex + OOO + QA contracts T1–T14 | `done` | `82b050d` | Tracker: [archive/github-v1/OOO.md](./plan/archive/github-v1/OOO.md) |
+| S1 | Device-flow protocol + `GET /user` (mock HTTP) | `done` | `a7906bc` | T1–T8; [s1.md](./plan/archive/github-v1/s1.md) |
+| S2 | libsecret + soup3 + SECURITY rewrite | `done` | `1c1559d` | T9–T11; [s2.md](./plan/archive/github-v1/s2.md) |
+| S3 | GTK Sign in / Sign out + live `GET /user` | `done` | `3f55aab` | T12–T14; [s3.md](./plan/archive/github-v1/s3.md) |
 
-### Last program — library-v2 (complete)
+### Prior program — library-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -112,6 +113,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-05 **github-v1 complete.** S3 Sign in (`3f55aab`); annex archived.
 - 2026-09-05 **S3** GTK Sign in / Sign out (`3f55aab`). T12–T14.
 - 2026-09-05 **S3** `active` — GTK Sign in / Sign out + live `GET /user`. T12–T14.
 - 2026-09-05 **S2** libsecret + soup3 + SECURITY rewrite (`1c1559d`). T9–T11. Next was S3.
@@ -173,11 +175,11 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| github-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v2 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v1 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | work-v2 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) |
 | kit-upgrade-2.13 | 2026-09-04 | [CHANGELOG.md](../CHANGELOG.md) · [kit/RULES.md](../kit/RULES.md) · [kit/UPGRADE.md](../kit/UPGRADE.md) |
-| work-v1 | 2026-09-02 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -185,6 +187,7 @@ GitHub **sign-in foundation** (GitHub App device flow, libsecret, `GET /user`). 
 
 | Concern | Where |
 |---------|--------|
+| GitHub Sign in | [github-v1](./plan/archive/github-v1/) (archived) |
 | repo-kit upgrade 2.8.2 → 2.13.0 | [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/) (archived) |
 | Right tools pane | [pane-v1](./plan/archive/pane-v1/) (archived) |
 | Unified Changes/History switcher | [work-v2](./plan/archive/work-v2/) (archived) |

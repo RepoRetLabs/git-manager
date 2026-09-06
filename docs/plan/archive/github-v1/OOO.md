@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-05"
 ---
 
 # github-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — optional GitHub account; tokens in libsecret; GSettings login string; Fetch/Push unchanged.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — optional GitHub account; tokens in libsecret; GSettings login string; Fetch/Push unchanged.
 
 This program is the **sign-in foundation** only. GitHub product features (pull requests, create-remote, clone-from-GitHub, git HTTPS with the OAuth token) wait for a later OOO.
 
@@ -277,7 +277,7 @@ S3 meson (when that phase is active): option `github-client-id`, empty default. 
 
 ## 7. QA contracts
 
-`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip**. Do not open `github.com` in tests. Do not write the developer’s default keyring in tests (memory store, or skip libsecret if no session bus). Do not assert live OAuth as Domain A/B.
+`cargo test` is **not** Domain A/B ([kit/RULES.md](../../../../kit/RULES.md) inventory). It **is** a product fixture check for this program. Helpers and their tests **ship in the same change set**. Do not invent `meson test`. Python gates: **skip**. Do not open `github.com` in tests. Do not write the developer’s default keyring in tests (memory store, or skip libsecret if no session bus). Do not assert live OAuth as Domain A/B.
 
 | ID | Contract | Phase | Kind |
 |----|----------|-------|------|
@@ -426,7 +426,7 @@ Rollback: S1 is unused if S2/S3 never ship. S2 without S3 stores nothing the UI 
 - [Refreshing user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) — `client_secret` required **unless** the token came from device flow.  
 - [PKCE support (GitHub Changelog, 2025-07-14)](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/) — PKCE exists; it does not remove the secret on exchange.  
 - RFC 8628 Device Authorization Grant; RFC 8252 OAuth for Native Apps; RFC 7636 PKCE.  
-- Product trust: [SECURITY.md](../../../SECURITY.md). Fetch/Push: [modes-v2 M3](../archive/modes-v2/m3.md).
+- Product trust: [SECURITY.md](../../../../SECURITY.md). Fetch/Push: [modes-v2 M3](../modes-v2/m3.md).
 
 ---
 
