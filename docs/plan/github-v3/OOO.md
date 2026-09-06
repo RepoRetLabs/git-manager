@@ -1,7 +1,7 @@
 ---
 title: "github-v3 — order of operations"
 description: Owns the remaining GitHub workspace feature map, QA contracts, and phased order of operations after sign-in and the GitHub pane.
-version: "1.0.5"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-05"
 
 **Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Sign in explicit; tokens in libsecret; Fetch/Push `auth-git2`; GitHub mode enter is not a socket.  
+**Trust:** [SECURITY.md](../../../SECURITY.md) — Sign in explicit; tokens in libsecret; Fetch/Push may use OAuth on HTTPS github.com; GitHub mode enter is not a socket.  
 **Predecessor:** [github-v2](../archive/github-v2/OOO.md) (workspace + home; archived).
 
 github-v1 proved identity. github-v2 proved the **pane**. This program fills that pane with GitHub product actions, **permission-ordered**. Later phases stay unnamed in code until they are `active`.
@@ -88,7 +88,7 @@ Tests never open github.com. Tests never write the developer keyring unless skip
 | Create a GitHub repository | **S3** shipped |
 | In-app pull requests | **S4** shipped |
 | In-app issues | **S5** shipped |
-| OAuth token as git HTTPS (Fetch/Push) | **S6** |
+| OAuth token as git HTTPS (Fetch/Push) | **S6** shipped |
 | Git Pull / ahead-behind | **Not this program** |
 
 App today: **Account Metadata read-only**. S1 needs nothing more. S2+ do.
@@ -109,7 +109,7 @@ github-v3  Workspace features (this program)
         ├─ S3  Create GitHub repository             [shipped]
         ├─ S4  In-app pull requests                 [shipped]
         ├─ S5  In-app issues                        [shipped]
-        └─ S6  OAuth as git HTTPS                   [SECURITY rewrite]
+        └─ S6  OAuth as git HTTPS                   [shipped]
 ```
 
 | Phase | In the GitHub workspace | Needs | Must not |
@@ -168,7 +168,7 @@ https://github.com/{owner}/{repo}/compare/{base}...{head}?expand=1
 | **S3** | `github.rs` create body/parse/error + POST JSON bearer; `git.rs` add origin (no overwrite); GitHub Create dialog; tests T11–T12; L4 + SECURITY | Token as git HTTPS; force origin; `auto_init` / templates; silent create; live github.com in tests; in-app PRs |
 | **S4** | `github.rs` `GET /repos/…/pulls` parse + `/pull/{n}` allowlist; GitHub sidebar PR list + detail; tests T13–T14; L4 + SECURITY | Merge API; silent poll/timer/mode-enter; issues; token as git; live github.com in tests |
 | **S5** | `github.rs` `GET /repos/…/issues` parse + `/issues/{n}` allowlist; skip PR items; GitHub sidebar issue list + detail; tests T15; L4 + SECURITY | Replacing github.com; silent poll/timer/mode-enter; token as git; live github.com in tests |
-| **S6** | (Fill when `active`.) | — |
+| **S6** | `github.rs` HTTPS-only OAuth git-auth helper + T16–T17; `git.rs` Fetch/Push optional `HttpsPlaintextAuth`; `window.rs` load libsecret token on those actions; SECURITY Accounts/Network/Secrets rewrite; L4 | Silent fetch/push; token in remote URL/git config/logs; replacing SSH; live github.com in tests |
 
 ---
 
@@ -236,6 +236,14 @@ Manual, after S5:
 3. Select a row: right pane shows title and body. Open in browser loads `…/issues/{n}`.  
 4. No github.com remote: issue list absent. Signed-out: no list.
 
+Manual, after S6:
+
+1. On the GitHub App, add Contents **read/write**. Sign out, then Sign in.  
+2. HTTPS github.com remote: Fetch/Push as signed-in user. `git remote -v` still has no token.  
+3. SSH github.com remote: Fetch/Push still uses the SSH agent without the OAuth token.  
+4. Signed out: HTTPS Fetch/Push still uses the Git credential helper (no OAuth).  
+5. Fetch/Push still do not run on open, timer, or GitHub mode enter.
+
 ---
 
 ## 6. Master order of operations
@@ -282,11 +290,11 @@ S6 OAuth token as git HTTPS
 | **S5** | Issues | Same chrome as PRs | T15 |
 | **S6** | Git HTTPS | Trust rewrite last so S1–S5 never feed the token to git | T16–T17 |
 
-Defer S6 widget lists until that phase is `active`. Tracker: **[s5.md](./s5.md)**.
+Tracker: **[s6.md](./s6.md)**.
 
 ### Active phase brief
 
-S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** (`2ee6123`). S4 is **`done`** (`1eaaae2`). S5 is **`done`** this change set. S6 is **`open`** (next). Do not start S6 code until the board row is `active`.
+S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b9c214f`). S3 is **`done`** (`2ee6123`). S4 is **`done`** (`1eaaae2`). S5 is **`done`** (`e09c090`). S6 is **`done`** this change set.
 
 ### S1
 
@@ -343,6 +351,17 @@ S0 is **`done`** (`da1cf4c`). S1 is **`done`** (`fc51ccb`). S2 is **`done`** (`b
 | **Deny** | Replacing github.com; silent poll, timer, or mode-enter list; token as git HTTPS; live github.com in tests; WebKit; `client_secret` |
 | **Exit** | T15; `github_mode_enter_uses_transport` still false; L4 + SECURITY; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
+### S6
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Fetch/Push may use the libsecret OAuth token for HTTPS github.com remotes (`x-access-token`, not git config). SSH remotes still use the SSH agent. Clone still does not use the token. |
+| **Issue** | HTTPS github.com remotes have no signed-in token path; users must use a helper or SSH. |
+| **Fix** | For **HTTPS** github.com remotes only, explicit Fetch/Push may pass the libsecret access token to `auth-git2` as `x-access-token` (not written to git config). SSH remotes ignore the token. Token Debug/Display redacted (T16). Fetch/Push stay menu actions (T17). Permission: Contents **read/write** for git HTTPS; Sign out then Sign in. SECURITY Accounts/Network/Secrets rewritten. |
+| **Allow** | `github.rs` `github_https_git_auth` + T16–T17; `git.rs` `HttpsPlaintextAuth` + Fetch/Push optional creds; `window.rs` load token on Fetch/Push; CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY rewrite; this annex; workboard |
+| **Deny** | Silent fetch/push on open/timer/mode enter; token in remote URL or git config; replacing SSH; writing token to GSettings/logs; live github.com in tests; WebKit; `client_secret` |
+| **Exit** | T16–T17; SECURITY rewrite; L4; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
 ---
 
 ## 7. Verification
@@ -392,6 +411,7 @@ Rollback: S1 unused if buttons never ship. S2+ unused if permissions never added
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | S6: OAuth as git HTTPS for Fetch/Push + T16–T17 (2026-09-05) |
 | 1.0.5 | S5: in-app issue list + title/body + T15 (2026-09-05) |
 | 1.0.4 | S4: in-app PR list + title/body + T13–T14 (2026-09-05) |
 | 1.0.3 | S3: confirmed create + optional origin + T11–T12 (2026-09-05) |

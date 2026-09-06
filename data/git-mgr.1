@@ -21,7 +21,9 @@ and uses the Git user.name / user.email identity.
 Merge-conflict resolution (ours/theirs/result) is confirmed
 in the application; it does not run a mergetool.
 Fetch and Push use Git’s credential helper or the SSH agent
-(not this command line). They do not run on startup.
+(not this command line). HTTPS github.com remotes may use
+the signed-in GitHub token as x-access-token; it is not
+written to git config. They do not run on startup.
 Sign in with GitHub is an explicit action in the primary menu.
 It does not run on startup.
 The public GitHub App client ID is stored in GSettings

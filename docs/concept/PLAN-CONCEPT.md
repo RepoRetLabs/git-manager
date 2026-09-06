@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout, credential model, and primary-menu GitHub Sign in. Not a substitute for shipped L4 contracts.
-version: "1.1.49"
+version: "1.1.50"
 status: current
 audience:
   - developers
@@ -42,7 +42,7 @@ Planned GTK 4 Git Manager architecture, Debian and Rust stack, component layout,
 **Core design**:
 - Single main window. History split: left commit list, right before/after GtkSourceView.
 - Sidebar **GitHub / Changes / History switcher buttons** (not HeaderBar icons, not a title DropDown). GitHub sits above Changes; History sits below. A GitHub button at the top of Changes slides up to GitHub; a History button at the bottom of Changes (above the commit composer) slides down to History; a Changes button at the top of History slides up. GitHub uses the right file-preview column. On open, dirty or conflicted worktrees show Changes; a clean tree shows History (never GitHub). Live refresh repeats that switch when History is idle (no file, no expanded commit, no History cursor) and does not leave GitHub; History shows a pending dot on the Changes button while the tree has uncommitted work. Changes is local status/stage/confirmed commit. Merge conflicts are a helper under Changes (ours/theirs/result plus confirmed write and stage).
-- Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. Restore, commit, and conflict resolution are confirmed.
+- Git operations via libgit2 (`git2` crate). Browse and live refresh are local. Fetch and Push are explicit primary-menu actions via `auth-git2`. HTTPS github.com remotes may use the signed-in OAuth token as `x-access-token` (not git config); SSH remotes still use the SSH agent. Restore, commit, and conflict resolution are confirmed.
 - Credentials and privacy: [SECURITY.md](../../SECURITY.md).
 - Native GNOME look & feel via GTK4 + libadwaita.
 
@@ -167,7 +167,7 @@ Chrome: one OverlaySplitView. Sidebar switches **GitHub**, **Changes**, and **Hi
 4. Select a file → before/after `sourceview5::View` (guessed language).
 5. Changes: `git2` status, stage worktree bytes as data, click a path for worktree/index Before/After, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
 6. Conflicts: load index stages, edit Result as data, confirmed write and stage.
-7. Fetch/Push: explicit primary-menu actions and `auth-git2::GitAuthenticator`. Live local refresh does not open sockets.
+7. Fetch/Push: explicit primary-menu actions and `auth-git2::GitAuthenticator`. HTTPS github.com may pass an in-memory OAuth `x-access-token`. Live local refresh does not open sockets.
 
 ---
 
@@ -175,7 +175,7 @@ Chrome: one OverlaySplitView. Sidebar switches **GitHub**, **Changes**, and **Hi
 
 Canonical owner: **[SECURITY.md](../../SECURITY.md)**. Do not keep a second full trust boundary here.
 
-Browse and live refresh are local (no sockets). Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write. Conflict resolution is a confirmed worktree + index write. Initiate Git is a confirmed local init plus local `user.name` / `user.email` (GSettings autofill is identity strings, not secrets). Optional GitHub OAuth access and refresh tokens live in libsecret. GSettings `github-login` is a public login string (empty = signed out). Fetch/Push are explicit and still use `auth-git2` (this session is API identity, not git transport).
+Browse and live refresh are local (no sockets). Restore is a confirmed one-branch move (hard reset only if that branch is HEAD). Commit is a confirmed index write. Conflict resolution is a confirmed worktree + index write. Initiate Git is a confirmed local init plus local `user.name` / `user.email` (GSettings autofill is identity strings, not secrets). Optional GitHub OAuth access and refresh tokens live in libsecret. GSettings `github-login` is a public login string (empty = signed out). Fetch/Push are explicit. HTTPS github.com remotes may use the libsecret access token as `x-access-token` (not written to git config); SSH remotes still use the SSH agent.
 
 ---
 
@@ -197,7 +197,7 @@ sudo apt install \
 
 ## 8. Next Practical Steps
 
-Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**github-v3**). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/archive/github-v1/OOO.md) (S0–S3 shipped). GitHub workspace: [github-v2](../plan/archive/github-v2/OOO.md) (S0–S3 shipped). GitHub features: [github-v3](../plan/github-v3/OOO.md) (S0–S5 shipped; S6 next).
+Live execution: [docs/WORKBOARD.md](../WORKBOARD.md) (**github-v3**). History OOO: [foundations-v1/OOO.md](../plan/foundations-v1/OOO.md) (P0–P5 shipped). Modes: [modes-v2](../plan/archive/modes-v2/OOO.md) (M0–M3 and F1 shipped). Worktree library: [library-v1](../plan/archive/library-v1/OOO.md) (P0–P3 shipped). Sidebar shell: [work-v1](../plan/archive/work-v1/OOO.md) (W0–W3 shipped). Unified panel: [work-v2](../plan/archive/work-v2/OOO.md) (S0–S2 shipped). Right tools pane: [pane-v1](../plan/archive/pane-v1/OOO.md) (S0–S3 shipped; VTE in Tools tabs). Ctrl+O folders + Initiate Git: [library-v2](../plan/archive/library-v2/OOO.md) (S0–S2 shipped). GitHub sign-in: [github-v1](../plan/archive/github-v1/OOO.md) (S0–S3 shipped). GitHub workspace: [github-v2](../plan/archive/github-v2/OOO.md) (S0–S3 shipped). GitHub features: [github-v3](../plan/github-v3/OOO.md) (S0–S6 shipped).
 
 F1 is worktree discovery: optional “Open in Git Manager” (`git-manager-nautilus`), gitdir→worktree, in-app picker. GNOME Files keeps Nautilus as `inode/directory`. Not a `.git` document default and not Restore Session.
 

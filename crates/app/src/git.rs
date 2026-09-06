@@ -12,7 +12,9 @@
 //! `auth-git2`. Never fetch from open or from file monitors. No hooks.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
-//! (credential helper / SSH agent), not a GitHub OAuth token. [`add_origin`]
+//! (credential helper / SSH agent). Fetch/Push may use optional
+//! [`HttpsPlaintextAuth`] for HTTPS github.com; the token is not written to
+//! git config. SSH remotes still use the SSH agent. [`add_origin`]
 //! sets `origin` once and refuses userinfo.
 
 use std::cmp::Ordering;
@@ -1720,16 +1722,88 @@ pub fn default_remote_name(remotes: &[RemoteInfo]) -> Option<&str> {
         .map(|remote| remote.name.as_str())
 }
 
+/// Username + password for one HTTPS domain. Debug/Display redact the password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpsPlaintextAuth {
+    domain: String,
+    username: String,
+    password: String,
+}
+
+impl HttpsPlaintextAuth {
+    /// GitHub HTTPS git with an OAuth access token (`x-access-token`).
+    #[must_use]
+    pub fn github_oauth(token: impl Into<String>) -> Self {
+        Self {
+            domain: "github.com".into(),
+            username: "x-access-token".into(),
+            password: token.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn domain(&self) -> &str {
+        &self.domain
+    }
+
+    #[must_use]
+    pub fn username(&self) -> &str {
+        &self.username
+    }
+
+    #[must_use]
+    pub fn password(&self) -> &str {
+        &self.password
+    }
+}
+
+impl fmt::Debug for HttpsPlaintextAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpsPlaintextAuth")
+            .field("domain", &self.domain)
+            .field("username", &self.username)
+            .field("password", &"[redacted]")
+            .finish()
+    }
+}
+
+impl fmt::Display for HttpsPlaintextAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "HttpsPlaintextAuth {{ domain: {}, username: {}, password: [redacted] }}",
+            self.domain, self.username
+        )
+    }
+}
+
+fn git_authenticator(https_auth: Option<&HttpsPlaintextAuth>) -> GitAuthenticator {
+    let mut auth = GitAuthenticator::new();
+    if let Some(creds) = https_auth {
+        auth = auth.add_plaintext_credentials(creds.domain(), creds.username(), creds.password());
+    }
+    auth
+}
+
 /// Fetch `remote` using `auth-git2`. Does not merge or checkout.
-pub fn fetch_remote(path: &Path, remote: &str) -> Result<(), git2::Error> {
+/// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
+pub fn fetch_remote(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<(), git2::Error> {
     let repo = open_repository(path)?;
     let mut remote = repo.find_remote(remote)?;
-    GitAuthenticator::new().fetch(&repo, &mut remote, &[], None)
+    git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)
 }
 
 /// Push the current local branch to its upstream, else `{default}/{branch}`.
 /// No force. Refuses detached HEAD and missing remotes.
-pub fn push_current_branch(path: &Path) -> Result<(String, String), git2::Error> {
+/// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
+pub fn push_current_branch(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<(String, String), git2::Error> {
     let repo = open_repository(path)?;
     if repo.head_detached()? {
         return Err(git2::Error::from_str("detached HEAD"));
@@ -1747,7 +1821,7 @@ pub fn push_current_branch(path: &Path) -> Result<(String, String), git2::Error>
     let (remote_name, dst) = push_target(&repo, &branch, &remotes)?;
     let refspec = format!("refs/heads/{branch}:{dst}");
     let mut remote = repo.find_remote(&remote_name)?;
-    GitAuthenticator::new().push(&repo, &mut remote, &[&refspec])?;
+    git_authenticator(https_auth).push(&repo, &mut remote, &[&refspec])?;
     Ok((remote_name, dst))
 }
 
@@ -3595,7 +3669,7 @@ Binary files /dev/null and b/nul.bin differ
             .remote("origin", &file_url(src.path()))
             .expect("remote");
         drop(dst_repo);
-        fetch_remote(dst.path(), "origin").expect("fetch");
+        fetch_remote(dst.path(), "origin", None).expect("fetch");
         let repo = open_repository(dst.path()).expect("reopen");
         let oid = repo
             .refname_to_id("refs/remotes/origin/main")
@@ -3642,6 +3716,42 @@ Binary files /dev/null and b/nul.bin differ
     }
 
     #[test]
+    fn https_plaintext_auth_debug_redacts_password() {
+        let auth = HttpsPlaintextAuth::github_oauth("ghu_secretfixture");
+        let debug = format!("{auth:?}");
+        let display = format!("{auth}");
+        assert_eq!(auth.username(), "x-access-token");
+        assert_eq!(auth.domain(), "github.com");
+        assert_eq!(auth.password(), "ghu_secretfixture");
+        assert!(!debug.contains("ghu_"));
+        assert!(!display.contains("ghu_"));
+        assert!(debug.contains("[redacted]"));
+    }
+
+    #[test]
+    fn fetch_with_https_auth_does_not_write_token_to_config() {
+        let src = tempfile::tempdir().expect("src");
+        let dst = tempfile::tempdir().expect("dst");
+        let src_repo = build_fixture(src.path());
+        set_identity(&src_repo);
+        drop(src_repo);
+        let dst_repo = init_repo(dst.path());
+        dst_repo
+            .remote("origin", &file_url(src.path()))
+            .expect("remote");
+        drop(dst_repo);
+        let auth = HttpsPlaintextAuth::github_oauth("ghu_secretfixture");
+        fetch_remote(dst.path(), "origin", Some(&auth)).expect("fetch");
+        let remotes = list_remotes(dst.path()).expect("remotes");
+        assert!(!remotes[0].url.contains('@'), "{}", remotes[0].url);
+        assert!(!remotes[0].url.contains("ghu_"), "{}", remotes[0].url);
+        let text = fs::read_to_string(dst.path().join(".git/config")).expect("config");
+        assert!(!text.contains("ghu_"));
+        assert!(!text.contains("x-access-token"));
+        assert!(!text.contains("secretfixture"));
+    }
+
+    #[test]
     fn file_url_push_updates_other_repo() {
         let dest = tempfile::tempdir().expect("dest");
         let src = tempfile::tempdir().expect("src");
@@ -3656,7 +3766,7 @@ Binary files /dev/null and b/nul.bin differ
             .remote("origin", &file_url(dest.path()))
             .expect("remote");
         drop(src_repo);
-        let (remote, dst) = push_current_branch(src.path()).expect("push");
+        let (remote, dst) = push_current_branch(src.path(), None).expect("push");
         assert_eq!(remote, "origin");
         assert_eq!(dst, "refs/heads/main");
         let dest_repo = git2::Repository::open(dest.path()).expect("open dest");
@@ -3681,7 +3791,7 @@ Binary files /dev/null and b/nul.bin differ
         repo.set_head_detached(tip.id()).expect("detach");
         drop(tip);
         drop(repo);
-        let err = push_current_branch(tmp.path()).expect_err("detached");
+        let err = push_current_branch(tmp.path(), None).expect_err("detached");
         assert!(err.message().contains("detached"));
     }
 

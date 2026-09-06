@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes (github-v3 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.22"
+version: "1.0.23"
 status: current
 audience:
   - ai-agents
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [github-v3](./github-v3/) | active | GitHub workspace features. S0–S5 shipped; S6 next (OAuth as git HTTPS). |
+| [github-v3](./github-v3/) | active | GitHub workspace features. S0–S6 shipped (OAuth as git HTTPS). |
 | [archive/github-v2](./archive/github-v2/) | done | GitHub sidebar mode above Changes. Archaeology. |
 | [archive/github-v1](./archive/github-v1/) | done | GitHub App device-flow sign-in. Archaeology. |
 | [archive/library-v2](./archive/library-v2/) | done | Ctrl+O Repositories vs Folders; Initiate Git. Archaeology. |

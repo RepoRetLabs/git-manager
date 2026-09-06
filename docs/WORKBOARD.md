@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.44.0"
+version: "1.46.0"
 status: current
 audience:
   - ai-agents
@@ -40,11 +40,11 @@ last_updated: "2026-09-05"
 
 ## Active program — github-v3
 
-Remaining **GitHub workspace features**, permission-ordered. S1–S5 shipped. Next is S6 OAuth as git HTTPS (SECURITY rewrite).
+Remaining **GitHub workspace features**, permission-ordered. S1–S6 shipped. S6 is OAuth as git HTTPS for Fetch/Push (SECURITY rewrite).
 
 | Field | Value |
 |-------|--------|
-| **Goal** | Fill the GitHub pane with product actions; S5 in-app issues shipped |
+| **Goal** | Fill the GitHub pane with product actions; S6 OAuth as git HTTPS shipped |
 | **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`. S2+: SECURITY when network/secrets change |
 | **Optional annex** | [docs/plan/github-v3/](./plan/github-v3/) |
 | **Smoke / gates** | S0 docs author checklist. S1–S6: fmt + kit clippy + `cargo audit` + `cargo test --all-targets` |
@@ -58,8 +58,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S5 shipped. Ne
 | S2 | Clone from GitHub (list + projects-grant jail) | `done` | `b9c214f` | T8–T10; [s2.md](./plan/github-v3/s2.md) |
 | S3 | Create GitHub repository | `done` | `2ee6123` | T11–T12; [s3.md](./plan/github-v3/s3.md) |
 | S4 | In-app pull requests | `done` | `1eaaae2` | T13–T14; [s4.md](./plan/github-v3/s4.md) |
-| S5 | In-app issues | `done` | — | T15; [s5.md](./plan/github-v3/s5.md) |
-| S6 | OAuth token as git HTTPS | `open` | — | T16–T17; SECURITY |
+| S5 | In-app issues | `done` | `e09c090` | T15; [s5.md](./plan/github-v3/s5.md) |
+| S6 | OAuth token as git HTTPS | `done` | — | T16–T17; [s6.md](./plan/github-v3/s6.md) |
 
 ### Last program — github-v2 (complete)
 
@@ -143,7 +143,8 @@ Remaining **GitHub workspace features**, permission-ordered. S1–S5 shipped. Ne
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-05 **S5** In-app issues (T15). Next is S6 (OAuth as git HTTPS).
+- 2026-09-05 **S6** OAuth as git HTTPS (T16–T17).
+- 2026-09-05 **S5** In-app issues (T15) (`e09c090`).
 - 2026-09-05 **S4** In-app pull requests (T13–T14) (`1eaaae2`).
 - 2026-09-05 **S3** Create GitHub repository (T11–T12) (`2ee6123`).
 - 2026-09-05 **S2** Clone from GitHub (list + grant jail, T8–T10) (`b9c214f`).

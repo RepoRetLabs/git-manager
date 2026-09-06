@@ -14,7 +14,9 @@
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
 //! Listing, cloning, creating, and listing pull requests and issues are
-//! explicit (T8–T15).
+//! explicit (T8–T15). Fetch/Push may use the libsecret access token for
+//! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
+//! Clone still does not use the token.
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
@@ -373,8 +375,10 @@ pub fn github_mode_enter_uses_transport() -> bool {
 /// Why the UI asked to list GitHub repos or clone one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GithubNetworkReason {
-    /// User confirmed Clone or Create in a dialog (T10, T11).
+    /// User confirmed Clone, Create, or Push in a dialog (T10, T11, T17).
     UserConfirm,
+    /// User invoked Fetch from the menu (T17).
+    UserAction,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,
     /// First click on the Pull requests row when the list is empty (T14).
@@ -418,6 +422,35 @@ pub fn github_list_pulls_is_allowed(reason: GithubNetworkReason) -> bool {
 #[must_use]
 pub fn github_list_issues_is_allowed(reason: GithubNetworkReason) -> bool {
     github_list_pulls_is_allowed(reason)
+}
+
+/// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).
+#[must_use]
+pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserConfirm | GithubNetworkReason::UserAction
+    )
+}
+
+/// OAuth credentials for HTTPS github.com git (T16). SSH and other hosts are `None`.
+#[must_use]
+pub fn github_https_git_auth(
+    remote_url: &str,
+    access_token: Option<&str>,
+) -> Option<crate::git::HttpsPlaintextAuth> {
+    let token = access_token
+        .map(str::trim)
+        .filter(|token| !token.is_empty())?;
+    let url = remote_url.trim();
+    if url.contains('@') || looks_like_oauth_token(url) {
+        return None;
+    }
+    if !url.starts_with("https://github.com/") {
+        return None;
+    }
+    let _ = parse_github_repo_url(url)?;
+    Some(crate::git::HttpsPlaintextAuth::github_oauth(token))
 }
 
 /// One open issue from `GET /repos/…/issues` (T15). Pull requests are omitted.
@@ -2597,5 +2630,66 @@ mod tests {
         assert_eq!(listed.len(), 1);
         let gets = transport.gets.borrow();
         assert_eq!(gets[0].url, github_issues_api_url(&repo).unwrap());
+    }
+
+    #[test]
+    fn t16_https_git_oauth_never_in_debug() {
+        let auth = github_https_git_auth("https://github.com/acme/app.git", Some(FIXTURE_ACCESS))
+            .expect("https oauth");
+        assert_eq!(auth.username(), "x-access-token");
+        assert_eq!(auth.domain(), "github.com");
+        assert_eq!(auth.password(), FIXTURE_ACCESS);
+        let debug = format!("{auth:?}");
+        let display = format!("{auth}");
+        assert!(!debug.contains(FIXTURE_ACCESS));
+        assert!(!display.contains(FIXTURE_ACCESS));
+        assert!(!debug.contains("ghu_"));
+        assert!(!display.contains("ghu_"));
+        assert!(github_https_git_auth(
+            "https://ghu_leak@github.com/acme/app.git",
+            Some(FIXTURE_ACCESS)
+        )
+        .is_none());
+        assert!(github_https_git_auth("https://github.com/acme/app.git", Some("")).is_none());
+        assert!(github_https_git_auth("https://github.com/acme/app.git", None).is_none());
+        assert!(
+            github_https_git_auth("http://github.com/acme/app.git", Some(FIXTURE_ACCESS)).is_none()
+        );
+        let tokens = TokenSet {
+            access_token: FIXTURE_ACCESS.into(),
+            refresh_token: Some(FIXTURE_REFRESH.into()),
+            expires_in: None,
+            refresh_token_expires_in: None,
+            token_type: None,
+        };
+        assert_tokens_redacted(&format!("{tokens:?}"));
+        assert_tokens_redacted(&format!("{tokens}"));
+    }
+
+    #[test]
+    fn t17_ssh_git_does_not_use_oauth_and_fetch_push_stay_explicit() {
+        assert!(
+            github_https_git_auth("git@github.com:acme/app.git", Some(FIXTURE_ACCESS)).is_none()
+        );
+        assert!(
+            github_https_git_auth("ssh://git@github.com/acme/app.git", Some(FIXTURE_ACCESS))
+                .is_none()
+        );
+        assert!(github_oauth_git_https_is_allowed(
+            GithubNetworkReason::UserAction
+        ));
+        assert!(github_oauth_git_https_is_allowed(
+            GithubNetworkReason::UserConfirm
+        ));
+        assert!(!github_oauth_git_https_is_allowed(
+            GithubNetworkReason::ModeEnter
+        ));
+        assert!(!github_oauth_git_https_is_allowed(
+            GithubNetworkReason::Timer
+        ));
+        assert!(!github_oauth_git_https_is_allowed(
+            GithubNetworkReason::OpenRepo
+        ));
+        assert!(!github_mode_enter_uses_transport());
     }
 }

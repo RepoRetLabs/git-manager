@@ -6265,6 +6265,26 @@ fn run_local_refresh(reload: &HistoryReload) {
     }
 }
 
+/// OAuth git HTTPS for explicit Fetch/Push only (T16–T17). SSH and signed-out
+/// HTTPS stay on the credential helper. Token load failure is `None`.
+fn github_https_auth_for_fetch_push(
+    url: &str,
+    reason: github::GithubNetworkReason,
+) -> Option<git::HttpsPlaintextAuth> {
+    if github::github_mode_enter_uses_transport() {
+        return None;
+    }
+    if !github::github_oauth_git_https_is_allowed(reason) {
+        return None;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) | Err(_) => return None,
+    };
+    github::github_https_git_auth(url, Some(tokens.access_token.as_str()))
+}
+
 fn do_fetch(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         reload
@@ -6287,7 +6307,13 @@ fn do_fetch(reload: &HistoryReload) {
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     };
-    match git::fetch_remote(&path, &name) {
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
+    match git::fetch_remote(&path, &name, auth.as_ref()) {
         Ok(()) => {
             reload
                 .overlay
@@ -6328,11 +6354,13 @@ fn confirm_push(reload: &HistoryReload) {
         .clone()
         .filter(|name| name != VIEW_ALL_LABEL)
         .unwrap_or_else(|| "HEAD".to_string());
-    let remote = git::default_remote_name(&remotes).unwrap_or("origin");
+    let remote_name = git::default_remote_name(&remotes)
+        .unwrap_or("origin")
+        .to_string();
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Push {branch}?"))
         .body(format!(
-            "Push the current local branch to {remote}. This is not a force push."
+            "Push the current local branch to {remote_name}. This is not a force push."
         ))
         .build();
     dialog.add_response("cancel", "Cancel");
@@ -6349,7 +6377,16 @@ fn confirm_push(reload: &HistoryReload) {
                 if response != "push" {
                     return;
                 }
-                match git::push_current_branch(&path) {
+                let url = remotes
+                    .iter()
+                    .find(|remote| remote.name == remote_name)
+                    .map(|remote| remote.url.clone())
+                    .unwrap_or_default();
+                let auth = github_https_auth_for_fetch_push(
+                    &url,
+                    github::GithubNetworkReason::UserConfirm,
+                );
+                match git::push_current_branch(&path, auth.as_ref()) {
                     Ok((remote, dst)) => {
                         reload
                             .overlay
