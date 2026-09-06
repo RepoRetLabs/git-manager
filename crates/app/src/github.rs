@@ -502,6 +502,12 @@ pub fn github_picker_should_read_remotes(remotes: &[GithubRemoteRepo]) -> bool {
     !remotes.is_empty()
 }
 
+/// True when a cached GitHub repo matches a local github.com remote.
+#[must_use]
+pub fn github_picker_is_cloned(repo: &GithubRemoteRepo, local: &[GithubRepoRef]) -> bool {
+    local.iter().any(|loc| github_picker_slug_eq(loc, repo))
+}
+
 /// Ctrl+O GitHub group starts collapsed (library-v4 T4).
 #[must_use]
 pub fn github_picker_group_starts_collapsed() -> bool {
@@ -2573,6 +2579,26 @@ mod tests {
         assert_eq!(uncloned.len(), 1);
         assert_eq!(uncloned[0].slug(), "acme/lib");
         assert!(github_picker_badge(Some(&local), &remotes));
+    }
+
+    #[test]
+    fn t4_picker_lists_private_repo_not_cloned_locally() {
+        let mut secret = picker_remote("acme", "secret");
+        secret.private = true;
+        let remotes = [picker_remote("acme", "app"), secret.clone()];
+        let local = picker_local("acme", "app");
+        assert!(!github_picker_is_cloned(
+            &secret,
+            std::slice::from_ref(&local)
+        ));
+        let uncloned = github_picker_uncloned(&remotes, std::slice::from_ref(&local));
+        assert!(uncloned
+            .iter()
+            .any(|repo| repo.slug() == "acme/secret" && repo.private));
+        assert!(github_picker_badge(
+            Some(&picker_local("acme", "secret")),
+            &remotes
+        ));
     }
 
     #[test]
