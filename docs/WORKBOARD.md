@@ -1,18 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.58.0"
+version: "1.59.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/repo-v1/OOO.md
   - plan/archive/library-v4/OOO.md
   - plan/archive/library-v3/OOO.md
-  - plan/archive/push-v1/OOO.md
-  - plan/archive/github-v3/OOO.md
-  - plan/archive/library-v2/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -23,7 +21,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** none  
+**Primary program:** repo-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -37,9 +35,21 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — repo-v1
 
-No multi-phase program is `active`. Last program **library-v4** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Relabel Changes to Repository; tab header Repository \| Commits; Commits is today's Changes; Repository is a jailed worktree file manager (tree, keys, create/delete, copy/paste, drop). |
+| **L4 docs to update** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY · `kit/RULES.md` (map) |
+| **Optional annex** | [docs/plan/repo-v1](./plan/repo-v1/) |
+| **Smoke / gates** | S0 author checklist. S1: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + QA T1–T16 | `active` | — | Tracker: [repo-v1/OOO.md](./plan/repo-v1/OOO.md) |
+| S1 | Hybrid shell + jailed file tree | `open` | — | T1–T16; [s1.md](./plan/repo-v1/s1.md) after activate |
 
 ### Last program — library-v4 (complete)
 
@@ -58,6 +68,7 @@ No multi-phase program is `active`. Last program **library-v4** is complete (ann
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **repo-v1**. S0 Repository \| Commits hybrid + QA T1–T16.
 - 2026-09-06 **library-v4 complete.** S1 GitHub expander (`020c9cb`); annex archived.
 - 2026-09-06 **S1** GitHub expander + skip remotes + visibility=all (T1–T6) (`020c9cb`).
 - 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6 (`bb3b179`).
