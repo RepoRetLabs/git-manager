@@ -905,26 +905,37 @@ mod tests {
     }
 
     #[test]
-    fn t11_inline_code_uses_repo_md_code_inline() {
+    fn t11_inline_code_is_in_flow_markup() {
         const EDITOR: &str = include_str!("editor.rs");
-        assert!(EDITOR.contains("repo-md-code-inline"));
-        assert!(EDITOR.contains("fn md_code_chip"));
-        let chip = EDITOR.find("fn md_code_chip").expect("chip");
-        let body = &EDITOR[chip..chip + 400];
-        assert!(body.contains("repo-md-code-inline"));
+        let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
+        let body = &EDITOR[start..EDITOR.find("fn md_code_colors").expect("colors")];
+        assert!(body.contains("md_flow_label"));
+        assert!(!body.contains("MdInline::Code(_)"));
+        assert!(!EDITOR.contains("fn md_code_chip"));
+        assert!(!EDITOR.contains("fn md_inline_row"));
+        let markup = EDITOR.find("fn inline_markup").expect("markup");
+        let arm = &EDITOR[markup..markup + 1200];
+        assert!(
+            arm.contains("font_family=\\\"monospace\\\"")
+                || arm.contains("font_family=\"monospace\"")
+        );
+        assert!(arm.contains("MdInline::Code"));
     }
 
     #[test]
-    fn t12_inline_code_css_chip() {
+    fn t12_inline_code_uses_theme_lookup_not_hbox() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_code_colors").expect("colors");
+        let body = &EDITOR[start..EDITOR.find("fn mix_rgba").expect("mix")];
+        assert!(body.contains("lookup_color"));
+        assert!(body.contains("warning_color"));
         const CSS: &str = include_str!("../../../data/theme-selector.css");
-        let rule = css_rule(CSS, ".repo-md-code-inline {");
-        assert!(rule.contains("background-color"));
-        assert!(rule.contains("padding"));
-        assert!(rule.contains("monospace"));
-        assert!(rule.contains("@warning_color") || rule.contains("alpha(@theme_fg_color"));
+        let start = CSS.find(".repo-md {").expect(".repo-md");
+        let chunk = &CSS[start..];
+        assert!(!chunk.contains(".repo-md-code-inline"));
         assert!(
-            !rule.contains('#'),
-            "inline code CSS must not hardcode RGB: {rule}"
+            !chunk.contains('#'),
+            "repo-md CSS must not hardcode RGB: {chunk}"
         );
     }
 
@@ -934,7 +945,7 @@ mod tests {
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];
         assert!(chunk.contains(".repo-md-h1"));
-        assert!(chunk.contains(".repo-md-code-inline"));
+        assert!(chunk.contains(".repo-md-code"));
         for token in ["@theme_fg_color", "@borders", "alpha("] {
             assert!(chunk.contains(token), "missing {token}");
         }
@@ -1041,12 +1052,16 @@ mod tests {
     }
 
     #[test]
-    fn t22_inline_code_chip_wraps() {
+    fn t22_inline_code_stays_in_flow() {
         const EDITOR: &str = include_str!("editor.rs");
-        let start = EDITOR.find("fn md_code_chip").expect("chip");
-        let body = &EDITOR[start..start + 500];
-        assert!(body.contains("wrap(true)"));
-        assert!(body.contains("WrapMode::WordChar"));
+        let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
+        let body = &EDITOR[start..EDITOR.find("struct MdCodeColors").expect("colors")];
+        assert!(body.contains("md_flow_label"));
+        assert!(!body.contains("Orientation::Horizontal"));
+        let shell = EDITOR.find("fn md_label_shell").expect("shell");
+        let wrap = &EDITOR[shell..shell + 400];
+        assert!(wrap.contains("wrap(true)"));
+        assert!(wrap.contains("WrapMode::WordChar"));
     }
 
     #[test]

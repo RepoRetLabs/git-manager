@@ -1111,14 +1111,8 @@ fn md_inlines_widget(
     workdir: Option<&Path>,
     file_rel: Option<&Path>,
 ) -> gtk::Widget {
-    if !nodes
-        .iter()
-        .any(|n| matches!(n, MdInline::Image { .. } | MdInline::Code(_)))
-    {
-        return md_text_label(&inline_markup(nodes)).upcast();
-    }
     if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
-        return md_inline_row(nodes);
+        return md_flow_label(nodes).upcast();
     }
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let mut run: Vec<MdInline> = Vec::new();
@@ -1126,7 +1120,7 @@ fn md_inlines_widget(
         match node {
             MdInline::Image { src, alt } => {
                 if !run.is_empty() {
-                    box_.append(&md_inline_row(&run));
+                    box_.append(&md_flow_label(&run));
                     run.clear();
                 }
                 if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
@@ -1147,92 +1141,115 @@ fn md_inlines_widget(
         }
     }
     if !run.is_empty() {
-        box_.append(&md_inline_row(&run));
+        box_.append(&md_flow_label(&run));
     }
     box_.upcast()
 }
 
-fn md_inline_row(nodes: &[MdInline]) -> gtk::Widget {
-    if !nodes.iter().any(|n| matches!(n, MdInline::Code(_))) {
-        return md_text_label(&inline_markup(nodes)).upcast();
-    }
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    row.set_hexpand(true);
-    row.set_vexpand(false);
-    row.set_valign(gtk::Align::Start);
-    let mut run: Vec<MdInline> = Vec::new();
-    for node in nodes {
-        match node {
-            MdInline::Code(code) => {
-                if !run.is_empty() {
-                    row.append(&md_text_label(&inline_markup(&run)));
-                    run.clear();
-                }
-                row.append(&md_code_chip(code));
-            }
-            other => run.push(other.clone()),
-        }
-    }
-    if !run.is_empty() {
-        row.append(&md_text_label(&inline_markup(&run)));
-    }
-    row.upcast()
+struct MdCodeColors {
+    bg: String,
+    fg: String,
 }
 
-fn md_code_chip(code: &str) -> gtk::Widget {
+#[allow(deprecated)]
+fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
+    let ctx = widget.style_context();
+    let fg = ctx.lookup_color("warning_color")?;
+    let paper = ctx
+        .lookup_color("theme_bg_color")
+        .or_else(|| ctx.lookup_color("view_bg_color"))?;
+    let ink = ctx.lookup_color("theme_fg_color").unwrap_or(fg);
+    Some(MdCodeColors {
+        bg: rgba_to_pango(mix_rgba(paper, ink, 0.07)),
+        fg: rgba_to_pango(fg),
+    })
+}
+
+fn mix_rgba(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
+    gtk::gdk::RGBA::new(
+        a.red() + (b.red() - a.red()) * t,
+        a.green() + (b.green() - a.green()) * t,
+        a.blue() + (b.blue() - a.blue()) * t,
+        1.0,
+    )
+}
+
+fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
+    format!(
+        "#{r:02x}{g:02x}{b:02x}",
+        r = (color.red().clamp(0.0, 1.0) * 255.0).round() as u8,
+        g = (color.green().clamp(0.0, 1.0) * 255.0).round() as u8,
+        b = (color.blue().clamp(0.0, 1.0) * 255.0).round() as u8
+    )
+}
+
+fn md_flow_label(nodes: &[MdInline]) -> gtk::Label {
+    let label = md_label_shell();
+    let colors = md_code_colors(&label);
+    apply_markup(&label, &inline_markup(nodes, colors.as_ref()));
+    label
+}
+
+fn md_label_shell() -> gtk::Label {
     gtk::Label::builder()
-        .label(code)
-        .selectable(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .xalign(0.0)
-        .css_classes(["repo-md-code-inline"])
-        .valign(gtk::Align::Center)
-        .build()
-        .upcast()
-}
-
-fn md_text_label(markup: &str) -> gtk::Label {
-    let label = gtk::Label::builder()
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .selectable(true)
         .hexpand(true)
-        .build();
+        .build()
+}
+
+fn apply_markup(label: &gtk::Label, markup: &str) {
     if markup.is_empty() {
         label.set_label("");
     } else {
         label.set_markup(markup);
     }
+}
+
+fn md_text_label(markup: &str) -> gtk::Label {
+    let label = md_label_shell();
+    apply_markup(&label, markup);
     label
 }
 
-fn inline_markup(nodes: &[MdInline]) -> String {
+fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
     let mut out = String::new();
     for node in nodes {
         match node {
             MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
             MdInline::Code(code) => {
-                out.push_str("<tt>");
-                out.push_str(&glib::markup_escape_text(code));
-                out.push_str("</tt>");
+                let escaped = glib::markup_escape_text(code);
+                if let Some(colors) = colors {
+                    out.push_str("<span font_family=\"monospace\" background=\"");
+                    out.push_str(&colors.bg);
+                    out.push_str("\" foreground=\"");
+                    out.push_str(&colors.fg);
+                    out.push_str("\">");
+                    out.push_str(&escaped);
+                    out.push_str("</span>");
+                } else {
+                    out.push_str("<span font_family=\"monospace\">");
+                    out.push_str(&escaped);
+                    out.push_str("</span>");
+                }
             }
             MdInline::SoftBreak => out.push(' '),
             MdInline::HardBreak => out.push('\n'),
             MdInline::Emphasis(children) => {
                 out.push_str("<i>");
-                out.push_str(&inline_markup(children));
+                out.push_str(&inline_markup(children, colors));
                 out.push_str("</i>");
             }
             MdInline::Strong(children) => {
                 out.push_str("<b>");
-                out.push_str(&inline_markup(children));
+                out.push_str(&inline_markup(children, colors));
                 out.push_str("</b>");
             }
             MdInline::Link { href, children } => {
                 out.push_str("<u>");
-                out.push_str(&inline_markup(children));
+                out.push_str(&inline_markup(children, colors));
                 out.push_str("</u> (");
                 out.push_str(&glib::markup_escape_text(href));
                 out.push(')');
