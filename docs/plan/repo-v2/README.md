@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — program annex"
-description: Owns the open repo-v2 annex (Repository tree accent + click shipped; jailed single-pane file editor next). Live board is docs/WORKBOARD.md.
-version: "1.0.1"
+description: Owns the open repo-v2 annex (tree accent, click, and single-pane file shipped; edit + undo + Save next). Live board is docs/WORKBOARD.md.
+version: "1.0.2"
 status: draft
 audience:
   - ai-agents
@@ -26,9 +26,9 @@ last_updated: "2026-09-06"
 | Field | Value |
 |-------|--------|
 | **Program id** | `repo-v2` |
-| **Status** | `active` (S0–S1 done; S2 next) |
-| **Next phase** | S2 — single-pane file surface + display path |
-| **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT. S2–S4 add `git-mgr(1)` · SECURITY (writes) · `kit/RULES.md` (map `editor.rs`) · chrome shortcuts |
+| **Status** | `active` (S0–S2 done; S3 next) |
+| **Next phase** | S3 — edit + undo + Save |
+| **L4 owners to update on ship** | S2: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · `kit/RULES.md` (`editor.rs`). S3–S4 add SECURITY (writes) · chrome shortcuts |
 
 ## Contents of this annex
 
@@ -37,6 +37,7 @@ last_updated: "2026-09-06"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Evaluation, goals, QA T1–T20, master OOO, verify, risks |
 | [s1.md](./s1.md) | S1 Progress Tracker (accent + pointer click; T1–T5) |
+| [s2.md](./s2.md) | S2 Progress Tracker (single-pane file + display path; T6–T10) |
 
 ## Rules
 

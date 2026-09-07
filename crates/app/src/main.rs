@@ -5,6 +5,7 @@
 
 mod about;
 mod chrome;
+mod editor;
 mod git;
 mod github;
 mod identity;

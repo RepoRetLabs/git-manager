@@ -2,8 +2,9 @@
 //!
 //! Local repository open (folder picker / HANDLES_OPEN, including gitdir).
 //! Expanding a commit
-//! lists changed files, the message, and Restore. Selecting a file shows
-//! before/after SourceViews.
+//! lists changed files, the message, and Restore. Selecting a History or
+//! Commits file shows before/after SourceViews. The Repository tab opens a
+//! single-pane worktree file.
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -28,6 +29,7 @@ use sourceview5::prelude::BufferExt;
 use vte4::prelude::TerminalExt;
 
 use crate::chrome;
+use crate::editor;
 use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
 use crate::github::{self, TokenStore};
 use crate::library;
@@ -455,6 +457,7 @@ struct HistoryReload {
     stored: Rc<RefCell<Vec<CommitInfo>>>,
     expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     preview: PreviewPane,
+    editor: editor::EditorPane,
     selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,
     /// Last History keyboard place. Kept after Escape so arrows continue
     /// from here instead of jumping to the first or last commit.
@@ -823,9 +826,11 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
     let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
+    let editor = editor::EditorPane::new(settings.as_ref());
     changes.composer.set_visible(false);
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
+    content_host.add_named(&editor.stack, Some("editor"));
     content_host.add_named(&conflicts.editor_stack, Some("wizard"));
     content_host.add_named(&github_home.content, Some("github"));
     content_host.set_visible_child_name("preview");
@@ -1161,6 +1166,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         stored: commits.clone(),
         expanders: expanders.clone(),
         preview: preview.clone(),
+        editor: editor.clone(),
         selected_file: selected_file.clone(),
         history_cursor: Rc::new(Cell::new(None)),
         branches: branch_dropdown.clone(),
@@ -5658,16 +5664,31 @@ fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
             reload.changes.tree_actions.set_visible(true);
             reload.changes.composer.set_visible(false);
             refresh_tree(reload);
+            show_repository_editor(reload);
         }
         workdir::RepoTab::Commits => {
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
             reload.changes.tree_actions.set_visible(false);
+            reload.content_host.set_visible_child_name("preview");
             if let Some(status) = reload.changes.last.borrow().clone() {
                 reload
                     .changes
                     .composer
                     .set_visible(!status.is_clean() && !status.has_conflicts());
+                if status.is_clean() {
+                    reload.preview.set_empty_copy(
+                        "No local changes",
+                        "The working tree matches the current commit.",
+                    );
+                    reload.preview.show_none();
+                } else if !status.has_conflicts() {
+                    reload.preview.set_empty_copy(
+                        "Select a file",
+                        "Choose a path in the sidebar to compare before and after.",
+                    );
+                    restore_change_preview(reload, &status);
+                }
             }
         }
     }
@@ -5846,11 +5867,11 @@ fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
         if activate {
             toggle_tree_dir(reload, rel);
         }
-        reload.preview.set_empty_copy(
+        reload.content_host.set_visible_child_name("editor");
+        reload.editor.show_none(
             "Folder",
             "Expand with Right, or create files in this folder.",
         );
-        reload.preview.show_none();
         return;
     }
     reload.changes.tree_current.replace(Some(rel.to_path_buf()));
@@ -5858,8 +5879,8 @@ fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    match workdir::load_preview(&repo, rel) {
-        Ok(sides) => reload.preview.show_sides(&sides),
+    match workdir::load_file(&repo, rel) {
+        Ok(file) => present_worktree_file(reload, &repo, &file),
         Err(err) => reload
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
@@ -5873,6 +5894,68 @@ fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
     }
     drop(expanded);
     refresh_tree(reload);
+}
+
+fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
+    reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == rel)
+        .is_some_and(|row| row.node.is_dir)
+}
+
+fn present_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
+    reload.content_host.set_visible_child_name("editor");
+    let display = workdir::file_display_path(repo, &file.rel)
+        .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
+    let tooltip = workdir::jail_abs(repo, &file.rel)
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned());
+    if let Some(text) = file.text.as_deref() {
+        reload
+            .editor
+            .show_file(&file.rel, &display, tooltip.as_deref(), text, &file.rel);
+        return;
+    }
+    let message = if file.binary {
+        format!("{display} is binary and is not shown as text.")
+    } else {
+        format!("{display} cannot be shown as text.")
+    };
+    reload
+        .editor
+        .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+}
+
+fn show_repository_editor(reload: &HistoryReload) {
+    reload.content_host.set_visible_child_name("editor");
+    let Some(rel) = reload.changes.tree_current.borrow().clone() else {
+        reload
+            .editor
+            .show_none("Select a file", "Choose a path in the repository tree.");
+        return;
+    };
+    if tree_current_is_dir(reload, &rel) {
+        reload.editor.show_none(
+            "Folder",
+            "Expand with Right, or create files in this folder.",
+        );
+        return;
+    }
+    if reload.editor.shows(&rel) {
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::load_file(&repo, &rel) {
+        Ok(file) => present_worktree_file(reload, &repo, &file),
+        Err(_) => reload
+            .editor
+            .show_none("Select a file", "Choose a path in the repository tree."),
+    }
 }
 
 fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::Propagation {
@@ -5905,10 +5988,10 @@ fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::
             }
             reload.changes.tree_current.replace(None);
             highlight_tree_place(reload);
+            reload.content_host.set_visible_child_name("editor");
             reload
-                .preview
-                .set_empty_copy("Select a file", "Choose a path in the repository tree.");
-            reload.preview.show_none();
+                .editor
+                .show_none("Select a file", "Choose a path in the repository tree.");
         }
         SidebarKey::Stage | SidebarKey::Unstage => return glib::Propagation::Stop,
     }
@@ -6575,19 +6658,14 @@ fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, loa
         return;
     }
     reload.sidebar_stack.set_visible_child_name("changes");
-    reload.content_host.set_visible_child_name("preview");
     reload.changes.tab_bar.set_visible(true);
     if reload.changes.tab.get() == workdir::RepoTab::Repository {
         reload.changes.composer.set_visible(false);
-        if reload.changes.tree_current.borrow().is_none() {
-            reload
-                .preview
-                .set_empty_copy("Select a file", "Choose a path in the repository tree.");
-            reload.preview.show_none();
-        }
+        show_repository_editor(reload);
         sync_changes_file_actions(reload);
         return;
     }
+    reload.content_host.set_visible_child_name("preview");
     if status.is_clean() {
         reload.changes.current.replace(None);
         reload.changes.composer.set_visible(false);

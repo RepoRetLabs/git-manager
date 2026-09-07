@@ -595,6 +595,8 @@ fn copy_dir_all(src: &Path, dest: &Path) -> Result<(), WorkdirError> {
 }
 
 /// Worktree bytes as After-only preview data. No filters.
+/// Tree open uses [`load_file`]; Commits/History tests still call this.
+#[allow(dead_code)]
 pub fn load_preview(workdir: &Path, rel: &Path) -> Result<FileSides, WorkdirError> {
     let abs = jail_abs(workdir, rel)?;
     if abs.is_dir() {
@@ -613,6 +615,83 @@ pub fn load_preview(workdir: &Path, rel: &Path) -> Result<FileSides, WorkdirErro
         new_text: text,
         binary,
     })
+}
+
+/// Worktree bytes for the Repository editor. No diff sides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeFile {
+    pub rel: PathBuf,
+    pub text: Option<String>,
+    pub binary: bool,
+    pub editable: bool,
+}
+
+/// Files larger than this are not loaded into the editor.
+const EDITOR_TEXT_MAX: u64 = 2 * 1024 * 1024;
+
+pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    if abs.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    if fs::metadata(&abs).map(|meta| meta.len()).unwrap_or(0) > EDITOR_TEXT_MAX {
+        return Ok(WorktreeFile {
+            rel: rel.to_path_buf(),
+            text: None,
+            binary: false,
+            editable: false,
+        });
+    }
+    let bytes = fs::read(&abs).map_err(io_err)?;
+    if bytes.contains(&0) {
+        return Ok(WorktreeFile {
+            rel: rel.to_path_buf(),
+            text: None,
+            binary: true,
+            editable: false,
+        });
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(WorktreeFile {
+            rel: rel.to_path_buf(),
+            text: Some(text),
+            binary: false,
+            editable: true,
+        }),
+        Err(_) => Ok(WorktreeFile {
+            rel: rel.to_path_buf(),
+            text: None,
+            binary: false,
+            editable: false,
+        }),
+    }
+}
+
+/// `<workdir.file_name()>/<rel>` with `/` separators.
+pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirError> {
+    rel_is_safe(rel)?;
+    let repo = workdir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .ok_or(WorkdirError::InvalidName)?;
+    if rel.as_os_str().is_empty() {
+        return Ok(repo.to_string());
+    }
+    let rel_disp = rel
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(name) => name.to_str(),
+            Component::CurDir => None,
+            Component::ParentDir | Component::Prefix(_) | Component::RootDir => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    if rel_disp.is_empty() {
+        Ok(repo.to_string())
+    } else {
+        Ok(format!("{repo}/{rel_disp}"))
+    }
 }
 
 #[cfg(test)]
@@ -993,5 +1072,113 @@ mod tests {
         assert_eq!(sides.old_text, None);
         assert_eq!(sides.new_text.as_deref(), Some("hi\n"));
         assert!(!sides.binary);
+    }
+
+    #[test]
+    fn t6_load_file_is_worktree_file_not_sides() {
+        let tmp = tree();
+        let file = load_file(tmp.path(), Path::new("README.md")).expect("load");
+        assert_eq!(file.rel, PathBuf::from("README.md"));
+        assert_eq!(file.text.as_deref(), Some("hi\n"));
+        assert!(!file.binary);
+        assert!(file.editable);
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub struct WorktreeFile").expect("WorktreeFile");
+        let rest = &SRC[start..];
+        let end = rest.find("pub fn load_file").expect("load_file");
+        let block = &rest[..end];
+        assert!(!block.contains("old_text"));
+        assert!(!block.contains("FileSides"));
+    }
+
+    #[test]
+    fn t7_load_file_skips_align_and_diff_tags() {
+        assert!(!crate::editor::file_uses_diff_tags());
+        const WORKDIR: &str = include_str!("workdir.rs");
+        let start = WORKDIR.find("pub fn load_file").expect("load_file");
+        let rest = &WORKDIR[start..];
+        let end = rest
+            .find("pub fn file_display_path")
+            .expect("file_display_path");
+        let body = &rest[..end];
+        assert!(!body.contains("align_sides"));
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn select_tree_path")
+            .expect("select_tree_path");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn toggle_tree_dir").expect("toggle_tree_dir");
+        let body = &rest[..end];
+        assert!(body.contains("load_file"));
+        assert!(!body.contains("load_preview"));
+        assert!(!body.contains("show_sides"));
+    }
+
+    #[test]
+    fn t8_file_display_path_repo_slash_rel() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let root = tmp.path().join("git-manager");
+        fs::create_dir(&root).expect("repo");
+        let rel = Path::new("crates/app/src/window.rs");
+        assert_eq!(
+            file_display_path(&root, rel).expect("path"),
+            "git-manager/crates/app/src/window.rs"
+        );
+        assert!(matches!(
+            file_display_path(&root, Path::new("..")),
+            Err(WorkdirError::Outside)
+        ));
+        assert!(matches!(
+            file_display_path(&root, Path::new(".git")),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            file_display_path(&root, Path::new(".git/config")),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            file_display_path(Path::new("/"), rel),
+            Err(WorkdirError::InvalidName)
+        ));
+    }
+
+    #[test]
+    fn t9_dir_nul_invalid_utf8_not_editable() {
+        let tmp = tree();
+        assert!(matches!(
+            load_file(tmp.path(), Path::new("src")),
+            Err(WorkdirError::NotFound)
+        ));
+        fs::write(tmp.path().join("nul.bin"), b"a\0b").expect("nul");
+        let bin = load_file(tmp.path(), Path::new("nul.bin")).expect("nul");
+        assert!(bin.binary);
+        assert!(bin.text.is_none());
+        assert!(!bin.editable);
+        fs::write(tmp.path().join("bad.txt"), [0xff, 0xfe, b'x']).expect("utf8");
+        let bad = load_file(tmp.path(), Path::new("bad.txt")).expect("bad");
+        assert!(!bad.binary);
+        assert!(bad.text.is_none());
+        assert!(!bad.editable);
+        let big = vec![b'a'; (EDITOR_TEXT_MAX as usize).saturating_add(1)];
+        fs::write(tmp.path().join("big.txt"), &big).expect("big");
+        let large = load_file(tmp.path(), Path::new("big.txt")).expect("large");
+        assert!(large.text.is_none());
+        assert!(!large.editable);
+        assert!(!large.binary);
+    }
+
+    #[test]
+    fn t10_line_change_only_does_not_hide_worktree_file() {
+        assert!(!crate::editor::file_uses_diff_tags());
+        assert!(!crate::editor::file_hides_unchanged_lines(true));
+        assert!(!crate::editor::file_hides_unchanged_lines(false));
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub struct WorktreeFile").expect("WorktreeFile");
+        let rest = &SRC[start..];
+        let end = rest.find("pub fn load_file").expect("load_file");
+        let block = &rest[..end];
+        assert!(!block.contains("hunk"));
+        assert!(!block.contains("line_change"));
+        assert!(!block.contains("old_text"));
     }
 }

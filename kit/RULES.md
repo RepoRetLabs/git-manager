@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.53"
+version: "2.7.55"
 status: current
 audience:
   - developers
@@ -150,6 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
 | Worktree file tree | `crates/app/src/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
+| Repository single-pane file | `crates/app/src/editor.rs` — Repository tab file surface (not Before/After) |
 | Tools terminal | `crates/app/src/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
 | Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
@@ -180,7 +181,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| repo-v2 annex | [docs/plan/repo-v2/](../docs/plan/repo-v2/) — open (S1 accent + click shipped; S2 single-pane file) |
+| repo-v2 annex | [docs/plan/repo-v2/](../docs/plan/repo-v2/) — open (S2 single-pane file shipped; S3 edit + Save) |
 | repo-v1 annex | [docs/plan/archive/repo-v1/](../docs/plan/archive/repo-v1/) — archaeology (S0–S1 shipped) |
 | library-v4 annex | [docs/plan/archive/library-v4/](../docs/plan/archive/library-v4/) — archaeology (S0–S1 shipped) |
 | library-v3 annex | [docs/plan/archive/library-v3/](../docs/plan/archive/library-v3/) — archaeology (S0–S2 shipped) |
@@ -343,6 +344,8 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.55 | repo-v2 S2 shipped (single-pane file); S3 next (2026-09-06) |
+| 2.7.54 | Map `editor.rs` (Repository single-pane file); repo-v2 S2 shipped (2026-09-06) |
 | 2.7.53 | repo-v2 S1 shipped (tree accent + click); S2 next (2026-09-06) |
 | 2.7.52 | Map repo-v2 Optional annex (Repository file editor) (2026-09-06) |
 | 2.7.51 | Archive library-v4 annex (S0–S1 shipped) (2026-09-06) |

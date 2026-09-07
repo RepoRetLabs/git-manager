@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree accent selection, mouse click, and a jailed single-pane editor (undo/redo, find/replace, save, path).
-version: "1.0.1"
+version: "1.0.2"
 status: draft
 audience:
   - ai-agents
@@ -252,6 +252,8 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | Tree accent + click ship. Open still uses `FileSides` After-only `PreviewPane` |
@@ -260,6 +262,17 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 | **Allow** | `editor.rs`; `workdir.rs` `load_file` / display path; `window.rs` editor page; T6–T10; L4 listed for S2; annex; workboard |
 | **Deny** | Save/write; Find/Replace chrome; diff tags on the editor; changing Commits/History `PreviewPane` |
 | **Exit** | T6–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Single-pane read-only editor + display path ship |
+| **Issue** | Buffer is not editable; no undo; no Save |
+| **Fix** | `write_file`; dirty/leave; Save + Ctrl+S; undo; focus-proceed; T11–T16 |
+| **Allow** | `write_file`; dirty/leave; Save + Ctrl+S; `enable_undo(true)` / `editable(true)`; focus-proceed; T11–T16; SECURITY; L4 listed for S3; annex; workboard |
+| **Deny** | Autosave; GtkSource `FileSaver` / `FileLoader`; writing `.git`; clobber dirty; Find/Replace chrome |
+| **Exit** | T11–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -307,5 +320,6 @@ Rollback: revert the phase commit. Do not leave Repository files on `show_sides`
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: single-pane file + display path + T6–T10; S3 brief filled (2026-09-06) |
 | 1.0.1 | S1: tree accent + pointer press select + T1–T5; S2 brief filled (2026-09-06) |
 | 1.0.0 | S0: evaluation + Repository editor map + QA T1–T20 (2026-09-06) |
