@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview tables hug their content (they no longer stretch the last row or the pane width). Inline backtick code wraps instead of widening the document; fenced code still scrolls horizontally.
 - The Tools overlay has no drop shadow when it is open (dimming stays off).
 - The Tools overlay no longer steals focus from the Repository file. Click the remaining editor space to type while the pane is open.
 - Opening, closing, or maximizing the Tools overlay insets the Repository editor (and GitHub / conflict wizard) on the same spring as the pane. Wrap is frozen during the motion so the file view slides instead of reflowing every frame.

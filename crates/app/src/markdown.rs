@@ -1024,6 +1024,42 @@ mod tests {
         assert!(!table_body.contains("https://"));
     }
 
+    #[test]
+    fn t21_table_hugs_content_no_last_row_stretch() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_table_widget").expect("table widget");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_cell").expect("cell")];
+        assert!(body.contains("hexpand(false)"));
+        assert!(body.contains("vexpand(false)"));
+        assert!(body.contains("valign(gtk::Align::Start)"));
+        assert!(body.contains("column_homogeneous(false)"));
+        let cell_at = EDITOR.find("fn md_table_cell").expect("cell");
+        let cell = &EDITOR[cell_at..EDITOR.find("fn md_align_xalign").expect("xalign")];
+        assert!(cell.contains("set_hexpand(false)"));
+        assert!(cell.contains("set_vexpand(false)"));
+        assert!(!cell.contains("set_hexpand(true)"));
+    }
+
+    #[test]
+    fn t22_inline_code_chip_wraps() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_code_chip").expect("chip");
+        let body = &EDITOR[start..start + 500];
+        assert!(body.contains("wrap(true)"));
+        assert!(body.contains("WrapMode::WordChar"));
+    }
+
+    #[test]
+    fn t23_markdown_preview_constrains_width() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("md_box.add_css_class(\"repo-md\")")
+            .expect("repo-md");
+        let body = &EDITOR[start..start + 500];
+        assert!(body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
+        assert!(!body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
+    }
+
     fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {
         let start = css.find(opener).expect(opener);
         let rest = &css[start..];

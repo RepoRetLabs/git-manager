@@ -474,7 +474,7 @@ impl EditorPane {
         md_box.set_margin_bottom(8);
         md_box.add_css_class("repo-md");
         let md_scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .overlay_scrolling(true)
             .hexpand(true)
@@ -975,6 +975,8 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     host.add_css_class("repo-md-fence");
     host.set_hexpand(true);
+    host.set_vexpand(false);
+    host.set_valign(gtk::Align::Start);
     if let Some(info) = language {
         if !info.is_empty() {
             let lang = gtk::Label::builder()
@@ -991,6 +993,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .propagate_natural_height(true)
         .overlay_scrolling(true)
         .hexpand(true)
+        .vexpand(false)
         .child(&view)
         .build();
     host.append(&scroll);
@@ -1007,6 +1010,12 @@ fn md_table_widget(
     let grid = gtk::Grid::builder()
         .column_spacing(0)
         .row_spacing(0)
+        .column_homogeneous(false)
+        .row_homogeneous(false)
+        .hexpand(false)
+        .vexpand(false)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
         .css_classes(["repo-md-table"])
         .build();
     for (col, cell) in header.iter().enumerate() {
@@ -1035,8 +1044,11 @@ fn md_table_widget(
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)
+        .propagate_natural_width(false)
         .overlay_scrolling(true)
         .hexpand(true)
+        .vexpand(false)
+        .valign(gtk::Align::Start)
         .child(&grid)
         .build();
     scroll.upcast()
@@ -1051,8 +1063,11 @@ fn md_table_cell(
 ) -> gtk::Widget {
     let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cell.add_css_class(if header { "repo-md-th" } else { "repo-md-td" });
-    cell.set_hexpand(true);
+    cell.set_hexpand(false);
+    cell.set_vexpand(false);
+    cell.set_halign(gtk::Align::Fill);
     let inner = md_inlines_widget(children, workdir, file_rel);
+    inner.set_hexpand(false);
     md_table_apply_align(&inner, align);
     cell.append(&inner);
     cell.upcast()
@@ -1143,6 +1158,7 @@ fn md_inline_row(nodes: &[MdInline]) -> gtk::Widget {
     }
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     row.set_hexpand(true);
+    row.set_vexpand(false);
     row.set_valign(gtk::Align::Start);
     let mut run: Vec<MdInline> = Vec::new();
     for node in nodes {
@@ -1167,6 +1183,9 @@ fn md_code_chip(code: &str) -> gtk::Widget {
     gtk::Label::builder()
         .label(code)
         .selectable(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
         .css_classes(["repo-md-code-inline"])
         .valign(gtk::Align::Center)
         .build()

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.94.0"
+version: "1.95.0"
 status: current
 audience:
   - ai-agents
@@ -47,7 +47,7 @@ last_updated: "2026-09-07"
 | S0 | Register annex + evaluation + QA T1–T20 | `done` | `aafe694` | Tracker: [md-v2/OOO.md](./plan/md-v2/OOO.md) |
 | S1 | GFM table IR (`ENABLE_TABLES`) | `done` | `a25afd8` | T1–T8; [s1.md](./plan/md-v2/s1.md) |
 | S2 | Heading underlines + inline code chips | `done` | `b0d4729` | T9–T14; [s2.md](./plan/md-v2/s2.md) |
-| S3 | Fence pre-panel + table Grid | `done` | — | T15–T20; [s3.md](./plan/md-v2/s3.md) |
+| S3 | Fence pre-panel + table Grid | `done` | `9021f4a` | T15–T20; [s3.md](./plan/md-v2/s3.md) |
 
 ### Last program — md-v1 (complete)
 
@@ -127,7 +127,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S3** Fence chrome and table Grid (T15–T20); archive next.
+- 2026-09-07 Preview tables hug content; inline code wraps (T21–T23).
+- 2026-09-07 **S3** Fence chrome and table Grid (T15–T20) (`9021f4a`); archive next.
 - 2026-09-07 **S2** Heading underlines and inline code chips (T9–T14) (`b0d4729`).
 - 2026-09-07 **S1** GFM table IR (T1–T8) (`a25afd8`).
 - 2026-09-07 Registered **md-v2**. S0 Preview typography + GFM tables + QA T1–T20 (`aafe694`).
