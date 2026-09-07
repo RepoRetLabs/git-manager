@@ -175,6 +175,7 @@ pub(crate) struct EditorPane {
     md_mode: gtk::Box,
     preview_btn: gtk::ToggleButton,
     source_btn: gtk::ToggleButton,
+    md_workdir: Rc<RefCell<Option<PathBuf>>>,
 }
 
 impl EditorPane {
@@ -497,6 +498,8 @@ impl EditorPane {
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let header_path = Rc::new(RefCell::new(String::new()));
+        let current_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let md_workdir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
         preview_btn.connect_toggled(clone!(
             #[strong]
             pages,
@@ -504,11 +507,20 @@ impl EditorPane {
             md_box,
             #[strong]
             buf,
+            #[strong]
+            current_rel,
+            #[strong]
+            md_workdir,
             move |btn| {
                 if !btn.is_active() {
                     return;
                 }
-                fill_markdown_preview(&md_box, &buf_text(&buf));
+                fill_markdown_preview(
+                    &md_box,
+                    &buf_text(&buf),
+                    md_workdir.borrow().as_deref(),
+                    current_rel.borrow().as_deref(),
+                );
                 pages.set_visible_child_name("markdown");
             }
         ));
@@ -562,7 +574,7 @@ impl EditorPane {
             original,
             on_dirty,
             save,
-            current_rel: Rc::new(RefCell::new(None)),
+            current_rel,
             search_bar,
             find_entry,
             replace_entry,
@@ -575,6 +587,7 @@ impl EditorPane {
             md_mode,
             preview_btn,
             source_btn,
+            md_workdir,
         }
     }
 
@@ -692,6 +705,7 @@ impl EditorPane {
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
         self.md_mode.set_visible(false);
+        self.md_workdir.replace(None);
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("none");
     }
@@ -709,6 +723,7 @@ impl EditorPane {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.binary.set_description(Some(message));
         self.md_mode.set_visible(false);
+        self.md_workdir.replace(None);
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
     }
@@ -720,6 +735,7 @@ impl EditorPane {
         abs_tooltip: Option<&str>,
         text: &str,
         language_path: &Path,
+        workdir: Option<&Path>,
     ) {
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
@@ -731,6 +747,8 @@ impl EditorPane {
         self.set_editable_view(true);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.md_workdir
+            .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
             self.md_mode.set_visible(true);
             self.rebuild_markdown_preview();
@@ -744,7 +762,12 @@ impl EditorPane {
     }
 
     fn rebuild_markdown_preview(&self) {
-        fill_markdown_preview(&self.md_box, &self.buffer_text());
+        fill_markdown_preview(
+            &self.md_box,
+            &self.buffer_text(),
+            self.md_workdir.borrow().as_deref(),
+            self.current_rel.borrow().as_deref(),
+        );
     }
 
     fn show_source_page(&self) {
@@ -858,14 +881,23 @@ fn clear_box(box_: &gtk::Box) {
     }
 }
 
-fn fill_markdown_preview(host: &gtk::Box, text: &str) {
+fn fill_markdown_preview(
+    host: &gtk::Box,
+    text: &str,
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) {
     clear_box(host);
     for block in markdown::parse_markdown(text) {
-        host.append(&md_block_widget(&block));
+        host.append(&md_block_widget(&block, workdir, file_rel));
     }
 }
 
-fn md_block_widget(block: &MdBlock) -> gtk::Widget {
+fn md_block_widget(
+    block: &MdBlock,
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> gtk::Widget {
     match block {
         MdBlock::Heading { level, children } => {
             let label = md_text_label(&inline_markup(children));
@@ -878,12 +910,12 @@ fn md_block_widget(block: &MdBlock) -> gtk::Widget {
             label.add_css_class(class);
             label.upcast()
         }
-        MdBlock::Paragraph(children) => md_text_label(&inline_markup(children)).upcast(),
+        MdBlock::Paragraph(children) => md_inlines_widget(children, workdir, file_rel),
         MdBlock::Quote(inner) => {
             let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            box_.set_margin_start(12);
+            box_.add_css_class("repo-md-quote");
             for child in inner {
-                box_.append(&md_block_widget(child));
+                box_.append(&md_block_widget(child, workdir, file_rel));
             }
             box_.upcast()
         }
@@ -904,7 +936,7 @@ fn md_block_widget(block: &MdBlock) -> gtk::Widget {
                 let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 col.set_hexpand(true);
                 for child in item {
-                    col.append(&md_block_widget(child));
+                    col.append(&md_block_widget(child, workdir, file_rel));
                 }
                 row.append(&bullet);
                 row.append(&col);
@@ -912,19 +944,72 @@ fn md_block_widget(block: &MdBlock) -> gtk::Widget {
             }
             box_.upcast()
         }
-        MdBlock::Code { body, .. } => {
-            let label = gtk::Label::builder()
-                .label(body)
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::Char)
-                .xalign(0.0)
-                .selectable(true)
-                .css_classes(["monospace"])
-                .build();
-            label.upcast()
-        }
+        MdBlock::Code { language, body } => md_fence_view(language.as_deref(), body),
         MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
     }
+}
+
+fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
+    let buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    theme::bind_sourceview_scheme(&buf);
+    if let Some(info) = language {
+        let dummy = PathBuf::from(format!("snippet.{info}"));
+        let guessed =
+            sourceview5::LanguageManager::default().guess_language(Some(dummy.as_path()), None);
+        buf.set_language(guessed.as_ref());
+    }
+    buf.set_text(body);
+    let view = sourceview5::View::builder()
+        .buffer(&buf)
+        .editable(false)
+        .cursor_visible(false)
+        .monospace(true)
+        .show_line_numbers(false)
+        .wrap_mode(gtk::WrapMode::Char)
+        .hexpand(true)
+        .css_classes(["repo-md-code"])
+        .build();
+    view.upcast()
+}
+
+fn md_inlines_widget(
+    nodes: &[MdInline],
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> gtk::Widget {
+    if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
+        return md_text_label(&inline_markup(nodes)).upcast();
+    }
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let mut run: Vec<MdInline> = Vec::new();
+    for node in nodes {
+        match node {
+            MdInline::Image { src, alt } => {
+                if !run.is_empty() {
+                    box_.append(&md_text_label(&inline_markup(&run)));
+                    run.clear();
+                }
+                if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
+                    if let Some(abs) = markdown::resolve_md_image(workdir, file_rel, src) {
+                        let picture = gtk::Picture::for_filename(&abs);
+                        picture.set_can_shrink(true);
+                        picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                        picture.set_halign(gtk::Align::Start);
+                        box_.append(&picture);
+                        continue;
+                    }
+                }
+                if !alt.is_empty() {
+                    box_.append(&md_text_label(&glib::markup_escape_text(alt)));
+                }
+            }
+            other => run.push(other.clone()),
+        }
+    }
+    if !run.is_empty() {
+        box_.append(&md_text_label(&inline_markup(&run)));
+    }
+    box_.upcast()
 }
 
 fn md_text_label(markup: &str) -> gtk::Label {

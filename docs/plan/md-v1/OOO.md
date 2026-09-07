@@ -1,7 +1,7 @@
 ---
 title: "md-v1 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a native GTK markdown viewer on the Repository file pane (pulldown-cmark events to widgets, Preview/Source toggle, no WebKit).
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -234,6 +234,8 @@ S2 is **`done`**. Tracker: [s2.md](./s2.md).
 
 ### S3
 
+S3 is **`done`**. Tracker: [s3.md](./s3.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S2) Preview is labels; fences are monospace; images are alt text |
@@ -286,6 +288,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3 shipped (fences + jailed images); archive next (2026-09-07) |
 | 1.0.2 | S2 shipped (Preview/Source); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (parser IR); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T20 (2026-09-07) |

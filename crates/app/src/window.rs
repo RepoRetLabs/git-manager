@@ -6658,9 +6658,14 @@ fn present_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Wo
         .ok()
         .map(|path| path.to_string_lossy().into_owned());
     if let Some(text) = file.text.as_deref() {
-        reload
-            .editor
-            .show_file(&file.rel, &display, tooltip.as_deref(), text, &file.rel);
+        reload.editor.show_file(
+            &file.rel,
+            &display,
+            tooltip.as_deref(),
+            text,
+            &file.rel,
+            Some(repo),
+        );
         return;
     }
     let message = if file.binary {

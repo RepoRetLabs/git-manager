@@ -368,3 +368,18 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .commit-hash.copied {
   opacity: 0.45;
 }
+
+/* Repository markdown Preview. Named GTK colors only. */
+.repo-md {
+  color: @theme_fg_color;
+}
+
+.repo-md-quote {
+  border-inline-start: 3px solid @borders;
+  padding-inline-start: 12px;
+}
+
+.repo-md-code {
+  background-color: alpha(@theme_fg_color, 0.06);
+  padding: 8px;
+}

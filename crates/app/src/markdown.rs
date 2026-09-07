@@ -1,8 +1,10 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
+
+use crate::workdir;
 
 /// Inline node. HTML is never represented.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +70,36 @@ pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
         return None;
     }
     Some(trimmed)
+}
+
+/// Resolve a markdown image against the open file’s directory, then jail.
+/// `http(s):`, absolute paths, `..`, and `.git` yield `None`.
+#[must_use]
+pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<PathBuf> {
+    let src = sanitize_md_ref(src)?;
+    let lower = src.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        return None;
+    }
+    let src_path = Path::new(src);
+    if src_path.is_absolute() {
+        return None;
+    }
+    if src_path.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::Prefix(_) | Component::RootDir
+        ) || matches!(c, Component::Normal(name) if name == ".git")
+    }) {
+        return None;
+    }
+    let rel = match file_rel.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(src_path),
+        _ => PathBuf::from(src),
+    };
+    workdir::jail_abs(workdir, &rel)
+        .ok()
+        .filter(|path| path.is_file())
 }
 
 /// Parse CommonMark with no extra options. HTML events are omitted.
@@ -317,6 +349,7 @@ fn write_plain(inlines: &[MdInline], out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn texts(blocks: &[MdBlock]) -> String {
         let mut out = String::new();
@@ -585,5 +618,67 @@ mod tests {
         assert!(cell.to_ascii_lowercase().contains("markdown"));
         assert!(cell.to_ascii_lowercase().contains("webkit"));
         assert!(cell.contains("not WebKit") || cell.contains("not a web"));
+    }
+
+    #[test]
+    fn t17_fenced_preview_guesses_language_from_info() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..start + 900];
+        assert!(body.contains("guess_language"));
+        assert!(body.contains("snippet."));
+        assert!(body.contains("language"));
+    }
+
+    #[test]
+    fn t18_relative_image_jails_from_file_dir() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        fs::create_dir_all(tmp.path().join("docs")).expect("docs");
+        fs::write(tmp.path().join("docs/note.md"), "#\n").expect("md");
+        fs::write(tmp.path().join("docs/pic.png"), b"png").expect("png");
+        let abs =
+            resolve_md_image(tmp.path(), Path::new("docs/note.md"), "./pic.png").expect("relative");
+        assert!(abs.ends_with("pic.png"));
+        assert!(abs.starts_with(tmp.path()));
+        let also = resolve_md_image(tmp.path(), Path::new("docs/note.md"), "pic.png");
+        assert!(also.is_some());
+    }
+
+    #[test]
+    fn t19_image_src_dotdot_absolute_git_http_omitted() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        fs::create_dir_all(tmp.path().join("docs")).expect("docs");
+        fs::create_dir_all(tmp.path().join(".git")).expect("git");
+        fs::write(tmp.path().join("docs/note.md"), "#\n").expect("md");
+        fs::write(tmp.path().join("root.png"), b"png").expect("root");
+        fs::write(tmp.path().join(".git/x.png"), b"png").expect("gitpng");
+        fs::write(tmp.path().join("docs/pic.png"), b"png").expect("pic");
+        assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "../root.png").is_none());
+        assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "/tmp/x.png").is_none());
+        assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), ".git/x.png").is_none());
+        assert!(
+            resolve_md_image(tmp.path(), Path::new("docs/note.md"), "http://ex/a.png").is_none()
+        );
+        assert!(
+            resolve_md_image(tmp.path(), Path::new("docs/note.md"), "https://ex/a.png").is_none()
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
+        let body = &EDITOR[start..start + 1600];
+        assert!(body.contains("resolve_md_image"));
+        assert!(body.contains("Picture"));
+    }
+
+    #[test]
+    fn t20_repo_md_css_no_hardcoded_rgb() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let start = CSS.find(".repo-md {").expect(".repo-md");
+        let chunk = &CSS[start..];
+        assert!(chunk.contains(".repo-md-quote"));
+        assert!(chunk.contains(".repo-md-code"));
+        assert!(
+            !chunk.contains('#'),
+            "repo-md CSS must not hardcode RGB: {chunk}"
+        );
     }
 }
