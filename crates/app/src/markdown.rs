@@ -1044,6 +1044,10 @@ mod tests {
         assert!(body.contains("vexpand(false)"));
         assert!(body.contains("valign(gtk::Align::Start)"));
         assert!(body.contains("column_homogeneous(false)"));
+        assert!(
+            !body.contains("ScrolledWindow"),
+            "table must not sit in a ScrolledWindow (min-height gap under the grid)"
+        );
         let cell_at = EDITOR.find("fn md_table_cell").expect("cell");
         let cell = &EDITOR[cell_at..EDITOR.find("fn md_align_xalign").expect("xalign")];
         assert!(cell.contains("set_hexpand(false)"));

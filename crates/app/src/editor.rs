@@ -1040,18 +1040,7 @@ fn md_table_widget(
             );
         }
     }
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .propagate_natural_width(false)
-        .overlay_scrolling(true)
-        .hexpand(true)
-        .vexpand(false)
-        .valign(gtk::Align::Start)
-        .child(&grid)
-        .build();
-    scroll.upcast()
+    grid.upcast()
 }
 
 fn md_table_cell(
