@@ -142,6 +142,8 @@ pub enum TreeMenuItem {
     Paste,
     Rename,
     Delete,
+    ExpandAll,
+    CollapseAll,
 }
 
 #[must_use]
@@ -154,11 +156,15 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
+            TreeMenuItem::ExpandAll,
+            TreeMenuItem::CollapseAll,
         ],
         TreeMenuTarget::Empty => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
             TreeMenuItem::Paste,
+            TreeMenuItem::ExpandAll,
+            TreeMenuItem::CollapseAll,
         ],
     }
 }
@@ -177,6 +183,8 @@ pub enum TreeMenuAction {
     Paste,
     Rename,
     Delete,
+    ExpandAll,
+    CollapseAll,
 }
 
 #[must_use]
@@ -188,6 +196,8 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::Paste => TreeMenuAction::Paste,
         TreeMenuItem::Rename => TreeMenuAction::Rename,
         TreeMenuItem::Delete => TreeMenuAction::Delete,
+        TreeMenuItem::ExpandAll => TreeMenuAction::ExpandAll,
+        TreeMenuItem::CollapseAll => TreeMenuAction::CollapseAll,
     }
 }
 
@@ -201,6 +211,8 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
         TreeMenuItem::Paste => "tree.paste",
         TreeMenuItem::Rename => "tree.rename",
         TreeMenuItem::Delete => "tree.delete",
+        TreeMenuItem::ExpandAll => "tree.expand-all",
+        TreeMenuItem::CollapseAll => "tree.collapse-all",
     }
 }
 
@@ -737,10 +749,56 @@ fn collect_files(workdir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
-/// Matching files plus ancestor directories. Empty folders are omitted.
-/// Directories are marked expanded. Same dirs-first sort as `list_children`.
+/// Every worktree directory under `workdir`. Skips `.git`.
+pub fn list_all_dirs(workdir: &Path) -> Result<HashSet<PathBuf>, WorkdirError> {
+    let mut out = HashSet::new();
+    collect_dirs(workdir, Path::new(""), &mut out)?;
+    Ok(out)
+}
+
+fn collect_dirs(
+    workdir: &Path,
+    rel: &Path,
+    out: &mut HashSet<PathBuf>,
+) -> Result<(), WorkdirError> {
+    for node in list_children(workdir, rel)? {
+        if node.is_dir {
+            out.insert(node.rel.clone());
+            collect_dirs(workdir, &node.rel, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Ancestor directories of files matching `query`. Empty query: empty set.
 #[must_use]
-pub fn filter_tree_rows(files: &[PathBuf], query: &str) -> Vec<VisibleRow> {
+pub fn filter_match_dirs(files: &[PathBuf], query: &str) -> HashSet<PathBuf> {
+    let mut dirs = HashSet::new();
+    if !tree_filter_active(query) {
+        return dirs;
+    }
+    for rel in files {
+        if !tree_path_matches(rel, query) {
+            continue;
+        }
+        let mut parent = parent_rel(rel);
+        while let Some(dir) = parent {
+            dirs.insert(dir.clone());
+            parent = parent_rel(&dir);
+        }
+    }
+    dirs
+}
+
+/// Matching files plus ancestor directories. Empty folders are omitted.
+/// Directories follow `expanded` (not auto-opened). Same dirs-first sort as
+/// `list_children`.
+#[must_use]
+pub fn filter_tree_rows(
+    files: &[PathBuf],
+    query: &str,
+    expanded: &HashSet<PathBuf>,
+) -> Vec<VisibleRow> {
     if !tree_filter_active(query) {
         return Vec::new();
     }
@@ -749,10 +807,10 @@ pub fn filter_tree_rows(files: &[PathBuf], query: &str) -> Vec<VisibleRow> {
         .filter(|rel| tree_path_matches(rel, query))
         .map(PathBuf::as_path)
         .collect();
-    rows_for_hits(&hits)
+    rows_for_hits(&hits, expanded)
 }
 
-fn rows_for_hits(hits: &[&Path]) -> Vec<VisibleRow> {
+fn rows_for_hits(hits: &[&Path], expanded: &HashSet<PathBuf>) -> Vec<VisibleRow> {
     let mut dirs = HashSet::new();
     for hit in hits {
         let mut parent = parent_rel(hit);
@@ -788,7 +846,7 @@ fn rows_for_hits(hits: &[&Path]) -> Vec<VisibleRow> {
         sort_nodes(nodes);
     }
     let mut out = Vec::new();
-    walk_filter_kids(Path::new(""), 0, &kids, &mut out);
+    walk_filter_kids(Path::new(""), 0, &kids, expanded, &mut out);
     out
 }
 
@@ -796,6 +854,7 @@ fn walk_filter_kids(
     parent: &Path,
     depth: usize,
     kids: &HashMap<PathBuf, Vec<TreeNode>>,
+    expanded: &HashSet<PathBuf>,
     out: &mut Vec<VisibleRow>,
 ) {
     let Some(nodes) = kids.get(parent) else {
@@ -804,13 +863,14 @@ fn walk_filter_kids(
     for node in nodes {
         let is_dir = node.is_dir;
         let child = node.rel.clone();
+        let is_expanded = is_dir && expanded.contains(&child);
         out.push(VisibleRow {
             node: node.clone(),
             depth,
-            expanded: is_dir,
+            expanded: is_expanded,
         });
-        if is_dir {
-            walk_filter_kids(&child, depth + 1, kids, out);
+        if is_expanded {
+            walk_filter_kids(&child, depth + 1, kids, expanded, out);
         }
     }
 }
@@ -2161,7 +2221,9 @@ mod tests {
             PathBuf::from("docs/guide.md"),
             PathBuf::from("empty/never.rs"),
         ];
-        let rows = filter_tree_rows(&files, "*.md");
+        let mut open = HashSet::new();
+        open.insert(PathBuf::from("docs"));
+        let rows = filter_tree_rows(&files, "*.md", &open);
         assert!(rows
             .iter()
             .any(|row| row.node.rel == Path::new("README.md")));
@@ -2176,7 +2238,7 @@ mod tests {
         assert!(!rows
             .iter()
             .any(|row| row.node.rel == Path::new("src/main.rs")));
-        assert!(filter_tree_rows(&files, "   ").is_empty());
+        assert!(filter_tree_rows(&files, "   ", &HashSet::new()).is_empty());
     }
 
     #[test]
@@ -2186,7 +2248,10 @@ mod tests {
             PathBuf::from("alpha/a.rs"),
             PathBuf::from("beta/b.rs"),
         ];
-        let rows = filter_tree_rows(&files, "*");
+        let mut open = HashSet::new();
+        open.insert(PathBuf::from("alpha"));
+        open.insert(PathBuf::from("beta"));
+        let rows = filter_tree_rows(&files, "*", &open);
         assert!(rows[0].node.is_dir);
         assert_eq!(rows[0].node.name, "alpha");
         let names: Vec<&str> = rows.iter().map(|row| row.node.name.as_str()).collect();
@@ -2273,5 +2338,112 @@ mod tests {
         let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
         assert!(!tree.contains("Filter files"));
         assert!(!tree.contains("<Ctrl><Shift>f"));
+    }
+
+    #[test]
+    fn t5_tree_filter_collapsed_hides_nested() {
+        let files = [
+            PathBuf::from("README.md"),
+            PathBuf::from("src/main.rs"),
+            PathBuf::from("docs/guide.md"),
+            PathBuf::from("empty/never.rs"),
+        ];
+        let rows = filter_tree_rows(&files, "*.md", &HashSet::new());
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("README.md")));
+        assert!(rows
+            .iter()
+            .any(|row| { row.node.rel == Path::new("docs") && row.node.is_dir && !row.expanded }));
+        assert!(!rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("docs/guide.md")));
+        assert!(!rows.iter().any(|row| row.node.rel == Path::new("src")));
+        assert!(!rows.iter().any(|row| row.node.rel == Path::new("empty")));
+    }
+
+    #[test]
+    fn t6_tree_filter_expanded_shows_nested() {
+        let files = [
+            PathBuf::from("README.md"),
+            PathBuf::from("docs/guide.md"),
+            PathBuf::from("src/main.rs"),
+        ];
+        let mut open = HashSet::new();
+        open.insert(PathBuf::from("docs"));
+        let rows = filter_tree_rows(&files, "*.md", &open);
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("docs") && row.expanded));
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("docs/guide.md") && row.depth == 1));
+    }
+
+    #[test]
+    fn t7_tree_menu_includes_expand_collapse_all() {
+        for target in [
+            TreeMenuTarget::File,
+            TreeMenuTarget::Folder,
+            TreeMenuTarget::Empty,
+        ] {
+            let items = tree_menu_items(target);
+            assert!(items.contains(&TreeMenuItem::ExpandAll), "{target:?}");
+            assert!(items.contains(&TreeMenuItem::CollapseAll), "{target:?}");
+        }
+    }
+
+    #[test]
+    fn t8_tree_menu_expand_collapse_action_names() {
+        assert_eq!(
+            tree_menu_action_name(TreeMenuItem::ExpandAll),
+            "tree.expand-all"
+        );
+        assert_eq!(
+            tree_menu_action_name(TreeMenuItem::CollapseAll),
+            "tree.collapse-all"
+        );
+        assert_eq!(
+            tree_menu_action(TreeMenuItem::ExpandAll),
+            TreeMenuAction::ExpandAll
+        );
+        assert_eq!(
+            tree_menu_action(TreeMenuItem::CollapseAll),
+            TreeMenuAction::CollapseAll
+        );
+    }
+
+    #[test]
+    fn t9_apply_tree_rows_passes_expanded() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW.find("fn apply_tree_rows").expect("apply_tree_rows");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn fill_tree_rows").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("filter_tree_rows"));
+        assert!(body.contains("&reload.changes.expanded.borrow()"));
+    }
+
+    #[test]
+    fn t10_wire_tree_context_menu_expand_collapse() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn wire_tree_context_menu")
+            .expect("wire_tree_context_menu");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn handle_tree_menu").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("expand-all"));
+        assert!(body.contains("collapse-all"));
+        let expand_at = WINDOW.find("fn tree_expand_all").expect("tree_expand_all");
+        let collapse_at = WINDOW
+            .find("fn tree_collapse_all")
+            .expect("tree_collapse_all");
+        let expand = &WINDOW[expand_at..collapse_at];
+        assert!(expand.contains("apply_tree_rows"));
+        assert!(!expand.contains("refresh_tree"));
+        let collapse = &WINDOW[collapse_at..collapse_at + 400];
+        assert!(collapse.contains("apply_tree_rows"));
+        assert!(collapse.contains("expanded.borrow_mut().clear()"));
     }
 }

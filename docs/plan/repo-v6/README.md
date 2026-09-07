@@ -1,7 +1,7 @@
 ---
 title: "repo-v6 — program annex"
 description: Owns the repo-v6 annex index (tree filter glob prefix matching, no auto-expand, Expand All / Collapse All on right-click). Open only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -24,8 +24,8 @@ last_updated: "2026-09-07"
 | Field | Value |
 |-------|--------|
 | **Program id** | `repo-v6` |
-| **Status** | `active` |
-| **Next phase** | S2 — must match the board `active` row |
+| **Status** | `active` (S0–S2 shipped; archive next) |
+| **Next phase** | none |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
 
 ## Contents of this annex
@@ -35,6 +35,7 @@ last_updated: "2026-09-07"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, evaluation, QA T1–T10, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (prefix glob) |
+| [s2.md](./s2.md) | S2 Progress Tracker (Expand All / Collapse All) |
 
 ## Rules
 

@@ -5961,6 +5961,8 @@ fn wire_tree_context_menu(reload: &HistoryReload) {
     ));
     group.add_action(&reload.changes.tree_paste);
     add("delete", workdir::TreeMenuItem::Delete);
+    add("expand-all", workdir::TreeMenuItem::ExpandAll);
+    add("collapse-all", workdir::TreeMenuItem::CollapseAll);
     reload
         .changes
         .files_page
@@ -6008,7 +6010,54 @@ fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
         workdir::TreeMenuAction::Paste => tree_paste(reload),
         workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
         workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
+        workdir::TreeMenuAction::ExpandAll => tree_expand_all(reload),
+        workdir::TreeMenuAction::CollapseAll => tree_collapse_all(reload),
     }
+}
+
+fn tree_expand_all(reload: &HistoryReload) {
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_filter_active(&query) {
+        if reload.changes.tree_index.borrow().is_empty() {
+            let Some(repo) = reload.opened_repo.borrow().clone() else {
+                return;
+            };
+            match workdir::list_all_files(&repo) {
+                Ok(files) => {
+                    reload.changes.tree_index.replace(files);
+                }
+                Err(err) => {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                    return;
+                }
+            }
+        }
+        let dirs = workdir::filter_match_dirs(&reload.changes.tree_index.borrow(), &query);
+        *reload.changes.expanded.borrow_mut() = dirs;
+    } else {
+        let Some(repo) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        match workdir::list_all_dirs(&repo) {
+            Ok(dirs) => {
+                *reload.changes.expanded.borrow_mut() = dirs;
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                return;
+            }
+        }
+    }
+    apply_tree_rows(reload);
+}
+
+fn tree_collapse_all(reload: &HistoryReload) {
+    reload.changes.expanded.borrow_mut().clear();
+    apply_tree_rows(reload);
 }
 
 fn hide_tree_menu(reload: &HistoryReload) {
@@ -6110,6 +6159,7 @@ fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             | workdir::TreeMenuItem::Paste
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
+            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
@@ -6123,6 +6173,8 @@ fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             workdir::TreeMenuItem::Paste => "Paste",
             workdir::TreeMenuItem::Rename => "Rename",
             workdir::TreeMenuItem::Delete => "Delete",
+            workdir::TreeMenuItem::ExpandAll => "Expand All",
+            workdir::TreeMenuItem::CollapseAll => "Collapse All",
         };
         section.append(Some(label), Some(workdir::tree_menu_action_name(*item)));
     }
@@ -6366,7 +6418,11 @@ fn apply_tree_rows(reload: &HistoryReload) {
                 }
             }
         }
-        let rows = workdir::filter_tree_rows(&reload.changes.tree_index.borrow(), &query);
+        let rows = workdir::filter_tree_rows(
+            &reload.changes.tree_index.borrow(),
+            &query,
+            &reload.changes.expanded.borrow(),
+        );
         fill_tree_rows(reload, rows);
         return;
     }
@@ -6577,7 +6633,7 @@ fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
         expanded.insert(rel.to_path_buf());
     }
     drop(expanded);
-    refresh_tree(reload);
+    apply_tree_rows(reload);
 }
 
 fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
@@ -6793,7 +6849,7 @@ fn tree_expand_current(reload: &HistoryReload) {
     };
     if workdir::tree_right(row.node.is_dir, row.expanded) == workdir::TreeDrill::Expand {
         reload.changes.expanded.borrow_mut().insert(path);
-        refresh_tree(reload);
+        apply_tree_rows(reload);
     }
 }
 
@@ -6814,7 +6870,7 @@ fn tree_collapse_current(reload: &HistoryReload) {
     match workdir::tree_left(row.node.is_dir, row.expanded) {
         workdir::TreeDrill::Collapse => {
             reload.changes.expanded.borrow_mut().remove(&path);
-            refresh_tree(reload);
+            apply_tree_rows(reload);
         }
         workdir::TreeDrill::Parent => {
             if let Some(parent) = workdir::parent_rel(&path) {

@@ -1,7 +1,7 @@
 ---
 title: "repo-v6 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for prefix glob matching in the Repository tree filter (`*.m` hits `.md`) and Expand All / Collapse All on the tree context menu without auto-expanding filtered folders.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -171,6 +171,8 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S1) prefix glob works; filtered dirs still auto-expand |
@@ -215,5 +217,6 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 shipped (no auto-expand; Expand All / Collapse All); archive next (2026-09-07) |
 | 1.0.1 | S1 shipped (prefix glob); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |
