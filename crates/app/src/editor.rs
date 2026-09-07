@@ -955,13 +955,13 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .strip_suffix("\r\n")
         .or_else(|| body.strip_suffix('\n'))
         .unwrap_or(body);
-    let buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let buf = sourceview5::Buffer::builder()
+        .enable_undo(false)
+        .highlight_syntax(true)
+        .build();
     theme::bind_sourceview_scheme(&buf);
     if let Some(info) = language {
-        let dummy = PathBuf::from(format!("snippet.{info}"));
-        let guessed =
-            sourceview5::LanguageManager::default().guess_language(Some(dummy.as_path()), None);
-        buf.set_language(guessed.as_ref());
+        buf.set_language(md_source_language(info).as_ref());
     }
     buf.set_text(body);
     let view = sourceview5::View::builder()
@@ -1100,6 +1100,48 @@ fn md_copy_fence_text(text: &str) {
     if let Some(display) = gtk::gdk::Display::default() {
         display.clipboard().set_text(text);
     }
+}
+
+fn md_fence_lang_key(info: &str) -> Option<String> {
+    let key = info.trim();
+    if key.is_empty() {
+        None
+    } else {
+        Some(key.to_ascii_lowercase())
+    }
+}
+
+fn md_fence_lang_matches(key: &str, id: &str, name: &str, globs: &[&str]) -> bool {
+    if id.eq_ignore_ascii_case(key) || name.eq_ignore_ascii_case(key) {
+        return true;
+    }
+    let star = format!("*.{key}");
+    globs.iter().any(|glob| {
+        glob.split(';')
+            .any(|part| part.trim().eq_ignore_ascii_case(&star))
+    })
+}
+
+fn md_source_language(info: &str) -> Option<sourceview5::Language> {
+    let key = md_fence_lang_key(info)?;
+    let mgr = sourceview5::LanguageManager::default();
+    if let Some(lang) = mgr.language(&key) {
+        return Some(lang);
+    }
+    if let Some(lang) = mgr.guess_language(Some(Path::new(&format!("file.{key}"))), None) {
+        return Some(lang);
+    }
+    for id in mgr.language_ids() {
+        let Some(lang) = mgr.language(&id) else {
+            continue;
+        };
+        let globs: Vec<String> = lang.globs().iter().map(ToString::to_string).collect();
+        let glob_refs: Vec<&str> = globs.iter().map(String::as_str).collect();
+        if md_fence_lang_matches(&key, id.as_str(), lang.name().as_str(), &glob_refs) {
+            return Some(lang);
+        }
+    }
+    None
 }
 
 fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, group: &gtk::ScrolledWindow) {
@@ -1566,6 +1608,30 @@ fn apply_wrap(view: &sourceview5::View, wrap: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t29_fence_lang_key_matches_id_name_and_globs() {
+        assert_eq!(md_fence_lang_key(" Rust ").as_deref(), Some("rust"));
+        assert_eq!(md_fence_lang_key("JS").as_deref(), Some("js"));
+        assert!(md_fence_lang_key("").is_none());
+        assert!(md_fence_lang_key("   ").is_none());
+        assert!(md_fence_lang_matches("rust", "rust", "Rust", &["*.rs"]));
+        assert!(md_fence_lang_matches("rs", "rust", "Rust", &["*.rs"]));
+        assert!(md_fence_lang_matches(
+            "javascript",
+            "js",
+            "JavaScript",
+            &["*.js;*.mjs"]
+        ));
+        assert!(md_fence_lang_matches("js", "js", "JavaScript", &["*.js"]));
+        assert!(md_fence_lang_matches(
+            "py",
+            "python3",
+            "Python 3",
+            &["*.py"]
+        ));
+        assert!(!md_fence_lang_matches("go", "rust", "Rust", &["*.rs"]));
+    }
 
     #[test]
     fn t26_fence_paper_css_token_is_safe() {

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview colors fenced code with the same GtkSourceView language as Source, using the fence info-string (`rust`, `js`, `py`, …) instead of a dummy filename extension.
 - Repository markdown Preview paints the rounded fenced-code group with the same background as the highlighted text so the panel is one surface. The language label is unchanged.
 - Repository markdown Preview tables no longer leave a large gap under the last row (the grid is not wrapped in a ScrolledWindow).
 - Repository markdown Preview keeps inline backtick code in the same wrapping paragraph (it no longer lays out as extra columns). Tables hug their content; fenced code still scrolls horizontally.
@@ -69,7 +70,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Added
 
 - Repository markdown Preview fenced-code headers have a Copy icon at the top right. Clicking it copies the fence text and flashes **Copied**.
-- Repository **markdown Preview** for `.md` files (Preview / Source in the file header). Preview is GTK widgets rebuilt from the editor buffer, not WebKit. Fenced code uses GtkSourceView language guess; local images stay inside the worktree (no `http(s)`, `..`, or `.git`). Source is the existing editor (Save, Find/Replace). Ctrl+F is still Find.
+- Repository **markdown Preview** for `.md` files (Preview / Source in the file header). Preview is GTK widgets rebuilt from the editor buffer, not WebKit. Fenced code uses the same GtkSourceView languages as Source; local images stay inside the worktree (no `http(s)`, `..`, or `.git`). Source is the existing editor (Save, Find/Replace). Ctrl+F is still Find.
 - Repository tree **file filter** (left of New file / New folder / Delete). Ordered path words and `*` / `?` globs (`*.md`); matching files keep their folders; empty folders drop. Folders stay collapsed unless already expanded or the user chooses **Expand All**. Typing in the field does not delete files. Ctrl+F is still Find in the editor. Incomplete globs are prefix-friendly (`*.m` still lists `.md` files).
 - Repository tree **Rename** (F2 and the context menu). Same-folder basename; dest stays inside the worktree; `.git` and existing names are refused.
 - Repository tree **right-click** menu (New file, New folder, Copy, Paste, Delete, Expand All, Collapse All) using the same jailed helpers as the toolbar and keys. Paste is enabled when the tree clipboard is set. Empty-area click does not Copy or Delete.

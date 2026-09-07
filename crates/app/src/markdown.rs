@@ -809,10 +809,25 @@ mod tests {
     fn t17_fenced_preview_guesses_language_from_info() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..start + 900];
-        assert!(body.contains("guess_language"));
-        assert!(body.contains("snippet."));
-        assert!(body.contains("language"));
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        assert!(body.contains("md_source_language"));
+        assert!(body.contains("highlight_syntax(true)"));
+        assert!(body.contains("set_language"));
+        let resolver = EDITOR
+            .find("fn md_source_language")
+            .expect("md_source_language");
+        let chunk = &EDITOR[resolver
+            ..EDITOR
+                .find("fn md_bind_fence_group_paper")
+                .unwrap_or(resolver + 1800)];
+        assert!(chunk.contains("LanguageManager"));
+        assert!(chunk.contains(".language(&key)") || chunk.contains("mgr.language"));
+        assert!(chunk.contains("guess_language"));
+        assert!(chunk.contains("md_fence_lang_matches"));
+        assert!(
+            !chunk.contains("snippet."),
+            "fence info-strings are language ids, not dummy snippet.ext files"
+        );
     }
 
     #[test]
@@ -1096,6 +1111,21 @@ mod tests {
         assert!(
             !lang.contains("edit-copy"),
             "copy icon belongs on the header bar, not the language label"
+        );
+    }
+
+    #[test]
+    fn t29_fence_syntax_uses_sourceview_language_id() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        assert!(body.contains("highlight_syntax(true)"));
+        assert!(body.contains("bind_sourceview_scheme"));
+        assert!(body.contains("md_source_language"));
+        assert!(EDITOR.contains("fn md_fence_lang_matches"));
+        assert!(
+            !body.contains("snippet."),
+            "do not guess fence language from snippet.{{info}}"
         );
     }
 
