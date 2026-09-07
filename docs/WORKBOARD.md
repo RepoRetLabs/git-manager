@@ -1,27 +1,27 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.71.0"
+version: "1.72.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/repo-v4/OOO.md
   - plan/archive/repo-v3/OOO.md
   - plan/archive/repo-v2/OOO.md
-  - plan/archive/repo-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
   - ../kit/RULES.md
-last_updated: "2026-09-06"
+last_updated: "2026-09-07"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-06  
-**Primary program:** none  
+**Updated:** 2026-09-07  
+**Primary program:** repo-v4  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,20 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — repo-v4
 
-No multi-phase program is `active`. Last program **repo-v3** is complete (annex archived).
+**Goal:** Tree menu host outside the files scroll, jailed Rename (F2), New file/folder accels (Ctrl+N is not New Window), Tools overlay slides editor/GitHub/wizard.  
+**L4 docs to update:** CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY (S2) · chrome  
+**Optional annex:** [docs/plan/repo-v4/](./plan/repo-v4/)  
+**Gates:** author checklist (S0); S1–S4 `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T16 | `done` | — | Tracker: [repo-v4/OOO.md](./plan/repo-v4/OOO.md) |
+| S1 | Menu host outside scroll | `active` | — | T1–T4; position Right |
+| S2 | Rename + F2 | `open` | — | T5–T9; jailed `fs::rename` |
+| S3 | New file/folder accels | `open` | — | T10–T13; drop New Window Ctrl+N |
+| S4 | Tools content slide | `open` | — | T14–T16; inset clips |
 
 ### Last program — repo-v3 (complete)
 
@@ -73,6 +84,7 @@ No multi-phase program is `active`. Last program **repo-v3** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Registered **repo-v4**. S0 tree menu host + Rename + accels + Tools slide + QA T1–T16.
 - 2026-09-06 **repo-v3 complete.** S2 tree context menu (`a1754b4`); annex archived.
 - 2026-09-06 **S2** Repository tree right-click menu (T5–T10) (`a1754b4`).
 - 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4) (`fb98087`).
@@ -116,6 +128,7 @@ No multi-phase program is `active`. Last program **repo-v3** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/repo-v4/) (open annex) |
 | Repository chrome (History slot, action row, context menu) | [repo-v3](./plan/archive/repo-v3/) (archived) |
 | Repository file editor | [repo-v2](./plan/archive/repo-v2/) (archived) |
 | Repository \| Commits hybrid | [repo-v1](./plan/archive/repo-v1/) (archived) |
