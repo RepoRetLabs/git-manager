@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.85.0"
+version: "1.86.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/md-v1/OOO.md
   - plan/archive/repo-v6/OOO.md
   - plan/archive/repo-v5/OOO.md
-  - plan/archive/pane-v2/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** none  
+**Primary program:** md-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,23 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — none
+## Active program — md-v1
 
-No multi-phase program is `active`. Last program **repo-v6** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Native GTK markdown Preview/Source on the Repository file pane (no WebKit) |
+| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY.md |
+| **Optional annex** | [docs/plan/md-v1/](./plan/md-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | — | Tracker: [md-v1/OOO.md](./plan/md-v1/OOO.md) |
+| S1 | Parser IR (`pulldown-cmark` 0.10; drop HTML) | `active` | — | T1–T8 |
+| S2 | Preview page + Preview/Source toggle | `open` | — | T9–T16 |
+| S3 | Fenced code + jailed local images | `open` | — | T17–T20 |
 
 ### Last program — repo-v6 (complete)
 
@@ -108,6 +122,7 @@ No multi-phase program is `active`. Last program **repo-v6** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Registered **md-v1**. S0 native markdown viewer + QA T1–T20.
 - 2026-09-07 **repo-v6 complete.** S2 Expand All / Collapse All (`2469cc6`); annex archived.
 - 2026-09-07 **S2** Expand All / Collapse All; filtered folders stay collapsed (T5–T10) (`2469cc6`).
 - 2026-09-07 **S1** Prefix glob `*.m` hits `.md` (T1–T4) (`2c351dd`).
@@ -122,7 +137,6 @@ No multi-phase program is `active`. Last program **repo-v6** is complete (annex 
 - 2026-09-07 **S2** Tools overlay keeps the Repository editor editable (T5–T8) (`171804d`).
 - 2026-09-07 **S1** Tools overlay file-view spring (T1–T4) (`fff6f18`).
 - 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10 (`c0d3e9f`).
-- 2026-09-07 **repo-v4 complete.** S4 Tools content slide (`610ffbb`); annex archived.
 
 ---
 
@@ -153,6 +167,7 @@ No multi-phase program is `active`. Last program **repo-v6** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Native markdown Preview/Source | [md-v1](./plan/md-v1/) (active) |
 | Prefix glob; Expand All / Collapse All | [repo-v6](./plan/archive/repo-v6/) (archived) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
 | Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
