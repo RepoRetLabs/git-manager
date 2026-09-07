@@ -97,6 +97,10 @@ mod preview_slide_layout {
         /// Empty StatusPage: shrink the child into the remaining overlay space
         /// so its contents recenter. Before|After uses a full-width translate.
         pub inset: Cell<bool>,
+        /// When false, allocate only at rest (0 / 1 / 2) so SourceView wrap
+        /// does not reflow every spring frame.
+        pub live: Cell<bool>,
+        pub layout_progress: Cell<f64>,
     }
 
     #[glib::object_subclass]
@@ -129,7 +133,7 @@ mod preview_slide_layout {
                 return;
             }
             if self.inset.get() {
-                let inset = pane::tools_empty_inset(self.progress.get(), width);
+                let inset = pane::tools_empty_inset(self.layout_progress.get(), width);
                 let child_w = (width - inset).max(1);
                 let x = if widget.direction() == gtk::TextDirection::Rtl {
                     inset as f32
@@ -144,7 +148,7 @@ mod preview_slide_layout {
                 child.allocate(child_w, height, baseline, transform);
                 return;
             }
-            let mut x = pane::tools_preview_slide_x(self.progress.get(), width);
+            let mut x = pane::tools_preview_slide_x(self.layout_progress.get(), width);
             if widget.direction() == gtk::TextDirection::Rtl {
                 x = -x;
             }
@@ -165,12 +169,20 @@ glib::wrapper! {
 
 impl PreviewSlideLayout {
     fn new() -> Self {
-        glib::Object::new()
+        let layout: Self = glib::Object::new();
+        layout.imp().live.set(true);
+        layout
     }
 
     fn inset() -> Self {
         let layout = Self::new();
         layout.imp().inset.set(true);
+        layout
+    }
+
+    fn inset_at_rest() -> Self {
+        let layout = Self::inset();
+        layout.imp().live.set(false);
         layout
     }
 
@@ -181,7 +193,10 @@ impl PreviewSlideLayout {
             return;
         }
         imp.progress.set(progress);
-        self.layout_changed();
+        if imp.live.get() || pane::tools_slide_progress_is_rest(progress) {
+            imp.layout_progress.set(progress);
+            self.layout_changed();
+        }
     }
 }
 
@@ -212,6 +227,7 @@ struct PreviewPane {
     slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     slide_gen: Rc<Cell<u32>>,
     extra_slides: Rc<RefCell<Vec<PreviewSlideLayout>>>,
+    slide_clock: Rc<RefCell<Option<gtk::Widget>>>,
     _header_heights: gtk::SizeGroup,
 }
 
@@ -360,7 +376,30 @@ impl PreviewPane {
             pane::tools_content_slide(pane::ToolsContentKind::PreviewDiff),
             pane::ToolsContentSlide::Translate
         );
+        debug_assert!(!pane::tools_content_slide_live(
+            pane::ToolsContentKind::Editor
+        ));
+        debug_assert!(!pane::tools_content_slide_live(
+            pane::ToolsContentKind::GitHub
+        ));
+        debug_assert!(!pane::tools_content_slide_live(
+            pane::ToolsContentKind::Wizard
+        ));
+        debug_assert!(pane::tools_content_slide_live(
+            pane::ToolsContentKind::PreviewDiff
+        ));
         self.extra_slides.borrow_mut().push(layout);
+    }
+
+    fn set_slide_clock(&self, widget: gtk::Widget) {
+        *self.slide_clock.borrow_mut() = Some(widget);
+    }
+
+    fn slide_clock_widget(&self) -> gtk::Widget {
+        self.slide_clock
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.stack.clone().upcast())
     }
 
     fn play_preview_slide(&self, to: f64, animate: bool) {
@@ -370,7 +409,8 @@ impl PreviewPane {
             return;
         }
         self.stop_preview_slide();
-        if !animate || !self.stack.is_mapped() {
+        let clock = self.slide_clock_widget();
+        if !animate || !clock.is_mapped() {
             self.apply_preview_slide(to);
             return;
         }
@@ -381,7 +421,7 @@ impl PreviewPane {
             move |value| preview.apply_preview_slide(value)
         ));
         let anim = adw::SpringAnimation::new(
-            &self.stack,
+            &clock,
             from,
             to,
             adw::SpringParams::new(
@@ -858,15 +898,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     changes.composer.set_visible(false);
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
-    let editor_slide = PreviewSlideLayout::inset();
+    let editor_slide = PreviewSlideLayout::inset_at_rest();
     let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
     preview.add_content_slide(editor_slide);
     content_host.add_named(&editor_clip, Some("editor"));
-    let wizard_slide = PreviewSlideLayout::inset();
+    let wizard_slide = PreviewSlideLayout::inset_at_rest();
     let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
     preview.add_content_slide(wizard_slide);
     content_host.add_named(&wizard_clip, Some("wizard"));
-    let github_slide = PreviewSlideLayout::inset();
+    let github_slide = PreviewSlideLayout::inset_at_rest();
     let github_clip = wrap_preview_idle(&github_home.content, &github_slide);
     preview.add_content_slide(github_slide);
     content_host.add_named(&github_clip, Some("github"));
@@ -897,6 +937,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hexpand(true)
         .build();
     tools_split.add_css_class("tools-split");
+    preview.set_slide_clock(tools_split.clone().upcast());
     tools_split_passthrough_preview(&tools_split);
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
@@ -3704,7 +3745,7 @@ fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
     sync_tools_full_button(reload);
     reload.preview.play_preview_slide(
         pane::tools_preview_slide_to(reload.tools_mode.get(), expanded),
-        true,
+        pane::tools_cover_animates(),
     );
 }
 
@@ -11214,6 +11255,7 @@ fn build_preview_pane(
         slide_anim: Rc::new(RefCell::new(None)),
         slide_gen: Rc::new(Cell::new(0)),
         extra_slides: Rc::new(RefCell::new(Vec::new())),
+        slide_clock: Rc::new(RefCell::new(None)),
         _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {

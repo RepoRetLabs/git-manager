@@ -237,6 +237,18 @@ pub fn tools_content_slide(kind: ToolsContentKind) -> ToolsContentSlide {
     }
 }
 
+/// Live layout every spring frame. Editor wrap must not reflow per frame.
+#[must_use]
+pub fn tools_content_slide_live(kind: ToolsContentKind) -> bool {
+    matches!(kind, ToolsContentKind::PreviewDiff)
+}
+
+/// Cover (half ↔ full) uses the same spring as open/close.
+#[must_use]
+pub fn tools_cover_animates() -> bool {
+    true
+}
+
 /// Overlay open/close uses the same spring as AdwOverlaySplitView
 /// (`adw_spring_params_new (1, 0.5, 500)`).
 pub const TOOLS_SLIDE_DAMPING_RATIO: f64 = 1.0;
@@ -285,6 +297,13 @@ pub fn tools_empty_inset(progress: f64, content_width: i32) -> i32 {
 #[must_use]
 pub fn tools_preview_slide_settled(from: f64, to: f64) -> bool {
     (from - to).abs() < 0.001
+}
+
+#[must_use]
+pub fn tools_slide_progress_is_rest(progress: f64) -> bool {
+    tools_preview_slide_settled(progress, 0.0)
+        || tools_preview_slide_settled(progress, TOOLS_SLIDE_HALF)
+        || tools_preview_slide_settled(progress, TOOLS_SLIDE_FULL)
 }
 
 /// OverlaySplitView's click-away gizmo is a `widget` node with no child.
@@ -687,6 +706,63 @@ mod tests {
             .unwrap_or(rest.len().min(800));
         let body = &rest[..end];
         assert!(body.contains("extra_slides"));
+    }
+
+    #[test]
+    fn t1_play_preview_slide_uses_tools_split_clock() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("set_slide_clock(tools_split.clone().upcast())"));
+        let start = WINDOW
+            .find("fn play_preview_slide")
+            .expect("play_preview_slide");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn refresh_open_button").unwrap_or(900);
+        let body = &rest[..end];
+        assert!(body.contains("slide_clock_widget"));
+        assert!(!body.contains("self.stack.is_mapped()"));
+    }
+
+    #[test]
+    fn t2_tools_content_slide_live_only_preview_diff() {
+        assert!(!tools_content_slide_live(ToolsContentKind::Editor));
+        assert!(!tools_content_slide_live(ToolsContentKind::GitHub));
+        assert!(!tools_content_slide_live(ToolsContentKind::Wizard));
+        assert!(tools_content_slide_live(ToolsContentKind::PreviewDiff));
+        assert!(tools_slide_progress_is_rest(0.0));
+        assert!(tools_slide_progress_is_rest(1.0));
+        assert!(tools_slide_progress_is_rest(2.0));
+        assert!(!tools_slide_progress_is_rest(0.5));
+        assert!(!tools_slide_progress_is_rest(1.5));
+    }
+
+    #[test]
+    fn t3_editor_github_wizard_clips_inset_at_rest() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("PreviewSlideLayout::inset_at_rest()"));
+        assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
+        let editor = WINDOW.find("let editor_slide").expect("editor_slide");
+        let chunk = &WINDOW[editor..editor + 500];
+        assert!(chunk.contains("inset_at_rest"));
+        let wizard = WINDOW.find("let wizard_slide").expect("wizard_slide");
+        assert!(WINDOW[wizard..wizard + 80].contains("inset_at_rest"));
+        let github = WINDOW.find("let github_slide").expect("github_slide");
+        assert!(WINDOW[github..github + 80].contains("inset_at_rest"));
+        assert!(WINDOW.contains("let empty_slide = PreviewSlideLayout::inset();"));
+        assert!(WINDOW.contains("let binary_slide = PreviewSlideLayout::inset();"));
+    }
+
+    #[test]
+    fn t4_apply_tools_expanded_plays_cover_spring() {
+        assert!(tools_cover_animates());
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn apply_tools_expanded")
+            .expect("apply_tools_expanded");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn sync_tools_full_button").unwrap_or(700);
+        let body = &rest[..end];
+        assert!(body.contains("tools_cover_animates"));
+        assert!(body.contains("play_preview_slide"));
     }
 
     #[test]

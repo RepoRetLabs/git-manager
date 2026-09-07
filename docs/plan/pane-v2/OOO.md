@@ -1,7 +1,7 @@
 ---
 title: "pane-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Tools overlay file-view spring (including maximize), editor input while the overlay is open, and removing the overlay drop shadow.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -181,6 +181,8 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | `play_preview_slide` gated on `preview.stack.is_mapped()`; editor inset live |
@@ -189,6 +191,17 @@ S0 is **`done`** this change set. Tracker: this OOO.
 | **Allow** | `pane.rs` live/rest helpers; `window.rs` slide clock + clips; T1–T4; S1 L4 |
 | **Deny** | Content `can_focus`; shadow CSS; preview translate math |
 | **Exit** | T1–T4; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S1) spring clock mapped; overlay still sets `content_bin` `can_focus=false` |
+| **Issue** | G2 |
+| **Fix** | Restore content input after show; keep the click shield untargetable |
+| **Allow** | Content input restore; shield passthrough after show; T5–T8; S2 L4 |
+| **Deny** | Shadow CSS; changing slide kinds |
+| **Exit** | T5–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -229,4 +242,5 @@ Rollback: revert the phase commit; overlay behavior returns to repo-v4 S4.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped (file-view spring); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |
