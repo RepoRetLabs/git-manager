@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -247,7 +247,7 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
-S2 is **`active`**. Tracker: fill `s2.md` in the S2 change set.
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
 
 | Field | Value |
 |-------|--------|
@@ -260,11 +260,11 @@ S2 is **`active`**. Tracker: fill `s2.md` in the S2 change set.
 
 ### S3
 
-S3 is **`open`**. Brief when activated.
+S3 is **`active`**. Tracker: fill `s3.md` in the S3 change set.
 
 | Field | Value |
 |-------|--------|
-| **Current state** | (after S2) headings/chips done; fences still Char-wrap; tables still IR-only |
+| **Current state** | Headings/chips done; fences still Char-wrap; tables still IR-only |
 | **Issue** | G4–G5 |
 | **Fix** | Fence `WrapMode::None` + radius + lang label; `gtk::Grid` for tables |
 | **Allow** | Fence chrome; table widgets; CSS; T15–T20; S3 L4 |
@@ -315,5 +315,6 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 shipped (heading underlines, inline code chips); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (GFM table IR); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation, visual map, T1–T20 (2026-09-07) |

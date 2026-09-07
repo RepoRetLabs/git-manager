@@ -849,7 +849,7 @@ mod tests {
         );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
-        let body = &EDITOR[start..start + 1600];
+        let body = &EDITOR[start..start + 2800];
         assert!(body.contains("resolve_md_image"));
         assert!(body.contains("Picture"));
     }
@@ -865,5 +865,90 @@ mod tests {
             !chunk.contains('#'),
             "repo-md CSS must not hardcode RGB: {chunk}"
         );
+    }
+
+    #[test]
+    fn t9_heading_classes_are_repo_md() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let arm_at = EDITOR.find("MdBlock::Heading").expect("heading");
+        let arm = &EDITOR[arm_at..arm_at + 280];
+        assert!(arm.contains("md_heading_class"));
+        assert!(!arm.contains("title-1"));
+        assert!(!arm.contains("title-2"));
+        assert!(!arm.contains("title-3"));
+        let start = EDITOR.find("fn md_heading_class").expect("heading class");
+        let body = &EDITOR[start..start + 400];
+        assert!(body.contains("repo-md-h1"));
+        assert!(body.contains("repo-md-h2"));
+        assert!(body.contains("repo-md-h3"));
+        assert!(body.contains("repo-md-h4"));
+        assert!(body.contains("repo-md-h5"));
+        assert!(body.contains("repo-md-h6"));
+    }
+
+    #[test]
+    fn t10_heading_css_underlines() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let start = CSS.find(".repo-md-h1 {").expect("h1");
+        let chunk = &CSS[start..];
+        assert!(chunk.contains(".repo-md-h2 {"));
+        assert!(chunk.contains(".repo-md-h3 {"));
+        let h1 = css_rule(chunk, ".repo-md-h1 {");
+        let h2 = css_rule(chunk, ".repo-md-h2 {");
+        let h3 = css_rule(chunk, ".repo-md-h3 {");
+        assert!(h1.contains("border-bottom"));
+        assert!(h2.contains("border-bottom"));
+        assert!(h3.contains("border-bottom"));
+        assert!(h1.contains("@borders"));
+        assert!(h2.contains("@borders"));
+        assert!(h3.contains("alpha(@theme_fg_color"));
+    }
+
+    #[test]
+    fn t11_inline_code_uses_repo_md_code_inline() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("repo-md-code-inline"));
+        assert!(EDITOR.contains("fn md_code_chip"));
+        let chip = EDITOR.find("fn md_code_chip").expect("chip");
+        let body = &EDITOR[chip..chip + 400];
+        assert!(body.contains("repo-md-code-inline"));
+    }
+
+    #[test]
+    fn t12_inline_code_css_chip() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let rule = css_rule(CSS, ".repo-md-code-inline {");
+        assert!(rule.contains("background-color"));
+        assert!(rule.contains("padding"));
+        assert!(rule.contains("monospace"));
+        assert!(rule.contains("@warning_color") || rule.contains("alpha(@theme_fg_color"));
+        assert!(
+            !rule.contains('#'),
+            "inline code CSS must not hardcode RGB: {rule}"
+        );
+    }
+
+    #[test]
+    fn t13_repo_md_css_named_colors_only() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let start = CSS.find(".repo-md {").expect(".repo-md");
+        let chunk = &CSS[start..];
+        assert!(chunk.contains(".repo-md-h1"));
+        assert!(chunk.contains(".repo-md-code-inline"));
+        for token in ["@theme_fg_color", "@borders", "alpha("] {
+            assert!(chunk.contains(token), "missing {token}");
+        }
+        assert!(
+            !chunk.contains('#'),
+            "repo-md CSS must not hardcode RGB: {chunk}"
+        );
+        assert!(!chunk.contains("rgb("));
+    }
+
+    fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {
+        let start = css.find(opener).expect(opener);
+        let rest = &css[start..];
+        let end = rest.find('}').expect("rule close");
+        &rest[..=end]
     }
 }

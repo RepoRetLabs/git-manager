@@ -900,15 +900,9 @@ fn md_block_widget(
 ) -> gtk::Widget {
     match block {
         MdBlock::Heading { level, children } => {
-            let label = md_text_label(&inline_markup(children));
-            let class = match level {
-                1 => "title-1",
-                2 => "title-2",
-                3 => "title-3",
-                _ => "heading",
-            };
-            label.add_css_class(class);
-            label.upcast()
+            let widget = md_inlines_widget(children, workdir, file_rel);
+            widget.add_css_class(md_heading_class(*level));
+            widget
         }
         MdBlock::Paragraph(children) => md_inlines_widget(children, workdir, file_rel),
         MdBlock::Quote(inner) => {
@@ -973,13 +967,30 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     view.upcast()
 }
 
+fn md_heading_class(level: u8) -> &'static str {
+    match level {
+        1 => "repo-md-h1",
+        2 => "repo-md-h2",
+        3 => "repo-md-h3",
+        4 => "repo-md-h4",
+        5 => "repo-md-h5",
+        _ => "repo-md-h6",
+    }
+}
+
 fn md_inlines_widget(
     nodes: &[MdInline],
     workdir: Option<&Path>,
     file_rel: Option<&Path>,
 ) -> gtk::Widget {
-    if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
+    if !nodes
+        .iter()
+        .any(|n| matches!(n, MdInline::Image { .. } | MdInline::Code(_)))
+    {
         return md_text_label(&inline_markup(nodes)).upcast();
+    }
+    if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
+        return md_inline_row(nodes);
     }
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let mut run: Vec<MdInline> = Vec::new();
@@ -987,7 +998,7 @@ fn md_inlines_widget(
         match node {
             MdInline::Image { src, alt } => {
                 if !run.is_empty() {
-                    box_.append(&md_text_label(&inline_markup(&run)));
+                    box_.append(&md_inline_row(&run));
                     run.clear();
                 }
                 if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
@@ -1008,9 +1019,45 @@ fn md_inlines_widget(
         }
     }
     if !run.is_empty() {
-        box_.append(&md_text_label(&inline_markup(&run)));
+        box_.append(&md_inline_row(&run));
     }
     box_.upcast()
+}
+
+fn md_inline_row(nodes: &[MdInline]) -> gtk::Widget {
+    if !nodes.iter().any(|n| matches!(n, MdInline::Code(_))) {
+        return md_text_label(&inline_markup(nodes)).upcast();
+    }
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    row.set_hexpand(true);
+    row.set_valign(gtk::Align::Start);
+    let mut run: Vec<MdInline> = Vec::new();
+    for node in nodes {
+        match node {
+            MdInline::Code(code) => {
+                if !run.is_empty() {
+                    row.append(&md_text_label(&inline_markup(&run)));
+                    run.clear();
+                }
+                row.append(&md_code_chip(code));
+            }
+            other => run.push(other.clone()),
+        }
+    }
+    if !run.is_empty() {
+        row.append(&md_text_label(&inline_markup(&run)));
+    }
+    row.upcast()
+}
+
+fn md_code_chip(code: &str) -> gtk::Widget {
+    gtk::Label::builder()
+        .label(code)
+        .selectable(true)
+        .css_classes(["repo-md-code-inline"])
+        .valign(gtk::Align::Center)
+        .build()
+        .upcast()
 }
 
 fn md_text_label(markup: &str) -> gtk::Label {

@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — program annex"
 description: Open md-v2 annex (native GTK markdown Preview typography, GFM pipe tables, fenced-code chrome). Live only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -25,8 +25,8 @@ last_updated: "2026-09-07"
 | Field | Value |
 |-------|--------|
 | **Program id** | `md-v2` |
-| **Status** | active (S1 shipped; S2 next) |
-| **Next phase** | S2 — Heading underlines + inline code chips |
+| **Status** | active (S2 shipped; S3 next) |
+| **Next phase** | S3 — Fence pre-panel + table Grid |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
 
 ## Contents of this annex
@@ -36,6 +36,7 @@ last_updated: "2026-09-07"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, evaluation, visual map, QA T1–T20, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (GFM table IR) |
+| [s2.md](./s2.md) | S2 Progress Tracker (heading underlines, inline code chips) |
 
 ## Rules
 
