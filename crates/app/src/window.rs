@@ -1357,6 +1357,9 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         #[strong]
         reload,
         move |split| {
+            if split.shows_sidebar() {
+                tools_split_enable_content(split, reload.tools_mode.get());
+            }
             if reload.ignore_tools.get() {
                 return;
             }
@@ -3670,6 +3673,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
         start_tools_width_sync(reload);
         sync_tools_pane_width(reload);
         grab_tools_terminal_focus(reload);
+        tools_split_enable_content(split, mode);
     } else {
         reload.tools_extent_sig.set(0);
     }
@@ -3718,7 +3722,8 @@ fn start_tools_width_sync(reload: &HistoryReload) {
 }
 
 /// OverlaySplitView puts a click-away shield over the content. That blocked
-/// scrolling the file preview while Tools was open.
+/// scrolling the file preview while Tools was open. Showing the overlay also
+/// clears `can_focus` on the content bin, which blocked the Repository editor.
 fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
     let mut child = split.first_child();
     while let Some(widget) = child {
@@ -3728,6 +3733,27 @@ fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
             widget.first_child().is_some(),
         ) {
             widget.set_can_target(false);
+        }
+        child = next;
+    }
+}
+
+fn tools_split_enable_content(split: &adw::OverlaySplitView, mode: ToolsPaneMode) {
+    tools_split_passthrough_preview(split);
+    if !pane::tools_overlay_keeps_content_input(mode) {
+        return;
+    }
+    let mut child = split.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        let classes = widget.css_classes();
+        let class_refs: Vec<&str> = classes.iter().map(|c| c.as_str()).collect();
+        if pane::tools_overlay_is_content_bin(
+            widget.css_name().as_str(),
+            widget.first_child().is_some(),
+            &class_refs,
+        ) {
+            widget.set_can_focus(true);
         }
         child = next;
     }

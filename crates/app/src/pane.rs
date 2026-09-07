@@ -313,6 +313,22 @@ pub fn tools_overlay_is_click_shield(css_name: &str, has_child: bool) -> bool {
     css_name == "widget" && !has_child
 }
 
+/// Collapsed overlay still lets the file view take focus (not a modal).
+#[must_use]
+pub fn tools_overlay_keeps_content_input(mode: ToolsPaneMode) -> bool {
+    tools_pane_show_sidebar(mode)
+}
+
+/// Content bin: `widget` with a child, not the overlay sidebar.
+#[must_use]
+pub fn tools_overlay_is_content_bin(css_name: &str, has_child: bool, classes: &[&str]) -> bool {
+    css_name == "widget"
+        && has_child
+        && !classes
+            .iter()
+            .any(|class| *class == "background" || *class == "sidebar-pane")
+}
+
 /// Opening from Hidden with no pages must create the first tab.
 #[must_use]
 pub fn tools_open_creates_first_tab(count: u32) -> bool {
@@ -763,6 +779,58 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("tools_cover_animates"));
         assert!(body.contains("play_preview_slide"));
+    }
+
+    #[test]
+    fn t5_tools_overlay_keeps_content_input_while_shown() {
+        assert!(!tools_overlay_keeps_content_input(ToolsPaneMode::Hidden));
+        assert!(tools_overlay_keeps_content_input(ToolsPaneMode::Temporary));
+        assert!(tools_overlay_keeps_content_input(ToolsPaneMode::Persistent));
+    }
+
+    #[test]
+    fn t6_tools_overlay_is_content_bin() {
+        assert!(tools_overlay_is_content_bin("widget", true, &[]));
+        assert!(!tools_overlay_is_content_bin("widget", false, &[]));
+        assert!(!tools_overlay_is_content_bin(
+            "widget",
+            true,
+            &["background"]
+        ));
+        assert!(!tools_overlay_is_content_bin(
+            "widget",
+            true,
+            &["sidebar-pane"]
+        ));
+        assert!(!tools_overlay_is_content_bin("dimming", true, &[]));
+    }
+
+    #[test]
+    fn t7_apply_tools_pane_mode_restores_content_input() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn apply_tools_pane_mode")
+            .expect("apply_tools_pane_mode");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn sync_tools_pane_width").unwrap_or(1200);
+        let body = &rest[..end];
+        assert!(body.contains("tools_split_enable_content"));
+        assert!(WINDOW.contains("widget.set_can_focus(true)"));
+    }
+
+    #[test]
+    fn t8_click_shield_still_untargetable() {
+        assert!(tools_overlay_is_click_shield("widget", false));
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("fn tools_split_passthrough_preview"));
+        let start = WINDOW
+            .find("fn tools_split_enable_content")
+            .expect("tools_split_enable_content");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn apply_tools_expanded").unwrap_or(600);
+        let body = &rest[..end];
+        assert!(body.contains("tools_split_passthrough_preview"));
+        assert!(body.contains("set_can_focus(true)"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 title: "pane-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Tools overlay file-view spring (including maximize), editor input while the overlay is open, and removing the overlay drop shadow.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -194,6 +194,8 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S1) spring clock mapped; overlay still sets `content_bin` `can_focus=false` |
@@ -202,6 +204,17 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 | **Allow** | Content input restore; shield passthrough after show; T5–T8; S2 L4 |
 | **Deny** | Shadow CSS; changing slide kinds |
 | **Exit** | T5–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S2) editor can focus; shadow gizmos still drawn |
+| **Issue** | G3 |
+| **Fix** | Tools-split CSS zeros shadow/border/outline; dimming stays transparent |
+| **Allow** | Tools-split shadow CSS; T9–T10; S3 L4 |
+| **Deny** | Click-away hide; dock After-only |
+| **Exit** | T9–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
 
 ---
 
@@ -242,5 +255,6 @@ Rollback: revert the phase commit; overlay behavior returns to repo-v4 S4.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 shipped (editor input); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (file-view spring); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |

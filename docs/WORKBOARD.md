@@ -49,9 +49,9 @@ last_updated: "2026-09-07"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + evaluation + QA T1–T10 | `done` | `c0d3e9f` | Tracker: [pane-v2/OOO.md](./plan/pane-v2/OOO.md) |
-| S1 | File-view spring matches overlay | `done` | — | T1–T4; [s1.md](./plan/pane-v2/s1.md) |
-| S2 | Editor input under overlay | `active` | — | T5–T8 |
-| S3 | No overlay drop shadow | `open` | — | T9–T10 |
+| S1 | File-view spring matches overlay | `done` | `fff6f18` | T1–T4; [s1.md](./plan/pane-v2/s1.md) |
+| S2 | Editor input under overlay | `done` | — | T5–T8; [s2.md](./plan/pane-v2/s2.md) |
+| S3 | No overlay drop shadow | `active` | — | T9–T10 |
 
 ### Last program — repo-v4 (complete)
 
@@ -97,7 +97,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S1** Tools overlay file-view spring (T1–T4).
+- 2026-09-07 **S2** Tools overlay keeps the Repository editor editable (T5–T8).
+- 2026-09-07 **S1** Tools overlay file-view spring (T1–T4) (`fff6f18`).
 - 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10 (`c0d3e9f`).
 - 2026-09-07 **repo-v4 complete.** S4 Tools content slide (`610ffbb`); annex archived.
 - 2026-09-07 **S4** Tools overlay slides editor/GitHub/wizard (T14–T16) (`610ffbb`).
