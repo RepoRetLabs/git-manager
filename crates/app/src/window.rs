@@ -6308,7 +6308,7 @@ fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
 
 fn editor_search_available(reload: &HistoryReload) -> bool {
     reload.content_host.visible_child_name().as_deref() == Some("editor")
-        && reload.editor.file_page_showing()
+        && (reload.editor.file_page_showing() || reload.editor.markdown_page_showing())
 }
 
 fn save_editor_file(reload: &HistoryReload) -> bool {

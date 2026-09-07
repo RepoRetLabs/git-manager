@@ -6,11 +6,13 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::gio;
+use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{EditableExt, TextBufferExt, TextViewExt};
+use gtk::prelude::{Cast, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
 use sourceview5::prelude::*;
 
 use crate::chrome;
+use crate::markdown::{self, MdBlock, MdInline};
 use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::theme;
 
@@ -169,6 +171,10 @@ pub(crate) struct EditorPane {
     search_ctx: sourceview5::SearchContext,
     wrap_text: Rc<Cell<bool>>,
     slide_wrap_frozen: Rc<Cell<bool>>,
+    md_box: gtk::Box,
+    md_mode: gtk::Box,
+    preview_btn: gtk::ToggleButton,
+    source_btn: gtk::ToggleButton,
 }
 
 impl EditorPane {
@@ -223,6 +229,23 @@ impl EditorPane {
         header_row.set_margin_bottom(4);
         header_row.set_visible(false);
         header_row.append(&header);
+        let preview_btn = gtk::ToggleButton::builder()
+            .label("Preview")
+            .valign(gtk::Align::Center)
+            .build();
+        let source_btn = gtk::ToggleButton::builder()
+            .label("Source")
+            .valign(gtk::Align::Center)
+            .build();
+        source_btn.set_group(Some(&preview_btn));
+        preview_btn.set_active(true);
+        let md_mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        md_mode.add_css_class("linked");
+        md_mode.set_valign(gtk::Align::Center);
+        md_mode.set_visible(false);
+        md_mode.append(&preview_btn);
+        md_mode.append(&source_btn);
+        header_row.append(&md_mode);
         header_row.append(&save);
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
@@ -443,9 +466,24 @@ impl EditorPane {
             .description("This path is binary and is not shown as text.")
             .icon_name("folder-documents-symbolic")
             .build();
+        let md_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        md_box.set_margin_start(12);
+        md_box.set_margin_end(12);
+        md_box.set_margin_top(8);
+        md_box.set_margin_bottom(8);
+        md_box.add_css_class("repo-md");
+        let md_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            .overlay_scrolling(true)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&md_box)
+            .build();
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
         pages.add_named(&scroll, Some("file"));
+        pages.add_named(&md_scroll, Some("markdown"));
         pages.add_named(&binary, Some("binary"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
@@ -459,6 +497,34 @@ impl EditorPane {
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let header_path = Rc::new(RefCell::new(String::new()));
+        preview_btn.connect_toggled(clone!(
+            #[strong]
+            pages,
+            #[strong]
+            md_box,
+            #[strong]
+            buf,
+            move |btn| {
+                if !btn.is_active() {
+                    return;
+                }
+                fill_markdown_preview(&md_box, &buf_text(&buf));
+                pages.set_visible_child_name("markdown");
+            }
+        ));
+        source_btn.connect_toggled(clone!(
+            #[strong]
+            pages,
+            #[strong]
+            view,
+            move |btn| {
+                if !btn.is_active() {
+                    return;
+                }
+                pages.set_visible_child_name("file");
+                view.grab_focus();
+            }
+        ));
         buf.connect_changed(clone!(
             #[strong]
             original,
@@ -505,6 +571,10 @@ impl EditorPane {
             search_ctx,
             wrap_text,
             slide_wrap_frozen,
+            md_box,
+            md_mode,
+            preview_btn,
+            source_btn,
         }
     }
 
@@ -573,6 +643,9 @@ impl EditorPane {
         self.buf.set_text(&orig);
         self.buf.end_irreversible_action();
         self.sync_dirty();
+        if self.markdown_page_showing() {
+            self.rebuild_markdown_preview();
+        }
     }
 
     fn set_editable_view(&self, on: bool) {
@@ -618,6 +691,8 @@ impl EditorPane {
         self.current_rel.borrow_mut().take();
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
+        self.md_mode.set_visible(false);
+        clear_box(&self.md_box);
         self.pages.set_visible_child_name("none");
     }
 
@@ -633,6 +708,8 @@ impl EditorPane {
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.binary.set_description(Some(message));
+        self.md_mode.set_visible(false);
+        clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
     }
 
@@ -654,8 +731,30 @@ impl EditorPane {
         self.set_editable_view(true);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
-        self.pages.set_visible_child_name("file");
+        if markdown::is_markdown_path(rel) {
+            self.md_mode.set_visible(true);
+            self.rebuild_markdown_preview();
+            self.preview_btn.set_active(true);
+            self.pages.set_visible_child_name("markdown");
+        } else {
+            self.md_mode.set_visible(false);
+            self.pages.set_visible_child_name("file");
+        }
         self.sync_dirty();
+    }
+
+    fn rebuild_markdown_preview(&self) {
+        fill_markdown_preview(&self.md_box, &self.buffer_text());
+    }
+
+    fn show_source_page(&self) {
+        self.source_btn.set_active(true);
+        self.pages.set_visible_child_name("file");
+    }
+
+    #[must_use]
+    pub(crate) fn markdown_page_showing(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("markdown")
     }
 
     #[must_use]
@@ -679,6 +778,9 @@ impl EditorPane {
     }
 
     pub(crate) fn open_find(&self) {
+        if self.markdown_page_showing() {
+            self.show_source_page();
+        }
         if !self.file_page_showing() {
             return;
         }
@@ -695,6 +797,9 @@ impl EditorPane {
     }
 
     pub(crate) fn open_replace(&self) {
+        if self.markdown_page_showing() {
+            self.show_source_page();
+        }
         if !self.file_page_showing() {
             return;
         }
@@ -704,6 +809,9 @@ impl EditorPane {
     }
 
     pub(crate) fn find_next(&self) {
+        if self.markdown_page_showing() {
+            self.show_source_page();
+        }
         if !self.file_page_showing() {
             return;
         }
@@ -720,6 +828,9 @@ impl EditorPane {
     }
 
     pub(crate) fn find_prev(&self) {
+        if self.markdown_page_showing() {
+            self.show_source_page();
+        }
         if !self.file_page_showing() {
             return;
         }
@@ -734,6 +845,137 @@ impl EditorPane {
         self.search_ctx.set_highlight(true);
         find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Prev);
     }
+}
+
+fn buf_text(buf: &sourceview5::Buffer) -> String {
+    buf.text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string()
+}
+
+fn clear_box(box_: &gtk::Box) {
+    while let Some(child) = box_.first_child() {
+        box_.remove(&child);
+    }
+}
+
+fn fill_markdown_preview(host: &gtk::Box, text: &str) {
+    clear_box(host);
+    for block in markdown::parse_markdown(text) {
+        host.append(&md_block_widget(&block));
+    }
+}
+
+fn md_block_widget(block: &MdBlock) -> gtk::Widget {
+    match block {
+        MdBlock::Heading { level, children } => {
+            let label = md_text_label(&inline_markup(children));
+            let class = match level {
+                1 => "title-1",
+                2 => "title-2",
+                3 => "title-3",
+                _ => "heading",
+            };
+            label.add_css_class(class);
+            label.upcast()
+        }
+        MdBlock::Paragraph(children) => md_text_label(&inline_markup(children)).upcast(),
+        MdBlock::Quote(inner) => {
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            box_.set_margin_start(12);
+            for child in inner {
+                box_.append(&md_block_widget(child));
+            }
+            box_.upcast()
+        }
+        MdBlock::List { ordered, items } => {
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            for (i, item) in items.iter().enumerate() {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                let mark = if *ordered {
+                    format!("{}.", i + 1)
+                } else {
+                    "•".to_string()
+                };
+                let bullet = gtk::Label::builder()
+                    .label(&mark)
+                    .xalign(0.0)
+                    .valign(gtk::Align::Start)
+                    .build();
+                let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+                col.set_hexpand(true);
+                for child in item {
+                    col.append(&md_block_widget(child));
+                }
+                row.append(&bullet);
+                row.append(&col);
+                box_.append(&row);
+            }
+            box_.upcast()
+        }
+        MdBlock::Code { body, .. } => {
+            let label = gtk::Label::builder()
+                .label(body)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::Char)
+                .xalign(0.0)
+                .selectable(true)
+                .css_classes(["monospace"])
+                .build();
+            label.upcast()
+        }
+        MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
+    }
+}
+
+fn md_text_label(markup: &str) -> gtk::Label {
+    let label = gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .selectable(true)
+        .hexpand(true)
+        .build();
+    if markup.is_empty() {
+        label.set_label("");
+    } else {
+        label.set_markup(markup);
+    }
+    label
+}
+
+fn inline_markup(nodes: &[MdInline]) -> String {
+    let mut out = String::new();
+    for node in nodes {
+        match node {
+            MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
+            MdInline::Code(code) => {
+                out.push_str("<tt>");
+                out.push_str(&glib::markup_escape_text(code));
+                out.push_str("</tt>");
+            }
+            MdInline::SoftBreak => out.push(' '),
+            MdInline::HardBreak => out.push('\n'),
+            MdInline::Emphasis(children) => {
+                out.push_str("<i>");
+                out.push_str(&inline_markup(children));
+                out.push_str("</i>");
+            }
+            MdInline::Strong(children) => {
+                out.push_str("<b>");
+                out.push_str(&inline_markup(children));
+                out.push_str("</b>");
+            }
+            MdInline::Link { href, children } => {
+                out.push_str("<u>");
+                out.push_str(&inline_markup(children));
+                out.push_str("</u> (");
+                out.push_str(&glib::markup_escape_text(href));
+                out.push(')');
+            }
+            MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
+        }
+    }
+    out
 }
 
 fn find_icon_button(icon: &str, tooltip: &str) -> gtk::Button {

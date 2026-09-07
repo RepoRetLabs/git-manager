@@ -1,5 +1,4 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
-#![allow(dead_code)]
 
 use std::path::Path;
 
@@ -484,5 +483,107 @@ mod tests {
         assert!(WS.contains("0.10"));
         assert!(!prod.to_ascii_lowercase().contains("webkit"));
         assert!(!APP.to_ascii_lowercase().contains("webkit"));
+    }
+
+    #[test]
+    fn t9_editor_stack_has_markdown_page() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("pages.add_named(&md_scroll, Some(\"markdown\"))"));
+    }
+
+    #[test]
+    fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+        let rest = &EDITOR[start..];
+        let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("is_markdown_path"));
+        assert!(body.contains("set_visible_child_name(\"markdown\")"));
+        assert!(body.contains("set_visible_child_name(\"file\")"));
+    }
+
+    #[test]
+    fn t11_header_preview_source_hidden_when_not_markdown() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains(".label(\"Preview\")"));
+        assert!(EDITOR.contains(".label(\"Source\")"));
+        assert!(EDITOR.contains("md_mode.set_visible(false)"));
+        assert!(EDITOR.contains("md_mode.set_visible(true)"));
+    }
+
+    #[test]
+    fn t12_source_keeps_editable_sourceview_and_save() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+        let rest = &EDITOR[start..];
+        let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("set_editable_view(true)"));
+        assert!(EDITOR.contains("sourceview5::View"));
+        assert!(EDITOR.contains("label(\"Save\")"));
+    }
+
+    #[test]
+    fn t13_preview_rebuilds_from_buffer_not_load_file() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("fn rebuild_markdown_preview")
+            .expect("rebuild_markdown_preview");
+        let rest = &EDITOR[start..];
+        let end = rest.find("fn show_source_page").unwrap_or(400);
+        let body = &rest[..end];
+        assert!(body.contains("buffer_text"));
+        assert!(body.contains("fill_markdown_preview"));
+        assert!(!body.contains("load_file"));
+        let fill = EDITOR
+            .find("fn fill_markdown_preview")
+            .expect("fill_markdown_preview");
+        let fill_body = &EDITOR[fill..fill + 400];
+        assert!(fill_body.contains("parse_markdown"));
+        assert!(!fill_body.contains("load_file"));
+        assert!(!fill_body.contains("write_file"));
+    }
+
+    #[test]
+    fn t14_preview_toggle_does_not_write_file() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("preview_btn.connect_toggled")
+            .expect("preview toggle");
+        let end = EDITOR
+            .find("buf.connect_changed")
+            .expect("changed after toggle");
+        let body = &EDITOR[start..end];
+        assert!(body.contains("fill_markdown_preview"));
+        assert!(body.contains("buf_text"));
+        assert!(!body.contains("write_file"));
+        assert!(!EDITOR.contains("workdir::write_file"));
+    }
+
+    #[test]
+    fn t15_ctrl_f_stays_editor_find() {
+        const CHROME: &str = include_str!("chrome.rs");
+        assert!(CHROME.contains("Find"));
+        assert!(CHROME.contains("<Ctrl>f"));
+        let tree_start = CHROME.find("title(\"Repository\")").expect("tree group");
+        let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
+        assert!(!tree.contains("Preview"));
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(!EDITOR.contains("add_shortcut") || !EDITOR.contains("Preview Find"));
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("markdown_page_showing"));
+        assert!(WINDOW.contains("<Ctrl>f") || WINDOW.contains("open_find"));
+    }
+
+    #[test]
+    fn t16_security_markdown_preview_is_gtk_not_webkit() {
+        const SEC: &str = include_str!("../../../SECURITY.md");
+        let start = SEC.find("**Untrusted content**").expect("untrusted");
+        let cell = &SEC[start..start + 800];
+        assert!(cell.to_ascii_lowercase().contains("gtk"));
+        assert!(cell.to_ascii_lowercase().contains("markdown"));
+        assert!(cell.to_ascii_lowercase().contains("webkit"));
+        assert!(cell.contains("not WebKit") || cell.contains("not a web"));
     }
 }

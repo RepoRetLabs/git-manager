@@ -1,7 +1,7 @@
 ---
 title: "md-v1 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a native GTK markdown viewer on the Repository file pane (pulldown-cmark events to widgets, Preview/Source toggle, no WebKit).
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -221,6 +221,8 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S1) IR exists; `.md` still opens as SourceView only |
@@ -229,6 +231,17 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 | **Allow** | `editor.rs` pages; `present_worktree_file` as needed; T9–T16; S2 L4 |
 | **Deny** | Fenced SourceView children; images; Commits/History paint |
 | **Exit** | T9–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S2) Preview is labels; fences are monospace; images are alt text |
+| **Issue** | G4 |
+| **Fix** | Fenced SourceView language guess; jailed local images; `.repo-md` CSS |
+| **Allow** | Fenced SourceView; `jail_abs` images; CSS; T17–T20; S3 L4 |
+| **Deny** | Remote images; GFM tables; preview Find |
+| **Exit** | T17–T20; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
 
 ---
 
@@ -273,5 +286,6 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 shipped (Preview/Source); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (parser IR); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T20 (2026-09-07) |
