@@ -54,6 +54,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repository tree **Rename** (F2 and the context menu). Same-folder basename; dest stays inside the worktree; `.git` and existing names are refused.
 - Repository tree **right-click** menu (New file, New folder, Copy, Paste, Delete) using the same jailed helpers as the toolbar and keys. Paste is enabled when the tree clipboard is set. Empty-area click does not Copy or Delete.
 - Repository editor Find/Replace (Ctrl+F / Ctrl+H); replace stays in the buffer until Save.
 - Repository files are editable; Ctrl+S / Save writes jailed worktree bytes (never `.git`); undo/redo; discard or save when leaving a dirty buffer.

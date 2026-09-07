@@ -507,6 +507,14 @@ impl EditorPane {
         self.current_rel.borrow().clone()
     }
 
+    /// Keep the buffer; point Save and the header at a new jailed relative path.
+    pub(crate) fn retarget(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
+        self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.set_path_header(display_path, abs_tooltip);
+        let language = sourceview5::LanguageManager::default().guess_language(Some(rel), None);
+        self.buf.set_language(language.as_ref());
+    }
+
     #[must_use]
     pub(crate) fn display_path(&self) -> String {
         self.header_path.borrow().clone()

@@ -5762,6 +5762,7 @@ fn wire_tree_context_menu(reload: &HistoryReload) {
     add("new-file", workdir::TreeMenuItem::NewFile);
     add("new-folder", workdir::TreeMenuItem::NewFolder);
     add("copy", workdir::TreeMenuItem::Copy);
+    add("rename", workdir::TreeMenuItem::Rename);
     reload.changes.tree_paste.connect_activate(clone!(
         #[strong]
         reload,
@@ -5800,6 +5801,7 @@ fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
         workdir::TreeMenuAction::CreateDir => prompt_tree_create(reload, true),
         workdir::TreeMenuAction::Copy => tree_copy(reload),
         workdir::TreeMenuAction::Paste => tree_paste(reload),
+        workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
         workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
     }
 }
@@ -5867,7 +5869,9 @@ fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
     for item in workdir::tree_menu_items(target) {
         let kind = match item {
             workdir::TreeMenuItem::NewFile | workdir::TreeMenuItem::NewFolder => 0u8,
-            workdir::TreeMenuItem::Copy | workdir::TreeMenuItem::Paste => 1,
+            workdir::TreeMenuItem::Copy
+            | workdir::TreeMenuItem::Paste
+            | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
         };
         if last_kind.is_some_and(|k| k != kind) {
@@ -5880,6 +5884,7 @@ fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             workdir::TreeMenuItem::NewFolder => ("New folder", "tree.new-folder"),
             workdir::TreeMenuItem::Copy => ("Copy", "tree.copy"),
             workdir::TreeMenuItem::Paste => ("Paste", "tree.paste"),
+            workdir::TreeMenuItem::Rename => ("Rename", "tree.rename"),
             workdir::TreeMenuItem::Delete => ("Delete", "tree.delete"),
         };
         section.append(Some(label), Some(action));
@@ -6585,6 +6590,7 @@ fn tree_edit_from_gdk(
         gtk::gdk::Key::c | gtk::gdk::Key::C => workdir::EditKey::C,
         gtk::gdk::Key::v | gtk::gdk::Key::V => workdir::EditKey::V,
         gtk::gdk::Key::Delete | gtk::gdk::Key::KP_Delete => workdir::EditKey::Delete,
+        gtk::gdk::Key::F2 => workdir::EditKey::F2,
         _ => return None,
     };
     workdir::tree_edit_key(ctrl, shift, alt, super_key, edit)
@@ -6595,6 +6601,7 @@ fn handle_tree_edit(reload: &HistoryReload, edit: workdir::TreeEdit) {
         workdir::TreeEdit::Copy => tree_copy(reload),
         workdir::TreeEdit::Paste => tree_paste(reload),
         workdir::TreeEdit::Delete => confirm_tree_delete(reload),
+        workdir::TreeEdit::Rename => prompt_tree_rename(reload),
     }
 }
 
@@ -6717,6 +6724,121 @@ fn paste_gio_files(reload: &HistoryReload, files: &[gio::File], dest: &Path) {
     }
     refresh_changes(reload);
     refresh_tree(reload);
+}
+
+fn prompt_tree_rename(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let current = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_string();
+    if current.is_empty() {
+        return;
+    }
+    let entry = gtk::Entry::builder()
+        .text(&current)
+        .activates_default(true)
+        .build();
+    entry.select_region(0, -1);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Rename")
+        .body("The new name stays in the same folder. Paths outside the worktree and .git are refused.")
+        .build();
+    dialog.set_extra_child(Some(&entry));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("rename", "Rename");
+    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("rename"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            entry,
+            move |_, response| {
+                if response != "rename" {
+                    return;
+                }
+                apply_tree_rename(&reload, &rel, entry.text().as_str());
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.files));
+}
+
+fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::rename_path(&repo, rel, new_name) {
+        Ok(dest) => {
+            retarget_tree_paths(reload, rel, &dest);
+            if let Some(cur) = reload.editor.current_rel() {
+                let next = workdir::retarget_rel(&cur, rel, &dest);
+                if next != cur {
+                    let display = workdir::file_display_path(&repo, &next)
+                        .unwrap_or_else(|_| next.display().to_string());
+                    let abs = repo.join(&next);
+                    reload.editor.retarget(&next, &display, abs.to_str());
+                }
+            }
+            refresh_changes(reload);
+            refresh_tree(reload);
+            select_tree_path(reload, &dest, false);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not rename: {err}"))),
+    }
+}
+
+fn retarget_tree_paths(reload: &HistoryReload, from: &Path, to: &Path) {
+    let mut expanded = reload.changes.expanded.borrow_mut();
+    let next: HashSet<PathBuf> = expanded
+        .iter()
+        .map(|path| workdir::retarget_rel(path, from, to))
+        .collect();
+    *expanded = next;
+    drop(expanded);
+    let mut clip = reload.changes.clipboard.borrow_mut();
+    for path in clip.iter_mut() {
+        *path = workdir::retarget_rel(path, from, to);
+    }
+    if reload
+        .changes
+        .tree_current
+        .borrow()
+        .as_deref()
+        .is_some_and(|path| path == from || path.starts_with(from))
+    {
+        let cur = reload.changes.tree_current.borrow().clone();
+        if let Some(cur) = cur {
+            reload
+                .changes
+                .tree_current
+                .replace(Some(workdir::retarget_rel(&cur, from, to)));
+        }
+    }
+    if reload
+        .changes
+        .tree_cursor
+        .borrow()
+        .as_deref()
+        .is_some_and(|path| path == from || path.starts_with(from))
+    {
+        let cur = reload.changes.tree_cursor.borrow().clone();
+        if let Some(cur) = cur {
+            reload
+                .changes
+                .tree_cursor
+                .replace(Some(workdir::retarget_rel(&cur, from, to)));
+        }
+    }
 }
 
 fn prompt_tree_create(reload: &HistoryReload, folder: bool) {

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.73.0"
+version: "1.74.0"
 status: current
 audience:
   - ai-agents
@@ -45,9 +45,9 @@ last_updated: "2026-09-07"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + evaluation + QA T1–T16 | `done` | `e2e357a` | Tracker: [repo-v4/OOO.md](./plan/repo-v4/OOO.md) |
-| S1 | Menu host outside scroll | `done` | — | T1–T4; [s1.md](./plan/repo-v4/s1.md) |
-| S2 | Rename + F2 | `active` | — | T5–T9; jailed `fs::rename` |
-| S3 | New file/folder accels | `open` | — | T10–T13; drop New Window Ctrl+N |
+| S1 | Menu host outside scroll | `done` | `f38c6ff` | T1–T4; [s1.md](./plan/repo-v4/s1.md) |
+| S2 | Rename + F2 | `done` | — | T5–T9; [s2.md](./plan/repo-v4/s2.md) |
+| S3 | New file/folder accels | `active` | — | T10–T13; drop New Window Ctrl+N |
 | S4 | Tools content slide | `open` | — | T14–T16; inset clips |
 
 ### Last program — repo-v3 (complete)
@@ -84,7 +84,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S1** Tree context menu host outside the files scroll (T1–T4).
+- 2026-09-07 **S2** Repository tree Rename (F2) (T5–T9).
+- 2026-09-07 **S1** Tree context menu host outside the files scroll (T1–T4) (`f38c6ff`).
 - 2026-09-07 Registered **repo-v4**. S0 tree menu host + Rename + accels + Tools slide + QA T1–T16 (`e2e357a`).
 - 2026-09-06 **repo-v3 complete.** S2 tree context menu (`a1754b4`); annex archived.
 - 2026-09-06 **S2** Repository tree right-click menu (T5–T10) (`a1754b4`).

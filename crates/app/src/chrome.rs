@@ -79,6 +79,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Collapse folder", "Left");
     add_shortcut(&tree, "Copy", "<Ctrl>c");
     add_shortcut(&tree, "Paste", "<Ctrl>v");
+    add_shortcut(&tree, "Rename", "F2");
     add_shortcut(&tree, "Delete", "Delete");
     add_shortcut(&tree, "Save", "<Ctrl>s");
     add_shortcut(&tree, "Undo", "<Ctrl>z");

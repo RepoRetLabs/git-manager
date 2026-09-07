@@ -140,6 +140,7 @@ pub enum TreeMenuItem {
     NewFolder,
     Copy,
     Paste,
+    Rename,
     Delete,
 }
 
@@ -151,6 +152,7 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::NewFolder,
             TreeMenuItem::Copy,
             TreeMenuItem::Paste,
+            TreeMenuItem::Rename,
             TreeMenuItem::Delete,
         ],
         TreeMenuTarget::Empty => &[
@@ -173,6 +175,7 @@ pub enum TreeMenuAction {
     CreateDir,
     Copy,
     Paste,
+    Rename,
     Delete,
 }
 
@@ -183,6 +186,7 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::NewFolder => TreeMenuAction::CreateDir,
         TreeMenuItem::Copy => TreeMenuAction::Copy,
         TreeMenuItem::Paste => TreeMenuAction::Paste,
+        TreeMenuItem::Rename => TreeMenuAction::Rename,
         TreeMenuItem::Delete => TreeMenuAction::Delete,
     }
 }
@@ -352,6 +356,7 @@ pub enum EditKey {
     C,
     V,
     Delete,
+    F2,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -359,6 +364,7 @@ pub enum TreeEdit {
     Copy,
     Paste,
     Delete,
+    Rename,
 }
 
 #[must_use]
@@ -379,12 +385,13 @@ pub fn tree_edit_key(
         return match key {
             EditKey::C => Some(TreeEdit::Copy),
             EditKey::V => Some(TreeEdit::Paste),
-            EditKey::Delete => None,
+            EditKey::Delete | EditKey::F2 => None,
         };
     }
     match key {
         EditKey::Delete => Some(TreeEdit::Delete),
-        EditKey::C | EditKey::V => None,
+        EditKey::F2 if !shift => Some(TreeEdit::Rename),
+        EditKey::C | EditKey::V | EditKey::F2 => None,
     }
 }
 
@@ -652,6 +659,44 @@ pub fn delete_path(workdir: &Path, rel: &Path) -> Result<(), WorkdirError> {
         fs::remove_file(&abs).map_err(io_err)?;
     }
     Ok(())
+}
+
+/// Same-parent basename change. Refuses `.git`, `..`, existing dest, and outside.
+pub fn rename_path(workdir: &Path, rel: &Path, new_name: &str) -> Result<PathBuf, WorkdirError> {
+    if rel.as_os_str().is_empty() {
+        return Err(WorkdirError::InvalidName);
+    }
+    validate_name(new_name)?;
+    let src = jail_abs(workdir, rel)?;
+    if !src.exists() {
+        return Err(WorkdirError::NotFound);
+    }
+    let dest_rel = match parent_rel(rel) {
+        Some(parent) => parent.join(new_name),
+        None => PathBuf::from(new_name),
+    };
+    rel_is_safe(&dest_rel)?;
+    if dest_rel == *rel {
+        return Ok(dest_rel);
+    }
+    let dest = jail_abs(workdir, &dest_rel)?;
+    if dest.exists() {
+        return Err(WorkdirError::Exists);
+    }
+    fs::rename(&src, &dest).map_err(io_err)?;
+    Ok(dest_rel)
+}
+
+/// After a rename, map a stored relative path onto the new name.
+#[must_use]
+pub fn retarget_rel(current: &Path, from: &Path, to: &Path) -> PathBuf {
+    if current == from {
+        return to.to_path_buf();
+    }
+    match current.strip_prefix(from) {
+        Ok(rest) => to.join(rest),
+        Err(_) => current.to_path_buf(),
+    }
 }
 
 pub fn copy_path(
@@ -1094,6 +1139,11 @@ mod tests {
             tree_edit_key(false, false, false, false, EditKey::Delete),
             Some(TreeEdit::Delete)
         );
+        assert_eq!(
+            tree_edit_key(false, false, false, false, EditKey::F2),
+            Some(TreeEdit::Rename)
+        );
+        assert_eq!(tree_edit_key(true, false, false, false, EditKey::F2), None);
         assert_eq!(tree_edit_key(true, true, false, false, EditKey::C), None);
         assert_eq!(tree_edit_key(false, false, false, false, EditKey::C), None);
         assert_eq!(tree_edit_key(true, false, true, false, EditKey::V), None);
@@ -1532,10 +1582,13 @@ mod tests {
         let empty = tree_menu_items(TreeMenuTarget::Empty);
         assert!(file.contains(&TreeMenuItem::Copy));
         assert!(file.contains(&TreeMenuItem::Delete));
+        assert!(file.contains(&TreeMenuItem::Rename));
         assert!(folder.contains(&TreeMenuItem::Copy));
         assert!(folder.contains(&TreeMenuItem::Delete));
+        assert!(folder.contains(&TreeMenuItem::Rename));
         assert!(!empty.contains(&TreeMenuItem::Copy));
         assert!(!empty.contains(&TreeMenuItem::Delete));
+        assert!(!empty.contains(&TreeMenuItem::Rename));
         assert!(empty.contains(&TreeMenuItem::NewFile));
         assert!(empty.contains(&TreeMenuItem::Paste));
         assert_eq!(tree_menu_target(false, true), TreeMenuTarget::Empty);
@@ -1562,6 +1615,10 @@ mod tests {
         assert_eq!(tree_menu_action(TreeMenuItem::Copy), TreeMenuAction::Copy);
         assert_eq!(tree_menu_action(TreeMenuItem::Paste), TreeMenuAction::Paste);
         assert_eq!(
+            tree_menu_action(TreeMenuItem::Rename),
+            TreeMenuAction::Rename
+        );
+        assert_eq!(
             tree_menu_action(TreeMenuItem::Delete),
             TreeMenuAction::Delete
         );
@@ -1575,6 +1632,7 @@ mod tests {
         assert!(body.contains("prompt_tree_create"));
         assert!(body.contains("tree_copy"));
         assert!(body.contains("tree_paste"));
+        assert!(body.contains("prompt_tree_rename"));
         assert!(body.contains("confirm_tree_delete"));
         assert!(!body.contains("write_file"));
         assert!(!body.contains("git2"));
@@ -1638,5 +1696,88 @@ mod tests {
     fn t4_tree_nav_len_after_menu_host() {
         assert_eq!(tree_nav_len(0), 2);
         assert_eq!(tree_nav_len(3), 5);
+    }
+
+    #[test]
+    fn t5_rename_path_changes_basename_and_jails() {
+        let tmp = tree();
+        let dest = rename_path(tmp.path(), Path::new("README.md"), "NOTES.md").expect("rename");
+        assert_eq!(dest, PathBuf::from("NOTES.md"));
+        assert!(!tmp.path().join("README.md").exists());
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("NOTES.md")).expect("read"),
+            "hi\n"
+        );
+        assert!(matches!(
+            rename_path(tmp.path(), Path::new("NOTES.md"), ".git"),
+            Err(WorkdirError::InvalidName)
+        ));
+        assert!(matches!(
+            rename_path(tmp.path(), Path::new("NOTES.md"), ".."),
+            Err(WorkdirError::InvalidName)
+        ));
+        fs::write(tmp.path().join("src/lib.rs"), "x").expect("exist");
+        assert!(matches!(
+            rename_path(tmp.path(), Path::new("src/main.rs"), "lib.rs"),
+            Err(WorkdirError::Exists)
+        ));
+        assert!(matches!(
+            rename_path(tmp.path(), Path::new(""), "x"),
+            Err(WorkdirError::InvalidName)
+        ));
+    }
+
+    #[test]
+    fn t6_rename_path_has_no_git2() {
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub fn rename_path").expect("rename_path");
+        let rest = &SRC[start..];
+        let end = rest.find("pub fn retarget_rel").expect("retarget_rel");
+        let body = &rest[..end];
+        assert!(!body.contains("git2"));
+        assert!(!body.contains("Command"));
+        assert!(!body.contains("hook"));
+        assert!(body.contains("fs::rename"));
+    }
+
+    #[test]
+    fn t7_rename_is_on_file_menu_not_empty() {
+        assert!(tree_menu_items(TreeMenuTarget::File).contains(&TreeMenuItem::Rename));
+        assert!(!tree_menu_items(TreeMenuTarget::Empty).contains(&TreeMenuItem::Rename));
+    }
+
+    #[test]
+    fn t8_f2_without_mods_is_rename() {
+        assert_eq!(
+            tree_edit_key(false, false, false, false, EditKey::F2),
+            Some(TreeEdit::Rename)
+        );
+        assert_eq!(tree_edit_key(false, true, false, false, EditKey::F2), None);
+        assert_eq!(tree_edit_key(true, false, false, false, EditKey::F2), None);
+        assert_eq!(
+            retarget_rel(Path::new("src/main.rs"), Path::new("src"), Path::new("lib")),
+            PathBuf::from("lib/main.rs")
+        );
+        assert_eq!(
+            retarget_rel(Path::new("README.md"), Path::new("src"), Path::new("lib")),
+            PathBuf::from("README.md")
+        );
+    }
+
+    #[test]
+    fn t9_rename_is_jailed_write() {
+        let tmp = tree();
+        assert!(matches!(
+            rename_path(tmp.path(), Path::new(".git/HEAD"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(tmp.path().join(".git").exists());
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub fn rename_path").expect("rename_path");
+        let rest = &SRC[start..];
+        let end = rest.find("pub fn retarget_rel").expect("retarget_rel");
+        let body = &rest[..end];
+        assert!(!body.contains("hook"));
+        assert!(!body.contains("smudge"));
     }
 }
