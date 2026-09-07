@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree accent selection, mouse click, and a jailed single-pane editor (undo/redo, find/replace, save, path).
-version: "1.0.3"
+version: "1.0.4"
 status: draft
 audience:
   - ai-agents
@@ -278,6 +278,8 @@ S3 is **`done`**. Tracker: [s3.md](./s3.md).
 
 ### S4
 
+S4 is **`done`**. Tracker: [s4.md](./s4.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | Edit + undo/redo + Save ship |
@@ -333,6 +335,7 @@ Rollback: revert the phase commit. Do not leave Repository files on `show_sides`
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S4: Find/Replace + T17–T20; program complete pending archive (2026-09-06) |
 | 1.0.3 | S3: edit + undo/redo + Save + T11–T16; S4 brief filled (2026-09-06) |
 | 1.0.2 | S2: single-pane file + display path + T6–T10; S3 brief filled (2026-09-06) |
 | 1.0.1 | S1: tree accent + pointer press select + T1–T5; S2 brief filled (2026-09-06) |

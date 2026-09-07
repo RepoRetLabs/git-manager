@@ -4,7 +4,7 @@
 //! Expanding a commit
 //! lists changed files, the message, and Restore. Selecting a History or
 //! Commits file shows before/after SourceViews. The Repository tab opens an
-//! editable single-pane worktree file (explicit Save).
+//! editable single-pane worktree file (Find/Replace, explicit Save).
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -1920,6 +1920,58 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);
+    {
+        let find = gio::SimpleAction::new("find", None);
+        find.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.open_find();
+                }
+            }
+        ));
+        window.add_action(&find);
+    }
+    {
+        let replace = gio::SimpleAction::new("replace", None);
+        replace.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.open_replace();
+                }
+            }
+        ));
+        window.add_action(&replace);
+    }
+    {
+        let find_next = gio::SimpleAction::new("find-next", None);
+        find_next.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.find_next();
+                }
+            }
+        ));
+        window.add_action(&find_next);
+    }
+    {
+        let find_prev = gio::SimpleAction::new("find-prev", None);
+        find_prev.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.find_prev();
+                }
+            }
+        ));
+        window.add_action(&find_prev);
+    }
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
     window.add_action(&reload.new_tools_tab);
@@ -2755,6 +2807,10 @@ fn handle_sidebar_key(
         return glib::Propagation::Proceed;
     }
     let focus = gtk::prelude::RootExt::focus(window);
+    if key == gtk::gdk::Key::Escape && reload.editor.find_bar_revealed() {
+        reload.editor.hide_find();
+        return glib::Propagation::Stop;
+    }
     if focus.as_ref().is_some_and(|widget| {
         widget_has_css_ancestor(widget, "changes-composer")
             || widget_has_css_ancestor(widget, "history-branch")
@@ -2762,6 +2818,7 @@ fn handle_sidebar_key(
             || widget_has_css_ancestor(widget, "tools-session-list")
             // Proceed so tree copy/nav does not steal Ctrl+C/V/Z or arrows.
             || widget_has_css_ancestor(widget, "repo-editor")
+            || widget_has_css_ancestor(widget, "repo-find")
     }) {
         return glib::Propagation::Proceed;
     }
@@ -5792,6 +5849,11 @@ fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
     }
 }
 
+fn editor_search_available(reload: &HistoryReload) -> bool {
+    reload.content_host.visible_child_name().as_deref() == Some("editor")
+        && reload.editor.file_page_showing()
+}
+
 fn save_editor_file(reload: &HistoryReload) -> bool {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return false;
@@ -8075,6 +8137,10 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
         app.set_accels_for_action("win.stage-all", &[]);
         app.set_accels_for_action("win.unstage-all", &[]);
         app.set_accels_for_action("win.save-file", &[]);
+        app.set_accels_for_action("win.find", &[]);
+        app.set_accels_for_action("win.replace", &[]);
+        app.set_accels_for_action("win.find-next", &[]);
+        app.set_accels_for_action("win.find-prev", &[]);
     } else {
         app.set_accels_for_action("win.sidebar-up", &["<Control>Up"]);
         app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
@@ -8085,6 +8151,10 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
             &["<Control>minus", "<Control>KP_Subtract"],
         );
         app.set_accels_for_action("win.save-file", &["<Control>s"]);
+        app.set_accels_for_action("win.find", &["<Control>f"]);
+        app.set_accels_for_action("win.replace", &["<Control>h"]);
+        app.set_accels_for_action("win.find-next", &["F3"]);
+        app.set_accels_for_action("win.find-prev", &["<Shift>F3"]);
     }
 }
 

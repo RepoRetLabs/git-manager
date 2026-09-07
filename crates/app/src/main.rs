@@ -81,6 +81,10 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
     app.set_accels_for_action("win.save-file", &["<Control>s"]);
+    app.set_accels_for_action("win.find", &["<Control>f"]);
+    app.set_accels_for_action("win.replace", &["<Control>h"]);
+    app.set_accels_for_action("win.find-next", &["F3"]);
+    app.set_accels_for_action("win.find-prev", &["<Shift>F3"]);
     app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
     app.set_accels_for_action(
         "win.unstage-all",

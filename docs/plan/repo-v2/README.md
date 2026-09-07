@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — program annex"
-description: Owns the open repo-v2 annex (tree accent, click, single-pane file, and edit + undo + Save shipped; Find/Replace next). Live board is docs/WORKBOARD.md.
-version: "1.0.3"
+description: Owns the open repo-v2 annex (tree accent, click, single-pane file, edit + undo + Save, and Find/Replace shipped; program complete pending archive). Live board is docs/WORKBOARD.md.
+version: "1.0.4"
 status: draft
 audience:
   - ai-agents
@@ -26,9 +26,9 @@ last_updated: "2026-09-06"
 | Field | Value |
 |-------|--------|
 | **Program id** | `repo-v2` |
-| **Status** | `active` (S0–S3 done; S4 next) |
-| **Next phase** | S4 — Find/Replace |
-| **L4 owners to update on ship** | S3: CHANGELOG · README · PLAN-CONCEPT · SECURITY (writes) · `git-mgr(1)` · chrome shortcuts. S4 adds Find/Replace chrome |
+| **Status** | `active` (S0–S4 done; pending archive) |
+| **Next phase** | none (program complete pending archive) |
+| **L4 owners to update on ship** | S4: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · chrome shortcuts · SECURITY (Find/Replace is not a write) |
 
 ## Contents of this annex
 
@@ -39,6 +39,7 @@ last_updated: "2026-09-06"
 | [s1.md](./s1.md) | S1 Progress Tracker (accent + pointer click; T1–T5) |
 | [s2.md](./s2.md) | S2 Progress Tracker (single-pane file + display path; T6–T10) |
 | [s3.md](./s3.md) | S3 Progress Tracker (edit + undo + Save; T11–T16) |
+| [s4.md](./s4.md) | S4 Progress Tracker (Find/Replace; T17–T20) |
 
 ## Rules
 

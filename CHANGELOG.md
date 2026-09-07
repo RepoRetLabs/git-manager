@@ -52,6 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repository editor Find/Replace (Ctrl+F / Ctrl+H); replace stays in the buffer until Save.
 - Repository files are editable; Ctrl+S / Save writes jailed worktree bytes (never `.git`); undo/redo; discard or save when leaving a dirty buffer.
 - Repository pane tabs **Repository \| Commits**. The Repository tab is a worktree file tree (create/delete, copy/paste, drag-drop, arrow-key expand/collapse). A clean tree selects that tab instead of leaving empty commit lists. Dest paths stay inside the worktree; `.git` is refused.
 - Ctrl+O GitHub group is a **collapsed expander**. Expanding it lists the same GitHub repositories as the GitHub pane (including private and already cloned). Opening Ctrl+O no longer reads every local remote, so the picker stays responsive.

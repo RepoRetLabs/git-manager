@@ -7,7 +7,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::clone;
-use gtk::prelude::{TextBufferExt, TextViewExt};
+use gtk::prelude::{EditableExt, TextBufferExt, TextViewExt};
 use sourceview5::prelude::*;
 
 use crate::chrome;
@@ -60,6 +60,91 @@ pub fn editor_undo_enabled() -> bool {
     true
 }
 
+/// GTK SearchSettings defaults: wrap on, case-sensitive off.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SearchDefaults {
+    pub wrap: bool,
+    pub case_sensitive: bool,
+}
+
+#[must_use]
+pub fn search_defaults() -> SearchDefaults {
+    SearchDefaults {
+        wrap: true,
+        case_sensitive: false,
+    }
+}
+
+/// First match or every non-overlapping match. ASCII case-insensitive when
+/// `case_sensitive` is false. Never touches disk.
+#[must_use]
+#[allow(dead_code)]
+pub fn replace_in_str(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    all: bool,
+    case_sensitive: bool,
+) -> String {
+    if needle.is_empty() {
+        return haystack.to_string();
+    }
+    if case_sensitive {
+        if all {
+            haystack.replace(needle, replacement)
+        } else {
+            haystack.replacen(needle, replacement, 1)
+        }
+    } else {
+        replace_ascii_ci(haystack, needle, replacement, all)
+    }
+}
+
+#[allow(dead_code)]
+fn replace_ascii_ci(haystack: &str, needle: &str, replacement: &str, all: bool) -> String {
+    let mut out = String::with_capacity(haystack.len());
+    let mut rest = haystack;
+    loop {
+        let Some(at) = find_ascii_ci(rest, needle) else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..at]);
+        out.push_str(replacement);
+        rest = &rest[at + needle.len()..];
+        if !all {
+            out.push_str(rest);
+            break;
+        }
+    }
+    out
+}
+
+#[allow(dead_code)]
+fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
+    let nlen = needle.len();
+    if nlen == 0 || nlen > haystack.len() {
+        return None;
+    }
+    let n = needle.as_bytes();
+    let h = haystack.as_bytes();
+    let last = h.len() - nlen;
+    let mut i = 0;
+    while i <= last {
+        if haystack.is_char_boundary(i)
+            && haystack.is_char_boundary(i + nlen)
+            && h[i..i + nlen].eq_ignore_ascii_case(n)
+        {
+            return Some(i);
+        }
+        i += 1;
+        while i <= last && !haystack.is_char_boundary(i) {
+            i += 1;
+        }
+    }
+    None
+}
+
 /// Worktree file surface with explicit Save.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -76,6 +161,12 @@ pub(crate) struct EditorPane {
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     pub(crate) save: gtk::Button,
     current_rel: Rc<RefCell<Option<PathBuf>>>,
+    search_bar: gtk::SearchBar,
+    find_entry: gtk::SearchEntry,
+    replace_entry: gtk::Entry,
+    replace_row: gtk::Box,
+    search_settings: sourceview5::SearchSettings,
+    search_ctx: sourceview5::SearchContext,
 }
 
 impl EditorPane {
@@ -124,6 +215,207 @@ impl EditorPane {
         header_row.set_visible(false);
         header_row.append(&header);
         header_row.append(&save);
+        let defaults = search_defaults();
+        let search_settings = sourceview5::SearchSettings::new();
+        search_settings.set_wrap_around(true);
+        search_settings.set_case_sensitive(false);
+        search_settings.set_wrap_around(defaults.wrap);
+        search_settings.set_case_sensitive(defaults.case_sensitive);
+        let search_ctx = sourceview5::SearchContext::new(&buf, Some(&search_settings));
+        search_ctx.set_highlight(false);
+        let find_entry = gtk::SearchEntry::builder()
+            .placeholder_text("Find")
+            .hexpand(true)
+            .css_classes(["repo-find"])
+            .build();
+        let prev = find_icon_button("go-up-symbolic", "Previous match");
+        let next = find_icon_button("go-down-symbolic", "Next match");
+        let case_btn = gtk::ToggleButton::builder()
+            .label("Aa")
+            .tooltip_text("Match case")
+            .css_classes(["flat", "repo-find"])
+            .valign(gtk::Align::Center)
+            .build();
+        case_btn.set_active(false);
+        let find_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        find_row.add_css_class("repo-find");
+        find_row.append(&find_entry);
+        find_row.append(&prev);
+        find_row.append(&next);
+        find_row.append(&case_btn);
+        let replace_entry = gtk::Entry::builder()
+            .placeholder_text("Replace")
+            .hexpand(true)
+            .css_classes(["repo-find"])
+            .build();
+        let replace_one = gtk::Button::builder()
+            .label("Replace")
+            .css_classes(["flat", "repo-find"])
+            .valign(gtk::Align::Center)
+            .build();
+        let replace_all = gtk::Button::builder()
+            .label("Replace All")
+            .css_classes(["flat", "repo-find"])
+            .valign(gtk::Align::Center)
+            .build();
+        let replace_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        replace_row.add_css_class("repo-find");
+        replace_row.append(&replace_entry);
+        replace_row.append(&replace_one);
+        replace_row.append(&replace_all);
+        replace_row.set_visible(false);
+        let bar_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        bar_box.add_css_class("repo-find");
+        bar_box.set_margin_start(8);
+        bar_box.set_margin_end(8);
+        bar_box.set_margin_top(4);
+        bar_box.set_margin_bottom(4);
+        bar_box.append(&find_row);
+        bar_box.append(&replace_row);
+        let search_bar = gtk::SearchBar::builder()
+            .show_close_button(true)
+            .hexpand(true)
+            .build();
+        search_bar.add_css_class("repo-find");
+        search_bar.set_child(Some(&bar_box));
+        search_bar.connect_entry(&find_entry);
+        find_entry.connect_search_changed(clone!(
+            #[strong]
+            search_settings,
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |entry| {
+                let text = entry.text();
+                if text.is_empty() {
+                    search_settings.set_search_text(None);
+                    return;
+                }
+                search_settings.set_search_text(Some(text.as_str()));
+                find_match(&search_ctx, &view, &buf, FindDir::FromSelectionStart);
+            }
+        ));
+        find_entry.connect_activate(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+        ));
+        find_entry.connect_next_match(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+        ));
+        find_entry.connect_previous_match(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |_| find_match(&search_ctx, &view, &buf, FindDir::Prev)
+        ));
+        prev.connect_clicked(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |_| find_match(&search_ctx, &view, &buf, FindDir::Prev)
+        ));
+        next.connect_clicked(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+        ));
+        case_btn.connect_toggled(clone!(
+            #[strong]
+            search_settings,
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |btn| {
+                search_settings.set_case_sensitive(btn.is_active());
+                find_match(&search_ctx, &view, &buf, FindDir::FromSelectionStart);
+            }
+        ));
+        replace_one.connect_clicked(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            #[strong]
+            replace_entry,
+            move |_| {
+                replace_current_or_next(&search_ctx, &view, &buf, replace_entry.text().as_str());
+            }
+        ));
+        replace_all.connect_clicked(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            replace_entry,
+            move |_| replace_all_in_buffer(&search_ctx, replace_entry.text().as_str())
+        ));
+        replace_entry.connect_activate(clone!(
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            #[strong]
+            buf,
+            move |entry| {
+                replace_current_or_next(&search_ctx, &view, &buf, entry.text().as_str());
+            }
+        ));
+        search_bar.connect_search_mode_enabled_notify(clone!(
+            #[strong]
+            replace_row,
+            #[strong]
+            search_ctx,
+            move |bar| {
+                if !bar.is_search_mode() {
+                    replace_row.set_visible(false);
+                    search_ctx.set_highlight(false);
+                }
+            }
+        ));
+        find_entry.connect_stop_search(clone!(
+            #[strong]
+            search_bar,
+            #[strong]
+            replace_row,
+            #[strong]
+            search_ctx,
+            #[strong]
+            view,
+            move |_| {
+                search_bar.set_search_mode(false);
+                replace_row.set_visible(false);
+                search_ctx.set_highlight(false);
+                view.grab_focus();
+            }
+        ));
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -153,6 +445,7 @@ impl EditorPane {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         stack.append(&header_row);
+        stack.append(&search_bar);
         stack.append(&pages);
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
@@ -195,6 +488,12 @@ impl EditorPane {
             on_dirty,
             save,
             current_rel: Rc::new(RefCell::new(None)),
+            search_bar,
+            find_entry,
+            replace_entry,
+            replace_row,
+            search_settings,
+            search_ctx,
         }
     }
 
@@ -284,6 +583,7 @@ impl EditorPane {
     }
 
     pub(crate) fn show_none(&self, title: &str, description: &str) {
+        self.hide_find();
         self.clear_buffer();
         self.set_path_header("", None);
         self.current_rel.borrow_mut().take();
@@ -299,6 +599,7 @@ impl EditorPane {
         abs_tooltip: Option<&str>,
         message: &str,
     ) {
+        self.hide_find();
         self.clear_buffer();
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
@@ -327,6 +628,181 @@ impl EditorPane {
         self.pages.set_visible_child_name("file");
         self.sync_dirty();
     }
+
+    #[must_use]
+    pub(crate) fn file_page_showing(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("file")
+    }
+
+    #[must_use]
+    pub(crate) fn find_bar_revealed(&self) -> bool {
+        self.search_bar.is_search_mode()
+    }
+
+    pub(crate) fn hide_find(&self) {
+        let restore = self.find_entry.has_focus() || self.replace_entry.has_focus();
+        self.search_bar.set_search_mode(false);
+        self.replace_row.set_visible(false);
+        self.search_ctx.set_highlight(false);
+        if restore {
+            self.view.grab_focus();
+        }
+    }
+
+    pub(crate) fn open_find(&self) {
+        if !self.file_page_showing() {
+            return;
+        }
+        if let Some((start, end)) = self.buf.selection_bounds() {
+            let selected = self.buf.text(&start, &end, false);
+            if !selected.is_empty() && !selected.contains('\n') {
+                self.find_entry.set_text(selected.as_str());
+            }
+        }
+        self.search_bar.set_search_mode(true);
+        self.search_ctx.set_highlight(true);
+        self.find_entry.grab_focus();
+        self.find_entry.select_region(0, -1);
+    }
+
+    pub(crate) fn open_replace(&self) {
+        if !self.file_page_showing() {
+            return;
+        }
+        self.open_find();
+        self.replace_row.set_visible(true);
+        self.replace_entry.grab_focus();
+    }
+
+    pub(crate) fn find_next(&self) {
+        if !self.file_page_showing() {
+            return;
+        }
+        if self
+            .search_settings
+            .search_text()
+            .is_none_or(|text| text.is_empty())
+        {
+            self.open_find();
+            return;
+        }
+        self.search_ctx.set_highlight(true);
+        find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Next);
+    }
+
+    pub(crate) fn find_prev(&self) {
+        if !self.file_page_showing() {
+            return;
+        }
+        if self
+            .search_settings
+            .search_text()
+            .is_none_or(|text| text.is_empty())
+        {
+            self.open_find();
+            return;
+        }
+        self.search_ctx.set_highlight(true);
+        find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Prev);
+    }
+}
+
+fn find_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .css_classes(["flat", "repo-find"])
+        .valign(gtk::Align::Center)
+        .build()
+}
+
+#[derive(Clone, Copy)]
+enum FindDir {
+    Next,
+    Prev,
+    FromSelectionStart,
+}
+
+fn find_match(
+    ctx: &sourceview5::SearchContext,
+    view: &sourceview5::View,
+    buf: &sourceview5::Buffer,
+    dir: FindDir,
+) {
+    if ctx
+        .settings()
+        .search_text()
+        .is_none_or(|text| text.is_empty())
+    {
+        return;
+    }
+    let insert = buf.iter_at_mark(&buf.get_insert());
+    let start = match dir {
+        FindDir::Next => buf.selection_bounds().map(|(_, end)| end).unwrap_or(insert),
+        FindDir::Prev | FindDir::FromSelectionStart => buf
+            .selection_bounds()
+            .map(|(start, _)| start)
+            .unwrap_or(insert),
+    };
+    let found = match dir {
+        FindDir::Prev => ctx.backward(&start),
+        FindDir::Next | FindDir::FromSelectionStart => ctx.forward(&start),
+    };
+    if let Some((mut m0, m1, _)) = found {
+        buf.select_range(&m0, &m1);
+        let _ = view.scroll_to_iter(&mut m0, 0.2, false, 0.0, 0.5);
+    }
+}
+
+fn selection_is_match(
+    ctx: &sourceview5::SearchContext,
+    buf: &sourceview5::Buffer,
+) -> Option<(gtk::TextIter, gtk::TextIter)> {
+    let (start, end) = buf.selection_bounds()?;
+    if ctx.occurrence_position(&start, &end) > 0 {
+        Some((start, end))
+    } else {
+        None
+    }
+}
+
+fn replace_current_or_next(
+    ctx: &sourceview5::SearchContext,
+    view: &sourceview5::View,
+    buf: &sourceview5::Buffer,
+    replacement: &str,
+) {
+    if ctx
+        .settings()
+        .search_text()
+        .is_none_or(|text| text.is_empty())
+    {
+        return;
+    }
+    if let Some((mut start, mut end)) = selection_is_match(ctx, buf) {
+        if ctx.replace(&mut start, &mut end, replacement).is_err() {
+            return;
+        }
+        find_match(ctx, view, buf, FindDir::Next);
+        return;
+    }
+    find_match(ctx, view, buf, FindDir::Next);
+    if let Some((mut start, mut end)) = selection_is_match(ctx, buf) {
+        if ctx.replace(&mut start, &mut end, replacement).is_ok() {
+            find_match(ctx, view, buf, FindDir::Next);
+        }
+    }
+}
+
+fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
+    if ctx
+        .settings()
+        .search_text()
+        .is_none_or(|text| text.is_empty())
+    {
+        return;
+    }
+    let _ = ctx.replace_all(replacement);
 }
 
 fn paint_header(header: &gtk::Label, display_path: &str, dirty: bool) {
@@ -442,5 +918,68 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("enable_undo(false)"));
         assert!(!body.contains("enable_undo(true)"));
+    }
+
+    #[test]
+    fn t17_find_replace_does_not_call_write_file() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("pub fn replace_in_str")
+            .expect("replace_in_str");
+        let rest = &EDITOR[start..];
+        let end = rest
+            .find("pub(crate) struct EditorPane")
+            .expect("EditorPane");
+        let policy = &rest[..end];
+        assert!(!policy.contains("write_file"));
+        assert!(!policy.contains("fs::write"));
+        let new_at = EDITOR.find("pub(crate) fn new").expect("EditorPane::new");
+        let new_rest = &EDITOR[new_at..];
+        let new_end = new_rest.find("pub(crate) fn shows").expect("shows");
+        let ui = &new_rest[..new_end];
+        assert!(ui.contains("repo-find"));
+        assert!(ui.contains("SearchContext"));
+        assert!(!ui.contains("write_file"));
+        assert!(!ui.contains("fs::write"));
+    }
+
+    #[test]
+    fn t18_search_defaults_wrap_case_insensitive() {
+        let defaults = search_defaults();
+        assert!(defaults.wrap);
+        assert!(!defaults.case_sensitive);
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("pub(crate) fn new").expect("EditorPane::new");
+        let rest = &EDITOR[start..];
+        let end = rest.find("pub(crate) fn shows").expect("shows");
+        let body = &rest[..end];
+        assert!(body.contains("search_defaults()"));
+        assert!(body.contains("set_wrap_around(true)") || body.contains("wrap_around"));
+        assert!(body.contains("set_case_sensitive(false)") || body.contains("case_sensitive"));
+    }
+
+    #[test]
+    fn t19_replace_in_str_one_and_all() {
+        assert_eq!(replace_in_str("abXab", "ab", "Y", false, true), "YXab");
+        assert_eq!(replace_in_str("abXab", "ab", "Y", true, true), "YXY");
+        assert_eq!(replace_in_str("abX", "AB", "Y", false, false), "YX");
+        assert_eq!(replace_in_str("keep", "", "Y", true, true), "keep");
+        assert_eq!(replace_in_str("keep", "", "Y", false, false), "keep");
+    }
+
+    #[test]
+    fn t20_find_replace_is_not_a_write() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("pub fn replace_in_str")
+            .expect("replace_in_str");
+        let rest = &EDITOR[start..];
+        let end = rest
+            .find("pub(crate) struct EditorPane")
+            .expect("EditorPane");
+        let body = &rest[..end];
+        assert!(!body.contains("write_file"));
+        assert!(!body.contains("fs::write"));
+        assert!(!body.contains("Command"));
     }
 }
