@@ -970,7 +970,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .show_line_numbers(false)
         .wrap_mode(gtk::WrapMode::None)
         .hexpand(true)
-        .css_classes(["repo-md-code"])
+        .css_classes(["repo-md-code-view"])
         .build();
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     host.add_css_class("repo-md-fence");
@@ -994,10 +994,57 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(false)
+        .css_classes(["repo-md-code"])
         .child(&view)
         .build();
+    scroll.set_overflow(gtk::Overflow::Hidden);
+    md_bind_fence_group_paper(&buf, &scroll);
     host.append(&scroll);
     host.upcast()
+}
+
+fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, group: &gtk::ScrolledWindow) {
+    let provider = gtk::CssProvider::new();
+    md_load_fence_group_paper(&provider, buffer);
+    #[allow(deprecated)]
+    {
+        use gtk::prelude::StyleContextExt;
+        group
+            .style_context()
+            .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+    buffer.connect_style_scheme_notify(glib::clone!(
+        #[weak]
+        provider,
+        move |buffer| md_load_fence_group_paper(&provider, buffer)
+    ));
+}
+
+fn md_load_fence_group_paper(provider: &gtk::CssProvider, buffer: &sourceview5::Buffer) {
+    let css = match md_fence_scheme_paper(buffer) {
+        Some(color) => format!("scrolledwindow.repo-md-code {{ background-color: {color}; }}"),
+        None => String::new(),
+    };
+    provider.load_from_string(&css);
+}
+
+fn md_fence_scheme_paper(buffer: &sourceview5::Buffer) -> Option<String> {
+    let scheme = buffer.style_scheme()?;
+    let style = scheme.style("text")?;
+    if !style.is_background_set() {
+        return None;
+    }
+    md_css_color_token(style.background()?.as_str())
+}
+
+fn md_css_color_token(raw: &str) -> Option<String> {
+    let token = raw.trim();
+    let digits = token.strip_prefix('#')?;
+    if matches!(digits.len(), 3 | 4 | 6 | 8) && digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(token.to_ascii_lowercase())
+    } else {
+        None
+    }
 }
 
 fn md_table_widget(
@@ -1420,6 +1467,20 @@ fn apply_wrap(view: &sourceview5::View, wrap: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t26_fence_paper_css_token_is_safe() {
+        assert_eq!(md_css_color_token("#1e1e1e").as_deref(), Some("#1e1e1e"));
+        assert_eq!(md_css_color_token("  #ABC ").as_deref(), Some("#abc"));
+        assert_eq!(
+            md_css_color_token("#aabbccdd").as_deref(),
+            Some("#aabbccdd")
+        );
+        assert!(md_css_color_token("red").is_none());
+        assert!(md_css_color_token("").is_none());
+        assert!(md_css_color_token("#1e1e1e; } * { color: red").is_none());
+        assert!(md_css_color_token("#gggggg").is_none());
+    }
 
     #[test]
     fn t13_buffer_dirty_iff_bytes_differ() {

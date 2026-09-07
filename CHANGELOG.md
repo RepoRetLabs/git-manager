@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview paints the rounded fenced-code group with the same background as the highlighted text so the panel is one surface. The language label is unchanged.
 - Repository markdown Preview tables no longer leave a large gap under the last row (the grid is not wrapped in a ScrolledWindow).
 - Repository markdown Preview keeps inline backtick code in the same wrapping paragraph (it no longer lays out as extra columns). Tables hug their content; fenced code still scrolls horizontally.
 - The Tools overlay has no drop shadow when it is open (dimming stays off).

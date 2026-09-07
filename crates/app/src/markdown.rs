@@ -970,11 +970,52 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let rule = css_rule(CSS, ".repo-md-code {");
         assert!(rule.contains("border-radius"));
+        let fence = css_rule(CSS, ".repo-md-fence {");
+        assert!(
+            fence.contains("alpha(@theme_fg_color"),
+            "language header band must keep the fence tint: {fence}"
+        );
+        let lang = css_rule(CSS, ".repo-md-code-lang {");
+        assert!(
+            lang.contains("padding: 4px 8px 0 8px"),
+            "language header padding must stay: {lang}"
+        );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..start + 1800];
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("repo-md-code-lang"));
         assert!(body.contains("language"));
+    }
+
+    #[test]
+    fn t25_fence_group_fill_matches_code_paper() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let code = css_rule(CSS, ".repo-md-code {");
+        assert!(
+            !code.contains("alpha(@theme_fg_color"),
+            "code group must not use the header tint: {code}"
+        );
+        assert!(code.contains("@view_bg_color") || code.contains("background-color"));
+        assert!(CSS.contains("textview.repo-md-code-view"));
+        assert!(CSS.contains("textview.repo-md-code-view > text"));
+        let start = CSS.find("textview.repo-md-code-view").expect("view css");
+        let chunk = &CSS[start..];
+        let block = &chunk[..chunk.find(".repo-md-table").unwrap_or(400)];
+        assert!(block.contains("transparent"));
+        assert!(
+            !block.contains('#'),
+            "fence view CSS must not hardcode RGB: {block}"
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        assert!(body.contains("repo-md-code-view"));
+        assert!(body.contains("md_bind_fence_group_paper"));
+        assert!(body.contains("style(\"text\")"));
+        assert!(body.contains("Overflow::Hidden"));
+        let scroll_at = body.find("ScrolledWindow").expect("scroll");
+        assert!(body[scroll_at..].contains("repo-md-code"));
+        assert!(body.contains("md_css_color_token"));
     }
 
     #[test]
