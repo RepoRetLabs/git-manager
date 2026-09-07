@@ -42,7 +42,6 @@ pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
 #[must_use]
 pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     let general = gtk::ShortcutsGroup::builder().title("General").build();
-    add_shortcut(&general, "New window", "<Ctrl>N");
     add_shortcut(&general, "Repository list", "<Ctrl>O");
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
@@ -77,6 +76,8 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Next file", "Down");
     add_shortcut(&tree, "Expand folder", "Right");
     add_shortcut(&tree, "Collapse folder", "Left");
+    add_shortcut(&tree, "New file", "<Ctrl>n");
+    add_shortcut(&tree, "New folder", "<Ctrl><Shift>n");
     add_shortcut(&tree, "Copy", "<Ctrl>c");
     add_shortcut(&tree, "Paste", "<Ctrl>v");
     add_shortcut(&tree, "Rename", "F2");

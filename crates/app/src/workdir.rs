@@ -395,6 +395,30 @@ pub fn tree_edit_key(
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeCreate {
+    File,
+    Folder,
+}
+
+#[must_use]
+pub fn tree_create_key(
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    super_key: bool,
+    n: bool,
+) -> Option<TreeCreate> {
+    if !n || !ctrl || alt || super_key {
+        return None;
+    }
+    if shift {
+        Some(TreeCreate::Folder)
+    } else {
+        Some(TreeCreate::File)
+    }
+}
+
 pub fn validate_name(name: &str) -> Result<(), WorkdirError> {
     if name.is_empty() || name == "." || name == ".." || name == ".git" {
         return Err(WorkdirError::InvalidName);
@@ -1779,5 +1803,55 @@ mod tests {
         let body = &rest[..end];
         assert!(!body.contains("hook"));
         assert!(!body.contains("smudge"));
+    }
+
+    #[test]
+    fn t10_ctrl_n_is_new_file_ctrl_shift_n_is_folder() {
+        assert_eq!(
+            tree_create_key(true, false, false, false, true),
+            Some(TreeCreate::File)
+        );
+        assert_eq!(
+            tree_create_key(true, true, false, false, true),
+            Some(TreeCreate::Folder)
+        );
+        assert_eq!(tree_create_key(false, false, false, false, true), None);
+        assert_eq!(tree_create_key(true, false, true, false, true), None);
+    }
+
+    #[test]
+    fn t11_delete_without_ctrl_is_still_delete() {
+        assert_eq!(
+            tree_edit_key(false, false, false, false, EditKey::Delete),
+            Some(TreeEdit::Delete)
+        );
+        assert_eq!(
+            tree_edit_key(true, false, false, false, EditKey::Delete),
+            None
+        );
+    }
+
+    #[test]
+    fn t12_new_window_is_not_ctrl_n() {
+        const MAIN: &str = include_str!("main.rs");
+        assert!(MAIN.contains("win.tree-new-file"));
+        assert!(MAIN.contains("<Control>n"));
+        assert!(MAIN.contains("win.tree-new-folder"));
+        assert!(!MAIN.contains("app.set_accels_for_action(\"app.new-window\""));
+    }
+
+    #[test]
+    fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
+        const CHROME: &str = include_str!("chrome.rs");
+        assert!(CHROME.contains("New file"));
+        assert!(CHROME.contains("<Ctrl>n"));
+        assert!(CHROME.contains("New folder"));
+        assert!(CHROME.contains("<Ctrl><Shift>n"));
+        assert!(CHROME.contains("Rename"));
+        let general_start = CHROME.find("title(\"General\")").expect("general");
+        let general =
+            &CHROME[general_start..CHROME.find("title(\"Commits\")").unwrap_or(CHROME.len())];
+        assert!(!general.contains("New window"));
+        assert!(!general.contains("<Ctrl>N"));
     }
 }

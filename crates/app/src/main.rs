@@ -71,7 +71,8 @@ fn on_startup(app: &adw::Application) {
     ));
     app.add_action(&new_window);
 
-    app.set_accels_for_action("app.new-window", &["<Control>n"]);
+    app.set_accels_for_action("win.tree-new-file", &["<Control>n"]);
+    app.set_accels_for_action("win.tree-new-folder", &["<Control><Shift>n"]);
     app.set_accels_for_action("win.open-repository-list", &["<Control>o"]);
     app.set_accels_for_action("win.toggle-history", &["F9", "<Control>bracketleft"]);
     app.set_accels_for_action("win.toggle-tools", &["F4", "<Control>bracketright"]);

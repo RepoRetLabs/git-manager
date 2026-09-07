@@ -31,6 +31,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Ctrl+N** creates a new file in the Repository tree and **Ctrl+Shift+N** a new folder. New Window stays in the primary menu without an accelerator. **Delete** still deletes a selected tree path (not while typing in the editor or composer).
 - Repository tree context menu opens to the right of the row and is parented outside the files scroll, so moving toward a menu that would leave the window does not scroll the list.
 - On **Commits**, the History switcher sits at the bottom of the pane (same slot as **Repository**). The commit composer sits above History. **New file**, **New folder**, and **Delete** sit on their own row under the Repository \| Commits tabs.
 - The middle sidebar switcher is labeled **Repository** (not Changes). Dirty trees still open on that mode; a clean tree still opens on History. Inside it, **Commits** is the previous Changes lists.

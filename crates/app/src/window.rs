@@ -642,7 +642,7 @@ pub fn present(app: &adw::Application, files: &[gio::File]) {
     spawn_window(app, files);
 }
 
-/// Text Editor `app.new-window` (Ctrl+N).
+/// Primary-menu New Window (no Ctrl+N; that creates a Repository file).
 pub fn open_new_window(app: &adw::Application) {
     spawn_window(app, &[]);
 }
@@ -979,11 +979,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(Some("Recent"), &recent_menu);
 
     let window_section = gio::Menu::new();
-    window_section.append_item(&chrome::accel_item(
-        "_New Window",
-        "app.new-window",
-        "<Control>n",
-    ));
+    window_section.append(Some("_New Window"), Some("app.new-window"));
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
     fullscreen_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     window_section.append_item(&fullscreen_item);
@@ -1920,6 +1916,40 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);
+    {
+        debug_assert_eq!(
+            workdir::tree_create_key(true, false, false, false, true),
+            Some(workdir::TreeCreate::File)
+        );
+        debug_assert_eq!(
+            workdir::tree_create_key(true, true, false, false, true),
+            Some(workdir::TreeCreate::Folder)
+        );
+        let tree_new_file = gio::SimpleAction::new("tree-new-file", None);
+        tree_new_file.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if reload.opened_repo.borrow().is_none() {
+                    return;
+                }
+                prompt_tree_create(&reload, false);
+            }
+        ));
+        window.add_action(&tree_new_file);
+        let tree_new_folder = gio::SimpleAction::new("tree-new-folder", None);
+        tree_new_folder.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if reload.opened_repo.borrow().is_none() {
+                    return;
+                }
+                prompt_tree_create(&reload, true);
+            }
+        ));
+        window.add_action(&tree_new_folder);
+    }
     {
         let find = gio::SimpleAction::new("find", None);
         find.connect_activate(clone!(
