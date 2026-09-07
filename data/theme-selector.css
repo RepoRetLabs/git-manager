@@ -323,6 +323,18 @@ list.boxed-list.history-list > row.expander.nav-cursor:not(.commit-open) > box {
   color: @accent_fg_color;
 }
 
+/* Repository tree is history-list only (not boxed-list); scope > so History expanders stay. */
+list.repo-tree > row.commit-file.selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+list.repo-tree > row.commit-file.nav-cursor:not(.selected) {
+  background-color: alpha(@accent_bg_color, 0.18);
+}
+list.repo-tree > row.commit-file.selected .commit-file-name {
+  color: @accent_fg_color;
+}
+
 /* Same size/weight as expander subtitle (short id · author · time). */
 .boxed-list > row.expander list > row.commit-message-row {
   background-color: @view_bg_color;

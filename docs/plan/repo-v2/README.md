@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — program annex"
-description: Owns the open repo-v2 annex (Repository tree selection, click-to-open, and a jailed single-pane file editor). Live board is docs/WORKBOARD.md.
-version: "1.0.0"
+description: Owns the open repo-v2 annex (Repository tree accent + click shipped; jailed single-pane file editor next). Live board is docs/WORKBOARD.md.
+version: "1.0.1"
 status: draft
 audience:
   - ai-agents
@@ -26,8 +26,8 @@ last_updated: "2026-09-06"
 | Field | Value |
 |-------|--------|
 | **Program id** | `repo-v2` |
-| **Status** | `active` (S0 done; S1 next) |
-| **Next phase** | S1 — tree accent highlight + mouse click |
+| **Status** | `active` (S0–S1 done; S2 next) |
+| **Next phase** | S2 — single-pane file surface + display path |
 | **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT. S2–S4 add `git-mgr(1)` · SECURITY (writes) · `kit/RULES.md` (map `editor.rs`) · chrome shortcuts |
 
 ## Contents of this annex
@@ -36,6 +36,7 @@ last_updated: "2026-09-06"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Evaluation, goals, QA T1–T20, master OOO, verify, risks |
+| [s1.md](./s1.md) | S1 Progress Tracker (accent + pointer click; T1–T5) |
 
 ## Rules
 

@@ -5308,7 +5308,7 @@ fn build_changes_pane() -> ChangesPane {
     let files = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(false)
-        .css_classes(["history-list"])
+        .css_classes(["history-list", "repo-tree"])
         .build();
     files.set_hexpand(true);
     let files_scroll = gtk::ScrolledWindow::builder()
@@ -5776,20 +5776,6 @@ fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
         display.clone()
     };
     widget.update_property(&[gtk::accessible::Property::Label(&a11y)]);
-    let path = rel.clone();
-    widget.connect_activate(clone!(
-        #[strong]
-        reload,
-        move |_| select_tree_path(&reload, Path::new(&path), true)
-    ));
-    let click = gtk::GestureClick::new();
-    let path = rel.clone();
-    click.connect_released(clone!(
-        #[strong]
-        reload,
-        move |_, _, _, _| select_tree_path(&reload, Path::new(&path), false)
-    ));
-    widget.add_controller(click);
     if let Some(repo) = reload.opened_repo.borrow().clone() {
         let abs = repo.join(&row.node.rel);
         let source = gtk::DragSource::new();
@@ -5801,20 +5787,43 @@ fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
         });
         widget.add_controller(source);
     }
+    // DragSource first; click after so capture hits press before drag.
+    let click = gtk::GestureClick::new();
+    let path = rel.clone();
+    let is_dir = row.node.is_dir;
+    click.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, n_press, _, _| {
+            if n_press != 1 || !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
+                return;
+            }
+            select_tree_path(
+                &reload,
+                Path::new(&path),
+                matches!(workdir::tree_click(is_dir), workdir::TreeClick::ToggleDir),
+            );
+        }
+    ));
+    widget.add_controller(click);
     reload.changes.files.append(&widget);
 }
 
 fn highlight_tree_place(reload: &HistoryReload) {
+    let current = reload.changes.tree_current.borrow().clone();
+    let cursor = reload.changes.tree_cursor.borrow().clone();
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
         row.remove_css_class("selected");
         row.remove_css_class("nav-cursor");
+        if let Some(path) = change_row_path(&row) {
+            match workdir::tree_highlight(current.as_deref(), cursor.as_deref(), Path::new(&path)) {
+                workdir::TreeHighlight::Selected => row.add_css_class("selected"),
+                workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
+                workdir::TreeHighlight::None => {}
+            }
+        }
         i += 1;
-    }
-    if let Some(path) = reload.changes.tree_current.borrow().clone() {
-        highlight_change_row(&reload.changes.files, &path.to_string_lossy());
-    } else if let Some(path) = reload.changes.tree_cursor.borrow().clone() {
-        highlight_change_row_class(&reload.changes.files, &path.to_string_lossy(), "nav-cursor");
     }
 }
 

@@ -62,6 +62,56 @@ pub fn tree_nav_len(file_count: usize) -> usize {
     file_count.saturating_add(2)
 }
 
+/// Paint for one Repository tree row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeHighlight {
+    Selected,
+    Cursor,
+    None,
+}
+
+/// Current match wins; else cursor; else none. Paths compared as [`Path`].
+#[must_use]
+pub fn tree_highlight(current: Option<&Path>, cursor: Option<&Path>, row: &Path) -> TreeHighlight {
+    if current == Some(row) {
+        TreeHighlight::Selected
+    } else if cursor == Some(row) {
+        TreeHighlight::Cursor
+    } else {
+        TreeHighlight::None
+    }
+}
+
+/// Pointer click on a tree row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeClick {
+    OpenFile,
+    ToggleDir,
+}
+
+#[must_use]
+pub fn tree_click(is_dir: bool) -> TreeClick {
+    if is_dir {
+        TreeClick::ToggleDir
+    } else {
+        TreeClick::OpenFile
+    }
+}
+
+/// Which pointer phase selects a tree row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreePointer {
+    Press,
+    /// Policy counterpart of [`TreePointer::Press`]; used by T4.
+    #[allow(dead_code)]
+    Release,
+}
+
+#[must_use]
+pub fn tree_pointer_selects(phase: TreePointer) -> bool {
+    matches!(phase, TreePointer::Press)
+}
+
 /// One directory entry. `rel` is worktree-relative (`""` is not used for rows).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeNode {
@@ -849,6 +899,91 @@ mod tests {
             delete_path(tmp.path(), Path::new(".git/config")),
             Err(WorkdirError::GitDir)
         ));
+    }
+
+    #[test]
+    fn t1_tree_highlight_selected_cursor_none() {
+        let row = Path::new("src/main.rs");
+        assert_eq!(
+            tree_highlight(Some(row), Some(row), row),
+            TreeHighlight::Selected
+        );
+        assert_eq!(
+            tree_highlight(Some(Path::new("README.md")), Some(row), row),
+            TreeHighlight::Cursor
+        );
+        assert_eq!(tree_highlight(None, Some(row), row), TreeHighlight::Cursor);
+        assert_eq!(
+            tree_highlight(Some(Path::new("README.md")), Some(Path::new("src")), row),
+            TreeHighlight::None
+        );
+        assert_eq!(tree_highlight(None, None, row), TreeHighlight::None);
+        let owned = PathBuf::from("src/main.rs");
+        assert_eq!(
+            tree_highlight(Some(owned.as_path()), None, row),
+            TreeHighlight::Selected
+        );
+    }
+
+    #[test]
+    fn t2_tree_click_file_open_dir_toggle() {
+        assert_eq!(tree_click(false), TreeClick::OpenFile);
+        assert_eq!(tree_click(true), TreeClick::ToggleDir);
+    }
+
+    #[test]
+    fn t3_tree_selected_css_uses_accent() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let selected = "list.repo-tree > row.commit-file.selected {";
+        let cursor = "list.repo-tree > row.commit-file.nav-cursor:not(.selected) {";
+        let name = "list.repo-tree > row.commit-file.selected .commit-file-name {";
+        assert!(CSS.contains(selected));
+        assert!(CSS.contains(cursor));
+        assert!(CSS.contains(name));
+        let start = CSS.find(selected).expect("repo-tree selected");
+        let block = &CSS[start..];
+        let end = block
+            .find(".boxed-list > row.expander list > row.commit-message-row")
+            .unwrap_or(800.min(block.len()));
+        let block = &block[..end];
+        assert!(block.contains("@accent_bg_color"));
+        assert!(block.contains("@accent_fg_color"));
+        assert!(
+            !block.contains('#'),
+            "repo-tree highlight must not hardcode RGB"
+        );
+        assert!(
+            !block.to_ascii_lowercase().contains("rgb("),
+            "repo-tree highlight must not hardcode RGB"
+        );
+    }
+
+    #[test]
+    fn t4_tree_pointer_selects_on_press() {
+        assert!(tree_pointer_selects(TreePointer::Press));
+        assert!(!tree_pointer_selects(TreePointer::Release));
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(body.contains("connect_pressed"));
+        assert!(body.contains("n_press != 1"));
+        assert!(!body.contains("connect_released"));
+        assert!(!body.contains("connect_activate"));
+        let drag = body.find("DragSource").expect("DragSource");
+        let click = body.find("GestureClick").expect("GestureClick");
+        assert!(
+            drag < click,
+            "DragSource must be added before GestureClick so capture hits click first"
+        );
+        assert!(body.contains("DragAction::COPY"));
+    }
+
+    #[test]
+    fn t5_tree_nav_len_adds_switchers() {
+        assert_eq!(tree_nav_len(0), 2);
+        assert_eq!(tree_nav_len(3), 5);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree accent selection, mouse click, and a jailed single-pane editor (undo/redo, find/replace, save, path).
-version: "1.0.0"
+version: "1.0.1"
 status: draft
 audience:
   - ai-agents
@@ -130,7 +130,7 @@ repo-v1 reused History’s `FileSides` so the right column would not be empty. T
 |----|----------|-------|------|
 | T1 | `tree_highlight(current, cursor, row)`: current match → Selected; else cursor match → Cursor; else None | S1 | unit |
 | T2 | `tree_click(is_dir)`: file → OpenFile; dir → ToggleDir | S1 | unit |
-| T3 | Selected/nav-cursor CSS for `list.history-list > row.commit-file` uses `@accent_bg_color` (and selected name uses `@accent_fg_color`), not a hardcoded RGB | S1 | unit (`include_str` CSS) |
+| T3 | Selected/nav-cursor CSS for `list.repo-tree > row.commit-file` uses `@accent_bg_color` (and selected name uses `@accent_fg_color`), not a hardcoded RGB | S1 | unit (`include_str` CSS) |
 | T4 | Pointer press selects; drag is COPY after threshold (policy: click handled on **pressed**, not only `released`) | S1 | unit + GTK note |
 | T5 | `tree_nav_len` stays file count + 2 (GitHub, History) | S1 | unit (regression) |
 | T6 | `load_file` returns `WorktreeFile` (rel, text, binary). Type has **no** `old_text` | S2 | unit |
@@ -157,7 +157,7 @@ Commits/History `FileSides` tests stay green (no rewrite of `PreviewPane` for th
 
 | Fact | Implication for the OOO |
 |------|-------------------------|
-| Tree `ListBox` is `history-list` only; accent CSS requires `.boxed-list` | S1 extends CSS **and/or** adds `boxed-list` to the tree list |
+| Tree `ListBox` is `history-list` only; accent CSS requires `.boxed-list` | S1 adds class `repo-tree` and scoped `list.repo-tree >` rules (History expander children untouched) |
 | `DragSource` on every row | S1: select on **pressed**; keep COPY drag after threshold |
 | `load_preview` → `FileSides` | S2 replaces tree open with `load_file` / `WorktreeFile` |
 | `content_host` has no editor page | S2 adds `editor`; wizard/github/preview unchanged |
@@ -239,14 +239,27 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | Annex registered; tree CSS still misses accent; click vs drag still wrong |
 | **Issue** | User cannot see or reliably click the current file |
-| **Fix** | Accent CSS for `history-list` tree rows; select on press; folder click toggles; keep COPY drag |
+| **Fix** | Accent CSS for `repo-tree` rows; select on press; folder click toggles; keep COPY drag |
 | **Allow** | `window.rs` (tree); `workdir.rs` T1–T5; `data/theme-selector.css`; S1 L4; annex; workboard |
 | **Deny** | `editor.rs`; Save; changing Commits/History preview |
 | **Exit** | T1–T5; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Tree accent + click ship. Open still uses `FileSides` After-only `PreviewPane` |
+| **Issue** | Repository files show Before \| After and line-change paint |
+| **Fix** | `WorktreeFile` + `editor.rs` + `content_host` editor page; display path `<repo>/<rel>`; no diff tags |
+| **Allow** | `editor.rs`; `workdir.rs` `load_file` / display path; `window.rs` editor page; T6–T10; L4 listed for S2; annex; workboard |
+| **Deny** | Save/write; Find/Replace chrome; diff tags on the editor; changing Commits/History `PreviewPane` |
+| **Exit** | T6–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -279,7 +292,7 @@ Do not invent gates. Live GTK click/accent is **not** a Domain A/B gate; closest
 | Risk | Mitigation |
 |------|------------|
 | Drag no longer starts after click-on-press | Keep `DragSource` COPY; threshold still GTK default; do not use `released` as the only select |
-| Accent CSS fights `.boxed-list` History files | Scope new rules to the Repository tree list (`list.history-list` under `.changes-panel` / files scroll), not expander children |
+| Accent CSS fights `.boxed-list` History files | Scope new rules to `list.repo-tree >` (Repository tree only), not expander children |
 | Huge files stall the UI | S2: size cap → status page (not editable); do not `set_text` tens of MB |
 | Invalid UTF-8 round-trip | S2: not editable (same bucket as binary) |
 | 1s refresh wipes edits | T14; skip `load_file` while dirty |
@@ -294,4 +307,5 @@ Rollback: revert the phase commit. Do not leave Repository files on `show_sides`
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: tree accent + pointer press select + T1–T5; S2 brief filled (2026-09-06) |
 | 1.0.0 | S0: evaluation + Repository editor map + QA T1–T20 (2026-09-06) |
