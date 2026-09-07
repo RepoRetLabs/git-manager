@@ -1,7 +1,7 @@
 ---
 title: "repo-v3 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository chrome: History last on Commits, New file/folder/trash on their own row, unchanged Repository|Commits tabs, and a jailed tree context menu.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -205,7 +205,7 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
-S1 starts `active` after this commit. Tracker: [s1.md](./s1.md) when that phase opens.
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 | Field | Value |
 |-------|--------|
@@ -218,11 +218,11 @@ S1 starts `active` after this commit. Tracker: [s1.md](./s1.md) when that phase 
 
 ### S2
 
-S2 is table-only until `active`.
+S2 starts `active` after S1 ships. Tracker: [s2.md](./s2.md) when that phase opens.
 
 | Field | Value |
 |-------|--------|
-| **Current state** | (after S1) chrome slots match G1–G3 |
+| **Current state** | Chrome slots match G1–G3 |
 | **Issue** | No right-click |
 | **Fix** | Button 3 + SelectOnly + PopoverMenu → existing jailed actions |
 | **Allow** | Tree menu; T5–T10; L4; SECURITY if needed |
@@ -271,4 +271,5 @@ Rollback: revert the phase commit. Do not leave History below the composer after
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: History last + tree-action row + T1–T4; S2 brief filled (2026-09-06) |
 | 1.0.0 | S0: evaluation + Repository chrome map + QA T1–T10 (2026-09-06) |

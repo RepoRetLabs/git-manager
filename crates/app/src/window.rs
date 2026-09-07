@@ -617,7 +617,6 @@ struct ChangesPane {
     tab_files: gtk::ToggleButton,
     tab_commits: gtk::ToggleButton,
     tab_bar: gtk::Box,
-    tree_actions: gtk::Box,
     new_file: gtk::Button,
     new_folder: gtk::Button,
     delete_file: gtk::Button,
@@ -2156,6 +2155,9 @@ fn install_picker_css() {
              }
              .repo-tab-bar {
                padding: 2px 8px 4px 8px;
+             }
+             .repo-tree-actions {
+               padding: 0 8px 4px 8px;
              }
              .repo-tabs button {
                font-weight: 600;
@@ -5428,10 +5430,6 @@ fn build_changes_pane() -> ChangesPane {
         .css_classes(["history-scroll"])
         .child(&files)
         .build();
-    let inner = gtk::Stack::new();
-    inner.add_named(&files_scroll, Some("files"));
-    inner.add_named(&lists_scroll, Some("commits"));
-    inner.set_visible_child_name("files");
     let tab_files = gtk::ToggleButton::builder()
         .label("Repository")
         .hexpand(true)
@@ -5474,6 +5472,8 @@ fn build_changes_pane() -> ChangesPane {
         .build();
     delete_file.update_property(&[gtk::accessible::Property::Label("Delete")]);
     let tree_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tree_actions.add_css_class("repo-tree-actions");
+    tree_actions.set_halign(gtk::Align::Start);
     tree_actions.append(&new_file);
     tree_actions.append(&new_folder);
     tree_actions.append(&delete_file);
@@ -5481,7 +5481,6 @@ fn build_changes_pane() -> ChangesPane {
     tab_bar.add_css_class("repo-tab-bar");
     tab_bar.set_hexpand(true);
     tab_bar.append(&tabs);
-    tab_bar.append(&tree_actions);
 
     let subject = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -5562,6 +5561,23 @@ fn build_changes_pane() -> ChangesPane {
     composer.set_margin_bottom(8);
     composer.append(&card);
 
+    let files_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    files_page.set_vexpand(true);
+    files_page.set_hexpand(true);
+    files_page.append(&tree_actions);
+    files_page.append(&files_scroll);
+
+    let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    commits_page.set_vexpand(true);
+    commits_page.set_hexpand(true);
+    commits_page.append(&lists_scroll);
+    commits_page.append(&composer);
+
+    let inner = gtk::Stack::new();
+    inner.add_named(&files_page, Some("files"));
+    inner.add_named(&commits_page, Some("commits"));
+    inner.set_visible_child_name("files");
+
     let to_github = sidebar_switcher_button(
         "GitHub",
         "pan-up-symbolic",
@@ -5580,10 +5596,14 @@ fn build_changes_pane() -> ChangesPane {
     );
     let pane = adw::ToolbarView::new();
     pane.set_content(Some(&inner));
+    debug_assert!(workdir::tabs_row_is_switcher_only());
+    debug_assert_eq!(
+        workdir::repo_pane_slots(workdir::RepoTab::Commits).last(),
+        Some(&workdir::RepoSlot::History)
+    );
     pane.add_top_bar(&to_github);
     pane.add_top_bar(&tab_bar);
     pane.add_bottom_bar(&to_history);
-    pane.add_bottom_bar(&composer);
 
     let pick = adw::StatusPage::builder()
         .title("Stage files")
@@ -5628,7 +5648,6 @@ fn build_changes_pane() -> ChangesPane {
         tab_files,
         tab_commits,
         tab_bar,
-        tree_actions,
         new_file,
         new_folder,
         delete_file,
@@ -5901,7 +5920,6 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
         workdir::RepoTab::Repository => {
             reload.changes.inner.set_visible_child_name("files");
             reload.changes.tab_files.set_active(true);
-            reload.changes.tree_actions.set_visible(true);
             reload.changes.composer.set_visible(false);
             refresh_tree(reload);
             show_repository_editor(reload);
@@ -5909,7 +5927,6 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
         workdir::RepoTab::Commits => {
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
-            reload.changes.tree_actions.set_visible(false);
             reload.content_host.set_visible_child_name("preview");
             if let Some(status) = reload.changes.last.borrow().clone() {
                 reload

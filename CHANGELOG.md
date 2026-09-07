@@ -31,6 +31,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- On **Commits**, the History switcher sits at the bottom of the pane (same slot as **Repository**). The commit composer sits above History. **New file**, **New folder**, and **Delete** sit on their own row under the Repository \| Commits tabs.
 - The middle sidebar switcher is labeled **Repository** (not Changes). Dirty trees still open on that mode; a clean tree still opens on History. Inside it, **Commits** is the previous Changes lists.
 - Sidebar order is GitHub above Repository above History. Ctrl+Up / Ctrl+Down move one step along that stack (not an absolute jump to Repository). While GitHub is showing, the right pane is GitHub content, not Before/After.
 - **Stage all** is Ctrl++ (and the keypad plus). Ctrl+= switches Tools sessions.

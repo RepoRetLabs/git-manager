@@ -62,6 +62,42 @@ pub fn tree_nav_len(file_count: usize) -> usize {
     file_count.saturating_add(2)
 }
 
+/// Vertical chrome slots under GitHub for one Repository inner tab.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RepoSlot {
+    Tabs,
+    TreeActions,
+    Tree,
+    CommitLists,
+    Composer,
+    History,
+}
+
+/// Tabs, then the tab's body, then History last on both pages.
+#[must_use]
+pub fn repo_pane_slots(tab: RepoTab) -> &'static [RepoSlot] {
+    match tab {
+        RepoTab::Repository => &[
+            RepoSlot::Tabs,
+            RepoSlot::TreeActions,
+            RepoSlot::Tree,
+            RepoSlot::History,
+        ],
+        RepoTab::Commits => &[
+            RepoSlot::Tabs,
+            RepoSlot::CommitLists,
+            RepoSlot::Composer,
+            RepoSlot::History,
+        ],
+    }
+}
+
+/// Repository|Commits stay on their own row (icons are `TreeActions`).
+#[must_use]
+pub fn tabs_row_is_switcher_only() -> bool {
+    true
+}
+
 /// Paint for one Repository tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeHighlight {
@@ -1277,5 +1313,82 @@ mod tests {
         assert!(!body.contains("hook"));
         assert!(!body.contains("smudge"));
         assert!(!body.contains("clean"));
+    }
+
+    #[test]
+    fn t1_repo_pane_slots_repository_ends_history() {
+        assert_eq!(
+            repo_pane_slots(RepoTab::Repository),
+            &[
+                RepoSlot::Tabs,
+                RepoSlot::TreeActions,
+                RepoSlot::Tree,
+                RepoSlot::History,
+            ]
+        );
+        assert_eq!(
+            repo_pane_slots(RepoTab::Repository).last(),
+            Some(&RepoSlot::History)
+        );
+    }
+
+    #[test]
+    fn t2_repo_pane_slots_commits_ends_history() {
+        assert_eq!(
+            repo_pane_slots(RepoTab::Commits),
+            &[
+                RepoSlot::Tabs,
+                RepoSlot::CommitLists,
+                RepoSlot::Composer,
+                RepoSlot::History,
+            ]
+        );
+        assert_eq!(
+            repo_pane_slots(RepoTab::Commits).last(),
+            Some(&RepoSlot::History)
+        );
+        assert!(!repo_pane_slots(RepoTab::Commits).contains(&RepoSlot::TreeActions));
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn build_changes_pane")
+            .expect("build_changes_pane");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn changes_section").unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(body.contains("add_bottom_bar(&to_history)"));
+        assert!(
+            !body.contains("add_bottom_bar(&composer)"),
+            "composer must not be a bottom bar below History"
+        );
+        let hist = body
+            .find("add_bottom_bar(&to_history)")
+            .expect("history bar");
+        let extra = body[hist + 1..].find("add_bottom_bar(");
+        assert!(extra.is_none(), "History must be the only bottom bar");
+    }
+
+    #[test]
+    fn t3_tabs_row_is_switcher_only() {
+        assert!(tabs_row_is_switcher_only());
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn build_changes_pane")
+            .expect("build_changes_pane");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn changes_section").unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(body.contains("tab_bar.append(&tabs)"));
+        assert!(
+            !body.contains("tab_bar.append(&tree_actions)"),
+            "tree actions must not share the Repository|Commits row"
+        );
+        assert!(body.contains("files_page.append(&tree_actions)"));
+        assert!(body.contains("commits_page.append(&composer)"));
+    }
+
+    #[test]
+    fn t4_tree_nav_len_still_adds_switchers() {
+        assert_eq!(tree_nav_len(0), 2);
+        assert_eq!(tree_nav_len(3), 5);
     }
 }
