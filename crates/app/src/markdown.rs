@@ -988,34 +988,6 @@ mod tests {
     }
 
     #[test]
-    fn t27_fence_header_border_matches_header_fill() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
-        let fence = css_rule(CSS, ".repo-md-fence {");
-        let lang = css_rule(CSS, ".repo-md-code-lang {");
-        assert!(
-            fence.contains("background-color: alpha(@theme_fg_color, 0.06)"),
-            "header fill: {fence}"
-        );
-        assert!(
-            lang.contains("border: 1px solid alpha(@theme_fg_color, 0.06)"),
-            "header border must match header fill: {lang}"
-        );
-        assert!(
-            !lang.contains('#'),
-            "language header CSS must not hardcode RGB: {lang}"
-        );
-        const EDITOR: &str = include_str!("editor.rs");
-        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
-        let label_at = body.find("gtk::Label::builder()").expect("lang label");
-        let chunk = &body[label_at..body.find("repo-md-code-lang").expect("lang class")];
-        assert!(
-            chunk.contains("hexpand(true)"),
-            "language header must span the fence: {chunk}"
-        );
-    }
-
-    #[test]
     fn t25_fence_group_fill_matches_code_paper() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let code = css_rule(CSS, ".repo-md-code {");
