@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.97.0"
+version: "1.98.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview prose line-height 1.5; fence tint on code body only (T16, T24).
 - 2026-09-07 Preview tables drop the inner ScrolledWindow gap (T21).
 - 2026-09-07 Inline backtick code stays in-flow (T11–T12, T22).
 - 2026-09-07 Preview tables hug content; inline code wraps (T21–T23).

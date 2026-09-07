@@ -970,11 +970,32 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let rule = css_rule(CSS, ".repo-md-code {");
         assert!(rule.contains("border-radius"));
+        assert!(rule.contains("background-color"));
+        let fence = css_rule(CSS, ".repo-md-fence {");
+        assert!(
+            !fence.contains("alpha("),
+            "fence host must not paint the language header: {fence}"
+        );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..start + 1800];
+        let body = &EDITOR[start..start + 2200];
         assert!(body.contains("repo-md-code-lang"));
         assert!(body.contains("language"));
+        let scroll_at = body.find("ScrolledWindow").expect("scroll");
+        let scroll = &body[scroll_at..];
+        assert!(scroll.contains("repo-md-code"));
+    }
+
+    #[test]
+    fn t24_prose_line_height_not_code() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let prose = css_rule(CSS, ".repo-md label {");
+        assert!(prose.contains("line-height: 1.5"));
+        let code = css_rule(CSS, ".repo-md-code {");
+        assert!(
+            !code.contains("line-height: 1.5"),
+            "fenced code must not use prose leading: {code}"
+        );
     }
 
     #[test]
