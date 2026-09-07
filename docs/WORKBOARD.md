@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.64.0"
+version: "1.65.0"
 status: current
 audience:
   - ai-agents
@@ -46,9 +46,9 @@ last_updated: "2026-09-06"
 |----|------|--------|--------|-------|
 | S0 | Register annex + evaluation + QA T1–T20 | `done` | `63483e4` | Tracker: [repo-v2/OOO.md](./plan/repo-v2/OOO.md) |
 | S1 | Accent highlight + pointer click | `done` | `5bcf631` | T1–T5; [s1.md](./plan/repo-v2/s1.md) |
-| S2 | Single-pane file + display path | `done` | — | T6–T10; [s2.md](./plan/repo-v2/s2.md) |
-| S3 | Edit + undo/redo + Save | `active` | — | T11–T16; jailed write |
-| S4 | Find/Replace | `open` | — | T17–T20; buffer until Save |
+| S2 | Single-pane file + display path | `done` | `fb2369a` | T6–T10; [s2.md](./plan/repo-v2/s2.md) |
+| S3 | Edit + undo/redo + Save | `done` | — | T11–T16; [s3.md](./plan/repo-v2/s3.md) |
+| S4 | Find/Replace | `active` | — | T17–T20; buffer until Save |
 
 ### Last program — repo-v1 (complete)
 
@@ -66,7 +66,8 @@ last_updated: "2026-09-06"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S2** Repository single-pane file + display path (T6–T10).
+- 2026-09-06 **S3** Repository edit + undo + jailed Save (T11–T16).
+- 2026-09-06 **S2** Repository single-pane file + display path (T6–T10) (`fb2369a`).
 - 2026-09-06 **S1** Repository tree accent + pointer click (T1–T5) (`5bcf631`).
 - 2026-09-06 Registered **repo-v2**. S0 Repository editor map + QA T1–T20 (`63483e4`).
 - 2026-09-06 **repo-v1 complete.** S1 Repository \| Commits hybrid (`6e6c3a5`); annex archived.

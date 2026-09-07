@@ -80,6 +80,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.sidebar-up", &["<Control>Up"]);
     app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
+    app.set_accels_for_action("win.save-file", &["<Control>s"]);
     app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
     app.set_accels_for_action(
         "win.unstage-all",

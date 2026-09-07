@@ -3,8 +3,8 @@
 //! Local repository open (folder picker / HANDLES_OPEN, including gitdir).
 //! Expanding a commit
 //! lists changed files, the message, and Restore. Selecting a History or
-//! Commits file shows before/after SourceViews. The Repository tab opens a
-//! single-pane worktree file.
+//! Commits file shows before/after SourceViews. The Repository tab opens an
+//! editable single-pane worktree file (explicit Save).
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -532,6 +532,8 @@ struct HistoryReload {
     fetch: gio::SimpleAction,
     push: gio::SimpleAction,
     close_repository: gio::SimpleAction,
+    save_file: gio::SimpleAction,
+    leave_prompt: Rc<Cell<bool>>,
     monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     debounce: Rc<RefCell<Option<glib::SourceId>>>,
     refreshing: Rc<Cell<bool>>,
@@ -1051,6 +1053,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     push.set_enabled(false);
     let close_repository = gio::SimpleAction::new("close-repository", None);
     close_repository.set_enabled(false);
+    let save_file = gio::SimpleAction::new("save-file", None);
+    save_file.set_enabled(false);
     let toggle_history = gio::SimpleAction::new("toggle-history", None);
     toggle_history.set_enabled(false);
     toggle_history.connect_activate(clone!(
@@ -1237,6 +1241,8 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         fetch: fetch.clone(),
         push: push.clone(),
         close_repository: close_repository.clone(),
+        save_file: save_file.clone(),
+        leave_prompt: Rc::new(Cell::new(false)),
         monitors: Rc::new(RefCell::new(Vec::new())),
         debounce: Rc::new(RefCell::new(None)),
         refreshing: Rc::new(Cell::new(false)),
@@ -1731,8 +1737,28 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     reload.close_repository.connect_activate(clone!(
         #[strong]
         reload,
-        move |_, _| unload_repository(&reload)
+        move |_, _| request_leave_editor(&reload, PendingLeave::CloseRepo)
     ));
+    reload.save_file.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            save_editor_file(&reload);
+        }
+    ));
+    reload.editor.save.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            save_editor_file(&reload);
+        }
+    ));
+    {
+        let save_file = reload.save_file.clone();
+        reload.editor.connect_dirty_changed(move |dirty| {
+            save_file.set_enabled(dirty);
+        });
+    }
     glib::timeout_add_local(
         Duration::from_secs(1),
         clone!(
@@ -1893,6 +1919,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
+    window.add_action(&reload.save_file);
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
     window.add_action(&reload.new_tools_tab);
@@ -2733,6 +2760,8 @@ fn handle_sidebar_key(
             || widget_has_css_ancestor(widget, "history-branch")
             || widget_has_css_ancestor(widget, "picker-dropdown")
             || widget_has_css_ancestor(widget, "tools-session-list")
+            // Proceed so tree copy/nav does not steal Ctrl+C/V/Z or arrows.
+            || widget_has_css_ancestor(widget, "repo-editor")
     }) {
         return glib::Propagation::Proceed;
     }
@@ -3870,6 +3899,18 @@ fn close_all_tools_tabs(reload: &HistoryReload) {
 }
 
 fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: SidebarModeReason) {
+    if matches!(mode, git::SidebarMode::History | git::SidebarMode::GitHub)
+        && editor_needs_leave(reload)
+    {
+        match reason {
+            SidebarModeReason::UserClick => {
+                prompt_save_editor(reload, PendingLeave::Sidebar { mode, reason });
+                return;
+            }
+            SidebarModeReason::Programmatic => return,
+            SidebarModeReason::OpenRepo | SidebarModeReason::Unload => {}
+        }
+    }
     reload.changes.on_switcher.set(false);
     reload.changes.on_github_switcher.set(false);
     reload.changes.to_history.remove_css_class("nav-cursor");
@@ -3974,6 +4015,9 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
+    reload
+        .save_file
+        .set_enabled(visible && reload.editor.is_dirty());
     sync_changes_file_actions(reload);
 }
 
@@ -5205,6 +5249,9 @@ fn unload_repository(reload: &HistoryReload) {
         row.remove_css_class("selected");
     }
     reload.preview.show_none();
+    reload
+        .editor
+        .show_none("Select a file", "Choose a path in the repository tree.");
     reload.changes.current.replace(None);
     reload.changes.cursor.replace(None);
     reload.history_cursor.set(None);
@@ -5651,7 +5698,138 @@ fn sync_repo_tab(reload: &HistoryReload, status: &git::WorktreeStatus, first: bo
     show_repo_tab(reload, tab, false);
 }
 
+#[derive(Clone)]
+enum PendingLeave {
+    SelectTree {
+        rel: PathBuf,
+        activate: bool,
+    },
+    EscapeDeselect,
+    ShowTab {
+        tab: workdir::RepoTab,
+        user: bool,
+    },
+    Sidebar {
+        mode: git::SidebarMode,
+        reason: SidebarModeReason,
+    },
+    CloseRepo,
+    OpenRepo {
+        path: PathBuf,
+    },
+}
+
+fn editor_needs_leave(reload: &HistoryReload) -> bool {
+    matches!(
+        editor::leave_editor(reload.editor.is_dirty(), false),
+        editor::LeaveEditor::Stay
+    )
+}
+
+fn request_leave_editor(reload: &HistoryReload, pending: PendingLeave) {
+    if editor_needs_leave(reload) {
+        prompt_save_editor(reload, pending);
+        return;
+    }
+    run_pending_leave(reload, pending);
+}
+
+fn prompt_save_editor(reload: &HistoryReload, pending: PendingLeave) {
+    if reload.leave_prompt.get() {
+        return;
+    }
+    reload.leave_prompt.set(true);
+    let path = reload.editor.display_path();
+    let body = if path.is_empty() {
+        "Save changes to this file?".to_string()
+    } else {
+        format!("Save changes to {path}?")
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Save changes?")
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.add_response("save", "Save");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                reload.leave_prompt.set(false);
+                match response {
+                    "discard" => {
+                        reload.editor.discard_edits();
+                        run_pending_leave(&reload, pending.clone());
+                    }
+                    "save" if save_editor_file(&reload) => {
+                        run_pending_leave(&reload, pending.clone());
+                    }
+                    _ => {}
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
+    match pending {
+        PendingLeave::SelectTree { rel, activate } => {
+            select_tree_path_apply(reload, &rel, activate);
+        }
+        PendingLeave::EscapeDeselect => deselect_tree_editor(reload),
+        PendingLeave::ShowTab { tab, user } => show_repo_tab_apply(reload, tab, user),
+        PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
+        PendingLeave::CloseRepo => unload_repository(reload),
+        PendingLeave::OpenRepo { path } => load_history(&path, reload),
+    }
+}
+
+fn save_editor_file(reload: &HistoryReload) -> bool {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return false;
+    };
+    if !reload.editor.is_dirty() {
+        return true;
+    }
+    match workdir::write_file(&repo, &rel, &reload.editor.buffer_text()) {
+        Ok(()) => {
+            reload.editor.mark_saved();
+            true
+        }
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not save file: {err}")));
+            false
+        }
+    }
+}
+
 fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
+    if tab == workdir::RepoTab::Commits && editor_needs_leave(reload) {
+        if user {
+            reload.changes.ignore_tab.set(true);
+            reload.changes.tab_files.set_active(true);
+            reload.changes.ignore_tab.set(false);
+            prompt_save_editor(reload, PendingLeave::ShowTab { tab, user });
+        }
+        return;
+    }
+    show_repo_tab_apply(reload, tab, user);
+}
+
+fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
     if user {
         reload.changes.tab_user.set(true);
     }
@@ -5849,6 +6027,21 @@ fn highlight_tree_place(reload: &HistoryReload) {
 }
 
 fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
+    let same = reload.changes.tree_current.borrow().as_deref() == Some(rel);
+    if !same && editor_needs_leave(reload) {
+        request_leave_editor(
+            reload,
+            PendingLeave::SelectTree {
+                rel: rel.to_path_buf(),
+                activate,
+            },
+        );
+        return;
+    }
+    select_tree_path_apply(reload, rel, activate);
+}
+
+fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
     reload.changes.on_switcher.set(false);
     reload.changes.on_github_switcher.set(false);
     reload.changes.to_history.remove_css_class("nav-cursor");
@@ -5907,6 +6100,10 @@ fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
 }
 
 fn present_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
+    if reload.editor.shows(&file.rel) {
+        reload.content_host.set_visible_child_name("editor");
+        return;
+    }
     reload.content_host.set_visible_child_name("editor");
     let display = workdir::file_display_path(repo, &file.rel)
         .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
@@ -5931,6 +6128,9 @@ fn present_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Wo
 
 fn show_repository_editor(reload: &HistoryReload) {
     reload.content_host.set_visible_child_name("editor");
+    if !editor::reload_allowed(reload.editor.is_dirty()) {
+        return;
+    }
     let Some(rel) = reload.changes.tree_current.borrow().clone() else {
         reload
             .editor
@@ -5986,16 +6186,20 @@ fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::
                 leave_changes_switcher(reload);
                 return glib::Propagation::Stop;
             }
-            reload.changes.tree_current.replace(None);
-            highlight_tree_place(reload);
-            reload.content_host.set_visible_child_name("editor");
-            reload
-                .editor
-                .show_none("Select a file", "Choose a path in the repository tree.");
+            request_leave_editor(reload, PendingLeave::EscapeDeselect);
         }
         SidebarKey::Stage | SidebarKey::Unstage => return glib::Propagation::Stop,
     }
     glib::Propagation::Stop
+}
+
+fn deselect_tree_editor(reload: &HistoryReload) {
+    reload.changes.tree_current.replace(None);
+    highlight_tree_place(reload);
+    reload.content_host.set_visible_child_name("editor");
+    reload
+        .editor
+        .show_none("Select a file", "Choose a path in the repository tree.");
 }
 
 fn tree_nav_items(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -7870,6 +8074,7 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
         app.set_accels_for_action("win.commit", &[]);
         app.set_accels_for_action("win.stage-all", &[]);
         app.set_accels_for_action("win.unstage-all", &[]);
+        app.set_accels_for_action("win.save-file", &[]);
     } else {
         app.set_accels_for_action("win.sidebar-up", &["<Control>Up"]);
         app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
@@ -7879,6 +8084,7 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
             "win.unstage-all",
             &["<Control>minus", "<Control>KP_Subtract"],
         );
+        app.set_accels_for_action("win.save-file", &["<Control>s"]);
     }
 }
 
@@ -7972,6 +8178,21 @@ fn is_dialog_dismissed(err: &glib::Error) -> bool {
 }
 
 fn load_history(path: &Path, reload: &HistoryReload) {
+    if editor_needs_leave(reload)
+        && reload
+            .opened_repo
+            .borrow()
+            .as_ref()
+            .is_some_and(|open| open != path)
+    {
+        request_leave_editor(
+            reload,
+            PendingLeave::OpenRepo {
+                path: path.to_path_buf(),
+            },
+        );
+        return;
+    }
     let path = match git::resolve_git_worktree(path) {
         Ok(path) => path,
         Err(err) => {

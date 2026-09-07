@@ -1,7 +1,7 @@
 ---
 title: "repo-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree accent selection, mouse click, and a jailed single-pane editor (undo/redo, find/replace, save, path).
-version: "1.0.2"
+version: "1.0.3"
 status: draft
 audience:
   - ai-agents
@@ -265,6 +265,8 @@ S2 is **`done`**. Tracker: [s2.md](./s2.md).
 
 ### S3
 
+S3 is **`done`**. Tracker: [s3.md](./s3.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | Single-pane read-only editor + display path ship |
@@ -273,6 +275,17 @@ S2 is **`done`**. Tracker: [s2.md](./s2.md).
 | **Allow** | `write_file`; dirty/leave; Save + Ctrl+S; `enable_undo(true)` / `editable(true)`; focus-proceed; T11–T16; SECURITY; L4 listed for S3; annex; workboard |
 | **Deny** | Autosave; GtkSource `FileSaver` / `FileLoader`; writing `.git`; clobber dirty; Find/Replace chrome |
 | **Exit** | T11–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S4
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Edit + undo/redo + Save ship |
+| **Issue** | No Find/Replace on the Repository editor |
+| **Fix** | Find/Replace bar + `SearchContext`; T17–T20 remaining |
+| **Allow** | Find/Replace bar; T17–T20; chrome shortcuts; L4 listed for S4; annex; workboard |
+| **Deny** | Disk writes from Replace (buffer only until Save); a second editor; Autosave; GtkSource `FileSaver` / `FileLoader`; writing `.git` |
+| **Exit** | T17–T20; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -320,6 +333,7 @@ Rollback: revert the phase commit. Do not leave Repository files on `show_sides`
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3: edit + undo/redo + Save + T11–T16; S4 brief filled (2026-09-06) |
 | 1.0.2 | S2: single-pane file + display path + T6–T10; S3 brief filled (2026-09-06) |
 | 1.0.1 | S1: tree accent + pointer press select + T1–T5; S2 brief filled (2026-09-06) |
 | 1.0.0 | S0: evaluation + Repository editor map + QA T1–T20 (2026-09-06) |

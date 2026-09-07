@@ -694,6 +694,16 @@ pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirEr
     }
 }
 
+/// Overwrite an existing jailed worktree file. Bytes as data; no git2, no hooks.
+pub fn write_file(workdir: &Path, rel: &Path, contents: &str) -> Result<(), WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
+    if meta.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    fs::write(&abs, contents.as_bytes()).map_err(io_err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1180,5 +1190,92 @@ mod tests {
         assert!(!block.contains("hunk"));
         assert!(!block.contains("line_change"));
         assert!(!block.contains("old_text"));
+    }
+
+    #[test]
+    fn t11_write_file_overwrites_and_jails() {
+        let tmp = tree();
+        write_file(tmp.path(), Path::new("README.md"), "new\n").expect("write");
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("README.md")).expect("read"),
+            "new\n"
+        );
+        assert!(matches!(
+            write_file(tmp.path(), Path::new(".."), "x"),
+            Err(WorkdirError::Outside)
+        ));
+        assert!(matches!(
+            write_file(tmp.path(), Path::new("/tmp"), "x"),
+            Err(WorkdirError::Outside)
+        ));
+        assert!(matches!(
+            write_file(tmp.path(), Path::new(".git"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            write_file(tmp.path(), Path::new(".git/config"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            write_file(tmp.path(), Path::new("src"), "x"),
+            Err(WorkdirError::NotFound)
+        ));
+        assert!(matches!(
+            write_file(tmp.path(), Path::new("missing.txt"), "x"),
+            Err(WorkdirError::NotFound)
+        ));
+        assert!(!tmp.path().join("missing.txt").exists());
+        let outside = tempfile::tempdir().expect("out");
+        let leak = tmp.path().join("leak");
+        symlink(outside.path(), &leak).expect("symlink");
+        fs::write(outside.path().join("secret.txt"), "keep\n").expect("secret");
+        assert!(matches!(
+            write_file(tmp.path(), Path::new("leak/secret.txt"), "nope\n"),
+            Err(WorkdirError::Outside | WorkdirError::GitDir | WorkdirError::NotFound)
+        ));
+        assert_eq!(
+            fs::read_to_string(outside.path().join("secret.txt")).expect("kept"),
+            "keep\n"
+        );
+    }
+
+    #[test]
+    fn t12_write_file_has_no_git2_type() {
+        const SRC: &str = include_str!("workdir.rs");
+        let write_at = SRC.find("pub fn write_file").expect("write_file");
+        let write_rest = &SRC[write_at..];
+        let write_end = write_rest.find("#[cfg(test)]").expect("tests");
+        let write_body = &write_rest[..write_end];
+        assert!(!write_body.contains("git2"));
+        assert!(!write_body.contains("Command"));
+        let load_at = SRC.find("pub fn load_file").expect("load_file");
+        let load_sig = &SRC[load_at..load_at + 80];
+        assert!(!load_sig.contains("git2"));
+        let write_sig = &SRC[write_at..write_at + 80];
+        assert!(!write_sig.contains("git2"));
+    }
+
+    #[test]
+    fn t20_write_file_is_local_bytes() {
+        let tmp = tree();
+        write_file(tmp.path(), Path::new("src/main.rs"), "fn main() { 1 }\n").expect("write");
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("src/main.rs")).expect("read"),
+            "fn main() { 1 }\n"
+        );
+        assert!(matches!(
+            write_file(tmp.path(), Path::new(".git/HEAD"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub fn write_file").expect("write_file");
+        let rest = &SRC[start..];
+        let end = rest.find("#[cfg(test)]").expect("tests");
+        let body = &rest[..end];
+        assert!(!body.contains("git2"));
+        assert!(!body.contains("Command"));
+        assert!(!body.contains("hook"));
+        assert!(!body.contains("smudge"));
+        assert!(!body.contains("clean"));
     }
 }

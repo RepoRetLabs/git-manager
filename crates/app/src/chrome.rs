@@ -80,6 +80,9 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Copy", "<Ctrl>c");
     add_shortcut(&tree, "Paste", "<Ctrl>v");
     add_shortcut(&tree, "Delete", "Delete");
+    add_shortcut(&tree, "Save", "<Ctrl>s");
+    add_shortcut(&tree, "Undo", "<Ctrl>z");
+    add_shortcut(&tree, "Redo", "<Ctrl><Shift>z");
 
     let history = gtk::ShortcutsGroup::builder().title("History").build();
     add_shortcut(&history, "Previous commit or file", "Up");
