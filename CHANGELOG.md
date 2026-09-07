@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview no longer sets a page `color` on the markdown box, so GtkSourceView token colors in fenced code can paint (they were flattened to theme ink).
 - Repository markdown Preview colors fenced code with the same GtkSourceView language as Source, using the fence info-string (`rust`, `js`, `py`, …) instead of a dummy filename extension.
 - Repository markdown Preview paints the rounded fenced-code group with the same background as the highlighted text so the panel is one surface. The language label is unchanged.
 - Repository markdown Preview tables no longer leave a large gap under the last row (the grid is not wrapped in a ScrolledWindow).

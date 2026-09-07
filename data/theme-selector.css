@@ -371,10 +371,11 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 
 /* Repository markdown Preview. Named GTK colors only. */
 .repo-md {
-  color: @theme_fg_color;
+  min-width: 0;
 }
 
 .repo-md label {
+  color: @theme_fg_color;
   line-height: 1.5;
 }
 

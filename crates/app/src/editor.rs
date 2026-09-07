@@ -1634,6 +1634,19 @@ mod tests {
     }
 
     #[test]
+    fn t30_runtime_resolves_common_fence_langs() {
+        if gtk::init().is_err() && !gtk::is_initialized() {
+            return;
+        }
+        for info in ["rust", "rs", "python", "py", "javascript", "js", "c"] {
+            assert!(
+                md_source_language(info).is_some(),
+                "fence info {info} must resolve to a GtkSourceView language"
+            );
+        }
+    }
+
+    #[test]
     fn t26_fence_paper_css_token_is_safe() {
         assert_eq!(md_css_color_token("#1e1e1e").as_deref(), Some("#1e1e1e"));
         assert_eq!(md_css_color_token("  #ABC ").as_deref(), Some("#abc"));

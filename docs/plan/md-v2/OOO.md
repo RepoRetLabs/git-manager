@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.7"
+version: "1.0.8"
 status: current
 audience:
   - ai-agents
@@ -162,6 +162,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T27 | `.repo-md-fence` (header group) `border` matches its `background-color`; language label has no border | polish | unit (`include_str`) |
 | T28 | Fence header Copy icon (`edit-copy-symbolic`) copies fence text and flashes Copied; no WebKit | polish | unit (`include_str`) |
 | T29 | Fence syntax maps info-string to GtkSourceView language id / glob like Source (`highlight_syntax`) | polish | unit (`include_str`) |
+| T30 | `.repo-md` does not set `color` (would flatten SourceView tags); common fence langs resolve | polish | unit |
 
 ---
 
@@ -319,6 +320,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.8 | T30 fence syntax CSS must not flatten SourceView tags (2026-09-07) |
 | 1.0.7 | T29 fence syntax uses SourceView language ids (2026-09-07) |
 | 1.0.6 | T28 native fence header Copy + Copied flash (2026-09-07) |
 | 1.0.5 | T27 header group (`.repo-md-fence`) border matches fill (2026-09-07) |

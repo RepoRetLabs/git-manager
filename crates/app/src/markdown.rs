@@ -1127,6 +1127,20 @@ mod tests {
             !body.contains("snippet."),
             "do not guess fence language from snippet.{{info}}"
         );
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let page = css_rule(CSS, ".repo-md {");
+        assert!(
+            !page.lines().any(|line| line.trim().starts_with("color:")),
+            "page color inherits onto GtkSourceView and flattens token colors: {page}"
+        );
+        let labels = css_rule(CSS, ".repo-md label {");
+        assert!(labels.contains("color: @theme_fg_color"));
+        let text = css_rule(CSS, "textview.repo-md-code-view > text {");
+        assert!(text.contains("background-color: transparent"));
+        assert!(
+            !text.lines().any(|line| line.trim().starts_with("color:")),
+            "CSS color on the text node overrides SourceView tags: {text}"
+        );
     }
 
     #[test]
