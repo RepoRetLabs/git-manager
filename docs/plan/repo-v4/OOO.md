@@ -1,7 +1,7 @@
 ---
 title: "repo-v4 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree menu host (no list autoscroll), jailed Rename (F2), New file/folder accelerators, and Tools overlay sliding editor/GitHub/wizard content.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -214,7 +214,7 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
-S1 starts `active` after this commit. Tracker: [s1.md](./s1.md) when that phase opens.
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 | Field | Value |
 |-------|--------|
@@ -227,7 +227,7 @@ S1 starts `active` after this commit. Tracker: [s1.md](./s1.md) when that phase 
 
 ### S2
 
-Table-only until `active`.
+S2 starts `active` after S1 ships. Tracker: [s2.md](./s2.md) when that phase opens.
 
 | Field | Value |
 |-------|--------|
@@ -308,4 +308,5 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: menu host outside scroll + T1–T4; S2 brief filled (2026-09-07) |
 | 1.0.0 | S0: evaluation + QA T1–T16 (2026-09-07) |

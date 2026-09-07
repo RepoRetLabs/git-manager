@@ -1,7 +1,7 @@
 ---
 title: "repo-v4 — program annex"
 description: Owns the open repo-v4 annex index (tree menu host, jailed Rename, New file/folder accels, Tools content slide). Active only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -26,7 +26,7 @@ last_updated: "2026-09-07"
 |-------|--------|
 | **Program id** | `repo-v4` |
 | **Status** | `active` |
-| **Next phase** | S1 — context menu host outside the files scroll |
+| **Next phase** | S2 — jailed Rename + F2 |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY (Rename) · chrome shortcuts |
 
 ## Contents of this annex
@@ -35,6 +35,7 @@ last_updated: "2026-09-07"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Evaluation, QA T1–T16, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (menu host) |
 
 ## Rules
 

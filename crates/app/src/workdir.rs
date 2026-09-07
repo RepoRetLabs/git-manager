@@ -187,6 +187,28 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
     }
 }
 
+/// Popover parent relative to the files `ScrolledWindow`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeMenuHost {
+    OutsideScroll,
+}
+
+#[must_use]
+pub fn tree_menu_host_kind() -> TreeMenuHost {
+    TreeMenuHost::OutsideScroll
+}
+
+/// Side the tree menu opens toward (into the content column).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeMenuSide {
+    Right,
+}
+
+#[must_use]
+pub fn tree_menu_position() -> TreeMenuSide {
+    TreeMenuSide::Right
+}
+
 /// Paint for one Repository tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeHighlight {
@@ -1566,8 +1588,8 @@ mod tests {
             .expect("tree_menu_action");
         let rest = &SRC[start..];
         let end = rest
-            .find("/// One directory entry")
-            .expect("TreeNode follows menu policy");
+            .find("/// Popover parent")
+            .expect("menu host policy follows tree_menu_action");
         let body = &rest[..end];
         assert!(!body.contains("write_file"));
         assert!(!body.contains("fs::write"));
@@ -1582,5 +1604,39 @@ mod tests {
             delete_path(tmp.path(), Path::new(".git/config")),
             Err(WorkdirError::GitDir)
         ));
+    }
+
+    #[test]
+    fn t1_tree_menu_host_is_outside_scroll() {
+        assert_eq!(tree_menu_host_kind(), TreeMenuHost::OutsideScroll);
+    }
+
+    #[test]
+    fn t2_tree_menu_position_is_right() {
+        assert_eq!(tree_menu_position(), TreeMenuSide::Right);
+    }
+
+    #[test]
+    fn t3_show_tree_context_parents_outside_scroll() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn show_tree_context")
+            .expect("show_tree_context");
+        let rest = &WINDOW[start..];
+        let end = rest
+            .find("fn tree_menu_model")
+            .unwrap_or(rest.len().min(2500));
+        let body = &rest[..end];
+        assert!(body.contains("ScrolledWindow"));
+        assert!(body.contains("ancestor"));
+        assert!(body.contains("set_parent(&host)"));
+        assert!(!body.contains("set_parent(parent)"));
+        assert!(body.contains("PositionType::Right"));
+    }
+
+    #[test]
+    fn t4_tree_nav_len_after_menu_host() {
+        assert_eq!(tree_nav_len(0), 2);
+        assert_eq!(tree_nav_len(3), 5);
     }
 }

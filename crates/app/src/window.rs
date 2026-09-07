@@ -5825,11 +5825,21 @@ fn show_tree_context(
         .set_enabled(workdir::tree_menu_paste_sensitive(has_clipboard));
     let model = tree_menu_model(target);
     let popover = gtk::PopoverMenu::from_model(Some(&model));
-    popover.set_parent(parent);
+    let click = parent.upcast_ref::<gtk::Widget>();
+    let host = tree_menu_host_widget(click);
+    let pt = click
+        .compute_point(&host, &gtk::graphene::Point::new(x as f32, y as f32))
+        .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
+    let hx = f64::from(pt.x());
+    let hy = f64::from(pt.y());
+    popover.set_parent(&host);
+    match workdir::tree_menu_position() {
+        workdir::TreeMenuSide::Right => popover.set_position(gtk::PositionType::Right),
+    }
     popover.set_has_arrow(true);
     popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
-        x.round() as i32,
-        y.round() as i32,
+        hx.round() as i32,
+        hy.round() as i32,
         1,
         1,
     )));
@@ -5837,6 +5847,17 @@ fn show_tree_context(
         popover.unparent();
     });
     popover.popup();
+}
+
+fn tree_menu_host_widget(click: &gtk::Widget) -> gtk::Widget {
+    debug_assert_eq!(
+        workdir::tree_menu_host_kind(),
+        workdir::TreeMenuHost::OutsideScroll
+    );
+    click
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_then(|scroll| scroll.parent())
+        .unwrap_or_else(|| click.clone())
 }
 
 fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
