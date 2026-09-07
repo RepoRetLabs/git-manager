@@ -3,8 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
+use gtk::gdk::prelude::DisplayExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
@@ -977,16 +979,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     host.set_hexpand(true);
     host.set_vexpand(false);
     host.set_valign(gtk::Align::Start);
-    if let Some(info) = language {
-        if !info.is_empty() {
-            let lang = gtk::Label::builder()
-                .label(info)
-                .xalign(0.0)
-                .css_classes(["repo-md-code-lang"])
-                .build();
-            host.append(&lang);
-        }
-    }
+    host.append(&md_fence_header(language, body));
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
@@ -1001,6 +994,112 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     md_bind_fence_group_paper(&buf, &scroll);
     host.append(&scroll);
     host.upcast()
+}
+
+fn md_fence_header(language: Option<&str>, body: &str) -> gtk::Widget {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("repo-md-code-bar");
+    bar.set_hexpand(true);
+    if let Some(info) = language {
+        if !info.is_empty() {
+            let lang = gtk::Label::builder()
+                .label(info)
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["repo-md-code-lang"])
+                .build();
+            bar.append(&lang);
+        }
+    }
+    if bar.first_child().is_none() {
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        bar.append(&spacer);
+    }
+    bar.append(&md_fence_copy_button(body));
+    bar.upcast()
+}
+
+fn md_fence_copy_button(body: &str) -> gtk::Button {
+    let payload = Rc::new(body.to_string());
+    let icon = gtk::Image::from_icon_name("edit-copy-symbolic");
+    icon.set_pixel_size(14);
+    let copied = gtk::Label::builder()
+        .label("Copied")
+        .css_classes(["repo-md-copied-label"])
+        .build();
+    let stack = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .transition_duration(200)
+        .build();
+    stack.add_named(&icon, Some("copy"));
+    stack.add_named(&copied, Some("copied"));
+    stack.set_visible_child_name("copy");
+    let btn = gtk::Button::builder()
+        .child(&stack)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .tooltip_text("Copy")
+        .css_classes(["flat", "repo-md-copy"])
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("Copy")]);
+    let pending = Rc::new(RefCell::new(None::<glib::SourceId>));
+    btn.connect_clicked(glib::clone!(
+        #[strong]
+        payload,
+        #[strong]
+        pending,
+        #[weak]
+        stack,
+        #[weak]
+        btn,
+        move |_| {
+            md_copy_fence_text(&payload);
+            stack.set_visible_child_name("copied");
+            btn.add_css_class("copied");
+            btn.set_tooltip_text(Some("Copied"));
+            btn.update_property(&[gtk::accessible::Property::Label("Copied")]);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let pending_clear = pending.clone();
+            let id = glib::timeout_add_local_once(
+                Duration::from_millis(1600),
+                glib::clone!(
+                    #[weak]
+                    stack,
+                    #[weak]
+                    btn,
+                    move || {
+                        pending_clear.replace(None);
+                        stack.set_visible_child_name("copy");
+                        btn.remove_css_class("copied");
+                        btn.set_tooltip_text(Some("Copy"));
+                        btn.update_property(&[gtk::accessible::Property::Label("Copy")]);
+                    }
+                ),
+            );
+            pending.replace(Some(id));
+        }
+    ));
+    btn.connect_destroy(glib::clone!(
+        #[strong]
+        pending,
+        move |_| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+        }
+    ));
+    btn
+}
+
+fn md_copy_fence_text(text: &str) {
+    if let Some(display) = gtk::gdk::Display::default() {
+        display.clipboard().set_text(text);
+    }
 }
 
 fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, group: &gtk::ScrolledWindow) {

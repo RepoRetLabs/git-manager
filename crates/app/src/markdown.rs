@@ -1051,6 +1051,48 @@ mod tests {
     }
 
     #[test]
+    fn t28_fence_header_copy_icon_and_copied_flash() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        assert!(body.contains("fn md_fence_header"));
+        assert!(body.contains("fn md_fence_copy_button"));
+        assert!(body.contains("edit-copy-symbolic"));
+        assert!(body.contains("repo-md-copy"));
+        assert!(body.contains("Copied"));
+        assert!(body.contains("clipboard"));
+        assert!(body.contains("set_text"));
+        assert!(body.contains("1600"));
+        assert!(body.contains("Crossfade"));
+        assert!(body.contains("md_copy_fence_text"));
+        assert!(
+            !body.to_ascii_lowercase().contains("webkit"),
+            "fence copy must stay GTK, not WebKit"
+        );
+        let header = &body[body.find("fn md_fence_header").expect("header")..];
+        let copy_at = header.find("md_fence_copy_button").expect("copy in header");
+        let rest = &body[body.find("fn md_fence_view").expect("view")..];
+        assert!(rest.contains("md_fence_header"));
+        assert!(copy_at < header.find("bar.upcast()").unwrap_or(header.len()));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let copy = css_rule(CSS, ".repo-md-copy {");
+        assert!(
+            !copy.contains('#'),
+            "copy CSS must not hardcode RGB: {copy}"
+        );
+        let flash = css_rule(CSS, ".repo-md-copy.copied {");
+        assert!(flash.contains("animation:"));
+        assert!(CSS.contains("@keyframes repo-md-copied"));
+        let label = css_rule(CSS, ".repo-md-copied-label {");
+        assert!(label.contains("@success_color"));
+        let lang = css_rule(CSS, ".repo-md-code-lang {");
+        assert!(
+            !lang.contains("edit-copy"),
+            "copy icon belongs on the header bar, not the language label"
+        );
+    }
+
+    #[test]
     fn t24_prose_line_height_not_code() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let prose = css_rule(CSS, ".repo-md label {");

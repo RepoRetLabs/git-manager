@@ -67,6 +67,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repository markdown Preview fenced-code headers have a Copy icon at the top right. Clicking it copies the fence text and flashes **Copied**.
 - Repository **markdown Preview** for `.md` files (Preview / Source in the file header). Preview is GTK widgets rebuilt from the editor buffer, not WebKit. Fenced code uses GtkSourceView language guess; local images stay inside the worktree (no `http(s)`, `..`, or `.git`). Source is the existing editor (Save, Find/Replace). Ctrl+F is still Find.
 - Repository tree **file filter** (left of New file / New folder / Delete). Ordered path words and `*` / `?` globs (`*.md`); matching files keep their folders; empty folders drop. Folders stay collapsed unless already expanded or the user chooses **Expand All**. Typing in the field does not delete files. Ctrl+F is still Find in the editor. Incomplete globs are prefix-friendly (`*.m` still lists `.md` files).
 - Repository tree **Rename** (F2 and the context menu). Same-folder basename; dest stays inside the worktree; `.git` and existing names are refused.

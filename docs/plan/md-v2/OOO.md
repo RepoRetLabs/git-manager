@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - ai-agents
@@ -57,7 +57,7 @@ last_updated: "2026-09-07"
 | Item | Why |
 |------|-----|
 | WebKit / HTML plan / `base.css` / `fence.js` / mermaid / KaTeX | [SECURITY.md](../../../SECURITY.md); workspace forbids WebKit |
-| Copy / Wrap fence toolbar | Web chrome in the sibling editor; not a GTK document control |
+| Wrap fence toolbar | Wrap stays off; Copy is a native GTK header control (T28) |
 | 46rem centered column | Repository Preview is already a pane |
 | GFM task lists, strikethrough, footnotes, autolinks, YAML front matter | Not in the reported issues |
 | Commits / History Before\|After as markdown | Those panes are diffs |
@@ -122,7 +122,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
 | Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
 | Inline `code`: `--md-code-bg`, radius 4px, pad 0.12em 0.32em, 0.9em mono, `--md-code-fg` (warning/orange) | Label `.repo-md-code-inline`; bg `alpha(@theme_fg_color, 0.07)`; fg `@warning_color`; `font-family: monospace` | Pango `<tt>` only; `#hex` |
-| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present | `WrapMode::Char`; Copy/Wrap buttons |
+| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
 | Quote 3px start border | Already `.repo-md-quote` | Redo quotes |
@@ -160,6 +160,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T20 | Table CSS has no `#` hex; image jail / no remote `Picture` unchanged | S3 | unit (`include_str`) |
 | T25 | Fence group fill matches SourceView `text` paper; language header CSS unchanged | polish | unit (`include_str`) |
 | T27 | `.repo-md-fence` (header group) `border` matches its `background-color`; language label has no border | polish | unit (`include_str`) |
+| T28 | Fence header Copy icon (`edit-copy-symbolic`) copies fence text and flashes Copied; no WebKit | polish | unit (`include_str`) |
 
 ---
 
@@ -317,6 +318,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | T28 native fence header Copy + Copied flash (2026-09-07) |
 | 1.0.5 | T27 header group (`.repo-md-fence`) border matches fill (2026-09-07) |
 | 1.0.4 | T25 fence group fill matches code paper; header unchanged (2026-09-07) |
 | 1.0.3 | S3 shipped (fence chrome, table Grid); archive next (2026-09-07) |
