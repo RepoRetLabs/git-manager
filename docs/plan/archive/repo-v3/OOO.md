@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # repo-v3 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — context-menu actions reuse jailed create/copy/delete/paste (never `.git`, no hooks).  
-**Predecessor:** [repo-v2](../archive/repo-v2/OOO.md) (accent, click, editor). This program is the **chrome** around that tree.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — context-menu actions reuse jailed create/copy/delete/paste (never `.git`, no hooks).  
+**Predecessor:** [repo-v2](../repo-v2/OOO.md) (accent, click, editor). This program is the **chrome** around that tree.
 
 ## Contents
 
