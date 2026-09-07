@@ -1,7 +1,7 @@
 ---
 title: "repo-v5 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a Repository tree file filter (word-sequence tokens, `*` globs, ancestor folders only, live SearchEntry left of New file / New folder / Delete).
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-07"
 ---
 
 # repo-v5 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — listing stays local FS; `.git` never indexed.  
-**Predecessor:** [repo-v4](../archive/repo-v4/OOO.md) (tree chrome).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — listing stays local FS; `.git` never indexed.  
+**Predecessor:** [repo-v4](../repo-v4/OOO.md) (tree chrome).
 
 ## Contents
 
@@ -236,6 +236,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Archived under docs/plan/archive/repo-v5/ (2026-09-07) |
 | 1.0.2 | S2 shipped (SearchEntry); archive next (2026-09-07) |
 | 1.0.1 | S1 shipped (filter helpers); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T12 (2026-09-07) |

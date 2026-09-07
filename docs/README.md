@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.28"
+version: "1.0.29"
 status: current
 audience:
   - ai-agents
@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open annex: [repo-v5](./plan/repo-v5/). Archaeology: [pane-v2](./plan/archive/pane-v2/), [repo-v4](./plan/archive/repo-v4/), [repo-v3](./plan/archive/repo-v3/), [repo-v2](./plan/archive/repo-v2/), [repo-v1](./plan/archive/repo-v1/), [library-v4](./plan/archive/library-v4/), [library-v3](./plan/archive/library-v3/), [push-v1](./plan/archive/push-v1/), [github-v3](./plan/archive/github-v3/), [github-v2](./plan/archive/github-v2/), [github-v1](./plan/archive/github-v1/), [library-v2](./plan/archive/library-v2/), [pane-v1](./plan/archive/pane-v1/), [work-v2](./plan/archive/work-v2/), [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [repo-v5](./plan/archive/repo-v5/), [pane-v2](./plan/archive/pane-v2/), [repo-v4](./plan/archive/repo-v4/), [repo-v3](./plan/archive/repo-v3/), [repo-v2](./plan/archive/repo-v2/), [repo-v1](./plan/archive/repo-v1/), [library-v4](./plan/archive/library-v4/), [library-v3](./plan/archive/library-v3/), [push-v1](./plan/archive/push-v1/), [github-v3](./plan/archive/github-v3/), [github-v2](./plan/archive/github-v2/), [github-v1](./plan/archive/github-v1/), [library-v2](./plan/archive/library-v2/), [pane-v1](./plan/archive/pane-v1/), [work-v2](./plan/archive/work-v2/), [kit-upgrade-2.13](./plan/archive/kit-upgrade-2.13/), [work-v1](./plan/archive/work-v1/), [home-v1](./plan/archive/home-v1/), [library-v1](./plan/archive/library-v1/), [foundations-v1](./plan/foundations-v1/), [modes-v2](./plan/archive/modes-v2/). |
 | Project build | `docs/project_build/` | no | Scaffold when implementation notes accumulate |
 
 ## How to update
@@ -54,7 +54,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
-| repo-v5 OOO | `docs/plan/repo-v5/OOO.md` — open; Repository tree file filter |
+| repo-v5 OOO | `docs/plan/archive/repo-v5/OOO.md` — archived; Repository tree file filter |
 | pane-v2 OOO | `docs/plan/archive/pane-v2/OOO.md` — archived; Tools overlay spring, editor input, no drop shadow |
 | repo-v4 OOO | `docs/plan/archive/repo-v4/OOO.md` — archived; tree menu host, Rename, accels, Tools content slide |
 | repo-v3 OOO | `docs/plan/archive/repo-v3/OOO.md` — archived; Repository chrome (History slot, action row, context menu) |

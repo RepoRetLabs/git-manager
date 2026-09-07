@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.80.0"
+version: "1.81.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/repo-v5/OOO.md
+  - plan/archive/repo-v5/OOO.md
   - plan/archive/pane-v2/OOO.md
   - plan/archive/repo-v4/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** repo-v5  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,24 +35,19 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — repo-v5
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Repository tree file filter (word sequence + `*` globs); search left of New file / New folder / Delete |
-| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
-| **Optional annex** | [docs/plan/repo-v5/](./plan/repo-v5/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+No multi-phase program is `active`. Last program **repo-v5** is complete (annex archived).
 
-### Phases
+### Last program — repo-v5 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T12 | `done` | `4ee28d5` | Tracker: [repo-v5/OOO.md](./plan/repo-v5/OOO.md) |
-| S1 | File index + match/filter rows | `done` | `03cec0d` | T1–T8; [s1.md](./plan/repo-v5/s1.md) |
-| S2 | SearchEntry left of tree action icons | `done` | — | T9–T12; [s2.md](./plan/repo-v5/s2.md) |
+| S0 | Register annex + evaluation + QA T1–T12 | `done` | `4ee28d5` | Tracker: [archive/repo-v5/OOO.md](./plan/archive/repo-v5/OOO.md) |
+| S1 | File index + match/filter rows | `done` | `03cec0d` | T1–T8; [s1.md](./plan/archive/repo-v5/s1.md) |
+| S2 | SearchEntry left of tree action icons | `done` | `2fd6877` | T9–T12; [s2.md](./plan/archive/repo-v5/s2.md) |
 
-### Last program — pane-v2 (complete)
+### Prior program — pane-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -105,7 +100,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S2** Repository tree filter SearchEntry (T9–T12).
+- 2026-09-07 **repo-v5 complete.** S2 tree filter SearchEntry (`2fd6877`); annex archived.
+- 2026-09-07 **S2** Repository tree filter SearchEntry (T9–T12) (`2fd6877`).
 - 2026-09-07 **S1** Repository tree filter helpers (T1–T8) (`03cec0d`).
 - 2026-09-07 Registered **repo-v5**. S0 Repository tree file filter + QA T1–T12 (`4ee28d5`).
 - 2026-09-07 File view insets live with the Tools overlay spring (wrap frozen during motion).
@@ -120,9 +116,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 **S2** Repository tree Rename (F2) (T5–T9) (`d0791ae`).
 - 2026-09-07 **S1** Tree context menu host outside the files scroll (T1–T4) (`f38c6ff`).
 - 2026-09-07 Registered **repo-v4**. S0 tree menu host + Rename + accels + Tools slide + QA T1–T16 (`e2e357a`).
-- 2026-09-06 **repo-v3 complete.** S2 tree context menu (`a1754b4`); annex archived.
-- 2026-09-06 **S2** Repository tree right-click menu (T5–T10) (`a1754b4`).
-- 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4) (`fb98087`).
 
 ---
 
@@ -140,11 +133,12 @@ last_updated: "2026-09-07"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| repo-v5 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v2 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v4 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v2 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| repo-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
+
 
 ---
 
@@ -152,7 +146,7 @@ last_updated: "2026-09-07"
 
 | Concern | Where |
 |---------|--------|
-| Repository tree file filter | [repo-v5](./plan/repo-v5/) (active) |
+| Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
 | Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
 | Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/archive/repo-v4/) (archived) |
 | Repository chrome (History slot, action row, context menu) | [repo-v3](./plan/archive/repo-v3/) (archived) |
