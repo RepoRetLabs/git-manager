@@ -2180,4 +2180,58 @@ mod tests {
         assert!(!body.contains("git2"));
         assert!(!body.contains("Command"));
     }
+
+    #[test]
+    fn t9_tree_filter_entry_is_left_of_icons() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW.find("let tree_filter").expect("tree_filter");
+        let chunk = &WINDOW[start..WINDOW.find("let tab_bar").unwrap_or(start + 1200)];
+        let filter_at = chunk
+            .find("tree_actions.append(&tree_filter)")
+            .expect("filter pack");
+        let icons_at = chunk
+            .find("tree_actions.append(&tree_icons)")
+            .expect("icons pack");
+        assert!(filter_at < icons_at);
+        assert!(chunk.contains("tree_icons.append(&new_file)"));
+        assert!(chunk.contains("tree_icons.append(&new_folder)"));
+        assert!(chunk.contains("tree_icons.append(&delete_file)"));
+    }
+
+    #[test]
+    fn t10_sidebar_keys_proceed_in_tree_filter() {
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn handle_sidebar_key")
+            .expect("handle_sidebar_key");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn handle_changes_sidebar_key").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("repo-tree-filter"));
+    }
+
+    #[test]
+    fn t11_refresh_tree_filters_from_index() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("fn apply_tree_rows"));
+        let start = WINDOW.find("fn apply_tree_rows").expect("apply_tree_rows");
+        let rest = &WINDOW[start..];
+        let end = rest.find("fn fill_tree_rows").unwrap_or(1600);
+        let body = &rest[..end];
+        assert!(body.contains("tree_index"));
+        assert!(body.contains("list_all_files"));
+        assert!(body.contains("filter_tree_rows"));
+        assert!(WINDOW.contains("tree_filter.connect_changed"));
+    }
+
+    #[test]
+    fn t12_tree_filter_does_not_steal_ctrl_f() {
+        const CHROME: &str = include_str!("chrome.rs");
+        assert!(CHROME.contains("Find"));
+        assert!(CHROME.contains("<Ctrl>f"));
+        let tree_start = CHROME.find("title(\"Repository\")").expect("tree group");
+        let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
+        assert!(!tree.contains("Filter files"));
+        assert!(!tree.contains("<Ctrl><Shift>f"));
+    }
 }

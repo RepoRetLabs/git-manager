@@ -1,7 +1,7 @@
 ---
 title: "repo-v5 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a Repository tree file filter (word-sequence tokens, `*` globs, ancestor folders only, live SearchEntry left of New file / New folder / Delete).
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -187,6 +187,8 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S1) helpers exist; action row is three icons |
@@ -234,5 +236,6 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 shipped (SearchEntry); archive next (2026-09-07) |
 | 1.0.1 | S1 shipped (filter helpers); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T12 (2026-09-07) |

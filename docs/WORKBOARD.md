@@ -49,8 +49,8 @@ last_updated: "2026-09-07"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + evaluation + QA T1–T12 | `done` | `4ee28d5` | Tracker: [repo-v5/OOO.md](./plan/repo-v5/OOO.md) |
-| S1 | File index + match/filter rows | `done` | — | T1–T8; [s1.md](./plan/repo-v5/s1.md) |
-| S2 | SearchEntry left of tree action icons | `active` | — | T9–T12 |
+| S1 | File index + match/filter rows | `done` | `03cec0d` | T1–T8; [s1.md](./plan/repo-v5/s1.md) |
+| S2 | SearchEntry left of tree action icons | `done` | — | T9–T12; [s2.md](./plan/repo-v5/s2.md) |
 
 ### Last program — pane-v2 (complete)
 
@@ -105,7 +105,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S1** Repository tree filter helpers (T1–T8).
+- 2026-09-07 **S2** Repository tree filter SearchEntry (T9–T12).
+- 2026-09-07 **S1** Repository tree filter helpers (T1–T8) (`03cec0d`).
 - 2026-09-07 Registered **repo-v5**. S0 Repository tree file filter + QA T1–T12 (`4ee28d5`).
 - 2026-09-07 File view insets live with the Tools overlay spring (wrap frozen during motion).
 - 2026-09-07 **pane-v2 complete.** S3 no overlay drop shadow (`bd83e3d`); annex archived.

@@ -700,6 +700,8 @@ struct ChangesPane {
     tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     tree_current: Rc<RefCell<Option<PathBuf>>>,
     tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    tree_filter: gtk::SearchEntry,
+    tree_index: Rc<RefCell<Vec<PathBuf>>>,
     clipboard: Rc<RefCell<Vec<PathBuf>>>,
 }
 
@@ -2282,6 +2284,9 @@ fn install_picker_css() {
              .repo-tree-actions {
                padding: 0 8px 4px 8px;
              }
+             entry.repo-tree-filter {
+               min-height: 28px;
+             }
              .repo-tabs button {
                font-weight: 600;
              }
@@ -2957,6 +2962,7 @@ fn handle_sidebar_key(
             // Proceed so tree copy/nav does not steal Ctrl+C/V/Z or arrows.
             || widget_has_css_ancestor(widget, "repo-editor")
             || widget_has_css_ancestor(widget, "repo-find")
+            || widget_has_css_ancestor(widget, "repo-tree-filter")
     }) {
         return glib::Propagation::Proceed;
     }
@@ -5631,12 +5637,23 @@ fn build_changes_pane() -> ChangesPane {
         .build();
     delete_file.update_property(&[gtk::accessible::Property::Label("Delete")]);
     let tree_paste = gio::SimpleAction::new("paste", None);
-    let tree_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let tree_filter = gtk::SearchEntry::builder()
+        .placeholder_text("Filter files")
+        .hexpand(true)
+        .css_classes(["repo-tree-filter"])
+        .build();
+    tree_filter.update_property(&[gtk::accessible::Property::Label("Filter files")]);
+    tree_filter.set_tooltip_text(Some("Filter by path words or globs such as *.md"));
+    let tree_icons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tree_icons.set_halign(gtk::Align::End);
+    tree_icons.append(&new_file);
+    tree_icons.append(&new_folder);
+    tree_icons.append(&delete_file);
+    let tree_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     tree_actions.add_css_class("repo-tree-actions");
-    tree_actions.set_halign(gtk::Align::Start);
-    tree_actions.append(&new_file);
-    tree_actions.append(&new_folder);
-    tree_actions.append(&delete_file);
+    tree_actions.set_hexpand(true);
+    tree_actions.append(&tree_filter);
+    tree_actions.append(&tree_icons);
     let tab_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     tab_bar.add_css_class("repo-tab-bar");
     tab_bar.set_hexpand(true);
@@ -5825,6 +5842,8 @@ fn build_changes_pane() -> ChangesPane {
         tree_cursor: Rc::new(RefCell::new(None)),
         tree_current: Rc::new(RefCell::new(None)),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
+        tree_filter,
+        tree_index: Rc::new(RefCell::new(Vec::new())),
         clipboard: Rc::new(RefCell::new(Vec::new())),
     }
 }
@@ -5894,6 +5913,11 @@ fn wire_repo_tree(reload: &HistoryReload) {
         #[strong]
         reload,
         move |_| confirm_tree_delete(&reload)
+    ));
+    reload.changes.tree_filter.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| apply_tree_rows(&reload)
     ));
     let drop = gtk::DropTarget::new(
         gtk::gdk::FileList::static_type(),
@@ -6317,11 +6341,35 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
 }
 
 fn refresh_tree(reload: &HistoryReload) {
+    reload.changes.tree_index.replace(Vec::new());
+    apply_tree_rows(reload);
+}
+
+fn apply_tree_rows(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         clear_listbox(&reload.changes.files);
         reload.changes.tree_rows.replace(Vec::new());
         return;
     };
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_filter_active(&query) {
+        if reload.changes.tree_index.borrow().is_empty() {
+            match workdir::list_all_files(&repo) {
+                Ok(files) => {
+                    reload.changes.tree_index.replace(files);
+                }
+                Err(err) => {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                    return;
+                }
+            }
+        }
+        let rows = workdir::filter_tree_rows(&reload.changes.tree_index.borrow(), &query);
+        fill_tree_rows(reload, rows);
+        return;
+    }
     match workdir::flatten_visible(&repo, &reload.changes.expanded.borrow()) {
         Ok(rows) => fill_tree_rows(reload, rows),
         Err(err) => reload
