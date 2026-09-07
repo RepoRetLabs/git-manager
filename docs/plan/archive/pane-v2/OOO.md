@@ -1,7 +1,7 @@
 ---
 title: "pane-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Tools overlay file-view spring (including maximize), editor input while the overlay is open, and removing the overlay drop shadow.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-07"
 ---
 
 # pane-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — no Git network; editor Save stays jailed.  
-**Predecessor:** [pane-v1](../archive/pane-v1/OOO.md) (right Tools pane) and [repo-v4](../archive/repo-v4/OOO.md) (content slide).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — no Git network; editor Save stays jailed.  
+**Predecessor:** [pane-v1](../pane-v1/OOO.md) (right Tools pane) and [repo-v4](../repo-v4/OOO.md) (content slide).
 
 ## Contents
 
@@ -257,6 +257,7 @@ Rollback: revert the phase commit; overlay behavior returns to repo-v4 S4.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | Archived under docs/plan/archive/pane-v2/ (2026-09-07) |
 | 1.0.3 | S3 shipped (no overlay shadow); archive next (2026-09-07) |
 | 1.0.2 | S2 shipped (editor input); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (file-view spring); S2 next (2026-09-07) |

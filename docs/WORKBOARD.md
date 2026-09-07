@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.78.0"
+version: "1.79.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/pane-v2/OOO.md
+  - plan/archive/pane-v2/OOO.md
   - plan/archive/repo-v4/OOO.md
   - plan/archive/repo-v3/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** pane-v2  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,25 +35,20 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — pane-v2
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Tools overlay file-view spring (including maximize), editor stays editable, no drop shadow |
-| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
-| **Optional annex** | [docs/plan/pane-v2/](./plan/pane-v2/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+No multi-phase program is `active`. Last program **pane-v2** is complete (annex archived).
 
-### Phases
+### Last program — pane-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T10 | `done` | `c0d3e9f` | Tracker: [pane-v2/OOO.md](./plan/pane-v2/OOO.md) |
-| S1 | File-view spring matches overlay | `done` | `fff6f18` | T1–T4; [s1.md](./plan/pane-v2/s1.md) |
-| S2 | Editor input under overlay | `done` | `171804d` | T5–T8; [s2.md](./plan/pane-v2/s2.md) |
-| S3 | No overlay drop shadow | `done` | — | T9–T10; [s3.md](./plan/pane-v2/s3.md) |
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | `c0d3e9f` | Tracker: [archive/pane-v2/OOO.md](./plan/archive/pane-v2/OOO.md) |
+| S1 | File-view spring matches overlay | `done` | `fff6f18` | T1–T4; [s1.md](./plan/archive/pane-v2/s1.md) |
+| S2 | Editor input under overlay | `done` | `171804d` | T5–T8; [s2.md](./plan/archive/pane-v2/s2.md) |
+| S3 | No overlay drop shadow | `done` | `bd83e3d` | T9–T10; [s3.md](./plan/archive/pane-v2/s3.md) |
 
-### Last program — repo-v4 (complete)
+### Prior program — repo-v4 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -97,7 +92,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S3** Tools overlay has no drop shadow (T9–T10).
+- 2026-09-07 **pane-v2 complete.** S3 no overlay drop shadow (`bd83e3d`); annex archived.
+- 2026-09-07 **S3** Tools overlay has no drop shadow (T9–T10) (`bd83e3d`).
 - 2026-09-07 **S2** Tools overlay keeps the Repository editor editable (T5–T8) (`171804d`).
 - 2026-09-07 **S1** Tools overlay file-view spring (T1–T4) (`fff6f18`).
 - 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10 (`c0d3e9f`).
@@ -111,16 +107,6 @@ last_updated: "2026-09-07"
 - 2026-09-06 **S2** Repository tree right-click menu (T5–T10) (`a1754b4`).
 - 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4) (`fb98087`).
 - 2026-09-06 Registered **repo-v3**. S0 Repository chrome map + QA T1–T10 (`302519c`).
-- 2026-09-06 **repo-v2 complete.** S4 Find/Replace (`1c094bb`); annex archived.
-- 2026-09-06 **S4** Repository Find/Replace (T17–T20) (`1c094bb`).
-- 2026-09-06 **S3** Repository edit + undo + jailed Save (T11–T16) (`6757238`).
-- 2026-09-06 **S2** Repository single-pane file + display path (T6–T10) (`fb2369a`).
-- 2026-09-06 **S1** Repository tree accent + pointer click (T1–T5) (`5bcf631`).
-- 2026-09-06 Registered **repo-v2**. S0 Repository editor map + QA T1–T20 (`63483e4`).
-- 2026-09-06 **repo-v1 complete.** S1 Repository \| Commits hybrid (`6e6c3a5`); annex archived.
-- 2026-09-06 **S1** Repository \| Commits hybrid + jailed file tree (T1–T16) (`6e6c3a5`).
-- 2026-09-06 Registered **repo-v1**. S0 Repository \| Commits hybrid + QA T1–T16 (`358705a`).
-- 2026-09-06 **library-v4 complete.** S1 GitHub expander (`020c9cb`); annex archived.
 
 ---
 
@@ -138,11 +124,11 @@ last_updated: "2026-09-07"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| pane-v2 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v4 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v2 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| library-v4 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -150,7 +136,7 @@ last_updated: "2026-09-07"
 
 | Concern | Where |
 |---------|--------|
-| Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/pane-v2/) (active) |
+| Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
 | Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/archive/repo-v4/) (archived) |
 | Repository chrome (History slot, action row, context menu) | [repo-v3](./plan/archive/repo-v3/) (archived) |
 | Repository file editor | [repo-v2](./plan/archive/repo-v2/) (archived) |
