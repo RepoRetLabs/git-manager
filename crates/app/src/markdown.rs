@@ -1077,9 +1077,16 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let copy = css_rule(CSS, ".repo-md-copy {");
         assert!(
+            copy.contains("alpha(@theme_fg_color, 0.55)"),
+            "idle copy icon must match language-header ink: {copy}"
+        );
+        assert!(
             !copy.contains('#'),
             "copy CSS must not hardcode RGB: {copy}"
         );
+        let hover = css_rule(CSS, ".repo-md-copy:hover {");
+        assert!(hover.contains("alpha(@theme_fg_color, 0.08)"));
+        assert!(hover.contains("@theme_fg_color"));
         let flash = css_rule(CSS, ".repo-md-copy.copied {");
         assert!(flash.contains("animation:"));
         assert!(CSS.contains("@keyframes repo-md-copied"));

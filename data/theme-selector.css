@@ -443,6 +443,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .repo-md-copy {
+  color: alpha(@theme_fg_color, 0.55);
   min-height: 0;
   min-width: 0;
   padding: 2px 6px;
@@ -451,6 +452,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 
 .repo-md-copy:hover {
   background-color: alpha(@theme_fg_color, 0.08);
+  color: @theme_fg_color;
 }
 
 .repo-md-copied-label {

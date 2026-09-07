@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.107.0"
+version: "1.108.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Fence Copy icon idle ink matches the language label (T28).
 - 2026-09-07 Fence header Copy icon with Copied flash (T28).
 - 2026-09-07 Fence header group (`.repo-md-fence`) gets a 1px border matching its fill (T27).
 - 2026-09-07 Reverse language header border (T27).
