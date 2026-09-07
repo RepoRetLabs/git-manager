@@ -180,6 +180,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
+| repo-v1 annex | [docs/plan/archive/repo-v1/](../docs/plan/archive/repo-v1/) — archaeology (S0–S1 shipped) |
 | library-v4 annex | [docs/plan/archive/library-v4/](../docs/plan/archive/library-v4/) — archaeology (S0–S1 shipped) |
 | library-v3 annex | [docs/plan/archive/library-v3/](../docs/plan/archive/library-v3/) — archaeology (S0–S2 shipped) |
 | push-v1 annex | [docs/plan/archive/push-v1/](../docs/plan/archive/push-v1/) — archaeology (S0–S2 shipped) |

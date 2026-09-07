@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # repo-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — browse stays local; file-tree writes are explicit and jailed to the open worktree (never `.git`).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — browse stays local; file-tree writes are explicit and jailed to the open worktree (never `.git`).
 
-Predecessor: [work-v2](../archive/work-v2/OOO.md) (GitHub / Changes / History switcher). The middle mode’s **label** becomes **Repository**. Inside it, **Commits** is today’s Changes (status, stage, composer). **Repository** is a worktree file manager.
+Predecessor: [work-v2](../work-v2/OOO.md) (GitHub / Changes / History switcher). The middle mode’s **label** becomes **Repository**. Inside it, **Commits** is today’s Changes (status, stage, composer). **Repository** is a worktree file manager.
 
 ## Contents
 
