@@ -970,11 +970,34 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let rule = css_rule(CSS, ".repo-md-code {");
         assert!(rule.contains("border-radius"));
+        assert!(rule.contains("background-color"));
+        let fence = css_rule(CSS, ".repo-md-fence {");
+        assert!(
+            !fence.contains("alpha("),
+            "language header must not share the code fill: {fence}"
+        );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..start + 1800];
+        let body = &EDITOR[start..start + 2200];
         assert!(body.contains("repo-md-code-lang"));
-        assert!(body.contains("language"));
+        assert!(body.contains("repo-md-code-view"));
+        let scroll_at = body.find("ScrolledWindow").expect("scroll");
+        assert!(body[scroll_at..].contains("repo-md-code"));
+    }
+
+    #[test]
+    fn t25_fence_text_background_matches_group() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        assert!(CSS.contains("textview.repo-md-code-view"));
+        assert!(CSS.contains("textview.repo-md-code-view > text"));
+        let start = CSS.find("textview.repo-md-code-view").expect("view css");
+        let chunk = &CSS[start..];
+        let block = &chunk[..chunk.find(".repo-md-table").unwrap_or(400)];
+        assert!(block.contains("transparent"));
+        assert!(
+            !block.contains('#'),
+            "fence view CSS must not hardcode RGB: {block}"
+        );
     }
 
     #[test]
