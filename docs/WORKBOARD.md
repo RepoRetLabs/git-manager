@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.67.0"
+version: "1.68.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/repo-v3/OOO.md
   - plan/archive/repo-v2/OOO.md
   - plan/archive/repo-v1/OOO.md
-  - plan/archive/library-v4/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** none  
+**Primary program:** repo-v3  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,18 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — repo-v3
 
-No multi-phase program is `active`. Last program **repo-v2** is complete (annex archived).
+**Goal:** Repository chrome: History last on Commits, New file/folder/trash on their own row, unchanged Repository\|Commits tabs, jailed tree context menu.  
+**L4 docs to update:** CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)`  
+**Optional annex:** [docs/plan/repo-v3/](./plan/repo-v3/)  
+**Gates:** author checklist (S0); S1–S2 `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | — | Tracker: [repo-v3/OOO.md](./plan/repo-v3/OOO.md) |
+| S1 | History last + tree-action row | `active` | — | T1–T4; tabs unchanged |
+| S2 | Right-click context menu | `open` | — | T5–T10; jailed actions |
 
 ### Last program — repo-v2 (complete)
 
@@ -65,6 +74,7 @@ No multi-phase program is `active`. Last program **repo-v2** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **repo-v3**. S0 Repository chrome map + QA T1–T10.
 - 2026-09-06 **repo-v2 complete.** S4 Find/Replace (`1c094bb`); annex archived.
 - 2026-09-06 **S4** Repository Find/Replace (T17–T20) (`1c094bb`).
 - 2026-09-06 **S3** Repository edit + undo + jailed Save (T11–T16) (`6757238`).
@@ -118,6 +128,7 @@ No multi-phase program is `active`. Last program **repo-v2** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Repository chrome (History slot, action row, context menu) | [repo-v3](./plan/repo-v3/) (open annex) |
 | Repository file editor | [repo-v2](./plan/archive/repo-v2/) (archived) |
 | Repository \| Commits hybrid | [repo-v1](./plan/archive/repo-v1/) (archived) |
 | Ctrl+O GitHub expander | [library-v4](./plan/archive/library-v4/) (archived) |
