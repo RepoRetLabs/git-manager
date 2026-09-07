@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.90.0"
+version: "1.91.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/md-v2/OOO.md
   - plan/archive/md-v1/OOO.md
   - plan/archive/repo-v6/OOO.md
-  - plan/archive/repo-v5/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** none  
+**Primary program:** md-v2  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,19 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — none
+## Active program — md-v2
 
-No multi-phase program is `active`. Last program **md-v1** is complete (annex archived).
+**Goal:** Native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).  
+**L4 on ship:** CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1`  
+**Optional annex:** [docs/plan/md-v2/](./plan/md-v2/)  
+**Gates:** `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post on S2–S3.
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | — | Tracker: [md-v2/OOO.md](./plan/md-v2/OOO.md) |
+| S1 | GFM table IR (`ENABLE_TABLES`) | `active` | — | T1–T8; tracker file on ship |
+| S2 | Heading underlines + inline code chips | `open` | — | T9–T14 |
+| S3 | Fence pre-panel + table Grid | `open` | — | T15–T20 |
 
 ### Last program — md-v1 (complete)
 
@@ -117,6 +127,7 @@ No multi-phase program is `active`. Last program **md-v1** is complete (annex ar
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Registered **md-v2**. S0 Preview typography + GFM tables + QA T1–T20.
 - 2026-09-07 **md-v1 complete.** S3 fences and jailed images (`01e7d2e`); annex archived.
 - 2026-09-07 **S3** Markdown fences and jailed images (T17–T20) (`01e7d2e`).
 - 2026-09-07 **S2** Markdown Preview/Source (T9–T16) (`1f545c2`).
@@ -162,6 +173,7 @@ No multi-phase program is `active`. Last program **md-v1** is complete (annex ar
 
 | Concern | Where |
 |---------|--------|
+| Native markdown Preview typography + GFM tables | [md-v2](./plan/md-v2/) (open) |
 | Native markdown Preview/Source | [md-v1](./plan/archive/md-v1/) (archived) |
 | Prefix glob; Expand All / Collapse All | [repo-v6](./plan/archive/repo-v6/) (archived) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |

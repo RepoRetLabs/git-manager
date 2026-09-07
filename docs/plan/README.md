@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.48"
+description: Index of Git Manager program annexes (md-v2 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.49"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [md-v2](./md-v2/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [md-v2](./md-v2/) | open | Native GTK markdown Preview typography, GFM pipe tables, fenced-code chrome. |
 | [archive/md-v1](./archive/md-v1/) | done | Native GTK markdown Preview/Source on the Repository editor (no WebKit). Archaeology. |
 | [archive/repo-v6](./archive/repo-v6/) | done | Prefix glob in the tree filter; Expand All / Collapse All. Archaeology. |
 | [archive/repo-v5](./archive/repo-v5/) | done | Repository tree file filter (word sequence + glob). Archaeology. |

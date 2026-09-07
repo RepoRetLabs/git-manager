@@ -1,0 +1,318 @@
+---
+title: "md-v2 — order of operations"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: plan
+related:
+  - ./README.md
+  - ../../WORKBOARD.md
+  - ../../../SECURITY.md
+  - ../../../kit/rules/workboard.md
+  - ../../concept/PLAN-CONCEPT.md
+  - ../archive/md-v1/OOO.md
+last_updated: "2026-09-07"
+---
+
+# md-v2 — order of operations
+
+**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Annex index:** [README.md](./README.md)  
+**Trust:** [SECURITY.md](../../../SECURITY.md) — file text is untrusted; WebKit is forbidden.  
+**Predecessor:** [md-v1](../archive/md-v1/OOO.md) (Preview/Source, fences, jailed images).  
+**Visual reference (sibling, not a crate):** `~/code/markdown-editor` — copy **look**, never HTML, WebKit, `base.css`, or `fence.js`.
+
+## Contents
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [Current state evaluation](#2-current-state-evaluation)
+3. [Visual map from Markdown Editor](#3-visual-map-from-markdown-editor)
+4. [QA contracts](#4-qa-contracts)
+5. [Constraint map](#5-constraint-map)
+6. [Master order of operations](#6-master-order-of-operations)
+7. [Verification](#7-verification)
+8. [Docs and CHANGELOG on ship](#8-docs-and-changelog-on-ship)
+9. [Risks and rollback](#9-risks-and-rollback)
+10. [Document history](#document-history)
+
+---
+
+## 1. Goals and non-goals
+
+### Goals (must)
+
+| ID | Goal |
+|----|------|
+| G1 | Parse GFM pipe tables into the GTK-free IR (`pulldown-cmark` 0.10 `Options::ENABLE_TABLES`). HTML stays dropped. |
+| G2 | Preview headings `#` / `##` / `###` use document sizes plus underlines (H1/H2 stronger, H3 quieter). H4–H6 scale down with no rule. |
+| G3 | Inline `` `code` `` is a padded monospace chip (background, radius), not bare Pango `<tt>`. |
+| G4 | Fenced code is a rounded pre panel: preserve lines (`WrapMode::None`), horizontal scroll, compact leading, optional language label. |
+| G5 | Tables paint as a `gtk::Grid` with header shade, cell padding, and delimiter alignment. |
+
+### Non-goals (must not in this program)
+
+| Item | Why |
+|------|-----|
+| WebKit / HTML plan / `base.css` / `fence.js` / mermaid / KaTeX | [SECURITY.md](../../../SECURITY.md); workspace forbids WebKit |
+| Copy / Wrap fence toolbar | Web chrome in the sibling editor; not a GTK document control |
+| 46rem centered column | Repository Preview is already a pane |
+| GFM task lists, strikethrough, footnotes, autolinks, YAML front matter | Not in the reported issues |
+| Commits / History Before\|After as markdown | Those panes are diffs |
+| Preview Find; desktop handler as viewer | md-v1 invariants |
+| Switch parser to comrak, or float pulldown-cmark to 0.13 | Debian 13 pin stays **0.10** |
+| `MimeType=inode/directory` | Denied |
+
+### Invariants (hard)
+
+```text
+Do not start a phase until it is `active` on the workboard.
+No WebKit, Electron, Tauri, or HTML webview.
+Preview never writes disk.
+`.git` stays jailed; CSS uses named GTK colors (`@` / `alpha` / `color-mix`), never `#hex`.
+Ctrl+F stays editor Find (Source buffer).
+Do not copy Markdown Editor web sources into this tree.
+```
+
+---
+
+## 2. Current state evaluation
+
+md-v1 shipped a native Preview: `pulldown-cmark` 0.10 with **no** extra options, GTK labels for prose, GtkSourceView for fences, jailed `Picture` for local images. That is the right architecture. Paint does not yet match CommonMark/GitHub document expectations that the sibling Markdown Editor already shows.
+
+### Issue map
+
+| User issue | As-built | Root cause | Phase |
+|------------|----------|------------|-------|
+| No table render | `Parser::new` (CommonMark only); `Tag::Table` skipped | GFM tables never enter the IR | **S1** then **S3** |
+| Headers inconsistent; no underlines for `#` `##` `###` | Adwaita `title-1` / `title-2` / `title-3` / `heading` | Window-title classes; no `border-bottom`; no document scale | **S2** |
+| Inline backticks look poor | Pango `<tt>…</tt>` in one markup Label | No background, padding, radius, or code foreground | **S2** |
+| Fenced code not industry-standard | `WrapMode::Char`, 8px pad, no radius, no language label | Char wrap splits tokens; missing pre-panel chrome | **S3** |
+
+### Architecture facts (this repo)
+
+| Fact | Detail |
+|------|--------|
+| Parse | `crates/app/src/markdown.rs` — `Parser::new(src)`; HTML events omitted |
+| Paint | `editor.rs` `fill_markdown_preview` → `md_block_widget` |
+| Headings | `md_text_label` + Adwaita title classes |
+| Inlines | Single Label `set_markup`; images already split out of that run |
+| Fences | Read-only GtkSourceView, `guess_language` on `snippet.{lang}`, class `repo-md-code` |
+| CSS | `data/theme-selector.css` — `.repo-md`, `.repo-md-quote`, `.repo-md-code` only |
+| Pin | Workspace `pulldown-cmark = { version = "0.10", default-features = false }` |
+
+### Sibling facts (reference only)
+
+Markdown Editor paints a WebKit Viewer from comrak HTML + `data/preview/base.css` + Adwaita `--md-*` tokens. **Do not import that stack.** The useful contract is the **look**: document type (shade, not Primer cards), H1/H2 rules, quieter H3 rule, inline code chip, rounded fence, rounded table grid, named theme colors.
+
+`pulldown-cmark` 0.10 GFM tables require a **leading `\|`** on the row (`firstpass.rs`). Pipe-less GFM tables stay paragraphs. That is a crate fact, not a reason to switch parsers.
+
+---
+
+## 3. Visual map from Markdown Editor
+
+Extrapolate **font, formatting, and visualization**. Re-implement with widgets + `theme-selector.css`. Never paste HTML/CSS/JS.
+
+| Sibling visual | Native mapping | Not |
+|----------------|----------------|-----|
+| `h1`/`h2`: weight 600, `border-bottom` 1px `--md-border`, pad-bottom 0.35em; sizes 1.6em / 1.3em | Classes `.repo-md-h1` / `.repo-md-h2`; `border-bottom: 1px solid @borders` | Adwaita `title-*` |
+| `h3`: 1.12em, quieter rule (`color-mix` 8% ink) | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
+| `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
+| Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
+| Inline `code`: `--md-code-bg`, radius 4px, pad 0.12em 0.32em, 0.9em mono, `--md-code-fg` (warning/orange) | Label `.repo-md-code-inline`; bg `alpha(@theme_fg_color, 0.07)`; fg `@warning_color`; `font-family: monospace` | Pango `<tt>` only; `#hex` |
+| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present | `WrapMode::Char`; Copy/Wrap buttons |
+| Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
+| Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
+| Quote 3px start border | Already `.repo-md-quote` | Redo quotes |
+| Jailed local images | Already S3 md-v1 | Remote `Picture` |
+
+**Inline split:** paragraphs with `MdInline::Code` split like images already do (`md_inlines_widget`): text runs stay markup Labels; each Code is its own chip Label. gtk4 0.11 has no `WrapBox`; wrap at run boundaries.
+
+---
+
+## 4. QA contracts
+
+Each ID is a named test in the same phase change set. No coverage percent is declared; do not invent one. Fixtures are in-test strings.
+
+| ID | Contract | Phase | Kind |
+|----|----------|-------|------|
+| T1 | `parse_markdown` uses `Parser::new_ext` with `Options::ENABLE_TABLES` | S1 | unit (`include_str`) |
+| T2 | `\| A \| B \| C \|` + delimiter + body → `MdBlock::Table` with 3 columns, 1 body row | S1 | unit |
+| T3 | Delimiter `\|:---\|:---:\|---:\|` → left, center, right | S1 | unit |
+| T4 | Header/body cells keep strong and inline code | S1 | unit |
+| T5 | Pipe-less `a \| b` + `---\|---` stays a paragraph (0.10 leading-`\|` rule) | S1 | unit |
+| T6 | HTML blocks/inlines still absent from the IR | S1 | unit |
+| T7 | ATX headings and fenced ` ```rust ` still parse (regression) | S1 | unit |
+| T8 | Prod `markdown.rs` + Cargo pin `pulldown-cmark` 0.10; neither names `webkit` | S1 | unit (`include_str`) |
+| T9 | Heading widgets use `repo-md-h1` / `h2` / `h3`; markdown path does not rely on `title-1` | S2 | unit (`include_str`) |
+| T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3` | S2 | unit (`include_str`) |
+| T11 | Inline code uses class `repo-md-code-inline` (not only `<tt>`) | S2 | unit (`include_str`) |
+| T12 | `.repo-md-code-inline` has background, padding, monospace; no `#` hex | S2 | unit (`include_str`) |
+| T13 | New `.repo-md*` rules use `@` / `alpha` / `color-mix` only | S2 | unit (`include_str`) |
+| T14 | Preview / toggle still does not call `write_file` | S2 | unit (`include_str`) |
+| T15 | Fence view sets `WrapMode::None` (not `Char`) | S3 | unit (`include_str`) |
+| T16 | `.repo-md-code` has `border-radius`; language label class when info-string present | S3 | unit (`include_str`) |
+| T17 | `MdBlock::Table` paints `gtk::Grid` | S3 | unit (`include_str`) |
+| T18 | Header cells use `.repo-md-th`; body `.repo-md-td` | S3 | unit (`include_str`) |
+| T19 | `MdAlign` maps to `xalign` (0.0 / 0.5 / 1.0) | S3 | unit (`include_str` or unit) |
+| T20 | Table CSS has no `#` hex; image jail / no remote `Picture` unchanged | S3 | unit (`include_str`) |
+
+---
+
+## 5. Constraint map
+
+| Fact | Implication for the OOO |
+|------|-------------------------|
+| `Parser::new` has no GFM flags | S1: `new_ext` + `ENABLE_TABLES` only |
+| `Tag::Table(_)` is skipped today | S1: parse Table / TableHead / TableRow / TableCell |
+| Debian pulldown-cmark **0.10.3** | Keep 0.10; tables need a leading `\|` |
+| gtk4 0.11 has no `WrapBox` | S2: split Labels, wrap at runs |
+| Pango markup cannot take CSS classes | S2: Code is a widget, not `<span class>` |
+| GtkSourceView `Char` wrap | S3: `None` + horizontal scroll |
+| Named GTK colors only (md-v1 T20) | All new CSS uses `@borders` / `@theme_fg_color` / `@warning_color` |
+| Tools overlay insets `editor.stack` | Preview stays inside that box |
+| File text is untrusted | No HTML passthrough; no remote images |
+
+**Surfaces this program may touch**
+
+| Surface | Paths |
+|---------|-------|
+| Parser IR | `crates/app/src/markdown.rs` |
+| Preview paint | `crates/app/src/editor.rs` |
+| Theme | `data/theme-selector.css` |
+| L4 | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
+
+### Allow / deny
+
+| Phase | Allow | Deny |
+|-------|--------|------|
+| **S0** | `docs/plan/md-v2/`; workboard; indexes; PLAN-CONCEPT live-execution; `kit/RULES.md` map | Product Rust; SECURITY/CHANGELOG behavior |
+| **S1** | `markdown.rs` table IR; `ENABLE_TABLES`; T1–T8 | GTK widgets; `editor.rs` paint; WebKit; CHANGELOG user copy; other GFM flags |
+| **S2** | Heading classes + underlines; inline code chips; `.repo-md*` CSS; T9–T14; S2 L4 | Table Grid; fence wrap/radius/lang; WebKit; `#hex` |
+| **S3** | Fence `None` + radius + lang label; table Grid; T15–T20; S3 L4 | Remote images; Copy/Wrap; Preview Find; mermaid |
+
+---
+
+## 6. Master order of operations
+
+```text
+md-v1  Preview/Source, fences, jailed images   [archived]
+        │
+        ▼
+S0 Register annex + evaluation + QA T1–T20
+   → board Optional annex; no product Rust
+        │
+        ▼
+S1 GFM table IR (ENABLE_TABLES)
+   → T1–T8; G1
+        │
+        ▼
+S2 Heading underlines + inline code chips
+   → T9–T14; G2–G3
+        │
+        ▼
+S3 Fence pre-panel + table Grid
+   → T15–T20; G4–G5
+```
+
+S1 is GTK-free so S3 can paint the same IR. S2 is independent paint and can ship heading/code wins before tables appear.
+
+### S0
+
+S0 is **`done`** this change set. Tracker: this OOO.
+
+| Field | Value |
+|-------|--------|
+| **Current state** | md-v1 Preview is labels + Char-wrapped fences; tables dropped |
+| **Issue** | Visual mismatch vs expected markdown documents |
+| **Fix** | Register evaluation, visual map, T1–T20. No product Rust |
+| **Allow** | Annex; workboard; indexes; PLAN-CONCEPT live-execution; `kit/RULES.md` map |
+| **Deny** | Product Rust; SECURITY/CHANGELOG behavior |
+| **Exit** | Optional annex points here; T1–T20 listed; author checklist |
+
+### S1
+
+S1 is **`active`**. Tracker: fill `s1.md` in the S1 change set.
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `Parser::new`; `Tag::Table` skipped; no `MdBlock::Table` |
+| **Issue** | G1 |
+| **Fix** | `Parser::new_ext(..., ENABLE_TABLES)`; IR `MdBlock::Table` + `MdAlign`; parse head/body cells as inlines |
+| **Allow** | `crates/app/src/markdown.rs`; T1–T8; annex; workboard |
+| **Deny** | `editor.rs` / CSS; other `Options` flags; WebKit; user-facing CHANGELOG |
+| **Exit** | T1–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+S2 is **`open`**. Brief when activated.
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S1) tables in IR but still unpainted; headings `title-*`; code `<tt>` |
+| **Issue** | G2–G3 |
+| **Fix** | `.repo-md-h1`–`h6` + underlines on H1–H3; split Code to `.repo-md-code-inline` |
+| **Allow** | `editor.rs` heading/inline paint; `theme-selector.css`; T9–T14; S2 L4 |
+| **Deny** | Table Grid; fence wrap/radius/lang; `#hex`; WebKit |
+| **Exit** | T9–T14; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
+
+### S3
+
+S3 is **`open`**. Brief when activated.
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S2) headings/chips done; fences still Char-wrap; tables still IR-only |
+| **Issue** | G4–G5 |
+| **Fix** | Fence `WrapMode::None` + radius + lang label; `gtk::Grid` for tables |
+| **Allow** | Fence chrome; table widgets; CSS; T15–T20; S3 L4 |
+| **Deny** | Copy/Wrap; remote images; Preview Find; mermaid |
+| **Exit** | T15–T20; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
+
+---
+
+## 7. Verification
+
+| Phase | Declared gates / checks |
+|-------|-------------------------|
+| S0 | Author checklist; relative links; no product Rust |
+| S1 | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| S2–S3 | Same as S1 plus certification pre/post |
+
+Do not declare `meson test` as Domain A/B. Do not add a coverage-percent gate.
+
+---
+
+## 8. Docs and CHANGELOG on ship
+
+| Phase | L4 owners to update |
+|-------|---------------------|
+| S1 | — (IR only; no user-facing copy) |
+| S2 | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` (heading rules, inline code) |
+| S3 | CHANGELOG · `git-mgr(1)` (tables + fence chrome) |
+
+---
+
+## 9. Risks and rollback
+
+| Risk | Mitigation |
+|------|------------|
+| pulldown-cmark 0.10 needs leading `\|` | T5 documents pipe-less rows as paragraphs; do not switch to comrak |
+| Enabling other GFM flags by accident | S1 deny list: `ENABLE_TABLES` only |
+| `#hex` in CSS for code orange | T12/T13/T20: `@warning_color` / `alpha`; no RGB literals |
+| Char wrap left on fences | T15: `WrapMode::None` |
+| Wide tables overflow the pane | S3: horizontal `ScrolledWindow` around the grid |
+| Inline split wraps mid-sentence | Accept run-boundary wrap; do not add WebKit to get CSS `span` |
+| Copying sibling `base.css` | Deny; visual map is the contract |
+
+Rollback: revert the phase commit.
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | S0: evaluation, visual map, T1–T20 (2026-09-07) |
