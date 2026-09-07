@@ -641,10 +641,12 @@ struct ChangesPane {
     tab_files: gtk::ToggleButton,
     tab_commits: gtk::ToggleButton,
     tab_bar: gtk::Box,
+    files_page: gtk::Box,
     new_file: gtk::Button,
     new_folder: gtk::Button,
     delete_file: gtk::Button,
     tree_paste: gio::SimpleAction,
+    tree_menu: gtk::PopoverMenu,
     expanded: Rc<RefCell<HashSet<PathBuf>>>,
     tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     tree_current: Rc<RefCell<Option<PathBuf>>>,
@@ -5631,6 +5633,13 @@ fn build_changes_pane() -> ChangesPane {
     files_page.set_hexpand(true);
     files_page.append(&tree_actions);
     files_page.append(&files_scroll);
+    let tree_menu = gtk::PopoverMenu::from_model(Some(&gio::Menu::new()));
+    tree_menu.set_autohide(workdir::tree_menu_autohide());
+    tree_menu.set_has_arrow(true);
+    match workdir::tree_menu_position() {
+        workdir::TreeMenuSide::Right => tree_menu.set_position(gtk::PositionType::Right),
+    }
+    tree_menu.set_parent(&files_page);
 
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
@@ -5713,10 +5722,12 @@ fn build_changes_pane() -> ChangesPane {
         tab_files,
         tab_commits,
         tab_bar,
+        files_page,
         new_file,
         new_folder,
         delete_file,
         tree_paste,
+        tree_menu,
         expanded: Rc::new(RefCell::new(HashSet::new())),
         tree_cursor: Rc::new(RefCell::new(None)),
         tree_current: Rc::new(RefCell::new(None)),
@@ -5835,30 +5846,44 @@ fn wire_tree_context_menu(reload: &HistoryReload) {
     add("delete", workdir::TreeMenuItem::Delete);
     reload
         .changes
-        .files
+        .files_page
         .insert_action_group("tree", Some(&group));
-    let empty = gtk::GestureClick::new();
-    empty.set_button(workdir::tree_context_button());
-    empty.connect_pressed(clone!(
+    let right = gtk::GestureClick::new();
+    right.set_button(workdir::tree_context_button());
+    right.set_propagation_phase(gtk::PropagationPhase::Capture);
+    right.connect_pressed(clone!(
         #[strong]
         reload,
         move |gesture, n_press, x, y| {
             if n_press != 1 {
                 return;
             }
-            if reload.changes.files.row_at_y(y as i32).is_some() {
-                return;
-            }
-            let Some(widget) = gesture.widget() else {
+            let Some(origin) = gesture.widget() else {
                 return;
             };
-            show_tree_context(&reload, None, false, &widget, x, y);
+            if !open_tree_context_at(&reload, &origin, x, y) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
         }
     ));
-    reload.changes.files.add_controller(empty);
+    reload.changes.files_page.add_controller(right);
+    let left = gtk::GestureClick::new();
+    left.set_button(1);
+    left.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, n_press, _, _| {
+            if n_press == 1 {
+                hide_tree_menu(&reload);
+            }
+        }
+    ));
+    reload.changes.files.add_controller(left);
 }
 
 fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
+    hide_tree_menu(reload);
     match workdir::tree_menu_action(item) {
         workdir::TreeMenuAction::CreateFile => prompt_tree_create(reload, false),
         workdir::TreeMenuAction::CreateDir => prompt_tree_create(reload, true),
@@ -5866,6 +5891,46 @@ fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
         workdir::TreeMenuAction::Paste => tree_paste(reload),
         workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
         workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
+    }
+}
+
+fn hide_tree_menu(reload: &HistoryReload) {
+    reload.changes.tree_menu.popdown();
+}
+
+fn open_tree_context_at(reload: &HistoryReload, origin: &gtk::Widget, x: f64, y: f64) -> bool {
+    let list = reload.changes.files.clone();
+    let Some(pt) = origin.compute_point(&list, &gtk::graphene::Point::new(x as f32, y as f32))
+    else {
+        return false;
+    };
+    if pt.y() < 0.0 {
+        return false;
+    }
+    if let Some(row) = list.row_at_y(pt.y() as i32) {
+        let Some(path) = change_row_path(&row) else {
+            return false;
+        };
+        let is_dir = current_tree_is_dir(reload, Path::new(&path));
+        show_tree_context(
+            reload,
+            Some(Path::new(&path)),
+            is_dir,
+            &list,
+            f64::from(pt.x()),
+            f64::from(pt.y()),
+        );
+        true
+    } else {
+        show_tree_context(
+            reload,
+            None,
+            false,
+            &list,
+            f64::from(pt.x()),
+            f64::from(pt.y()),
+        );
+        true
     }
 }
 
@@ -5889,28 +5954,20 @@ fn show_tree_context(
         .tree_paste
         .set_enabled(workdir::tree_menu_paste_sensitive(has_clipboard));
     let model = tree_menu_model(target);
-    let popover = gtk::PopoverMenu::from_model(Some(&model));
+    let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();
     let host = tree_menu_host_widget(click);
     let pt = click
         .compute_point(&host, &gtk::graphene::Point::new(x as f32, y as f32))
         .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
-    let hx = f64::from(pt.x());
-    let hy = f64::from(pt.y());
-    popover.set_parent(&host);
-    match workdir::tree_menu_position() {
-        workdir::TreeMenuSide::Right => popover.set_position(gtk::PositionType::Right),
-    }
-    popover.set_has_arrow(true);
+    debug_assert!(!workdir::tree_menu_autohide());
+    popover.set_menu_model(Some(&model));
     popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
-        hx.round() as i32,
-        hy.round() as i32,
+        pt.x().round() as i32,
+        pt.y().round() as i32,
         1,
         1,
     )));
-    popover.connect_closed(|popover| {
-        popover.unparent();
-    });
     popover.popup();
 }
 
@@ -5942,15 +5999,15 @@ fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             section = gio::Menu::new();
         }
         last_kind = Some(kind);
-        let (label, action) = match item {
-            workdir::TreeMenuItem::NewFile => ("New file", "tree.new-file"),
-            workdir::TreeMenuItem::NewFolder => ("New folder", "tree.new-folder"),
-            workdir::TreeMenuItem::Copy => ("Copy", "tree.copy"),
-            workdir::TreeMenuItem::Paste => ("Paste", "tree.paste"),
-            workdir::TreeMenuItem::Rename => ("Rename", "tree.rename"),
-            workdir::TreeMenuItem::Delete => ("Delete", "tree.delete"),
+        let label = match item {
+            workdir::TreeMenuItem::NewFile => "New file",
+            workdir::TreeMenuItem::NewFolder => "New folder",
+            workdir::TreeMenuItem::Copy => "Copy",
+            workdir::TreeMenuItem::Paste => "Paste",
+            workdir::TreeMenuItem::Rename => "Rename",
+            workdir::TreeMenuItem::Delete => "Delete",
         };
-        section.append(Some(label), Some(action));
+        section.append(Some(label), Some(workdir::tree_menu_action_name(*item)));
     }
     menu.append_section(None, &section);
     menu
@@ -6137,6 +6194,7 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
             show_repository_editor(reload);
         }
         workdir::RepoTab::Commits => {
+            hide_tree_menu(reload);
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
             reload.content_host.set_visible_child_name("preview");
@@ -6288,6 +6346,7 @@ fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
             if n_press != 1 || !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
                 return;
             }
+            hide_tree_menu(&reload);
             select_tree_path(
                 &reload,
                 Path::new(&path),
@@ -6296,24 +6355,6 @@ fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
         }
     ));
     widget.add_controller(click);
-    let right = gtk::GestureClick::new();
-    right.set_button(workdir::tree_context_button());
-    let path = rel;
-    right.connect_pressed(clone!(
-        #[strong]
-        reload,
-        move |gesture, n_press, x, y| {
-            if n_press != 1 {
-                return;
-            }
-            let Some(widget) = gesture.widget() else {
-                return;
-            };
-            show_tree_context(&reload, Some(Path::new(&path)), is_dir, &widget, x, y);
-            gesture.set_state(gtk::EventSequenceState::Claimed);
-        }
-    ));
-    widget.add_controller(right);
     reload.changes.files.append(&widget);
 }
 
@@ -6491,6 +6532,10 @@ fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::
             }
         }
         SidebarKey::Escape => {
+            if reload.changes.tree_menu.is_visible() {
+                hide_tree_menu(reload);
+                return glib::Propagation::Stop;
+            }
             if reload.changes.on_switcher.get() || reload.changes.on_github_switcher.get() {
                 leave_changes_switcher(reload);
                 return glib::Propagation::Stop;

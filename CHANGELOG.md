@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository tree context menu items are enabled (actions live on the files page that owns the popover). A right-click on another file moves the menu instead of requiring a dismiss first.
 - Repository tab opens a file in a single pane (no Before/After, no line-change paint); header is `<repo>/<rel>`.
 - Repository tree now shows Adwaita accent on the current row; click selects (folder click expands/collapses); drag-copy still after the GTK threshold.
 - GitHub **Refresh repositories** no longer looks finished when only public rows appear. If the list has no private repos, it says the GitHub App must be **installed** on the account with **All repositories** and Metadata (read), and offers **Open GitHub Apps**. Sign in alone cannot list private repos on a GitHub App user token.

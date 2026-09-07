@@ -191,6 +191,25 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
     }
 }
 
+/// GAction id on the files-page group (popover parent must see this prefix).
+#[must_use]
+pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
+    match item {
+        TreeMenuItem::NewFile => "tree.new-file",
+        TreeMenuItem::NewFolder => "tree.new-folder",
+        TreeMenuItem::Copy => "tree.copy",
+        TreeMenuItem::Paste => "tree.paste",
+        TreeMenuItem::Rename => "tree.rename",
+        TreeMenuItem::Delete => "tree.delete",
+    }
+}
+
+/// Autohide would swallow the next right-click (dismiss only). Reuse instead.
+#[must_use]
+pub fn tree_menu_autohide() -> bool {
+    false
+}
+
 /// Popover parent relative to the files `ScrolledWindow`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeMenuHost {
@@ -1651,7 +1670,9 @@ mod tests {
             .find("fn handle_tree_menu")
             .expect("handle_tree_menu");
         let rest = &WINDOW[start..];
-        let end = rest.find("\nfn ").unwrap_or(rest.len().min(800));
+        let end = rest
+            .find("fn tree_menu_model")
+            .unwrap_or(rest.len().min(2500));
         let body = &rest[..end];
         assert!(body.contains("prompt_tree_create"));
         assert!(body.contains("tree_copy"));
@@ -1701,6 +1722,10 @@ mod tests {
     #[test]
     fn t3_show_tree_context_parents_outside_scroll() {
         const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("insert_action_group(\"tree\""));
+        assert!(WINDOW.contains("files_page"));
+        assert!(WINDOW.contains("set_parent(&files_page)"));
+        assert!(WINDOW.contains("set_autohide(workdir::tree_menu_autohide())"));
         let start = WINDOW
             .find("fn show_tree_context")
             .expect("show_tree_context");
@@ -1711,9 +1736,13 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("ScrolledWindow"));
         assert!(body.contains("ancestor"));
-        assert!(body.contains("set_parent(&host)"));
+        assert!(body.contains("set_menu_model"));
+        assert!(body.contains("popup"));
+        assert!(!body.contains("unparent"));
         assert!(!body.contains("set_parent(parent)"));
-        assert!(body.contains("PositionType::Right"));
+        assert!(!tree_menu_autohide());
+        assert_eq!(tree_menu_action_name(TreeMenuItem::Copy), "tree.copy");
+        assert!(tree_menu_action_name(TreeMenuItem::NewFile).starts_with("tree."));
     }
 
     #[test]
