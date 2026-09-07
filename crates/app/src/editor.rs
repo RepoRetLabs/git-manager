@@ -1,6 +1,6 @@
 //! Repository tab single-pane file. Not Before/After, not hunk paint.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -167,6 +167,8 @@ pub(crate) struct EditorPane {
     replace_row: gtk::Box,
     search_settings: sourceview5::SearchSettings,
     search_ctx: sourceview5::SearchContext,
+    wrap_text: Rc<Cell<bool>>,
+    slide_wrap_frozen: Rc<Cell<bool>>,
 }
 
 impl EditorPane {
@@ -191,7 +193,14 @@ impl EditorPane {
         view.add_css_class("repo-editor");
         view.set_editable(false);
         view.set_cursor_visible(false);
-        bind_display(&view, settings);
+        let wrap_text = Rc::new(Cell::new(true));
+        let slide_wrap_frozen = Rc::new(Cell::new(false));
+        bind_display(
+            &view,
+            settings,
+            wrap_text.clone(),
+            slide_wrap_frozen.clone(),
+        );
         let header = gtk::Label::builder()
             .label("")
             .xalign(0.0)
@@ -494,6 +503,18 @@ impl EditorPane {
             replace_row,
             search_settings,
             search_ctx,
+            wrap_text,
+            slide_wrap_frozen,
+        }
+    }
+
+    /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
+    pub(crate) fn freeze_wrap_for_slide(&self, freeze: bool) {
+        self.slide_wrap_frozen.set(freeze);
+        if freeze {
+            apply_wrap(&self.view, false);
+        } else {
+            apply_wrap(&self.view, self.wrap_text.get());
         }
     }
 
@@ -825,13 +846,19 @@ fn paint_header(header: &gtk::Label, display_path: &str, dirty: bool) {
     }
 }
 
-fn bind_display(view: &sourceview5::View, settings: Option<&gio::Settings>) {
+fn bind_display(
+    view: &sourceview5::View,
+    settings: Option<&gio::Settings>,
+    wrap_text: Rc<Cell<bool>>,
+    slide_wrap_frozen: Rc<Cell<bool>>,
+) {
     let show_numbers = settings
         .map(|settings| settings.boolean(KEY_SHOW_LINE_NUMBERS))
         .unwrap_or(true);
     let wrap = settings
         .map(|settings| settings.boolean(KEY_WRAP_TEXT))
         .unwrap_or(true);
+    wrap_text.set(wrap);
     view.set_show_line_numbers(show_numbers);
     apply_wrap(view, wrap);
     let Some(settings) = settings.cloned() else {
@@ -852,8 +879,16 @@ fn bind_display(view: &sourceview5::View, settings: Option<&gio::Settings>) {
         clone!(
             #[weak]
             view,
+            #[strong]
+            wrap_text,
+            #[strong]
+            slide_wrap_frozen,
             move |settings, _| {
-                apply_wrap(&view, settings.boolean(KEY_WRAP_TEXT));
+                let wrap = settings.boolean(KEY_WRAP_TEXT);
+                wrap_text.set(wrap);
+                if !slide_wrap_frozen.get() {
+                    apply_wrap(&view, wrap);
+                }
             }
         ),
     );

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.79.0"
+version: "1.79.1"
 status: current
 audience:
   - ai-agents
@@ -92,6 +92,7 @@ No multi-phase program is `active`. Last program **pane-v2** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 File view insets live with the Tools overlay spring (wrap frozen during motion).
 - 2026-09-07 **pane-v2 complete.** S3 no overlay drop shadow (`bd83e3d`); annex archived.
 - 2026-09-07 **S3** Tools overlay has no drop shadow (T9–T10) (`bd83e3d`).
 - 2026-09-07 **S2** Tools overlay keeps the Repository editor editable (T5–T8) (`171804d`).
@@ -106,7 +107,6 @@ No multi-phase program is `active`. Last program **pane-v2** is complete (annex 
 - 2026-09-06 **repo-v3 complete.** S2 tree context menu (`a1754b4`); annex archived.
 - 2026-09-06 **S2** Repository tree right-click menu (T5–T10) (`a1754b4`).
 - 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4) (`fb98087`).
-- 2026-09-06 Registered **repo-v3**. S0 Repository chrome map + QA T1–T10 (`302519c`).
 
 ---
 

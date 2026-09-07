@@ -180,12 +180,6 @@ impl PreviewSlideLayout {
         layout
     }
 
-    fn inset_at_rest() -> Self {
-        let layout = Self::inset();
-        layout.imp().live.set(false);
-        layout
-    }
-
     fn set_progress(&self, progress: f64) {
         let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         let imp = self.imp();
@@ -228,6 +222,7 @@ struct PreviewPane {
     slide_gen: Rc<Cell<u32>>,
     extra_slides: Rc<RefCell<Vec<PreviewSlideLayout>>>,
     slide_clock: Rc<RefCell<Option<gtk::Widget>>>,
+    slide_wrap_hold: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     _header_heights: gtk::SizeGroup,
 }
 
@@ -346,6 +341,7 @@ impl PreviewPane {
         if let Some(anim) = self.slide_anim.borrow_mut().take() {
             anim.pause();
         }
+        self.hold_slide_wrap(false);
     }
 
     fn apply_preview_slide(&self, progress: f64) {
@@ -376,13 +372,13 @@ impl PreviewPane {
             pane::tools_content_slide(pane::ToolsContentKind::PreviewDiff),
             pane::ToolsContentSlide::Translate
         );
-        debug_assert!(!pane::tools_content_slide_live(
+        debug_assert!(pane::tools_content_slide_live(
             pane::ToolsContentKind::Editor
         ));
-        debug_assert!(!pane::tools_content_slide_live(
+        debug_assert!(pane::tools_content_slide_live(
             pane::ToolsContentKind::GitHub
         ));
-        debug_assert!(!pane::tools_content_slide_live(
+        debug_assert!(pane::tools_content_slide_live(
             pane::ToolsContentKind::Wizard
         ));
         debug_assert!(pane::tools_content_slide_live(
@@ -393,6 +389,16 @@ impl PreviewPane {
 
     fn set_slide_clock(&self, widget: gtk::Widget) {
         *self.slide_clock.borrow_mut() = Some(widget);
+    }
+
+    fn set_slide_wrap_hold(&self, hold: Rc<dyn Fn(bool)>) {
+        *self.slide_wrap_hold.borrow_mut() = Some(hold);
+    }
+
+    fn hold_slide_wrap(&self, hold: bool) {
+        if let Some(cb) = self.slide_wrap_hold.borrow().clone() {
+            cb(hold);
+        }
     }
 
     fn slide_clock_widget(&self) -> gtk::Widget {
@@ -414,6 +420,8 @@ impl PreviewPane {
             self.apply_preview_slide(to);
             return;
         }
+        debug_assert!(pane::tools_slide_holds_editor_wrap());
+        self.hold_slide_wrap(true);
         let preview = self.clone();
         let target = adw::CallbackAnimationTarget::new(clone!(
             #[strong]
@@ -442,6 +450,7 @@ impl PreviewPane {
                 }
                 preview.slide_anim.borrow_mut().take();
                 preview.apply_preview_slide(to);
+                preview.hold_slide_wrap(false);
             }
         ));
         *self.slide_anim.borrow_mut() = Some(anim.clone());
@@ -898,15 +907,15 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     changes.composer.set_visible(false);
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
-    let editor_slide = PreviewSlideLayout::inset_at_rest();
+    let editor_slide = PreviewSlideLayout::inset();
     let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
     preview.add_content_slide(editor_slide);
     content_host.add_named(&editor_clip, Some("editor"));
-    let wizard_slide = PreviewSlideLayout::inset_at_rest();
+    let wizard_slide = PreviewSlideLayout::inset();
     let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
     preview.add_content_slide(wizard_slide);
     content_host.add_named(&wizard_clip, Some("wizard"));
-    let github_slide = PreviewSlideLayout::inset_at_rest();
+    let github_slide = PreviewSlideLayout::inset();
     let github_clip = wrap_preview_idle(&github_home.content, &github_slide);
     preview.add_content_slide(github_slide);
     content_host.add_named(&github_clip, Some("github"));
@@ -938,6 +947,10 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     tools_split.add_css_class("tools-split");
     preview.set_slide_clock(tools_split.clone().upcast());
+    preview.set_slide_wrap_hold(Rc::new({
+        let editor = editor.clone();
+        move |hold| editor.freeze_wrap_for_slide(hold)
+    }));
     tools_split_passthrough_preview(&tools_split);
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()
@@ -11295,6 +11308,7 @@ fn build_preview_pane(
         slide_gen: Rc::new(Cell::new(0)),
         extra_slides: Rc::new(RefCell::new(Vec::new())),
         slide_clock: Rc::new(RefCell::new(None)),
+        slide_wrap_hold: Rc::new(RefCell::new(None)),
         _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {

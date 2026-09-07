@@ -237,10 +237,22 @@ pub fn tools_content_slide(kind: ToolsContentKind) -> ToolsContentSlide {
     }
 }
 
-/// Live layout every spring frame. Editor wrap must not reflow per frame.
+/// Live layout every spring frame so the file view tracks the overlay.
 #[must_use]
 pub fn tools_content_slide_live(kind: ToolsContentKind) -> bool {
-    matches!(kind, ToolsContentKind::PreviewDiff)
+    matches!(
+        kind,
+        ToolsContentKind::PreviewDiff
+            | ToolsContentKind::Editor
+            | ToolsContentKind::GitHub
+            | ToolsContentKind::Wizard
+    )
+}
+
+/// SourceView wrap is frozen while the editor clip insets with the spring.
+#[must_use]
+pub fn tools_slide_holds_editor_wrap() -> bool {
+    true
 }
 
 /// Cover (half ↔ full) uses the same spring as open/close.
@@ -739,11 +751,12 @@ mod tests {
     }
 
     #[test]
-    fn t2_tools_content_slide_live_only_preview_diff() {
-        assert!(!tools_content_slide_live(ToolsContentKind::Editor));
-        assert!(!tools_content_slide_live(ToolsContentKind::GitHub));
-        assert!(!tools_content_slide_live(ToolsContentKind::Wizard));
+    fn t2_tools_content_slide_live_all_pages() {
+        assert!(tools_content_slide_live(ToolsContentKind::Editor));
+        assert!(tools_content_slide_live(ToolsContentKind::GitHub));
+        assert!(tools_content_slide_live(ToolsContentKind::Wizard));
         assert!(tools_content_slide_live(ToolsContentKind::PreviewDiff));
+        assert!(tools_slide_holds_editor_wrap());
         assert!(tools_slide_progress_is_rest(0.0));
         assert!(tools_slide_progress_is_rest(1.0));
         assert!(tools_slide_progress_is_rest(2.0));
@@ -752,17 +765,19 @@ mod tests {
     }
 
     #[test]
-    fn t3_editor_github_wizard_clips_inset_at_rest() {
+    fn t3_editor_github_wizard_clips_live_inset() {
         const WINDOW: &str = include_str!("window.rs");
-        assert!(WINDOW.contains("PreviewSlideLayout::inset_at_rest()"));
+        assert!(!WINDOW.contains("inset_at_rest"));
         assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
         let editor = WINDOW.find("let editor_slide").expect("editor_slide");
-        let chunk = &WINDOW[editor..editor + 500];
-        assert!(chunk.contains("inset_at_rest"));
+        let chunk = &WINDOW[editor..editor + 120];
+        assert!(chunk.contains("PreviewSlideLayout::inset()"));
         let wizard = WINDOW.find("let wizard_slide").expect("wizard_slide");
-        assert!(WINDOW[wizard..wizard + 80].contains("inset_at_rest"));
+        assert!(WINDOW[wizard..wizard + 80].contains("PreviewSlideLayout::inset()"));
         let github = WINDOW.find("let github_slide").expect("github_slide");
-        assert!(WINDOW[github..github + 80].contains("inset_at_rest"));
+        assert!(WINDOW[github..github + 80].contains("PreviewSlideLayout::inset()"));
+        assert!(WINDOW.contains("freeze_wrap_for_slide"));
+        assert!(WINDOW.contains("hold_slide_wrap(true)"));
         assert!(WINDOW.contains("let empty_slide = PreviewSlideLayout::inset();"));
         assert!(WINDOW.contains("let binary_slide = PreviewSlideLayout::inset();"));
     }
