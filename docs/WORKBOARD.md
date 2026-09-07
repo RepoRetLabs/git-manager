@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.82.0"
+version: "1.83.0"
 status: current
 audience:
   - ai-agents
@@ -48,9 +48,9 @@ last_updated: "2026-09-07"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T10 | `done` | — | Tracker: [repo-v6/OOO.md](./plan/repo-v6/OOO.md) |
-| S1 | Prefix glob while typing | `active` | — | T1–T4 |
-| S2 | Expand All / Collapse All; no auto-expand | `open` | — | T5–T10 |
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | `a736339` | Tracker: [repo-v6/OOO.md](./plan/repo-v6/OOO.md) |
+| S1 | Prefix glob while typing | `done` | — | T1–T4; [s1.md](./plan/repo-v6/s1.md) |
+| S2 | Expand All / Collapse All; no auto-expand | `active` | — | T5–T10 |
 
 ### Last program — repo-v5 (complete)
 
@@ -113,7 +113,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 Registered **repo-v6**. S0 prefix glob + Expand All + QA T1–T10.
+- 2026-09-07 **S1** Prefix glob `*.m` hits `.md` (T1–T4).
+- 2026-09-07 Registered **repo-v6**. S0 prefix glob + Expand All + QA T1–T10 (`a736339`).
 - 2026-09-07 **repo-v5 complete.** S2 tree filter SearchEntry (`2fd6877`); annex archived.
 - 2026-09-07 **S2** Repository tree filter SearchEntry (T9–T12) (`2fd6877`).
 - 2026-09-07 **S1** Repository tree filter helpers (T1–T8) (`03cec0d`).

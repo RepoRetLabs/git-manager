@@ -636,6 +636,20 @@ fn glob_match(pat: &str, text: &str) -> bool {
     glob_match_bytes(pat.as_bytes(), text.as_bytes())
 }
 
+/// Typeahead: `*.m` also tries `*.m*` so `.md` still hits while typing.
+fn glob_token_matches(token: &str, name: &str, path: &str) -> bool {
+    if glob_match(token, name) || glob_match(token, path) {
+        return true;
+    }
+    if token.ends_with('*') {
+        return false;
+    }
+    let mut prefix = String::with_capacity(token.len() + 1);
+    prefix.push_str(token);
+    prefix.push('*');
+    glob_match(&prefix, name) || glob_match(&prefix, path)
+}
+
 fn glob_match_bytes(pat: &[u8], text: &[u8]) -> bool {
     let mut i = 0;
     let mut j = 0;
@@ -691,7 +705,7 @@ pub fn tree_path_matches(rel: &Path, query: &str) -> bool {
     let mut rest = path.as_str();
     for token in &tokens {
         if token_is_glob(token) {
-            if !glob_match(token, &name) && !glob_match(token, &path) {
+            if !glob_token_matches(token, &name, &path) {
                 return false;
             }
         } else {
@@ -2092,6 +2106,32 @@ mod tests {
         assert!(tree_path_matches(Path::new("docs/a.md"), "*.md"));
         assert!(!tree_path_matches(Path::new("src/main.rs"), "*.md"));
         assert!(tree_path_matches(Path::new("src/main.rs"), "*.rs"));
+    }
+
+    #[test]
+    fn t1_tree_filter_glob_prefix_md() {
+        assert!(tree_path_matches(Path::new("README.md"), "*.m"));
+        assert!(tree_path_matches(Path::new("docs/a.md"), "*.m"));
+        assert!(tree_path_matches(Path::new("README.md"), "*.md"));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "*.m"));
+    }
+
+    #[test]
+    fn t2_tree_filter_glob_md_still_exact_enough() {
+        assert!(tree_path_matches(Path::new("README.md"), "*.md"));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "*.md"));
+    }
+
+    #[test]
+    fn t3_tree_filter_glob_rs_not_md() {
+        assert!(!tree_path_matches(Path::new("README.md"), "*.rs"));
+        assert!(tree_path_matches(Path::new("src/main.rs"), "*.rs"));
+    }
+
+    #[test]
+    fn t4_tree_filter_ordered_substrings_still_hold() {
+        assert!(tree_path_matches(Path::new("src/main.rs"), "src main"));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "main src"));
     }
 
     #[test]

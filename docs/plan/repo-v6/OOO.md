@@ -1,7 +1,7 @@
 ---
 title: "repo-v6 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for prefix glob matching in the Repository tree filter (`*.m` hits `.md`) and Expand All / Collapse All on the tree context menu without auto-expanding filtered folders.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -158,6 +158,8 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | `*.m` does not match `.md` |
@@ -166,6 +168,17 @@ S0 is **`done`** this change set. Tracker: this OOO.
 | **Allow** | `workdir.rs` match; T1–T4 |
 | **Deny** | Menu; expanded set |
 | **Exit** | T1–T4; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S1) prefix glob works; filtered dirs still auto-expand |
+| **Issue** | G2–G3 |
+| **Fix** | `filter_tree_rows` takes expanded; Expand All / Collapse All on the menu |
+| **Allow** | `workdir.rs` rows + menu; `window.rs` actions; T5–T10; S2 L4 |
+| **Deny** | Auto-expand; Ctrl+F rebind |
+| **Exit** | T5–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
 
 ---
 
@@ -202,4 +215,5 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped (prefix glob); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |
