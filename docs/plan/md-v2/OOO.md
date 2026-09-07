@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -159,6 +159,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T19 | `MdAlign` maps to `xalign` (0.0 / 0.5 / 1.0) | S3 | unit (`include_str` or unit) |
 | T20 | Table CSS has no `#` hex; image jail / no remote `Picture` unchanged | S3 | unit (`include_str`) |
 | T25 | Fence group fill matches SourceView `text` paper; language header CSS unchanged | polish | unit (`include_str`) |
+| T27 | `.repo-md-fence` (header group) `border` matches its `background-color`; language label has no border | polish | unit (`include_str`) |
 
 ---
 
@@ -316,6 +317,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | T27 header group (`.repo-md-fence`) border matches fill (2026-09-07) |
 | 1.0.4 | T25 fence group fill matches code paper; header unchanged (2026-09-07) |
 | 1.0.3 | S3 shipped (fence chrome, table Grid); archive next (2026-09-07) |
 | 1.0.2 | S2 shipped (heading underlines, inline code chips); S3 next (2026-09-07) |

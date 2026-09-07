@@ -988,6 +988,38 @@ mod tests {
     }
 
     #[test]
+    fn t27_fence_header_group_border_matches_fill() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let fence = css_rule(CSS, ".repo-md-fence {");
+        let lang = css_rule(CSS, ".repo-md-code-lang {");
+        assert!(
+            fence.contains("background-color: alpha(@theme_fg_color, 0.06)"),
+            "header group fill: {fence}"
+        );
+        assert!(
+            fence.contains("border: 1px solid alpha(@theme_fg_color, 0.06)"),
+            "header group border must match fill: {fence}"
+        );
+        assert!(
+            !lang.contains("border:"),
+            "language label is not the header group: {lang}"
+        );
+        assert!(
+            !fence.contains('#'),
+            "header group CSS must not hardcode RGB: {fence}"
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        let fence_at = body.find("repo-md-fence").expect("fence class");
+        let scroll_at = body.find("ScrolledWindow").expect("scroll");
+        assert!(
+            fence_at < scroll_at,
+            "repo-md-fence must be the top-level host, not the code group"
+        );
+    }
+
+    #[test]
     fn t25_fence_group_fill_matches_code_paper() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let code = css_rule(CSS, ".repo-md-code {");
