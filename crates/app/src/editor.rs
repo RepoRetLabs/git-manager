@@ -8,11 +8,11 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{Cast, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{Cast, EditableExt, GridExt, TextBufferExt, TextViewExt, WidgetExt};
 use sourceview5::prelude::*;
 
 use crate::chrome;
-use crate::markdown::{self, MdBlock, MdInline};
+use crate::markdown::{self, MdAlign, MdBlock, MdInline};
 use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::theme;
 
@@ -939,12 +939,20 @@ fn md_block_widget(
             box_.upcast()
         }
         MdBlock::Code { language, body } => md_fence_view(language.as_deref(), body),
-        MdBlock::Table { .. } => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
+        MdBlock::Table {
+            alignments,
+            header,
+            rows,
+        } => md_table_widget(alignments, header, rows, workdir, file_rel),
         MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
     }
 }
 
 fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
+    let body = body
+        .strip_suffix("\r\n")
+        .or_else(|| body.strip_suffix('\n'))
+        .unwrap_or(body);
     let buf = sourceview5::Buffer::builder().enable_undo(false).build();
     theme::bind_sourceview_scheme(&buf);
     if let Some(info) = language {
@@ -960,11 +968,116 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .cursor_visible(false)
         .monospace(true)
         .show_line_numbers(false)
-        .wrap_mode(gtk::WrapMode::Char)
+        .wrap_mode(gtk::WrapMode::None)
         .hexpand(true)
         .css_classes(["repo-md-code"])
         .build();
-    view.upcast()
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.add_css_class("repo-md-fence");
+    host.set_hexpand(true);
+    if let Some(info) = language {
+        if !info.is_empty() {
+            let lang = gtk::Label::builder()
+                .label(info)
+                .xalign(0.0)
+                .css_classes(["repo-md-code-lang"])
+                .build();
+            host.append(&lang);
+        }
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .child(&view)
+        .build();
+    host.append(&scroll);
+    host.upcast()
+}
+
+fn md_table_widget(
+    alignments: &[MdAlign],
+    header: &[Vec<MdInline>],
+    rows: &[Vec<Vec<MdInline>>],
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> gtk::Widget {
+    let grid = gtk::Grid::builder()
+        .column_spacing(0)
+        .row_spacing(0)
+        .css_classes(["repo-md-table"])
+        .build();
+    for (col, cell) in header.iter().enumerate() {
+        let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+        grid.attach(
+            &md_table_cell(cell, align, true, workdir, file_rel),
+            col as i32,
+            0,
+            1,
+            1,
+        );
+    }
+    for (row_i, row) in rows.iter().enumerate() {
+        for (col, cell) in row.iter().enumerate() {
+            let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+            grid.attach(
+                &md_table_cell(cell, align, false, workdir, file_rel),
+                col as i32,
+                (row_i + 1) as i32,
+                1,
+                1,
+            );
+        }
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .child(&grid)
+        .build();
+    scroll.upcast()
+}
+
+fn md_table_cell(
+    children: &[MdInline],
+    align: MdAlign,
+    header: bool,
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> gtk::Widget {
+    let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    cell.add_css_class(if header { "repo-md-th" } else { "repo-md-td" });
+    cell.set_hexpand(true);
+    let inner = md_inlines_widget(children, workdir, file_rel);
+    md_table_apply_align(&inner, align);
+    cell.append(&inner);
+    cell.upcast()
+}
+
+fn md_align_xalign(align: MdAlign) -> f32 {
+    match align {
+        MdAlign::None | MdAlign::Left => 0.0,
+        MdAlign::Center => 0.5,
+        MdAlign::Right => 1.0,
+    }
+}
+
+fn md_table_apply_align(widget: &gtk::Widget, align: MdAlign) {
+    let xalign = md_align_xalign(align);
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        label.set_xalign(xalign);
+        return;
+    }
+    let halign = match align {
+        MdAlign::None | MdAlign::Left => gtk::Align::Start,
+        MdAlign::Center => gtk::Align::Center,
+        MdAlign::Right => gtk::Align::End,
+    };
+    widget.set_halign(halign);
 }
 
 fn md_heading_class(level: u8) -> &'static str {

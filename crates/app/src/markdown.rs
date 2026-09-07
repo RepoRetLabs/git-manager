@@ -945,6 +945,85 @@ mod tests {
         assert!(!chunk.contains("rgb("));
     }
 
+    #[test]
+    fn t15_fence_wrap_mode_none() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..start + 1800];
+        assert!(body.contains("WrapMode::None"));
+        assert!(!body.contains("WrapMode::Char"));
+    }
+
+    #[test]
+    fn t16_fence_radius_and_lang_label() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let rule = css_rule(CSS, ".repo-md-code {");
+        assert!(rule.contains("border-radius"));
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..start + 1800];
+        assert!(body.contains("repo-md-code-lang"));
+        assert!(body.contains("language"));
+    }
+
+    #[test]
+    fn t17_table_paints_gtk_grid() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("MdBlock::Table"));
+        assert!(EDITOR.contains("fn md_table_widget"));
+        let start = EDITOR.find("fn md_table_widget").expect("table widget");
+        let body = &EDITOR[start..start + 900];
+        assert!(body.contains("gtk::Grid"));
+        assert!(body.contains("repo-md-table"));
+    }
+
+    #[test]
+    fn t18_table_header_body_css_classes() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_table_cell").expect("table cell");
+        let body = &EDITOR[start..start + 600];
+        assert!(body.contains("repo-md-th"));
+        assert!(body.contains("repo-md-td"));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        assert!(CSS.contains(".repo-md-th"));
+        assert!(CSS.contains(".repo-md-td"));
+    }
+
+    #[test]
+    fn t19_table_align_xalign() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_align_xalign").expect("xalign");
+        let body = &EDITOR[start..start + 280];
+        assert!(body.contains("0.0"));
+        assert!(body.contains("0.5"));
+        assert!(body.contains("1.0"));
+        assert!(body.contains("MdAlign::Left"));
+        assert!(body.contains("MdAlign::Center"));
+        assert!(body.contains("MdAlign::Right"));
+    }
+
+    #[test]
+    fn t20_table_css_named_and_image_jail() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let start = CSS.find(".repo-md-table {").expect("table css");
+        let chunk = &CSS[start..];
+        assert!(chunk.contains(".repo-md-th"));
+        assert!(chunk.contains(".repo-md-td"));
+        assert!(
+            !chunk.contains('#'),
+            "table CSS must not hardcode RGB: {chunk}"
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let inlines = EDITOR.find("fn md_inlines_widget").expect("inlines");
+        let body = &EDITOR[inlines..inlines + 2800];
+        assert!(body.contains("resolve_md_image"));
+        assert!(body.contains("Picture"));
+        let table = EDITOR.find("fn md_table_widget").expect("table");
+        let table_body = &EDITOR[table..table + 1200];
+        assert!(!table_body.contains("http://"));
+        assert!(!table_body.contains("https://"));
+    }
+
     fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {
         let start = css.find(opener).expect(opener);
         let rest = &css[start..];
