@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.110.0"
+version: "1.111.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Fence `bash` / `shell` flags map to GtkSourceView `sh` (T29, T30).
 - 2026-09-07 Fence syntax colors: do not inherit page `color` onto SourceView (T29, T30).
 - 2026-09-07 Fence syntax uses GtkSourceView language ids like Source (T17, T29).
 - 2026-09-07 Fence Copy icon idle ink matches the language label (T28).

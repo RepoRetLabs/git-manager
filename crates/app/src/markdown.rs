@@ -1123,6 +1123,8 @@ mod tests {
         assert!(body.contains("bind_sourceview_scheme"));
         assert!(body.contains("md_source_language"));
         assert!(EDITOR.contains("fn md_fence_lang_matches"));
+        assert!(EDITOR.contains("fn md_fence_lang_alias"));
+        assert!(EDITOR.contains("\"bash\""));
         assert!(
             !body.contains("snippet."),
             "do not guess fence language from snippet.{{info}}"

@@ -1111,6 +1111,13 @@ fn md_fence_lang_key(info: &str) -> Option<String> {
     }
 }
 
+fn md_fence_lang_alias(key: &str) -> Option<&'static str> {
+    match key {
+        "bash" | "shell" | "zsh" | "ksh" => Some("sh"),
+        _ => None,
+    }
+}
+
 fn md_fence_lang_matches(key: &str, id: &str, name: &str, globs: &[&str]) -> bool {
     if id.eq_ignore_ascii_case(key) || name.eq_ignore_ascii_case(key) {
         return true;
@@ -1125,11 +1132,15 @@ fn md_fence_lang_matches(key: &str, id: &str, name: &str, globs: &[&str]) -> boo
 fn md_source_language(info: &str) -> Option<sourceview5::Language> {
     let key = md_fence_lang_key(info)?;
     let mgr = sourceview5::LanguageManager::default();
-    if let Some(lang) = mgr.language(&key) {
-        return Some(lang);
-    }
-    if let Some(lang) = mgr.guess_language(Some(Path::new(&format!("file.{key}"))), None) {
-        return Some(lang);
+    let alias = md_fence_lang_alias(&key);
+    for candidate in std::iter::once(key.as_str()).chain(alias) {
+        if let Some(lang) = mgr.language(candidate) {
+            return Some(lang);
+        }
+        if let Some(lang) = mgr.guess_language(Some(Path::new(&format!("file.{candidate}"))), None)
+        {
+            return Some(lang);
+        }
     }
     for id in mgr.language_ids() {
         let Some(lang) = mgr.language(&id) else {
@@ -1139,6 +1150,11 @@ fn md_source_language(info: &str) -> Option<sourceview5::Language> {
         let glob_refs: Vec<&str> = globs.iter().map(String::as_str).collect();
         if md_fence_lang_matches(&key, id.as_str(), lang.name().as_str(), &glob_refs) {
             return Some(lang);
+        }
+        if let Some(alias) = alias {
+            if md_fence_lang_matches(alias, id.as_str(), lang.name().as_str(), &glob_refs) {
+                return Some(lang);
+            }
         }
     }
     None
@@ -1631,6 +1647,10 @@ mod tests {
             &["*.py"]
         ));
         assert!(!md_fence_lang_matches("go", "rust", "Rust", &["*.rs"]));
+        assert_eq!(md_fence_lang_alias("bash"), Some("sh"));
+        assert_eq!(md_fence_lang_alias("shell"), Some("sh"));
+        assert_eq!(md_fence_lang_alias("zsh"), Some("sh"));
+        assert!(md_fence_lang_alias("rust").is_none());
     }
 
     #[test]
@@ -1638,7 +1658,18 @@ mod tests {
         if gtk::init().is_err() && !gtk::is_initialized() {
             return;
         }
-        for info in ["rust", "rs", "python", "py", "javascript", "js", "c"] {
+        for info in [
+            "rust",
+            "rs",
+            "python",
+            "py",
+            "javascript",
+            "js",
+            "c",
+            "bash",
+            "shell",
+            "sh",
+        ] {
             assert!(
                 md_source_language(info).is_some(),
                 "fence info {info} must resolve to a GtkSourceView language"
