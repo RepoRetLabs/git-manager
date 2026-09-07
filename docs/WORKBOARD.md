@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.91.0"
+version: "1.92.0"
 status: current
 audience:
   - ai-agents
@@ -44,9 +44,9 @@ last_updated: "2026-09-07"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T20 | `done` | — | Tracker: [md-v2/OOO.md](./plan/md-v2/OOO.md) |
-| S1 | GFM table IR (`ENABLE_TABLES`) | `active` | — | T1–T8; tracker file on ship |
-| S2 | Heading underlines + inline code chips | `open` | — | T9–T14 |
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | `aafe694` | Tracker: [md-v2/OOO.md](./plan/md-v2/OOO.md) |
+| S1 | GFM table IR (`ENABLE_TABLES`) | `done` | — | T1–T8; [s1.md](./plan/md-v2/s1.md) |
+| S2 | Heading underlines + inline code chips | `active` | — | T9–T14 |
 | S3 | Fence pre-panel + table Grid | `open` | — | T15–T20 |
 
 ### Last program — md-v1 (complete)
@@ -127,7 +127,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 Registered **md-v2**. S0 Preview typography + GFM tables + QA T1–T20.
+- 2026-09-07 **S1** GFM table IR (T1–T8).
+- 2026-09-07 Registered **md-v2**. S0 Preview typography + GFM tables + QA T1–T20 (`aafe694`).
 - 2026-09-07 **md-v1 complete.** S3 fences and jailed images (`01e7d2e`); annex archived.
 - 2026-09-07 **S3** Markdown fences and jailed images (T17–T20) (`01e7d2e`).
 - 2026-09-07 **S2** Markdown Preview/Source (T9–T16) (`1f545c2`).

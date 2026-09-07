@@ -1,8 +1,9 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
+//! GFM pipe tables use `Options::ENABLE_TABLES` only.
 
 use std::path::{Component, Path, PathBuf};
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::workdir;
 
@@ -25,6 +26,15 @@ pub enum MdInline {
     },
 }
 
+/// Column alignment from a GFM table delimiter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MdAlign {
+    None,
+    Left,
+    Center,
+    Right,
+}
+
 /// Block node. HTML blocks are dropped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MdBlock {
@@ -41,6 +51,11 @@ pub enum MdBlock {
     Code {
         language: Option<String>,
         body: String,
+    },
+    Table {
+        alignments: Vec<MdAlign>,
+        header: Vec<Vec<MdInline>>,
+        rows: Vec<Vec<Vec<MdInline>>>,
     },
     Rule,
 }
@@ -102,10 +117,10 @@ pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
         .filter(|path| path.is_file())
 }
 
-/// Parse CommonMark with no extra options. HTML events are omitted.
+/// Parse CommonMark plus GFM pipe tables. HTML events are omitted.
 #[must_use]
 pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
-    let events: Vec<Event<'_>> = Parser::new(src).collect();
+    let events: Vec<Event<'_>> = Parser::new_ext(src, Options::ENABLE_TABLES).collect();
     parse_blocks(&events)
 }
 
@@ -148,10 +163,14 @@ fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
                 });
                 i = end + 1;
             }
+            Event::Start(Tag::Table(alignments)) => {
+                let end = find_end(events, i);
+                out.push(parse_table(&events[i + 1..end], alignments));
+                i = end + 1;
+            }
             Event::Start(Tag::HtmlBlock)
             | Event::Start(Tag::MetadataBlock(_))
-            | Event::Start(Tag::FootnoteDefinition(_))
-            | Event::Start(Tag::Table(_)) => {
+            | Event::Start(Tag::FootnoteDefinition(_)) => {
                 i = find_end(events, i) + 1;
             }
             Event::Rule => {
@@ -202,6 +221,57 @@ fn is_loose_inline(event: &Event<'_>) -> bool {
                     | TagEnd::Image
             )
     )
+}
+
+fn parse_table(events: &[Event<'_>], alignments: &[Alignment]) -> MdBlock {
+    let alignments = alignments.iter().copied().map(md_align).collect();
+    let mut header = Vec::new();
+    let mut rows = Vec::new();
+    let mut i = 0;
+    while i < events.len() {
+        match &events[i] {
+            Event::Start(Tag::TableHead) => {
+                let end = find_end(events, i);
+                header = parse_table_cells(&events[i + 1..end]);
+                i = end + 1;
+            }
+            Event::Start(Tag::TableRow) => {
+                let end = find_end(events, i);
+                rows.push(parse_table_cells(&events[i + 1..end]));
+                i = end + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    MdBlock::Table {
+        alignments,
+        header,
+        rows,
+    }
+}
+
+fn parse_table_cells(events: &[Event<'_>]) -> Vec<Vec<MdInline>> {
+    let mut cells = Vec::new();
+    let mut i = 0;
+    while i < events.len() {
+        if matches!(&events[i], Event::Start(Tag::TableCell)) {
+            let end = find_end(events, i);
+            cells.push(parse_inlines(&events[i + 1..end]));
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    cells
+}
+
+fn md_align(alignment: Alignment) -> MdAlign {
+    match alignment {
+        Alignment::None => MdAlign::None,
+        Alignment::Left => MdAlign::Left,
+        Alignment::Center => MdAlign::Center,
+        Alignment::Right => MdAlign::Right,
+    }
 }
 
 fn parse_list_items(events: &[Event<'_>]) -> Vec<Vec<MdBlock>> {
@@ -366,6 +436,16 @@ mod tests {
                     }
                 }
                 MdBlock::Code { body, .. } => out.push_str(body),
+                MdBlock::Table { header, rows, .. } => {
+                    for cell in header {
+                        write_plain(cell, &mut out);
+                    }
+                    for row in rows {
+                        for cell in row {
+                            write_plain(cell, &mut out);
+                        }
+                    }
+                }
                 MdBlock::Rule => {}
             }
         }
@@ -474,6 +554,11 @@ mod tests {
                 MdBlock::Heading { children, .. } | MdBlock::Paragraph(children) => {
                     assert!(!has_html_tag(children));
                 }
+                MdBlock::Table { header, rows, .. } => {
+                    for cell in header.iter().chain(rows.iter().flatten()) {
+                        assert!(!has_html_tag(cell));
+                    }
+                }
                 _ => {}
             }
         }
@@ -516,6 +601,106 @@ mod tests {
         assert!(WS.contains("0.10"));
         assert!(!prod.to_ascii_lowercase().contains("webkit"));
         assert!(!APP.to_ascii_lowercase().contains("webkit"));
+    }
+
+    fn first_table(blocks: &[MdBlock]) -> &MdBlock {
+        blocks
+            .iter()
+            .find(|block| matches!(block, MdBlock::Table { .. }))
+            .expect("table")
+    }
+
+    #[test]
+    fn t1_enable_tables_new_ext() {
+        const SRC: &str = include_str!("markdown.rs");
+        let prod = SRC.split("#[cfg(test)]").next().expect("prod");
+        assert!(prod.contains("Parser::new_ext"));
+        assert!(prod.contains("ENABLE_TABLES"));
+        assert!(!prod.contains("ENABLE_STRIKETHROUGH"));
+        assert!(!prod.contains("ENABLE_TASKLISTS"));
+        assert!(!prod.contains("ENABLE_FOOTNOTES"));
+        assert!(!prod.contains("ENABLE_SMART_PUNCTUATION"));
+    }
+
+    #[test]
+    fn t2_gfm_pipe_table_three_columns() {
+        let blocks = parse_markdown("| A | B | C |\n| --- | --- | --- |\n| d | e | f |\n");
+        let MdBlock::Table {
+            alignments,
+            header,
+            rows,
+        } = first_table(&blocks)
+        else {
+            panic!("table");
+        };
+        assert_eq!(alignments.len(), 3);
+        assert_eq!(header.len(), 3);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].len(), 3);
+        let dump = texts(&blocks);
+        assert!(dump.contains('A'));
+        assert!(dump.contains('B'));
+        assert!(dump.contains('C'));
+        assert!(dump.contains('d'));
+        assert!(dump.contains('e'));
+        assert!(dump.contains('f'));
+    }
+
+    #[test]
+    fn t3_gfm_table_alignments() {
+        let blocks = parse_markdown("| L | C | R |\n|:---|:---:|---:|\n| a | b | c |\n");
+        let MdBlock::Table { alignments, .. } = first_table(&blocks) else {
+            panic!("table");
+        };
+        assert_eq!(
+            alignments,
+            &[MdAlign::Left, MdAlign::Center, MdAlign::Right]
+        );
+    }
+
+    #[test]
+    fn t4_gfm_table_cell_inlines() {
+        let blocks = parse_markdown("| H |\n| --- |\n| **bold** `code` |\n");
+        let MdBlock::Table { header, rows, .. } = first_table(&blocks) else {
+            panic!("table");
+        };
+        assert!(header.iter().any(|cell| cell
+            .iter()
+            .any(|n| matches!(n, MdInline::Text(t) if t == "H"))));
+        let cell = &rows[0][0];
+        assert!(cell.iter().any(|n| matches!(n, MdInline::Strong(_))));
+        assert!(cell
+            .iter()
+            .any(|n| matches!(n, MdInline::Code(c) if c == "code")));
+    }
+
+    #[test]
+    fn t5_pipeless_row_is_paragraph() {
+        let blocks = parse_markdown("not a table\na | b\n--- | ---\nc | d\n");
+        assert!(!blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Table { .. })));
+        let dump = texts(&blocks);
+        assert!(dump.contains("not a table"));
+        assert!(dump.contains('a'));
+        assert!(dump.contains('b'));
+    }
+
+    #[test]
+    fn t7_atx_and_fence_regression() {
+        let src = "# Title\n\n```rust\nfn x() {}\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+        let blocks = parse_markdown(src);
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Heading { level: 1, .. })));
+        assert!(blocks.iter().any(|block| matches!(
+            block,
+            MdBlock::Code { language, body }
+                if language.as_deref() == Some("rust") && body.contains("fn x()")
+        )));
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Table { .. })));
     }
 
     #[test]

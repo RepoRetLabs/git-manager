@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -107,7 +107,7 @@ md-v1 shipped a native Preview: `pulldown-cmark` 0.10 with **no** extra options,
 
 Markdown Editor paints a WebKit Viewer from comrak HTML + `data/preview/base.css` + Adwaita `--md-*` tokens. **Do not import that stack.** The useful contract is the **look**: document type (shade, not Primer cards), H1/H2 rules, quieter H3 rule, inline code chip, rounded fence, rounded table grid, named theme colors.
 
-`pulldown-cmark` 0.10 GFM tables require a **leading `\|`** on the row (`firstpass.rs`). Pipe-less GFM tables stay paragraphs. That is a crate fact, not a reason to switch parsers.
+`pulldown-cmark` 0.10 GFM tables: a **leading `\|`** is required to interrupt a paragraph (`firstpass.rs`). Pipeless pipe-rows at block start may still be tables. That is a crate fact, not a reason to switch parsers.
 
 ---
 
@@ -142,7 +142,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T2 | `\| A \| B \| C \|` + delimiter + body → `MdBlock::Table` with 3 columns, 1 body row | S1 | unit |
 | T3 | Delimiter `\|:---\|:---:\|---:\|` → left, center, right | S1 | unit |
 | T4 | Header/body cells keep strong and inline code | S1 | unit |
-| T5 | Pipe-less `a \| b` + `---\|---` stays a paragraph (0.10 leading-`\|` rule) | S1 | unit |
+| T5 | Pipeless `a \| b` after a paragraph does not interrupt (0.10); no `MdBlock::Table` | S1 | unit |
 | T6 | HTML blocks/inlines still absent from the IR | S1 | unit |
 | T7 | ATX headings and fenced ` ```rust ` still parse (regression) | S1 | unit |
 | T8 | Prod `markdown.rs` + Cargo pin `pulldown-cmark` 0.10; neither names `webkit` | S1 | unit (`include_str`) |
@@ -167,7 +167,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 |------|-------------------------|
 | `Parser::new` has no GFM flags | S1: `new_ext` + `ENABLE_TABLES` only |
 | `Tag::Table(_)` is skipped today | S1: parse Table / TableHead / TableRow / TableCell |
-| Debian pulldown-cmark **0.10.3** | Keep 0.10; tables need a leading `\|` |
+| Debian pulldown-cmark **0.10.3** | Keep 0.10; a leading `\|` is required to **interrupt** a paragraph. Pipeless pipe-rows at block start may still be tables. |
 | gtk4 0.11 has no `WrapBox` | S2: split Labels, wrap at runs |
 | Pango markup cannot take CSS classes | S2: Code is a widget, not `<span class>` |
 | GtkSourceView `Char` wrap | S3: `None` + horizontal scroll |
@@ -234,7 +234,7 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
-S1 is **`active`**. Tracker: fill `s1.md` in the S1 change set.
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 | Field | Value |
 |-------|--------|
@@ -247,11 +247,11 @@ S1 is **`active`**. Tracker: fill `s1.md` in the S1 change set.
 
 ### S2
 
-S2 is **`open`**. Brief when activated.
+S2 is **`active`**. Tracker: fill `s2.md` in the S2 change set.
 
 | Field | Value |
 |-------|--------|
-| **Current state** | (after S1) tables in IR but still unpainted; headings `title-*`; code `<tt>` |
+| **Current state** | Tables in IR but unpainted; headings `title-*`; code `<tt>` |
 | **Issue** | G2–G3 |
 | **Fix** | `.repo-md-h1`–`h6` + underlines on H1–H3; split Code to `.repo-md-code-inline` |
 | **Allow** | `editor.rs` heading/inline paint; `theme-selector.css`; T9–T14; S2 L4 |
@@ -299,7 +299,7 @@ Do not declare `meson test` as Domain A/B. Do not add a coverage-percent gate.
 
 | Risk | Mitigation |
 |------|------------|
-| pulldown-cmark 0.10 needs leading `\|` | T5 documents pipe-less rows as paragraphs; do not switch to comrak |
+| pulldown-cmark 0.10 table interrupt | T5: pipeless rows after a paragraph stay prose; do not switch to comrak |
 | Enabling other GFM flags by accident | S1 deny list: `ENABLE_TABLES` only |
 | `#hex` in CSS for code orange | T12/T13/T20: `@warning_color` / `alpha`; no RGB literals |
 | Char wrap left on fences | T15: `WrapMode::None` |
@@ -315,4 +315,5 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped (GFM table IR); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation, visual map, T1–T20 (2026-09-07) |

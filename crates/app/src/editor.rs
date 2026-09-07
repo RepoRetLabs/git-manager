@@ -945,6 +945,7 @@ fn md_block_widget(
             box_.upcast()
         }
         MdBlock::Code { language, body } => md_fence_view(language.as_deref(), body),
+        MdBlock::Table { .. } => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
         MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
     }
 }
