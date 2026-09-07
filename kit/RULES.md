@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.67"
+version: "2.7.68"
 status: current
 audience:
   - developers
@@ -181,6 +181,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
+| pane-v2 annex | [docs/plan/pane-v2/](../docs/plan/pane-v2/) — Optional annex (Tools overlay spring, editor input, no shadow) |
 | repo-v4 annex | [docs/plan/archive/repo-v4/](../docs/plan/archive/repo-v4/) — archaeology (S0–S4 shipped) |
 | repo-v3 annex | [docs/plan/archive/repo-v3/](../docs/plan/archive/repo-v3/) — archaeology (S0–S2 shipped) |
 | repo-v2 annex | [docs/plan/archive/repo-v2/](../docs/plan/archive/repo-v2/) — archaeology (S0–S4 shipped) |
@@ -346,6 +347,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.68 | Map pane-v2 Optional annex (Tools overlay spring, editor input, no shadow) (2026-09-07) |
 | 2.7.67 | Archive repo-v4 annex (S0–S4 shipped) (2026-09-07) |
 | 2.7.66 | repo-v4 S4 shipped (Tools content slide); archive next (2026-09-07) |
 | 2.7.65 | repo-v4 S3 shipped (New file/folder accels); S4 next (2026-09-07) |

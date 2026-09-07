@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.77.0"
+version: "1.78.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/pane-v2/OOO.md
   - plan/archive/repo-v4/OOO.md
   - plan/archive/repo-v3/OOO.md
-  - plan/archive/repo-v2/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** none  
+**Primary program:** pane-v2  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,23 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — none
+## Active program — pane-v2
 
-No multi-phase program is `active`. Last program **repo-v4** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Tools overlay file-view spring (including maximize), editor stays editable, no drop shadow |
+| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
+| **Optional annex** | [docs/plan/pane-v2/](./plan/pane-v2/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | — | Tracker: [pane-v2/OOO.md](./plan/pane-v2/OOO.md) |
+| S1 | File-view spring matches overlay | `active` | — | T1–T4 |
+| S2 | Editor input under overlay | `open` | — | T5–T8 |
+| S3 | No overlay drop shadow | `open` | — | T9–T10 |
 
 ### Last program — repo-v4 (complete)
 
@@ -83,6 +97,7 @@ No multi-phase program is `active`. Last program **repo-v4** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10.
 - 2026-09-07 **repo-v4 complete.** S4 Tools content slide (`610ffbb`); annex archived.
 - 2026-09-07 **S4** Tools overlay slides editor/GitHub/wizard (T14–T16) (`610ffbb`).
 - 2026-09-07 **S3** Ctrl+N new file, Ctrl+Shift+N new folder (T10–T13) (`f5b8d92`).
@@ -132,6 +147,7 @@ No multi-phase program is `active`. Last program **repo-v4** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/pane-v2/) (active) |
 | Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/archive/repo-v4/) (archived) |
 | Repository chrome (History slot, action row, context menu) | [repo-v3](./plan/archive/repo-v3/) (archived) |
 | Repository file editor | [repo-v2](./plan/archive/repo-v2/) (archived) |
