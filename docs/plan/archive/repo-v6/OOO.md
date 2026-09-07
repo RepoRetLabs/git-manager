@@ -1,7 +1,7 @@
 ---
 title: "repo-v6 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for prefix glob matching in the Repository tree filter (`*.m` hits `.md`) and Expand All / Collapse All on the tree context menu without auto-expanding filtered folders.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-07"
 ---
 
 # repo-v6 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — filter stays a local path index.  
-**Predecessor:** [repo-v5](../archive/repo-v5/OOO.md) (tree file filter).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — filter stays a local path index.  
+**Predecessor:** [repo-v5](../repo-v5/OOO.md) (tree file filter).
 
 ## Contents
 
@@ -217,6 +217,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | Archived after S0–S2 (2026-09-07) |
 | 1.0.2 | S2 shipped (no auto-expand; Expand All / Collapse All); archive next (2026-09-07) |
 | 1.0.1 | S1 shipped (prefix glob); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |

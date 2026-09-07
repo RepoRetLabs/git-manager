@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.84.0"
+version: "1.85.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/repo-v6/OOO.md
+  - plan/archive/repo-v6/OOO.md
   - plan/archive/repo-v5/OOO.md
   - plan/archive/pane-v2/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** repo-v6  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,24 +35,19 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — repo-v6
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Prefix glob in the tree filter; no auto-expand; Expand All / Collapse All on right-click |
-| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
-| **Optional annex** | [docs/plan/repo-v6/](./plan/repo-v6/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+No multi-phase program is `active`. Last program **repo-v6** is complete (annex archived).
 
-### Phases
+### Last program — repo-v6 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T10 | `done` | `a736339` | Tracker: [repo-v6/OOO.md](./plan/repo-v6/OOO.md) |
-| S1 | Prefix glob while typing | `done` | `2c351dd` | T1–T4; [s1.md](./plan/repo-v6/s1.md) |
-| S2 | Expand All / Collapse All; no auto-expand | `done` | — | T5–T10; [s2.md](./plan/repo-v6/s2.md) |
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | `a736339` | Tracker: [archive/repo-v6/OOO.md](./plan/archive/repo-v6/OOO.md) |
+| S1 | Prefix glob while typing | `done` | `2c351dd` | T1–T4; [s1.md](./plan/archive/repo-v6/s1.md) |
+| S2 | Expand All / Collapse All; no auto-expand | `done` | `2469cc6` | T5–T10; [s2.md](./plan/archive/repo-v6/s2.md) |
 
-### Last program — repo-v5 (complete)
+### Prior program — repo-v5 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -113,7 +108,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S2** Expand All / Collapse All; filtered folders stay collapsed (T5–T10).
+- 2026-09-07 **repo-v6 complete.** S2 Expand All / Collapse All (`2469cc6`); annex archived.
+- 2026-09-07 **S2** Expand All / Collapse All; filtered folders stay collapsed (T5–T10) (`2469cc6`).
 - 2026-09-07 **S1** Prefix glob `*.m` hits `.md` (T1–T4) (`2c351dd`).
 - 2026-09-07 Registered **repo-v6**. S0 prefix glob + Expand All + QA T1–T10 (`a736339`).
 - 2026-09-07 **repo-v5 complete.** S2 tree filter SearchEntry (`2fd6877`); annex archived.
@@ -127,11 +123,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 **S1** Tools overlay file-view spring (T1–T4) (`fff6f18`).
 - 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10 (`c0d3e9f`).
 - 2026-09-07 **repo-v4 complete.** S4 Tools content slide (`610ffbb`); annex archived.
-- 2026-09-07 **S4** Tools overlay slides editor/GitHub/wizard (T14–T16) (`610ffbb`).
-- 2026-09-07 **S3** Ctrl+N new file, Ctrl+Shift+N new folder (T10–T13) (`f5b8d92`).
-- 2026-09-07 **S2** Repository tree Rename (F2) (T5–T9) (`d0791ae`).
-- 2026-09-07 **S1** Tree context menu host outside the files scroll (T1–T4) (`f38c6ff`).
-- 2026-09-07 Registered **repo-v4**. S0 tree menu host + Rename + accels + Tools slide + QA T1–T16 (`e2e357a`).
 
 ---
 
@@ -149,11 +140,11 @@ last_updated: "2026-09-07"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| repo-v6 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v5 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v2 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v4 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| repo-v2 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 
 ---
@@ -162,7 +153,7 @@ last_updated: "2026-09-07"
 
 | Concern | Where |
 |---------|--------|
-| Prefix glob; Expand All / Collapse All | [repo-v6](./plan/repo-v6/) (active) |
+| Prefix glob; Expand All / Collapse All | [repo-v6](./plan/archive/repo-v6/) (archived) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
 | Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
 | Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/archive/repo-v4/) (archived) |
