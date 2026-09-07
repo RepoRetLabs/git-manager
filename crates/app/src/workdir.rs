@@ -1,0 +1,862 @@
+//! Worktree file tree: list, jail, create, delete, copy. No git hooks.
+//!
+//! Paths are relative to the open worktree. `.git` is never listed or a dest.
+//! Listing is local filesystem only.
+
+use std::collections::HashSet;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
+use crate::git::FileSides;
+
+/// Inner tab on the Repository (Changes) sidebar pane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RepoTab {
+    Repository,
+    Commits,
+}
+
+/// Switcher button on History and GitHub. Internal mode stays `SidebarMode::Changes`.
+pub const SWITCHER_LABEL: &str = "Repository";
+
+/// Sidebar landing tab after a successful open.
+#[must_use]
+pub fn open_repo_tab(has_conflicts: bool, has_changes: bool) -> RepoTab {
+    if has_conflicts || has_changes {
+        RepoTab::Commits
+    } else {
+        RepoTab::Repository
+    }
+}
+
+/// Tab after a status refresh. Becoming clean always selects Repository.
+/// A user click is kept while the tree stays in that cleanliness.
+#[must_use]
+pub fn live_repo_tab(
+    current: RepoTab,
+    user_chose: bool,
+    was_clean: bool,
+    is_clean: bool,
+) -> RepoTab {
+    if is_clean {
+        if !was_clean {
+            return RepoTab::Repository;
+        }
+        if user_chose {
+            return current;
+        }
+        return RepoTab::Repository;
+    }
+    if user_chose {
+        current
+    } else {
+        RepoTab::Commits
+    }
+}
+
+/// GitHub switcher + rows + History switcher.
+#[must_use]
+pub fn tree_nav_len(file_count: usize) -> usize {
+    file_count.saturating_add(2)
+}
+
+/// One directory entry. `rel` is worktree-relative (`""` is not used for rows).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeNode {
+    pub name: String,
+    pub rel: PathBuf,
+    pub is_dir: bool,
+}
+
+/// Visible row after expanding folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisibleRow {
+    pub node: TreeNode,
+    pub depth: usize,
+    pub expanded: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkdirError {
+    Outside,
+    GitDir,
+    InvalidName,
+    Exists,
+    NotFound,
+    InsideSource,
+    Io(String),
+}
+
+impl fmt::Display for WorkdirError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Outside => write!(f, "path outside worktree"),
+            Self::GitDir => write!(f, "refusing .git path"),
+            Self::InvalidName => write!(f, "invalid name"),
+            Self::Exists => write!(f, "already exists"),
+            Self::NotFound => write!(f, "not found"),
+            Self::InsideSource => write!(f, "destination is inside the source"),
+            Self::Io(msg) => write!(f, "{msg}"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeDrill {
+    Expand,
+    Collapse,
+    Parent,
+    None,
+}
+
+#[must_use]
+pub fn tree_right(is_dir: bool, expanded: bool) -> TreeDrill {
+    if is_dir && !expanded {
+        TreeDrill::Expand
+    } else {
+        TreeDrill::None
+    }
+}
+
+#[must_use]
+pub fn tree_left(is_dir: bool, expanded: bool) -> TreeDrill {
+    if is_dir && expanded {
+        TreeDrill::Collapse
+    } else {
+        TreeDrill::Parent
+    }
+}
+
+/// Parent of a relative path. `None` means the worktree root.
+#[must_use]
+pub fn parent_rel(rel: &Path) -> Option<PathBuf> {
+    let parent = rel.parent()?;
+    if parent.as_os_str().is_empty() {
+        None
+    } else {
+        Some(parent.to_path_buf())
+    }
+}
+
+/// Folder → itself; file → parent; none → root.
+#[must_use]
+pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {
+    match selected {
+        None => PathBuf::new(),
+        Some(rel) if is_dir => rel.to_path_buf(),
+        Some(rel) => parent_rel(rel).unwrap_or_default(),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditKey {
+    C,
+    V,
+    Delete,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeEdit {
+    Copy,
+    Paste,
+    Delete,
+}
+
+#[must_use]
+pub fn tree_edit_key(
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    super_key: bool,
+    key: EditKey,
+) -> Option<TreeEdit> {
+    if alt || super_key {
+        return None;
+    }
+    if ctrl {
+        if shift {
+            return None;
+        }
+        return match key {
+            EditKey::C => Some(TreeEdit::Copy),
+            EditKey::V => Some(TreeEdit::Paste),
+            EditKey::Delete => None,
+        };
+    }
+    match key {
+        EditKey::Delete => Some(TreeEdit::Delete),
+        EditKey::C | EditKey::V => None,
+    }
+}
+
+pub fn validate_name(name: &str) -> Result<(), WorkdirError> {
+    if name.is_empty() || name == "." || name == ".." || name == ".git" {
+        return Err(WorkdirError::InvalidName);
+    }
+    if name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return Err(WorkdirError::InvalidName);
+    }
+    if Path::new(name)
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(WorkdirError::InvalidName);
+    }
+    Ok(())
+}
+
+fn io_err(err: io::Error) -> WorkdirError {
+    WorkdirError::Io(err.to_string())
+}
+
+fn canon_dir(path: &Path) -> Result<PathBuf, WorkdirError> {
+    fs::canonicalize(path).map_err(io_err)
+}
+
+fn rel_is_safe(rel: &Path) -> Result<(), WorkdirError> {
+    if rel.is_absolute() {
+        return Err(WorkdirError::Outside);
+    }
+    for component in rel.components() {
+        match component {
+            Component::Normal(name) => {
+                if name == ".git" {
+                    return Err(WorkdirError::GitDir);
+                }
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
+                return Err(WorkdirError::Outside);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_under(root: &Path, path: &Path) -> bool {
+    path == root || path.strip_prefix(root).is_ok()
+}
+
+fn ensure_under(root: &Path, path: &Path) -> Result<(), WorkdirError> {
+    if !is_under(root, path) {
+        return Err(WorkdirError::Outside);
+    }
+    let git = root.join(".git");
+    if path == git || is_under(&git, path) {
+        return Err(WorkdirError::GitDir);
+    }
+    Ok(())
+}
+
+/// Absolute path for a worktree-relative `rel` (`""` is the worktree).
+pub fn jail_abs(workdir: &Path, rel: &Path) -> Result<PathBuf, WorkdirError> {
+    rel_is_safe(rel)?;
+    let root = canon_dir(workdir)?;
+    if rel.as_os_str().is_empty() {
+        return Ok(root);
+    }
+    let joined = root.join(rel);
+    if joined.exists() {
+        let canon = canon_dir(&joined)?;
+        ensure_under(&root, &canon)?;
+        Ok(canon)
+    } else {
+        let parent = joined.parent().ok_or(WorkdirError::Outside)?;
+        if !parent.exists() {
+            return Err(WorkdirError::NotFound);
+        }
+        let canon_parent = canon_dir(parent)?;
+        ensure_under(&root, &canon_parent)?;
+        Ok(joined)
+    }
+}
+
+fn skip_name(name: &str) -> bool {
+    name == ".git"
+}
+
+fn sort_nodes(nodes: &mut [TreeNode]) {
+    nodes.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    });
+}
+
+/// Immediate children of `rel`. Omits `.git`. Does not follow escaping dir symlinks.
+pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    if !abs.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let root = canon_dir(workdir)?;
+    let mut nodes = Vec::new();
+    let entries = fs::read_dir(&abs).map_err(io_err)?;
+    for entry in entries {
+        let entry = entry.map_err(io_err)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if skip_name(name) {
+            continue;
+        }
+        let child_rel = if rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            rel.join(name)
+        };
+        if rel_is_safe(&child_rel).is_err() {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(_) => continue,
+        };
+        let is_dir = meta.is_dir();
+        if is_dir {
+            let Ok(canon) = fs::canonicalize(entry.path()) else {
+                continue;
+            };
+            if ensure_under(&root, &canon).is_err() {
+                continue;
+            }
+        }
+        nodes.push(TreeNode {
+            name: name.to_string(),
+            rel: child_rel,
+            is_dir,
+        });
+    }
+    sort_nodes(&mut nodes);
+    Ok(nodes)
+}
+
+/// Flatten expanded folders. `expanded` holds worktree-relative dir paths.
+pub fn flatten_visible(
+    workdir: &Path,
+    expanded: &HashSet<PathBuf>,
+) -> Result<Vec<VisibleRow>, WorkdirError> {
+    let mut out = Vec::new();
+    flatten_walk(workdir, Path::new(""), 0, expanded, &mut out)?;
+    Ok(out)
+}
+
+fn flatten_walk(
+    workdir: &Path,
+    rel: &Path,
+    depth: usize,
+    expanded: &HashSet<PathBuf>,
+    out: &mut Vec<VisibleRow>,
+) -> Result<(), WorkdirError> {
+    for node in list_children(workdir, rel)? {
+        let is_expanded = node.is_dir && expanded.contains(&node.rel);
+        let child_rel = node.rel.clone();
+        let is_dir = node.is_dir;
+        out.push(VisibleRow {
+            node,
+            depth,
+            expanded: is_expanded,
+        });
+        if is_dir && is_expanded {
+            flatten_walk(workdir, &child_rel, depth + 1, expanded, out)?;
+        }
+    }
+    Ok(())
+}
+
+#[must_use]
+pub fn unique_name(parent: &Path, name: &str) -> String {
+    if !parent.join(name).exists() {
+        return name.to_string();
+    }
+    let (stem, ext) = split_filename(name);
+    for i in 1..1000 {
+        let candidate = if ext.is_empty() {
+            format!("{stem} ({i})")
+        } else {
+            format!("{stem} ({i}).{ext}")
+        };
+        if !parent.join(&candidate).exists() {
+            return candidate;
+        }
+    }
+    name.to_string()
+}
+
+fn split_filename(name: &str) -> (String, String) {
+    match name.rfind('.') {
+        Some(idx) if idx > 0 => (name[..idx].to_string(), name[idx + 1..].to_string()),
+        _ => (name.to_string(), String::new()),
+    }
+}
+
+pub fn create_file(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathBuf, WorkdirError> {
+    validate_name(name)?;
+    let parent = jail_abs(workdir, parent_rel)?;
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let dest_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(name)
+    } else {
+        parent_rel.join(name)
+    };
+    rel_is_safe(&dest_rel)?;
+    let dest = parent.join(name);
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dest)
+        .map_err(|err| {
+            if err.kind() == io::ErrorKind::AlreadyExists {
+                WorkdirError::Exists
+            } else {
+                io_err(err)
+            }
+        })?;
+    Ok(dest_rel)
+}
+
+pub fn create_dir(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathBuf, WorkdirError> {
+    validate_name(name)?;
+    let parent = jail_abs(workdir, parent_rel)?;
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let dest_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(name)
+    } else {
+        parent_rel.join(name)
+    };
+    rel_is_safe(&dest_rel)?;
+    let dest = parent.join(name);
+    fs::create_dir(&dest).map_err(|err| {
+        if err.kind() == io::ErrorKind::AlreadyExists {
+            WorkdirError::Exists
+        } else {
+            io_err(err)
+        }
+    })?;
+    Ok(dest_rel)
+}
+
+pub fn delete_path(workdir: &Path, rel: &Path) -> Result<(), WorkdirError> {
+    if rel.as_os_str().is_empty() {
+        return Err(WorkdirError::InvalidName);
+    }
+    let abs = jail_abs(workdir, rel)?;
+    let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(&abs).map_err(io_err)?;
+    } else {
+        fs::remove_file(&abs).map_err(io_err)?;
+    }
+    Ok(())
+}
+
+pub fn copy_path(
+    workdir: &Path,
+    src_rel: &Path,
+    dest_parent: &Path,
+    dest_name: &str,
+) -> Result<PathBuf, WorkdirError> {
+    let src = jail_abs(workdir, src_rel)?;
+    copy_abs_into(workdir, &src, dest_parent, dest_name)
+}
+
+/// Copy an absolute source (Files drop or clipboard) into a jailed dest folder.
+pub fn paste_external(
+    workdir: &Path,
+    dest_parent: &Path,
+    src_abs: &Path,
+    dest_name: &str,
+) -> Result<PathBuf, WorkdirError> {
+    if !src_abs.exists() {
+        return Err(WorkdirError::NotFound);
+    }
+    copy_abs_into(workdir, src_abs, dest_parent, dest_name)
+}
+
+fn copy_abs_into(
+    workdir: &Path,
+    src_abs: &Path,
+    dest_parent: &Path,
+    dest_name: &str,
+) -> Result<PathBuf, WorkdirError> {
+    validate_name(dest_name)?;
+    let parent = jail_abs(workdir, dest_parent)?;
+    if !parent.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let name = unique_name(&parent, dest_name);
+    validate_name(&name)?;
+    let dest = parent.join(&name);
+    let dest_rel = if dest_parent.as_os_str().is_empty() {
+        PathBuf::from(&name)
+    } else {
+        dest_parent.join(&name)
+    };
+    rel_is_safe(&dest_rel)?;
+    if src_abs.is_dir() {
+        let src_canon = match fs::canonicalize(src_abs) {
+            Ok(path) => path,
+            Err(_) => src_abs.to_path_buf(),
+        };
+        if is_under(&src_canon, &dest) {
+            return Err(WorkdirError::InsideSource);
+        }
+        copy_dir_all(src_abs, &dest)?;
+    } else {
+        fs::copy(src_abs, &dest).map_err(io_err)?;
+    }
+    Ok(dest_rel)
+}
+
+fn copy_dir_all(src: &Path, dest: &Path) -> Result<(), WorkdirError> {
+    fs::create_dir(dest).map_err(io_err)?;
+    for entry in fs::read_dir(src).map_err(io_err)? {
+        let entry = entry.map_err(io_err)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if skip_name(name) {
+            continue;
+        }
+        let from = entry.path();
+        let to = dest.join(name);
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(_) => continue,
+        };
+        if meta.is_dir() {
+            if from.is_symlink() {
+                continue;
+            }
+            copy_dir_all(&from, &to)?;
+        } else {
+            fs::copy(&from, &to).map_err(io_err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Worktree bytes as After-only preview data. No filters.
+pub fn load_preview(workdir: &Path, rel: &Path) -> Result<FileSides, WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    if abs.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let bytes = fs::read(&abs).map_err(io_err)?;
+    let binary = bytes.contains(&0);
+    let text = if binary {
+        None
+    } else {
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    };
+    Ok(FileSides {
+        path: rel.to_string_lossy().into_owned(),
+        old_text: None,
+        new_text: text,
+        binary,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    fn tree() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().expect("temp");
+        fs::create_dir_all(tmp.path().join(".git")).expect("git");
+        fs::create_dir_all(tmp.path().join("src")).expect("src");
+        fs::write(tmp.path().join("README.md"), "hi\n").expect("readme");
+        fs::write(tmp.path().join("src/main.rs"), "fn main() {}\n").expect("main");
+        tmp
+    }
+
+    #[test]
+    fn t1_open_repo_tab_clean_is_repository() {
+        assert_eq!(open_repo_tab(false, false), RepoTab::Repository);
+        assert_eq!(open_repo_tab(false, true), RepoTab::Commits);
+        assert_eq!(open_repo_tab(true, false), RepoTab::Commits);
+        assert_eq!(open_repo_tab(true, true), RepoTab::Commits);
+    }
+
+    #[test]
+    fn t2_live_repo_tab_empty_commits_goes_repository() {
+        assert_eq!(
+            live_repo_tab(RepoTab::Commits, false, false, true),
+            RepoTab::Repository
+        );
+        assert_eq!(
+            live_repo_tab(RepoTab::Repository, true, false, false),
+            RepoTab::Repository
+        );
+        assert_eq!(
+            live_repo_tab(RepoTab::Commits, true, true, true),
+            RepoTab::Commits
+        );
+        assert_eq!(
+            live_repo_tab(RepoTab::Repository, false, true, true),
+            RepoTab::Repository
+        );
+        assert_eq!(
+            live_repo_tab(RepoTab::Repository, false, true, false),
+            RepoTab::Commits
+        );
+    }
+
+    #[test]
+    fn t3_switcher_label_is_repository() {
+        assert_eq!(SWITCHER_LABEL, "Repository");
+        assert_ne!(SWITCHER_LABEL, "Changes");
+    }
+
+    #[test]
+    fn t4_jail_refuses_dotdot_absolute_and_git() {
+        let tmp = tree();
+        assert!(matches!(
+            jail_abs(tmp.path(), Path::new("..")),
+            Err(WorkdirError::Outside)
+        ));
+        assert!(matches!(
+            jail_abs(tmp.path(), Path::new("/tmp")),
+            Err(WorkdirError::Outside)
+        ));
+        assert!(matches!(
+            jail_abs(tmp.path(), Path::new(".git")),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            jail_abs(tmp.path(), Path::new(".git/config")),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(jail_abs(tmp.path(), Path::new("README.md")).is_ok());
+    }
+
+    #[test]
+    fn t5_list_children_skips_git_and_sorts_dirs_first() {
+        let tmp = tree();
+        let kids = list_children(tmp.path(), Path::new("")).expect("list");
+        assert!(kids.iter().all(|n| n.name != ".git"));
+        assert_eq!(kids[0].name, "src");
+        assert!(kids[0].is_dir);
+        assert!(kids.iter().any(|n| n.name == "README.md" && !n.is_dir));
+    }
+
+    #[test]
+    fn t6_flatten_respects_expanded_and_drills() {
+        let tmp = tree();
+        let collapsed = flatten_visible(tmp.path(), &HashSet::new()).expect("flat");
+        assert!(collapsed.iter().all(|r| r.node.name != "main.rs"));
+        let mut expanded = HashSet::new();
+        expanded.insert(PathBuf::from("src"));
+        let open = flatten_visible(tmp.path(), &expanded).expect("open");
+        assert!(open
+            .iter()
+            .any(|r| r.node.name == "main.rs" && r.depth == 1));
+        assert_eq!(tree_right(true, false), TreeDrill::Expand);
+        assert_eq!(tree_right(true, true), TreeDrill::None);
+        assert_eq!(tree_left(true, true), TreeDrill::Collapse);
+        assert_eq!(tree_left(false, false), TreeDrill::Parent);
+        assert_eq!(
+            parent_rel(Path::new("src/main.rs")),
+            Some(PathBuf::from("src"))
+        );
+        assert_eq!(parent_rel(Path::new("README.md")), None);
+    }
+
+    #[test]
+    fn t7_create_refuses_git_dotdot_empty_and_overwrite() {
+        let tmp = tree();
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(""), ".git"),
+            Err(WorkdirError::InvalidName)
+        ));
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(""), ".."),
+            Err(WorkdirError::InvalidName)
+        ));
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(""), ""),
+            Err(WorkdirError::InvalidName)
+        ));
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(""), "README.md"),
+            Err(WorkdirError::Exists)
+        ));
+        let made = create_file(tmp.path(), Path::new("src"), "lib.rs").expect("create");
+        assert_eq!(made, PathBuf::from("src/lib.rs"));
+        let dir = create_dir(tmp.path(), Path::new(""), "docs").expect("dir");
+        assert_eq!(dir, PathBuf::from("docs"));
+    }
+
+    #[test]
+    fn t8_delete_refuses_git_and_outside() {
+        let tmp = tree();
+        assert!(matches!(
+            delete_path(tmp.path(), Path::new(".git")),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            delete_path(tmp.path(), Path::new("..")),
+            Err(WorkdirError::Outside)
+        ));
+        create_file(tmp.path(), Path::new(""), "gone.txt").expect("file");
+        delete_path(tmp.path(), Path::new("gone.txt")).expect("delete");
+        assert!(!tmp.path().join("gone.txt").exists());
+    }
+
+    #[test]
+    fn t9_copy_refuses_inside_src_and_git_dest() {
+        let tmp = tree();
+        assert!(matches!(
+            copy_path(tmp.path(), Path::new("src"), Path::new("src"), "nested"),
+            Err(WorkdirError::InsideSource)
+        ));
+        assert!(matches!(
+            copy_path(tmp.path(), Path::new("README.md"), Path::new(".git"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        let dest = copy_path(
+            tmp.path(),
+            Path::new("README.md"),
+            Path::new(""),
+            "README.md",
+        )
+        .expect("copy");
+        assert_eq!(dest, PathBuf::from("README (1).md"));
+    }
+
+    #[test]
+    fn t10_paste_external_jails_symlink_dest() {
+        let tmp = tree();
+        let outside = tempfile::tempdir().expect("out");
+        fs::write(outside.path().join("secret.txt"), "nope\n").expect("secret");
+        let leak = tmp.path().join("leak");
+        symlink(outside.path(), &leak).expect("symlink");
+        let err = paste_external(
+            tmp.path(),
+            Path::new("leak"),
+            &outside.path().join("secret.txt"),
+            "secret.txt",
+        )
+        .expect_err("jail");
+        assert!(matches!(err, WorkdirError::Outside | WorkdirError::GitDir));
+        let ok = paste_external(
+            tmp.path(),
+            Path::new(""),
+            &outside.path().join("secret.txt"),
+            "secret.txt",
+        )
+        .expect("paste");
+        assert_eq!(ok, PathBuf::from("secret.txt"));
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("secret.txt")).expect("read"),
+            "nope\n"
+        );
+    }
+
+    #[test]
+    fn t11_unique_name_uses_numbered_suffix() {
+        let tmp = tree();
+        assert_eq!(unique_name(tmp.path(), "README.md"), "README (1).md");
+        fs::write(tmp.path().join("README (1).md"), "x").expect("one");
+        assert_eq!(unique_name(tmp.path(), "README.md"), "README (2).md");
+        assert_eq!(unique_name(tmp.path(), "missing.txt"), "missing.txt");
+    }
+
+    #[test]
+    fn t12_paste_dest_folder_file_or_root() {
+        assert_eq!(
+            paste_dest(Some(Path::new("src")), true),
+            PathBuf::from("src")
+        );
+        assert_eq!(
+            paste_dest(Some(Path::new("src/main.rs")), false),
+            PathBuf::from("src")
+        );
+        assert_eq!(paste_dest(None, false), PathBuf::new());
+        assert_eq!(
+            paste_dest(Some(Path::new("README.md")), false),
+            PathBuf::new()
+        );
+    }
+
+    #[test]
+    fn t13_tree_nav_len_adds_switchers() {
+        assert_eq!(tree_nav_len(0), 2);
+        assert_eq!(tree_nav_len(3), 5);
+    }
+
+    #[test]
+    fn t14_tree_edit_keys_need_documented_modifiers() {
+        assert_eq!(
+            tree_edit_key(true, false, false, false, EditKey::C),
+            Some(TreeEdit::Copy)
+        );
+        assert_eq!(
+            tree_edit_key(true, false, false, false, EditKey::V),
+            Some(TreeEdit::Paste)
+        );
+        assert_eq!(
+            tree_edit_key(false, false, false, false, EditKey::Delete),
+            Some(TreeEdit::Delete)
+        );
+        assert_eq!(tree_edit_key(true, true, false, false, EditKey::C), None);
+        assert_eq!(tree_edit_key(false, false, false, false, EditKey::C), None);
+        assert_eq!(tree_edit_key(true, false, true, false, EditKey::V), None);
+    }
+
+    #[test]
+    fn t15_list_and_jail_are_local_paths_only() {
+        let tmp = tree();
+        let kids = list_children(tmp.path(), Path::new("")).expect("list");
+        assert!(!kids.is_empty());
+        assert!(jail_abs(tmp.path(), Path::new("src")).is_ok());
+    }
+
+    #[test]
+    fn t16_git_is_never_a_write_dest() {
+        let tmp = tree();
+        assert!(matches!(
+            create_dir(tmp.path(), Path::new(""), ".git"),
+            Err(WorkdirError::InvalidName)
+        ));
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(".git"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            copy_path(tmp.path(), Path::new("README.md"), Path::new(".git"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            paste_external(
+                tmp.path(),
+                Path::new(".git"),
+                &tmp.path().join("README.md"),
+                "x"
+            ),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            delete_path(tmp.path(), Path::new(".git/config")),
+            Err(WorkdirError::GitDir)
+        ));
+    }
+
+    #[test]
+    fn load_preview_is_after_only_text() {
+        let tmp = tree();
+        let sides = load_preview(tmp.path(), Path::new("README.md")).expect("preview");
+        assert_eq!(sides.old_text, None);
+        assert_eq!(sides.new_text.as_deref(), Some("hi\n"));
+        assert!(!sides.binary);
+    }
+}

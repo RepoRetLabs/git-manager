@@ -1,8 +1,8 @@
 ---
 title: "repo-v1 — order of operations"
 description: Owns QA contracts and the order of operations for a Repository|Commits hybrid sidebar, worktree file tree, and jailed create/copy/delete/drop.
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: current
 audience:
   - ai-agents
   - developers
@@ -108,7 +108,7 @@ S1 Hybrid shell + jailed file tree
 
 ### S0 brief
 
-S0 is **`active`** this change set. Tracker: this OOO.
+S0 is **`done`** (`358705a`). Tracker: this OOO.
 
 | Field | Value |
 |-------|--------|
@@ -119,7 +119,9 @@ S0 is **`active`** this change set. Tracker: this OOO.
 | **Deny** | Product Rust; SECURITY/CHANGELOG behavior claims; renaming `SidebarMode` |
 | **Exit** | Board Optional annex points here; T1–T16 listed; author checklist |
 
-### S1 brief *(next)*
+### S1 brief
+
+S1 is **`done`** this change set. Tracker: **[s1.md](./s1.md)**.
 
 | Field | Value |
 |-------|--------|
@@ -164,4 +166,5 @@ S0 is **`active`** this change set. Tracker: this OOO.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: hybrid shell + jailed file tree + T1–T16 (2026-09-06) |
 | 1.0.0 | S0: Repository \| Commits map + QA T1–T16 (2026-09-06) |

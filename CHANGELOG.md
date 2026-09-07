@@ -29,7 +29,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Sidebar order is GitHub above Changes above History. Ctrl+Up / Ctrl+Down move one step along that stack (not an absolute jump to Changes). While GitHub is showing, the right pane is GitHub content, not Before/After.
+- The middle sidebar switcher is labeled **Repository** (not Changes). Dirty trees still open on that mode; a clean tree still opens on History. Inside it, **Commits** is the previous Changes lists.
+- Sidebar order is GitHub above Repository above History. Ctrl+Up / Ctrl+Down move one step along that stack (not an absolute jump to Repository). While GitHub is showing, the right pane is GitHub content, not Before/After.
 - **Stage all** is Ctrl++ (and the keypad plus). Ctrl+= switches Tools sessions.
 - Tools terminal colors follow the GNOME (Ptyxis) light and dark palettes, `COLORFGBG`, and the system accent for selection. They update when the app style or accent changes.
 - The Tools pane chrome is a maximize control and New tab on the left, then tabs. Maximize and restore use the window-maximize and window-restore icons; the maximize glyph is larger inside the same 34px control. New tab uses the GNOME Terminal `tab-new` icon. Maximize width is kept when hiding and showing the pane (Close Repository forgets it). There is no pin or collapse; the overlay stays until F4, Ctrl+], last-tab close, Esc in the pane, or `exit` in the last tab.
@@ -49,6 +50,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repository pane tabs **Repository \| Commits**. The Repository tab is a worktree file tree (create/delete, copy/paste, drag-drop, arrow-key expand/collapse). A clean tree selects that tab instead of leaving empty commit lists. Dest paths stay inside the worktree; `.git` is refused.
 - Ctrl+O GitHub group is a **collapsed expander**. Expanding it lists the same GitHub repositories as the GitHub pane (including private and already cloned). Opening Ctrl+O no longer reads every local remote, so the picker stays responsive.
 - `GET /user/repos` uses `visibility=all` (and owner/collaborator/org affiliation). Refresh also asks `visibility=private`, merges installation repositories, and GraphQL private viewer repositories so GitHub App user tokens still list private repos.
 - Ctrl+O: signed-in GitHub repos that are already cloned show a GitHub indicator; uncloned repos sit in a **GitHub** group below Repositories and above Folders. Select an uncloned row to confirm clone into the projects folder (same `auth-git2` grant jail as the GitHub pane). Opening Ctrl+O does not contact GitHub; Refresh in the GitHub pane (or expanding the GitHub group when the list is empty) fills the cache.

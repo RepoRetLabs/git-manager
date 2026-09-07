@@ -1,8 +1,8 @@
 ---
 title: "repo-v1 — program annex"
 description: Open repo-v1 annex (Repository|Commits hybrid sidebar). Live board is docs/WORKBOARD.md; L4 owners stay README, PLAN-CONCEPT, SECURITY, and git-mgr(1).
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: current
 audience:
   - ai-agents
   - developers
@@ -25,8 +25,8 @@ last_updated: "2026-09-06"
 | Field | Value |
 |-------|--------|
 | **Program id** | `repo-v1` |
-| **Status** | `draft` (S0 registered) |
-| **Next phase** | S1 — must match the board `active` row |
+| **Status** | `active` (S1 shipping) |
+| **Next phase** | none (S1 last) |
 | **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY · `kit/RULES.md` (authority map) |
 
 ## Contents of this annex
@@ -35,6 +35,7 @@ last_updated: "2026-09-06"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, QA contracts, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker |
 
 ## Rules
 

@@ -67,13 +67,20 @@ Use Open in the app for any local folder.
 The application does not restore the last session.
 Close Repository in the primary menu returns to the empty canvas;
 the window stays.
-The sidebar switches GitHub, Changes, and History with buttons
-(GitHub at the top of Changes;
-History at the bottom of Changes, above the commit composer;
-Changes at the top of History and at the bottom of GitHub)
+The sidebar switches GitHub, Repository, and History with buttons
+(GitHub at the top of Repository;
+History at the bottom of Repository, above the commit composer;
+Repository at the top of History and at the bottom of GitHub)
 and a short slide animation.
+Repository has tabs Repository and Commits.
+The Repository tab lists the worktree (not .git)
+and can create, delete, copy, paste, and drop files
+inside that worktree only.
+Commits is status, stage, and confirmed commit.
+A clean tree selects the Repository tab instead of
+an empty commit list.
 Ctrl+Up and Ctrl+Down move one step
-(History to Changes to GitHub and back).
+(History to Repository to GitHub and back).
 While GitHub is showing, the right pane is GitHub content
 (not the file before/after preview).
 Signed out, the pane offers Sign in with GitHub
@@ -149,9 +156,9 @@ Each tab is a VTE terminal ($SHELL in the open worktree);
 colors follow the GNOME light or dark palette.
 While the terminal has focus, arrows and Enter go to the shell;
 Esc still hides the overlay.
-In Changes, selecting a file shows before and after
+In Commits, selecting a file shows before and after
 like History.
-In Changes, Up/Down move between files,
+In Commits, Up/Down move between files,
 + stages the selected file, - unstages it,
 Ctrl++ stages all, and Ctrl+- unstages all.
 Up past the first file focuses the GitHub button;
@@ -159,9 +166,12 @@ Enter opens GitHub.
 Down past the last file focuses the History button;
 Enter opens History.
 After that switch, Down selects the first commit.
+In the Repository tab, Up/Down move files and folders,
+Right expands, Left collapses or goes to the parent,
+Ctrl+C copies, Ctrl+V pastes, and Delete confirms delete.
 In History, Up/Down move between commits and expanded files.
-Up past the first commit focuses the Changes button;
-Enter opens Changes.
+Up past the first commit focuses the Repository button;
+Enter opens Repository.
 After that switch, Down selects the first file.
 Page Up/Down move the selection by one view;
 Home and End jump to the first and last list row
@@ -172,21 +182,21 @@ and Enter on a file re-selects it.
 Left or Escape deselects a file, then collapses the commit.
 After Escape, arrows continue from the last place
 instead of jumping to the ends of the list.
-Escape deselects the selected file in Changes and History
+Escape deselects the selected file in Repository, Commits, and History
 (not in the composer or repository list).
 The commit composer is one sidebar card:
 subject on the first line (text past 50 characters is marked),
 a comment that grows while typing (wrapped to 72 columns when committing),
 and a smaller Commit button in the comment corner.
 Ctrl+Enter opens the confirm dialog; Enter confirms.
-Merge conflicts open a helper in Changes
+Merge conflicts open a helper in Commits
 (ours / theirs / result).
-A dirty or conflicted repository opens on Changes.
+A dirty or conflicted repository opens on Repository (Commits).
 Live refresh switches to History when the tree is clean,
-and to Changes when new uncommitted files appear
+and to Repository when new uncommitted files appear
 and History is idle (no file, no expanded commit,
 no History cursor).
-A dot on the Changes button (History view) means uncommitted work.
+A dot on the Repository button (History view) means uncommitted work.
 F9 or Ctrl+[ shows or hides that sidebar.
 The local-branch dropdown sits on the HeaderBar
 to the right of the sidebar button.

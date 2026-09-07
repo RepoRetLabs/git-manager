@@ -18,6 +18,7 @@ mod settings;
 mod terminal;
 mod theme;
 mod window;
+mod workdir;
 
 use adw::prelude::*;
 use gtk::gio;

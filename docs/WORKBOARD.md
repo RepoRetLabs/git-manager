@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.59.0"
+version: "1.60.0"
 status: current
 audience:
   - ai-agents
@@ -48,8 +48,8 @@ last_updated: "2026-09-06"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + QA T1–T16 | `active` | — | Tracker: [repo-v1/OOO.md](./plan/repo-v1/OOO.md) |
-| S1 | Hybrid shell + jailed file tree | `open` | — | T1–T16; [s1.md](./plan/repo-v1/s1.md) after activate |
+| S0 | Register annex + QA T1–T16 | `done` | `358705a` | Tracker: [repo-v1/OOO.md](./plan/repo-v1/OOO.md) |
+| S1 | Hybrid shell + jailed file tree | `done` | — | T1–T16; [s1.md](./plan/repo-v1/s1.md) |
 
 ### Last program — library-v4 (complete)
 
@@ -68,7 +68,8 @@ last_updated: "2026-09-06"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 Registered **repo-v1**. S0 Repository \| Commits hybrid + QA T1–T16.
+- 2026-09-06 **S1** Repository \| Commits hybrid + jailed file tree (T1–T16).
+- 2026-09-06 Registered **repo-v1**. S0 Repository \| Commits hybrid + QA T1–T16 (`358705a`).
 - 2026-09-06 **library-v4 complete.** S1 GitHub expander (`020c9cb`); annex archived.
 - 2026-09-06 **S1** GitHub expander + skip remotes + visibility=all (T1–T6) (`020c9cb`).
 - 2026-09-06 Registered **library-v4**. S0 collapsed GitHub expander + private list + QA T1–T6 (`bb3b179`).

@@ -149,6 +149,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
+| Worktree file tree | `crates/app/src/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
 | Tools terminal | `crates/app/src/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
 | Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |

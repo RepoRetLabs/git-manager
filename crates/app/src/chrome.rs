@@ -58,7 +58,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "About", "F1");
     add_shortcut(&general, "Quit", "<Ctrl>Q");
 
-    let changes = gtk::ShortcutsGroup::builder().title("Changes").build();
+    let changes = gtk::ShortcutsGroup::builder().title("Commits").build();
     add_shortcut(&changes, "Previous file", "Up");
     add_shortcut(&changes, "Next file", "Down");
     add_shortcut(&changes, "Page up", "Page_Up");
@@ -71,6 +71,15 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&changes, "Unstage all", "<Ctrl>minus");
     add_shortcut(&changes, "Select last file", "Return");
     add_shortcut(&changes, "Deselect file", "Escape");
+
+    let tree = gtk::ShortcutsGroup::builder().title("Repository").build();
+    add_shortcut(&tree, "Previous file", "Up");
+    add_shortcut(&tree, "Next file", "Down");
+    add_shortcut(&tree, "Expand folder", "Right");
+    add_shortcut(&tree, "Collapse folder", "Left");
+    add_shortcut(&tree, "Copy", "<Ctrl>c");
+    add_shortcut(&tree, "Paste", "<Ctrl>v");
+    add_shortcut(&tree, "Delete", "Delete");
 
     let history = gtk::ShortcutsGroup::builder().title("History").build();
     add_shortcut(&history, "Previous commit or file", "Up");
@@ -88,6 +97,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
         .section_name("shortcuts")
         .build();
     section.add_group(&general);
+    section.add_group(&tree);
     section.add_group(&changes);
     section.add_group(&history);
 
