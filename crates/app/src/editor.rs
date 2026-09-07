@@ -982,6 +982,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
             let lang = gtk::Label::builder()
                 .label(info)
                 .xalign(0.0)
+                .hexpand(true)
                 .css_classes(["repo-md-code-lang"])
                 .build();
             host.append(&lang);
