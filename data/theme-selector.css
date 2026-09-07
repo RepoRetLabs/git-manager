@@ -386,24 +386,25 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .repo-md-h5,
 .repo-md-h6 {
   font-weight: 600;
+  margin-top: 4px;
 }
 
 .repo-md-h1 {
   font-size: 1.6em;
   border-bottom: 1px solid @borders;
-  padding-bottom: 0.35em;
+  padding-bottom: 0.175em;
 }
 
 .repo-md-h2 {
   font-size: 1.3em;
   border-bottom: 1px solid @borders;
-  padding-bottom: 0.35em;
+  padding-bottom: 0.175em;
 }
 
 .repo-md-h3 {
   font-size: 1.12em;
   border-bottom: 1px solid alpha(@theme_fg_color, 0.08);
-  padding-bottom: 0.28em;
+  padding-bottom: 0.14em;
 }
 
 .repo-md-h4 {

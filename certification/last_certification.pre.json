@@ -3,9 +3,9 @@
   "Phase": "pre",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-07T21:16:16Z",
+  "GeneratedAt": "2026-09-07T21:26:13Z",
   "RepoRoot": ".",
-  "GitCommit": "9277dd40d02f4f3efe1449680a4a6c9e628bc4df",
+  "GitCommit": "b5fb792da0a43e97572432540b25916414007ffd",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -43,7 +43,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 302
+      "DurationMs": 371
     },
     {
       "Name": "cargo-clippy",
@@ -52,7 +52,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1216
+      "DurationMs": 1359
     },
     {
       "Name": "cargo-audit",
@@ -61,7 +61,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 960
+      "DurationMs": 1182
     },
     {
       "Name": "pylint",
@@ -70,7 +70,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2370
+      "DurationMs": 2465
     },
     {
       "Name": "bandit",
@@ -79,7 +79,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 133
+      "DurationMs": 146
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

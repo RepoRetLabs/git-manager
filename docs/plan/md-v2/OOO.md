@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.10"
+version: "1.0.11"
 status: current
 audience:
   - ai-agents
@@ -117,8 +117,8 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 
 | Sibling visual | Native mapping | Not |
 |----------------|----------------|-----|
-| `h1`/`h2`: weight 600, `border-bottom` 1px `--md-border`, pad-bottom 0.35em; sizes 1.6em / 1.3em | Classes `.repo-md-h1` / `.repo-md-h2`; `border-bottom: 1px solid @borders` | Adwaita `title-*` |
-| `h3`: 1.12em, quieter rule (`color-mix` 8% ink) | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
+| `h1`/`h2`: weight 600, `border-bottom` 1px `--md-border`, pad-bottom 0.175em (half of 0.35em); sizes 1.6em / 1.3em | Classes `.repo-md-h1` / `.repo-md-h2`; `border-bottom: 1px solid @borders` | Adwaita `title-*` |
+| `h3`: 1.12em, quieter rule (`color-mix` 8% ink), pad-bottom 0.14em | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
 | `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
 | Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
 | Inline `code`: `--md-code-bg`, radius 4px, pad 0.12em 0.32em, 0.9em mono, `--md-code-fg` (warning/orange) | Label `.repo-md-code-inline`; bg `alpha(@theme_fg_color, 0.07)`; fg `@warning_color`; `font-family: monospace` | Pango `<tt>` only; `#hex` |
@@ -147,7 +147,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T7 | ATX headings and fenced ` ```rust ` still parse (regression) | S1 | unit |
 | T8 | Prod `markdown.rs` + Cargo pin `pulldown-cmark` 0.10; neither names `webkit` | S1 | unit (`include_str`) |
 | T9 | Heading widgets use `repo-md-h1` / `h2` / `h3`; markdown path does not rely on `title-1` | S2 | unit (`include_str`) |
-| T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3` | S2 | unit (`include_str`) |
+| T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3`; pad-bottom 0.175em / 0.14em; heading `margin-top: 4px` (+50% of the 8px stack) | S2 | unit (`include_str`) |
 | T11 | Inline code uses class `repo-md-code-inline` (not only `<tt>`) | S2 | unit (`include_str`) |
 | T12 | `.repo-md-code-inline` has background, padding, monospace; no `#` hex | S2 | unit (`include_str`) |
 | T13 | New `.repo-md*` rules use `@` / `alpha` / `color-mix` only | S2 | unit (`include_str`) |
@@ -322,6 +322,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.11 | T10 heading underline gap halved; 4px extra above headings (2026-09-07) |
 | 1.0.10 | T21/T31 table cells fill columns; wrap at the column edge (2026-09-07) |
 | 1.0.9 | T30 `bash` fence flag maps to GtkSourceView `sh` (2026-09-07) |
 | 1.0.8 | T30 fence syntax CSS must not flatten SourceView tags (2026-09-07) |

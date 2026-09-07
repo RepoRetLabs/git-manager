@@ -917,6 +917,14 @@ mod tests {
         assert!(h1.contains("@borders"));
         assert!(h2.contains("@borders"));
         assert!(h3.contains("alpha(@theme_fg_color"));
+        assert!(h1.contains("padding-bottom: 0.175em"));
+        assert!(h2.contains("padding-bottom: 0.175em"));
+        assert!(h3.contains("padding-bottom: 0.14em"));
+        let heads = css_rule(CSS, ".repo-md-h1,\n.repo-md-h2,");
+        assert!(
+            heads.contains("margin-top: 4px"),
+            "heading top gap is +50% of the 8px preview stack: {heads}"
+        );
     }
 
     #[test]

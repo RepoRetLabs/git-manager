@@ -42,6 +42,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Repository markdown Preview headings sit closer to their underlines (padding-bottom halved) and have 50% more space above (the 8px block stack plus 4px).
 - Repository markdown Preview dims the fenced-code Copy icon to the language-label ink; hover still uses the brighter ink and the same background flash.
 - Repository markdown Preview draws a 1px border around the fenced-code header group in the same color as that group’s background.
 - Repository markdown Preview uses 1.5 line-height on prose (not fenced code).
