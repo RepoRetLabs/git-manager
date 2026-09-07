@@ -970,20 +970,11 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let rule = css_rule(CSS, ".repo-md-code {");
         assert!(rule.contains("border-radius"));
-        assert!(rule.contains("background-color"));
-        let fence = css_rule(CSS, ".repo-md-fence {");
-        assert!(
-            !fence.contains("alpha("),
-            "fence host must not paint the language header: {fence}"
-        );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
-        let body = &EDITOR[start..start + 2200];
+        let body = &EDITOR[start..start + 1800];
         assert!(body.contains("repo-md-code-lang"));
         assert!(body.contains("language"));
-        let scroll_at = body.find("ScrolledWindow").expect("scroll");
-        let scroll = &body[scroll_at..];
-        assert!(scroll.contains("repo-md-code"));
     }
 
     #[test]

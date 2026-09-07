@@ -37,7 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Repository markdown Preview uses 1.5 line-height on prose (not fenced code). Fence tint covers the code body only; the language label sits on the page background.
+- Repository markdown Preview uses 1.5 line-height on prose (not fenced code).
 - Repository markdown Preview paints GFM pipe tables as a rounded grid (header shade, column alignment) and shows fenced code as an unwrapped rounded panel with a language label. Long fence lines scroll horizontally.
 - Repository markdown Preview uses document heading sizes with underlines on `#`, `##`, and `###`, and paints inline backtick code as a padded monospace chip (not bare teletype).
 - Opening the Tools overlay slides the editor, GitHub pane, and conflict wizard (inset) with the same spring as the empty preview. Before|After still translates so After stays readable.
