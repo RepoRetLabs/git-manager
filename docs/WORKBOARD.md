@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.61.0"
+version: "1.62.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/repo-v2/OOO.md
   - plan/archive/repo-v1/OOO.md
   - plan/archive/library-v4/OOO.md
-  - plan/archive/library-v3/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** none  
+**Primary program:** repo-v2  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,20 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — none
+## Active program — repo-v2
 
-No multi-phase program is `active`. Last program **repo-v1** is complete (annex archived).
+**Goal:** Repository tree accent selection, pointer click, and a jailed single-pane file editor (undo/redo, Find/Replace, Save, `<repo>/<rel>` path).  
+**L4 docs to update:** CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY (S3+) · `kit/RULES.md` (map `editor.rs` on S2)  
+**Optional annex:** [docs/plan/repo-v2/](./plan/repo-v2/)  
+**Gates:** author checklist (S0); S1–S4 `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | — | Tracker: [repo-v2/OOO.md](./plan/repo-v2/OOO.md) |
+| S1 | Accent highlight + pointer click | `active` | — | T1–T5; no editor page |
+| S2 | Single-pane file + display path | `open` | — | T6–T10; not PreviewPane |
+| S3 | Edit + undo/redo + Save | `open` | — | T11–T16; jailed write |
+| S4 | Find/Replace | `open` | — | T17–T20; buffer until Save |
 
 ### Last program — repo-v1 (complete)
 
@@ -55,6 +66,7 @@ No multi-phase program is `active`. Last program **repo-v1** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-06 Registered **repo-v2**. S0 Repository editor map + QA T1–T20.
 - 2026-09-06 **repo-v1 complete.** S1 Repository \| Commits hybrid (`6e6c3a5`); annex archived.
 - 2026-09-06 **S1** Repository \| Commits hybrid + jailed file tree (T1–T16) (`6e6c3a5`).
 - 2026-09-06 Registered **repo-v1**. S0 Repository \| Commits hybrid + QA T1–T16 (`358705a`).
@@ -102,6 +114,7 @@ No multi-phase program is `active`. Last program **repo-v1** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Repository file editor | [repo-v2](./plan/repo-v2/) (open annex) |
 | Repository \| Commits hybrid | [repo-v1](./plan/archive/repo-v1/) (archived) |
 | Ctrl+O GitHub expander | [library-v4](./plan/archive/library-v4/) (archived) |
 | Ctrl+O GitHub match | [library-v3](./plan/archive/library-v3/) (archived) |

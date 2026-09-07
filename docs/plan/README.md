@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.34"
+description: Index of Git Manager program annexes (repo-v2 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.35"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [repo-v2](./repo-v2/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [repo-v2](./repo-v2/) | active | Repository tree accent + click; jailed single-pane editor. |
 | [archive/repo-v1](./archive/repo-v1/) | done | Repository \| Commits hybrid sidebar; jailed worktree file tree. Archaeology. |
 | [archive/library-v4](./archive/library-v4/) | done | Ctrl+O GitHub expander, lazy remotes, private repos. Archaeology. |
 | [archive/library-v3](./archive/library-v3/) | done | Ctrl+O GitHub match: cloned indicator, uncloned group, confirm clone. Archaeology. |
