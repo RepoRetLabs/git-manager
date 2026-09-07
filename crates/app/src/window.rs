@@ -211,6 +211,7 @@ struct PreviewPane {
     slide_progress: Rc<Cell<f64>>,
     slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     slide_gen: Rc<Cell<u32>>,
+    extra_slides: Rc<RefCell<Vec<PreviewSlideLayout>>>,
     _header_heights: gtk::SizeGroup,
 }
 
@@ -337,6 +338,29 @@ impl PreviewPane {
         self.preview_slide.set_progress(progress);
         self.empty_slide.set_progress(progress);
         self.binary_slide.set_progress(progress);
+        for slide in self.extra_slides.borrow().iter() {
+            slide.set_progress(progress);
+        }
+    }
+
+    fn add_content_slide(&self, layout: PreviewSlideLayout) {
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::Editor),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::GitHub),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::Wizard),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::PreviewDiff),
+            pane::ToolsContentSlide::Translate
+        );
+        self.extra_slides.borrow_mut().push(layout);
     }
 
     fn play_preview_slide(&self, to: f64, animate: bool) {
@@ -832,9 +856,18 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     changes.composer.set_visible(false);
     let content_host = gtk::Stack::new();
     content_host.add_named(&preview.stack, Some("preview"));
-    content_host.add_named(&editor.stack, Some("editor"));
-    content_host.add_named(&conflicts.editor_stack, Some("wizard"));
-    content_host.add_named(&github_home.content, Some("github"));
+    let editor_slide = PreviewSlideLayout::inset();
+    let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
+    preview.add_content_slide(editor_slide);
+    content_host.add_named(&editor_clip, Some("editor"));
+    let wizard_slide = PreviewSlideLayout::inset();
+    let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
+    preview.add_content_slide(wizard_slide);
+    content_host.add_named(&wizard_clip, Some("wizard"));
+    let github_slide = PreviewSlideLayout::inset();
+    let github_clip = wrap_preview_idle(&github_home.content, &github_slide);
+    preview.add_content_slide(github_slide);
+    content_host.add_named(&github_clip, Some("github"));
     content_host.set_visible_child_name("preview");
     let (
         tools_page,
@@ -11135,6 +11168,7 @@ fn build_preview_pane(
         slide_progress: Rc::new(Cell::new(0.0)),
         slide_anim: Rc::new(RefCell::new(None)),
         slide_gen: Rc::new(Cell::new(0)),
+        extra_slides: Rc::new(RefCell::new(Vec::new())),
         _header_heights: header_heights,
     };
     if let Some(settings) = settings.cloned() {

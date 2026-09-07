@@ -212,6 +212,31 @@ pub fn tools_preview_after_only(mode: ToolsPaneMode) -> bool {
     mode == ToolsPaneMode::Persistent
 }
 
+/// How Tools overlay motion applies to a content_host page.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolsContentKind {
+    PreviewDiff,
+    Editor,
+    GitHub,
+    Wizard,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolsContentSlide {
+    Translate,
+    Inset,
+}
+
+#[must_use]
+pub fn tools_content_slide(kind: ToolsContentKind) -> ToolsContentSlide {
+    match kind {
+        ToolsContentKind::PreviewDiff => ToolsContentSlide::Translate,
+        ToolsContentKind::Editor | ToolsContentKind::GitHub | ToolsContentKind::Wizard => {
+            ToolsContentSlide::Inset
+        }
+    }
+}
+
 /// Overlay open/close uses the same spring as AdwOverlaySplitView
 /// (`adw_spring_params_new (1, 0.5, 500)`).
 pub const TOOLS_SLIDE_DAMPING_RATIO: f64 = 1.0;
@@ -620,6 +645,48 @@ mod tests {
         assert_eq!(tools_preview_slide_x(2.0, 1000), -1000.0);
         assert!(tools_preview_slide_settled(1.0, 1.0));
         assert!(!tools_preview_slide_settled(0.0, 1.0));
+    }
+
+    #[test]
+    fn t14_tools_content_slide_editor_github_wizard_inset() {
+        assert_eq!(
+            tools_content_slide(ToolsContentKind::Editor),
+            ToolsContentSlide::Inset
+        );
+        assert_eq!(
+            tools_content_slide(ToolsContentKind::GitHub),
+            ToolsContentSlide::Inset
+        );
+        assert_eq!(
+            tools_content_slide(ToolsContentKind::Wizard),
+            ToolsContentSlide::Inset
+        );
+    }
+
+    #[test]
+    fn t15_tools_content_slide_preview_diff_translate() {
+        assert_eq!(
+            tools_content_slide(ToolsContentKind::PreviewDiff),
+            ToolsContentSlide::Translate
+        );
+    }
+
+    #[test]
+    fn t16_apply_tools_pane_mode_slides_extra_content() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("add_content_slide"));
+        assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
+        assert!(WINDOW.contains("wrap_preview_idle(&conflicts.editor_stack"));
+        assert!(WINDOW.contains("wrap_preview_idle(&github_home.content"));
+        let start = WINDOW
+            .find("fn apply_preview_slide")
+            .expect("apply_preview_slide");
+        let rest = &WINDOW[start..];
+        let end = rest
+            .find("fn add_content_slide")
+            .unwrap_or(rest.len().min(800));
+        let body = &rest[..end];
+        assert!(body.contains("extra_slides"));
     }
 
     #[test]

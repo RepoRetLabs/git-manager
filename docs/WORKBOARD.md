@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.75.0"
+version: "1.76.0"
 status: current
 audience:
   - ai-agents
@@ -47,8 +47,8 @@ last_updated: "2026-09-07"
 | S0 | Register annex + evaluation + QA T1–T16 | `done` | `e2e357a` | Tracker: [repo-v4/OOO.md](./plan/repo-v4/OOO.md) |
 | S1 | Menu host outside scroll | `done` | `f38c6ff` | T1–T4; [s1.md](./plan/repo-v4/s1.md) |
 | S2 | Rename + F2 | `done` | `d0791ae` | T5–T9; [s2.md](./plan/repo-v4/s2.md) |
-| S3 | New file/folder accels | `done` | — | T10–T13; [s3.md](./plan/repo-v4/s3.md) |
-| S4 | Tools content slide | `active` | — | T14–T16; inset clips |
+| S3 | New file/folder accels | `done` | `f5b8d92` | T10–T13; [s3.md](./plan/repo-v4/s3.md) |
+| S4 | Tools content slide | `done` | — | T14–T16; [s4.md](./plan/repo-v4/s4.md) |
 
 ### Last program — repo-v3 (complete)
 
@@ -84,7 +84,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S3** Ctrl+N new file, Ctrl+Shift+N new folder (T10–T13).
+- 2026-09-07 **S4** Tools overlay slides editor/GitHub/wizard (T14–T16).
+- 2026-09-07 **S3** Ctrl+N new file, Ctrl+Shift+N new folder (T10–T13) (`f5b8d92`).
 - 2026-09-07 **S2** Repository tree Rename (F2) (T5–T9) (`d0791ae`).
 - 2026-09-07 **S1** Tree context menu host outside the files scroll (T1–T4) (`f38c6ff`).
 - 2026-09-07 Registered **repo-v4**. S0 tree menu host + Rename + accels + Tools slide + QA T1–T16 (`e2e357a`).

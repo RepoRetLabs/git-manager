@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, GitHub/Repository/History chrome with Repository|Commits tabs, History last on both tabs, tree-action row, right-click menu, editable single-pane Repository file with Find/Replace and explicit Save, credential model, and primary-menu GitHub Sign in. Not a substitute for shipped L4 contracts.
-version: "1.1.83"
+version: "1.1.84"
 status: current
 audience:
   - developers
