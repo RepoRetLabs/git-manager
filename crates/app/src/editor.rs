@@ -970,7 +970,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .show_line_numbers(false)
         .wrap_mode(gtk::WrapMode::None)
         .hexpand(true)
-        .css_classes(["repo-md-code-view"])
+        .css_classes(["repo-md-code"])
         .build();
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     host.add_css_class("repo-md-fence");
@@ -994,7 +994,6 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(false)
-        .css_classes(["repo-md-code"])
         .child(&view)
         .build();
     host.append(&scroll);
