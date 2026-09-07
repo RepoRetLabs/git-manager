@@ -917,9 +917,12 @@ mod tests {
         assert!(h1.contains("@borders"));
         assert!(h2.contains("@borders"));
         assert!(h3.contains("alpha(@theme_fg_color"));
-        assert!(h1.contains("padding-bottom: 0.175em"));
-        assert!(h2.contains("padding-bottom: 0.175em"));
-        assert!(h3.contains("padding-bottom: 0.14em"));
+        assert!(h1.contains("padding-bottom: 0.131em"));
+        assert!(h2.contains("padding-bottom: 0.131em"));
+        assert!(h3.contains("padding-bottom: 0.105em"));
+        assert!(h1.contains("margin-bottom: 4px"));
+        assert!(h2.contains("margin-bottom: 4px"));
+        assert!(h3.contains("margin-bottom: 4px"));
         let heads = css_rule(CSS, ".repo-md-h1,\n.repo-md-h2,");
         assert!(
             heads.contains("margin-top: 4px"),

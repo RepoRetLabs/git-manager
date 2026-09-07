@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.113.0"
+version: "1.114.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview heading underline gap −25%; 50% more space below the rule (T10).
 - 2026-09-07 Preview heading underline gap halved; 50% more space above (T10).
 - 2026-09-07 Preview tables fill columns; text wraps at the column edge (T21, T31).
 - 2026-09-07 Fence `bash` / `shell` flags map to GtkSourceView `sh` (T29, T30).
