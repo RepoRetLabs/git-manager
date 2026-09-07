@@ -1,7 +1,7 @@
 ---
 title: "repo-v5 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a Repository tree file filter (word-sequence tokens, `*` globs, ancestor folders only, live SearchEntry left of New file / New folder / Delete).
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -174,6 +174,8 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | No match helpers |
@@ -182,6 +184,17 @@ S0 is **`done`** this change set. Tracker: this OOO.
 | **Allow** | `workdir.rs`; T1–T8 |
 | **Deny** | SearchEntry; chrome |
 | **Exit** | T1–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S1) helpers exist; action row is three icons |
+| **Issue** | G4 |
+| **Fix** | SearchEntry left of icons; live in-memory filter; skip tree keys while focused |
+| **Allow** | `window.rs` search row; T9–T12; S2 L4 |
+| **Deny** | Content search; Commits filter; Ctrl+F rebind |
+| **Exit** | T9–T12; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
 
 ---
 
@@ -221,4 +234,5 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped (filter helpers); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T12 (2026-09-07) |

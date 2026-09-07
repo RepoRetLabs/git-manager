@@ -3,7 +3,7 @@
 //! Paths are relative to the open worktree. `.git` is never listed or a dest.
 //! Listing is local filesystem only.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -612,6 +612,193 @@ fn flatten_walk(
         }
     }
     Ok(())
+}
+
+/// Whitespace-only query shows the normal expanded tree.
+#[must_use]
+pub fn tree_filter_active(query: &str) -> bool {
+    !query.trim().is_empty()
+}
+
+fn tree_filter_tokens(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .filter(|token| !token.is_empty())
+        .map(|token| token.to_lowercase())
+        .collect()
+}
+
+fn token_is_glob(token: &str) -> bool {
+    token.contains('*') || token.contains('?')
+}
+
+fn glob_match(pat: &str, text: &str) -> bool {
+    glob_match_bytes(pat.as_bytes(), text.as_bytes())
+}
+
+fn glob_match_bytes(pat: &[u8], text: &[u8]) -> bool {
+    let mut i = 0;
+    let mut j = 0;
+    let mut star_i = None;
+    let mut star_j = 0;
+    while j < text.len() {
+        if i < pat.len() && (pat[i] == b'?' || pat[i] == text[j]) {
+            i += 1;
+            j += 1;
+        } else if i < pat.len() && pat[i] == b'*' {
+            star_i = Some(i);
+            star_j = j;
+            i += 1;
+        } else if let Some(si) = star_i {
+            i = si + 1;
+            star_j += 1;
+            j = star_j;
+        } else {
+            return false;
+        }
+    }
+    while i < pat.len() && pat[i] == b'*' {
+        i += 1;
+    }
+    i == pat.len()
+}
+
+fn path_filter_key(rel: &Path) -> String {
+    rel.components()
+        .filter_map(|component| match component {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+        .to_lowercase()
+}
+
+/// Ordered substring tokens on the relative path; `*` / `?` tokens are globs
+/// against the basename or the full relative path. Case-insensitive.
+#[must_use]
+pub fn tree_path_matches(rel: &Path, query: &str) -> bool {
+    let tokens = tree_filter_tokens(query);
+    if tokens.is_empty() {
+        return true;
+    }
+    let path = path_filter_key(rel);
+    let name = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let mut rest = path.as_str();
+    for token in &tokens {
+        if token_is_glob(token) {
+            if !glob_match(token, &name) && !glob_match(token, &path) {
+                return false;
+            }
+        } else {
+            match rest.find(token.as_str()) {
+                Some(at) => rest = &rest[at + token.len()..],
+                None => return false,
+            }
+        }
+    }
+    true
+}
+
+/// Every worktree file under `workdir`. Skips `.git`. Does not follow
+/// escaping dir symlinks. No git2.
+pub fn list_all_files(workdir: &Path) -> Result<Vec<PathBuf>, WorkdirError> {
+    let mut out = Vec::new();
+    collect_files(workdir, Path::new(""), &mut out)?;
+    Ok(out)
+}
+
+fn collect_files(workdir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), WorkdirError> {
+    for node in list_children(workdir, rel)? {
+        if node.is_dir {
+            collect_files(workdir, &node.rel, out)?;
+        } else {
+            out.push(node.rel);
+        }
+    }
+    Ok(())
+}
+
+/// Matching files plus ancestor directories. Empty folders are omitted.
+/// Directories are marked expanded. Same dirs-first sort as `list_children`.
+#[must_use]
+pub fn filter_tree_rows(files: &[PathBuf], query: &str) -> Vec<VisibleRow> {
+    if !tree_filter_active(query) {
+        return Vec::new();
+    }
+    let hits: Vec<&Path> = files
+        .iter()
+        .filter(|rel| tree_path_matches(rel, query))
+        .map(PathBuf::as_path)
+        .collect();
+    rows_for_hits(&hits)
+}
+
+fn rows_for_hits(hits: &[&Path]) -> Vec<VisibleRow> {
+    let mut dirs = HashSet::new();
+    for hit in hits {
+        let mut parent = parent_rel(hit);
+        while let Some(dir) = parent {
+            dirs.insert(dir.clone());
+            parent = parent_rel(&dir);
+        }
+    }
+    let mut kids: HashMap<PathBuf, Vec<TreeNode>> = HashMap::new();
+    for dir in &dirs {
+        let Some(name) = dir.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let parent = parent_rel(dir).unwrap_or_default();
+        kids.entry(parent).or_default().push(TreeNode {
+            name: name.to_string(),
+            rel: dir.clone(),
+            is_dir: true,
+        });
+    }
+    for hit in hits {
+        let Some(name) = hit.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let parent = parent_rel(hit).unwrap_or_default();
+        kids.entry(parent).or_default().push(TreeNode {
+            name: name.to_string(),
+            rel: hit.to_path_buf(),
+            is_dir: false,
+        });
+    }
+    for nodes in kids.values_mut() {
+        sort_nodes(nodes);
+    }
+    let mut out = Vec::new();
+    walk_filter_kids(Path::new(""), 0, &kids, &mut out);
+    out
+}
+
+fn walk_filter_kids(
+    parent: &Path,
+    depth: usize,
+    kids: &HashMap<PathBuf, Vec<TreeNode>>,
+    out: &mut Vec<VisibleRow>,
+) {
+    let Some(nodes) = kids.get(parent) else {
+        return;
+    };
+    for node in nodes {
+        let is_dir = node.is_dir;
+        let child = node.rel.clone();
+        out.push(VisibleRow {
+            node: node.clone(),
+            depth,
+            expanded: is_dir,
+        });
+        if is_dir {
+            walk_filter_kids(&child, depth + 1, kids, out);
+        }
+    }
 }
 
 #[must_use]
@@ -1882,5 +2069,115 @@ mod tests {
             &CHROME[general_start..CHROME.find("title(\"Commits\")").unwrap_or(CHROME.len())];
         assert!(!general.contains("New window"));
         assert!(!general.contains("<Ctrl>N"));
+    }
+
+    #[test]
+    fn t1_tree_filter_whitespace_is_inactive() {
+        assert!(!tree_filter_active(""));
+        assert!(!tree_filter_active("   \t"));
+        assert!(tree_filter_active("*.md"));
+        assert!(tree_path_matches(Path::new("src/main.rs"), "   "));
+    }
+
+    #[test]
+    fn t2_tree_filter_ordered_substrings() {
+        assert!(tree_path_matches(Path::new("src/main.rs"), "src main"));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "main src"));
+        assert!(tree_path_matches(Path::new("src/main.rs"), "src"));
+    }
+
+    #[test]
+    fn t3_tree_filter_glob_md() {
+        assert!(tree_path_matches(Path::new("README.md"), "*.md"));
+        assert!(tree_path_matches(Path::new("docs/a.md"), "*.md"));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "*.md"));
+        assert!(tree_path_matches(Path::new("src/main.rs"), "*.rs"));
+    }
+
+    #[test]
+    fn t4_tree_filter_readme_and_md() {
+        assert!(tree_path_matches(
+            Path::new("docs/README.md"),
+            "readme *.md"
+        ));
+        assert!(!tree_path_matches(
+            Path::new("docs/README.txt"),
+            "readme *.md"
+        ));
+        assert!(!tree_path_matches(Path::new("src/main.rs"), "readme *.md"));
+    }
+
+    #[test]
+    fn t5_tree_filter_case_insensitive() {
+        assert!(tree_path_matches(Path::new("README.md"), "ReadMe"));
+        assert!(tree_path_matches(Path::new("src/Main.rs"), "SRC *.RS"));
+    }
+
+    #[test]
+    fn t6_tree_filter_keeps_ancestors_drops_empty() {
+        let files = [
+            PathBuf::from("README.md"),
+            PathBuf::from("src/main.rs"),
+            PathBuf::from("docs/guide.md"),
+            PathBuf::from("empty/never.rs"),
+        ];
+        let rows = filter_tree_rows(&files, "*.md");
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("README.md")));
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("docs") && row.node.is_dir && row.expanded));
+        assert!(rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("docs/guide.md") && row.depth == 1));
+        assert!(!rows.iter().any(|row| row.node.rel == Path::new("src")));
+        assert!(!rows.iter().any(|row| row.node.rel == Path::new("empty")));
+        assert!(!rows
+            .iter()
+            .any(|row| row.node.rel == Path::new("src/main.rs")));
+        assert!(filter_tree_rows(&files, "   ").is_empty());
+    }
+
+    #[test]
+    fn t7_tree_filter_dirs_first() {
+        let files = [
+            PathBuf::from("zeta.txt"),
+            PathBuf::from("alpha/a.rs"),
+            PathBuf::from("beta/b.rs"),
+        ];
+        let rows = filter_tree_rows(&files, "*");
+        assert!(rows[0].node.is_dir);
+        assert_eq!(rows[0].node.name, "alpha");
+        let names: Vec<&str> = rows.iter().map(|row| row.node.name.as_str()).collect();
+        let alpha = names.iter().position(|n| *n == "alpha").expect("alpha");
+        let beta = names.iter().position(|n| *n == "beta").expect("beta");
+        let zeta = names.iter().position(|n| *n == "zeta.txt").expect("zeta");
+        assert!(alpha < beta);
+        assert!(beta < zeta);
+        assert!(rows
+            .iter()
+            .any(|row| row.node.name == "zeta.txt" && !row.node.is_dir));
+    }
+
+    #[test]
+    fn t8_list_all_files_skips_git_no_git2() {
+        let tmp = tree();
+        fs::create_dir_all(tmp.path().join("docs")).expect("docs");
+        fs::write(tmp.path().join("docs/note.md"), "n\n").expect("note");
+        fs::write(tmp.path().join(".git/HEAD"), "ref\n").expect("head");
+        let files = list_all_files(tmp.path()).expect("list");
+        assert!(files.iter().any(|p| p == Path::new("README.md")));
+        assert!(files.iter().any(|p| p == Path::new("src/main.rs")));
+        assert!(files.iter().any(|p| p == Path::new("docs/note.md")));
+        assert!(files.iter().all(|p| !p.starts_with(".git")));
+        assert!(files.iter().all(|p| p.file_name().is_some()));
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC.find("pub fn list_all_files").expect("list_all_files");
+        let rest = &SRC[start..];
+        let end = rest.find("pub fn filter_tree_rows").unwrap_or(400);
+        let body = &rest[..end];
+        assert!(!body.contains("git2"));
+        assert!(!body.contains("Command"));
     }
 }

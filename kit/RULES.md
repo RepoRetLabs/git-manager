@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.73"
+version: "2.7.74"
 status: current
 audience:
   - developers
@@ -348,6 +348,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.74 | repo-v5 S1 shipped (filter helpers); S2 next (2026-09-07) |
 | 2.7.73 | Map repo-v5 Optional annex (Repository tree file filter) (2026-09-07) |
 | 2.7.72 | Archive pane-v2 annex (S0–S3 shipped) (2026-09-07) |
 | 2.7.71 | pane-v2 S3 shipped (no overlay shadow); archive next (2026-09-07) |

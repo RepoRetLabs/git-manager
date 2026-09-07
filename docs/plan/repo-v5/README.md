@@ -1,7 +1,7 @@
 ---
 title: "repo-v5 — program annex"
 description: Owns the repo-v5 annex index (Repository tree file filter with word-sequence and glob tokens). Open only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -25,7 +25,7 @@ last_updated: "2026-09-07"
 |-------|--------|
 | **Program id** | `repo-v5` |
 | **Status** | `active` |
-| **Next phase** | S1 — must match the board `active` row |
+| **Next phase** | S2 — must match the board `active` row |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · chrome |
 
 ## Contents of this annex
@@ -34,6 +34,7 @@ last_updated: "2026-09-07"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, evaluation, QA T1–T12, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker (filter helpers) |
 
 ## Rules
 
