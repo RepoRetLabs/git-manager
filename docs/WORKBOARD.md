@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.69.0"
+version: "1.70.0"
 status: current
 audience:
   - ai-agents
@@ -45,8 +45,8 @@ last_updated: "2026-09-06"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + evaluation + QA T1–T10 | `done` | `302519c` | Tracker: [repo-v3/OOO.md](./plan/repo-v3/OOO.md) |
-| S1 | History last + tree-action row | `done` | — | T1–T4; [s1.md](./plan/repo-v3/s1.md) |
-| S2 | Right-click context menu | `active` | — | T5–T10; jailed actions |
+| S1 | History last + tree-action row | `done` | `fb98087` | T1–T4; [s1.md](./plan/repo-v3/s1.md) |
+| S2 | Right-click context menu | `done` | — | T5–T10; [s2.md](./plan/repo-v3/s2.md) |
 
 ### Last program — repo-v2 (complete)
 
@@ -74,7 +74,8 @@ last_updated: "2026-09-06"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4).
+- 2026-09-06 **S2** Repository tree right-click menu (T5–T10).
+- 2026-09-06 **S1** History last on Commits + tree-action row (T1–T4) (`fb98087`).
 - 2026-09-06 Registered **repo-v3**. S0 Repository chrome map + QA T1–T10 (`302519c`).
 - 2026-09-06 **repo-v2 complete.** S4 Find/Replace (`1c094bb`); annex archived.
 - 2026-09-06 **S4** Repository Find/Replace (T17–T20) (`1c094bb`).

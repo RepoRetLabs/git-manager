@@ -1,7 +1,7 @@
 ---
 title: "repo-v3 — program annex"
 description: Owns the open repo-v3 annex index (History last on Commits, tree-action row, Repository right-click). Active only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -26,7 +26,7 @@ last_updated: "2026-09-06"
 |-------|--------|
 | **Program id** | `repo-v3` |
 | **Status** | `active` |
-| **Next phase** | S2 — Right-click context menu |
+| **Next phase** | none — S2 last phase; archive after ship |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` |
 
 ## Contents of this annex
@@ -36,6 +36,7 @@ last_updated: "2026-09-06"
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Evaluation, QA T1–T10, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (History last + action row) |
+| [s2.md](./s2.md) | S2 Progress Tracker (right-click menu) |
 
 ## Rules
 

@@ -98,6 +98,95 @@ pub fn tabs_row_is_switcher_only() -> bool {
     true
 }
 
+/// GDK button for the Repository tree context menu.
+#[must_use]
+pub fn tree_context_button() -> u32 {
+    3
+}
+
+/// Right-click never opens a file or toggles a folder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeSecondary {
+    SelectOnly,
+}
+
+#[must_use]
+pub fn tree_secondary_click() -> TreeSecondary {
+    TreeSecondary::SelectOnly
+}
+
+/// Where the pointer was when the context menu opened.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeMenuTarget {
+    File,
+    Folder,
+    Empty,
+}
+
+#[must_use]
+pub fn tree_menu_target(on_row: bool, is_dir: bool) -> TreeMenuTarget {
+    if !on_row {
+        TreeMenuTarget::Empty
+    } else if is_dir {
+        TreeMenuTarget::Folder
+    } else {
+        TreeMenuTarget::File
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeMenuItem {
+    NewFile,
+    NewFolder,
+    Copy,
+    Paste,
+    Delete,
+}
+
+#[must_use]
+pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
+    match target {
+        TreeMenuTarget::File | TreeMenuTarget::Folder => &[
+            TreeMenuItem::NewFile,
+            TreeMenuItem::NewFolder,
+            TreeMenuItem::Copy,
+            TreeMenuItem::Paste,
+            TreeMenuItem::Delete,
+        ],
+        TreeMenuTarget::Empty => &[
+            TreeMenuItem::NewFile,
+            TreeMenuItem::NewFolder,
+            TreeMenuItem::Paste,
+        ],
+    }
+}
+
+#[must_use]
+pub fn tree_menu_paste_sensitive(has_clipboard: bool) -> bool {
+    has_clipboard
+}
+
+/// Existing jailed helpers — the menu does not add a write path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeMenuAction {
+    CreateFile,
+    CreateDir,
+    Copy,
+    Paste,
+    Delete,
+}
+
+#[must_use]
+pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
+    match item {
+        TreeMenuItem::NewFile => TreeMenuAction::CreateFile,
+        TreeMenuItem::NewFolder => TreeMenuAction::CreateDir,
+        TreeMenuItem::Copy => TreeMenuAction::Copy,
+        TreeMenuItem::Paste => TreeMenuAction::Paste,
+        TreeMenuItem::Delete => TreeMenuAction::Delete,
+    }
+}
+
 /// Paint for one Repository tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeHighlight {
@@ -1390,5 +1479,108 @@ mod tests {
     fn t4_tree_nav_len_still_adds_switchers() {
         assert_eq!(tree_nav_len(0), 2);
         assert_eq!(tree_nav_len(3), 5);
+    }
+
+    #[test]
+    fn t5_tree_context_button_is_right_click() {
+        assert_eq!(tree_context_button(), 3);
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("set_button(workdir::tree_context_button())"));
+    }
+
+    #[test]
+    fn t6_tree_secondary_click_is_select_only() {
+        assert_eq!(tree_secondary_click(), TreeSecondary::SelectOnly);
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn show_tree_context")
+            .expect("show_tree_context");
+        let rest = &WINDOW[start..];
+        let end = rest.find("\nfn ").unwrap_or(rest.len().min(1200));
+        let body = &rest[..end];
+        assert!(body.contains("select_tree_path"));
+        assert!(body.contains("false"));
+        assert!(!body.contains("tree_click("));
+    }
+
+    #[test]
+    fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
+        let file = tree_menu_items(TreeMenuTarget::File);
+        let folder = tree_menu_items(TreeMenuTarget::Folder);
+        let empty = tree_menu_items(TreeMenuTarget::Empty);
+        assert!(file.contains(&TreeMenuItem::Copy));
+        assert!(file.contains(&TreeMenuItem::Delete));
+        assert!(folder.contains(&TreeMenuItem::Copy));
+        assert!(folder.contains(&TreeMenuItem::Delete));
+        assert!(!empty.contains(&TreeMenuItem::Copy));
+        assert!(!empty.contains(&TreeMenuItem::Delete));
+        assert!(empty.contains(&TreeMenuItem::NewFile));
+        assert!(empty.contains(&TreeMenuItem::Paste));
+        assert_eq!(tree_menu_target(false, true), TreeMenuTarget::Empty);
+        assert_eq!(tree_menu_target(true, true), TreeMenuTarget::Folder);
+        assert_eq!(tree_menu_target(true, false), TreeMenuTarget::File);
+    }
+
+    #[test]
+    fn t8_tree_menu_paste_sensitive_iff_clipboard() {
+        assert!(tree_menu_paste_sensitive(true));
+        assert!(!tree_menu_paste_sensitive(false));
+    }
+
+    #[test]
+    fn t9_tree_menu_maps_to_existing_actions() {
+        assert_eq!(
+            tree_menu_action(TreeMenuItem::NewFile),
+            TreeMenuAction::CreateFile
+        );
+        assert_eq!(
+            tree_menu_action(TreeMenuItem::NewFolder),
+            TreeMenuAction::CreateDir
+        );
+        assert_eq!(tree_menu_action(TreeMenuItem::Copy), TreeMenuAction::Copy);
+        assert_eq!(tree_menu_action(TreeMenuItem::Paste), TreeMenuAction::Paste);
+        assert_eq!(
+            tree_menu_action(TreeMenuItem::Delete),
+            TreeMenuAction::Delete
+        );
+        const WINDOW: &str = include_str!("window.rs");
+        let start = WINDOW
+            .find("fn handle_tree_menu")
+            .expect("handle_tree_menu");
+        let rest = &WINDOW[start..];
+        let end = rest.find("\nfn ").unwrap_or(rest.len().min(800));
+        let body = &rest[..end];
+        assert!(body.contains("prompt_tree_create"));
+        assert!(body.contains("tree_copy"));
+        assert!(body.contains("tree_paste"));
+        assert!(body.contains("confirm_tree_delete"));
+        assert!(!body.contains("write_file"));
+        assert!(!body.contains("git2"));
+    }
+
+    #[test]
+    fn t10_tree_menu_is_not_a_write() {
+        const SRC: &str = include_str!("workdir.rs");
+        let start = SRC
+            .find("pub fn tree_menu_action")
+            .expect("tree_menu_action");
+        let rest = &SRC[start..];
+        let end = rest
+            .find("/// One directory entry")
+            .expect("TreeNode follows menu policy");
+        let body = &rest[..end];
+        assert!(!body.contains("write_file"));
+        assert!(!body.contains("fs::write"));
+        assert!(!body.contains("git2"));
+        assert!(!body.contains("hook"));
+        let tmp = tree();
+        assert!(matches!(
+            create_file(tmp.path(), Path::new(".git"), "x"),
+            Err(WorkdirError::GitDir)
+        ));
+        assert!(matches!(
+            delete_path(tmp.path(), Path::new(".git/config")),
+            Err(WorkdirError::GitDir)
+        ));
     }
 }

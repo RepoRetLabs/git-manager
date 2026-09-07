@@ -1,7 +1,7 @@
 ---
 title: "repo-v3 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository chrome: History last on Commits, New file/folder/trash on their own row, unchanged Repository|Commits tabs, and a jailed tree context menu.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -218,7 +218,7 @@ S1 is **`done`**. Tracker: [s1.md](./s1.md).
 
 ### S2
 
-S2 starts `active` after S1 ships. Tracker: [s2.md](./s2.md) when that phase opens.
+S2 is **`done`**. Tracker: [s2.md](./s2.md).
 
 | Field | Value |
 |-------|--------|
@@ -271,5 +271,6 @@ Rollback: revert the phase commit. Do not leave History below the composer after
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: right-click context menu + T5–T10; program complete pending archive (2026-09-06) |
 | 1.0.1 | S1: History last + tree-action row + T1–T4; S2 brief filled (2026-09-06) |
 | 1.0.0 | S0: evaluation + Repository chrome map + QA T1–T10 (2026-09-06) |
