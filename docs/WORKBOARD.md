@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.66.0"
+version: "1.67.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/repo-v2/OOO.md
+  - plan/archive/repo-v2/OOO.md
   - plan/archive/repo-v1/OOO.md
   - plan/archive/library-v4/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-06"
 # Workboard
 
 **Updated:** 2026-09-06  
-**Primary program:** repo-v2  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,22 +35,21 @@ last_updated: "2026-09-06"
 
 ---
 
-## Active program — repo-v2
+## Active program — none
 
-**Goal:** Repository tree accent selection, pointer click, and a jailed single-pane file editor (undo/redo, Find/Replace, Save, `<repo>/<rel>` path).  
-**L4 docs to update:** CHANGELOG · README · PLAN-CONCEPT · `git-mgr(1)` · SECURITY (S3+) · `kit/RULES.md` (map `editor.rs` on S2)  
-**Optional annex:** [docs/plan/repo-v2/](./plan/repo-v2/)  
-**Gates:** author checklist (S0); S1–S4 `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`
+No multi-phase program is `active`. Last program **repo-v2** is complete (annex archived).
+
+### Last program — repo-v2 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T20 | `done` | `63483e4` | Tracker: [repo-v2/OOO.md](./plan/repo-v2/OOO.md) |
-| S1 | Accent highlight + pointer click | `done` | `5bcf631` | T1–T5; [s1.md](./plan/repo-v2/s1.md) |
-| S2 | Single-pane file + display path | `done` | `fb2369a` | T6–T10; [s2.md](./plan/repo-v2/s2.md) |
-| S3 | Edit + undo/redo + Save | `done` | `6757238` | T11–T16; [s3.md](./plan/repo-v2/s3.md) |
-| S4 | Find/Replace | `done` | — | T17–T20; [s4.md](./plan/repo-v2/s4.md) |
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | `63483e4` | Tracker: [archive/repo-v2/OOO.md](./plan/archive/repo-v2/OOO.md) |
+| S1 | Accent highlight + pointer click | `done` | `5bcf631` | T1–T5; [s1.md](./plan/archive/repo-v2/s1.md) |
+| S2 | Single-pane file + display path | `done` | `fb2369a` | T6–T10; [s2.md](./plan/archive/repo-v2/s2.md) |
+| S3 | Edit + undo/redo + Save | `done` | `6757238` | T11–T16; [s3.md](./plan/archive/repo-v2/s3.md) |
+| S4 | Find/Replace | `done` | `1c094bb` | T17–T20; [s4.md](./plan/archive/repo-v2/s4.md) |
 
-### Last program — repo-v1 (complete)
+### Prior program — repo-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -66,7 +65,8 @@ last_updated: "2026-09-06"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-06 **S4** Repository Find/Replace (T17–T20).
+- 2026-09-06 **repo-v2 complete.** S4 Find/Replace (`1c094bb`); annex archived.
+- 2026-09-06 **S4** Repository Find/Replace (T17–T20) (`1c094bb`).
 - 2026-09-06 **S3** Repository edit + undo + jailed Save (T11–T16) (`6757238`).
 - 2026-09-06 **S2** Repository single-pane file + display path (T6–T10) (`fb2369a`).
 - 2026-09-06 **S1** Repository tree accent + pointer click (T1–T5) (`5bcf631`).
@@ -106,11 +106,11 @@ last_updated: "2026-09-06"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| repo-v2 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v4 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | library-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | push-v1 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| github-v3 | 2026-09-05 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 
@@ -118,7 +118,7 @@ last_updated: "2026-09-06"
 
 | Concern | Where |
 |---------|--------|
-| Repository file editor | [repo-v2](./plan/repo-v2/) (open annex) |
+| Repository file editor | [repo-v2](./plan/archive/repo-v2/) (archived) |
 | Repository \| Commits hybrid | [repo-v1](./plan/archive/repo-v1/) (archived) |
 | Ctrl+O GitHub expander | [library-v4](./plan/archive/library-v4/) (archived) |
 | Ctrl+O GitHub match | [library-v3](./plan/archive/library-v3/) (archived) |

@@ -2,26 +2,26 @@
 title: "repo-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Repository tree accent selection, mouse click, and a jailed single-pane editor (undo/redo, find/replace, save, path).
 version: "1.0.4"
-status: draft
+status: current
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-06"
 ---
 
 # repo-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — editor save is an explicit jailed worktree write (never `.git`, no hooks).  
-**Predecessor:** [repo-v1](../archive/repo-v1/OOO.md) (tabs + tree + copy/drop). This program is the file *surface*, not another file manager.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — editor save is an explicit jailed worktree write (never `.git`, no hooks).  
+**Predecessor:** [repo-v1](../repo-v1/OOO.md) (tabs + tree + copy/drop). This program is the file *surface*, not another file manager.
 
 ## Contents
 
