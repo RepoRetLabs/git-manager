@@ -32,7 +32,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Commit local changes | Changes view: click a file for Before/After, stage, confirm commit | Open a repo, then Changes (switcher at the top of History, or auto on a dirty tree) |
 | Resolve merge conflicts | Helper under Changes: ours/theirs/result, confirm write | Open a conflicted repo (Changes opens) |
 | Fetch or push | Explicit Fetch / Push in the primary menu. Push fetches first and pauses if origin has moved. HTTPS github.com may use the signed-in token | Open a repo with a remote |
-| Sign in with GitHub | Device-flow Sign in / Sign out in the primary menu. Set the public Client ID on first Sign in or in Preferences → Library | `./build-aux/run-dev.sh`, then primary menu (no repository required) |
+| Sign in with GitHub | Device-flow Sign in / Sign out in the primary menu. Set the public Client ID on first Sign in or in Preferences → Library. Private repos need the App installed on the account (All repositories, Metadata read), then Refresh | `./build-aux/run-dev.sh`, then primary menu (no repository required) |
 | Open from Files | Right-click a worktree → Open in Git Manager | Optional `git-manager-nautilus` package |
 | Browse local projects | Path button lists Repositories then a collapsed GitHub expander (same GitHub list as the pane, including private) then Folders. Expand GitHub to load that list and mark matching clones. Initiate Git on a Folder | Click the header path, Ctrl+O (toggle), or Preferences → Library |
 | Close the open repo | Empty History page; path button stays; window does not quit | Primary menu → Close Repository |

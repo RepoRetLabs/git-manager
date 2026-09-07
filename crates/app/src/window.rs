@@ -503,6 +503,7 @@ struct HistoryReload {
     github_refresh_issues: gio::SimpleAction,
     github_open_pull: gio::SimpleAction,
     github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
+    github_installation_count: Rc<Cell<usize>>,
     github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
     github_pulls_loaded: Rc<Cell<bool>>,
     github_pulls_repo: Rc<RefCell<Option<String>>>,
@@ -1189,6 +1190,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_refresh_issues: github_refresh_issues.clone(),
         github_open_pull: github_open_pull.clone(),
         github_repos: Rc::new(RefCell::new(Vec::new())),
+        github_installation_count: Rc::new(Cell::new(0)),
         github_pulls: Rc::new(RefCell::new(Vec::new())),
         github_pulls_loaded: Rc::new(Cell::new(false)),
         github_pulls_repo: Rc::new(RefCell::new(None)),
@@ -4269,6 +4271,7 @@ fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
     reload.github_home.repos_heading.set_visible(signed_in);
     if !signed_in {
         reload.github_repos.borrow_mut().clear();
+        reload.github_installation_count.set(0);
         fill_library(reload);
     }
     paint_github_repo_list(reload, signed_in);
@@ -4675,11 +4678,21 @@ fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
             .build();
         reload.github_home.repos_list.append(&row);
     }
+    let hint = github::github_private_list_hint(&github::GithubRepoList {
+        repos: repos.clone(),
+        installation_count: reload.github_installation_count.get(),
+    });
     if capped {
         reload
             .github_home
             .repos_empty
             .set_text("Showing the first 500 repositories.");
+        reload.github_home.repos_empty.set_visible(true);
+    } else if let Some(hint) = hint {
+        reload
+            .github_home
+            .repos_empty
+            .set_text(github::github_private_list_hint_text(hint));
         reload.github_home.repos_empty.set_visible(true);
     } else {
         reload.github_home.repos_empty.set_visible(false);
@@ -4718,17 +4731,30 @@ fn refresh_github_repos(
     let transport = github::Soup3Transport::new();
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
     match client.list_user_repos(&transport, &tokens.access_token) {
-        Ok(repos) => {
-            let n = repos.len();
-            *reload.github_repos.borrow_mut() = repos;
+        Ok(listed) => {
+            let n = listed.repos.len();
+            let hint = github::github_private_list_hint(&listed);
+            reload
+                .github_installation_count
+                .set(listed.installation_count);
+            *reload.github_repos.borrow_mut() = listed.repos;
             paint_github_repo_list(reload, true);
             if rebuild_picker {
                 fill_library(reload);
             }
-            reload.overlay.add_toast(adw::Toast::new(&format!(
-                "Listed {n} GitHub repositor{}",
-                if n == 1 { "y" } else { "ies" }
-            )));
+            if let Some(hint) = hint {
+                reload.overlay.add_toast(adw::Toast::new(
+                    github::github_private_list_hint_text(hint),
+                ));
+                if reason == github::GithubNetworkReason::UserRefresh {
+                    prompt_github_private_install(reload, hint);
+                }
+            } else {
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Listed {n} GitHub repositor{}",
+                    if n == 1 { "y" } else { "ies" }
+                )));
+            }
         }
         Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub session is invalid. Sign out and Sign in again.",
@@ -4736,6 +4762,56 @@ fn refresh_github_repos(
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
         )),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn prompt_github_private_install(reload: &HistoryReload, hint: github::GithubPrivateListHint) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Private GitHub repositories")
+        .body(github::github_private_list_hint_text(hint))
+        .build();
+    dialog.add_response("close", "Close");
+    dialog.add_response("apps", "Open GitHub Apps");
+    dialog.set_response_appearance("apps", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("apps"));
+    dialog.set_close_response("close");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "apps" {
+                    return;
+                }
+                open_github_account_setup(&reload, github::GITHUB_SETTINGS_APPS_URL);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn open_github_account_setup(reload: &HistoryReload, uri: &str) {
+    match github::github_account_setup_uri_to_open(uri) {
+        Ok(ok_uri) => {
+            let parent = overlay_window(&reload.overlay);
+            gtk::UriLauncher::new(ok_uri).launch(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move |result| {
+                        if let Err(err) = result {
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Could not open GitHub: {err}"
+                            )));
+                        }
+                    }
+                ),
+            );
+        }
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
     }
 }
@@ -8086,9 +8162,10 @@ fn finish_github_sign_in_success(
                 if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
                     sync_github_home(reload);
                 }
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Signed in as {}", user.login)));
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Signed in as {}. Refresh repositories to list them. Private repos need the App installed with All repositories.",
+                    user.login
+                )));
             }
             Err(err) => {
                 let _ = store.delete();

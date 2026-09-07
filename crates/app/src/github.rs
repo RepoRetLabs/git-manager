@@ -71,6 +71,18 @@ pub const USER_INSTALLATIONS_URL: &str = "https://api.github.com/user/installati
 /// because GitHub App user tokens often omit private rows from REST lists.
 pub const GRAPHQL_URL: &str = "https://api.github.com/graphql";
 
+/// Exact GitHub.com page to configure / install this user’s GitHub Apps.
+pub const GITHUB_SETTINGS_APPS_URL: &str = "https://github.com/settings/apps";
+
+/// Exact GitHub.com page of apps installed on the signed-in account.
+pub const GITHUB_SETTINGS_INSTALLATIONS_URL: &str = "https://github.com/settings/installations";
+
+/// Copy when Sign in succeeded but the App is not installed on the account.
+pub const PRIVATE_REPOS_INSTALL_HINT: &str = "Private repositories need the GitHub App installed on this account with All repositories, and Repository Metadata (read). Then Sign out and Sign in.";
+
+/// Copy when the App is installed but the list still has no private rows.
+pub const PRIVATE_REPOS_GRANT_HINT: &str = "The GitHub App is installed but no private repositories were listed. Edit the installation, choose All repositories, then Sign out and Sign in.";
+
 /// `viewer.repositories` with owner and collaborator org affiliations.
 /// `privacy:PRIVATE` is the missing REST set for GitHub App user tokens.
 const VIEWER_PRIVATE_REPOS_QUERY: &str = concat!(
@@ -648,6 +660,53 @@ pub struct GithubRemoteRepo {
     pub private: bool,
 }
 
+/// Merged repository list plus how many App installations the token saw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRepoList {
+    pub repos: Vec<GithubRemoteRepo>,
+    pub installation_count: usize,
+}
+
+/// Why private repositories are missing after a successful public list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubPrivateListHint {
+    /// `GET /user/installations` was empty or failed open.
+    InstallApp,
+    /// Installations exist, but no private rows were merged.
+    GrantAllRepositories,
+}
+
+/// `None` when the list already includes a private row.
+#[must_use]
+pub fn github_private_list_hint(list: &GithubRepoList) -> Option<GithubPrivateListHint> {
+    if list.repos.iter().any(|repo| repo.private) {
+        return None;
+    }
+    if list.installation_count == 0 {
+        Some(GithubPrivateListHint::InstallApp)
+    } else {
+        Some(GithubPrivateListHint::GrantAllRepositories)
+    }
+}
+
+/// User-facing next step for [`github_private_list_hint`].
+#[must_use]
+pub fn github_private_list_hint_text(hint: GithubPrivateListHint) -> &'static str {
+    match hint {
+        GithubPrivateListHint::InstallApp => PRIVATE_REPOS_INSTALL_HINT,
+        GithubPrivateListHint::GrantAllRepositories => PRIVATE_REPOS_GRANT_HINT,
+    }
+}
+
+/// `Ok` only for the two GitHub account-setup pages. Does not launch.
+pub fn github_account_setup_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
+    if uri == GITHUB_SETTINGS_APPS_URL || uri == GITHUB_SETTINGS_INSTALLATIONS_URL {
+        Ok(uri)
+    } else {
+        Err(GitHubError::InvalidBrowserUri(uri.to_string()))
+    }
+}
+
 impl GithubRemoteRepo {
     #[must_use]
     pub fn slug(&self) -> String {
@@ -954,7 +1013,7 @@ impl GitHubClient {
         &self,
         transport: &impl GitHubTransport,
         access_token: &str,
-    ) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+    ) -> Result<GithubRepoList, GitHubError> {
         list_user_repos(transport, access_token)
     }
 
@@ -1395,7 +1454,7 @@ pub fn parse_user(body: &str) -> Result<GitHubUser, GitHubError> {
 pub fn list_user_repos(
     transport: &impl GitHubTransport,
     access_token: &str,
-) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+) -> Result<GithubRepoList, GitHubError> {
     if access_token.is_empty() {
         return Err(GitHubError::MissingField("access_token"));
     }
@@ -1404,7 +1463,9 @@ pub fn list_user_repos(
     {
         merge_github_remote_repos(&mut all, private);
     }
-    if let Ok(installed) = list_installation_accessible_repos(transport, access_token) {
+    let mut installation_count = 0;
+    if let Ok((count, installed)) = list_installation_accessible_repos(transport, access_token) {
+        installation_count = count;
         merge_github_remote_repos(&mut all, installed);
     }
     if let Ok(graphql) = list_viewer_private_repos(transport, access_token) {
@@ -1424,7 +1485,10 @@ pub fn list_user_repos(
     if all.len() > cap {
         all.truncate(cap);
     }
-    Ok(all)
+    Ok(GithubRepoList {
+        repos: all,
+        installation_count,
+    })
 }
 
 fn list_user_repos_from_base(
@@ -1455,7 +1519,7 @@ fn list_user_repos_from_base(
 fn list_installation_accessible_repos(
     transport: &impl GitHubTransport,
     access_token: &str,
-) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+) -> Result<(usize, Vec<GithubRemoteRepo>), GitHubError> {
     let mut ids = Vec::new();
     for page in 1..=USER_INSTALLATIONS_MAX_PAGES {
         let url = github_user_installations_page_url(page);
@@ -1474,13 +1538,13 @@ fn list_installation_accessible_repos(
         }
     }
     let mut repos = Vec::new();
-    for id in ids {
-        match list_one_installation_repos(transport, access_token, id) {
+    for id in &ids {
+        match list_one_installation_repos(transport, access_token, *id) {
             Ok(batch) => merge_github_remote_repos(&mut repos, batch),
             Err(_) => continue,
         }
     }
-    Ok(repos)
+    Ok((ids.len(), repos))
 }
 
 fn list_one_installation_repos(
@@ -2909,7 +2973,7 @@ mod tests {
         assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/app.git","private":false}]"#).is_err());
         assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/other/app.git","private":false}]"#).is_err());
         let transport = MockTransport::json(200, sample_repos_json());
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 2);
         let gets = transport.gets.borrow();
         assert_eq!(gets[0].url, USER_REPOS_URL);
@@ -3077,6 +3141,11 @@ mod tests {
         assert!(graphql_body.contains("privacy:PRIVATE"));
         assert!(graphql_body.contains("ownerAffiliations"));
         assert!(!graphql_body.contains("access_tokens"));
+        assert_eq!(
+            github_account_setup_uri_to_open(GITHUB_SETTINGS_APPS_URL).unwrap(),
+            GITHUB_SETTINGS_APPS_URL
+        );
+        assert!(!GITHUB_SETTINGS_APPS_URL.contains("access_tokens"));
     }
 
     #[test]
@@ -3095,7 +3164,7 @@ mod tests {
                 body: r#"{"total_count":0,"installations":[]}"#.into(),
             },
         ]);
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert!(listed
             .iter()
             .any(|repo| repo.slug() == "acme/app" && !repo.private));
@@ -3128,7 +3197,7 @@ mod tests {
                 body: r#"{"total_count":1,"repositories":[{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]}"#.into(),
             },
         ]);
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 2);
         assert!(listed
             .iter()
@@ -3152,7 +3221,7 @@ mod tests {
             200,
             r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#,
         );
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].slug(), "acme/app");
         assert!(!listed[0].private);
@@ -3204,7 +3273,7 @@ mod tests {
                 body: r#"{"total_count":0,"installations":[]}"#.into(),
             },
         ]);
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert!(listed
             .iter()
             .any(|repo| repo.slug() == "acme/app" && !repo.private));
@@ -3251,7 +3320,7 @@ mod tests {
                 body: r#"{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"name":"secret","isPrivate":true,"owner":{"login":"acme"}}]}}}}"#.into(),
             },
         ]);
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 2);
         assert!(listed
             .iter()
@@ -3295,9 +3364,52 @@ mod tests {
                 body: r#"{"errors":[{"message":"Resource not accessible by integration"}]}"#.into(),
             },
         ]);
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].slug(), "acme/app");
+    }
+
+    #[test]
+    fn t_private_list_hint_install_vs_grant() {
+        let public = GithubRepoList {
+            repos: vec![picker_remote("acme", "app")],
+            installation_count: 0,
+        };
+        assert_eq!(
+            github_private_list_hint(&public),
+            Some(GithubPrivateListHint::InstallApp)
+        );
+        assert_eq!(
+            github_private_list_hint_text(GithubPrivateListHint::InstallApp),
+            PRIVATE_REPOS_INSTALL_HINT
+        );
+        let installed = GithubRepoList {
+            repos: public.repos.clone(),
+            installation_count: 1,
+        };
+        assert_eq!(
+            github_private_list_hint(&installed),
+            Some(GithubPrivateListHint::GrantAllRepositories)
+        );
+        let mut secret = picker_remote("acme", "secret");
+        secret.private = true;
+        let with_private = GithubRepoList {
+            repos: vec![secret],
+            installation_count: 0,
+        };
+        assert_eq!(github_private_list_hint(&with_private), None);
+        assert_eq!(
+            github_account_setup_uri_to_open(GITHUB_SETTINGS_APPS_URL).unwrap(),
+            GITHUB_SETTINGS_APPS_URL
+        );
+        assert_eq!(
+            github_account_setup_uri_to_open(GITHUB_SETTINGS_INSTALLATIONS_URL).unwrap(),
+            GITHUB_SETTINGS_INSTALLATIONS_URL
+        );
+        assert!(
+            github_account_setup_uri_to_open("https://github.com/settings/apps/extra").is_err()
+        );
+        assert!(github_account_setup_uri_to_open("https://evil.example/settings/apps").is_err());
     }
 
     #[test]
@@ -3306,12 +3418,13 @@ mod tests {
             200,
             r#"[{"name":"bad","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/bad.git","private":true},{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]"#,
         );
-        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        let listed = list_user_repos(&transport, "ghu_test").expect("list").repos;
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].slug(), "acme/secret");
         assert!(listed[0].private);
     }
 
+    #[test]
     fn t_merge_private_flag_wins() {
         let mut into = vec![GithubRemoteRepo {
             owner: "acme".into(),

@@ -140,7 +140,7 @@ fn library_page(
     let github = adw::PreferencesGroup::builder()
         .title("GitHub")
         .description(
-            "Public GitHub App client ID (Iv1.…). Create an app with Device Flow enabled. This is not a token or password. Sign in is in the primary menu.",
+            "Public GitHub App client ID (Iv1.…). Enable Device Flow. Repository permission Metadata must be Read. Install the App on the account with All repositories (Sign in alone lists public repos). Not a token or password. Sign in is in the primary menu.",
         )
         .build();
     let client_id = adw::EntryRow::builder().title("Client ID").build();

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- GitHub **Refresh repositories** no longer looks finished when only public rows appear. If the list has no private repos, it says the GitHub App must be **installed** on the account with **All repositories** and Metadata (read), and offers **Open GitHub Apps**. Sign in alone cannot list private repos on a GitHub App user token.
 - GitHub **Repositories** list no longer drops private rows when `GET /user/repos` omits `clone_url`, returns SSH git URLs, or (for GitHub App user tokens) still returns only public repos. Refresh merges GraphQL `viewer.repositories(privacy:PRIVATE)`, synthesizes HTTPS clone URLs from owner/name, and skips one bad REST row instead of discarding the page. Installation list and `visibility=private` stay; extra calls still fail open; no JWT.
 - GitHub pane **Refresh repositories** no longer stops at public rows from `GET /user/repos`. It also asks `visibility=private` and merges `GET /user/installations/{id}/repositories` (GitHub App user tokens often omit private repos from `visibility=all`). The App must be **installed** on the account (not only Sign in), with Metadata (read), then Sign out and Sign in. Extra list calls fail open; the app does not mint installation tokens.
 - Switching repositories parks and restores Tools tabs at a valid TabView index (append is the current page count, not `-1`).
