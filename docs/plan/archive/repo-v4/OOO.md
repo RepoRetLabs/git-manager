@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-07"
 ---
 
 # repo-v4 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Rename is a jailed `fs::rename` (never `.git`, no overwrite, no hooks).  
-**Predecessor:** [repo-v3](../archive/repo-v3/OOO.md) (menu verbs). This program is *where* the menu lives, Rename, accels, and Tools content motion.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Rename is a jailed `fs::rename` (never `.git`, no overwrite, no hooks).  
+**Predecessor:** [repo-v3](../repo-v3/OOO.md) (menu verbs). This program is *where* the menu lives, Rename, accels, and Tools content motion.
 
 ## Contents
 
