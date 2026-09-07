@@ -11,6 +11,7 @@ mod github;
 mod identity;
 mod library;
 mod line_gutter;
+mod markdown;
 mod pane;
 mod preferences;
 mod preview_view;

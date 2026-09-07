@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.86.0"
+version: "1.87.0"
 status: current
 audience:
   - ai-agents
@@ -48,9 +48,9 @@ last_updated: "2026-09-07"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T20 | `done` | — | Tracker: [md-v1/OOO.md](./plan/md-v1/OOO.md) |
-| S1 | Parser IR (`pulldown-cmark` 0.10; drop HTML) | `active` | — | T1–T8 |
-| S2 | Preview page + Preview/Source toggle | `open` | — | T9–T16 |
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | `5e07196` | Tracker: [md-v1/OOO.md](./plan/md-v1/OOO.md) |
+| S1 | Parser IR (`pulldown-cmark` 0.10; drop HTML) | `done` | — | T1–T8; [s1.md](./plan/md-v1/s1.md) |
+| S2 | Preview page + Preview/Source toggle | `active` | — | T9–T16 |
 | S3 | Fenced code + jailed local images | `open` | — | T17–T20 |
 
 ### Last program — repo-v6 (complete)
@@ -122,7 +122,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 Registered **md-v1**. S0 native markdown viewer + QA T1–T20.
+- 2026-09-07 **S1** Markdown parser IR (T1–T8).
+- 2026-09-07 Registered **md-v1**. S0 native markdown viewer + QA T1–T20 (`5e07196`).
 - 2026-09-07 **repo-v6 complete.** S2 Expand All / Collapse All (`2469cc6`); annex archived.
 - 2026-09-07 **S2** Expand All / Collapse All; filtered folders stay collapsed (T5–T10) (`2469cc6`).
 - 2026-09-07 **S1** Prefix glob `*.m` hits `.md` (T1–T4) (`2c351dd`).
@@ -136,7 +137,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 **S3** Tools overlay has no drop shadow (T9–T10) (`bd83e3d`).
 - 2026-09-07 **S2** Tools overlay keeps the Repository editor editable (T5–T8) (`171804d`).
 - 2026-09-07 **S1** Tools overlay file-view spring (T1–T4) (`fff6f18`).
-- 2026-09-07 Registered **pane-v2**. S0 Tools overlay spring + editor input + no shadow + QA T1–T10 (`c0d3e9f`).
 
 ---
 

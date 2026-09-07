@@ -1,0 +1,488 @@
+//! GTK-free CommonMark IR for the Repository markdown preview.
+#![allow(dead_code)]
+
+use std::path::Path;
+
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
+
+/// Inline node. HTML is never represented.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MdInline {
+    Text(String),
+    SoftBreak,
+    HardBreak,
+    Code(String),
+    Emphasis(Vec<MdInline>),
+    Strong(Vec<MdInline>),
+    Link {
+        href: String,
+        children: Vec<MdInline>,
+    },
+    Image {
+        src: String,
+        alt: String,
+    },
+}
+
+/// Block node. HTML blocks are dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MdBlock {
+    Heading {
+        level: u8,
+        children: Vec<MdInline>,
+    },
+    Paragraph(Vec<MdInline>),
+    Quote(Vec<MdBlock>),
+    List {
+        ordered: bool,
+        items: Vec<Vec<MdBlock>>,
+    },
+    Code {
+        language: Option<String>,
+        body: String,
+    },
+    Rule,
+}
+
+/// `.md`, `.markdown`, and `.mdown` (any case). Not `.mdx`.
+#[must_use]
+pub fn is_markdown_path(rel: &Path) -> bool {
+    rel.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "md" | "markdown" | "mdown"
+            )
+        })
+}
+
+/// Keep relative (and other non-script) refs. Empty, `javascript:`, and `data:` drop.
+#[must_use]
+pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("javascript:") || lower.starts_with("data:") {
+        return None;
+    }
+    Some(trimmed)
+}
+
+/// Parse CommonMark with no extra options. HTML events are omitted.
+#[must_use]
+pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
+    let events: Vec<Event<'_>> = Parser::new(src).collect();
+    parse_blocks(&events)
+}
+
+fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < events.len() {
+        match &events[i] {
+            Event::Start(Tag::Heading { level, .. }) => {
+                let end = find_end(events, i);
+                out.push(MdBlock::Heading {
+                    level: heading_level(*level),
+                    children: parse_inlines(&events[i + 1..end]),
+                });
+                i = end + 1;
+            }
+            Event::Start(Tag::Paragraph) => {
+                let end = find_end(events, i);
+                out.push(MdBlock::Paragraph(parse_inlines(&events[i + 1..end])));
+                i = end + 1;
+            }
+            Event::Start(Tag::BlockQuote) => {
+                let end = find_end(events, i);
+                out.push(MdBlock::Quote(parse_blocks(&events[i + 1..end])));
+                i = end + 1;
+            }
+            Event::Start(Tag::List(start)) => {
+                let end = find_end(events, i);
+                out.push(MdBlock::List {
+                    ordered: start.is_some(),
+                    items: parse_list_items(&events[i + 1..end]),
+                });
+                i = end + 1;
+            }
+            Event::Start(Tag::CodeBlock(kind)) => {
+                let end = find_end(events, i);
+                out.push(MdBlock::Code {
+                    language: fence_language(kind),
+                    body: collect_text(&events[i + 1..end]),
+                });
+                i = end + 1;
+            }
+            Event::Start(Tag::HtmlBlock)
+            | Event::Start(Tag::MetadataBlock(_))
+            | Event::Start(Tag::FootnoteDefinition(_))
+            | Event::Start(Tag::Table(_)) => {
+                i = find_end(events, i) + 1;
+            }
+            Event::Rule => {
+                out.push(MdBlock::Rule);
+                i += 1;
+            }
+            Event::Html(_) => i += 1,
+            Event::End(_) => i += 1,
+            _ => {
+                let from = i;
+                while i < events.len() && is_loose_inline(&events[i]) {
+                    i += 1;
+                }
+                if i == from {
+                    i += 1;
+                    continue;
+                }
+                let children = parse_inlines(&events[from..i]);
+                if !children.is_empty() {
+                    out.push(MdBlock::Paragraph(children));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_loose_inline(event: &Event<'_>) -> bool {
+    matches!(
+        event,
+        Event::Text(_)
+            | Event::Code(_)
+            | Event::SoftBreak
+            | Event::HardBreak
+            | Event::InlineHtml(_)
+            | Event::Start(
+                Tag::Emphasis
+                    | Tag::Strong
+                    | Tag::Strikethrough
+                    | Tag::Link { .. }
+                    | Tag::Image { .. }
+            )
+            | Event::End(
+                TagEnd::Emphasis
+                    | TagEnd::Strong
+                    | TagEnd::Strikethrough
+                    | TagEnd::Link
+                    | TagEnd::Image
+            )
+    )
+}
+
+fn parse_list_items(events: &[Event<'_>]) -> Vec<Vec<MdBlock>> {
+    let mut items = Vec::new();
+    let mut i = 0;
+    while i < events.len() {
+        if matches!(&events[i], Event::Start(Tag::Item)) {
+            let end = find_end(events, i);
+            items.push(parse_blocks(&events[i + 1..end]));
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    items
+}
+
+fn parse_inlines(events: &[Event<'_>]) -> Vec<MdInline> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < events.len() {
+        match &events[i] {
+            Event::Text(text) => {
+                out.push(MdInline::Text(text.to_string()));
+                i += 1;
+            }
+            Event::Code(code) => {
+                out.push(MdInline::Code(code.to_string()));
+                i += 1;
+            }
+            Event::SoftBreak => {
+                out.push(MdInline::SoftBreak);
+                i += 1;
+            }
+            Event::HardBreak => {
+                out.push(MdInline::HardBreak);
+                i += 1;
+            }
+            Event::Start(Tag::Emphasis) => {
+                let end = find_end(events, i);
+                out.push(MdInline::Emphasis(parse_inlines(&events[i + 1..end])));
+                i = end + 1;
+            }
+            Event::Start(Tag::Strong) => {
+                let end = find_end(events, i);
+                out.push(MdInline::Strong(parse_inlines(&events[i + 1..end])));
+                i = end + 1;
+            }
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                let end = find_end(events, i);
+                let children = parse_inlines(&events[i + 1..end]);
+                if let Some(href) = sanitize_md_ref(dest_url) {
+                    out.push(MdInline::Link {
+                        href: href.to_string(),
+                        children,
+                    });
+                } else {
+                    out.extend(children);
+                }
+                i = end + 1;
+            }
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                let end = find_end(events, i);
+                let alt = inlines_plain(&parse_inlines(&events[i + 1..end]));
+                if let Some(src) = sanitize_md_ref(dest_url) {
+                    out.push(MdInline::Image {
+                        src: src.to_string(),
+                        alt,
+                    });
+                }
+                i = end + 1;
+            }
+            Event::Html(_) | Event::InlineHtml(_) => i += 1,
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+fn find_end(events: &[Event<'_>], start: usize) -> usize {
+    let mut depth = 0usize;
+    for (i, event) in events.iter().enumerate().skip(start) {
+        match event {
+            Event::Start(_) => depth += 1,
+            Event::End(_) => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+    }
+    events.len().saturating_sub(1)
+}
+
+fn heading_level(level: HeadingLevel) -> u8 {
+    level as u8
+}
+
+fn fence_language(kind: &CodeBlockKind<'_>) -> Option<String> {
+    match kind {
+        CodeBlockKind::Indented => None,
+        CodeBlockKind::Fenced(info) => {
+            let lang = info.split_whitespace().next().unwrap_or("");
+            if lang.is_empty() {
+                None
+            } else {
+                Some(lang.to_string())
+            }
+        }
+    }
+}
+
+fn collect_text(events: &[Event<'_>]) -> String {
+    let mut body = String::new();
+    for event in events {
+        if let Event::Text(text) = event {
+            body.push_str(text);
+        }
+    }
+    body
+}
+
+fn inlines_plain(inlines: &[MdInline]) -> String {
+    let mut out = String::new();
+    write_plain(inlines, &mut out);
+    out
+}
+
+fn write_plain(inlines: &[MdInline], out: &mut String) {
+    for inline in inlines {
+        match inline {
+            MdInline::Text(text) | MdInline::Code(text) => out.push_str(text),
+            MdInline::SoftBreak | MdInline::HardBreak => out.push(' '),
+            MdInline::Emphasis(children) | MdInline::Strong(children) => {
+                write_plain(children, out);
+            }
+            MdInline::Link { children, .. } => write_plain(children, out),
+            MdInline::Image { alt, .. } => out.push_str(alt),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(blocks: &[MdBlock]) -> String {
+        let mut out = String::new();
+        for block in blocks {
+            match block {
+                MdBlock::Heading { children, .. } | MdBlock::Paragraph(children) => {
+                    write_plain(children, &mut out);
+                    out.push('\n');
+                }
+                MdBlock::Quote(inner) => out.push_str(&texts(inner)),
+                MdBlock::List { items, .. } => {
+                    for item in items {
+                        out.push_str(&texts(item));
+                    }
+                }
+                MdBlock::Code { body, .. } => out.push_str(body),
+                MdBlock::Rule => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn t1_is_markdown_path() {
+        assert!(is_markdown_path(Path::new("README.md")));
+        assert!(is_markdown_path(Path::new("docs/a.markdown")));
+        assert!(is_markdown_path(Path::new("note.mdown")));
+        assert!(is_markdown_path(Path::new("ReadMe.MD")));
+        assert!(!is_markdown_path(Path::new("src/main.rs")));
+        assert!(!is_markdown_path(Path::new("notes.txt")));
+        assert!(!is_markdown_path(Path::new("app.mdx")));
+        assert!(!is_markdown_path(Path::new("LICENSE")));
+    }
+
+    #[test]
+    fn t2_parse_atx_headings_and_paragraph() {
+        let src = "# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6\n\nA paragraph.\n";
+        let blocks = parse_markdown(src);
+        let mut levels = Vec::new();
+        for block in &blocks {
+            if let MdBlock::Heading { level, children } = block {
+                levels.push(*level);
+                assert!(!children.is_empty());
+            }
+        }
+        assert_eq!(levels, vec![1, 2, 3, 4, 5, 6]);
+        assert!(blocks.iter().any(|block| matches!(
+            block,
+            MdBlock::Paragraph(children) if children.iter().any(|n| matches!(n, MdInline::Text(t) if t.contains("paragraph")))
+        )));
+    }
+
+    #[test]
+    fn t3_emphasis_strong_inline_code() {
+        let blocks = parse_markdown("hello *em* **strong** `code`\n");
+        let MdBlock::Paragraph(children) = &blocks[0] else {
+            panic!("paragraph");
+        };
+        assert!(children.iter().any(|n| matches!(n, MdInline::Emphasis(_))));
+        assert!(children.iter().any(|n| matches!(n, MdInline::Strong(_))));
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Code(c) if c == "code")));
+    }
+
+    #[test]
+    fn t4_fenced_code_keeps_language_and_body() {
+        let blocks = parse_markdown("```rust\nfn x() {}\n```\n");
+        assert!(blocks.iter().any(|block| matches!(
+            block,
+            MdBlock::Code { language, body }
+                if language.as_deref() == Some("rust") && body.contains("fn x()")
+        )));
+    }
+
+    #[test]
+    fn t5_unordered_list_and_blockquote() {
+        let blocks = parse_markdown("- one\n- two\n\n> quote me\n");
+        let list = blocks.iter().find_map(|block| match block {
+            MdBlock::List { ordered, items } => Some((*ordered, items.len())),
+            _ => None,
+        });
+        assert_eq!(list, Some((false, 2)));
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Quote(_))));
+        let dump = texts(&blocks);
+        assert!(dump.contains("one"));
+        assert!(dump.contains("two"));
+        assert!(dump.contains("quote me"));
+    }
+
+    #[test]
+    fn t6_html_is_dropped_from_ir() {
+        let blocks = parse_markdown(
+            "<script>alert(1)</script>\n\nHello <span>x</span> there.\n\n<div>\nhidden\n</div>\n",
+        );
+        let dump = texts(&blocks);
+        assert!(!dump.contains("<script>"));
+        assert!(!dump.contains("<span>"));
+        assert!(!dump.contains("<div>"));
+        assert!(!dump.contains("alert(1)"));
+        assert!(!dump.contains("hidden"));
+        assert!(dump.contains("Hello"));
+        assert!(dump.contains('x'));
+        assert!(dump.contains("there"));
+        fn has_html_tag(inlines: &[MdInline]) -> bool {
+            inlines.iter().any(|n| match n {
+                MdInline::Text(t) | MdInline::Code(t) => {
+                    t.contains('<')
+                        && (t.contains("script") || t.contains("span") || t.contains("div"))
+                }
+                MdInline::Emphasis(c)
+                | MdInline::Strong(c)
+                | MdInline::Link { children: c, .. } => has_html_tag(c),
+                MdInline::Image { alt, .. } => alt.contains('<'),
+                _ => false,
+            })
+        }
+        for block in &blocks {
+            match block {
+                MdBlock::Heading { children, .. } | MdBlock::Paragraph(children) => {
+                    assert!(!has_html_tag(children));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn t7_sanitize_rejects_script_data_empty_keeps_relative() {
+        assert!(sanitize_md_ref("javascript:alert(1)").is_none());
+        assert!(sanitize_md_ref("JAVASCRIPT:foo").is_none());
+        assert!(sanitize_md_ref("data:text/html,x").is_none());
+        assert!(sanitize_md_ref("").is_none());
+        assert!(sanitize_md_ref("   ").is_none());
+        assert_eq!(sanitize_md_ref("./a.png"), Some("./a.png"));
+        let blocks =
+            parse_markdown("[x](javascript:alert(1)) ![y](data:image/png,aa) ![ok](./a.png)\n");
+        let MdBlock::Paragraph(children) = &blocks[0] else {
+            panic!("paragraph");
+        };
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Text(t) if t == "x")));
+        assert!(!children.iter().any(|n| matches!(n, MdInline::Link { .. })));
+        assert!(!children
+            .iter()
+            .any(|n| matches!(n, MdInline::Image { src, .. } if src.starts_with("data:"))));
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Image { src, .. } if src == "./a.png")));
+    }
+
+    #[test]
+    fn t8_pulldown_cmark_not_webkit() {
+        const SRC: &str = include_str!("markdown.rs");
+        const APP: &str = include_str!("../Cargo.toml");
+        const WS: &str = include_str!("../../../Cargo.toml");
+        let prod = SRC.split("#[cfg(test)]").next().expect("prod");
+        assert!(prod.contains("pulldown_cmark"));
+        assert!(APP.contains("pulldown-cmark"));
+        assert!(WS.contains("pulldown-cmark"));
+        assert!(WS.contains("0.10"));
+        assert!(!prod.to_ascii_lowercase().contains("webkit"));
+        assert!(!APP.to_ascii_lowercase().contains("webkit"));
+    }
+}

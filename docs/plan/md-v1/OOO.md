@@ -1,7 +1,7 @@
 ---
 title: "md-v1 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a native GTK markdown viewer on the Repository file pane (pulldown-cmark events to widgets, Preview/Source toggle, no WebKit).
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -208,6 +208,8 @@ S0 is **`done`** this change set. Tracker: this OOO.
 
 ### S1
 
+S1 is **`done`**. Tracker: [s1.md](./s1.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | No markdown module; no `pulldown-cmark` |
@@ -216,6 +218,17 @@ S0 is **`done`** this change set. Tracker: this OOO.
 | **Allow** | `crates/app/src/markdown.rs`; Cargo.toml / lock 0.10; T1–T8 |
 | **Deny** | `editor.rs` / `window.rs` widgets; WebKit; user-facing CHANGELOG |
 | **Exit** | T1–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | (after S1) IR exists; `.md` still opens as SourceView only |
+| **Issue** | G2–G3 |
+| **Fix** | `markdown` stack page; Preview/Source; preview from the buffer |
+| **Allow** | `editor.rs` pages; `present_worktree_file` as needed; T9–T16; S2 L4 |
+| **Deny** | Fenced SourceView children; images; Commits/History paint |
+| **Exit** | T9–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post |
 
 ---
 
@@ -260,4 +273,5 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped (parser IR); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T20 (2026-09-07) |

@@ -23,6 +23,7 @@ vte4.workspace = true
 serde_json.workspace = true
 soup3.workspace = true
 libsecret.workspace = true
+pulldown-cmark.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

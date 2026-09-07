@@ -32,3 +32,5 @@ serde_json = "1"
 soup3 = "0.9"
 # Distro libsecret. 0.8 pins glib 0.21; 0.9 matches glib 0.22 (crate rust-version 1.92).
 libsecret = "0.9"
+# Debian 13 pulldown-cmark is 0.10.3; do not float to 0.13 (sid).
+pulldown-cmark = { version = "0.10", default-features = false }
