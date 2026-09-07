@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Tools overlay has no drop shadow when it is open (dimming stays off).
 - The Tools overlay no longer steals focus from the Repository file. Click the remaining editor space to type while the pane is open.
 - Opening, closing, or maximizing the Tools overlay springs the file view with the pane. The Repository editor no longer snaps while the pane slides, and it does not reflow on every animation frame.
 - Repository tree context menu items are enabled (actions live on the files page that owns the popover). A right-click on another file moves the menu instead of requiring a dismiss first.

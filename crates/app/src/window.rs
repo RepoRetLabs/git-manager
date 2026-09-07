@@ -2299,6 +2299,19 @@ fn install_picker_css() {
              }
              overlay-split-view.tools-split > dimming {
                background-color: transparent;
+             }
+             overlay-split-view.tools-split > shadow,
+             overlay-split-view.tools-split > border,
+             overlay-split-view.tools-split > outline {
+               min-width: 0;
+               min-height: 0;
+               opacity: 0;
+               background: none;
+               background-image: none;
+               box-shadow: none;
+             }
+             overlay-split-view.tools-split > widget.background {
+               box-shadow: none;
              }",
         );
         if let Some(display) = gtk::gdk::Display::default() {

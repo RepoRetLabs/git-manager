@@ -1,7 +1,7 @@
 ---
 title: "pane-v2 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for Tools overlay file-view spring (including maximize), editor input while the overlay is open, and removing the overlay drop shadow.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -207,6 +207,8 @@ S2 is **`done`**. Tracker: [s2.md](./s2.md).
 
 ### S3
 
+S3 is **`done`**. Tracker: [s3.md](./s3.md).
+
 | Field | Value |
 |-------|--------|
 | **Current state** | (after S2) editor can focus; shadow gizmos still drawn |
@@ -255,6 +257,7 @@ Rollback: revert the phase commit; overlay behavior returns to repo-v4 S4.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3 shipped (no overlay shadow); archive next (2026-09-07) |
 | 1.0.2 | S2 shipped (editor input); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (file-view spring); S2 next (2026-09-07) |
 | 1.0.0 | S0: evaluation + T1–T10 (2026-09-07) |

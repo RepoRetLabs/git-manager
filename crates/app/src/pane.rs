@@ -834,6 +834,22 @@ mod tests {
     }
 
     #[test]
+    fn t9_tools_split_css_hides_overlay_shadow() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("overlay-split-view.tools-split > shadow"));
+        assert!(WINDOW.contains("overlay-split-view.tools-split > border"));
+        assert!(WINDOW.contains("overlay-split-view.tools-split > outline"));
+        assert!(WINDOW.contains("overlay-split-view.tools-split > widget.background"));
+    }
+
+    #[test]
+    fn t10_tools_split_dimming_stays_transparent() {
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(WINDOW.contains("overlay-split-view.tools-split > dimming"));
+        assert!(WINDOW.contains("background-color: transparent"));
+    }
+
+    #[test]
     fn tools_empty_inset_recenters_in_remaining_half() {
         assert_eq!(tools_empty_inset(0.0, 1000), 0);
         assert_eq!(tools_empty_inset(1.0, 1000), 500);

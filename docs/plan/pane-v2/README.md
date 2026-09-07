@@ -1,7 +1,7 @@
 ---
 title: "pane-v2 — program annex"
 description: Owns the pane-v2 annex index (Tools overlay file-view spring, editor input, no drop shadow). Open only while the workboard Optional annex field points here.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -24,8 +24,8 @@ last_updated: "2026-09-07"
 | Field | Value |
 |-------|--------|
 | **Program id** | `pane-v2` |
-| **Status** | `active` |
-| **Next phase** | S3 — must match the board `active` row |
+| **Status** | `active` (S0–S3 shipped; archive next) |
+| **Next phase** | none |
 | **L4 owners to update on ship** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
 
 ## Contents of this annex
@@ -36,6 +36,7 @@ last_updated: "2026-09-07"
 | [OOO.md](./OOO.md) | Goals, evaluation, QA T1–T10, master OOO |
 | [s1.md](./s1.md) | S1 Progress Tracker (file-view spring) |
 | [s2.md](./s2.md) | S2 Progress Tracker (editor input) |
+| [s3.md](./s3.md) | S3 Progress Tracker (no drop shadow) |
 
 ## Rules
 
