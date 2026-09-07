@@ -15,7 +15,8 @@
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
 //! Listing, cloning, creating, and listing pull requests and issues are
 //! explicit (T8–T15). Repository list merges `GET /user/repos` (all and
-//! private) with installation repositories so GitHub App user tokens still
+//! private) with installation repositories and GraphQL
+//! `viewer.repositories(privacy:PRIVATE)` so GitHub App user tokens still
 //! surface private repos; extra list endpoints fail open. Fetch/Push may use
 //! the libsecret access token for
 //! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
@@ -65,6 +66,19 @@ pub const USER_REPOS_MAX_PAGES: u32 = 5;
 
 /// List GitHub App installations the user access token can see.
 pub const USER_INSTALLATIONS_URL: &str = "https://api.github.com/user/installations?per_page=100";
+
+/// GraphQL endpoint. Refresh merges `viewer.repositories(privacy:PRIVATE)`
+/// because GitHub App user tokens often omit private rows from REST lists.
+pub const GRAPHQL_URL: &str = "https://api.github.com/graphql";
+
+/// `viewer.repositories` with owner and collaborator org affiliations.
+/// `privacy:PRIVATE` is the missing REST set for GitHub App user tokens.
+const VIEWER_PRIVATE_REPOS_QUERY: &str = concat!(
+    "query($first:Int!,$after:String){viewer{repositories(first:$first,after:$after,",
+    "privacy:PRIVATE,affiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER],",
+    "ownerAffiliations:[OWNER,COLLABORATOR,ORGANIZATION_MEMBER]){",
+    "pageInfo{hasNextPage endCursor}nodes{name isPrivate owner{login}}}}}"
+);
 
 /// Stop after this many `GET /user/installations` pages.
 pub const USER_INSTALLATIONS_MAX_PAGES: u32 = 5;
@@ -430,9 +444,9 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
 }
 
-/// Repository list (`GET /user/repos` plus installation repositories) runs
-/// on pane Refresh or first expand of the Ctrl+O GitHub group, not on picker
-/// open or mode enter.
+/// Repository list (`GET /user/repos`, installation repositories, and
+/// GraphQL private viewer repositories) runs on pane Refresh or first expand
+/// of the Ctrl+O GitHub group, not on picker open or mode enter.
 #[must_use]
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
@@ -1374,9 +1388,10 @@ pub fn parse_user(body: &str) -> Result<GitHubUser, GitHubError> {
 }
 
 /// `GET /user/repos` with a bearer access token (T8). Follows pages until a
-/// short page or [`USER_REPOS_MAX_PAGES`]. Merges `visibility=private` and
-/// installation repositories; extra endpoints fail open so a public list is
-/// not discarded. Does not mint installation tokens.
+/// short page or [`USER_REPOS_MAX_PAGES`]. Merges `visibility=private`,
+/// installation repositories, and GraphQL private viewer repositories; extra
+/// endpoints fail open so a public list is not discarded. Does not mint
+/// installation tokens.
 pub fn list_user_repos(
     transport: &impl GitHubTransport,
     access_token: &str,
@@ -1391,6 +1406,9 @@ pub fn list_user_repos(
     }
     if let Ok(installed) = list_installation_accessible_repos(transport, access_token) {
         merge_github_remote_repos(&mut all, installed);
+    }
+    if let Ok(graphql) = list_viewer_private_repos(transport, access_token) {
+        merge_github_remote_repos(&mut all, graphql);
     }
     all.sort_by(|left, right| {
         left.owner
@@ -1420,7 +1438,7 @@ fn list_user_repos_from_base(
         let response = transport.get_bearer(&url, access_token)?;
         match response.status {
             200 => {
-                let batch = parse_user_repos(&response.body)?;
+                let batch = parse_user_repos_keep_valid(&response.body)?;
                 let n = batch.len();
                 all.extend(batch);
                 if n < USER_REPOS_PER_PAGE {
@@ -1490,6 +1508,128 @@ fn list_one_installation_repos(
     Ok(all)
 }
 
+fn list_viewer_private_repos(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+    let mut all = Vec::new();
+    let mut after: Option<String> = None;
+    for _ in 1..=USER_REPOS_MAX_PAGES {
+        let body = github_viewer_private_repos_body(after.as_deref());
+        let response = transport.post_json_bearer(GRAPHQL_URL, access_token, &body)?;
+        match response.status {
+            200 => {
+                let (batch, next) = parse_viewer_private_repos(&response.body)?;
+                let n = batch.len();
+                all.extend(batch);
+                match next {
+                    Some(cursor) if n > 0 => after = Some(cursor),
+                    _ => break,
+                }
+            }
+            401 => return Err(GitHubError::SessionInvalid),
+            other => return Err(GitHubError::HttpStatus(other)),
+        }
+    }
+    Ok(all)
+}
+
+fn github_viewer_private_repos_body(after: Option<&str>) -> String {
+    serde_json::json!({
+        "query": VIEWER_PRIVATE_REPOS_QUERY,
+        "variables": {
+            "first": USER_REPOS_PER_PAGE,
+            "after": after,
+        }
+    })
+    .to_string()
+}
+
+/// Parse GraphQL `viewer.repositories` JSON. Invalid nodes are skipped.
+pub fn parse_viewer_private_repos(
+    body: &str,
+) -> Result<(Vec<GithubRemoteRepo>, Option<String>), GitHubError> {
+    let map = json_object(body)?;
+    if let Some(errors) = map.get("errors") {
+        let message = errors
+            .as_array()
+            .and_then(|items| items.first())
+            .and_then(Value::as_object)
+            .and_then(|err| err.get("message"))
+            .and_then(Value::as_str)
+            .filter(|message| !message.is_empty())
+            .unwrap_or("GraphQL error");
+        return Err(GitHubError::ApiMessage(message.to_string()));
+    }
+    let viewer = map
+        .get("data")
+        .and_then(Value::as_object)
+        .and_then(|data| data.get("viewer"))
+        .and_then(Value::as_object)
+        .ok_or(GitHubError::MissingField("viewer"))?;
+    let repositories = viewer
+        .get("repositories")
+        .and_then(Value::as_object)
+        .ok_or(GitHubError::MissingField("repositories"))?;
+    let Some(Value::Array(nodes)) = repositories.get("nodes") else {
+        return Err(GitHubError::MissingField("nodes"));
+    };
+    let mut out = Vec::new();
+    for node in nodes {
+        if node.is_null() {
+            continue;
+        }
+        if let Ok(repo) = parse_graphql_repo_node(node) {
+            out.push(repo);
+        }
+    }
+    let next = repositories
+        .get("pageInfo")
+        .and_then(Value::as_object)
+        .and_then(graphql_next_cursor);
+    Ok((out, next))
+}
+
+fn graphql_next_cursor(page_info: &Map<String, Value>) -> Option<String> {
+    let has_next = page_info.get("hasNextPage").and_then(Value::as_bool)?;
+    if !has_next {
+        return None;
+    }
+    page_info
+        .get("endCursor")
+        .and_then(Value::as_str)
+        .filter(|cursor| !cursor.is_empty())
+        .map(str::to_owned)
+}
+
+fn parse_graphql_repo_node(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| GitHubError::Json("repository is not a JSON object".into()))?;
+    let name = require_string(map, "name")?;
+    if !github_path_segment(&name) {
+        return Err(GitHubError::InvalidBrowserUri(name));
+    }
+    let owner = map
+        .get("owner")
+        .and_then(Value::as_object)
+        .ok_or(GitHubError::MissingField("owner"))?;
+    let owner_login = require_string(owner, "login")?;
+    if !github_path_segment(&owner_login) {
+        return Err(GitHubError::InvalidBrowserUri(owner_login));
+    }
+    let private = require_bool(map, "isPrivate")?;
+    let clone_url = format!("https://github.com/{owner_login}/{name}.git");
+    let repo = GithubRemoteRepo {
+        owner: owner_login,
+        name,
+        clone_url,
+        private,
+    };
+    github_clone_url_to_fetch(&repo)?;
+    Ok(repo)
+}
+
 /// Insert `extra` by owner/name. A private row wins over a public duplicate.
 pub fn merge_github_remote_repos(into: &mut Vec<GithubRemoteRepo>, extra: Vec<GithubRemoteRepo>) {
     for repo in extra {
@@ -1514,6 +1654,17 @@ pub fn parse_user_repos(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError
         .iter()
         .map(parse_user_repo_value)
         .collect()
+}
+
+/// Like [`parse_user_repos`], but one bad row does not discard the page.
+fn parse_user_repos_keep_valid(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
+    let mut out = Vec::new();
+    for value in json_array(body)? {
+        if let Ok(repo) = parse_user_repo_value(&value) {
+            out.push(repo);
+        }
+    }
+    Ok(out)
 }
 
 /// Parse `GET /user/installations` JSON. Skips suspended and id 0.
@@ -1701,17 +1852,14 @@ fn parse_issue_map(
 }
 
 fn parse_user_repo_value(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
-    parse_user_repo_fields(value, false)
+    parse_user_repo_fields(value)
 }
 
 fn parse_user_repo_value_installed(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
-    parse_user_repo_fields(value, true)
+    parse_user_repo_value(value)
 }
 
-fn parse_user_repo_fields(
-    value: &Value,
-    synthesize_clone_url: bool,
-) -> Result<GithubRemoteRepo, GitHubError> {
+fn parse_user_repo_fields(value: &Value) -> Result<GithubRemoteRepo, GitHubError> {
     let map = value
         .as_object()
         .ok_or_else(|| GitHubError::Json("repository is not a JSON object".into()))?;
@@ -1727,14 +1875,8 @@ fn parse_user_repo_fields(
     if !github_path_segment(&owner_login) {
         return Err(GitHubError::InvalidBrowserUri(owner_login));
     }
-    let clone_url = match require_string(map, "clone_url") {
-        Ok(url) => url,
-        Err(_) if synthesize_clone_url => {
-            format!("https://github.com/{owner_login}/{name}.git")
-        }
-        Err(err) => return Err(err),
-    };
-    let private = require_bool(map, "private")?;
+    let clone_url = repo_https_clone_url(map, &owner_login, &name)?;
+    let private = repo_private_flag(map)?;
     let repo = GithubRemoteRepo {
         owner: owner_login,
         name,
@@ -1745,6 +1887,50 @@ fn parse_user_repo_fields(
     Ok(repo)
 }
 
+fn repo_private_flag(map: &Map<String, Value>) -> Result<bool, GitHubError> {
+    match map.get("private") {
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => match map.get("visibility").and_then(Value::as_str) {
+            Some("private") => Ok(true),
+            Some("public") => Ok(false),
+            _ => Err(GitHubError::MissingField("private")),
+        },
+    }
+}
+
+/// HTTPS github.com clone URL. Synthesize when `clone_url` is omitted or is
+/// the same slug over SSH/git. Reject a URL that points at another host or
+/// slug.
+fn repo_https_clone_url(
+    map: &Map<String, Value>,
+    owner: &str,
+    name: &str,
+) -> Result<String, GitHubError> {
+    let synthesized = format!("https://github.com/{owner}/{name}.git");
+    match require_string(map, "clone_url") {
+        Ok(url) => {
+            let candidate = GithubRemoteRepo {
+                owner: owner.to_string(),
+                name: name.to_string(),
+                clone_url: url,
+                private: false,
+            };
+            if github_clone_url_to_fetch(&candidate).is_ok() {
+                return Ok(candidate.clone_url);
+            }
+            let parsed = parse_github_repo_url(&candidate.clone_url);
+            if parsed.as_ref().is_some_and(|parsed| {
+                parsed.owner.eq_ignore_ascii_case(owner) && parsed.name.eq_ignore_ascii_case(name)
+            }) {
+                Ok(synthesized)
+            } else {
+                Err(GitHubError::InvalidBrowserUri(candidate.clone_url))
+            }
+        }
+        Err(_) => Ok(synthesized),
+    }
+}
+
 /// Allowlisted HTTPS clone URL for this row. No userinfo (T8).
 pub fn github_clone_url_to_fetch(repo: &GithubRemoteRepo) -> Result<&str, GitHubError> {
     let url = repo.clone_url.trim();
@@ -1753,7 +1939,9 @@ pub fn github_clone_url_to_fetch(repo: &GithubRemoteRepo) -> Result<&str, GitHub
     }
     let parsed = parse_github_repo_url(url)
         .ok_or_else(|| GitHubError::InvalidBrowserUri(url.to_string()))?;
-    if parsed.owner != repo.owner || parsed.name != repo.name {
+    if !parsed.owner.eq_ignore_ascii_case(&repo.owner)
+        || !parsed.name.eq_ignore_ascii_case(&repo.name)
+    {
         return Err(GitHubError::InvalidBrowserUri(url.to_string()));
     }
     Ok(url)
@@ -2712,10 +2900,10 @@ mod tests {
             r#"[{"name":"app","clone_url":"https://github.com/acme/app.git","private":false}]"#
         )
         .is_err());
-        assert!(
+        let synthesized =
             parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"private":false}]"#)
-                .is_err()
-        );
+                .expect("clone_url synthesized");
+        assert_eq!(synthesized[0].clone_url, "https://github.com/acme/app.git");
         assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git"}]"#).is_err());
         assert!(parse_user_repos(r#"{"name":"app"}"#).is_err());
         assert!(parse_user_repos(r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/app.git","private":false}]"#).is_err());
@@ -2883,6 +3071,12 @@ mod tests {
         assert!(!github_installation_repos_page_url(42, 1)
             .unwrap()
             .contains("access_tokens"));
+        assert_eq!(GRAPHQL_URL, "https://api.github.com/graphql");
+        assert!(!GRAPHQL_URL.contains("access_tokens"));
+        let graphql_body = github_viewer_private_repos_body(None);
+        assert!(graphql_body.contains("privacy:PRIVATE"));
+        assert!(graphql_body.contains("ownerAffiliations"));
+        assert!(!graphql_body.contains("access_tokens"));
     }
 
     #[test]
@@ -2945,7 +3139,11 @@ mod tests {
             "https://api.github.com/user/installations/42/repositories?per_page=100"
         );
         assert!(gets.iter().all(|get| !get.url.contains("access_tokens")));
-        assert!(transport.json_posts.borrow().is_empty());
+        assert!(transport
+            .json_posts
+            .borrow()
+            .iter()
+            .all(|post| post.url == GRAPHQL_URL && !post.url.contains("access_tokens")));
     }
 
     #[test]
@@ -2991,6 +3189,129 @@ mod tests {
     }
 
     #[test]
+    fn t_list_keeps_private_when_clone_url_omitted() {
+        let transport = MockTransport::script(vec![
+            TransportResponse {
+                status: 200,
+                body: r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false},{"name":"secret","owner":{"login":"acme"},"private":true}]"#.into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: "[]".into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: r#"{"total_count":0,"installations":[]}"#.into(),
+            },
+        ]);
+        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        assert!(listed
+            .iter()
+            .any(|repo| repo.slug() == "acme/app" && !repo.private));
+        assert!(listed.iter().any(|repo| {
+            repo.slug() == "acme/secret"
+                && repo.private
+                && repo.clone_url == "https://github.com/acme/secret.git"
+        }));
+    }
+
+    #[test]
+    fn t_list_synthesizes_https_from_ssh_clone_url() {
+        let repos = parse_user_repos(
+            r#"[{"name":"secret","owner":{"login":"Acme"},"clone_url":"git@github.com:acme/secret.git","private":true}]"#,
+        )
+        .expect("ssh");
+        assert_eq!(repos[0].slug(), "Acme/secret");
+        assert_eq!(repos[0].clone_url, "https://github.com/Acme/secret.git");
+        assert!(repos[0].private);
+        let vis = parse_user_repos(
+            r#"[{"name":"secret","owner":{"login":"acme"},"visibility":"private"}]"#,
+        )
+        .expect("visibility");
+        assert!(vis[0].private);
+    }
+
+    #[test]
+    fn t_list_merges_private_from_graphql() {
+        let transport = MockTransport::script(vec![
+            TransportResponse {
+                status: 200,
+                body: r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#.into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: "[]".into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: r#"{"total_count":0,"installations":[]}"#.into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: r#"{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"name":"secret","isPrivate":true,"owner":{"login":"acme"}}]}}}}"#.into(),
+            },
+        ]);
+        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        assert_eq!(listed.len(), 2);
+        assert!(listed
+            .iter()
+            .any(|repo| repo.slug() == "acme/secret" && repo.private));
+        let posts = transport.json_posts.borrow();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].url, GRAPHQL_URL);
+        assert_eq!(posts[0].access_token, "ghu_test");
+        assert!(posts[0].body.contains("privacy:PRIVATE"));
+        assert!(posts.iter().all(|post| !post.url.contains("access_tokens")));
+    }
+
+    #[test]
+    fn t_graphql_errors_fail_open() {
+        let (repos, next) = parse_viewer_private_repos(
+            r#"{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"cursor1"},"nodes":[null,{"name":"secret","isPrivate":true,"owner":{"login":"acme"}},{"name":"bad"}]}}}}"#,
+        )
+        .expect("nodes");
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].slug(), "acme/secret");
+        assert_eq!(next.as_deref(), Some("cursor1"));
+        assert!(parse_viewer_private_repos(
+            r#"{"errors":[{"message":"Resource not accessible by integration"}]}"#
+        )
+        .is_err());
+        let transport = MockTransport::script(vec![
+            TransportResponse {
+                status: 200,
+                body: r#"[{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}]"#.into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: "[]".into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: r#"{"total_count":0,"installations":[]}"#.into(),
+            },
+            TransportResponse {
+                status: 200,
+                body: r#"{"errors":[{"message":"Resource not accessible by integration"}]}"#.into(),
+            },
+        ]);
+        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].slug(), "acme/app");
+    }
+
+    #[test]
+    fn t_list_skips_evil_clone_url_keeps_sibling() {
+        let transport = MockTransport::json(
+            200,
+            r#"[{"name":"bad","owner":{"login":"acme"},"clone_url":"https://evil.example/acme/bad.git","private":true},{"name":"secret","owner":{"login":"acme"},"clone_url":"https://github.com/acme/secret.git","private":true}]"#,
+        );
+        let listed = list_user_repos(&transport, "ghu_test").expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].slug(), "acme/secret");
+        assert!(listed[0].private);
+    }
+
     fn t_merge_private_flag_wins() {
         let mut into = vec![GithubRemoteRepo {
             owner: "acme".into(),

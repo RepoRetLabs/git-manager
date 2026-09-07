@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- GitHub **Repositories** list no longer drops private rows when `GET /user/repos` omits `clone_url`, returns SSH git URLs, or (for GitHub App user tokens) still returns only public repos. Refresh merges GraphQL `viewer.repositories(privacy:PRIVATE)`, synthesizes HTTPS clone URLs from owner/name, and skips one bad REST row instead of discarding the page. Installation list and `visibility=private` stay; extra calls still fail open; no JWT.
 - GitHub pane **Refresh repositories** no longer stops at public rows from `GET /user/repos`. It also asks `visibility=private` and merges `GET /user/installations/{id}/repositories` (GitHub App user tokens often omit private repos from `visibility=all`). The App must be **installed** on the account (not only Sign in), with Metadata (read), then Sign out and Sign in. Extra list calls fail open; the app does not mint installation tokens.
 - Switching repositories parks and restores Tools tabs at a valid TabView index (append is the current page count, not `-1`).
 - Arrow keys, Enter, Page/Home/End, and +/- go to the Tools terminal while it has focus. Esc still hides the overlay. Ctrl+Up/Down, Ctrl+Enter, and stage-all shortcuts pause until focus leaves the terminal.
@@ -48,7 +49,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Added
 
 - Ctrl+O GitHub group is a **collapsed expander**. Expanding it lists the same GitHub repositories as the GitHub pane (including private and already cloned). Opening Ctrl+O no longer reads every local remote, so the picker stays responsive.
-- `GET /user/repos` uses `visibility=all` (and owner/collaborator/org affiliation). Refresh also asks `visibility=private` and merges installation repositories so GitHub App user tokens still list private repos.
+- `GET /user/repos` uses `visibility=all` (and owner/collaborator/org affiliation). Refresh also asks `visibility=private`, merges installation repositories, and GraphQL private viewer repositories so GitHub App user tokens still list private repos.
 - Ctrl+O: signed-in GitHub repos that are already cloned show a GitHub indicator; uncloned repos sit in a **GitHub** group below Repositories and above Folders. Select an uncloned row to confirm clone into the projects folder (same `auth-git2` grant jail as the GitHub pane). Opening Ctrl+O does not contact GitHub; Refresh in the GitHub pane (or expanding the GitHub group when the list is empty) fills the cache.
 - **Push** fetches the default remote first, then compares HEAD to origin. If origin has commits you lack, it pauses with **Pull** or Cancel (not a force push). Pull merges upstream into HEAD; conflicts stay in Changes. Pull does not auto-push.
 - Explicit Fetch/Push may use the signed-in GitHub OAuth token for **HTTPS** github.com remotes (`x-access-token`, not written to git config). SSH remotes still use the SSH agent. Clone still uses Git credentials, not this token. Needs Contents (read/write), then Sign out and Sign in.

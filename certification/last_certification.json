@@ -3,13 +3,14 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-08-27T02:31:03Z",
+  "GeneratedAt": "2026-09-07T00:46:53Z",
   "RepoRoot": ".",
-  "GitCommit": "97b8d7e63ea43f680fb35ef1c7fedfd340b0edee",
+  "GitCommit": "6e88dcf0288ae30e3552525f62eef23145c5c5cf",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
-    "Rust"
+    "Rust",
+    "Python"
   ],
   "ToolVersions": {
     "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
@@ -17,11 +18,13 @@
     "rustfmt": "rustfmt 1.9.0-stable (88d9e12ae1 2026-08-18)",
     "clippy": "clippy 0.1.98 (88d9e12ae1 2026-08-18)",
     "cargo-audit": "cargo-audit-audit 0.22.2",
+    "pylint": "pylint 3.3.4",
+    "bandit": "__main__.py 1.9.4",
     "readelf": "GNU readelf (GNU Binutils for Debian) 2.44"
   },
   "PassCriteria": {
-    "DomainB": "cargo fmt --check; kit clippy flags exit 0",
-    "DomainA": "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass)",
+    "DomainB": "cargo fmt --check; kit clippy flags exit 0; pylint extensions/nautilus score 10.00/10",
+    "DomainA": "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); bandit -r extensions/nautilus exit 0",
     "Hardening": "GNU_RELRO in program headers; BIND_NOW or FLAGS BIND_NOW in dynamic section; ELF Type DYN (PIE)"
   },
   "Domains": {
@@ -46,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 82
+      "DurationMs": 240
     },
     {
       "Name": "cargo-clippy",
@@ -55,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 93
+      "DurationMs": 1115
     },
     {
       "Name": "cargo-audit",
@@ -63,8 +66,26 @@
       "Language": "Rust",
       "Passed": true,
       "Severity": "critical",
-      "Detail": "exit 0; 3 allowed warnings",
-      "DurationMs": 859
+      "Detail": "exit 0; 5 allowed warnings",
+      "DurationMs": 1007
+    },
+    {
+      "Name": "pylint",
+      "Domain": "CodeValidation",
+      "Language": "Python",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "exit 0",
+      "DurationMs": 2304
+    },
+    {
+      "Name": "bandit",
+      "Domain": "Security",
+      "Language": "Python",
+      "Passed": true,
+      "Severity": "critical",
+      "Detail": "exit 0",
+      "DurationMs": 131
     },
     {
       "Name": "elf-gnu-relro",
