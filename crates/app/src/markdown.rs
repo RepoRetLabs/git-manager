@@ -1216,23 +1216,53 @@ mod tests {
     }
 
     #[test]
-    fn t21_table_hugs_content_no_last_row_stretch() {
+    fn t21_table_fills_columns_no_last_row_stretch() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_table_widget").expect("table widget");
         let body = &EDITOR[start..EDITOR.find("fn md_table_cell").expect("cell")];
-        assert!(body.contains("hexpand(false)"));
+        assert!(body.contains("hexpand(true)"));
         assert!(body.contains("vexpand(false)"));
+        assert!(body.contains("halign(gtk::Align::Fill)"));
         assert!(body.contains("valign(gtk::Align::Start)"));
         assert!(body.contains("column_homogeneous(false)"));
+        assert!(body.contains("md_table_column_count"));
         assert!(
             !body.contains("ScrolledWindow"),
             "table must not sit in a ScrolledWindow (min-height gap under the grid)"
         );
         let cell_at = EDITOR.find("fn md_table_cell").expect("cell");
         let cell = &EDITOR[cell_at..EDITOR.find("fn md_align_xalign").expect("xalign")];
-        assert!(cell.contains("set_hexpand(false)"));
+        assert!(cell.contains("set_hexpand(true)"));
         assert!(cell.contains("set_vexpand(false)"));
-        assert!(!cell.contains("set_hexpand(true)"));
+        assert!(cell.contains("NaturalWrapMode::None"));
+        assert!(cell.contains("repo-md-cell-end"));
+        assert!(cell.contains("repo-md-row-end"));
+        assert!(!cell.contains("set_hexpand(false)"));
+    }
+
+    #[test]
+    fn t31_table_css_column_rules_are_physical() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let cells = css_rule(CSS, ".repo-md-th,\n.repo-md-td {");
+        assert!(
+            cells.contains("border-right:"),
+            "GTK CSS ignores border-inline-end, so column rules must be border-right: {cells}"
+        );
+        assert!(
+            !cells.contains("border-inline-end"),
+            "border-inline-end does not paint column lines: {cells}"
+        );
+        assert!(cells.contains("min-width: 0"));
+        let end = css_rule(CSS, ".repo-md-cell-end {");
+        assert!(end.contains("border-right: none"));
+        let row_end = css_rule(CSS, ".repo-md-row-end {");
+        assert!(row_end.contains("border-bottom: none"));
+        let table = css_rule(CSS, ".repo-md-table {");
+        assert!(table.contains("min-width: 0"));
+        assert!(
+            !table.contains('#'),
+            "table CSS must not hardcode RGB: {table}"
+        );
     }
 
     #[test]

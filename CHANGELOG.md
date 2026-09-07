@@ -10,12 +10,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview table cells fill their columns so text wraps at the column edge, not in a narrow inner label that left empty space beside the text.
 - Repository markdown Preview colors `bash` / `shell` / `zsh` fences with GtkSourceView `sh` (the flag is not a GtkSourceView language id).
 - Repository markdown Preview no longer sets a page `color` on the markdown box, so GtkSourceView token colors in fenced code can paint (they were flattened to theme ink).
 - Repository markdown Preview colors fenced code with the same GtkSourceView language as Source, using the fence info-string (`rust`, `js`, `py`, …) instead of a dummy filename extension.
 - Repository markdown Preview paints the rounded fenced-code group with the same background as the highlighted text so the panel is one surface. The language label is unchanged.
 - Repository markdown Preview tables no longer leave a large gap under the last row (the grid is not wrapped in a ScrolledWindow).
-- Repository markdown Preview keeps inline backtick code in the same wrapping paragraph (it no longer lays out as extra columns). Tables hug their content; fenced code still scrolls horizontally.
+- Repository markdown Preview keeps inline backtick code in the same wrapping paragraph (it no longer lays out as extra columns). Tables span the preview and fill each column; fenced code still scrolls horizontally.
 - The Tools overlay has no drop shadow when it is open (dimming stays off).
 - The Tools overlay no longer steals focus from the Repository file. Click the remaining editor space to type while the pane is open.
 - Opening, closing, or maximizing the Tools overlay insets the Repository editor (and GitHub / conflict wizard) on the same spring as the pane. Wrap is frozen during the motion so the file view slides instead of reflowing every frame.

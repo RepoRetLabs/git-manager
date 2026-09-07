@@ -486,13 +486,23 @@ textview.repo-md-code-view > text {
 .repo-md-table {
   border: 1px solid @borders;
   border-radius: 8px;
+  min-width: 0;
 }
 
 .repo-md-th,
 .repo-md-td {
   border-bottom: 1px solid @borders;
-  border-inline-end: 1px solid @borders;
+  border-right: 1px solid @borders;
+  min-width: 0;
   padding: 6px 12px;
+}
+
+.repo-md-cell-end {
+  border-right: none;
+}
+
+.repo-md-row-end {
+  border-bottom: none;
 }
 
 .repo-md-th {

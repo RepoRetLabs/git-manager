@@ -1204,6 +1204,17 @@ fn md_css_color_token(raw: &str) -> Option<String> {
     }
 }
 
+fn md_table_column_count(
+    alignments: &[MdAlign],
+    header: &[Vec<MdInline>],
+    rows: &[Vec<Vec<MdInline>>],
+) -> usize {
+    alignments
+        .len()
+        .max(header.len())
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0))
+}
+
 fn md_table_widget(
     alignments: &[MdAlign],
     header: &[Vec<MdInline>],
@@ -1211,21 +1222,32 @@ fn md_table_widget(
     workdir: Option<&Path>,
     file_rel: Option<&Path>,
 ) -> gtk::Widget {
+    let n_cols = md_table_column_count(alignments, header, rows);
+    let last_row_is_header = rows.is_empty();
     let grid = gtk::Grid::builder()
         .column_spacing(0)
         .row_spacing(0)
         .column_homogeneous(false)
         .row_homogeneous(false)
-        .hexpand(false)
+        .hexpand(true)
         .vexpand(false)
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::Fill)
         .valign(gtk::Align::Start)
         .css_classes(["repo-md-table"])
         .build();
-    for (col, cell) in header.iter().enumerate() {
+    for col in 0..n_cols {
         let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+        let children = header.get(col).map(Vec::as_slice).unwrap_or(&[]);
         grid.attach(
-            &md_table_cell(cell, align, true, workdir, file_rel),
+            &md_table_cell(
+                children,
+                align,
+                true,
+                col + 1 == n_cols,
+                last_row_is_header,
+                workdir,
+                file_rel,
+            ),
             col as i32,
             0,
             1,
@@ -1233,10 +1255,20 @@ fn md_table_widget(
         );
     }
     for (row_i, row) in rows.iter().enumerate() {
-        for (col, cell) in row.iter().enumerate() {
+        let last_row = row_i + 1 == rows.len();
+        for col in 0..n_cols {
             let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+            let children = row.get(col).map(Vec::as_slice).unwrap_or(&[]);
             grid.attach(
-                &md_table_cell(cell, align, false, workdir, file_rel),
+                &md_table_cell(
+                    children,
+                    align,
+                    false,
+                    col + 1 == n_cols,
+                    last_row,
+                    workdir,
+                    file_rel,
+                ),
                 col as i32,
                 (row_i + 1) as i32,
                 1,
@@ -1251,17 +1283,31 @@ fn md_table_cell(
     children: &[MdInline],
     align: MdAlign,
     header: bool,
+    last_col: bool,
+    last_row: bool,
     workdir: Option<&Path>,
     file_rel: Option<&Path>,
 ) -> gtk::Widget {
     let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cell.add_css_class(if header { "repo-md-th" } else { "repo-md-td" });
-    cell.set_hexpand(false);
+    if last_col {
+        cell.add_css_class("repo-md-cell-end");
+    }
+    if last_row {
+        cell.add_css_class("repo-md-row-end");
+    }
+    cell.set_hexpand(true);
     cell.set_vexpand(false);
     cell.set_halign(gtk::Align::Fill);
     let inner = md_inlines_widget(children, workdir, file_rel);
-    inner.set_hexpand(false);
-    md_table_apply_align(&inner, align);
+    inner.set_hexpand(true);
+    if let Some(label) = inner.downcast_ref::<gtk::Label>() {
+        label.set_halign(gtk::Align::Fill);
+        label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        label.set_xalign(md_align_xalign(align));
+    } else {
+        md_table_apply_align(&inner, align);
+    }
     cell.append(&inner);
     cell.upcast()
 }

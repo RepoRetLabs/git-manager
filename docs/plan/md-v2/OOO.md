@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.9"
+version: "1.0.10"
 status: current
 audience:
   - ai-agents
@@ -158,11 +158,13 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T18 | Header cells use `.repo-md-th`; body `.repo-md-td` | S3 | unit (`include_str`) |
 | T19 | `MdAlign` maps to `xalign` (0.0 / 0.5 / 1.0) | S3 | unit (`include_str` or unit) |
 | T20 | Table CSS has no `#` hex; image jail / no remote `Picture` unchanged | S3 | unit (`include_str`) |
+| T21 | Table grid fills the preview; cells hexpand so text wraps at the column edge; no last-row ScrolledWindow stretch | polish | unit (`include_str`) |
 | T25 | Fence group fill matches SourceView `text` paper; language header CSS unchanged | polish | unit (`include_str`) |
 | T27 | `.repo-md-fence` (header group) `border` matches its `background-color`; language label has no border | polish | unit (`include_str`) |
 | T28 | Fence header Copy icon (`edit-copy-symbolic`) copies fence text and flashes Copied; no WebKit | polish | unit (`include_str`) |
 | T29 | Fence syntax maps info-string to GtkSourceView language id / glob like Source (`highlight_syntax`) | polish | unit (`include_str`) |
 | T30 | `.repo-md` does not set `color` (would flatten SourceView tags); common fence langs resolve including `bash`→`sh` | polish | unit |
+| T31 | Table column CSS uses `border-right` (GTK ignores `border-inline-end`); last column/row drop the inner edge | polish | unit (`include_str`) |
 
 ---
 
@@ -308,7 +310,7 @@ Do not declare `meson test` as Domain A/B. Do not add a coverage-percent gate.
 | Enabling other GFM flags by accident | S1 deny list: `ENABLE_TABLES` only |
 | `#hex` in CSS for code orange | T12/T13/T20: `@warning_color` / `alpha`; no RGB literals |
 | Char wrap left on fences | T15: `WrapMode::None` |
-| Wide tables overflow the pane | S3: horizontal `ScrolledWindow` around the grid |
+| Wide tables overflow the pane | Cells wrap at the allocated column width; Preview keeps `hscrollbar_policy(Never)` |
 | Inline split wraps mid-sentence | Accept run-boundary wrap; do not add WebKit to get CSS `span` |
 | Copying sibling `base.css` | Deny; visual map is the contract |
 
@@ -320,6 +322,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.10 | T21/T31 table cells fill columns; wrap at the column edge (2026-09-07) |
 | 1.0.9 | T30 `bash` fence flag maps to GtkSourceView `sh` (2026-09-07) |
 | 1.0.8 | T30 fence syntax CSS must not flatten SourceView tags (2026-09-07) |
 | 1.0.7 | T29 fence syntax uses SourceView language ids (2026-09-07) |
