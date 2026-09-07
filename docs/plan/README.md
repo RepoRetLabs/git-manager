@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (none open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.44"
+description: Index of Git Manager program annexes (repo-v6 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.45"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [repo-v6](./repo-v6/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [repo-v6](./repo-v6/) | active | Prefix glob in the tree filter; Expand All / Collapse All. |
 | [archive/repo-v5](./archive/repo-v5/) | done | Repository tree file filter (word sequence + glob). Archaeology. |
 | [archive/pane-v2](./archive/pane-v2/) | done | Tools overlay file-view spring, editor input, no drop shadow. Archaeology. |
 | [archive/repo-v4](./archive/repo-v4/) | done | Tree menu host, jailed Rename, New file/folder accels, Tools content slide. Archaeology. |

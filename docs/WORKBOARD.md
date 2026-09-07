@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.81.0"
+version: "1.82.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/repo-v6/OOO.md
   - plan/archive/repo-v5/OOO.md
   - plan/archive/pane-v2/OOO.md
-  - plan/archive/repo-v4/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** none  
+**Primary program:** repo-v6  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,9 +35,22 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — none
+## Active program — repo-v6
 
-No multi-phase program is `active`. Last program **repo-v5** is complete (annex archived).
+| Field | Value |
+|-------|--------|
+| **Goal** | Prefix glob in the tree filter; no auto-expand; Expand All / Collapse All on right-click |
+| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` |
+| **Optional annex** | [docs/plan/repo-v6/](./plan/repo-v6/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T10 | `done` | — | Tracker: [repo-v6/OOO.md](./plan/repo-v6/OOO.md) |
+| S1 | Prefix glob while typing | `active` | — | T1–T4 |
+| S2 | Expand All / Collapse All; no auto-expand | `open` | — | T5–T10 |
 
 ### Last program — repo-v5 (complete)
 
@@ -100,6 +113,7 @@ No multi-phase program is `active`. Last program **repo-v5** is complete (annex 
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Registered **repo-v6**. S0 prefix glob + Expand All + QA T1–T10.
 - 2026-09-07 **repo-v5 complete.** S2 tree filter SearchEntry (`2fd6877`); annex archived.
 - 2026-09-07 **S2** Repository tree filter SearchEntry (T9–T12) (`2fd6877`).
 - 2026-09-07 **S1** Repository tree filter helpers (T1–T8) (`03cec0d`).
@@ -146,6 +160,7 @@ No multi-phase program is `active`. Last program **repo-v5** is complete (annex 
 
 | Concern | Where |
 |---------|--------|
+| Prefix glob; Expand All / Collapse All | [repo-v6](./plan/repo-v6/) (active) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
 | Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
 | Repository menu host, Rename, accels, Tools content slide | [repo-v4](./plan/archive/repo-v4/) (archived) |
