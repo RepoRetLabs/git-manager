@@ -1,7 +1,7 @@
 ---
 title: "md-v1 — order of operations"
 description: Owns evaluation, QA contracts, and the order of operations for a native GTK markdown viewer on the Repository file pane (pulldown-cmark events to widgets, Preview/Source toggle, no WebKit).
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-07"
 ---
 
 # md-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — file text is untrusted data; WebKit is forbidden.  
-**Predecessor:** [repo-v6](../archive/repo-v6/OOO.md) (tree filter).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — file text is untrusted data; WebKit is forbidden.  
+**Predecessor:** [repo-v6](../repo-v6/OOO.md) (tree filter).
 
 ## Contents
 
@@ -52,7 +52,7 @@ last_updated: "2026-09-07"
 
 | Item | Why |
 |------|-----|
-| WebKit / HTML webview / mermaid / KaTeX | [SECURITY.md](../../../SECURITY.md) forbids WebKit; wrapper left those in markdown-editor |
+| WebKit / HTML webview / mermaid / KaTeX | [SECURITY.md](../../../../SECURITY.md) forbids WebKit; wrapper left those in markdown-editor |
 | Commits / History Before\|After as markdown | Those panes are diffs of untrusted blobs |
 | Preview Find, GFM tables, task lists, footnotes, math | Defer |
 | Desktop handler as the viewer | After-bar **Open** already launches the default app |
@@ -288,6 +288,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | Archived after S0–S3 (2026-09-07) |
 | 1.0.3 | S3 shipped (fences + jailed images); archive next (2026-09-07) |
 | 1.0.2 | S2 shipped (Preview/Source); S3 next (2026-09-07) |
 | 1.0.1 | S1 shipped (parser IR); S2 next (2026-09-07) |

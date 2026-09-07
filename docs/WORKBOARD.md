@@ -1,14 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.89.0"
+version: "1.90.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/md-v1/OOO.md
+  - plan/archive/md-v1/OOO.md
   - plan/archive/repo-v6/OOO.md
   - plan/archive/repo-v5/OOO.md
   - ../kit/rules/workboard.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-07"
 # Workboard
 
 **Updated:** 2026-09-07  
-**Primary program:** md-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,25 +35,20 @@ last_updated: "2026-09-07"
 
 ---
 
-## Active program — md-v1
+## Active program — none
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Native GTK markdown Preview/Source on the Repository file pane (no WebKit) |
-| **L4 docs to update** | CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY.md |
-| **Optional annex** | [docs/plan/md-v1/](./plan/md-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+No multi-phase program is `active`. Last program **md-v1** is complete (annex archived).
 
-### Phases
+### Last program — md-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T20 | `done` | `5e07196` | Tracker: [md-v1/OOO.md](./plan/md-v1/OOO.md) |
-| S1 | Parser IR (`pulldown-cmark` 0.10; drop HTML) | `done` | `202f1f9` | T1–T8; [s1.md](./plan/md-v1/s1.md) |
-| S2 | Preview page + Preview/Source toggle | `done` | `1f545c2` | T9–T16; [s2.md](./plan/md-v1/s2.md) |
-| S3 | Fenced code + jailed local images | `done` | — | T17–T20; [s3.md](./plan/md-v1/s3.md) |
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | `5e07196` | Tracker: [archive/md-v1/OOO.md](./plan/archive/md-v1/OOO.md) |
+| S1 | Parser IR (`pulldown-cmark` 0.10; drop HTML) | `done` | `202f1f9` | T1–T8; [s1.md](./plan/archive/md-v1/s1.md) |
+| S2 | Preview page + Preview/Source toggle | `done` | `1f545c2` | T9–T16; [s2.md](./plan/archive/md-v1/s2.md) |
+| S3 | Fenced code + jailed local images | `done` | `01e7d2e` | T17–T20; [s3.md](./plan/archive/md-v1/s3.md) |
 
-### Last program — repo-v6 (complete)
+### Prior program — repo-v6 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -122,7 +117,8 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-07 **S3** Markdown fences and jailed images (T17–T20).
+- 2026-09-07 **md-v1 complete.** S3 fences and jailed images (`01e7d2e`); annex archived.
+- 2026-09-07 **S3** Markdown fences and jailed images (T17–T20) (`01e7d2e`).
 - 2026-09-07 **S2** Markdown Preview/Source (T9–T16) (`1f545c2`).
 - 2026-09-07 **S1** Markdown parser IR (T1–T8) (`202f1f9`).
 - 2026-09-07 Registered **md-v1**. S0 native markdown viewer + QA T1–T20 (`5e07196`).
@@ -136,7 +132,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 Registered **repo-v5**. S0 Repository tree file filter + QA T1–T12 (`4ee28d5`).
 - 2026-09-07 File view insets live with the Tools overlay spring (wrap frozen during motion).
 - 2026-09-07 **pane-v2 complete.** S3 no overlay drop shadow (`bd83e3d`); annex archived.
-- 2026-09-07 **S3** Tools overlay has no drop shadow (T9–T10) (`bd83e3d`).
 
 ---
 
@@ -154,11 +149,11 @@ last_updated: "2026-09-07"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| md-v1 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v6 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v5 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v2 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v4 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| repo-v3 | 2026-09-06 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 
 ---
@@ -167,7 +162,7 @@ last_updated: "2026-09-07"
 
 | Concern | Where |
 |---------|--------|
-| Native markdown Preview/Source | [md-v1](./plan/md-v1/) (active) |
+| Native markdown Preview/Source | [md-v1](./plan/archive/md-v1/) (archived) |
 | Prefix glob; Expand All / Collapse All | [repo-v6](./plan/archive/repo-v6/) (archived) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
 | Tools overlay spring, editor input, no drop shadow | [pane-v2](./plan/archive/pane-v2/) (archived) |
