@@ -9,17 +9,17 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../archive/md-v1/OOO.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../md-v1/OOO.md
 last_updated: "2026-09-08"
 ---
 
 # md-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md) — file text is untrusted; WebKit is forbidden.  
 **Predecessor:** [md-v1](../archive/md-v1/OOO.md) (Preview/Source, fences, jailed images).  

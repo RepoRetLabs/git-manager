@@ -1,16 +1,16 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.168.0"
+version: "1.169.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/md-v2/OOO.md
+  - plan/nav-v1/OOO.md
+  - plan/archive/md-v2/OOO.md
   - plan/archive/md-v1/OOO.md
-  - plan/archive/repo-v6/OOO.md
   - ../kit/rules/workboard.md
   - ../SECURITY.md
   - ../CHANGELOG.md
@@ -21,7 +21,7 @@ last_updated: "2026-09-08"
 # Workboard
 
 **Updated:** 2026-09-08  
-**Primary program:** md-v2  
+**Primary program:** nav-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,21 +35,28 @@ last_updated: "2026-09-08"
 
 ---
 
-## Active program — md-v2
+## Active program — nav-v1
 
-**Goal:** Native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).  
-**L4 on ship:** CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1`  
-**Optional annex:** [docs/plan/md-v2/](./plan/md-v2/)  
-**Gates:** `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post on S2–S3.
+**Goal:** Unify the left pane into **Files \| GitHub \| History** tabs (History as a tab; GitHub section parked; Commits relabeled GitHub; no Ctrl+Up/Down).  
+**L4 on ship:** CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY (if GitHub-mode-enter copy moves)  
+**Optional annex:** [docs/plan/nav-v1/](./plan/nav-v1/)  
+**Gates:** `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; certification pre/post on S1.
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + evaluation + QA T1–T20 | `done` | `aafe694` | Tracker: [md-v2/OOO.md](./plan/md-v2/OOO.md) |
-| S1 | GFM table IR (`ENABLE_TABLES`) | `done` | `a25afd8` | T1–T8; [s1.md](./plan/md-v2/s1.md) |
-| S2 | Heading underlines + inline code chips | `done` | `b0d4729` | T9–T14; [s2.md](./plan/md-v2/s2.md) |
-| S3 | Fence pre-panel + table Grid | `done` | `9021f4a` | T15–T20; [s3.md](./plan/md-v2/s3.md) |
+| S0 | Register annex + parked GitHub inventory + QA T1–T16 | `done` | — | Tracker: [nav-v1/OOO.md](./plan/nav-v1/OOO.md) |
+| S1 | Files \| GitHub \| History tabs; drop GitHub section and Ctrl+Up/Down | `active` | — | T1–T16 |
 
-### Last program — md-v1 (complete)
+### Last program — md-v2 (complete)
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + evaluation + QA T1–T20 | `done` | `aafe694` | Tracker: [archive/md-v2/OOO.md](./plan/archive/md-v2/OOO.md) |
+| S1 | GFM table IR (`ENABLE_TABLES`) | `done` | `a25afd8` | T1–T8; [s1.md](./plan/archive/md-v2/s1.md) |
+| S2 | Heading underlines + inline code chips | `done` | `b0d4729` | T9–T14; [s2.md](./plan/archive/md-v2/s2.md) |
+| S3 | Fence pre-panel + table Grid | `done` | `9021f4a` | T15–T20; [s3.md](./plan/archive/md-v2/s3.md) |
+
+### Prior program — md-v1 (complete)
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
@@ -127,6 +134,8 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Registered **nav-v1**. S0 Files \| GitHub \| History + parked GitHub inventory + QA T1–T16.
+- 2026-09-08 **md-v2 complete.** Annex archived.
 - 2026-09-08 Viewer/Split/Editor hover chip right-aligns so Editor is not clipped (T80).
 - 2026-09-08 File header vertical pad matches Repository | Commits tab bar (T79).
 - 2026-09-08 Discard fans over the path; chip track PRELIGHT shows Discard (T78).
@@ -190,11 +199,11 @@ last_updated: "2026-09-08"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| md-v2 | 2026-09-08 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` |
 | md-v1 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v6 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | repo-v5 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 | pane-v2 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| repo-v4 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 
 ---
@@ -203,7 +212,8 @@ last_updated: "2026-09-08"
 
 | Concern | Where |
 |---------|--------|
-| Native markdown Preview typography + GFM tables | [md-v2](./plan/md-v2/) (open) |
+| Left pane Files \| GitHub \| History tabs | [nav-v1](./plan/nav-v1/) (open) |
+| Native markdown Preview typography + GFM tables | [md-v2](./plan/archive/md-v2/) (archived) |
 | Native markdown Preview/Source | [md-v1](./plan/archive/md-v1/) (archived) |
 | Prefix glob; Expand All / Collapse All | [repo-v6](./plan/archive/repo-v6/) (archived) |
 | Repository tree file filter | [repo-v5](./plan/archive/repo-v5/) (archived) |
