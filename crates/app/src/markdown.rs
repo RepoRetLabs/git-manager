@@ -1987,7 +1987,7 @@ mod tests {
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(sizer.contains("min-width: 38px"));
         assert!(!sizer.contains("margin-end"));
-        assert!(EDITOR.contains("const FILE_ACTIONS_PATH_PAD: i32 = 20"));
+        assert!(EDITOR.contains("const FILE_ACTIONS_PATH_PAD: i32 = 24"));
         assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
         let compact = css_rule(
             CSS,

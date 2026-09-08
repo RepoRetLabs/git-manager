@@ -298,7 +298,7 @@ impl MdSplitLayout {
 }
 
 const FILE_CHROME_END_PAD: i32 = 8;
-const FILE_ACTIONS_PATH_PAD: i32 = 20;
+const FILE_ACTIONS_PATH_PAD: i32 = 24;
 
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
