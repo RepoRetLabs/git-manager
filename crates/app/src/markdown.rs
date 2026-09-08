@@ -1702,6 +1702,30 @@ mod tests {
     }
 
     #[test]
+    fn t58_covering_split_selects_viewer_before_disable() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let overlay = EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay");
+        let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+        let cover = body.find("covering_split.set(true)").expect("cover");
+        let sync = body.find("sync_md_view_buttons").expect("sync chrome");
+        let sensitive = body
+            .find("split_btn.set_sensitive(!open)")
+            .expect("sensitive");
+        assert!(
+            cover < sync && sync < sensitive,
+            "select Viewer while Split is still sensitive: {body}"
+        );
+        assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
+        assert!(!body.contains("MdViewMode::Editor"));
+        let sync_at = EDITOR.find("fn sync_md_view_buttons").expect("sync fn");
+        let sync_body = &EDITOR[sync_at..EDITOR.find("holds_preview_static").expect("static")];
+        assert!(sync_body.contains("tools_overlay.get() && self.covering_split.get()"));
+        assert!(sync_body.contains("MdViewMode::Preview"));
+    }
+
+    #[test]
     fn t57_split_tools_insets_header_chrome() {
         const EDITOR: &str = include_str!("editor.rs");
         let progress = EDITOR

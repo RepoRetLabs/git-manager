@@ -1155,6 +1155,9 @@ impl EditorPane {
     }
 
     /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
+    /// Covering-Split chrome only: select Viewer in the header before disabling
+    /// Split (GTK will not move a radio group off an insensitive active button).
+    /// `md_view` stays Split; the tuck owns the layout.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
@@ -1162,13 +1165,12 @@ impl EditorPane {
             self.covering_split.set(false);
             return;
         }
+        if open && self.md_view.get() == MdViewMode::Split {
+            self.covering_split.set(true);
+            self.sync_md_view_buttons();
+        }
         self.split_btn.set_sensitive(!open);
-        if open {
-            if self.md_view.get() == MdViewMode::Split {
-                self.covering_split.set(true);
-                self.sync_md_view_buttons();
-            }
-        } else if self.covering_split.get() {
+        if !open && self.covering_split.get() {
             self.sync_md_view_buttons();
         }
     }
