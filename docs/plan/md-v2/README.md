@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — program annex"
 description: Open md-v2 annex (native GTK markdown Preview typography, GFM pipe tables, fenced-code chrome). Live only while the workboard Optional annex field points here.
-version: "1.0.16"
+version: "1.0.17"
 status: current
 audience:
   - ai-agents

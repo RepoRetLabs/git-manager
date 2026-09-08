@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview inline code does not stack chip padding on a leading or trailing space (`added ` stays one gap, not two).
 - Reversed the inline-code pad-skip / forced-dark-amber follow-up; spacing and dark ink are back to the Monospace Adwaita amber chip.
 - Repository markdown Preview inline code is Monospace with Markdown Editor amber (`#cd9309` light / `#f8e45c` dark, or Adwaita preprocessor when it contrasts), a luma-aware chip, and kept spaces.
 - Repository markdown Preview table cells fill their columns so text wraps at the column edge, not in a narrow inner label that left empty space beside the text.
