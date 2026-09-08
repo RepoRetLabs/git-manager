@@ -1702,6 +1702,25 @@ mod tests {
     }
 
     #[test]
+    fn t57_split_tools_insets_header_chrome() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let progress = EDITOR
+            .find("pub(crate) fn set_tools_progress")
+            .expect("progress");
+        let body = &EDITOR[progress
+            ..EDITOR
+                .find("pub(crate) fn on_tools_overlay")
+                .expect("overlay")];
+        assert!(body.contains("sync_chrome_tools_inset"));
+        assert!(body.contains("covering_split.get()"));
+        assert!(body.contains("tools_empty_inset"));
+        assert!(body.contains("header_row"));
+        assert!(body.contains("set_margin_end"));
+        assert!(body.contains("search_bar"));
+        assert!(EDITOR.contains("FILE_CHROME_END_PAD"));
+    }
+
+    #[test]
     fn t15_ctrl_f_stays_editor_find() {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));

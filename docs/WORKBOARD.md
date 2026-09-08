@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.140.0"
+version: "1.141.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Split Tools inset keeps Viewer / Split / Editor header buttons visible (T57).
 - 2026-09-08 Markdown Editor-only keeps wrap during the Tools inset (T56).
 - 2026-09-08 Tools overlay keeps Editor-only markdown in Editor (T55).
 - 2026-09-08 Split tuck keeps word wrap on while Editor is hidden (T54).

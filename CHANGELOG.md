@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening the Tools pane from markdown Split no longer covers the Viewer / Split / Editor header buttons (the file header insets with the overlay; Viewer stays full-width).
 - Opening or closing the Tools pane while a markdown file is in Editor no longer turns word wrap off for the inset animation.
 - Opening the Tools pane while a markdown file is in Editor (not Split) no longer switches to Viewer.
 - Markdown Split keeps word wrap on for the whole Tools tuck (hide, while hidden, and slide-back). Wrap is not frozen after the Editor is behind Viewer.

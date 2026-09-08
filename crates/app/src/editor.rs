@@ -296,6 +296,8 @@ impl MdSplitLayout {
     }
 }
 
+const FILE_CHROME_END_PAD: i32 = 8;
+
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -382,7 +384,7 @@ impl EditorPane {
         let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
         let header_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         header_row.set_margin_start(8);
-        header_row.set_margin_end(8);
+        header_row.set_margin_end(FILE_CHROME_END_PAD);
         header_row.set_margin_top(8);
         header_row.set_margin_bottom(4);
         header_row.set_visible(false);
@@ -1137,6 +1139,19 @@ impl EditorPane {
                 self.md_split_layout.layout_changed();
             }
         }
+        self.sync_chrome_tools_inset(progress);
+    }
+
+    /// Split keeps the Viewer host full-width; inset header chrome so Viewer /
+    /// Split / Editor (and Save) stay in the uncovered band.
+    fn sync_chrome_tools_inset(&self, progress: f64) {
+        let extra = if self.covering_split.get() {
+            pane::tools_empty_inset(progress, self.stack.width())
+        } else {
+            0
+        };
+        self.header_row.set_margin_end(FILE_CHROME_END_PAD + extra);
+        self.search_bar.set_margin_end(extra);
     }
 
     /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
