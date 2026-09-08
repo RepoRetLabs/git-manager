@@ -423,10 +423,6 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   transition: min-width 160ms ease;
 }
 
-.file-actions-sizer.file-actions-expanded {
-  min-width: 72px;
-}
-
 .file-actions {
   background-color: alpha(@theme_fg_color, 0.08);
   border-radius: 999px;

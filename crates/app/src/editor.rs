@@ -845,6 +845,11 @@ impl EditorPane {
             pane,
             move |_| pane.sync_dirty()
         ));
+        pane.file_actions.connect_state_flags_changed(clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.refresh_file_actions_hot()
+        ));
         pane.save.connect_state_flags_changed(clone!(
             #[strong]
             pane,
@@ -1036,8 +1041,6 @@ impl EditorPane {
         } else {
             self.file_actions.remove_css_class("file-actions-dirty");
             self.file_actions.remove_css_class("file-actions-expanded");
-            self.file_actions_sizer
-                .remove_css_class("file-actions-expanded");
             self.discard.set_width_request(0);
             self.save.remove_css_class("accent");
         }
@@ -1049,7 +1052,11 @@ impl EditorPane {
     }
 
     fn refresh_file_actions_hot(&self) {
-        let hot = self.save.state_flags().contains(gtk::StateFlags::PRELIGHT)
+        let hot = self
+            .file_actions
+            .state_flags()
+            .contains(gtk::StateFlags::PRELIGHT)
+            || self.save.state_flags().contains(gtk::StateFlags::PRELIGHT)
             || self
                 .discard
                 .state_flags()
@@ -1063,14 +1070,10 @@ impl EditorPane {
             self.file_actions.has_css_class("file-actions-dirty") && self.file_actions_hot.get();
         if open {
             self.file_actions.add_css_class("file-actions-expanded");
-            self.file_actions_sizer
-                .add_css_class("file-actions-expanded");
             self.discard.set_width_request(-1);
             self.discard.set_opacity(1.0);
         } else {
             self.file_actions.remove_css_class("file-actions-expanded");
-            self.file_actions_sizer
-                .remove_css_class("file-actions-expanded");
             self.discard.set_width_request(0);
             self.discard.set_opacity(0.0);
         }

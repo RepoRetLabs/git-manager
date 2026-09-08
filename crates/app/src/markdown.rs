@@ -1926,8 +1926,7 @@ mod tests {
         assert!(!sizer.contains('#'));
         assert!(EDITOR.contains("FILE_ACTIONS_PATH_PAD"));
         assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
-        let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
-        assert!(grown.contains("min-width: 72px"));
+        assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
         assert!(EDITOR.contains("file-actions-dirty"));
         assert!(EDITOR.contains("pane.sync_dirty()"));
         assert!(EDITOR.contains("fn sync_file_actions_fanout"));
@@ -1940,18 +1939,13 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
         let fan_body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-        assert!(fan_body.contains("file_actions_sizer"));
         assert!(fan_body.contains("add_css_class(\"file-actions-expanded\")"));
         assert!(fan_body.contains("remove_css_class(\"file-actions-expanded\")"));
+        assert!(!fan_body.contains("file_actions_sizer"));
         assert!(EDITOR.contains("pane.sync_dirty()"));
         assert!(EDITOR.contains("StateFlags::PRELIGHT"));
-        let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
-        let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-        assert!(body.contains("file_actions_sizer"));
-        assert!(body.contains("remove_css_class(\"file-actions-expanded\")"));
-        let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
-        assert!(grown.contains("min-width: 72px"));
-        assert!(!grown.contains('#'));
+        assert!(EDITOR.contains("file_actions.connect_state_flags_changed"));
+        assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(!sizer.contains("margin-end"));
         assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
@@ -2132,6 +2126,24 @@ mod tests {
         assert!(EDITOR.contains("discard.set_width_request(0)"));
         assert!(body.contains("set_width_request(-1)"));
         assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
+    }
+
+    #[test]
+    fn t78_discard_fan_out_does_not_grow_path_sizer() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
+        let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
+        assert!(!body.contains("file_actions_sizer"));
+        assert!(EDITOR.contains("file_actions.connect_state_flags_changed"));
+        let refresh = EDITOR.find("fn refresh_file_actions_hot").expect("refresh");
+        let refresh_body = &EDITOR[refresh..fan];
+        assert!(refresh_body.contains("file_actions"));
+        assert!(refresh_body.contains("StateFlags::PRELIGHT"));
+        assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
+        let sizer = css_rule(CSS, ".file-actions-sizer {");
+        assert!(sizer.contains("min-width: 38px"));
+        assert!(!sizer.contains('#'));
     }
 
     #[test]
