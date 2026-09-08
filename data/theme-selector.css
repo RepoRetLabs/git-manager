@@ -379,6 +379,10 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   line-height: 1.5;
 }
 
+.repo-md label link {
+  color: @accent_color;
+}
+
 .repo-md-h1,
 .repo-md-h2,
 .repo-md-h3,

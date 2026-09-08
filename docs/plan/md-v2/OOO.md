@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.22"
+version: "1.0.23"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
 | Quote 3px start border | Already `.repo-md-quote` | Redo quotes |
 | Jailed local images | Already S3 md-v1 | Remote `Picture` |
+| `[text](#id)` / `[text](./a.md)` clickable | In-flow `<a href>` + `activate-link`; GitHub-style slugs; jailed worktree open | WebKit navigation; wiki `[[links]]` |
 
 **Inline split:** paragraphs with `MdInline::Code` split like images already do (`md_inlines_widget`): text runs stay markup Labels; each Code is its own chip Label. gtk4 0.11 has no `WrapBox`; wrap at run boundaries.
 
@@ -168,6 +169,10 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T32 | Inline code is `Monospace`; no chip pads; IR keeps authored spaces between backticks | polish | unit |
 | T33 | Inline-code markup refreshes on `notify::dark` in place (no Preview rebuild that destroys fences) | polish | unit (`include_str`) |
 | T34 | Preview/Source remaps existing fences unless the buffer changed; GtkSourceView is parented before `set_text` and has a height request | polish | unit (`include_str`) |
+| T35 | Heading slugs are GitHub-style (`Hello World` → `hello-world`); duplicates get `-1`, `-2` | polish | unit |
+| T36 | `#fragment` and `http(s)`/`mailto:` classify; `javascript:` / `file:` denied | polish | unit |
+| T37 | Relative / `/root` / `../` file hrefs jail to the worktree; `.git` and escape denied | polish | unit |
+| T38 | Preview links are in-flow `<a href>`; `activate-link` handles fragment / worktree / UriLauncher; no `write_file` | polish | unit (`include_str`) |
 
 ---
 
@@ -325,6 +330,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.23 | T35–T38 Preview heading and worktree file links (2026-09-07) |
 | 1.0.22 | T33/T34 keep GtkSourceView fences across Preview/Source and theme (2026-09-07) |
 | 1.0.21 | T34 fenced code keeps height across Preview/Source and theme (2026-09-07) |
 | 1.0.20 | T33 Preview inline code follows light/dark (2026-09-07) |

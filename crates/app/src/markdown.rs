@@ -1,6 +1,7 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
 //! GFM pipe tables use `Options::ENABLE_TABLES` only.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
@@ -82,10 +83,216 @@ pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
         return None;
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("javascript:") || lower.starts_with("data:") {
+    if lower.starts_with("javascript:")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+        || lower.starts_with("vbscript:")
+    {
         return None;
     }
     Some(trimmed)
+}
+
+/// Where a Preview link click should go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MdLinkTarget {
+    Fragment(String),
+    Worktree {
+        rel: PathBuf,
+        fragment: Option<String>,
+    },
+    External(String),
+    Deny,
+}
+
+/// Classify a sanitized href. Local files are jailed to `workdir`.
+#[must_use]
+pub fn classify_md_link(
+    href: &str,
+    workdir: Option<&Path>,
+    file_rel: Option<&Path>,
+) -> MdLinkTarget {
+    let Some(href) = sanitize_md_ref(href) else {
+        return MdLinkTarget::Deny;
+    };
+    let (base, fragment) = split_md_href(href);
+    if let Some(slug) = fragment.as_ref() {
+        if base.is_empty() {
+            return MdLinkTarget::Fragment(slug.clone());
+        }
+    }
+    if md_is_external_href(&base) {
+        return MdLinkTarget::External(href.to_string());
+    }
+    if md_href_scheme(&base).is_some() {
+        return MdLinkTarget::Deny;
+    }
+    let (Some(workdir), Some(file_rel)) = (workdir, file_rel) else {
+        return MdLinkTarget::Deny;
+    };
+    let Some(rel) = resolve_md_file(workdir, file_rel, &base) else {
+        return MdLinkTarget::Deny;
+    };
+    if fragment.is_some() && rel == file_rel {
+        return MdLinkTarget::Fragment(fragment.unwrap_or_default());
+    }
+    MdLinkTarget::Worktree { rel, fragment }
+}
+
+/// GitHub-style heading slug (no duplicate suffix). Empty text becomes `section`.
+#[must_use]
+pub fn heading_slug(text: &str) -> String {
+    let mut out = String::new();
+    let mut pending_dash = false;
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        if ch.is_alphanumeric() || ch == '_' {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            out.push(ch);
+        } else if ch.is_whitespace() || ch == '-' {
+            pending_dash = true;
+        }
+    }
+    if out.is_empty() {
+        "section".into()
+    } else {
+        out
+    }
+}
+
+/// `foo`, then `foo-1`, `foo-2`, … in document order.
+pub fn unique_heading_slug(base: &str, seen: &mut HashMap<String, u32>) -> String {
+    let count = seen.get(base).copied().unwrap_or(0);
+    let slug = if count == 0 {
+        base.to_string()
+    } else {
+        format!("{base}-{count}")
+    };
+    seen.insert(base.to_string(), count + 1);
+    slug
+}
+
+/// Plain text of inlines (heading titles, image alt).
+#[must_use]
+pub fn inlines_plain(inlines: &[MdInline]) -> String {
+    let mut out = String::new();
+    write_plain(inlines, &mut out);
+    out
+}
+
+/// Resolve a markdown file href against the open file’s directory, then jail.
+/// Leading `/` is worktree-root relative. `..` that would leave the tree is denied.
+#[must_use]
+pub fn resolve_md_file(workdir: &Path, file_rel: &Path, href: &str) -> Option<PathBuf> {
+    let href = sanitize_md_ref(href)?;
+    if md_is_external_href(href) || md_href_scheme(href).is_some() {
+        return None;
+    }
+    let joined = if href.starts_with('/') {
+        PathBuf::from(href.trim_start_matches('/'))
+    } else {
+        match file_rel.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.join(href),
+            _ => PathBuf::from(href),
+        }
+    };
+    let normalized = normalize_md_rel(&joined)?;
+    let abs = workdir::jail_abs(workdir, &normalized).ok()?;
+    if abs.is_dir() {
+        return None;
+    }
+    let root = workdir::jail_abs(workdir, Path::new("")).ok()?;
+    abs.strip_prefix(&root).ok().map(Path::to_path_buf)
+}
+
+fn split_md_href(href: &str) -> (String, Option<String>) {
+    if let Some(scheme) = md_href_scheme(href) {
+        if scheme.eq_ignore_ascii_case("mailto") {
+            return (href.to_string(), None);
+        }
+    }
+    if let Some(rest) = href.strip_prefix('#') {
+        return (String::new(), Some(unescape_md_fragment(rest)));
+    }
+    match href.find('#') {
+        Some(idx) => (
+            href[..idx].to_string(),
+            Some(unescape_md_fragment(&href[idx + 1..])),
+        ),
+        None => (href.to_string(), None),
+    }
+}
+
+fn unescape_md_fragment(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (from_hex(bytes[i + 1]), from_hex(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_string())
+}
+
+fn from_hex(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn md_href_scheme(href: &str) -> Option<&str> {
+    let colon = href.find(':')?;
+    let scheme = &href[..colon];
+    if scheme.is_empty() {
+        return None;
+    }
+    let valid = scheme.bytes().enumerate().all(|(i, b)| {
+        if i == 0 {
+            b.is_ascii_alphabetic()
+        } else {
+            b.is_ascii_alphanumeric() || b == b'+' || b == b'-' || b == b'.'
+        }
+    });
+    valid.then_some(scheme)
+}
+
+fn md_is_external_href(href: &str) -> bool {
+    let Some(scheme) = md_href_scheme(href) else {
+        return false;
+    };
+    scheme.eq_ignore_ascii_case("http")
+        || scheme.eq_ignore_ascii_case("https")
+        || scheme.eq_ignore_ascii_case("mailto")
+}
+
+fn normalize_md_rel(rel: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for component in rel.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(name) if name != ".git" => out.push(name),
+            Component::Normal(_) => return None,
+            Component::ParentDir => {
+                if !out.pop() {
+                    return None;
+                }
+            }
+            Component::Prefix(_) | Component::RootDir => return None,
+        }
+    }
+    Some(out)
 }
 
 /// Resolve a markdown image against the open file’s directory, then jail.
@@ -418,12 +625,6 @@ fn collect_text(events: &[Event<'_>]) -> String {
     body
 }
 
-fn inlines_plain(inlines: &[MdInline]) -> String {
-    let mut out = String::new();
-    write_plain(inlines, &mut out);
-    out
-}
-
 fn write_plain(inlines: &[MdInline], out: &mut String) {
     for inline in inlines {
         match inline {
@@ -637,6 +838,97 @@ mod tests {
         assert!(children
             .iter()
             .any(|n| matches!(n, MdInline::Image { src, .. } if src == "./a.png")));
+        assert!(sanitize_md_ref("blob:foo").is_none());
+        assert!(sanitize_md_ref("vbscript:x").is_none());
+    }
+
+    #[test]
+    fn t35_heading_slug_is_github_style() {
+        assert_eq!(heading_slug("Hello World"), "hello-world");
+        assert_eq!(heading_slug("Foo, bar!"), "foo-bar");
+        assert_eq!(heading_slug("  spaced  out  "), "spaced-out");
+        assert_eq!(heading_slug(""), "section");
+        assert_eq!(heading_slug("***"), "section");
+        assert_eq!(heading_slug("C++"), "c");
+        assert_eq!(heading_slug("under_score"), "under_score");
+        let mut seen = HashMap::new();
+        assert_eq!(unique_heading_slug("foo", &mut seen), "foo");
+        assert_eq!(unique_heading_slug("foo", &mut seen), "foo-1");
+        assert_eq!(unique_heading_slug("bar", &mut seen), "bar");
+        assert_eq!(unique_heading_slug("foo", &mut seen), "foo-2");
+    }
+
+    #[test]
+    fn t36_classify_fragment_and_external_links() {
+        assert_eq!(
+            classify_md_link("#Hello-World", None, None),
+            MdLinkTarget::Fragment("Hello-World".into())
+        );
+        assert_eq!(
+            classify_md_link("#foo%20bar", None, None),
+            MdLinkTarget::Fragment("foo bar".into())
+        );
+        assert!(matches!(
+            classify_md_link("https://example.com/a", None, None),
+            MdLinkTarget::External(uri) if uri == "https://example.com/a"
+        ));
+        assert!(matches!(
+            classify_md_link("mailto:a@b.c", None, None),
+            MdLinkTarget::External(_)
+        ));
+        assert_eq!(
+            classify_md_link("file:///etc/passwd", None, None),
+            MdLinkTarget::Deny
+        );
+        assert_eq!(
+            classify_md_link("javascript:alert(1)", None, None),
+            MdLinkTarget::Deny
+        );
+        let blocks = parse_markdown("[here](#intro)\n");
+        let MdBlock::Paragraph(children) = &blocks[0] else {
+            panic!("paragraph");
+        };
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Link { href, .. } if href == "#intro")));
+    }
+
+    #[test]
+    fn t37_resolve_md_file_jails_relative_and_dotdot() {
+        let tmp = tempfile::tempdir().expect("tmp");
+        std::fs::create_dir_all(tmp.path().join("docs")).expect("docs");
+        std::fs::write(tmp.path().join("README.md"), "root").expect("readme");
+        std::fs::write(tmp.path().join("docs/a.md"), "a").expect("a");
+        std::fs::write(tmp.path().join("docs/b.md"), "b").expect("b");
+        assert_eq!(
+            resolve_md_file(tmp.path(), Path::new("docs/a.md"), "b.md").as_deref(),
+            Some(Path::new("docs/b.md"))
+        );
+        assert_eq!(
+            resolve_md_file(tmp.path(), Path::new("docs/a.md"), "../README.md").as_deref(),
+            Some(Path::new("README.md"))
+        );
+        assert_eq!(
+            resolve_md_file(tmp.path(), Path::new("docs/a.md"), "/README.md").as_deref(),
+            Some(Path::new("README.md"))
+        );
+        assert!(resolve_md_file(tmp.path(), Path::new("docs/a.md"), "../../etc/passwd").is_none());
+        assert!(resolve_md_file(tmp.path(), Path::new("docs/a.md"), ".git/config").is_none());
+        assert_eq!(
+            classify_md_link(
+                "../README.md#Hello",
+                Some(tmp.path()),
+                Some(Path::new("docs/a.md"))
+            ),
+            MdLinkTarget::Worktree {
+                rel: PathBuf::from("README.md"),
+                fragment: Some("Hello".into()),
+            }
+        );
+        assert_eq!(
+            classify_md_link("#intro", Some(tmp.path()), Some(Path::new("docs/a.md"))),
+            MdLinkTarget::Fragment("intro".into())
+        );
     }
 
     #[test]
@@ -881,6 +1173,32 @@ mod tests {
     }
 
     #[test]
+    fn t38_preview_links_are_in_flow_anchors() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let markup = EDITOR.find("fn inline_markup").expect("markup");
+        let arm = &EDITOR[markup..EDITOR.find("fn find_icon_button").expect("find")];
+        assert!(arm.contains("<a href="));
+        assert!(!arm.contains("</u> ("));
+        assert!(EDITOR.contains("connect_activate_link"));
+        assert!(EDITOR.contains("fn md_handle_link"));
+        assert!(EDITOR.contains("fn md_jump_fragment"));
+        assert!(EDITOR.contains("MdLinkTarget::Fragment"));
+        assert!(EDITOR.contains("MdLinkTarget::Worktree"));
+        assert!(EDITOR.contains("UriLauncher"));
+        let handle = EDITOR.find("fn md_handle_link").expect("handle");
+        let handle_body = &EDITOR[handle..EDITOR.find("fn md_jump_fragment").expect("jump")];
+        assert!(!handle_body.contains("write_file"));
+        assert!(EDITOR.contains("classify_md_link"));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let link = css_rule(CSS, ".repo-md label link {");
+        assert!(
+            link.contains("@accent_color"),
+            "preview links use the accent: {link}"
+        );
+        assert!(!link.contains('#'));
+    }
+
+    #[test]
     fn t14_preview_toggle_does_not_write_file() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR
@@ -1002,7 +1320,7 @@ mod tests {
     #[test]
     fn t9_heading_classes_are_repo_md() {
         const EDITOR: &str = include_str!("editor.rs");
-        let arm_at = EDITOR.find("MdBlock::Heading").expect("heading");
+        let arm_at = EDITOR.find("MdBlock::Heading { level").expect("heading");
         let arm = &EDITOR[arm_at..arm_at + 280];
         assert!(arm.contains("md_heading_class"));
         assert!(!arm.contains("title-1"));

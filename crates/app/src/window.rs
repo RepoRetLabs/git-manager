@@ -1849,6 +1849,14 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             save_file.set_enabled(dirty);
         });
     }
+    reload.editor.connect_open_path(clone!(
+        #[strong]
+        reload,
+        move |rel, fragment| {
+            reload.editor.set_pending_fragment(fragment);
+            select_tree_path(&reload, rel, true);
+        }
+    ));
     glib::timeout_add_local(
         Duration::from_secs(1),
         clone!(
@@ -6649,6 +6657,7 @@ fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
 fn present_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
     if reload.editor.shows(&file.rel) {
         reload.content_host.set_visible_child_name("editor");
+        reload.editor.jump_pending_fragment();
         return;
     }
     reload.content_host.set_visible_child_name("editor");

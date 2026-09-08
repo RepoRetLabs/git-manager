@@ -1,6 +1,7 @@
 //! Repository tab single-pane file. Not Before/After, not hunk paint.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,7 +15,7 @@ use gtk::prelude::{Cast, EditableExt, GridExt, TextBufferExt, TextViewExt, Widge
 use sourceview5::prelude::*;
 
 use crate::chrome;
-use crate::markdown::{self, MdAlign, MdBlock, MdInline};
+use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
 use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::theme;
 
@@ -179,6 +180,7 @@ pub(crate) struct EditorPane {
     source_btn: gtk::ToggleButton,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
+    md_nav: MdPreviewNav,
 }
 
 impl EditorPane {
@@ -504,6 +506,15 @@ impl EditorPane {
         let current_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
         let md_workdir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
         let md_painted: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+        let md_nav = MdPreviewNav {
+            workdir: md_workdir.clone(),
+            file_rel: current_rel.clone(),
+            md_box: md_box.clone(),
+            md_scroll: md_scroll.clone(),
+            headings: Rc::new(RefCell::new(HashMap::new())),
+            on_open_path: Rc::new(RefCell::new(None)),
+            pending_fragment: Rc::new(RefCell::new(None)),
+        };
         preview_btn.connect_toggled(clone!(
             #[strong]
             pages,
@@ -512,11 +523,9 @@ impl EditorPane {
             #[strong]
             buf,
             #[strong]
-            current_rel,
-            #[strong]
-            md_workdir,
-            #[strong]
             md_painted,
+            #[strong]
+            md_nav,
             move |btn| {
                 if !btn.is_active() {
                     return;
@@ -524,12 +533,7 @@ impl EditorPane {
                 pages.set_visible_child_name("markdown");
                 let text = buf_text(&buf);
                 if md_painted.borrow().as_deref() != Some(text.as_str()) {
-                    fill_markdown_preview(
-                        &md_box,
-                        &text,
-                        md_workdir.borrow().as_deref(),
-                        current_rel.borrow().as_deref(),
-                    );
+                    fill_markdown_preview(&md_box, &text, &md_nav);
                     md_painted.replace(Some(text));
                 }
             }
@@ -599,6 +603,7 @@ impl EditorPane {
             source_btn,
             md_workdir,
             md_painted,
+            md_nav,
         }
     }
 
@@ -652,6 +657,32 @@ impl EditorPane {
 
     pub(crate) fn connect_dirty_changed(&self, f: impl Fn(bool) + 'static) {
         *self.on_dirty.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn connect_open_path(&self, f: impl Fn(&Path, Option<&str>) + 'static) {
+        *self.md_nav.on_open_path.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn set_pending_fragment(&self, slug: Option<&str>) {
+        self.md_nav
+            .pending_fragment
+            .replace(slug.filter(|s| !s.is_empty()).map(str::to_string));
+    }
+
+    pub(crate) fn jump_pending_fragment(&self) {
+        let Some(slug) = self.md_nav.pending_fragment.borrow().clone() else {
+            return;
+        };
+        if md_jump_fragment(&self.md_nav, &slug) {
+            self.md_nav.pending_fragment.replace(None);
+        } else {
+            let nav = self.md_nav.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(slug) = nav.pending_fragment.borrow_mut().take() {
+                    let _ = md_jump_fragment(&nav, &slug);
+                }
+            });
+        }
     }
 
     pub(crate) fn mark_saved(&self) {
@@ -776,12 +807,7 @@ impl EditorPane {
 
     fn rebuild_markdown_preview(&self) {
         let text = self.buffer_text();
-        fill_markdown_preview(
-            &self.md_box,
-            &text,
-            self.md_workdir.borrow().as_deref(),
-            self.current_rel.borrow().as_deref(),
-        );
+        fill_markdown_preview(&self.md_box, &text, &self.md_nav);
         self.md_painted.replace(Some(text));
     }
 
@@ -896,35 +922,57 @@ fn clear_box(box_: &gtk::Box) {
     }
 }
 
-fn fill_markdown_preview(
-    host: &gtk::Box,
-    text: &str,
-    workdir: Option<&Path>,
-    file_rel: Option<&Path>,
-) {
+#[derive(Clone)]
+struct MdPreviewNav {
+    workdir: Rc<RefCell<Option<PathBuf>>>,
+    file_rel: Rc<RefCell<Option<PathBuf>>>,
+    md_box: gtk::Box,
+    md_scroll: gtk::ScrolledWindow,
+    headings: Rc<RefCell<HashMap<String, gtk::Widget>>>,
+    on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
+    pending_fragment: Rc<RefCell<Option<String>>>,
+}
+
+fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     clear_box(host);
+    nav.headings.borrow_mut().clear();
+    let mut seen: HashMap<String, u32> = HashMap::new();
     for block in markdown::parse_markdown(text) {
-        host.append(&md_block_widget(&block, workdir, file_rel));
+        let widget = md_block_widget(&block, nav);
+        if let MdBlock::Heading { children, .. } = &block {
+            let base = markdown::heading_slug(&markdown::inlines_plain(children));
+            let slug = markdown::unique_heading_slug(&base, &mut seen);
+            nav.headings.borrow_mut().insert(slug, widget.clone());
+        }
+        host.append(&widget);
+    }
+    if let Some(slug) = nav.pending_fragment.borrow().clone() {
+        if md_jump_fragment(nav, &slug) {
+            nav.pending_fragment.replace(None);
+        } else {
+            let nav = nav.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(slug) = nav.pending_fragment.borrow_mut().take() {
+                    let _ = md_jump_fragment(&nav, &slug);
+                }
+            });
+        }
     }
 }
 
-fn md_block_widget(
-    block: &MdBlock,
-    workdir: Option<&Path>,
-    file_rel: Option<&Path>,
-) -> gtk::Widget {
+fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
     match block {
         MdBlock::Heading { level, children } => {
-            let widget = md_inlines_widget(children, workdir, file_rel);
+            let widget = md_inlines_widget(children, nav);
             widget.add_css_class(md_heading_class(*level));
             widget
         }
-        MdBlock::Paragraph(children) => md_inlines_widget(children, workdir, file_rel),
+        MdBlock::Paragraph(children) => md_inlines_widget(children, nav),
         MdBlock::Quote(inner) => {
             let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
             box_.add_css_class("repo-md-quote");
             for child in inner {
-                box_.append(&md_block_widget(child, workdir, file_rel));
+                box_.append(&md_block_widget(child, nav));
             }
             box_.upcast()
         }
@@ -945,7 +993,7 @@ fn md_block_widget(
                 let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
                 col.set_hexpand(true);
                 for child in item {
-                    col.append(&md_block_widget(child, workdir, file_rel));
+                    col.append(&md_block_widget(child, nav));
                 }
                 row.append(&bullet);
                 row.append(&col);
@@ -958,7 +1006,7 @@ fn md_block_widget(
             alignments,
             header,
             rows,
-        } => md_table_widget(alignments, header, rows, workdir, file_rel),
+        } => md_table_widget(alignments, header, rows, nav),
         MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
     }
 }
@@ -1277,8 +1325,7 @@ fn md_table_widget(
     alignments: &[MdAlign],
     header: &[Vec<MdInline>],
     rows: &[Vec<Vec<MdInline>>],
-    workdir: Option<&Path>,
-    file_rel: Option<&Path>,
+    nav: &MdPreviewNav,
 ) -> gtk::Widget {
     let n_cols = md_table_column_count(alignments, header, rows);
     let last_row_is_header = rows.is_empty();
@@ -1303,8 +1350,7 @@ fn md_table_widget(
                 true,
                 col + 1 == n_cols,
                 last_row_is_header,
-                workdir,
-                file_rel,
+                nav,
             ),
             col as i32,
             0,
@@ -1318,15 +1364,7 @@ fn md_table_widget(
             let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
             let children = row.get(col).map(Vec::as_slice).unwrap_or(&[]);
             grid.attach(
-                &md_table_cell(
-                    children,
-                    align,
-                    false,
-                    col + 1 == n_cols,
-                    last_row,
-                    workdir,
-                    file_rel,
-                ),
+                &md_table_cell(children, align, false, col + 1 == n_cols, last_row, nav),
                 col as i32,
                 (row_i + 1) as i32,
                 1,
@@ -1343,8 +1381,7 @@ fn md_table_cell(
     header: bool,
     last_col: bool,
     last_row: bool,
-    workdir: Option<&Path>,
-    file_rel: Option<&Path>,
+    nav: &MdPreviewNav,
 ) -> gtk::Widget {
     let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cell.add_css_class(if header { "repo-md-th" } else { "repo-md-td" });
@@ -1357,7 +1394,7 @@ fn md_table_cell(
     cell.set_hexpand(true);
     cell.set_vexpand(false);
     cell.set_halign(gtk::Align::Fill);
-    let inner = md_inlines_widget(children, workdir, file_rel);
+    let inner = md_inlines_widget(children, nav);
     inner.set_hexpand(true);
     if let Some(label) = inner.downcast_ref::<gtk::Label>() {
         label.set_halign(gtk::Align::Fill);
@@ -1403,13 +1440,9 @@ fn md_heading_class(level: u8) -> &'static str {
     }
 }
 
-fn md_inlines_widget(
-    nodes: &[MdInline],
-    workdir: Option<&Path>,
-    file_rel: Option<&Path>,
-) -> gtk::Widget {
+fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
     if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
-        return md_flow_label(nodes).upcast();
+        return md_flow_label(nodes, nav).upcast();
     }
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let mut run: Vec<MdInline> = Vec::new();
@@ -1417,11 +1450,13 @@ fn md_inlines_widget(
         match node {
             MdInline::Image { src, alt } => {
                 if !run.is_empty() {
-                    box_.append(&md_flow_label(&run));
+                    box_.append(&md_flow_label(&run, nav));
                     run.clear();
                 }
+                let workdir = nav.workdir.borrow().clone();
+                let file_rel = nav.file_rel.borrow().clone();
                 if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
-                    if let Some(abs) = markdown::resolve_md_image(workdir, file_rel, src) {
+                    if let Some(abs) = markdown::resolve_md_image(&workdir, &file_rel, src) {
                         let picture = gtk::Picture::for_filename(&abs);
                         picture.set_can_shrink(true);
                         picture.set_content_fit(gtk::ContentFit::ScaleDown);
@@ -1438,7 +1473,7 @@ fn md_inlines_widget(
         }
     }
     if !run.is_empty() {
-        box_.append(&md_flow_label(&run));
+        box_.append(&md_flow_label(&run, nav));
     }
     box_.upcast()
 }
@@ -1576,7 +1611,7 @@ fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
     )
 }
 
-fn md_flow_label(nodes: &[MdInline]) -> gtk::Label {
+fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
     let label = md_label_shell();
     let nodes = Rc::new(nodes.to_vec());
     md_apply_flow_markup(&label, nodes.as_slice());
@@ -1587,12 +1622,82 @@ fn md_flow_label(nodes: &[MdInline]) -> gtk::Label {
         nodes,
         move |_| md_apply_flow_markup(&label, nodes.as_slice())
     ));
+    label.connect_activate_link(glib::clone!(
+        #[strong]
+        nav,
+        move |label, uri| {
+            md_handle_link(label, &nav, uri);
+            glib::Propagation::Stop
+        }
+    ));
     label
 }
 
 fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
     let colors = md_code_colors(label);
     apply_markup(label, &inline_markup(nodes, colors.as_ref()));
+}
+
+fn pango_href_attr(href: &str) -> String {
+    glib::markup_escape_text(href)
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn md_handle_link(widget: &impl gtk::prelude::IsA<gtk::Widget>, nav: &MdPreviewNav, uri: &str) {
+    let workdir = nav.workdir.borrow().clone();
+    let file_rel = nav.file_rel.borrow().clone();
+    match markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref()) {
+        MdLinkTarget::Fragment(slug) => {
+            if !md_jump_fragment(nav, &slug) {
+                let nav = nav.clone();
+                glib::idle_add_local_once(move || {
+                    let _ = md_jump_fragment(&nav, &slug);
+                });
+            }
+        }
+        MdLinkTarget::Worktree { rel, fragment } => {
+            if let Some(hook) = nav.on_open_path.borrow().clone() {
+                hook(&rel, fragment.as_deref());
+            }
+        }
+        MdLinkTarget::External(uri) => md_open_external(widget, &uri),
+        MdLinkTarget::Deny => {}
+    }
+}
+
+fn md_jump_fragment(nav: &MdPreviewNav, slug: &str) -> bool {
+    let widget = nav
+        .headings
+        .borrow()
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(slug))
+        .map(|(_, widget)| widget.clone());
+    let Some(widget) = widget else {
+        return false;
+    };
+    md_scroll_to_widget(&nav.md_scroll, &nav.md_box, &widget)
+}
+
+fn md_scroll_to_widget(
+    scroll: &gtk::ScrolledWindow,
+    host: &gtk::Box,
+    target: &gtk::Widget,
+) -> bool {
+    let Some(bounds) = target.compute_bounds(host) else {
+        return false;
+    };
+    let vadj = scroll.vadjustment();
+    let max = (vadj.upper() - vadj.page_size()).max(0.0);
+    vadj.set_value(f64::from(bounds.y()).clamp(0.0, max));
+    true
+}
+
+fn md_open_external(widget: &impl gtk::prelude::IsA<gtk::Widget>, uri: &str) {
+    let window = widget
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    gtk::UriLauncher::new(uri).launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
 }
 
 fn md_label_shell() -> gtk::Label {
@@ -1656,11 +1761,11 @@ fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
                 out.push_str("</b>");
             }
             MdInline::Link { href, children } => {
-                out.push_str("<u>");
+                out.push_str("<a href=\"");
+                out.push_str(&pango_href_attr(href));
+                out.push_str("\">");
                 out.push_str(&inline_markup(children, colors));
-                out.push_str("</u> (");
-                out.push_str(&glib::markup_escape_text(href));
-                out.push(')');
+                out.push_str("</a>");
             }
             MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
         }
@@ -1951,6 +2056,18 @@ mod tests {
         assert!((dark_paper.red() - 0x1d as f32 / 255.0).abs() < 0.02);
         assert!((light_paper.red() - 1.0).abs() < 0.02);
         assert!(dark_ink.red() > dark_paper.red());
+        let link = inline_markup(
+            &[MdInline::Link {
+                href: "#hello-world".into(),
+                children: vec![MdInline::Text("Hello".into())],
+            }],
+            None,
+        );
+        assert!(
+            link.contains("<a href=\"#hello-world\">Hello</a>"),
+            "links stay in-flow anchors: {link}"
+        );
+        assert!(!link.contains("</u> ("));
     }
 
     #[test]
