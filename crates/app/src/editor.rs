@@ -298,6 +298,8 @@ impl MdSplitLayout {
 }
 
 const FILE_CHROME_END_PAD: i32 = 8;
+const FILE_CHROME_TOP_PAD: i32 = 2;
+const FILE_CHROME_BOTTOM_PAD: i32 = 4;
 const FILE_ACTIONS_PATH_PAD: i32 = 24;
 
 /// Worktree file surface with explicit Save and Discard.
@@ -445,8 +447,8 @@ impl EditorPane {
         header_row.set_hexpand(true);
         header_row.set_margin_start(8);
         header_row.set_margin_end(FILE_CHROME_END_PAD);
-        header_row.set_margin_top(8);
-        header_row.set_margin_bottom(8);
+        header_row.set_margin_top(FILE_CHROME_TOP_PAD);
+        header_row.set_margin_bottom(FILE_CHROME_BOTTOM_PAD);
         header_row.set_visible(false);
         header_row.set_child(Some(&header_bar));
         header_row.add_overlay(&file_actions);

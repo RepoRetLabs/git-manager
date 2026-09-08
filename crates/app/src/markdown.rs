@@ -1830,6 +1830,8 @@ mod tests {
         assert!(body.contains("covering_split.get()"));
         assert!(body.contains("chrome_slide.set_progress"));
         assert!(EDITOR.contains("FILE_CHROME_END_PAD"));
+        assert!(EDITOR.contains("FILE_CHROME_TOP_PAD"));
+        assert!(EDITOR.contains("FILE_CHROME_BOTTOM_PAD"));
         assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
     }
 
@@ -2144,6 +2146,18 @@ mod tests {
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(sizer.contains("min-width: 38px"));
         assert!(!sizer.contains('#'));
+    }
+
+    #[test]
+    fn t79_file_chrome_matches_repo_tab_bar_pad() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(EDITOR.contains("const FILE_CHROME_TOP_PAD: i32 = 2"));
+        assert!(EDITOR.contains("const FILE_CHROME_BOTTOM_PAD: i32 = 4"));
+        assert!(EDITOR.contains("header_row.set_margin_top(FILE_CHROME_TOP_PAD)"));
+        assert!(EDITOR.contains("header_row.set_margin_bottom(FILE_CHROME_BOTTOM_PAD)"));
+        assert!(WINDOW.contains(".repo-tab-bar {"));
+        assert!(WINDOW.contains("padding: 2px 8px 4px 8px;"));
     }
 
     #[test]
