@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.18"
+version: "1.0.19"
 status: current
 audience:
   - ai-agents
@@ -121,7 +121,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | `h3`: 1.12em, quieter rule (`color-mix` 8% ink), pad-bottom 0.105em | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
 | `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
 | Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
-| Inline `code`: `--md-code-bg`, pad, mono, `--md-code-fg` amber (`#cd9309` / `#f8e45c`) | Pango `font_family="Monospace"` span; luma-aware chip; scheme preprocessor if contrast holds; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
+| Inline `code`: `--md-code-bg` 7% ink (`#ededee` / `#2d2d30`), pad, mono, `--md-code-fg` Adwaita orange (`#c64600` light / `#ffa348` dark) | Pango `font_family="Monospace"` span; 7% chip on `view_bg`; scheme orange_5 / dark `def:statement`; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
 | Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
@@ -149,7 +149,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T9 | Heading widgets use `repo-md-h1` / `h2` / `h3`; markdown path does not rely on `title-1` | S2 | unit (`include_str`) |
 | T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3`; pad-bottom 0.131em / 0.105em; `margin-top: 4px`; underlined headings `margin-bottom: 4px` | S2 | unit (`include_str`) |
 | T11 | Inline code uses class `repo-md-code-inline` (not only `<tt>`) | S2 | unit (`include_str`) |
-| T12 | Inline code chip uses Adwaita amber samples / scheme preprocessor; luma-aware mix; no `.repo-md-code-inline` CSS | S2 | unit (`include_str`) |
+| T12 | Inline code chip uses Adwaita orange_5/orange_2 (`#c64600` / `#ffa348`) / scheme styles; 7% ink mix; no `.repo-md-code-inline` CSS | S2 | unit (`include_str`) |
 | T13 | New `.repo-md*` rules use `@` / `alpha` / `color-mix` only | S2 | unit (`include_str`) |
 | T14 | Preview / toggle still does not call `write_file` | S2 | unit (`include_str`) |
 | T15 | Fence view sets `WrapMode::None` (not `Char`) | S3 | unit (`include_str`) |
@@ -323,6 +323,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.19 | T12/T32 inline code Adwaita orange_5/orange_2; 7% chip (2026-09-07) |
 | 1.0.18 | T32 no chip pads; parse keeps authored backtick spaces (2026-09-07) |
 | 1.0.17 | T32 skip chip pad on an edge that already has a space (2026-09-07) |
 | 1.0.16 | Revert T32 pad-skip / forced `#f8e45c`; restore 1.0.14 paint (2026-09-07) |

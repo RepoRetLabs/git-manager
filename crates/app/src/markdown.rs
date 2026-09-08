@@ -1001,14 +1001,16 @@ mod tests {
     #[test]
     fn t12_inline_code_uses_theme_lookup_not_hbox() {
         const EDITOR: &str = include_str!("editor.rs");
-        let start = EDITOR.find("fn md_adwaita_code_fg").expect("adwaita fg");
+        let start = EDITOR.find("fn md_code_chip_mix").expect("chip mix");
         let body = &EDITOR[start..EDITOR.find("fn mix_rgba").expect("mix")];
         assert!(body.contains("lookup_color"));
+        assert!(body.contains("view_bg_color"));
         assert!(body.contains("theme_fg_color"));
-        assert!(body.contains("md_code_chip_mix"));
-        assert!(body.contains("#cd9309"));
-        assert!(body.contains("#f8e45c"));
+        assert!(body.contains("0.07"));
+        assert!(body.contains("#c64600"));
+        assert!(body.contains("#ffa348"));
         assert!(body.contains("def:preprocessor"));
+        assert!(body.contains("def:statement"));
         assert!(body.contains("sourceview_scheme_id"));
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");

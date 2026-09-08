@@ -1390,18 +1390,14 @@ struct MdCodeColors {
     fg: String,
 }
 
-fn md_code_chip_mix(paper: gtk::gdk::RGBA) -> f32 {
-    let luma = 0.2126 * paper.red() + 0.7152 * paper.green() + 0.0722 * paper.blue();
-    if luma > 0.5 {
-        0.05
-    } else {
-        0.10
-    }
+fn md_code_chip_mix(_paper: gtk::gdk::RGBA) -> f32 {
+    0.07
 }
 
 fn md_adwaita_code_fg(dark: bool) -> gtk::gdk::RGBA {
-    let hex = if dark { "#f8e45c" } else { "#cd9309" };
-    gtk::gdk::RGBA::parse(hex).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.80, 0.58, 0.04, 1.0))
+    // Adwaita orange_5 / Adwaita-dark orange_2 (def:statement).
+    let hex = if dark { "#ffa348" } else { "#c64600" };
+    gtk::gdk::RGBA::parse(hex).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.78, 0.27, 0.0, 1.0))
 }
 
 fn md_rel_luma(c: gtk::gdk::RGBA) -> f32 {
@@ -1437,7 +1433,13 @@ fn md_scheme_code_span_fg(
 ) -> Option<gtk::gdk::RGBA> {
     let scheme =
         sourceview5::StyleSchemeManager::default().scheme(theme::sourceview_scheme_id(dark))?;
-    for style_id in ["def:preprocessor", "def:statement", "def:list-marker"] {
+    // Light: preprocessor/statement/list-marker are orange_5. Dark: statement is orange_2.
+    let styles: &[&str] = if dark {
+        &["def:statement", "def:preprocessor", "def:list-marker"]
+    } else {
+        &["def:preprocessor", "def:statement", "def:list-marker"]
+    };
+    for style_id in styles {
         let Some(color) = md_scheme_style_fg(&scheme, style_id) else {
             continue;
         };
@@ -1461,8 +1463,8 @@ fn md_code_span_fg(paper: gtk::gdk::RGBA, body: gtk::gdk::RGBA) -> gtk::gdk::RGB
 fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
     let ctx = widget.style_context();
     let paper = ctx
-        .lookup_color("theme_bg_color")
-        .or_else(|| ctx.lookup_color("view_bg_color"))?;
+        .lookup_color("view_bg_color")
+        .or_else(|| ctx.lookup_color("theme_bg_color"))?;
     let ink = ctx.lookup_color("theme_fg_color")?;
     Some(MdCodeColors {
         bg: rgba_to_pango(mix_rgba(paper, ink, md_code_chip_mix(paper))),
@@ -1793,7 +1795,7 @@ mod tests {
     }
 
     #[test]
-    fn t32_inline_code_is_monospace_amber() {
+    fn t32_inline_code_is_monospace_chip() {
         let plain = inline_markup(&[MdInline::Code(" t ".into())], None);
         assert!(
             plain.contains("font_family=\"Monospace\""),
@@ -1804,13 +1806,13 @@ mod tests {
             "spaces in inline code must be non-breaking: {plain}"
         );
         let colors = MdCodeColors {
-            bg: "#333333".into(),
-            fg: "#cd9309".into(),
+            bg: "#ededee".into(),
+            fg: "#c64600".into(),
         };
         let chip = inline_markup(&[MdInline::Code("a b".into())], Some(&colors));
         assert!(chip.contains("font_family=\"Monospace\""));
-        assert!(chip.contains("background=\"#333333\""));
-        assert!(chip.contains("foreground=\"#cd9309\""));
+        assert!(chip.contains("background=\"#ededee\""));
+        assert!(chip.contains("foreground=\"#c64600\""));
         assert!(
             chip.contains("a&#160;b"),
             "internal spaces must stay visible: {chip}"
@@ -1826,15 +1828,15 @@ mod tests {
             "authored edge spaces stay, with no extra chip pad: {spaced}"
         );
         let light = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
-        let dark = gtk::gdk::RGBA::new(0.12, 0.12, 0.12, 1.0);
-        assert!(
-            md_code_chip_mix(dark) > md_code_chip_mix(light),
-            "dark paper needs a stronger chip mix so light/dark look even"
-        );
+        let dark = gtk::gdk::RGBA::new(0.114, 0.114, 0.125, 1.0);
+        assert!((md_code_chip_mix(light) - 0.07).abs() < f32::EPSILON);
+        assert!((md_code_chip_mix(dark) - 0.07).abs() < f32::EPSILON);
         let light_fg = md_adwaita_code_fg(false);
         let dark_fg = md_adwaita_code_fg(true);
-        assert!((light_fg.red() - 0xcd as f32 / 255.0).abs() < 0.02);
-        assert!(dark_fg.green() > light_fg.green());
+        assert!((light_fg.red() - 0xc6 as f32 / 255.0).abs() < 0.02);
+        assert!((light_fg.green() - 0x46 as f32 / 255.0).abs() < 0.02);
+        assert!((dark_fg.red() - 1.0).abs() < 0.02);
+        assert!((dark_fg.green() - 0xa3 as f32 / 255.0).abs() < 0.02);
     }
 
     #[test]

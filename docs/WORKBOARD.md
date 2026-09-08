@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.120.0"
+version: "1.121.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview inline code: Adwaita orange_5/orange_2 on a 7% chip (T12, T32).
 - 2026-09-07 Preview inline code: no chip pads; keep only authored backtick spaces (T32).
 - 2026-09-07 Preview inline code: skip chip pad on an edge that already has a space (T32).
 - 2026-09-07 Revert inline-code pad-skip / forced-dark-amber follow-up.
