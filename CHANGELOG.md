@@ -59,6 +59,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Repository markdown Preview fenced-code paper, 10px radius, and 8px pad sit on the SourceView. The horizontal scroller is no longer a second rounded group.
 - Repository markdown Preview fenced-code text is 0.9em ui-monospace at 1.25 leading. Token colors stay the Editor GtkSourceView scheme (Adwaita `def:*`); the rounded fence chrome is unchanged.
 - Repository markdown Preview prose uses document type (1.6 leading, 0.9em block gaps, a 46rem centered column with 12px pad). Links are accent ink with underline on hover. Lists indent 1.4em with 0.2em between items. Quotes use dim ink and an 18% start bar. Thematic breaks are 1px rules with 1.6em gaps.
 - Repository markdown Preview headings use document type sizes (H1 1.6em … H6 0.67em), weight 600, line-height 1.3, 1.35em/0.45em gaps, and H1–H3 underlines (H3 quieter). A heading that is the first Preview block has no top margin.

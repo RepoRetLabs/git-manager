@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.132.0"
+version: "1.133.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Fence paper/radius/pad on the SourceView, not a nested group (T50).
 - 2026-09-07 Preview does not auto-select the first heading on open (T49).
 - 2026-09-07 Open file starts at the top of Source/Preview (T48).
 - 2026-09-07 Preview fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (T46–T47).
@@ -141,7 +142,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 Preview inline code: Adwaita orange_5/orange_2 on a 7% chip (T12, T32).
 - 2026-09-07 Preview inline code: no chip pads; keep only authored backtick spaces (T32).
 - 2026-09-07 Preview inline code: skip chip pad on an edge that already has a space (T32).
-- 2026-09-07 Revert inline-code pad-skip / forced-dark-amber follow-up.
 - 2026-09-07 Preview inline code uses theme ink, luma-aware chip, keeps spaces (T12, T32).
 - 2026-09-07 Fence header group (`.repo-md-fence`) gets a 1px border matching its fill (T27).
 - 2026-09-07 Reverse language header border (T27).

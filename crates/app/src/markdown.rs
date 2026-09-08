@@ -1221,6 +1221,28 @@ mod tests {
     }
 
     #[test]
+    fn t50_fence_paper_lives_on_the_sourceview() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("fence");
+        let body = &EDITOR[start..EDITOR.find("fn md_fence_header").expect("header")];
+        assert!(body.contains("\"repo-md-code\""));
+        assert!(body.contains("\"repo-md-code-view\""));
+        assert!(body.contains("md_bind_fence_group_paper(&buf, &view)"));
+        assert!(!body.contains("css_classes([\"repo-md-code\"])"));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let paper = css_rule(CSS, ".repo-md-code {");
+        assert!(paper.contains("border-radius: 10px"));
+        assert!(paper.contains("padding: 8px"));
+        assert!(paper.contains("@view_bg_color"));
+        let text = css_rule(CSS, "textview.repo-md-code-view > text {");
+        assert!(text.contains("transparent"));
+        assert!(
+            !text.lines().any(|line| line.trim().starts_with("color:")),
+            "inner text must not flatten tokens: {text}"
+        );
+    }
+
+    #[test]
     fn t49_preview_labels_are_not_auto_focused() {
         const EDITOR: &str = include_str!("editor.rs");
         let shell = EDITOR.find("fn md_label_shell").expect("shell");
@@ -1245,9 +1267,10 @@ mod tests {
         assert!(box_.contains("border-radius: 10px"));
         let code = css_rule(CSS, ".repo-md-code {");
         assert!(code.contains("padding: 8px"));
+        assert!(code.contains("border-radius: 10px"));
         assert!(
             !code.contains("font-size: 0.9em"),
-            "type lives on the view, not the chrome box: {code}"
+            "type lives on the view class, not the paper rule: {code}"
         );
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
@@ -1890,7 +1913,12 @@ mod tests {
         assert!(body.contains("style(\"text\")"));
         assert!(body.contains("Overflow::Hidden"));
         let scroll_at = body.find("ScrolledWindow").expect("scroll");
-        assert!(body[scroll_at..].contains("repo-md-code"));
+        let code_at = body.find("\"repo-md-code\"").expect("code class");
+        assert!(
+            code_at < scroll_at,
+            "paper/radius/pad sit on the SourceView, not the scroller: {body}"
+        );
+        assert!(body.contains("textview.repo-md-code"));
         assert!(body.contains("md_css_color_token"));
     }
 

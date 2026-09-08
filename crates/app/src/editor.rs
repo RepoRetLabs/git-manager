@@ -1180,7 +1180,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .focusable(false)
         .hexpand(true)
         .vexpand(true)
-        .css_classes(["repo-md-code-view"])
+        .css_classes(["repo-md-code", "repo-md-code-view"])
         .build();
     theme::bind_sourceview_scheme(&buf);
     if let Some(info) = language {
@@ -1202,11 +1202,10 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(false)
-        .css_classes(["repo-md-code"])
         .child(&view)
         .build();
     scroll.set_overflow(gtk::Overflow::Hidden);
-    md_bind_fence_group_paper(&buf, &scroll);
+    md_bind_fence_group_paper(&buf, &view);
     host.append(&scroll);
     buf.set_text(body);
     editor_place_insert_start(&buf);
@@ -1418,14 +1417,13 @@ fn md_source_language(info: &str) -> Option<sourceview5::Language> {
     None
 }
 
-fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, group: &gtk::ScrolledWindow) {
+fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, view: &sourceview5::View) {
     let provider = gtk::CssProvider::new();
     md_load_fence_group_paper(&provider, buffer);
     #[allow(deprecated)]
     {
         use gtk::prelude::StyleContextExt;
-        group
-            .style_context()
+        view.style_context()
             .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
     }
     buffer.connect_style_scheme_notify(glib::clone!(
@@ -1437,7 +1435,7 @@ fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, group: &gtk::Scrolled
 
 fn md_load_fence_group_paper(provider: &gtk::CssProvider, buffer: &sourceview5::Buffer) {
     let css = match md_fence_scheme_paper(buffer) {
-        Some(color) => format!("scrolledwindow.repo-md-code {{ background-color: {color}; }}"),
+        Some(color) => format!("textview.repo-md-code {{ background-color: {color}; }}"),
         None => String::new(),
     };
     provider.load_from_string(&css);

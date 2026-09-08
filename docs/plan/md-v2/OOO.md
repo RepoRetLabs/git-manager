@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T49.
-version: "1.0.30"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T50.
+version: "1.0.31"
 status: current
 audience:
   - ai-agents
@@ -122,7 +122,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | First heading in the Viewer: `margin-top: 0` | `.repo-md > .repo-md-h*:first-child` | Extra gap above the first title |
 | Body leading 1.6; block margin ~0.9em; 46rem column, 12px pad, centered | `.repo-md` `max-width: 46rem` + `padding: 12px`; `adw::Clamp` 46×11pt; inherit document font; `.repo-md > *` 0.9em (GTK does not collapse) | Hardcoded Cantarell; `#hex` paper |
 | Inline `code`: `--md-code-bg` 7% ink (`#ededee` / `#2d2d30`), pad, mono, `--md-code-fg` Adwaita orange (`#c64600` light / `#ffa348` dark) | Pango `font_family="Monospace"` span; 7% chip on `view_bg`; scheme orange_5 / dark `def:statement`; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
-| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
+| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; paper/radius/pad on the SourceView (`.repo-md-code`); Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | Nested paper group around the view; `WrapMode::Char`; Wrap buttons; `fence.js` |
 | Fence text: `--md-mono-family`, 0.9em, line-height 1.25; tokens from Editor scheme (`def:*` / Adwaita `md-syn-*` colors) | `.repo-md-code-view` type; `highlight_syntax` + `bind_sourceview_scheme`; no CSS `color` | syntect; `md-syn-*` HTML spans; `#hex` CSS |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
@@ -190,6 +190,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T47 | Fence tokens bind Adwaita / Adwaita-dark; `def:*` mapping table matches Editor `md-syn-*` colors | polish | unit |
 | T48 | Opening a file places the insert cursor at the start and resets Source/Preview scroll to the top (fragment jumps still run) | polish | unit (`include_str`) |
 | T49 | Preview labels stay selectable but are not focusable, so the first heading is not auto-selected on open | polish | unit (`include_str`) |
+| T50 | Fence paper/radius/pad sit on the GtkSourceView; the scroller is not a second rounded group | polish | unit (`include_str`) |
 
 ---
 
@@ -347,6 +348,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.31 | T50 fence paper/radius/pad on the SourceView, not a nested group (2026-09-07) |
 | 1.0.30 | T49 Preview labels are selectable but not auto-focused on open (2026-09-07) |
 | 1.0.29 | T48 open file starts at the top of Source/Preview (2026-09-07) |
 | 1.0.28 | T46–T47 fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (2026-09-07) |
