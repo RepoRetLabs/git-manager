@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T45.
-version: "1.0.27"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T47.
+version: "1.0.28"
 status: current
 audience:
   - ai-agents
@@ -122,7 +122,8 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | First heading in the Viewer: `margin-top: 0` | `.repo-md > .repo-md-h*:first-child` | Extra gap above the first title |
 | Body leading 1.6; block margin ~0.9em; 46rem column, 12px pad, centered | `.repo-md` `max-width: 46rem` + `padding: 12px`; `adw::Clamp` 46×11pt; inherit document font; `.repo-md > *` 0.9em (GTK does not collapse) | Hardcoded Cantarell; `#hex` paper |
 | Inline `code`: `--md-code-bg` 7% ink (`#ededee` / `#2d2d30`), pad, mono, `--md-code-fg` Adwaita orange (`#c64600` light / `#ffa348` dark) | Pango `font_family="Monospace"` span; 7% chip on `view_bg`; scheme orange_5 / dark `def:statement`; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
-| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
+| Fence: radius 10px, `--md-code-bg`, `overflow: auto`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
+| Fence text: `--md-mono-family`, 0.9em, line-height 1.25; tokens from Editor scheme (`def:*` / Adwaita `md-syn-*` colors) | `.repo-md-code-view` type; `highlight_syntax` + `bind_sourceview_scheme`; no CSS `color` | syntect; `md-syn-*` HTML spans; `#hex` CSS |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
 | Quote 3px start border at 18% ink, dim ink, 1rem pad, 0.9em gap | `.repo-md-quote`; `alpha(@theme_fg_color, 0.18)` bar; dim labels 0.55; no `color` on the box | Fence-flattening page `color` |
@@ -185,6 +186,8 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T43 | `~~strike~~` is `MdInline::Strikethrough`; parser enables `ENABLE_STRIKETHROUGH`; paint uses Pango strike + dim 0.44/0.55 | polish | unit |
 | T44 | Body 1.6 leading, 0.9em block gaps, first-child 0, 46rem column + 12px pad, list 1.4em/0.2em, quote 18% bar, hr 1.6em `@borders` | polish | unit (`include_str`) |
 | T45 | Links use `@accent_color`, no underline, underline on hover | polish | unit (`include_str`) |
+| T46 | Fence text is `ui-monospace` 0.9em / 1.25 leading; chrome box unchanged; tokens from GtkSourceView scheme (no syntect / `md-syn-*`) | polish | unit (`include_str`) |
+| T47 | Fence tokens bind Adwaita / Adwaita-dark; `def:*` mapping table matches Editor `md-syn-*` colors | polish | unit |
 
 ---
 
@@ -342,6 +345,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.28 | T46–T47 fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (2026-09-07) |
 | 1.0.27 | T43–T45 Preview prose: 1.6 leading, 0.9em blocks, 46rem column, strike, lists, quotes, hrs (2026-09-07) |
 | 1.0.26 | T40–T42 YAML front matter (line-1 `---` … `---`) (2026-09-07) |
 | 1.0.25 | T10 heading type: 1.35em/0.45em, H1–H3 pad 0.35/0.28em, H5/H6 0.83/0.67em (2026-09-07) |

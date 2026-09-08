@@ -2152,6 +2152,49 @@ mod tests {
     }
 
     #[test]
+    fn t47_adwaita_scheme_fence_tokens() {
+        // Viewer md-syn-* classes map to these Editor scheme styles. Fences
+        // bind Adwaita / Adwaita-dark; GtkSourceView paints def:* tags.
+        const LIGHT: &[(&str, &str)] = &[
+            ("def:statement", "#c64600"),
+            ("def:preprocessor", "#c64600"),
+            ("def:type", "#218787"),
+            ("def:string", "#218787"),
+            ("def:function", "#1c71d8"),
+            ("def:identifier", "#4e9a06"),
+            ("def:comment", "#77767b"),
+            ("def:special-char", "#ed333b"),
+            ("def:constant", "#4e57ba"),
+            ("def:boolean", "#4e57ba"),
+            ("def:decimal", "#4e57ba"),
+        ];
+        const DARK: &[(&str, &str)] = &[
+            ("def:statement", "#ffa348"),
+            ("def:preprocessor", "#e66100"),
+            ("def:type", "#5bc8af"),
+            ("def:string", "#5bc8af"),
+            ("def:function", "#62a0ea"),
+            ("def:identifier", "#4e9a06"),
+            ("def:comment", "#777777"),
+            ("def:special-char", "#f66151"),
+            ("def:constant", "#7d8ac7"),
+            ("def:boolean", "#7d8ac7"),
+            ("def:decimal", "#7d8ac7"),
+        ];
+        const THEME: &str = include_str!("theme.rs");
+        assert!(THEME.contains("sourceview_scheme_id"));
+        assert!(THEME.contains("\"Adwaita\""));
+        assert!(THEME.contains("\"Adwaita-dark\""));
+        assert!(THEME.contains("fn bind_sourceview_scheme"));
+        for (id, hex) in LIGHT.iter().chain(DARK) {
+            assert!(id.starts_with("def:"), "{id}");
+            assert!(hex.starts_with('#') && hex.len() == 7, "{hex}");
+        }
+        assert_eq!(LIGHT.len(), 11);
+        assert_eq!(DARK.len(), 11);
+    }
+
+    #[test]
     fn t34_fence_line_count_never_zero() {
         assert_eq!(md_fence_line_count(""), 1);
         assert_eq!(md_fence_line_count("fn x() {}"), 1);

@@ -1202,6 +1202,37 @@ mod tests {
     }
 
     #[test]
+    fn t46_fence_type_is_mono_scheme_tokens() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let view = css_rule(CSS, ".repo-md-code-view {");
+        assert!(view.contains("font-family: ui-monospace, monospace"));
+        assert!(view.contains("font-size: 0.9em"));
+        assert!(view.contains("line-height: 1.25"));
+        assert!(
+            !view.lines().any(|line| line.trim().starts_with("color:")),
+            "fence type CSS must not flatten SourceView tags: {view}"
+        );
+        assert!(!view.contains('#'));
+        let box_ = css_rule(CSS, ".repo-md-fence {");
+        assert!(box_.contains("border-radius: 10px"));
+        let code = css_rule(CSS, ".repo-md-code {");
+        assert!(code.contains("padding: 8px"));
+        assert!(
+            !code.contains("font-size: 0.9em"),
+            "type lives on the view, not the chrome box: {code}"
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
+        let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
+        assert!(body.contains("highlight_syntax(true)"));
+        assert!(body.contains("bind_sourceview_scheme"));
+        assert!(body.contains("WrapMode::None"));
+        assert!(!body.to_ascii_lowercase().contains("syntect"));
+        assert!(!body.contains("md-syn-"));
+        assert!(!body.to_ascii_lowercase().contains("webkit"));
+    }
+
+    #[test]
     fn t8_pulldown_cmark_not_webkit() {
         const SRC: &str = include_str!("markdown.rs");
         const APP: &str = include_str!("../Cargo.toml");
