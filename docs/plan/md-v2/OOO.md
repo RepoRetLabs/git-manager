@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T70.
-version: "1.0.57"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T71.
+version: "1.0.58"
 status: current
 audience:
   - ai-agents
@@ -211,6 +211,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T68 | Save/Discard share the `.md-mode` track; dirty Save is `@accent_color`; Discard is `@destructive_color` `error` | polish | unit (`include_str`) |
 | T69 | Discard fan-out grows `.file-actions-sizer` to 72px; button hover/active fills are opaque `@theme_bg_color` | polish | unit (`include_str`) |
 | T70 | Save/Discard hover/`file-actions-expanded` chip is opaque `color-mix` + `z-index: 1` so it paints above the path | polish | unit (`include_str`) |
+| T71 | Inactive Save hover does not fan Discard or restyle the chip; hover animation requires `file-actions-dirty` | polish | unit (`include_str`) |
 
 ---
 
@@ -368,6 +369,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.58 | T71 inactive Save hover does not animate Discard (2026-09-08) |
 | 1.0.57 | T70 Save/Discard hover chip paints above the path (2026-09-08) |
 | 1.0.56 | T66 compact Save path pad is 24px widget `set_margin_end` (2026-09-08) |
 | 1.0.55 | T66 compact Save 20px path pad is widget `set_margin_end` (2026-09-08) |

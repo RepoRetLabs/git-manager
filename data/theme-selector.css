@@ -435,7 +435,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 /* Opaque mix so the hover chip composites above the path, not through it. */
-.file-actions:hover,
+.file-actions-dirty:hover,
 .file-actions.file-actions-expanded {
   background-color: color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color);
   z-index: 1;
@@ -449,12 +449,13 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
 }
 
-.file-actions button.flat:hover,
-.file-actions button.flat:active,
-.file-actions button.flat:checked {
+.file-actions-dirty button.flat:hover,
+.file-actions-dirty button.flat:active,
+.file-actions-dirty button.flat:checked {
   background: @theme_bg_color;
 }
 
+.file-actions:not(.file-actions-dirty) .file-action-discard,
 .file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {
   min-width: 0;
   max-width: 0;
@@ -463,6 +464,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   opacity: 0;
 }
 
+.file-actions:not(.file-actions-dirty) .file-action-discard > image,
 .file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard > image {
   opacity: 0;
 }

@@ -1968,7 +1968,7 @@ mod tests {
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(!sizer.contains("margin-end"));
         assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
-        let hover = css_rule(CSS, ".file-actions button.flat:hover,");
+        let hover = css_rule(CSS, ".file-actions-dirty button.flat:hover,");
         assert!(hover.contains("background: @theme_bg_color"));
         assert!(!hover.contains("alpha("));
         assert!(!hover.contains('#'));
@@ -2058,12 +2058,34 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let compact = css_rule(CSS, ".file-actions {");
         assert!(compact.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-        let hover = css_rule(CSS, ".file-actions:hover,");
+        let hover = css_rule(CSS, ".file-actions-dirty:hover,");
         assert!(hover.contains(".file-actions.file-actions-expanded"));
         assert!(hover.contains("color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color)"));
         assert!(hover.contains("z-index: 1"));
         assert!(!hover.contains("alpha("));
         assert!(!hover.contains('#'));
+    }
+
+    #[test]
+    fn t71_inactive_save_hover_does_not_fan_discard() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let idle = css_rule(
+            CSS,
+            ".file-actions:not(.file-actions-dirty) .file-action-discard,",
+        );
+        assert!(idle.contains("max-width: 0"));
+        assert!(idle.contains("opacity: 0"));
+        assert!(idle.contains("min-width: 0"));
+        let img = css_rule(
+            CSS,
+            ".file-actions:not(.file-actions-dirty) .file-action-discard > image,",
+        );
+        assert!(img.contains("opacity: 0"));
+        let chip = css_rule(CSS, ".file-actions-dirty:hover,");
+        assert!(chip.contains(".file-actions.file-actions-expanded"));
+        assert!(!CSS.contains(".file-actions:hover,\n.file-actions.file-actions-expanded"));
+        assert!(!CSS.contains(".file-actions button.flat:hover,"));
+        assert!(!idle.contains('#'));
     }
 
     #[test]
