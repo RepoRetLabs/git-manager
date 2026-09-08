@@ -52,6 +52,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Repository markdown Preview headings use document type sizes (H1 1.6em … H6 0.67em), weight 600, line-height 1.3, 1.35em/0.45em gaps, and H1–H3 underlines (H3 quieter). A heading that is the first Preview block has no top margin.
 - Repository markdown Preview headings sit closer to their underlines (H1/H2 `0.131em`, H3 `0.105em`) with 4px extra above all headings and 4px extra below the H1–H3 rule.
 - Repository markdown Preview dims the fenced-code Copy icon to the language-label ink; hover still uses the brighter ink and the same background flash.
 - Repository markdown Preview draws a 1px border around the fenced-code header group in the same color as that group’s background.

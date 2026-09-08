@@ -472,7 +472,7 @@ impl EditorPane {
             .description("This path is binary and is not shown as text.")
             .icon_name("folder-documents-symbolic")
             .build();
-        let md_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         md_box.set_margin_start(12);
         md_box.set_margin_end(12);
         md_box.set_margin_top(8);

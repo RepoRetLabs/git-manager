@@ -374,6 +374,14 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   min-width: 0;
 }
 
+.repo-md > * {
+  margin-top: 8px;
+}
+
+.repo-md > :first-child {
+  margin-top: 0;
+}
+
 .repo-md label {
   color: @theme_fg_color;
   line-height: 1.5;
@@ -383,35 +391,44 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   color: @accent_color;
 }
 
-.repo-md-h1,
-.repo-md-h2,
-.repo-md-h3,
-.repo-md-h4,
-.repo-md-h5,
-.repo-md-h6 {
+.repo-md .repo-md-h1,
+.repo-md .repo-md-h2,
+.repo-md .repo-md-h3,
+.repo-md .repo-md-h4,
+.repo-md .repo-md-h5,
+.repo-md .repo-md-h6 {
+  color: @theme_fg_color;
   font-weight: 600;
-  margin-top: 4px;
+  line-height: 1.3;
+  margin-top: 1.35em;
+  margin-bottom: 0.45em;
+}
+
+.repo-md > .repo-md-h1:first-child,
+.repo-md > .repo-md-h2:first-child,
+.repo-md > .repo-md-h3:first-child,
+.repo-md > .repo-md-h4:first-child,
+.repo-md > .repo-md-h5:first-child,
+.repo-md > .repo-md-h6:first-child {
+  margin-top: 0;
 }
 
 .repo-md-h1 {
   font-size: 1.6em;
   border-bottom: 1px solid @borders;
-  margin-bottom: 4px;
-  padding-bottom: 0.131em;
+  padding-bottom: 0.35em;
 }
 
 .repo-md-h2 {
   font-size: 1.3em;
   border-bottom: 1px solid @borders;
-  margin-bottom: 4px;
-  padding-bottom: 0.131em;
+  padding-bottom: 0.35em;
 }
 
 .repo-md-h3 {
   font-size: 1.12em;
   border-bottom: 1px solid alpha(@theme_fg_color, 0.08);
-  margin-bottom: 4px;
-  padding-bottom: 0.105em;
+  padding-bottom: 0.28em;
 }
 
 .repo-md-h4 {
@@ -419,11 +436,11 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .repo-md-h5 {
-  font-size: 0.94em;
+  font-size: 0.83em;
 }
 
 .repo-md-h6 {
-  font-size: 0.88em;
+  font-size: 0.67em;
 }
 
 .repo-md-quote {

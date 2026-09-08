@@ -1364,22 +1364,49 @@ mod tests {
         let h1 = css_rule(chunk, ".repo-md-h1 {");
         let h2 = css_rule(chunk, ".repo-md-h2 {");
         let h3 = css_rule(chunk, ".repo-md-h3 {");
+        let h4 = css_rule(chunk, ".repo-md-h4 {");
+        let h5 = css_rule(chunk, ".repo-md-h5 {");
+        let h6 = css_rule(chunk, ".repo-md-h6 {");
         assert!(h1.contains("border-bottom"));
         assert!(h2.contains("border-bottom"));
         assert!(h3.contains("border-bottom"));
+        assert!(!h4.contains("border-bottom"));
+        assert!(!h5.contains("border-bottom"));
+        assert!(!h6.contains("border-bottom"));
         assert!(h1.contains("@borders"));
         assert!(h2.contains("@borders"));
         assert!(h3.contains("alpha(@theme_fg_color"));
-        assert!(h1.contains("padding-bottom: 0.131em"));
-        assert!(h2.contains("padding-bottom: 0.131em"));
-        assert!(h3.contains("padding-bottom: 0.105em"));
-        assert!(h1.contains("margin-bottom: 4px"));
-        assert!(h2.contains("margin-bottom: 4px"));
-        assert!(h3.contains("margin-bottom: 4px"));
-        let heads = css_rule(CSS, ".repo-md-h1,\n.repo-md-h2,");
+        assert!(h1.contains("padding-bottom: 0.35em"));
+        assert!(h2.contains("padding-bottom: 0.35em"));
+        assert!(h3.contains("padding-bottom: 0.28em"));
+        assert!(h1.contains("font-size: 1.6em"));
+        assert!(h2.contains("font-size: 1.3em"));
+        assert!(h3.contains("font-size: 1.12em"));
+        assert!(h4.contains("font-size: 1em"));
+        assert!(h5.contains("font-size: 0.83em"));
+        assert!(h6.contains("font-size: 0.67em"));
+        let heads = css_rule(CSS, ".repo-md .repo-md-h1,");
         assert!(
-            heads.contains("margin-top: 4px"),
-            "heading top gap is +50% of the 8px preview stack: {heads}"
+            heads.contains("margin-top: 1.35em"),
+            "heading top gap is 1.35em: {heads}"
+        );
+        assert!(
+            heads.contains("margin-bottom: 0.45em"),
+            "heading bottom gap is 0.45em: {heads}"
+        );
+        assert!(heads.contains("line-height: 1.3"));
+        assert!(heads.contains("font-weight: 600"));
+        let first = css_rule(CSS, ".repo-md > .repo-md-h1:first-child,");
+        assert!(
+            first.contains("margin-top: 0"),
+            "first heading has no top margin: {first}"
+        );
+        const EDITOR: &str = include_str!("editor.rs");
+        let box_at = EDITOR.find("let md_box = gtk::Box::new").expect("md_box");
+        let box_line = &EDITOR[box_at..box_at + 80];
+        assert!(
+            box_line.contains("Vertical, 0"),
+            "heading em margins must not stack on Box spacing: {box_line}"
         );
     }
 

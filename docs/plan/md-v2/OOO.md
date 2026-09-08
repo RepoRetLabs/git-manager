@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.24"
+version: "1.0.25"
 status: current
 audience:
   - ai-agents
@@ -117,9 +117,10 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 
 | Sibling visual | Native mapping | Not |
 |----------------|----------------|-----|
-| `h1`/`h2`: weight 600, `border-bottom` 1px `--md-border`, pad-bottom 0.131em; sizes 1.6em / 1.3em | Classes `.repo-md-h1` / `.repo-md-h2`; `border-bottom: 1px solid @borders` | Adwaita `title-*` |
-| `h3`: 1.12em, quieter rule (`color-mix` 8% ink), pad-bottom 0.105em | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
-| `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
+| `h1`/`h2`: weight 600, line-height 1.3, 1.6em / 1.3em, `border-bottom` 1px `--md-border`, pad-bottom 0.35em, margin 1.35em / 0.45em | Classes `.repo-md-h1` / `.repo-md-h2`; `border-bottom: 1px solid @borders` | Adwaita `title-*` |
+| `h3`: 1.12em, quieter rule (8% ink), pad-bottom 0.28em, same margins | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
+| `h4`–`h6`: 1em / 0.83em / 0.67em, no rule, same margins | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
+| First heading in the Viewer: `margin-top: 0` | `.repo-md > .repo-md-h*:first-child` | Extra gap above the first title |
 | Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
 | Inline `code`: `--md-code-bg` 7% ink (`#ededee` / `#2d2d30`), pad, mono, `--md-code-fg` Adwaita orange (`#c64600` light / `#ffa348` dark) | Pango `font_family="Monospace"` span; 7% chip on `view_bg`; scheme orange_5 / dark `def:statement`; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
 | Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
@@ -148,7 +149,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T7 | ATX headings and fenced ` ```rust ` still parse (regression) | S1 | unit |
 | T8 | Prod `markdown.rs` + Cargo pin `pulldown-cmark` 0.10; neither names `webkit` | S1 | unit (`include_str`) |
 | T9 | Heading widgets use `repo-md-h1` / `h2` / `h3`; markdown path does not rely on `title-1` | S2 | unit (`include_str`) |
-| T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3`; pad-bottom 0.131em / 0.105em; `margin-top: 4px`; underlined headings `margin-bottom: 4px` | S2 | unit (`include_str`) |
+| T10 | CSS `border-bottom` on `.repo-md-h1`–`h3`; pad-bottom 0.35em / 0.28em; heading margin 1.35em / 0.45em; first heading `margin-top: 0`; H5 0.83em H6 0.67em | S2 | unit (`include_str`) |
 | T11 | Inline code uses class `repo-md-code-inline` (not only `<tt>`) | S2 | unit (`include_str`) |
 | T12 | Inline code chip uses Adwaita orange_5/orange_2 (`#c64600` / `#ffa348`) / scheme styles; 7% ink mix; no `.repo-md-code-inline` CSS | S2 | unit (`include_str`) |
 | T13 | New `.repo-md*` rules use `@` / `alpha` / `color-mix` only | S2 | unit (`include_str`) |
@@ -331,6 +332,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.25 | T10 heading type: 1.35em/0.45em, H1–H3 pad 0.35/0.28em, H5/H6 0.83/0.67em (2026-09-07) |
 | 1.0.24 | T39 Preview link click does not reborrow RefCell in activate-link (2026-09-07) |
 | 1.0.23 | T35–T38 Preview heading and worktree file links (2026-09-07) |
 | 1.0.22 | T33/T34 keep GtkSourceView fences across Preview/Source and theme (2026-09-07) |
