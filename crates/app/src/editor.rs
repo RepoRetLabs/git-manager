@@ -506,16 +506,21 @@ impl EditorPane {
             }
         ));
         md_mode.add_controller(md_mode_motion);
-        let file_actions_motion = gtk::EventControllerMotion::new();
-        file_actions_motion.connect_contains_pointer_notify(clone!(
+        // Sensitive Save/Discard are the pick targets; the chip box is not.
+        let file_hover = Rc::new(Cell::new(0i32));
+        let on_file_hover = Rc::new(clone!(
             #[strong]
             file_actions,
             #[strong]
             file_actions_sizer,
             #[strong]
             header_row,
-            move |motion| {
-                if motion.contains_pointer() && file_actions.has_css_class("file-actions-dirty") {
+            #[strong]
+            file_hover,
+            move |delta: i32| {
+                let next = (file_hover.get() + delta).max(0);
+                file_hover.set(next);
+                if next > 0 && file_actions.has_css_class("file-actions-dirty") {
                     file_actions.add_css_class("file-actions-expanded");
                     file_actions_sizer.add_css_class("file-actions-expanded");
                 } else {
@@ -525,7 +530,24 @@ impl EditorPane {
                 header_row.queue_allocate();
             }
         ));
-        file_actions.add_controller(file_actions_motion);
+        for widget in [
+            file_actions.clone().upcast::<gtk::Widget>(),
+            save.clone().upcast::<gtk::Widget>(),
+            discard.clone().upcast::<gtk::Widget>(),
+        ] {
+            let motion = gtk::EventControllerMotion::new();
+            motion.connect_enter(clone!(
+                #[strong]
+                on_file_hover,
+                move |_, _, _| on_file_hover(1)
+            ));
+            motion.connect_leave(clone!(
+                #[strong]
+                on_file_hover,
+                move |_| on_file_hover(-1)
+            ));
+            widget.add_controller(motion);
+        }
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
         search_settings.set_wrap_around(true);

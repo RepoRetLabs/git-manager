@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane dirty Save hover fans Discard by listening on the Save and Discard **buttons** (the pick targets once Save is sensitive). A chip-only motion controller never saw the pointer after `set_sensitive(true)`.
 - File pane dirty Save **button** hover opens Discard (`:hover +` sibling). GTK puts `:hover` on the Save icon, not the chip box, so a box-only hover rule never fanned out once Save was sensitive.
 - File pane dirty Save hover slides Discard out again (`contains-pointer` plus `file-actions-expanded`). Compact CSS no longer uses `:not(:hover)`, which blocked the fan-out. Inactive Save hover stays compact.
 - File pane Save/Discard hover (Discard slide-out, chip mix, button fill) runs only when Save is enabled (`file-actions-dirty`). Inactive Save hover stays compact.
