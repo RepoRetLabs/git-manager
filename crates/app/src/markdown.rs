@@ -2088,6 +2088,20 @@ mod tests {
     }
 
     #[test]
+    fn t73_dirty_save_button_hover_opens_adjacent_discard() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let fan = css_rule(
+            CSS,
+            ".file-actions.file-actions-dirty .file-action-save:hover + .file-action-discard,",
+        );
+        assert!(fan.contains("min-width: 34px"));
+        assert!(fan.contains("max-width: 34px"));
+        assert!(fan.contains(".file-action-discard:hover"));
+        assert!(CSS.contains(".file-actions-dirty:has(.file-action-save:hover)"));
+        assert!(!fan.contains('#'));
+    }
+
+    #[test]
     fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
