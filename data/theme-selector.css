@@ -446,7 +446,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   min-height: 34px;
   padding: 0;
   border-radius: 999px;
-  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
+  transition: min-width 160ms ease, max-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
 }
 
 .file-actions-dirty button.flat:hover,
@@ -456,7 +456,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .file-actions:not(.file-actions-dirty) .file-action-discard,
-.file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {
+.file-actions:not(.file-actions-expanded) .file-action-discard {
   min-width: 0;
   max-width: 0;
   padding: 0;
@@ -465,20 +465,20 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .file-actions:not(.file-actions-dirty) .file-action-discard > image,
-.file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard > image {
+.file-actions:not(.file-actions-expanded) .file-action-discard > image {
   opacity: 0;
 }
 
-.file-actions-dirty:hover .file-action-discard,
-.file-actions-dirty.file-actions-expanded .file-action-discard {
+.file-actions.file-actions-dirty:hover .file-action-discard,
+.file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {
   min-width: 34px;
   max-width: 34px;
   padding: 0;
   opacity: 1;
 }
 
-.file-actions-dirty:hover .file-action-discard > image,
-.file-actions-dirty.file-actions-expanded .file-action-discard > image {
+.file-actions.file-actions-dirty:hover .file-action-discard > image,
+.file-actions.file-actions-dirty.file-actions-expanded .file-action-discard > image {
   opacity: 1;
 }
 

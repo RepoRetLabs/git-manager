@@ -507,32 +507,21 @@ impl EditorPane {
         ));
         md_mode.add_controller(md_mode_motion);
         let file_actions_motion = gtk::EventControllerMotion::new();
-        file_actions_motion.connect_enter(clone!(
+        file_actions_motion.connect_contains_pointer_notify(clone!(
             #[strong]
             file_actions,
             #[strong]
             file_actions_sizer,
             #[strong]
             header_row,
-            move |_, _, _| {
-                if !file_actions.has_css_class("file-actions-dirty") {
-                    return;
+            move |motion| {
+                if motion.contains_pointer() && file_actions.has_css_class("file-actions-dirty") {
+                    file_actions.add_css_class("file-actions-expanded");
+                    file_actions_sizer.add_css_class("file-actions-expanded");
+                } else {
+                    file_actions.remove_css_class("file-actions-expanded");
+                    file_actions_sizer.remove_css_class("file-actions-expanded");
                 }
-                file_actions.add_css_class("file-actions-expanded");
-                file_actions_sizer.add_css_class("file-actions-expanded");
-                header_row.queue_allocate();
-            }
-        ));
-        file_actions_motion.connect_leave(clone!(
-            #[strong]
-            file_actions,
-            #[strong]
-            file_actions_sizer,
-            #[strong]
-            header_row,
-            move |_| {
-                file_actions.remove_css_class("file-actions-expanded");
-                file_actions_sizer.remove_css_class("file-actions-expanded");
                 header_row.queue_allocate();
             }
         ));

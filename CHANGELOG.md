@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane dirty Save hover slides Discard out again (`contains-pointer` plus `file-actions-expanded`). Compact CSS no longer uses `:not(:hover)`, which blocked the fan-out. Inactive Save hover stays compact.
 - File pane Save/Discard hover (Discard slide-out, chip mix, button fill) runs only when Save is enabled (`file-actions-dirty`). Inactive Save hover stays compact.
 - File pane Save/Discard hover chip is an opaque track mix (`color-mix` of 8% ink on `@theme_bg_color`) with `z-index: 1`, so the group paints above the path instead of through it.
 - File pane Save slot keeps 24px after the icon via the spacer widget margin (`set_margin_end`) so the path does not sit against the button.

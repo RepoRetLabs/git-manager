@@ -1910,13 +1910,13 @@ mod tests {
         assert!(EDITOR.contains("file_actions.append(&discard)"));
         let compact = css_rule(
             CSS,
-            ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
+            ".file-actions:not(.file-actions-expanded) .file-action-discard {",
         );
         assert!(compact.contains("opacity: 0"));
         assert!(compact.contains("max-width: 0"));
         let fan = css_rule(
             CSS,
-            ".file-actions-dirty.file-actions-expanded .file-action-discard",
+            ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard",
         );
         assert!(fan.contains("min-width: 34px"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
@@ -1928,36 +1928,29 @@ mod tests {
         let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
         assert!(grown.contains("min-width: 72px"));
         assert!(EDITOR.contains("file-actions-dirty"));
-        let enter = EDITOR
-            .find("file_actions_motion.connect_enter")
-            .expect("enter");
-        let enter_body = &EDITOR[enter
-            ..EDITOR
-                .find("file_actions_motion.connect_leave")
-                .expect("leave")];
-        assert!(enter_body.contains("file-actions-dirty"));
-        assert!(enter_body.contains("file_actions_sizer.add_css_class"));
+        let notify = EDITOR
+            .find("file_actions_motion.connect_contains_pointer_notify")
+            .expect("contains_pointer");
+        let notify_body = &EDITOR[notify..EDITOR.find("file_actions.add_controller").expect("add")];
+        assert!(notify_body.contains("file-actions-dirty"));
+        assert!(notify_body.contains("contains_pointer()"));
+        assert!(notify_body.contains("file_actions_sizer.add_css_class"));
     }
 
     #[test]
     fn t69_discard_fan_out_shifts_path_with_opaque_button_hover() {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
-        let enter = EDITOR
-            .find("file_actions_motion.connect_enter")
-            .expect("enter");
-        let enter_body = &EDITOR[enter
-            ..EDITOR
-                .find("file_actions_motion.connect_leave")
-                .expect("leave")];
-        assert!(enter_body.contains("file_actions_sizer.add_css_class(\"file-actions-expanded\")"));
-        let leave = EDITOR
-            .find("file_actions_motion.connect_leave")
-            .expect("leave");
-        let leave_body = &EDITOR[leave..EDITOR.find("file_actions.add_controller").expect("add")];
+        let notify = EDITOR
+            .find("file_actions_motion.connect_contains_pointer_notify")
+            .expect("contains_pointer");
+        let notify_body = &EDITOR[notify..EDITOR.find("file_actions.add_controller").expect("add")];
+        assert!(notify_body.contains("file_actions_sizer.add_css_class(\"file-actions-expanded\")"));
         assert!(
-            leave_body.contains("file_actions_sizer.remove_css_class(\"file-actions-expanded\")")
+            notify_body.contains("file_actions_sizer.remove_css_class(\"file-actions-expanded\")")
         );
+        assert!(notify_body.contains("contains_pointer()"));
+        assert!(notify_body.contains("file-actions-dirty"));
         let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
         let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file_actions_sizer"));
@@ -1991,7 +1984,7 @@ mod tests {
         assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
         let compact = css_rule(
             CSS,
-            ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
+            ".file-actions:not(.file-actions-expanded) .file-action-discard {",
         );
         assert!(compact.contains("max-width: 0"));
         assert!(CSS.contains(".file-actions-dirty:hover"));
@@ -1999,14 +1992,11 @@ mod tests {
         let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file-actions-dirty"));
         assert!(body.contains("file-actions-expanded"));
-        let enter = EDITOR
-            .find("file_actions_motion.connect_enter")
-            .expect("enter");
-        let enter_body = &EDITOR[enter
-            ..EDITOR
-                .find("file_actions_motion.connect_leave")
-                .expect("leave")];
-        assert!(enter_body.contains("file-actions-dirty"));
+        let notify = EDITOR
+            .find("file_actions_motion.connect_contains_pointer_notify")
+            .expect("contains_pointer");
+        let notify_body = &EDITOR[notify..EDITOR.find("file_actions.add_controller").expect("add")];
+        assert!(notify_body.contains("file-actions-dirty"));
         assert!(EDITOR.contains("Orientation::Horizontal, 0"));
     }
 
@@ -2069,6 +2059,7 @@ mod tests {
     #[test]
     fn t71_inactive_save_hover_does_not_fan_discard() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("editor.rs");
         let idle = css_rule(
             CSS,
             ".file-actions:not(.file-actions-dirty) .file-action-discard,",
@@ -2076,16 +2067,48 @@ mod tests {
         assert!(idle.contains("max-width: 0"));
         assert!(idle.contains("opacity: 0"));
         assert!(idle.contains("min-width: 0"));
+        assert!(idle.contains(".file-actions:not(.file-actions-expanded)"));
         let img = css_rule(
             CSS,
             ".file-actions:not(.file-actions-dirty) .file-action-discard > image,",
         );
         assert!(img.contains("opacity: 0"));
+        let fan = css_rule(
+            CSS,
+            ".file-actions.file-actions-dirty:hover .file-action-discard,",
+        );
+        assert!(fan.contains("min-width: 34px"));
+        assert!(fan.contains(".file-actions-dirty.file-actions-expanded"));
         let chip = css_rule(CSS, ".file-actions-dirty:hover,");
         assert!(chip.contains(".file-actions.file-actions-expanded"));
-        assert!(!CSS.contains(".file-actions:hover,\n.file-actions.file-actions-expanded"));
+        assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
         assert!(!CSS.contains(".file-actions button.flat:hover,"));
+        assert!(EDITOR.contains("connect_contains_pointer_notify"));
         assert!(!idle.contains('#'));
+    }
+
+    #[test]
+    fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let notify = EDITOR
+            .find("file_actions_motion.connect_contains_pointer_notify")
+            .expect("contains_pointer");
+        let body = &EDITOR[notify..EDITOR.find("file_actions.add_controller").expect("add")];
+        assert!(body.contains("contains_pointer()"));
+        assert!(body.contains("file-actions-dirty"));
+        assert!(body.contains("add_css_class(\"file-actions-expanded\")"));
+        let fan = css_rule(
+            CSS,
+            ".file-actions.file-actions-dirty:hover .file-action-discard,",
+        );
+        assert!(fan.contains("min-width: 34px"));
+        assert!(fan.contains("max-width: 34px"));
+        assert!(fan.contains(".file-actions-dirty.file-actions-expanded"));
+        assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
+        let trans = css_rule(CSS, ".file-actions button.flat {");
+        assert!(trans.contains("max-width 160ms ease"));
+        assert!(!fan.contains('#'));
     }
 
     #[test]
