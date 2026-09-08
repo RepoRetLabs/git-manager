@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.20"
+version: "1.0.21"
 status: current
 audience:
   - ai-agents
@@ -167,6 +167,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T31 | Table column CSS uses `border-right` (GTK ignores `border-inline-end`); last column/row drop the inner edge | polish | unit (`include_str`) |
 | T32 | Inline code is `Monospace`; no chip pads; IR keeps authored spaces between backticks | polish | unit |
 | T33 | Preview rebuilds inline-code markup on `notify::dark`; named-color lag uses Adwaita paper | polish | unit (`include_str`) |
+| T34 | Fence ScrolledWindow keeps `min_content_height`; Preview is shown before GtkSourceView fences are built; `.repo-md-code` has no `min-height: 0` | polish | unit (`include_str`) |
 
 ---
 
@@ -324,6 +325,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.21 | T34 fenced code keeps height across Preview/Source and theme (2026-09-07) |
 | 1.0.20 | T33 Preview inline code follows light/dark (2026-09-07) |
 | 1.0.19 | T12/T32 inline code Adwaita orange_5/orange_2; 7% chip (2026-09-07) |
 | 1.0.18 | T32 no chip pads; parse keeps authored backtick spaces (2026-09-07) |

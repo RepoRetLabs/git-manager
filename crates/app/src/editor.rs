@@ -517,13 +517,13 @@ impl EditorPane {
                 if !btn.is_active() {
                     return;
                 }
+                pages.set_visible_child_name("markdown");
                 fill_markdown_preview(
                     &md_box,
                     &buf_text(&buf),
                     md_workdir.borrow().as_deref(),
                     current_rel.borrow().as_deref(),
                 );
-                pages.set_visible_child_name("markdown");
             }
         ));
         source_btn.connect_toggled(clone!(
@@ -754,9 +754,9 @@ impl EditorPane {
             .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
             self.md_mode.set_visible(true);
+            self.pages.set_visible_child_name("markdown");
             self.rebuild_markdown_preview();
             self.preview_btn.set_active(true);
-            self.pages.set_visible_child_name("markdown");
         } else {
             self.md_mode.set_visible(false);
             self.pages.set_visible_child_name("file");
@@ -903,6 +903,7 @@ fn bind_markdown_preview_theme(
             if pages.visible_child_name().as_deref() != Some("markdown") {
                 return;
             }
+            pages.set_visible_child_name("markdown");
             let vadj = md_scroll.vadjustment();
             let y = vadj.value();
             fill_markdown_preview(
@@ -1011,6 +1012,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .show_line_numbers(false)
         .wrap_mode(gtk::WrapMode::None)
         .hexpand(true)
+        .vexpand(false)
         .css_classes(["repo-md-code-view"])
         .build();
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1019,10 +1021,12 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     host.set_vexpand(false);
     host.set_valign(gtk::Align::Start);
     host.append(&md_fence_header(language, body));
+    let min_h = md_fence_min_content_height(&view, body);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)
+        .min_content_height(min_h)
         .overlay_scrolling(true)
         .hexpand(true)
         .vexpand(false)
@@ -1031,8 +1035,44 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .build();
     scroll.set_overflow(gtk::Overflow::Hidden);
     md_bind_fence_group_paper(&buf, &scroll);
+    let body_owned = body.to_string();
+    view.connect_map(glib::clone!(
+        #[weak]
+        scroll,
+        #[weak]
+        view,
+        #[strong]
+        body_owned,
+        move |_| md_fence_sync_height(&scroll, &view, &body_owned)
+    ));
     host.append(&scroll);
     host.upcast()
+}
+
+fn md_fence_line_count(body: &str) -> i32 {
+    if body.is_empty() {
+        1
+    } else {
+        i32::try_from(body.lines().count().max(1)).unwrap_or(1)
+    }
+}
+
+fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
+    let lines = md_fence_line_count(body);
+    let ctx = view.pango_context();
+    let metrics = ctx.metrics(ctx.font_description().as_ref(), None);
+    let px = f64::from(metrics.ascent() + metrics.descent()) / f64::from(gtk::pango::SCALE);
+    let line = px.ceil() as i32;
+    let line = if line < 1 { 18 } else { line };
+    let extra = view.pixels_above_lines() + view.pixels_below_lines();
+    lines.saturating_mul(line.saturating_add(extra.max(0)))
+}
+
+fn md_fence_sync_height(scroll: &gtk::ScrolledWindow, view: &sourceview5::View, body: &str) {
+    let measured = view.measure(gtk::Orientation::Vertical, -1).1;
+    let min = md_fence_min_content_height(view, body);
+    scroll.set_min_content_height(measured.max(min));
+    scroll.queue_resize();
 }
 
 fn md_fence_header(language: Option<&str>, body: &str) -> gtk::Widget {
@@ -1859,6 +1899,14 @@ mod tests {
                 "fence info {info} must resolve to a GtkSourceView language"
             );
         }
+    }
+
+    #[test]
+    fn t34_fence_line_count_never_zero() {
+        assert_eq!(md_fence_line_count(""), 1);
+        assert_eq!(md_fence_line_count("fn x() {}"), 1);
+        assert_eq!(md_fence_line_count("a\nb\nc"), 3);
+        assert_eq!(md_fence_line_count("a\n"), 1);
     }
 
     #[test]

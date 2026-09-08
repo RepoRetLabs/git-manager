@@ -436,7 +436,6 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .repo-md-code {
   background-color: @view_bg_color;
   border-radius: 10px;
-  min-height: 0;
   padding: 8px;
 }
 

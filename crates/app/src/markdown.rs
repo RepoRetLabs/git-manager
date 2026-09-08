@@ -833,6 +833,49 @@ mod tests {
     }
 
     #[test]
+    fn t34_fence_keeps_height_across_preview_rebuild() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn md_fence_view").expect("fence");
+        let body = &EDITOR[start..EDITOR.find("fn md_fence_header").expect("header")];
+        assert!(body.contains("min_content_height"));
+        assert!(body.contains("md_fence_sync_height"));
+        assert!(body.contains("connect_map"));
+        let toggle_at = EDITOR
+            .find("preview_btn.connect_toggled")
+            .expect("preview toggle");
+        let toggle = &EDITOR[toggle_at..EDITOR.find("buf.connect_changed").expect("changed")];
+        let vis = toggle
+            .find("set_visible_child_name(\"markdown\")")
+            .expect("toggle shows markdown");
+        let fill = toggle
+            .find("fill_markdown_preview")
+            .expect("toggle fills preview");
+        assert!(
+            vis < fill,
+            "Preview must be visible before GtkSourceView fences are built: {toggle}"
+        );
+        let show_at = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+        let show = &EDITOR[show_at..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
+        let md = show.find("is_markdown_path").expect("md path");
+        let vis_md = show[md..]
+            .find("set_visible_child_name(\"markdown\")")
+            .expect("show_file shows markdown");
+        let rebuild = show[md..]
+            .find("rebuild_markdown_preview")
+            .expect("show_file rebuilds");
+        assert!(
+            vis_md < rebuild,
+            "open markdown must show Preview before painting fences: {show}"
+        );
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let code = css_rule(CSS, ".repo-md-code {");
+        assert!(
+            !code.contains("min-height: 0"),
+            "fence ScrolledWindow must not collapse: {code}"
+        );
+    }
+
+    #[test]
     fn t14_preview_toggle_does_not_write_file() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR
