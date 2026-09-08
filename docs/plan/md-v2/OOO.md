@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.23"
+version: "1.0.24"
 status: current
 audience:
   - ai-agents
@@ -173,6 +173,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T36 | `#fragment` and `http(s)`/`mailto:` classify; `javascript:` / `file:` denied | polish | unit |
 | T37 | Relative / `/root` / `../` file hrefs jail to the worktree; `.git` and escape denied | polish | unit |
 | T38 | Preview links are in-flow `<a href>`; `activate-link` handles fragment / worktree / UriLauncher; no `write_file` | polish | unit (`include_str`) |
+| T39 | Link click clones RefCell values before nested Preview rebuild / jump; worktree open is idle-deferred | polish | unit (`include_str`) |
 
 ---
 
@@ -330,6 +331,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.24 | T39 Preview link click does not reborrow RefCell in activate-link (2026-09-07) |
 | 1.0.23 | T35–T38 Preview heading and worktree file links (2026-09-07) |
 | 1.0.22 | T33/T34 keep GtkSourceView fences across Preview/Source and theme (2026-09-07) |
 | 1.0.21 | T34 fenced code keeps height across Preview/Source and theme (2026-09-07) |

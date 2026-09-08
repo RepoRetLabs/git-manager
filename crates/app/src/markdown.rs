@@ -1199,6 +1199,24 @@ mod tests {
     }
 
     #[test]
+    fn t39_preview_link_click_drops_refcell_before_rebuild() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(
+            !EDITOR.contains("if let Some(slug) = nav.pending_fragment.borrow()"),
+            "if-let must not hold pending_fragment across md_jump_fragment"
+        );
+        assert!(
+            !EDITOR.contains("if let Some(hook) = nav.on_open_path.borrow()"),
+            "if-let must not hold on_open_path across the open hook"
+        );
+        let handle = EDITOR.find("fn md_handle_link").expect("handle");
+        let body = &EDITOR[handle..EDITOR.find("fn md_scroll_to_widget").expect("scroll")];
+        assert!(body.contains("idle_add_local_once"));
+        assert!(body.contains("let hook = nav.on_open_path.borrow().clone()"));
+        assert!(body.contains("let headings = nav.headings.borrow()"));
+    }
+
+    #[test]
     fn t14_preview_toggle_does_not_write_file() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR

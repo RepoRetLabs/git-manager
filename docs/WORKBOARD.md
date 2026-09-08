@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.125.0"
+version: "1.126.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview link click does not reborrow RefCell (T39).
 - 2026-09-07 Preview heading and worktree file links (T35–T38).
 - 2026-09-07 Preview keeps GtkSourceView fences across Preview/Source and theme (T33, T34).
 - 2026-09-07 Preview fenced code keeps height across Preview/Source and theme (T34).

@@ -670,7 +670,8 @@ impl EditorPane {
     }
 
     pub(crate) fn jump_pending_fragment(&self) {
-        let Some(slug) = self.md_nav.pending_fragment.borrow().clone() else {
+        let slug = self.md_nav.pending_fragment.borrow().clone();
+        let Some(slug) = slug else {
             return;
         };
         if md_jump_fragment(&self.md_nav, &slug) {
@@ -678,7 +679,8 @@ impl EditorPane {
         } else {
             let nav = self.md_nav.clone();
             glib::idle_add_local_once(move || {
-                if let Some(slug) = nav.pending_fragment.borrow_mut().take() {
+                let slug = nav.pending_fragment.borrow_mut().take();
+                if let Some(slug) = slug {
                     let _ = md_jump_fragment(&nav, &slug);
                 }
             });
@@ -946,13 +948,15 @@ fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
         }
         host.append(&widget);
     }
-    if let Some(slug) = nav.pending_fragment.borrow().clone() {
+    let pending = nav.pending_fragment.borrow().clone();
+    if let Some(slug) = pending {
         if md_jump_fragment(nav, &slug) {
             nav.pending_fragment.replace(None);
         } else {
             let nav = nav.clone();
             glib::idle_add_local_once(move || {
-                if let Some(slug) = nav.pending_fragment.borrow_mut().take() {
+                let slug = nav.pending_fragment.borrow_mut().take();
+                if let Some(slug) = slug {
                     let _ = md_jump_fragment(&nav, &slug);
                 }
             });
@@ -1647,19 +1651,21 @@ fn pango_href_attr(href: &str) -> String {
 fn md_handle_link(widget: &impl gtk::prelude::IsA<gtk::Widget>, nav: &MdPreviewNav, uri: &str) {
     let workdir = nav.workdir.borrow().clone();
     let file_rel = nav.file_rel.borrow().clone();
-    match markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref()) {
+    let target = markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref());
+    match target {
         MdLinkTarget::Fragment(slug) => {
-            if !md_jump_fragment(nav, &slug) {
-                let nav = nav.clone();
-                glib::idle_add_local_once(move || {
-                    let _ = md_jump_fragment(&nav, &slug);
-                });
-            }
+            let nav = nav.clone();
+            glib::idle_add_local_once(move || {
+                let _ = md_jump_fragment(&nav, &slug);
+            });
         }
         MdLinkTarget::Worktree { rel, fragment } => {
-            if let Some(hook) = nav.on_open_path.borrow().clone() {
-                hook(&rel, fragment.as_deref());
-            }
+            let hook = nav.on_open_path.borrow().clone();
+            glib::idle_add_local_once(move || {
+                if let Some(hook) = hook {
+                    hook(&rel, fragment.as_deref());
+                }
+            });
         }
         MdLinkTarget::External(uri) => md_open_external(widget, &uri),
         MdLinkTarget::Deny => {}
@@ -1667,12 +1673,13 @@ fn md_handle_link(widget: &impl gtk::prelude::IsA<gtk::Widget>, nav: &MdPreviewN
 }
 
 fn md_jump_fragment(nav: &MdPreviewNav, slug: &str) -> bool {
-    let widget = nav
-        .headings
-        .borrow()
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(slug))
-        .map(|(_, widget)| widget.clone());
+    let widget = {
+        let headings = nav.headings.borrow();
+        headings
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(slug))
+            .map(|(_, widget)| widget.clone())
+    };
     let Some(widget) = widget else {
         return false;
     };

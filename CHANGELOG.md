@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview no longer panics on a heading or `file.md#section` click (`RefCell already borrowed` while rebuilding Preview from the GTK link handler).
 - Repository markdown Preview turns `[text](#heading)` and `[text](./file.md)` into in-flow links: heading clicks scroll the Preview, worktree files open in the Repository pane (jailed off `.git`), and `http(s)` / `mailto:` use the desktop launcher on click.
 - Repository markdown Preview fenced code stays painted when switching Preview/Source or light/dark (existing GtkSourceView fences are kept; chips refresh in place).
 - Repository markdown Preview fenced code stays visible when switching Preview/Source or light/dark (the fence body no longer collapses to zero height).
