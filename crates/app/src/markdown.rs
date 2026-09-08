@@ -1921,6 +1921,7 @@ mod tests {
         assert!(fan.contains("min-width: 34px"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(sizer.contains("min-width: 38px"));
+        assert!(sizer.contains("margin-end: 8px"));
         assert!(!sizer.contains('#'));
         let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
         assert!(grown.contains("min-width: 72px"));
@@ -1962,6 +1963,8 @@ mod tests {
         let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
         assert!(grown.contains("min-width: 72px"));
         assert!(!grown.contains('#'));
+        let sizer = css_rule(CSS, ".file-actions-sizer {");
+        assert!(sizer.contains("margin-end: 8px"));
         let hover = css_rule(CSS, ".file-actions button.flat:hover,");
         assert!(hover.contains("background: @theme_bg_color"));
         assert!(!hover.contains("alpha("));
@@ -1972,12 +1975,15 @@ mod tests {
     }
 
     #[test]
-    fn t66_save_compact_no_gap_discard_only_when_dirty() {
+    fn t66_save_compact_path_pad_discard_only_when_dirty() {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let pill = css_rule(CSS, ".file-actions {");
         assert!(pill.contains("padding: 2px"));
         assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
+        let sizer = css_rule(CSS, ".file-actions-sizer {");
+        assert!(sizer.contains("margin-end: 8px"));
+        assert!(sizer.contains("min-width: 38px"));
         let compact = css_rule(
             CSS,
             ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",

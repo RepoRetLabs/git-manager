@@ -420,6 +420,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .file-actions-sizer {
   min-width: 38px;
   min-height: 38px;
+  margin-end: 8px;
   transition: min-width 160ms ease;
 }
 

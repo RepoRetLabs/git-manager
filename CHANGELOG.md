@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane Save slot keeps 8px after the icon so the path does not sit against the button.
 - File pane Discard hover grows the Save/Discard slot so the path shifts right instead of sitting under the buttons. Button hover fills are opaque (`@theme_bg_color`).
 - File pane Save/Discard sit on the same track as Viewer/Split/Editor (`alpha(@theme_fg_color, 0.08)`). Dirty Save uses accent ink; Discard uses GNOME destructive red and `edit-clear-all-symbolic`.
 - File pane Save compact chrome matches the icon (even pad, no extra gap to the path). Discard fans out on hover only when the buffer is dirty.
