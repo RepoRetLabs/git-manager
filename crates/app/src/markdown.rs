@@ -1417,9 +1417,9 @@ mod tests {
     #[test]
     fn t9_editor_stack_has_markdown_page() {
         const EDITOR: &str = include_str!("editor.rs");
-        assert!(EDITOR.contains("pages.add_named(&md_paned, Some(\"work\"))"));
-        assert!(EDITOR.contains("md_paned.set_start_child(Some(&md_scroll))"));
-        assert!(EDITOR.contains("md_paned.set_end_child(Some(&scroll))"));
+        assert!(EDITOR.contains("pages.add_named(&md_split, Some(\"work\"))"));
+        assert!(EDITOR.contains("md_split.append(&scroll)"));
+        assert!(EDITOR.contains("md_split.append(&md_scroll)"));
     }
 
     #[test]
@@ -1616,12 +1616,34 @@ mod tests {
         assert!(EDITOR.contains("MdViewMode::Split"));
         assert!(EDITOR.contains("fn on_tools_overlay"));
         assert!(EDITOR.contains("split_btn.set_sensitive(!open)"));
-        assert!(EDITOR.contains("set_md_view(MdViewMode::Preview)"));
+        assert!(EDITOR.contains("covering_split"));
+        assert!(EDITOR.contains("holds_preview_static"));
         assert!(WINDOW.contains("editor.on_tools_overlay(want_show)"));
+        assert!(WINDOW.contains("holds_preview_static"));
+        assert!(WINDOW.contains("editor_slide.set_progress(0.0)"));
         let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
         let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
         assert!(body.contains("MdViewMode::Split"));
         assert!(body.contains("tools_overlay.get()"));
+    }
+
+    #[test]
+    fn t53_split_editor_tucks_under_viewer() {
+        assert_eq!(crate::editor::md_split_editor_x(0.0, 1000), 500);
+        assert_eq!(crate::editor::md_split_editor_x(1.0, 1000), 0);
+        assert_eq!(crate::editor::md_split_editor_x(0.5, 1000), 250);
+        assert_eq!(crate::editor::md_split_editor_x(2.0, 1000), 0);
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("md_split.append(&scroll)"));
+        assert!(EDITOR.contains("md_split.append(&md_scroll)"));
+        assert!(EDITOR.contains("Overflow::Hidden"));
+        let overlay = EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay");
+        let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+        assert!(body.contains("MdViewMode::Split"));
+        assert!(!body.contains("set_md_view(MdViewMode::Preview)") || body.contains("Editor"));
+        assert!(body.contains("covering_split.set(true)"));
     }
 
     #[test]

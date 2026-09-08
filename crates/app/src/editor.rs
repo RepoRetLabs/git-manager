@@ -12,12 +12,15 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    Cast, DrawingAreaExt, EditableExt, GridExt, TextBufferExt, TextViewExt, WidgetExt,
+    Cast, DrawingAreaExt, EditableExt, GridExt, LayoutManagerExt, TextBufferExt, TextViewExt,
+    WidgetExt,
 };
+use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
 use crate::chrome;
 use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
+use crate::pane;
 use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::theme;
 
@@ -160,6 +163,139 @@ pub(crate) enum MdViewMode {
     Editor,
 }
 
+/// Split half-width used to park Viewer while Editor tucks underneath.
+#[must_use]
+pub(crate) fn md_split_half_width(width: i32) -> i32 {
+    (width / 2).max(1)
+}
+
+/// Editor origin in a Split host. Progress 0 is beside Viewer; 1 tucks fully under it.
+#[must_use]
+pub(crate) fn md_split_editor_x(progress: f64, width: i32) -> i32 {
+    let half = md_split_half_width(width);
+    let slide = (progress.clamp(0.0, 1.0) * f64::from(half)).round() as i32;
+    (half - slide).max(0)
+}
+
+mod md_split_layout {
+    use std::cell::Cell;
+
+    use gtk::glib;
+    use gtk::graphene;
+    use gtk::gsk;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+
+    use super::md_split_editor_x;
+    use super::md_split_half_width;
+
+    #[derive(Default)]
+    pub struct MdSplitLayout {
+        pub progress: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for MdSplitLayout {
+        const NAME: &'static str = "GitManagerMdSplitLayout";
+        type Type = super::MdSplitLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for MdSplitLayout {}
+
+    impl LayoutManagerImpl for MdSplitLayout {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let mut min = 0;
+            let mut nat = 0;
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                let next = widget.next_sibling();
+                if widget.should_layout() {
+                    let (cmin, cnat, _, _) = widget.measure(orientation, for_size);
+                    min = min.max(cmin);
+                    nat = nat.max(cnat);
+                }
+                child = next;
+            }
+            (min, nat, -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+            let mut editor = None;
+            let mut preview = None;
+            let mut child = widget.first_child();
+            while let Some(node) = child {
+                let next = node.next_sibling();
+                if node.should_layout() {
+                    if editor.is_none() {
+                        editor = Some(node.clone());
+                    } else {
+                        preview = Some(node);
+                    }
+                }
+                child = next;
+            }
+            let rtl = widget.direction() == gtk::TextDirection::Rtl;
+            match (editor, preview) {
+                (Some(only), None) | (None, Some(only)) => {
+                    only.allocate(width, height, baseline, None);
+                }
+                (Some(editor), Some(preview)) => {
+                    let half = md_split_half_width(width);
+                    let progress = self.progress.get();
+                    let editor_x = md_split_editor_x(progress, width);
+                    if rtl {
+                        let preview_x = (width - half) as f32;
+                        let editor_pos = (width - half - editor_x) as f32;
+                        let p_t =
+                            gsk::Transform::new().translate(&graphene::Point::new(preview_x, 0.0));
+                        preview.allocate(half, height, baseline, Some(p_t));
+                        let e_t =
+                            gsk::Transform::new().translate(&graphene::Point::new(editor_pos, 0.0));
+                        editor.allocate(half, height, baseline, Some(e_t));
+                    } else {
+                        preview.allocate(half, height, baseline, None);
+                        let x = editor_x as f32;
+                        let transform = if x.abs() < 0.5 {
+                            None
+                        } else {
+                            Some(gsk::Transform::new().translate(&graphene::Point::new(x, 0.0)))
+                        };
+                        editor.allocate(half, height, baseline, transform);
+                    }
+                }
+                (None, None) => {}
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct MdSplitLayout(ObjectSubclass<md_split_layout::MdSplitLayout>)
+        @extends gtk::LayoutManager;
+}
+
+impl MdSplitLayout {
+    fn new() -> Self {
+        glib::Object::new()
+    }
+
+    fn set_progress(&self, progress: f64) {
+        let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
+        let imp = self.imp();
+        if pane::tools_preview_slide_settled(imp.progress.get(), progress) {
+            return;
+        }
+        imp.progress.set(progress);
+        self.layout_changed();
+    }
+}
+
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -187,7 +323,8 @@ pub(crate) struct EditorPane {
     slide_wrap_frozen: Rc<Cell<bool>>,
     md_box: gtk::Box,
     md_mode: gtk::Box,
-    md_paned: gtk::Paned,
+    md_split_layout: MdSplitLayout,
+    covering_split: Rc<Cell<bool>>,
     file_scroll: gtk::ScrolledWindow,
     viewer_btn: gtk::ToggleButton,
     split_btn: gtk::ToggleButton,
@@ -522,21 +659,18 @@ impl EditorPane {
             .child(&md_clamp)
             .build();
         editor_disable_scroll_to_focus(&md_scroll);
-        let md_paned = gtk::Paned::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .wide_handle(false)
-            .resize_start_child(true)
-            .resize_end_child(true)
-            .shrink_start_child(true)
-            .shrink_end_child(true)
-            .hexpand(true)
-            .vexpand(true)
-            .build();
-        md_paned.set_start_child(Some(&md_scroll));
-        md_paned.set_end_child(Some(&scroll));
+        let md_split_layout = MdSplitLayout::new();
+        let md_split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        md_split.set_overflow(gtk::Overflow::Hidden);
+        md_split.set_hexpand(true);
+        md_split.set_vexpand(true);
+        md_split.set_layout_manager(Some(md_split_layout.clone()));
+        // Editor first so Viewer paints on top while Editor tucks underneath.
+        md_split.append(&scroll);
+        md_split.append(&md_scroll);
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
-        pages.add_named(&md_paned, Some("work"));
+        pages.add_named(&md_split, Some("work"));
         pages.add_named(&binary, Some("binary"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
@@ -614,7 +748,8 @@ impl EditorPane {
             slide_wrap_frozen,
             md_box,
             md_mode,
-            md_paned,
+            md_split_layout,
+            covering_split: Rc::new(Cell::new(false)),
             file_scroll: scroll,
             viewer_btn,
             split_btn,
@@ -941,8 +1076,11 @@ impl EditorPane {
             self.sync_md_view_buttons();
             return;
         }
+        if mode == MdViewMode::Editor {
+            self.covering_split.set(false);
+        }
         let preview = mode != MdViewMode::Editor;
-        let editor = mode != MdViewMode::Preview;
+        let editor = mode != MdViewMode::Preview || self.covering_split.get();
         self.md_view.set(mode);
         self.md_nav.md_scroll.set_visible(preview);
         self.file_scroll.set_visible(editor);
@@ -954,7 +1092,7 @@ impl EditorPane {
             }
         }
         if mode == MdViewMode::Split {
-            self.center_md_split();
+            self.md_split_layout.layout_changed();
         }
         if mode == MdViewMode::Editor {
             self.view.grab_focus();
@@ -963,7 +1101,12 @@ impl EditorPane {
     }
 
     fn sync_md_view_buttons(&self) {
-        let (viewer, split, editor) = match self.md_view.get() {
+        let shown = if self.tools_overlay.get() && self.covering_split.get() {
+            MdViewMode::Preview
+        } else {
+            self.md_view.get()
+        };
+        let (viewer, split, editor) = match shown {
             MdViewMode::Preview => (true, false, false),
             MdViewMode::Split => (false, true, false),
             MdViewMode::Editor => (false, false, true),
@@ -981,27 +1124,38 @@ impl EditorPane {
         self.md_view_syncing.set(false);
     }
 
-    fn center_md_split(&self) {
-        let paned = self.md_paned.clone();
-        glib::idle_add_local_once(move || {
-            let width = paned.width();
-            if width > 1 {
-                paned.set_position(width / 2);
-            }
-        });
+    /// Tools overlay is covering Split: Viewer stays put, Editor tucks under it.
+    #[must_use]
+    pub(crate) fn holds_preview_static(&self) -> bool {
+        self.covering_split.get()
     }
 
-    /// Tools overlay covers the file: collapse Split/Editor to Viewer.
+    pub(crate) fn set_tools_progress(&self, progress: f64) {
+        self.md_split_layout.set_progress(progress);
+        if progress < 0.001 && !self.tools_overlay.get() && self.covering_split.get() {
+            self.covering_split.set(false);
+            if self.md_view.get() == MdViewMode::Preview {
+                self.file_scroll.set_visible(false);
+                self.md_split_layout.layout_changed();
+            }
+        }
+    }
+
+    /// Tools overlay covers the file: tuck Split Editor under Viewer; collapse Editor-only.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
             self.split_btn.set_sensitive(true);
+            self.covering_split.set(false);
             return;
         }
         self.split_btn.set_sensitive(!open);
         if open {
             let cur = self.md_view.get();
-            if cur != MdViewMode::Preview {
+            if cur == MdViewMode::Split {
+                self.covering_split.set(true);
+                self.sync_md_view_buttons();
+            } else if cur == MdViewMode::Editor {
                 self.saved_md_view.set(Some(cur));
                 self.tools_forced_viewer.set(true);
                 self.set_md_view(MdViewMode::Preview);
@@ -1011,6 +1165,8 @@ impl EditorPane {
             if let Some(mode) = self.saved_md_view.take() {
                 self.set_md_view(mode);
             }
+        } else if self.covering_split.get() {
+            self.sync_md_view_buttons();
         }
     }
 
