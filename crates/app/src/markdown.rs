@@ -2054,6 +2054,19 @@ mod tests {
     }
 
     #[test]
+    fn t70_save_discard_hover_chip_paints_above_path() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let compact = css_rule(CSS, ".file-actions {");
+        assert!(compact.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+        let hover = css_rule(CSS, ".file-actions:hover,");
+        assert!(hover.contains(".file-actions.file-actions-expanded"));
+        assert!(hover.contains("color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color)"));
+        assert!(hover.contains("z-index: 1"));
+        assert!(!hover.contains("alpha("));
+        assert!(!hover.contains('#'));
+    }
+
+    #[test]
     fn t15_ctrl_f_stays_editor_find() {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));
