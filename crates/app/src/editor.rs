@@ -412,11 +412,24 @@ impl EditorPane {
         editor_btn.set_group(Some(&viewer_btn));
         split_btn.set_active(true);
         let md_mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        md_mode.add_css_class("md-mode");
         md_mode.set_valign(gtk::Align::Center);
         md_mode.set_visible(false);
         md_mode.append(&viewer_btn);
         md_mode.append(&split_btn);
         md_mode.append(&editor_btn);
+        let md_mode_motion = gtk::EventControllerMotion::new();
+        md_mode_motion.connect_enter(clone!(
+            #[strong]
+            md_mode,
+            move |_, _, _| md_mode.add_css_class("md-mode-expanded")
+        ));
+        md_mode_motion.connect_leave(clone!(
+            #[strong]
+            md_mode,
+            move |_| md_mode.remove_css_class("md-mode-expanded")
+        ));
+        md_mode.add_controller(md_mode_motion);
         header_row.append(&md_mode);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions.set_valign(gtk::Align::Center);

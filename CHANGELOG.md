@@ -68,8 +68,9 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Markdown Viewer / Split / Editor header is a compact slider (active icon plus peeks). Hover fans out the other modes; leaving the pointer collapses it. Shortcuts stay Ctrl+Alt+1/2/3.
 - Opening the Tools pane from markdown Split keeps Viewer still and tucks the Editor behind it (the preview no longer expands then clips).
-- Repository markdown files default to Split (Viewer left, Editor right, 50/50). Header mode is three icons: Viewer, Split, and Editor (Ctrl+Alt+1/2/3). Opening the Tools pane from Split tucks Editor under Viewer and disables Split; Editor-only stays in Editor.
+- Repository markdown files default to Split (Viewer left, Editor right, 50/50). Header mode is a compact Viewer / Split / Editor slider (Ctrl+Alt+1/2/3). Opening the Tools pane from Split tucks Editor under Viewer and disables Split; Editor-only stays in Editor.
 - Repository file pane Save is a save icon; a discard icon next to it restores unsaved buffer edits (no disk write).
 - Repository markdown Preview fenced-code paper, 10px radius, and 8px pad sit on the SourceView. The horizontal scroller is no longer a second rounded group.
 - Repository markdown Preview fenced-code text is 0.9em ui-monospace at 1.25 leading. Token colors stay the Editor GtkSourceView scheme (Adwaita `def:*`); the rounded fence chrome is unchanged.

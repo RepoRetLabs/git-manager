@@ -1848,6 +1848,35 @@ mod tests {
     }
 
     #[test]
+    fn t63_md_mode_compact_slider_fans_out_on_hover() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        assert!(EDITOR.contains("md-mode"));
+        assert!(EDITOR.contains("md-mode-expanded"));
+        assert!(EDITOR.contains("EventControllerMotion"));
+        assert!(EDITOR.contains("connect_enter"));
+        assert!(EDITOR.contains("connect_leave"));
+        assert!(EDITOR.contains("view-reveal-symbolic"));
+        assert!(EDITOR.contains("view-dual-symbolic"));
+        assert!(EDITOR.contains("document-edit-symbolic"));
+        let rule = css_rule(CSS, ".md-mode {");
+        assert!(rule.contains("border-radius: 999px"));
+        assert!(!rule.contains('#'), "named GTK colors only: {rule}");
+        let compact = css_rule(
+            CSS,
+            ".md-mode:not(:hover):not(.md-mode-expanded) button.flat:not(:checked) {",
+        );
+        assert!(compact.contains("min-width: 10px"));
+        let fan = css_rule(CSS, ".md-mode.md-mode-expanded button.flat:not(:checked)");
+        assert!(fan.contains("min-width: 28px"));
+        let img = css_rule(
+            CSS,
+            ".md-mode:not(:hover):not(.md-mode-expanded) button.flat:not(:checked) > image {",
+        );
+        assert!(img.contains("opacity: 0"));
+    }
+
+    #[test]
     fn t15_ctrl_f_stays_editor_find() {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));
