@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.15"
+version: "1.0.16"
 status: current
 audience:
   - ai-agents
@@ -165,7 +165,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T29 | Fence syntax maps info-string to GtkSourceView language id / glob like Source (`highlight_syntax`) | polish | unit (`include_str`) |
 | T30 | `.repo-md` does not set `color` (would flatten SourceView tags); common fence langs resolve including `bash`→`sh` | polish | unit |
 | T31 | Table column CSS uses `border-right` (GTK ignores `border-inline-end`); last column/row drop the inner edge | polish | unit (`include_str`) |
-| T32 | Inline code is `Monospace`; chip pad is not stacked on a leading/trailing space; dark paper uses `#f8e45c` | polish | unit |
+| T32 | Inline code is `Monospace`, Adwaita amber, keeps spaces (`&#160;`), stronger chip mix on dark paper | polish | unit |
 
 ---
 
@@ -323,7 +323,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
-| 1.0.15 | T32 no stacked chip pad; dark amber `#f8e45c` from paper luma (2026-09-07) |
+| 1.0.16 | Revert T32 pad-skip / forced `#f8e45c`; restore 1.0.14 paint (2026-09-07) |
 | 1.0.14 | T12/T32 inline code Monospace + Adwaita amber (2026-09-07) |
 | 1.0.13 | T12/T32 inline code theme ink, luma chip, keep spaces (2026-09-07) |
 | 1.0.12 | T10 heading underline gap −25%; 4px extra below the rule (2026-09-07) |
