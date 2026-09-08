@@ -1688,6 +1688,20 @@ mod tests {
     }
 
     #[test]
+    fn t56_editor_only_keeps_wrap_during_tools_slide() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let freeze = EDITOR
+            .find("pub(crate) fn freeze_wrap_for_slide")
+            .expect("freeze");
+        let freeze_body = &EDITOR[freeze..EDITOR.find("pub(crate) fn shows").expect("shows")];
+        assert!(freeze_body.contains("covering_split.get()"));
+        assert!(freeze_body.contains("md_mode.is_visible()"));
+        assert!(freeze_body.contains("MdViewMode::Editor"));
+        assert!(freeze_body.contains("return"));
+        assert!(!EDITOR.contains("fn set_tucked_editor_idle"));
+    }
+
+    #[test]
     fn t15_ctrl_f_stays_editor_find() {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));

@@ -794,8 +794,12 @@ impl EditorPane {
 
     /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
     /// Split tuck never freezes wrap: the Editor translates at a fixed half-width.
+    /// Markdown Editor-only also keeps wrap for the whole inset (no WordChar → None flash).
     pub(crate) fn freeze_wrap_for_slide(&self, freeze: bool) {
         if self.covering_split.get() {
+            return;
+        }
+        if self.md_mode.is_visible() && self.md_view.get() == MdViewMode::Editor {
             return;
         }
         self.slide_wrap_frozen.set(freeze);

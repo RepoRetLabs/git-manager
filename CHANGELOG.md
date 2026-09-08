@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening or closing the Tools pane while a markdown file is in Editor no longer turns word wrap off for the inset animation.
 - Opening the Tools pane while a markdown file is in Editor (not Split) no longer switches to Viewer.
 - Markdown Split keeps word wrap on for the whole Tools tuck (hide, while hidden, and slide-back). Wrap is not frozen after the Editor is behind Viewer.
 - Repository markdown Preview no longer auto-selects the first heading when a markdown file is opened (labels stay copyable, but are not focused).

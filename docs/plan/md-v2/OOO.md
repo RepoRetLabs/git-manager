@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T55.
-version: "1.0.37"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T56.
+version: "1.0.38"
 status: current
 audience:
   - ai-agents
@@ -196,6 +196,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T53 | Tools overlay keeps Viewer static; Split Editor tucks underneath (progress 0 → half, 1 → 0) without insetting the markdown host | polish | unit |
 | T54 | Split tuck never freezes wrap (hide, tucked, and slide-back) | polish | unit (`include_str`) |
 | T55 | Tools overlay does not switch Editor-only markdown to Viewer | polish | unit (`include_str`) |
+| T56 | Markdown Editor-only never freezes wrap during the Tools inset | polish | unit (`include_str`) |
 
 ---
 
@@ -353,6 +354,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.38 | T56 markdown Editor-only keeps wrap during the Tools inset (2026-09-08) |
 | 1.0.37 | T55 Tools overlay keeps Editor-only markdown in Editor (2026-09-08) |
 | 1.0.36 | T54 Split tuck keeps wrap at all times (2026-09-08) |
 | 1.0.35 | T54 Split tuck keeps wrap; idle Editor once hidden; restore before slide-in (2026-09-08) |
