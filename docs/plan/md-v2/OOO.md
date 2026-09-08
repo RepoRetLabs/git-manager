@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T74.
-version: "1.0.61"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T75.
+version: "1.0.62"
 status: current
 audience:
   - ai-agents
@@ -215,6 +215,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T72 | Dirty Save hover fans Discard via `contains_pointer` + `file-actions-expanded`; compact is not `:not(:hover)` | polish | unit (`include_str`) |
 | T73 | Dirty Save **button** `:hover +` Discard opens the slide-out (GTK `:hover` is on the icon, not the chip) | polish | unit (`include_str`) |
 | T74 | Dirty Save/Discard **button** enter/leave sets `file-actions-expanded` (chip-only motion misses sensitive buttons) | polish | unit (`include_str`) |
+| T75 | File-actions CSS uses GTK `min-width`/`opacity` only (no `max-width`, `overflow`, or `:has()`) | polish | unit (`include_str`) |
 
 ---
 
@@ -372,6 +373,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.62 | T75 file-actions CSS drops invalid max-width/overflow/:has (2026-09-08) |
 | 1.0.61 | T74 dirty Save button enter sets file-actions-expanded (2026-09-08) |
 | 1.0.60 | T73 dirty Save button hover opens adjacent Discard (2026-09-08) |
 | 1.0.59 | T72 dirty Save hover fans Discard via contains_pointer (2026-09-08) |

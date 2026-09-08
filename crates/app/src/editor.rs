@@ -430,6 +430,8 @@ impl EditorPane {
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions.add_css_class("file-actions");
         file_actions.set_valign(gtk::Align::Center);
+        file_actions.set_overflow(gtk::Overflow::Hidden);
+        discard.set_width_request(0);
         file_actions.append(&save);
         file_actions.append(&discard);
         let file_actions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -514,6 +516,8 @@ impl EditorPane {
             #[strong]
             file_actions_sizer,
             #[strong]
+            discard,
+            #[strong]
             header_row,
             #[strong]
             file_hover,
@@ -523,9 +527,11 @@ impl EditorPane {
                 if next > 0 && file_actions.has_css_class("file-actions-dirty") {
                     file_actions.add_css_class("file-actions-expanded");
                     file_actions_sizer.add_css_class("file-actions-expanded");
+                    discard.set_width_request(-1);
                 } else {
                     file_actions.remove_css_class("file-actions-expanded");
                     file_actions_sizer.remove_css_class("file-actions-expanded");
+                    discard.set_width_request(0);
                 }
                 header_row.queue_allocate();
             }
@@ -1088,6 +1094,7 @@ impl EditorPane {
             self.file_actions.remove_css_class("file-actions-expanded");
             self.file_actions_sizer
                 .remove_css_class("file-actions-expanded");
+            self.discard.set_width_request(0);
             self.save.remove_css_class("accent");
         }
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);

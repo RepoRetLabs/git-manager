@@ -1913,7 +1913,8 @@ mod tests {
             ".file-actions:not(.file-actions-expanded) .file-action-discard {",
         );
         assert!(compact.contains("opacity: 0"));
-        assert!(compact.contains("max-width: 0"));
+        assert!(compact.contains("min-width: 0"));
+        assert!(!compact.contains("max-width"));
         let fan = css_rule(
             CSS,
             ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard",
@@ -1963,7 +1964,8 @@ mod tests {
         assert!(!hover.contains("alpha("));
         assert!(!hover.contains('#'));
         let track = css_rule(CSS, ".file-actions {");
-        assert!(track.contains("overflow: hidden"));
+        assert!(!track.contains("overflow"));
+        assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
         assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     }
 
@@ -1983,7 +1985,8 @@ mod tests {
             CSS,
             ".file-actions:not(.file-actions-expanded) .file-action-discard {",
         );
-        assert!(compact.contains("max-width: 0"));
+        assert!(compact.contains("min-width: 0"));
+        assert!(!compact.contains("max-width"));
         assert!(CSS.contains(".file-actions-dirty:hover"));
         let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
         let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
@@ -2058,9 +2061,9 @@ mod tests {
             CSS,
             ".file-actions:not(.file-actions-dirty) .file-action-discard,",
         );
-        assert!(idle.contains("max-width: 0"));
         assert!(idle.contains("opacity: 0"));
         assert!(idle.contains("min-width: 0"));
+        assert!(!idle.contains("max-width"));
         assert!(idle.contains(".file-actions:not(.file-actions-expanded)"));
         let img = css_rule(
             CSS,
@@ -2087,12 +2090,11 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let fan = css_rule(
             CSS,
-            ".file-actions.file-actions-dirty .file-action-save:hover + .file-action-discard,",
+            ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {",
         );
         assert!(fan.contains("min-width: 34px"));
-        assert!(fan.contains("max-width: 34px"));
-        assert!(fan.contains(".file-action-discard:hover"));
-        assert!(CSS.contains(".file-actions-dirty:has(.file-action-save:hover)"));
+        assert!(!fan.contains("max-width"));
+        assert!(!CSS.contains(":has("));
         assert!(!fan.contains('#'));
     }
 
@@ -2112,11 +2114,12 @@ mod tests {
             ".file-actions.file-actions-dirty:hover .file-action-discard,",
         );
         assert!(fan.contains("min-width: 34px"));
-        assert!(fan.contains("max-width: 34px"));
+        assert!(!fan.contains("max-width"));
         assert!(fan.contains(".file-actions-dirty.file-actions-expanded"));
         assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
         let trans = css_rule(CSS, ".file-actions button.flat {");
-        assert!(trans.contains("max-width 160ms ease"));
+        assert!(trans.contains("min-width 160ms ease"));
+        assert!(!trans.contains("max-width"));
         assert!(!fan.contains('#'));
     }
 
@@ -2131,6 +2134,30 @@ mod tests {
         let body = &EDITOR[hover..EDITOR.find("for widget in").expect("for widget")];
         assert!(body.contains("file-actions-dirty"));
         assert!(body.contains("file-actions-expanded"));
+        assert!(EDITOR.contains("discard.set_width_request(0)"));
+        assert!(body.contains("discard.set_width_request(-1)"));
+        assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
+    }
+
+    #[test]
+    fn t75_file_actions_css_uses_gtk_min_width_not_max_width() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let compact = css_rule(
+            CSS,
+            ".file-actions:not(.file-actions-expanded) .file-action-discard {",
+        );
+        assert!(compact.contains("min-width: 0"));
+        assert!(!compact.contains("max-width"));
+        let fan = css_rule(
+            CSS,
+            ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {",
+        );
+        assert!(fan.contains("min-width: 34px"));
+        assert!(!fan.contains("max-width"));
+        let chip = css_rule(CSS, ".file-actions {");
+        assert!(!chip.contains("overflow"));
+        assert!(!CSS.contains(":has("));
+        assert!(!fan.contains('#'));
     }
 
     #[test]
