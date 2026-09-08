@@ -52,10 +52,12 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Repository markdown Preview paints `~~strikethrough~~` in dim ink (0.44 light / 0.55 dark).
 - Repository markdown Preview treats a closed document-start `---` … `---` as YAML front matter (not headings or lists). Delimiters paint as rules; the YAML wraps in Editor scheme colors on document paper (no fence chrome).
 
 #### Changed
 
+- Repository markdown Preview prose uses document type (1.6 leading, 0.9em block gaps, a 46rem centered column with 12px pad). Links are accent ink with underline on hover. Lists indent 1.4em with 0.2em between items. Quotes use dim ink and an 18% start bar. Thematic breaks are 1px rules with 1.6em gaps.
 - Repository markdown Preview headings use document type sizes (H1 1.6em … H6 0.67em), weight 600, line-height 1.3, 1.35em/0.45em gaps, and H1–H3 underlines (H3 quieter). A heading that is the first Preview block has no top margin.
 - Repository markdown Preview headings sit closer to their underlines (H1/H2 `0.131em`, H3 `0.105em`) with 4px extra above all headings and 4px extra below the H1–H3 rule.
 - Repository markdown Preview dims the fenced-code Copy icon to the language-label ink; hover still uses the brighter ink and the same background flash.

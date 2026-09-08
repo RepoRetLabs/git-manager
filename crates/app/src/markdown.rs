@@ -1,5 +1,5 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
-//! GFM pipe tables use `Options::ENABLE_TABLES` only.
+//! GFM pipe tables and strikethrough use `ENABLE_TABLES` and `ENABLE_STRIKETHROUGH`.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -18,6 +18,7 @@ pub enum MdInline {
     Code(String),
     Emphasis(Vec<MdInline>),
     Strong(Vec<MdInline>),
+    Strikethrough(Vec<MdInline>),
     Link {
         href: String,
         children: Vec<MdInline>,
@@ -357,13 +358,16 @@ pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
     } else {
         src
     };
-    let events: Vec<Event<'_>> = Parser::new_ext(markdown, Options::ENABLE_TABLES)
-        .into_offset_iter()
-        .map(|(event, range)| match event {
-            Event::Code(_) => Event::Code(code_span_from_src(markdown, range).to_string().into()),
-            other => other,
-        })
-        .collect();
+    let events: Vec<Event<'_>> = Parser::new_ext(
+        markdown,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
+    )
+    .into_offset_iter()
+    .map(|(event, range)| match event {
+        Event::Code(_) => Event::Code(code_span_from_src(markdown, range).to_string().into()),
+        other => other,
+    })
+    .collect();
     blocks.extend(parse_blocks(&events));
     blocks
 }
@@ -606,6 +610,11 @@ fn parse_inlines(events: &[Event<'_>]) -> Vec<MdInline> {
                 out.push(MdInline::Strong(parse_inlines(&events[i + 1..end])));
                 i = end + 1;
             }
+            Event::Start(Tag::Strikethrough) => {
+                let end = find_end(events, i);
+                out.push(MdInline::Strikethrough(parse_inlines(&events[i + 1..end])));
+                i = end + 1;
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
                 let end = find_end(events, i);
                 let children = parse_inlines(&events[i + 1..end]);
@@ -687,7 +696,9 @@ fn write_plain(inlines: &[MdInline], out: &mut String) {
         match inline {
             MdInline::Text(text) | MdInline::Code(text) => out.push_str(text),
             MdInline::SoftBreak | MdInline::HardBreak => out.push(' '),
-            MdInline::Emphasis(children) | MdInline::Strong(children) => {
+            MdInline::Emphasis(children)
+            | MdInline::Strong(children)
+            | MdInline::Strikethrough(children) => {
                 write_plain(children, out);
             }
             MdInline::Link { children, .. } => write_plain(children, out),
@@ -852,6 +863,7 @@ mod tests {
                 }
                 MdInline::Emphasis(c)
                 | MdInline::Strong(c)
+                | MdInline::Strikethrough(c)
                 | MdInline::Link { children: c, .. } => has_html_tag(c),
                 MdInline::Image { alt, .. } => alt.contains('<'),
                 _ => false,
@@ -1111,6 +1123,85 @@ mod tests {
     }
 
     #[test]
+    fn t43_strikethrough_is_not_plain_text() {
+        let blocks = parse_markdown("a ~~gone~~ b\n");
+        let MdBlock::Paragraph(children) = &blocks[0] else {
+            panic!("paragraph");
+        };
+        assert!(children.iter().any(
+            |n| matches!(n, MdInline::Strikethrough(inner) if inlines_plain(inner) == "gone")
+        ));
+        assert_eq!(inlines_plain(children), "a gone b");
+        const SRC: &str = include_str!("markdown.rs");
+        let prod = SRC.split("#[cfg(test)]").next().expect("prod");
+        assert!(prod.contains("ENABLE_STRIKETHROUGH"));
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("fn inline_markup").expect("markup");
+        let body = &EDITOR[start..EDITOR.find("fn find_icon_button").unwrap_or(start + 2000)];
+        assert!(body.contains("MdInline::Strikethrough"));
+        assert!(body.contains("strikethrough=\\\"true\\\""));
+        assert!(EDITOR.contains("fn md_dim_pango"));
+        assert!(EDITOR.contains("fn md_dim_mix"));
+        let dim = EDITOR.find("fn md_dim_mix").expect("dim mix");
+        let dim_body = &EDITOR[dim..EDITOR.find("fn md_dim_pango").expect("dim pango")];
+        assert!(dim_body.contains("0.44"));
+        assert!(dim_body.contains("0.55"));
+    }
+
+    #[test]
+    fn t44_prose_block_type_matches_document() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let page = css_rule(CSS, ".repo-md {");
+        assert!(page.contains("max-width: 46rem"));
+        assert!(page.contains("padding: 12px"));
+        assert!(
+            !page.lines().any(|line| line.trim().starts_with("color:")),
+            "page color would flatten SourceView tokens: {page}"
+        );
+        let labels = css_rule(CSS, ".repo-md label {");
+        assert!(labels.contains("line-height: 1.6"));
+        assert!(labels.contains("color: @theme_fg_color"));
+        let blocks = css_rule(CSS, ".repo-md > * {");
+        assert!(blocks.contains("margin-top: 0.9em"));
+        let first = css_rule(CSS, ".repo-md > :first-child {");
+        assert!(first.contains("margin-top: 0"));
+        let quote = css_rule(CSS, ".repo-md-quote {");
+        assert!(quote.contains("alpha(@theme_fg_color, 0.18)"));
+        assert!(quote.contains("padding-inline-start: 1rem"));
+        assert!(!quote.contains('#'));
+        let quote_ink = css_rule(CSS, ".repo-md .repo-md-quote label {");
+        assert!(quote_ink.contains("alpha(@theme_fg_color, 0.55)"));
+        let mark = css_rule(CSS, ".repo-md-list-mark {");
+        assert!(mark.contains("min-width: 1.4em"));
+        let items = css_rule(CSS, ".repo-md-li + .repo-md-li {");
+        assert!(items.contains("margin-top: 0.2em"));
+        let hr = css_rule(CSS, ".repo-md-hr {");
+        assert!(hr.contains("@borders"));
+        assert!(hr.contains("margin-top: 1.6em"));
+        assert!(hr.contains("margin-bottom: 1.6em"));
+        assert!(hr.contains("min-height: 1px"));
+        assert!(!hr.contains('#'));
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("adw::Clamp"));
+        assert!(EDITOR.contains("maximum_size(506)"));
+        assert!(EDITOR.contains("LengthUnit::Pt"));
+        assert!(EDITOR.contains("repo-md-list"));
+        assert!(EDITOR.contains("repo-md-hr"));
+        assert!(EDITOR.contains("repo-md-p"));
+    }
+
+    #[test]
+    fn t45_links_underline_on_hover_only() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let link = css_rule(CSS, ".repo-md label link {");
+        assert!(link.contains("color: @accent_color"));
+        assert!(link.contains("text-decoration: none"));
+        assert!(!link.contains('#'));
+        let hover = css_rule(CSS, ".repo-md label link:hover {");
+        assert!(hover.contains("text-decoration: underline"));
+    }
+
+    #[test]
     fn t8_pulldown_cmark_not_webkit() {
         const SRC: &str = include_str!("markdown.rs");
         const APP: &str = include_str!("../Cargo.toml");
@@ -1137,7 +1228,7 @@ mod tests {
         let prod = SRC.split("#[cfg(test)]").next().expect("prod");
         assert!(prod.contains("Parser::new_ext"));
         assert!(prod.contains("ENABLE_TABLES"));
-        assert!(!prod.contains("ENABLE_STRIKETHROUGH"));
+        assert!(prod.contains("ENABLE_STRIKETHROUGH"));
         assert!(!prod.contains("ENABLE_TASKLISTS"));
         assert!(!prod.contains("ENABLE_FOOTNOTES"));
         assert!(!prod.contains("ENABLE_SMART_PUNCTUATION"));
@@ -1828,10 +1919,10 @@ mod tests {
     fn t24_prose_line_height_not_code() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let prose = css_rule(CSS, ".repo-md label {");
-        assert!(prose.contains("line-height: 1.5"));
+        assert!(prose.contains("line-height: 1.6"));
         let code = css_rule(CSS, ".repo-md-code {");
         assert!(
-            !code.contains("line-height: 1.5"),
+            !code.contains("line-height: 1.6"),
             "fenced code must not use prose leading: {code}"
         );
     }

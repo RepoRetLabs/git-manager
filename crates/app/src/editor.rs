@@ -475,18 +475,24 @@ impl EditorPane {
             .icon_name("folder-documents-symbolic")
             .build();
         let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        md_box.set_margin_start(12);
-        md_box.set_margin_end(12);
-        md_box.set_margin_top(8);
-        md_box.set_margin_bottom(8);
         md_box.add_css_class("repo-md");
+        md_box.set_hexpand(true);
+        md_box.set_valign(gtk::Align::Start);
+        // 46rem at the document 11pt default.
+        let md_clamp = adw::Clamp::builder()
+            .maximum_size(506)
+            .tightening_threshold(506)
+            .unit(adw::LengthUnit::Pt)
+            .hexpand(true)
+            .child(&md_box)
+            .build();
         let md_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .overlay_scrolling(true)
             .hexpand(true)
             .vexpand(true)
-            .child(&md_box)
+            .child(&md_clamp)
             .build();
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
@@ -973,9 +979,13 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             widget.add_css_class(md_heading_class(*level));
             widget
         }
-        MdBlock::Paragraph(children) => md_inlines_widget(children, nav),
+        MdBlock::Paragraph(children) => {
+            let widget = md_inlines_widget(children, nav);
+            widget.add_css_class("repo-md-p");
+            widget
+        }
         MdBlock::Quote(inner) => {
-            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
             box_.add_css_class("repo-md-quote");
             for child in inner {
                 box_.append(&md_block_widget(child, nav));
@@ -983,9 +993,11 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             box_.upcast()
         }
         MdBlock::List { ordered, items } => {
-            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            box_.add_css_class("repo-md-list");
             for (i, item) in items.iter().enumerate() {
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                row.add_css_class("repo-md-li");
                 let mark = if *ordered {
                     format!("{}.", i + 1)
                 } else {
@@ -995,8 +1007,9 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
                     .label(&mark)
                     .xalign(0.0)
                     .valign(gtk::Align::Start)
+                    .css_classes(["repo-md-list-mark"])
                     .build();
-                let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+                let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 col.set_hexpand(true);
                 for child in item {
                     col.append(&md_block_widget(child, nav));
@@ -1013,7 +1026,11 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             header,
             rows,
         } => md_table_widget(alignments, header, rows, nav),
-        MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
+        MdBlock::Rule => {
+            let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+            sep.add_css_class("repo-md-hr");
+            sep.upcast()
+        }
         MdBlock::FrontMatter { body } => md_front_matter_view(body),
     }
 }
@@ -1681,6 +1698,30 @@ fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCode
     })
 }
 
+fn md_dim_mix(dark: bool) -> f32 {
+    if dark {
+        0.55
+    } else {
+        0.44
+    }
+}
+
+#[allow(deprecated)]
+fn md_dim_pango(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<String> {
+    let dark = adw::StyleManager::default().is_dark();
+    let ctx = widget.style_context();
+    let paper = ctx
+        .lookup_color("view_bg_color")
+        .or_else(|| ctx.lookup_color("theme_bg_color"));
+    let ink = ctx.lookup_color("theme_fg_color");
+    let (paper, ink) = match (paper, ink) {
+        (Some(paper), Some(ink)) if md_paper_matches_scheme(paper, dark) => (paper, ink),
+        _ => md_adwaita_paper_ink(dark),
+    };
+    let solid = gtk::gdk::RGBA::new(ink.red(), ink.green(), ink.blue(), 1.0);
+    Some(rgba_to_pango(mix_rgba(paper, solid, md_dim_mix(dark))))
+}
+
 fn mix_rgba(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
     gtk::gdk::RGBA::new(
         a.red() + (b.red() - a.red()) * t,
@@ -1723,7 +1764,11 @@ fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
 
 fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
     let colors = md_code_colors(label);
-    apply_markup(label, &inline_markup(nodes, colors.as_ref()));
+    let dim = md_dim_pango(label);
+    apply_markup(
+        label,
+        &inline_markup(nodes, colors.as_ref(), dim.as_deref()),
+    );
 }
 
 fn pango_href_attr(href: &str) -> String {
@@ -1831,7 +1876,7 @@ fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
     }
 }
 
-fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
+fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>, dim: Option<&str>) -> String {
     let mut out = String::new();
     for node in nodes {
         match node {
@@ -1843,19 +1888,36 @@ fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
             MdInline::HardBreak => out.push('\n'),
             MdInline::Emphasis(children) => {
                 out.push_str("<i>");
-                out.push_str(&inline_markup(children, colors));
+                out.push_str(&inline_markup(children, colors, dim));
                 out.push_str("</i>");
             }
             MdInline::Strong(children) => {
                 out.push_str("<b>");
-                out.push_str(&inline_markup(children, colors));
+                out.push_str(&inline_markup(children, colors, dim));
                 out.push_str("</b>");
+            }
+            MdInline::Strikethrough(children) => {
+                let inner = inline_markup(children, colors, dim);
+                match dim {
+                    Some(fg) => {
+                        out.push_str("<span strikethrough=\"true\" foreground=\"");
+                        out.push_str(fg);
+                        out.push_str("\">");
+                        out.push_str(&inner);
+                        out.push_str("</span>");
+                    }
+                    None => {
+                        out.push_str("<span strikethrough=\"true\">");
+                        out.push_str(&inner);
+                        out.push_str("</span>");
+                    }
+                }
             }
             MdInline::Link { href, children } => {
                 out.push_str("<a href=\"");
                 out.push_str(&pango_href_attr(href));
                 out.push_str("\">");
-                out.push_str(&inline_markup(children, colors));
+                out.push_str(&inline_markup(children, colors, dim));
                 out.push_str("</a>");
             }
             MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
@@ -2099,7 +2161,7 @@ mod tests {
 
     #[test]
     fn t32_inline_code_is_monospace_chip() {
-        let plain = inline_markup(&[MdInline::Code(" t ".into())], None);
+        let plain = inline_markup(&[MdInline::Code(" t ".into())], None, None);
         assert!(
             plain.contains("font_family=\"Monospace\""),
             "inline code must use the Monospace family: {plain}"
@@ -2112,7 +2174,7 @@ mod tests {
             bg: "#ededee".into(),
             fg: "#c64600".into(),
         };
-        let chip = inline_markup(&[MdInline::Code("a b".into())], Some(&colors));
+        let chip = inline_markup(&[MdInline::Code("a b".into())], Some(&colors), None);
         assert!(chip.contains("font_family=\"Monospace\""));
         assert!(chip.contains("background=\"#ededee\""));
         assert!(chip.contains("foreground=\"#c64600\""));
@@ -2120,12 +2182,12 @@ mod tests {
             chip.contains("a&#160;b"),
             "internal spaces must stay visible: {chip}"
         );
-        let tight = inline_markup(&[MdInline::Code("no-space".into())], None);
+        let tight = inline_markup(&[MdInline::Code("no-space".into())], None, None);
         assert!(
             !tight.contains("&#160;"),
             "authored `no-space` must not gain chip pads: {tight}"
         );
-        let spaced = inline_markup(&[MdInline::Code(" width-spacing ".into())], None);
+        let spaced = inline_markup(&[MdInline::Code(" width-spacing ".into())], None, None);
         assert!(
             spaced.contains(">&#160;width-spacing&#160;</span>"),
             "authored edge spaces stay, with no extra chip pad: {spaced}"
@@ -2154,6 +2216,20 @@ mod tests {
                 children: vec![MdInline::Text("Hello".into())],
             }],
             None,
+            None,
+        );
+        let strike = inline_markup(
+            &[MdInline::Strikethrough(vec![MdInline::Text("gone".into())])],
+            None,
+            Some("#707070"),
+        );
+        assert!(
+            strike.contains("strikethrough=\"true\""),
+            "strikethrough must use a Pango strike: {strike}"
+        );
+        assert!(
+            strike.contains("foreground=\"#707070\""),
+            "strikethrough uses dim ink: {strike}"
         );
         assert!(
             link.contains("<a href=\"#hello-world\">Hello</a>"),

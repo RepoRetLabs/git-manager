@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.26"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T45.
+version: "1.0.27"
 status: current
 audience:
   - ai-agents
@@ -58,8 +58,7 @@ last_updated: "2026-09-07"
 |------|-----|
 | WebKit / HTML plan / `base.css` / `fence.js` / mermaid / KaTeX | [SECURITY.md](../../../SECURITY.md); workspace forbids WebKit |
 | Wrap fence toolbar | Wrap stays off; Copy is a native GTK header control (T28) |
-| 46rem centered column | Repository Preview is already a pane |
-| GFM task lists, strikethrough, footnotes, autolinks | Not in the reported issues |
+| GFM task lists, footnotes, autolinks | Not in the reported issues |
 | Commits / History Before\|After as markdown | Those panes are diffs |
 | Preview Find; desktop handler as viewer | md-v1 invariants |
 | Switch parser to comrak, or float pulldown-cmark to 0.13 | Debian 13 pin stays **0.10** |
@@ -121,12 +120,16 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | `h3`: 1.12em, quieter rule (8% ink), pad-bottom 0.28em, same margins | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
 | `h4`–`h6`: 1em / 0.83em / 0.67em, no rule, same margins | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
 | First heading in the Viewer: `margin-top: 0` | `.repo-md > .repo-md-h*:first-child` | Extra gap above the first title |
-| Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
+| Body leading 1.6; block margin ~0.9em; 46rem column, 12px pad, centered | `.repo-md` `max-width: 46rem` + `padding: 12px`; `adw::Clamp` 46×11pt; inherit document font; `.repo-md > *` 0.9em (GTK does not collapse) | Hardcoded Cantarell; `#hex` paper |
 | Inline `code`: `--md-code-bg` 7% ink (`#ededee` / `#2d2d30`), pad, mono, `--md-code-fg` Adwaita orange (`#c64600` light / `#ffa348` dark) | Pango `font_family="Monospace"` span; 7% chip on `view_bg`; scheme orange_5 / dark `def:statement`; `&#160;` keeps spaces | Pango `<tt>` only; `#hex` CSS |
 | Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
-| Quote 3px start border | Already `.repo-md-quote` | Redo quotes |
+| Quote 3px start border at 18% ink, dim ink, 1rem pad, 0.9em gap | `.repo-md-quote`; `alpha(@theme_fg_color, 0.18)` bar; dim labels 0.55; no `color` on the box | Fence-flattening page `color` |
+| `*em*` / `**strong**` same size and ink; `~~strike~~` strike + dim | Pango `<i>` / `<b>` / `strikethrough`; dim 0.44 light / 0.55 dark | A second font size |
+| Links: accent, no underline, underline on hover | `.repo-md label link` `@accent_color`; `text-decoration: none` / `:hover` underline | Always-on underline |
+| Lists: 0.9em block, 1.4em indent, 0.2em between items | `.repo-md-list` / `.repo-md-li` / `.repo-md-list-mark` | HTML `padding-inline-start` copy |
+| Thematic break: 1px `--md-border`, 1.6em above/below | `.repo-md-hr`; `@borders`; next sibling `margin-top: 0` | Default Adwaita separator only |
 | Jailed local images | Already S3 md-v1 | Remote `Picture` |
 | `[text](#id)` / `[text](./a.md)` clickable | In-flow `<a href>` + `activate-link`; GitHub-style slugs; jailed worktree open | WebKit navigation; wiki `[[links]]` |
 | YAML front matter: line-1 `---` … `---`; delimiters as hr; unboxed wrapping YAML | `MdBlock::FrontMatter`; GtkSourceView `yaml`; `.repo-md-fm-hr` / `.repo-md-yaml` | Fence chrome; Copy; parse YAML as Markdown |
@@ -141,7 +144,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 
 | ID | Contract | Phase | Kind |
 |----|----------|-------|------|
-| T1 | `parse_markdown` uses `Parser::new_ext` with `Options::ENABLE_TABLES` | S1 | unit (`include_str`) |
+| T1 | `parse_markdown` uses `Parser::new_ext` with `ENABLE_TABLES` and `ENABLE_STRIKETHROUGH` | S1 | unit (`include_str`) |
 | T2 | `\| A \| B \| C \|` + delimiter + body → `MdBlock::Table` with 3 columns, 1 body row | S1 | unit |
 | T3 | Delimiter `\|:---\|:---:\|---:\|` → left, center, right | S1 | unit |
 | T4 | Header/body cells keep strong and inline code | S1 | unit |
@@ -179,6 +182,9 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T40 | Closed line-1 `---` … `---` is `FrontMatter`; YAML keys/lists/`# comment` are not headings/lists; Index skips the region; empty pair and BOM match | polish | unit |
 | T41 | Unclosed line-1 `---`, mid-document `---`, `----`, and trailing-space `--- ` are not front matter | polish | unit |
 | T42 | Front matter paints wrapping YAML (no fence chrome/Copy); delimiter hrs use `@borders` 0.55em; wrap height follows allocated width | polish | unit (`include_str`) |
+| T43 | `~~strike~~` is `MdInline::Strikethrough`; parser enables `ENABLE_STRIKETHROUGH`; paint uses Pango strike + dim 0.44/0.55 | polish | unit |
+| T44 | Body 1.6 leading, 0.9em block gaps, first-child 0, 46rem column + 12px pad, list 1.4em/0.2em, quote 18% bar, hr 1.6em `@borders` | polish | unit (`include_str`) |
+| T45 | Links use `@accent_color`, no underline, underline on hover | polish | unit (`include_str`) |
 
 ---
 
@@ -186,7 +192,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 
 | Fact | Implication for the OOO |
 |------|-------------------------|
-| `Parser::new` has no GFM flags | S1: `new_ext` + `ENABLE_TABLES` only |
+| `Parser::new` has no GFM flags | S1: `new_ext` + `ENABLE_TABLES`; polish adds `ENABLE_STRIKETHROUGH` |
 | `Tag::Table(_)` is skipped today | S1: parse Table / TableHead / TableRow / TableCell |
 | Debian pulldown-cmark **0.10.3** | Keep 0.10; a leading `\|` is required to **interrupt** a paragraph. Pipeless pipe-rows at block start may still be tables. |
 | gtk4 0.11 has no `WrapBox` | S2: split Labels, wrap at runs |
@@ -336,6 +342,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.27 | T43–T45 Preview prose: 1.6 leading, 0.9em blocks, 46rem column, strike, lists, quotes, hrs (2026-09-07) |
 | 1.0.26 | T40–T42 YAML front matter (line-1 `---` … `---`) (2026-09-07) |
 | 1.0.25 | T10 heading type: 1.35em/0.45em, H1–H3 pad 0.35/0.28em, H5/H6 0.83/0.67em (2026-09-07) |
 | 1.0.24 | T39 Preview link click does not reborrow RefCell in activate-link (2026-09-07) |

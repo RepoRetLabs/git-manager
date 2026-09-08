@@ -372,10 +372,12 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 /* Repository markdown Preview. Named GTK colors only. */
 .repo-md {
   min-width: 0;
+  max-width: 46rem;
+  padding: 12px;
 }
 
 .repo-md > * {
-  margin-top: 8px;
+  margin-top: 0.9em;
 }
 
 .repo-md > :first-child {
@@ -384,11 +386,16 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 
 .repo-md label {
   color: @theme_fg_color;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .repo-md label link {
   color: @accent_color;
+  text-decoration: none;
+}
+
+.repo-md label link:hover {
+  text-decoration: underline;
 }
 
 .repo-md .repo-md-h1,
@@ -444,8 +451,39 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .repo-md-quote {
-  border-inline-start: 3px solid @borders;
-  padding-inline-start: 12px;
+  border-inline-start: 3px solid alpha(@theme_fg_color, 0.18);
+  padding-inline-start: 1rem;
+}
+
+.repo-md-quote > * {
+  margin-top: 0.9em;
+}
+
+.repo-md-quote > :first-child {
+  margin-top: 0;
+}
+
+.repo-md .repo-md-quote label {
+  color: alpha(@theme_fg_color, 0.55);
+}
+
+.repo-md-list-mark {
+  min-width: 1.4em;
+}
+
+.repo-md-li + .repo-md-li {
+  margin-top: 0.2em;
+}
+
+.repo-md-hr {
+  background-color: @borders;
+  margin-bottom: 1.6em;
+  margin-top: 1.6em;
+  min-height: 1px;
+}
+
+.repo-md-hr + * {
+  margin-top: 0;
 }
 
 .repo-md-fm-hr {
