@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T68.
-version: "1.0.51"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T69.
+version: "1.0.52"
 status: current
 audience:
   - ai-agents
@@ -205,10 +205,11 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T62 | Viewer pane (`.md-split-preview`) fills `@view_bg_color`; no `color` on the scroller | polish | unit (`include_str`) |
 | T63 | Viewer / Split / Editor is a compact slider (peeks); hover/`md-mode-expanded` fans out | polish | unit (`include_str`) |
 | T64 | Mode slider fan-out is centered on a compact sizer overlay (does not reflow left) | polish | unit (`include_str`) |
-| T65 | Save is left of the path; hover/`file-actions-expanded` reveals Discard over the header | polish | unit (`include_str`) |
+| T65 | Save is left of the path; hover/`file-actions-expanded` reveals Discard and grows the sizer so the path shifts right | polish | unit (`include_str`) |
 | T66 | Compact Save has no extra gap; Discard fan-out requires dirty (`file-actions-dirty`) | polish | unit (`include_str`) |
 | T67 | Dirty Save/Discard fan-out uses one `@view_bg_color` chip; Discard is `@error_color` `edit-clear-all-symbolic` | polish | unit (`include_str`) |
 | T68 | Save/Discard share the `.md-mode` track; dirty Save is `@accent_color`; Discard is `@destructive_color` `error` | polish | unit (`include_str`) |
+| T69 | Discard fan-out grows `.file-actions-sizer` to 72px; button hover/active fills are opaque `@theme_bg_color` | polish | unit (`include_str`) |
 
 ---
 
@@ -366,6 +367,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.52 | T69 Discard fan-out shifts the path; opaque Save/Discard hover fills (2026-09-08) |
 | 1.0.51 | T68 Save/Discard share Viewer-mode track; accent Save and destructive Discard (2026-09-08) |
 | 1.0.50 | T67 unified Save/Discard paper chip; Discard error ink + `edit-clear-all-symbolic` (2026-09-08) |
 | 1.0.49 | T66 compact Save pad/gap; Discard hover only when dirty (2026-09-08) |

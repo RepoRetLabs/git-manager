@@ -1922,6 +1922,8 @@ mod tests {
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(sizer.contains("min-width: 38px"));
         assert!(!sizer.contains('#'));
+        let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
+        assert!(grown.contains("min-width: 72px"));
         assert!(EDITOR.contains("file-actions-dirty"));
         let enter = EDITOR
             .find("file_actions_motion.connect_enter")
@@ -1931,6 +1933,42 @@ mod tests {
                 .find("file_actions_motion.connect_leave")
                 .expect("leave")];
         assert!(enter_body.contains("file-actions-dirty"));
+        assert!(enter_body.contains("file_actions_sizer.add_css_class"));
+    }
+
+    #[test]
+    fn t69_discard_fan_out_shifts_path_with_opaque_button_hover() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let enter = EDITOR
+            .find("file_actions_motion.connect_enter")
+            .expect("enter");
+        let enter_body = &EDITOR[enter
+            ..EDITOR
+                .find("file_actions_motion.connect_leave")
+                .expect("leave")];
+        assert!(enter_body.contains("file_actions_sizer.add_css_class(\"file-actions-expanded\")"));
+        let leave = EDITOR
+            .find("file_actions_motion.connect_leave")
+            .expect("leave");
+        let leave_body = &EDITOR[leave..EDITOR.find("file_actions.add_controller").expect("add")];
+        assert!(
+            leave_body.contains("file_actions_sizer.remove_css_class(\"file-actions-expanded\")")
+        );
+        let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
+        let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
+        assert!(body.contains("file_actions_sizer"));
+        assert!(body.contains("remove_css_class(\"file-actions-expanded\")"));
+        let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
+        assert!(grown.contains("min-width: 72px"));
+        assert!(!grown.contains('#'));
+        let hover = css_rule(CSS, ".file-actions button.flat:hover,");
+        assert!(hover.contains("background: @theme_bg_color"));
+        assert!(!hover.contains("alpha("));
+        assert!(!hover.contains('#'));
+        let track = css_rule(CSS, ".file-actions {");
+        assert!(track.contains("overflow: hidden"));
+        assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     }
 
     #[test]

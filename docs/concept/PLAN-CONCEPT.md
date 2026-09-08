@@ -1,7 +1,7 @@
 ---
 title: "Native GNOME Git History Viewer — Architecture & Dependencies"
 description: Planned GTK 4 Git Manager architecture, Debian and Rust stack, GitHub/Repository/History chrome with Repository|Commits tabs, History last on both tabs, tree-action row, right-click menu, editable single-pane Repository file with Find/Replace, Save and Discard icons, credential model, and primary-menu GitHub Sign in. Not a substitute for shipped L4 contracts.
-version: "1.1.115"
+version: "1.1.116"
 status: current
 audience:
   - developers
@@ -166,7 +166,7 @@ Chrome: one OverlaySplitView. Sidebar switches **GitHub**, **Repository**, and *
 3. Expand a commit → file list + monospace message (untrusted data).
 4. Select a file → before/after `sourceview5::View` (guessed language).
 5. Commits: `git2` status, stage worktree bytes as data, click a path for worktree/index Before/After, confirmed `commit` on the current local branch (two parents when `MERGE_HEAD` is set).
-6. Repository tab: list worktree files, confirmed create/delete, copy/paste and drop into a jailed dest (never `.git`). Click a file for an editable SourceView (display path rooted at the worktree folder name; Find/Replace; Save icon left of the path, hover reveals Discard; not Before/After).
+6. Repository tab: list worktree files, confirmed create/delete, copy/paste and drop into a jailed dest (never `.git`). Click a file for an editable SourceView (display path rooted at the worktree folder name; Find/Replace; Save icon left of the path, hover reveals Discard and shifts the path; not Before/After).
 7. Conflicts: load index stages, edit Result as data, confirmed write and stage.
 8. Fetch/Push: explicit primary-menu actions and `auth-git2::GitAuthenticator`. Push fetches, classifies HEAD vs origin, and pauses to Pull when it would not fast-forward. HTTPS github.com may pass an in-memory OAuth `x-access-token`. Live local refresh does not open sockets.
 

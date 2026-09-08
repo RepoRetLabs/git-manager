@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane Discard hover grows the Save/Discard slot so the path shifts right instead of sitting under the buttons. Button hover fills are opaque (`@theme_bg_color`).
 - File pane Save/Discard sit on the same track as Viewer/Split/Editor (`alpha(@theme_fg_color, 0.08)`). Dirty Save uses accent ink; Discard uses GNOME destructive red and `edit-clear-all-symbolic`.
 - File pane Save compact chrome matches the icon (even pad, no extra gap to the path). Discard fans out on hover only when the buffer is dirty.
 - Repository markdown Preview fills the Viewer pane with document paper (`@view_bg_color`) so the scroller is not transparent.

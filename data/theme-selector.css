@@ -420,12 +420,18 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .file-actions-sizer {
   min-width: 38px;
   min-height: 38px;
+  transition: min-width 160ms ease;
+}
+
+.file-actions-sizer.file-actions-expanded {
+  min-width: 72px;
 }
 
 .file-actions {
   background-color: alpha(@theme_fg_color, 0.08);
   border-radius: 999px;
   padding: 2px;
+  overflow: hidden;
 }
 
 .file-actions button.flat {
@@ -436,8 +442,10 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
 }
 
-.file-actions:not(:hover):not(.file-actions-expanded) {
-  overflow: hidden;
+.file-actions button.flat:hover,
+.file-actions button.flat:active,
+.file-actions button.flat:checked {
+  background: @theme_bg_color;
 }
 
 .file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {

@@ -509,12 +509,15 @@ impl EditorPane {
             #[strong]
             file_actions,
             #[strong]
+            file_actions_sizer,
+            #[strong]
             header_row,
             move |_, _, _| {
                 if !file_actions.has_css_class("file-actions-dirty") {
                     return;
                 }
                 file_actions.add_css_class("file-actions-expanded");
+                file_actions_sizer.add_css_class("file-actions-expanded");
                 header_row.queue_allocate();
             }
         ));
@@ -522,9 +525,12 @@ impl EditorPane {
             #[strong]
             file_actions,
             #[strong]
+            file_actions_sizer,
+            #[strong]
             header_row,
             move |_| {
                 file_actions.remove_css_class("file-actions-expanded");
+                file_actions_sizer.remove_css_class("file-actions-expanded");
                 header_row.queue_allocate();
             }
         ));
@@ -1067,6 +1073,8 @@ impl EditorPane {
         } else {
             self.file_actions.remove_css_class("file-actions-dirty");
             self.file_actions.remove_css_class("file-actions-expanded");
+            self.file_actions_sizer
+                .remove_css_class("file-actions-expanded");
             self.save.remove_css_class("accent");
         }
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
