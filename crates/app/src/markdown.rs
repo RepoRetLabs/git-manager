@@ -1647,7 +1647,7 @@ mod tests {
     }
 
     #[test]
-    fn t54_split_tuck_keeps_wrap_then_idles_editor() {
+    fn t54_split_tuck_keeps_wrap_always() {
         const EDITOR: &str = include_str!("editor.rs");
         const WINDOW: &str = include_str!("window.rs");
         let freeze = EDITOR
@@ -1656,17 +1656,12 @@ mod tests {
         let freeze_body = &EDITOR[freeze..EDITOR.find("pub(crate) fn shows").expect("shows")];
         assert!(freeze_body.contains("covering_split.get()"));
         assert!(freeze_body.contains("return"));
+        assert!(!EDITOR.contains("fn set_tucked_editor_idle"));
         let overlay = EDITOR
             .find("pub(crate) fn on_tools_overlay")
             .expect("overlay");
         let overlay_body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
-        assert!(overlay_body.contains("set_tucked_editor_idle(false)"));
-        let idle = EDITOR.find("fn set_tucked_editor_idle").expect("idle");
-        let idle_body = &EDITOR[idle..EDITOR
-            .find("pub(crate) fn on_tools_overlay")
-            .expect("overlay")];
-        assert!(idle_body.contains("apply_wrap(&self.view, false)"));
-        assert!(idle_body.contains("set_editable(false)"));
+        assert!(!overlay_body.contains("apply_wrap"));
         let apply = WINDOW.find("fn apply_tools_pane_mode").expect("apply");
         let apply_body = &WINDOW[apply..WINDOW.find("fn sync_tools_pane_width").expect("width")];
         let cover = apply_body
@@ -1675,7 +1670,7 @@ mod tests {
         let play = apply_body.find("play_preview_slide").expect("play");
         assert!(
             cover < play,
-            "re-enable wrapped Editor before the Tools slide: {apply_body}"
+            "mark Split covering before the Tools slide: {apply_body}"
         );
     }
 

@@ -325,7 +325,6 @@ pub(crate) struct EditorPane {
     md_mode: gtk::Box,
     md_split_layout: MdSplitLayout,
     covering_split: Rc<Cell<bool>>,
-    tucked_editor_idle: Rc<Cell<bool>>,
     file_scroll: gtk::ScrolledWindow,
     viewer_btn: gtk::ToggleButton,
     split_btn: gtk::ToggleButton,
@@ -751,7 +750,6 @@ impl EditorPane {
             md_mode,
             md_split_layout,
             covering_split: Rc::new(Cell::new(false)),
-            tucked_editor_idle: Rc::new(Cell::new(false)),
             file_scroll: scroll,
             viewer_btn,
             split_btn,
@@ -805,7 +803,7 @@ impl EditorPane {
     }
 
     /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
-    /// Split tuck keeps wrap: the Editor translates at a fixed half-width.
+    /// Split tuck never freezes wrap: the Editor translates at a fixed half-width.
     pub(crate) fn freeze_wrap_for_slide(&self, freeze: bool) {
         if self.covering_split.get() {
             return;
@@ -1138,12 +1136,6 @@ impl EditorPane {
 
     pub(crate) fn set_tools_progress(&self, progress: f64) {
         self.md_split_layout.set_progress(progress);
-        if self.covering_split.get()
-            && self.tools_overlay.get()
-            && progress + 0.001 >= pane::TOOLS_SLIDE_HALF
-        {
-            self.set_tucked_editor_idle(true);
-        }
         if progress < 0.001 && !self.tools_overlay.get() && self.covering_split.get() {
             self.covering_split.set(false);
             if self.md_view.get() == MdViewMode::Preview {
@@ -1153,30 +1145,12 @@ impl EditorPane {
         }
     }
 
-    fn set_tucked_editor_idle(&self, idle: bool) {
-        if self.tucked_editor_idle.get() == idle {
-            return;
-        }
-        self.tucked_editor_idle.set(idle);
-        if idle {
-            apply_wrap(&self.view, false);
-            self.view.set_editable(false);
-            self.view.set_cursor_visible(false);
-        } else {
-            apply_wrap(&self.view, self.wrap_text.get());
-            let on = self.save.is_visible();
-            self.view.set_editable(on);
-            self.view.set_cursor_visible(on);
-        }
-    }
-
     /// Tools overlay covers the file: tuck Split Editor under Viewer; collapse Editor-only.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
             self.split_btn.set_sensitive(true);
             self.covering_split.set(false);
-            self.set_tucked_editor_idle(false);
             return;
         }
         self.split_btn.set_sensitive(!open);
@@ -1191,13 +1165,11 @@ impl EditorPane {
                 self.set_md_view(MdViewMode::Preview);
             }
         } else if self.tools_forced_viewer.get() {
-            self.set_tucked_editor_idle(false);
             self.tools_forced_viewer.set(false);
             if let Some(mode) = self.saved_md_view.take() {
                 self.set_md_view(mode);
             }
         } else if self.covering_split.get() {
-            self.set_tucked_editor_idle(false);
             self.sync_md_view_buttons();
         }
     }

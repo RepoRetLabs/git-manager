@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Markdown Split no longer drops word wrap while the Editor tucks under Viewer. Wrap stays on during the hide; the tucked Editor is then idle. Closing Tools restores wrap before the Editor slides back.
+- Markdown Split keeps word wrap on for the whole Tools tuck (hide, while hidden, and slide-back). Wrap is not frozen after the Editor is behind Viewer.
 - Repository markdown Preview no longer auto-selects the first heading when a markdown file is opened (labels stay copyable, but are not focused).
 - Repository files and markdown Preview open at the top of the document (insert cursor and scroll were left at the previous position or the end of the buffer).
 - Repository markdown Preview no longer panics on a heading or `file.md#section` click (`RefCell already borrowed` while rebuilding Preview from the GTK link handler).
