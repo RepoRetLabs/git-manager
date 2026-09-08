@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.151.0"
+version: "1.152.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Dirty Save/Discard fan-out uses one paper chip; Discard is error-red `edit-clear-all-symbolic` (T67).
 - 2026-09-08 Save compact pad is even; Discard hover only when dirty (T66).
 - 2026-09-08 Save sits left of the path; hover fans out Discard (T65).
 - 2026-09-08 Mode slider fans out from center over the header (T64).
@@ -141,9 +142,6 @@ last_updated: "2026-09-08"
 - 2026-09-08 Markdown Editor-only keeps wrap during the Tools inset (T56).
 - 2026-09-08 Tools overlay keeps Editor-only markdown in Editor (T55).
 - 2026-09-08 Split tuck keeps word wrap on while Editor is hidden (T54).
-- 2026-09-08 Split tuck keeps wrap; idle Editor once hidden; restore before slide-in (T54).
-- 2026-09-08 Tools overlay tucks Split Editor under a static Viewer (T53).
-- 2026-09-07 Markdown Viewer / Split / Editor icons; Tools overlay collapses Split (T52).
 - 2026-09-07 File pane Save is a save icon; discard icon restores the buffer (T51).
 - 2026-09-07 Fence paper/radius/pad on the SourceView, not a nested group (T50).
 - 2026-09-07 Preview does not auto-select the first heading on open (T49).

@@ -1247,7 +1247,7 @@ mod tests {
         const EDITOR: &str = include_str!("editor.rs");
         const WINDOW: &str = include_str!("window.rs");
         assert!(EDITOR.contains("\"document-save-symbolic\""));
-        assert!(EDITOR.contains("\"document-revert-symbolic\""));
+        assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
         assert!(EDITOR.contains("fn header_icon_button"));
         assert!(EDITOR.contains(".icon_name(icon)"));
         assert!(!EDITOR.contains("label(\"Save\")"));
@@ -1958,6 +1958,23 @@ mod tests {
                 .expect("leave")];
         assert!(enter_body.contains("file-actions-dirty"));
         assert!(EDITOR.contains("Orientation::Horizontal, 0"));
+    }
+
+    #[test]
+    fn t67_discard_uses_error_color_and_clear_icon_on_paper() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
+        assert!(!EDITOR.contains("\"document-revert-symbolic\""));
+        let paper = css_rule(CSS, ".file-actions-dirty.file-actions-expanded {");
+        assert!(paper.contains("background-color: @view_bg_color"));
+        assert!(paper.contains("padding: 2px"));
+        assert!(paper.contains("overflow: hidden"));
+        assert!(!paper.contains("transparent"));
+        assert!(!paper.contains("alpha("));
+        let ink = css_rule(CSS, ".file-actions-dirty .file-action-discard,");
+        assert!(ink.contains("color: @error_color"));
+        assert!(!ink.contains('#'));
     }
 
     #[test]

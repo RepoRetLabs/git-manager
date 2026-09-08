@@ -388,7 +388,7 @@ impl EditorPane {
             &chrome::tooltip_with_shortcut("Save", "<Control>s"),
             "Save",
         );
-        let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
+        let discard = header_icon_button("edit-clear-all-symbolic", "Discard", "Discard");
         discard.add_css_class("file-action-discard");
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);

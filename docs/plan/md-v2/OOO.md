@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T66.
-version: "1.0.49"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T67.
+version: "1.0.50"
 status: current
 audience:
   - ai-agents
@@ -191,7 +191,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T48 | Opening a file places the insert cursor at the start and resets Source/Preview scroll to the top (fragment jumps still run) | polish | unit (`include_str`) |
 | T49 | Preview labels stay selectable but are not focusable, so the first heading is not auto-selected on open | polish | unit (`include_str`) |
 | T50 | Fence paper/radius/pad sit on the GtkSourceView; the scroller is not a second rounded group | polish | unit (`include_str`) |
-| T51 | File pane Save is `document-save-symbolic`; Discard is `document-revert-symbolic` next to it; both follow dirty/editable | polish | unit (`include_str`) |
+| T51 | File pane Save is `document-save-symbolic`; Discard is `edit-clear-all-symbolic` next to it; both follow dirty/editable | polish | unit (`include_str`) |
 | T52 | Markdown header is Viewer/Split/Editor icons (`view-reveal` / `view-dual` / `document-edit`); default Split 50/50; Tools overlay forces Viewer and disables Split | polish | unit (`include_str`) |
 | T53 | Tools overlay keeps Viewer static; Split Editor tucks underneath (progress 0 → half, 1 → 0) without insetting the markdown host | polish | unit |
 | T54 | Split tuck never freezes wrap (hide, tucked, and slide-back) | polish | unit (`include_str`) |
@@ -207,6 +207,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T64 | Mode slider fan-out is centered on a compact sizer overlay (does not reflow left) | polish | unit (`include_str`) |
 | T65 | Save is left of the path; hover/`file-actions-expanded` reveals Discard over the header | polish | unit (`include_str`) |
 | T66 | Compact Save has no extra gap; Discard fan-out requires dirty (`file-actions-dirty`) | polish | unit (`include_str`) |
+| T67 | Dirty Save/Discard fan-out uses one `@view_bg_color` chip; Discard is `@error_color` `edit-clear-all-symbolic` | polish | unit (`include_str`) |
 
 ---
 
@@ -364,6 +365,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.50 | T67 unified Save/Discard paper chip; Discard error ink + `edit-clear-all-symbolic` (2026-09-08) |
 | 1.0.49 | T66 compact Save pad/gap; Discard hover only when dirty (2026-09-08) |
 | 1.0.48 | T65 Save left of path, hover fans out Discard (2026-09-08) |
 | 1.0.47 | T64 mode slider fans out from center over the header (2026-09-08) |
