@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.116.0"
+version: "1.117.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview inline code: no stacked pad; dark uses bright `#f8e45c` (T32).
 - 2026-09-07 Preview inline code is Monospace Adwaita amber (T12, T32).
 - 2026-09-07 Preview inline code uses theme ink, luma-aware chip, keeps spaces (T12, T32).
 - 2026-09-07 Preview heading underline gap −25%; 50% more space below the rule (T10).

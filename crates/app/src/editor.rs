@@ -1452,9 +1452,16 @@ fn md_scheme_code_span_fg(
     None
 }
 
+fn md_paper_is_dark(paper: gtk::gdk::RGBA) -> bool {
+    md_rel_luma(paper) <= 0.5
+}
+
 fn md_code_span_fg(paper: gtk::gdk::RGBA, body: gtk::gdk::RGBA) -> gtk::gdk::RGBA {
-    let dark = adw::StyleManager::default().is_dark();
-    md_scheme_code_span_fg(paper, body, dark).unwrap_or_else(|| md_adwaita_code_fg(dark))
+    let dark = md_paper_is_dark(paper);
+    if dark {
+        return md_adwaita_code_fg(true);
+    }
+    md_scheme_code_span_fg(paper, body, false).unwrap_or_else(|| md_adwaita_code_fg(false))
 }
 
 #[allow(deprecated)]
@@ -1523,16 +1530,24 @@ fn pango_keep_spaces(escaped: &str) -> String {
     escaped.replace(' ', "&#160;")
 }
 
+fn pango_code_edge_pads(code: &str) -> (&'static str, &'static str) {
+    (
+        if code.starts_with(' ') { "" } else { "&#160;" },
+        if code.ends_with(' ') { "" } else { "&#160;" },
+    )
+}
+
 fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
     let body = pango_keep_spaces(&glib::markup_escape_text(code));
+    let (pad_start, pad_end) = pango_code_edge_pads(code);
     match colors {
         Some(colors) => format!(
-            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">&#160;{body}&#160;</span>",
+            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">{pad_start}{body}{pad_end}</span>",
             bg = colors.bg,
             fg = colors.fg
         ),
         None => {
-            format!("<span font_family=\"Monospace\">&#160;{body}&#160;</span>")
+            format!("<span font_family=\"Monospace\">{pad_start}{body}{pad_end}</span>")
         }
     }
 }
@@ -1817,9 +1832,24 @@ mod tests {
             chip.contains("a&#160;b"),
             "internal spaces must stay visible: {chip}"
         );
+        assert_eq!(pango_code_edge_pads("foo"), ("&#160;", "&#160;"));
+        assert_eq!(pango_code_edge_pads("double-space-after "), ("&#160;", ""));
+        assert_eq!(pango_code_edge_pads(" leading"), ("", "&#160;"));
+        let trailing = inline_markup(&[MdInline::Code("double-space-after ".into())], None);
         assert!(
-            chip.starts_with("<span") && chip.contains(">&#160;"),
-            "chip padding is a non-breaking space on each side: {chip}"
+            !trailing.contains("after&#160;&#160;"),
+            "do not stack chip pad on a trailing space: {trailing}"
+        );
+        assert!(
+            trailing.contains("after&#160;</span>"),
+            "keep the single trailing space: {trailing}"
+        );
+        let paper_dark = gtk::gdk::RGBA::new(0.12, 0.12, 0.12, 1.0);
+        let ink = gtk::gdk::RGBA::new(0.9, 0.9, 0.9, 1.0);
+        let dark_fg = md_code_span_fg(paper_dark, ink);
+        assert!(
+            dark_fg.green() > 0.80,
+            "dark paper must use bright Adwaita amber, not a dim scheme orange"
         );
         let light = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
         let dark = gtk::gdk::RGBA::new(0.12, 0.12, 0.12, 1.0);

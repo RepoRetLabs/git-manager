@@ -10,7 +10,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Repository markdown Preview inline code is Monospace with Markdown Editor amber (`#cd9309` light / `#f8e45c` dark, or Adwaita preprocessor when it contrasts), a luma-aware chip, and kept spaces.
+- Repository markdown Preview inline code keeps a single trailing/leading space (chip pad is not stacked on it) and uses bright Adwaita amber `#f8e45c` on dark paper.
+- Repository markdown Preview inline code is Monospace with Markdown Editor amber (`#cd9309` light / `#f8e45c` dark), a luma-aware chip, and kept spaces.
 - Repository markdown Preview table cells fill their columns so text wraps at the column edge, not in a narrow inner label that left empty space beside the text.
 - Repository markdown Preview colors `bash` / `shell` / `zsh` fences with GtkSourceView `sh` (the flag is not a GtkSourceView language id).
 - Repository markdown Preview no longer sets a page `color` on the markdown box, so GtkSourceView token colors in fenced code can paint (they were flattened to theme ink).
