@@ -298,6 +298,7 @@ impl MdSplitLayout {
 }
 
 const FILE_CHROME_END_PAD: i32 = 8;
+const FILE_ACTIONS_PATH_PAD: i32 = 20;
 
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
@@ -434,6 +435,7 @@ impl EditorPane {
         let file_actions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions_sizer.add_css_class("file-actions-sizer");
         file_actions_sizer.set_valign(gtk::Align::Center);
+        file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD);
         header_bar.prepend(&file_actions_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);

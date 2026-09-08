@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.156.0"
+version: "1.157.0"
 status: current
 audience:
   - ai-agents
@@ -127,7 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-08 Compact Save keeps 20px after the icon so the path is not flush (T66).
+- 2026-09-08 Compact Save 20px path pad uses sizer `set_margin_end` (T66).
 - 2026-09-08 Discard hover grows the Save slot so the path shifts right; button hover fills are opaque (T69).
 - 2026-09-08 Save/Discard share the Viewer-mode track; dirty Save is accent, Discard is destructive red (T68).
 - 2026-09-08 Dirty Save/Discard fan-out uses one paper chip; Discard is error-red `edit-clear-all-symbolic` (T67).

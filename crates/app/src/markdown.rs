@@ -1921,8 +1921,10 @@ mod tests {
         assert!(fan.contains("min-width: 34px"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
         assert!(sizer.contains("min-width: 38px"));
-        assert!(sizer.contains("margin-end: 20px"));
+        assert!(!sizer.contains("margin-end"));
         assert!(!sizer.contains('#'));
+        assert!(EDITOR.contains("FILE_ACTIONS_PATH_PAD"));
+        assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
         let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
         assert!(grown.contains("min-width: 72px"));
         assert!(EDITOR.contains("file-actions-dirty"));
@@ -1964,7 +1966,8 @@ mod tests {
         assert!(grown.contains("min-width: 72px"));
         assert!(!grown.contains('#'));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
-        assert!(sizer.contains("margin-end: 20px"));
+        assert!(!sizer.contains("margin-end"));
+        assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
         let hover = css_rule(CSS, ".file-actions button.flat:hover,");
         assert!(hover.contains("background: @theme_bg_color"));
         assert!(!hover.contains("alpha("));
@@ -1982,8 +1985,10 @@ mod tests {
         assert!(pill.contains("padding: 2px"));
         assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
-        assert!(sizer.contains("margin-end: 20px"));
         assert!(sizer.contains("min-width: 38px"));
+        assert!(!sizer.contains("margin-end"));
+        assert!(EDITOR.contains("const FILE_ACTIONS_PATH_PAD: i32 = 20"));
+        assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
         let compact = css_rule(
             CSS,
             ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
