@@ -330,6 +330,7 @@ pub(crate) struct EditorPane {
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
     covering_split: Rc<Cell<bool>>,
+    covering_editor_front: Rc<Cell<bool>>,
     file_scroll: gtk::ScrolledWindow,
     viewer_btn: gtk::ToggleButton,
     split_btn: gtk::ToggleButton,
@@ -764,6 +765,7 @@ impl EditorPane {
             md_split,
             chrome_slide,
             covering_split: Rc::new(Cell::new(false)),
+            covering_editor_front: Rc::new(Cell::new(false)),
             file_scroll: scroll,
             viewer_btn,
             split_btn,
@@ -1118,18 +1120,19 @@ impl EditorPane {
         self.sync_md_view_buttons();
     }
 
-    /// Tools-from-Split: keep the tuck. Viewer stays on top; Editor only restacks
-    /// in front of Viewer (both stay visible, covering_split stays set).
+    /// Tools-from-Split: keep the tuck and keep `md_view` as Split. Viewer stays
+    /// on top; Editor only restacks in front until Tools closes.
     fn set_covering_split_view(&self, mode: MdViewMode) {
-        self.md_view.set(mode);
         self.md_nav.md_scroll.set_visible(true);
         self.file_scroll.set_visible(true);
         match mode {
             MdViewMode::Editor => {
+                self.covering_editor_front.set(true);
                 self.restack_covering_split(true);
                 self.view.grab_focus();
             }
             MdViewMode::Preview | MdViewMode::Split => {
+                self.covering_editor_front.set(false);
                 self.restack_covering_split(false);
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
@@ -1154,9 +1157,10 @@ impl EditorPane {
 
     fn sync_md_view_buttons(&self) {
         let shown = if self.tools_overlay.get() && self.covering_split.get() {
-            match self.md_view.get() {
-                MdViewMode::Editor => MdViewMode::Editor,
-                MdViewMode::Preview | MdViewMode::Split => MdViewMode::Preview,
+            if self.covering_editor_front.get() {
+                MdViewMode::Editor
+            } else {
+                MdViewMode::Preview
             }
         } else {
             self.md_view.get()
@@ -1186,26 +1190,21 @@ impl EditorPane {
     }
 
     pub(crate) fn set_tools_progress(&self, progress: f64) {
-        let follow_tuck = !(self.covering_split.get() && self.md_view.get() == MdViewMode::Editor);
+        let follow_tuck = !(self.tools_overlay.get()
+            && self.covering_split.get()
+            && self.covering_editor_front.get());
         if follow_tuck {
             self.md_split_layout.set_progress(progress);
         }
         if progress < 0.001 && !self.tools_overlay.get() && self.covering_split.get() {
             self.covering_split.set(false);
-            match self.md_view.get() {
-                MdViewMode::Preview => {
-                    self.file_scroll.set_visible(false);
-                    self.md_split_layout.layout_changed();
-                }
-                MdViewMode::Editor => {
-                    self.md_nav.md_scroll.set_visible(false);
-                    self.restack_covering_split(false);
-                    self.md_split_layout.layout_changed();
-                }
-                MdViewMode::Split => {
-                    self.restack_covering_split(false);
-                }
-            }
+            self.covering_editor_front.set(false);
+            self.md_view.set(MdViewMode::Split);
+            self.md_nav.md_scroll.set_visible(true);
+            self.file_scroll.set_visible(true);
+            self.restack_covering_split(false);
+            self.md_split_layout.layout_changed();
+            self.sync_md_view_buttons();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.
@@ -1226,10 +1225,12 @@ impl EditorPane {
         if !self.md_mode.is_visible() {
             self.split_btn.set_sensitive(true);
             self.covering_split.set(false);
+            self.covering_editor_front.set(false);
             return;
         }
         if open && self.md_view.get() == MdViewMode::Split {
             self.covering_split.set(true);
+            self.covering_editor_front.set(false);
             self.sync_md_view_buttons();
         }
         self.split_btn.set_sensitive(!open);

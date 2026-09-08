@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.145.0"
+version: "1.146.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Closing Tools after covering Split restores Split; Editor slides out with the overlay (T61).
 - 2026-09-08 Tools-from-Split header uses the Editor/Viewer PreviewSlideLayout inset (T60).
 - 2026-09-08 Tools-from-Split keeps Viewer/Editor mode icons live; header inset tracks the overlay clip (T60).
 - 2026-09-08 Tools-from-Split Editor restacks in front of Viewer without collapsing the tuck (T59).

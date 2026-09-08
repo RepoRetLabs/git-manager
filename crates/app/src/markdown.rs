@@ -1724,6 +1724,8 @@ mod tests {
         assert!(cover_body.contains("md_scroll.set_visible(true)"));
         assert!(cover_body.contains("file_scroll.set_visible(true)"));
         assert!(cover_body.contains("restack_covering_split(true)"));
+        assert!(cover_body.contains("covering_editor_front.set(true)"));
+        assert!(!cover_body.contains("md_view.set"));
         let progress = EDITOR
             .find("pub(crate) fn set_tools_progress")
             .expect("progress");
@@ -1731,9 +1733,34 @@ mod tests {
             ..EDITOR
                 .find("pub(crate) fn on_tools_overlay")
                 .expect("overlay")];
-        assert!(progress_body.contains("MdViewMode::Editor"));
         assert!(progress_body.contains("follow_tuck"));
-        assert!(progress_body.contains("md_scroll.set_visible(false)"));
+        assert!(progress_body.contains("tools_overlay.get()"));
+        assert!(progress_body.contains("covering_editor_front"));
+    }
+
+    #[test]
+    fn t61_covering_split_close_restores_split() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let cover = EDITOR
+            .find("fn set_covering_split_view")
+            .expect("covering view");
+        let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
+        assert!(!cover_body.contains("md_view.set"));
+        let progress = EDITOR
+            .find("pub(crate) fn set_tools_progress")
+            .expect("progress");
+        let progress_body = &EDITOR[progress
+            ..EDITOR
+                .find("pub(crate) fn on_tools_overlay")
+                .expect("overlay")];
+        assert!(progress_body.contains("md_view.set(MdViewMode::Split)"));
+        assert!(progress_body.contains("md_scroll.set_visible(true)"));
+        assert!(progress_body.contains("file_scroll.set_visible(true)"));
+        assert!(progress_body.contains("restack_covering_split(false)"));
+        assert!(!progress_body.contains("md_scroll.set_visible(false)"));
+        assert!(!progress_body.contains("file_scroll.set_visible(false)"));
+        assert!(progress_body.contains("tools_overlay.get()"));
+        assert!(progress_body.contains("covering_editor_front.get()"));
     }
 
     #[test]

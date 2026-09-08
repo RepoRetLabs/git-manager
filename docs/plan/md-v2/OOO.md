@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T60.
-version: "1.0.43"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T61.
+version: "1.0.44"
 status: current
 audience:
   - ai-agents
@@ -201,6 +201,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T58 | Tools-from-Split selects Viewer in the header before disabling Split; layout stays the tuck | polish | unit (`include_str`) |
 | T59 | Tools-from-Split Editor restacks in front of Viewer; covering_split stays; tuck does not collapse | polish | unit (`include_str`) |
 | T60 | Tools-from-Split header chrome uses PreviewSlideLayout inset (same as Editor/Viewer-only); Split host stays full-width | polish | unit (`include_str`) |
+| T61 | Closing Tools after covering Split restores Split; Editor-front slides out with the overlay | polish | unit (`include_str`) |
 
 ---
 
@@ -358,6 +359,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.44 | T61 closing Tools after covering Split restores Split (2026-09-08) |
 | 1.0.43 | T60 Tools-from-Split header uses the Editor/Viewer PreviewSlideLayout inset (2026-09-08) |
 | 1.0.42 | T60 Tools-from-Split keeps Viewer/Editor mode icons live; header inset tracks overlay clip (2026-09-08) |
 | 1.0.41 | T59 Tools-from-Split Editor restacks in front of Viewer without collapsing the tuck (2026-09-08) |

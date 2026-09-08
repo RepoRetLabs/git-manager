@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Closing Tools after covering markdown Split restores Split. Viewer/Editor chosen while the pane is open is only covering chrome: Editor slides out with the overlay and reveals Preview at 50/50.
 - Opening Tools from markdown Split insets the file header (Viewer / Split / Editor) with the same PreviewSlideLayout spring as Editor-only and Viewer-only. The Split panes stay full-width.
 - Switching to Editor while Tools covers markdown Split keeps the tuck and paints Editor in front of Viewer (it no longer collapses to Editor-only until Tools closes).
 - Opening the Tools pane from markdown Split selects Viewer in the header without changing the layout (Editor still tucks; Split stays the stored mode). Split is disabled after Viewer is checked so the radio group can move.
