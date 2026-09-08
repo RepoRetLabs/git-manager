@@ -390,7 +390,7 @@ impl EditorPane {
         );
         let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
         discard.add_css_class("file-action-discard");
-        let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);
         header_bar.append(&header);
         let viewer_btn = header_mode_toggle(
@@ -421,6 +421,7 @@ impl EditorPane {
         let md_mode_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         md_mode_sizer.add_css_class("md-mode-sizer");
         md_mode_sizer.set_valign(gtk::Align::Center);
+        md_mode_sizer.set_margin_start(8);
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -438,7 +439,7 @@ impl EditorPane {
         header_row.set_margin_start(8);
         header_row.set_margin_end(FILE_CHROME_END_PAD);
         header_row.set_margin_top(8);
-        header_row.set_margin_bottom(4);
+        header_row.set_margin_bottom(8);
         header_row.set_visible(false);
         header_row.set_child(Some(&header_bar));
         header_row.add_overlay(&file_actions);
@@ -508,6 +509,9 @@ impl EditorPane {
             #[strong]
             header_row,
             move |_, _, _| {
+                if !file_actions.has_css_class("file-actions-dirty") {
+                    return;
+                }
                 file_actions.add_css_class("file-actions-expanded");
                 header_row.queue_allocate();
             }
@@ -1055,6 +1059,12 @@ impl EditorPane {
         let on = self.save.is_visible();
         self.save.set_sensitive(dirty && on);
         self.discard.set_sensitive(dirty && on);
+        if dirty && on {
+            self.file_actions.add_css_class("file-actions-dirty");
+        } else {
+            self.file_actions.remove_css_class("file-actions-dirty");
+            self.file_actions.remove_css_class("file-actions-expanded");
+        }
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);

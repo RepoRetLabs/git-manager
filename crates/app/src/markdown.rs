@@ -1913,14 +1913,51 @@ mod tests {
             ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
         );
         assert!(compact.contains("opacity: 0"));
+        assert!(compact.contains("max-width: 0"));
         let fan = css_rule(
             CSS,
-            ".file-actions.file-actions-expanded .file-action-discard",
+            ".file-actions-dirty.file-actions-expanded .file-action-discard",
         );
-        assert!(fan.contains("min-width: 28px"));
+        assert!(fan.contains("min-width: 34px"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
-        assert!(sizer.contains("min-width: 32px"));
+        assert!(sizer.contains("min-width: 34px"));
         assert!(!sizer.contains('#'));
+        assert!(EDITOR.contains("file-actions-dirty"));
+        let enter = EDITOR
+            .find("file_actions_motion.connect_enter")
+            .expect("enter");
+        let enter_body = &EDITOR[enter
+            ..EDITOR
+                .find("file_actions_motion.connect_leave")
+                .expect("leave")];
+        assert!(enter_body.contains("file-actions-dirty"));
+    }
+
+    #[test]
+    fn t66_save_compact_no_gap_discard_only_when_dirty() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let pill = css_rule(CSS, ".file-actions {");
+        assert!(pill.contains("padding: 0"));
+        let compact = css_rule(
+            CSS,
+            ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
+        );
+        assert!(compact.contains("max-width: 0"));
+        assert!(CSS.contains(".file-actions-dirty:hover"));
+        let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
+        let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
+        assert!(body.contains("file-actions-dirty"));
+        assert!(body.contains("file-actions-expanded"));
+        let enter = EDITOR
+            .find("file_actions_motion.connect_enter")
+            .expect("enter");
+        let enter_body = &EDITOR[enter
+            ..EDITOR
+                .find("file_actions_motion.connect_leave")
+                .expect("leave")];
+        assert!(enter_body.contains("file-actions-dirty"));
+        assert!(EDITOR.contains("Orientation::Horizontal, 0"));
     }
 
     #[test]

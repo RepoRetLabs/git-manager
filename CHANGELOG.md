@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane Save compact chrome matches the icon (even pad, no extra gap to the path). Discard fans out on hover only when the buffer is dirty.
 - Repository markdown Preview fills the Viewer pane with document paper (`@view_bg_color`) so the scroller is not transparent.
 - Closing Tools after covering markdown Split restores Split. Viewer/Editor chosen while the pane is open is only covering chrome: Editor slides out with the overlay and reveals Preview at 50/50.
 - Opening Tools from markdown Split insets the file header (Viewer / Split / Editor) with the same PreviewSlideLayout spring as Editor-only and Viewer-only. The Split panes stay full-width.

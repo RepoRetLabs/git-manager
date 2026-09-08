@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T65.
-version: "1.0.48"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T66.
+version: "1.0.49"
 status: current
 audience:
   - ai-agents
@@ -206,6 +206,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T63 | Viewer / Split / Editor is a compact slider (peeks); hover/`md-mode-expanded` fans out | polish | unit (`include_str`) |
 | T64 | Mode slider fan-out is centered on a compact sizer overlay (does not reflow left) | polish | unit (`include_str`) |
 | T65 | Save is left of the path; hover/`file-actions-expanded` reveals Discard over the header | polish | unit (`include_str`) |
+| T66 | Compact Save has no extra gap; Discard fan-out requires dirty (`file-actions-dirty`) | polish | unit (`include_str`) |
 
 ---
 
@@ -363,6 +364,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.49 | T66 compact Save pad/gap; Discard hover only when dirty (2026-09-08) |
 | 1.0.48 | T65 Save left of path, hover fans out Discard (2026-09-08) |
 | 1.0.47 | T64 mode slider fans out from center over the header (2026-09-08) |
 | 1.0.46 | T63 compact Viewer / Split / Editor slider fans out on hover (2026-09-08) |
