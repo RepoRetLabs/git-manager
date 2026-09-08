@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Repository markdown Preview inline code follows light/dark theme switches (chips were stuck on the colors from first paint).
 - Repository markdown Preview inline code uses Adwaita orange (`#c64600` light / `#ffa348` dark) on a 7% ink chip (`#ededee` / `#2d2d30`).
 - Repository markdown Preview inline code does not add spaces around `no-space`; only spaces written between the backticks are kept (` width-spacing `).
 - Repository markdown Preview inline code does not stack chip padding on a leading or trailing space (`added ` stays one gap, not two).

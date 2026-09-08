@@ -563,6 +563,7 @@ impl EditorPane {
                 }
             }
         ));
+        bind_markdown_preview_theme(&pages, &md_box, &md_scroll, &buf, &current_rel, &md_workdir);
         Self {
             stack,
             pages,
@@ -875,6 +876,44 @@ impl EditorPane {
 fn buf_text(buf: &sourceview5::Buffer) -> String {
     buf.text(&buf.start_iter(), &buf.end_iter(), true)
         .to_string()
+}
+
+fn bind_markdown_preview_theme(
+    pages: &gtk::Stack,
+    md_box: &gtk::Box,
+    md_scroll: &gtk::ScrolledWindow,
+    buf: &sourceview5::Buffer,
+    current_rel: &Rc<RefCell<Option<PathBuf>>>,
+    md_workdir: &Rc<RefCell<Option<PathBuf>>>,
+) {
+    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+        #[strong]
+        pages,
+        #[strong]
+        md_box,
+        #[strong]
+        md_scroll,
+        #[strong]
+        buf,
+        #[strong]
+        current_rel,
+        #[strong]
+        md_workdir,
+        move |_| {
+            if pages.visible_child_name().as_deref() != Some("markdown") {
+                return;
+            }
+            let vadj = md_scroll.vadjustment();
+            let y = vadj.value();
+            fill_markdown_preview(
+                &md_box,
+                &buf_text(&buf),
+                md_workdir.borrow().as_deref(),
+                current_rel.borrow().as_deref(),
+            );
+            vadj.set_value(y);
+        }
+    ));
 }
 
 fn clear_box(box_: &gtk::Box) {
@@ -1400,6 +1439,29 @@ fn md_adwaita_code_fg(dark: bool) -> gtk::gdk::RGBA {
     gtk::gdk::RGBA::parse(hex).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.78, 0.27, 0.0, 1.0))
 }
 
+fn md_paper_matches_scheme(paper: gtk::gdk::RGBA, dark: bool) -> bool {
+    let luma = 0.2126 * paper.red() + 0.7152 * paper.green() + 0.0722 * paper.blue();
+    (luma < 0.5) == dark
+}
+
+fn md_adwaita_paper_ink(dark: bool) -> (gtk::gdk::RGBA, gtk::gdk::RGBA) {
+    if dark {
+        (
+            gtk::gdk::RGBA::parse("#1d1d20")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(0.114, 0.114, 0.125, 1.0)),
+            gtk::gdk::RGBA::parse("#ffffff")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)),
+        )
+    } else {
+        (
+            gtk::gdk::RGBA::parse("#ffffff")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)),
+            gtk::gdk::RGBA::parse("#1d1d20")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(0.114, 0.114, 0.125, 1.0)),
+        )
+    }
+}
+
 fn md_rel_luma(c: gtk::gdk::RGBA) -> f32 {
     fn lin(channel: f32) -> f32 {
         if channel <= 0.03928 {
@@ -1461,11 +1523,16 @@ fn md_code_span_fg(paper: gtk::gdk::RGBA, body: gtk::gdk::RGBA) -> gtk::gdk::RGB
 
 #[allow(deprecated)]
 fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
+    let dark = adw::StyleManager::default().is_dark();
     let ctx = widget.style_context();
     let paper = ctx
         .lookup_color("view_bg_color")
-        .or_else(|| ctx.lookup_color("theme_bg_color"))?;
-    let ink = ctx.lookup_color("theme_fg_color")?;
+        .or_else(|| ctx.lookup_color("theme_bg_color"));
+    let ink = ctx.lookup_color("theme_fg_color");
+    let (paper, ink) = match (paper, ink) {
+        (Some(paper), Some(ink)) if md_paper_matches_scheme(paper, dark) => (paper, ink),
+        _ => md_adwaita_paper_ink(dark),
+    };
     Some(MdCodeColors {
         bg: rgba_to_pango(mix_rgba(paper, ink, md_code_chip_mix(paper))),
         fg: rgba_to_pango(md_code_span_fg(paper, ink)),
@@ -1837,6 +1904,14 @@ mod tests {
         assert!((light_fg.green() - 0x46 as f32 / 255.0).abs() < 0.02);
         assert!((dark_fg.red() - 1.0).abs() < 0.02);
         assert!((dark_fg.green() - 0xa3 as f32 / 255.0).abs() < 0.02);
+        assert!(md_paper_matches_scheme(light, false));
+        assert!(md_paper_matches_scheme(dark, true));
+        assert!(!md_paper_matches_scheme(light, true));
+        let (dark_paper, dark_ink) = md_adwaita_paper_ink(true);
+        let (light_paper, _) = md_adwaita_paper_ink(false);
+        assert!((dark_paper.red() - 0x1d as f32 / 255.0).abs() < 0.02);
+        assert!((light_paper.red() - 1.0).abs() < 0.02);
+        assert!(dark_ink.red() > dark_paper.red());
     }
 
     #[test]

@@ -814,6 +814,25 @@ mod tests {
     }
 
     #[test]
+    fn t33_preview_rebuilds_inline_code_on_dark_notify() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR
+            .find("fn bind_markdown_preview_theme")
+            .expect("bind md theme");
+        let rest = &EDITOR[start..];
+        let end = rest.find("fn clear_box").unwrap_or(1200);
+        let body = &rest[..end];
+        assert!(body.contains("connect_dark_notify"));
+        assert!(body.contains("fill_markdown_preview"));
+        assert!(body.contains("buf_text"));
+        assert!(body.contains("\"markdown\""));
+        assert!(body.contains("vadjustment"));
+        assert!(!body.contains("write_file"));
+        assert!(!body.contains("load_file"));
+        assert!(EDITOR.contains("bind_markdown_preview_theme("));
+    }
+
+    #[test]
     fn t14_preview_toggle_does_not_write_file() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR
@@ -1009,6 +1028,8 @@ mod tests {
         assert!(body.contains("0.07"));
         assert!(body.contains("#c64600"));
         assert!(body.contains("#ffa348"));
+        assert!(body.contains("#1d1d20"));
+        assert!(body.contains("md_paper_matches_scheme"));
         assert!(body.contains("def:preprocessor"));
         assert!(body.contains("def:statement"));
         assert!(body.contains("sourceview_scheme_id"));
