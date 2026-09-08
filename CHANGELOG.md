@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.1.0] - 2026-08-25
 
+#### Changed
+
+- Repository file header path is `./<rel>` (`./README.md`, `./crates/app/src/window.rs`). `./` is the open worktree root, not the folder name.
+
 #### Fixed
 
 - File pane dirty Save hover reveals Discard over the path (chip PRELIGHT). The path slot does not grow. Hovering the chip track (not only the icons) shows Discard.

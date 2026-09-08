@@ -1163,16 +1163,16 @@ pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirErro
     }
 }
 
-/// `<workdir.file_name()>/<rel>` with `/` separators.
+/// `./<rel>` with `/` separators. `./` is the open worktree root.
 pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirError> {
     rel_is_safe(rel)?;
-    let repo = workdir
+    let _repo = workdir
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
         .ok_or(WorkdirError::InvalidName)?;
     if rel.as_os_str().is_empty() {
-        return Ok(repo.to_string());
+        return Ok("./".to_string());
     }
     let rel_disp = rel
         .components()
@@ -1184,9 +1184,9 @@ pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirEr
         .collect::<Vec<_>>()
         .join("/");
     if rel_disp.is_empty() {
-        Ok(repo.to_string())
+        Ok("./".to_string())
     } else {
-        Ok(format!("{repo}/{rel_disp}"))
+        Ok(format!("./{rel_disp}"))
     }
 }
 
@@ -1633,8 +1633,13 @@ mod tests {
         let rel = Path::new("crates/app/src/window.rs");
         assert_eq!(
             file_display_path(&root, rel).expect("path"),
-            "git-manager/crates/app/src/window.rs"
+            "./crates/app/src/window.rs"
         );
+        assert_eq!(
+            file_display_path(&root, Path::new("README.md")).expect("root file"),
+            "./README.md"
+        );
+        assert_eq!(file_display_path(&root, Path::new("")).expect("root"), "./");
         assert!(matches!(
             file_display_path(&root, Path::new("..")),
             Err(WorkdirError::Outside)
