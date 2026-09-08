@@ -1727,8 +1727,10 @@ mod tests {
         let progress = EDITOR
             .find("pub(crate) fn set_tools_progress")
             .expect("progress");
-        let progress_body =
-            &EDITOR[progress..EDITOR.find("fn sync_chrome_tools_inset").expect("chrome")];
+        let progress_body = &EDITOR[progress
+            ..EDITOR
+                .find("pub(crate) fn on_tools_overlay")
+                .expect("overlay")];
         assert!(progress_body.contains("MdViewMode::Editor"));
         assert!(progress_body.contains("follow_tuck"));
         assert!(progress_body.contains("md_scroll.set_visible(false)"));
@@ -1759,40 +1761,32 @@ mod tests {
     }
 
     #[test]
-    fn t60_covering_split_mode_icons_stay_live() {
+    fn t60_covering_split_header_uses_preview_slide_inset() {
         const EDITOR: &str = include_str!("editor.rs");
         const WINDOW: &str = include_str!("window.rs");
+        assert!(EDITOR.contains("PreviewSlideLayout::inset()"));
+        assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
+        assert!(EDITOR.contains("chrome_slide.set_progress"));
+        let progress = EDITOR
+            .find("pub(crate) fn set_tools_progress")
+            .expect("progress");
+        let body = &EDITOR[progress
+            ..EDITOR
+                .find("pub(crate) fn on_tools_overlay")
+                .expect("overlay")];
+        assert!(body.contains("covering_split.get()"));
+        assert!(body.contains("chrome_slide.set_progress"));
+        assert!(!body.contains("set_margin_end"));
+        assert!(!EDITOR.contains("fn tools_chrome_host_width"));
+        assert!(!EDITOR.contains("fn sync_chrome_tools_inset"));
         let overlay = EDITOR
             .find("pub(crate) fn on_tools_overlay")
             .expect("overlay");
-        let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
-        assert!(body.contains("split_btn.set_visible(!(open && covering))"));
-        assert!(body.contains("split_btn.set_sensitive(true)"));
-        assert!(body.contains("split_btn.set_sensitive(!open)"));
-        let chrome = EDITOR
-            .find("fn tools_chrome_host_width")
-            .expect("host width");
-        let chrome_body =
-            &EDITOR[chrome..EDITOR.find("fn sync_chrome_tools_inset").expect("inset")];
-        assert!(chrome_body.contains("parent()"));
-        assert!(chrome_body.contains("width()"));
-        let hook = WINDOW
-            .find("preview.set_slide_progress_hook")
-            .expect("hook");
-        let hook_body = &WINDOW[hook..WINDOW
-            .find("tools_split_passthrough_preview")
-            .expect("pass")];
-        let zero = hook_body
-            .find("editor_slide.set_progress(0.0)")
-            .expect("zero");
-        let tools = hook_body
-            .find("editor.set_tools_progress(progress)")
-            .expect("tools");
-        assert!(
-            zero < tools,
-            "zero covering host before chrome inset: {hook_body}"
-        );
-        assert!(!WINDOW.contains("add_content_slide(editor_slide"));
+        let overlay_body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+        assert!(overlay_body.contains("split_btn.set_sensitive(!open)"));
+        assert!(!overlay_body.contains("set_visible"));
+        assert!(WINDOW.contains("PreviewSlideLayout::inset()"));
+        assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
     }
 
     #[test]
@@ -1805,14 +1799,10 @@ mod tests {
             ..EDITOR
                 .find("pub(crate) fn on_tools_overlay")
                 .expect("overlay")];
-        assert!(body.contains("sync_chrome_tools_inset"));
         assert!(body.contains("covering_split.get()"));
-        assert!(body.contains("tools_empty_inset"));
-        assert!(body.contains("header_row"));
-        assert!(body.contains("set_margin_end"));
-        assert!(body.contains("search_bar"));
-        assert!(body.contains("tools_chrome_host_width"));
+        assert!(body.contains("chrome_slide.set_progress"));
         assert!(EDITOR.contains("FILE_CHROME_END_PAD"));
+        assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
     }
 
     #[test]

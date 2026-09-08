@@ -22,6 +22,7 @@ use crate::chrome;
 use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
 use crate::pane;
 use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
 #[must_use]
@@ -327,6 +328,7 @@ pub(crate) struct EditorPane {
     md_mode: gtk::Box,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
+    chrome_slide: PreviewSlideLayout,
     covering_split: Rc<Cell<bool>>,
     file_scroll: gtk::ScrolledWindow,
     viewer_btn: gtk::ToggleButton,
@@ -678,11 +680,18 @@ impl EditorPane {
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
         pages.set_vexpand(true);
+        let chrome = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        chrome.set_hexpand(true);
+        chrome.append(&header_row);
+        chrome.append(&search_bar);
+        let chrome_slide = PreviewSlideLayout::inset();
+        let chrome_clip = wrap_preview_idle(&chrome, &chrome_slide);
+        chrome_clip.set_vexpand(false);
+        chrome.set_vexpand(false);
         let stack = gtk::Box::new(gtk::Orientation::Vertical, 0);
         stack.set_hexpand(true);
         stack.set_vexpand(true);
-        stack.append(&header_row);
-        stack.append(&search_bar);
+        stack.append(&chrome_clip);
         stack.append(&pages);
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
@@ -753,6 +762,7 @@ impl EditorPane {
             md_mode,
             md_split_layout,
             md_split,
+            chrome_slide,
             covering_split: Rc::new(Cell::new(false)),
             file_scroll: scroll,
             viewer_btn,
@@ -1197,39 +1207,24 @@ impl EditorPane {
                 }
             }
         }
-        self.sync_chrome_tools_inset(progress);
-    }
-
-    /// Overlay clip width: `stack` is temporarily inset each spring frame before
-    /// covering zeros the host, so measuring `stack` undershoots the Tools edge.
-    fn tools_chrome_host_width(&self) -> i32 {
-        self.stack
-            .parent()
-            .map(|parent| parent.width())
-            .filter(|width| *width > 0)
-            .unwrap_or_else(|| self.stack.width().max(0))
-    }
-
-    /// Split keeps the Viewer host full-width; inset header chrome so Viewer /
-    /// Split / Editor (and Save) stay in the uncovered band.
-    fn sync_chrome_tools_inset(&self, progress: f64) {
-        let extra = if self.covering_split.get() {
-            pane::tools_empty_inset(progress, self.tools_chrome_host_width())
+        // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
+        // the Split host full-width, so only the header chrome follows Tools.
+        let chrome = if self.covering_split.get() {
+            progress
         } else {
-            0
+            0.0
         };
-        self.header_row.set_margin_end(FILE_CHROME_END_PAD + extra);
-        self.search_bar.set_margin_end(extra);
+        self.chrome_slide.set_progress(chrome);
     }
 
     /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
-    /// Covering-Split chrome: select Viewer, hide Split (do not disable it — a
-    /// disabled member freezes the radio group so Viewer/Editor look stuck).
+    /// Covering-Split chrome only: select Viewer in the header before disabling
+    /// Split (GTK will not move a radio group off an insensitive active button).
+    /// `md_view` stays Split; the tuck owns the layout.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
             self.split_btn.set_sensitive(true);
-            self.split_btn.set_visible(true);
             self.covering_split.set(false);
             return;
         }
@@ -1237,14 +1232,8 @@ impl EditorPane {
             self.covering_split.set(true);
             self.sync_md_view_buttons();
         }
-        let covering = self.covering_split.get();
-        self.split_btn.set_visible(!(open && covering));
-        if covering {
-            self.split_btn.set_sensitive(true);
-        } else {
-            self.split_btn.set_sensitive(!open);
-        }
-        if !open && covering {
+        self.split_btn.set_sensitive(!open);
+        if !open && self.covering_split.get() {
             self.sync_md_view_buttons();
         }
     }

@@ -17,6 +17,7 @@ mod preferences;
 mod preview_view;
 mod recents;
 mod settings;
+mod slide;
 mod terminal;
 mod theme;
 mod window;
