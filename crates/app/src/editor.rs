@@ -1523,25 +1523,15 @@ fn pango_keep_spaces(escaped: &str) -> String {
     escaped.replace(' ', "&#160;")
 }
 
-fn pango_code_edge_pads(code: &str) -> (&'static str, &'static str) {
-    (
-        if code.starts_with(' ') { "" } else { "&#160;" },
-        if code.ends_with(' ') { "" } else { "&#160;" },
-    )
-}
-
 fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
     let body = pango_keep_spaces(&glib::markup_escape_text(code));
-    let (pad_start, pad_end) = pango_code_edge_pads(code);
     match colors {
         Some(colors) => format!(
-            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">{pad_start}{body}{pad_end}</span>",
+            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">{body}</span>",
             bg = colors.bg,
             fg = colors.fg
         ),
-        None => {
-            format!("<span font_family=\"Monospace\">{pad_start}{body}{pad_end}</span>")
-        }
+        None => format!("<span font_family=\"Monospace\">{body}</span>"),
     }
 }
 
@@ -1825,24 +1815,15 @@ mod tests {
             chip.contains("a&#160;b"),
             "internal spaces must stay visible: {chip}"
         );
-        assert_eq!(pango_code_edge_pads("foo"), ("&#160;", "&#160;"));
-        assert_eq!(
-            pango_code_edge_pads("no-first-spacing-but-has-double-spacing-after-one-space-added "),
-            ("&#160;", "")
-        );
-        let trailing = inline_markup(
-            &[MdInline::Code(
-                "no-first-spacing-but-has-double-spacing-after-one-space-added ".into(),
-            )],
-            None,
-        );
+        let tight = inline_markup(&[MdInline::Code("no-space".into())], None);
         assert!(
-            !trailing.contains("added&#160;&#160;"),
-            "one authored trailing space must not stack with chip pad: {trailing}"
+            !tight.contains("&#160;"),
+            "authored `no-space` must not gain chip pads: {tight}"
         );
+        let spaced = inline_markup(&[MdInline::Code(" width-spacing ".into())], None);
         assert!(
-            trailing.contains("added&#160;</span>"),
-            "keep the single trailing space: {trailing}"
+            spaced.contains(">&#160;width-spacing&#160;</span>"),
+            "authored edge spaces stay, with no extra chip pad: {spaced}"
         );
         let light = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
         let dark = gtk::gdk::RGBA::new(0.12, 0.12, 0.12, 1.0);

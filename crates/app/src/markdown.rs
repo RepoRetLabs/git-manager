@@ -1,6 +1,7 @@
 //! GTK-free CommonMark IR for the Repository markdown preview.
 //! GFM pipe tables use `Options::ENABLE_TABLES` only.
 
+use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
@@ -117,10 +118,31 @@ pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<Pa
         .filter(|path| path.is_file())
 }
 
+fn code_span_from_src(src: &str, range: Range<usize>) -> &str {
+    let raw = src.get(range).unwrap_or("");
+    let bytes = raw.as_bytes();
+    let mut start = 0;
+    while start < bytes.len() && bytes[start] == b'`' {
+        start += 1;
+    }
+    let mut end = bytes.len();
+    while end > start && bytes[end - 1] == b'`' {
+        end -= 1;
+    }
+    &raw[start..end]
+}
+
 /// Parse CommonMark plus GFM pipe tables. HTML events are omitted.
+/// Inline code keeps the characters between the backticks (including spaces).
 #[must_use]
 pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
-    let events: Vec<Event<'_>> = Parser::new_ext(src, Options::ENABLE_TABLES).collect();
+    let events: Vec<Event<'_>> = Parser::new_ext(src, Options::ENABLE_TABLES)
+        .into_offset_iter()
+        .map(|(event, range)| match event {
+            Event::Code(_) => Event::Code(code_span_from_src(src, range).to_string().into()),
+            other => other,
+        })
+        .collect();
     parse_blocks(&events)
 }
 
@@ -504,15 +526,22 @@ mod tests {
         assert!(children
             .iter()
             .any(|n| matches!(n, MdInline::Code(c) if c == "a b")));
-        let padded = parse_markdown("`  t  `\n");
-        let MdBlock::Paragraph(children) = &padded[0] else {
-            panic!("padded");
+        let tight = parse_markdown("`no-space`\n");
+        let MdBlock::Paragraph(children) = &tight[0] else {
+            panic!("tight");
+        };
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Code(c) if c == "no-space")));
+        let spaced = parse_markdown("` width-spacing `\n");
+        let MdBlock::Paragraph(children) = &spaced[0] else {
+            panic!("spaced");
         };
         assert!(
             children
                 .iter()
-                .any(|n| matches!(n, MdInline::Code(c) if c.contains('t') && c.contains(' '))),
-            "code spans that keep spaces after CommonMark trim must retain them: {children:?}"
+                .any(|n| matches!(n, MdInline::Code(c) if c == " width-spacing ")),
+            "edge spaces between backticks must stay in the IR: {children:?}"
         );
     }
 
