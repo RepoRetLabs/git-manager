@@ -1387,6 +1387,7 @@ fn md_inlines_widget(
 
 struct MdCodeColors {
     bg: String,
+    fg: String,
 }
 
 fn md_code_chip_mix(paper: gtk::gdk::RGBA) -> f32 {
@@ -1398,6 +1399,64 @@ fn md_code_chip_mix(paper: gtk::gdk::RGBA) -> f32 {
     }
 }
 
+fn md_adwaita_code_fg(dark: bool) -> gtk::gdk::RGBA {
+    let hex = if dark { "#f8e45c" } else { "#cd9309" };
+    gtk::gdk::RGBA::parse(hex).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.80, 0.58, 0.04, 1.0))
+}
+
+fn md_rel_luma(c: gtk::gdk::RGBA) -> f32 {
+    fn lin(channel: f32) -> f32 {
+        if channel <= 0.03928 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * lin(c.red()) + 0.7152 * lin(c.green()) + 0.0722 * lin(c.blue())
+}
+
+fn md_contrast_ratio(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA) -> f32 {
+    let l1 = md_rel_luma(a);
+    let l2 = md_rel_luma(b);
+    let (hi, lo) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn md_scheme_style_fg(scheme: &sourceview5::StyleScheme, style_id: &str) -> Option<gtk::gdk::RGBA> {
+    let style = scheme.style(style_id)?;
+    if !style.is_foreground_set() {
+        return None;
+    }
+    gtk::gdk::RGBA::parse(style.foreground()?.as_str()).ok()
+}
+
+fn md_scheme_code_span_fg(
+    paper: gtk::gdk::RGBA,
+    body: gtk::gdk::RGBA,
+    dark: bool,
+) -> Option<gtk::gdk::RGBA> {
+    let scheme =
+        sourceview5::StyleSchemeManager::default().scheme(theme::sourceview_scheme_id(dark))?;
+    for style_id in ["def:preprocessor", "def:statement", "def:list-marker"] {
+        let Some(color) = md_scheme_style_fg(&scheme, style_id) else {
+            continue;
+        };
+        if md_contrast_ratio(color, paper) < 3.0 {
+            continue;
+        }
+        if md_contrast_ratio(color, body) < 1.35 {
+            continue;
+        }
+        return Some(color);
+    }
+    None
+}
+
+fn md_code_span_fg(paper: gtk::gdk::RGBA, body: gtk::gdk::RGBA) -> gtk::gdk::RGBA {
+    let dark = adw::StyleManager::default().is_dark();
+    md_scheme_code_span_fg(paper, body, dark).unwrap_or_else(|| md_adwaita_code_fg(dark))
+}
+
 #[allow(deprecated)]
 fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
     let ctx = widget.style_context();
@@ -1407,6 +1466,7 @@ fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCode
     let ink = ctx.lookup_color("theme_fg_color")?;
     Some(MdCodeColors {
         bg: rgba_to_pango(mix_rgba(paper, ink, md_code_chip_mix(paper))),
+        fg: rgba_to_pango(md_code_span_fg(paper, ink)),
     })
 }
 
@@ -1463,13 +1523,17 @@ fn pango_keep_spaces(escaped: &str) -> String {
     escaped.replace(' ', "&#160;")
 }
 
-fn pango_inline_code(code: &str, bg: Option<&str>) -> String {
+fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
     let body = pango_keep_spaces(&glib::markup_escape_text(code));
-    match bg {
-        Some(bg) => {
-            format!("<span font_family=\"monospace\" background=\"{bg}\">&#160;{body}&#160;</span>")
+    match colors {
+        Some(colors) => format!(
+            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">&#160;{body}&#160;</span>",
+            bg = colors.bg,
+            fg = colors.fg
+        ),
+        None => {
+            format!("<span font_family=\"Monospace\">&#160;{body}&#160;</span>")
         }
-        None => format!("<span font_family=\"monospace\">&#160;{body}&#160;</span>"),
     }
 }
 
@@ -1479,7 +1543,7 @@ fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
         match node {
             MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
             MdInline::Code(code) => {
-                out.push_str(&pango_inline_code(code, colors.map(|c| c.bg.as_str())));
+                out.push_str(&pango_inline_code(code, colors));
             }
             MdInline::SoftBreak => out.push(' '),
             MdInline::HardBreak => out.push('\n'),
@@ -1731,12 +1795,11 @@ mod tests {
     }
 
     #[test]
-    fn t32_inline_code_keeps_spaces_and_inherits_ink() {
+    fn t32_inline_code_is_monospace_amber() {
         let plain = inline_markup(&[MdInline::Code(" t ".into())], None);
-        assert!(plain.contains("font_family=\"monospace\""));
         assert!(
-            !plain.contains("foreground="),
-            "inline code must inherit theme ink: {plain}"
+            plain.contains("font_family=\"Monospace\""),
+            "inline code must use the Monospace family: {plain}"
         );
         assert!(
             plain.contains("&#160;"),
@@ -1744,10 +1807,12 @@ mod tests {
         );
         let colors = MdCodeColors {
             bg: "#333333".into(),
+            fg: "#cd9309".into(),
         };
         let chip = inline_markup(&[MdInline::Code("a b".into())], Some(&colors));
+        assert!(chip.contains("font_family=\"Monospace\""));
         assert!(chip.contains("background=\"#333333\""));
-        assert!(!chip.contains("foreground="));
+        assert!(chip.contains("foreground=\"#cd9309\""));
         assert!(
             chip.contains("a&#160;b"),
             "internal spaces must stay visible: {chip}"
@@ -1762,6 +1827,10 @@ mod tests {
             md_code_chip_mix(dark) > md_code_chip_mix(light),
             "dark paper needs a stronger chip mix so light/dark look even"
         );
+        let light_fg = md_adwaita_code_fg(false);
+        let dark_fg = md_adwaita_code_fg(true);
+        assert!((light_fg.red() - 0xcd as f32 / 255.0).abs() < 0.02);
+        assert!(dark_fg.green() > light_fg.green());
     }
 
     #[test]

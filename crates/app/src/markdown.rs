@@ -963,8 +963,8 @@ mod tests {
         let markup = EDITOR.find("fn pango_inline_code").expect("pango code");
         let arm = &EDITOR[markup..EDITOR.find("fn inline_markup").expect("markup") + 400];
         assert!(
-            arm.contains("font_family=\\\"monospace\\\"")
-                || arm.contains("font_family=\"monospace\"")
+            arm.contains("font_family=\\\"Monospace\\\"")
+                || arm.contains("font_family=\"Monospace\"")
         );
         assert!(EDITOR.contains("MdInline::Code"));
     }
@@ -972,15 +972,15 @@ mod tests {
     #[test]
     fn t12_inline_code_uses_theme_lookup_not_hbox() {
         const EDITOR: &str = include_str!("editor.rs");
-        let start = EDITOR.find("fn md_code_colors").expect("colors");
+        let start = EDITOR.find("fn md_adwaita_code_fg").expect("adwaita fg");
         let body = &EDITOR[start..EDITOR.find("fn mix_rgba").expect("mix")];
         assert!(body.contains("lookup_color"));
         assert!(body.contains("theme_fg_color"));
         assert!(body.contains("md_code_chip_mix"));
-        assert!(
-            !body.contains("warning_color"),
-            "inline code must inherit theme ink, not warning orange"
-        );
+        assert!(body.contains("#cd9309"));
+        assert!(body.contains("#f8e45c"));
+        assert!(body.contains("def:preprocessor"));
+        assert!(body.contains("sourceview_scheme_id"));
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];
