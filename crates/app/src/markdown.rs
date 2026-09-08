@@ -1892,11 +1892,23 @@ mod tests {
         assert!(EDITOR.contains("connect_get_child_position"));
         assert!(EDITOR.contains("set_clip_overlay"));
         assert!(EDITOR.contains("Overflow::Visible"));
-        assert!(EDITOR.contains("slot.width() - w as f32) / 2.0"));
+        assert!(EDITOR.contains("slot.x() + slot.width() - w as f32"));
+        assert!(!EDITOR.contains("slot.width() - w as f32) / 2.0"));
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let sizer = css_rule(CSS, ".md-mode-sizer {");
         assert!(sizer.contains("min-width: 52px"));
         assert!(!sizer.contains('#'));
+    }
+
+    #[test]
+    fn t80_md_mode_fan_out_right_aligns_so_editor_stays_on_screen() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("from_end"));
+        assert!(EDITOR.contains("slot.x() + slot.width() - w as f32"));
+        let pos = EDITOR.find("connect_get_child_position").expect("position");
+        let body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
+        assert!(body.contains("has_css_class(\"md-mode\")"));
+        assert!(body.contains("from_end"));
     }
 
     #[test]

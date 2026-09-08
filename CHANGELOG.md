@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Markdown Viewer / Split / Editor hover chip right-aligns to its slot so Editor stays on-screen (it expands left over the path).
 - File pane header chrome uses the same 2px/4px vertical pad as the Repository | Commits tab bar.
 - Repository file header path is `./<rel>` (`./README.md`, `./crates/app/src/window.rs`). `./` is the open worktree root, not the folder name.
 

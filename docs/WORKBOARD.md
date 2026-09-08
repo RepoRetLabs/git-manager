@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.167.0"
+version: "1.168.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Viewer/Split/Editor hover chip right-aligns so Editor is not clipped (T80).
 - 2026-09-08 File header vertical pad matches Repository | Commits tab bar (T79).
 - 2026-09-08 Discard fans over the path; chip track PRELIGHT shows Discard (T78).
 - 2026-09-08 Typing calls sync_dirty; PRELIGHT fans Discard; GTK parses file-actions CSS (T76–T77).

@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T79.
-version: "1.0.65"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T80.
+version: "1.0.66"
 status: current
 audience:
   - ai-agents
@@ -220,6 +220,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T77 | GTK CssProvider loads the file-actions CSS slice with no parser errors | polish | unit (gtk init) |
 | T78 | Discard fan-out does not grow `.file-actions-sizer`; chip PRELIGHT shows Discard over the path | polish | unit (`include_str`) |
 | T79 | File header vertical pad is 2px/4px, same as `.repo-tab-bar` | polish | unit (`include_str`) |
+| T80 | Viewer/Split/Editor overlay right-aligns to the sizer so Editor is not clipped | polish | unit (`include_str`) |
 
 ---
 
@@ -377,6 +378,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.66 | T80 mode slider right-aligns on hover (2026-09-08) |
 | 1.0.65 | T79 file header pad matches repo tab bar (2026-09-08) |
 | 1.0.64 | T78 Discard overlays the path; chip PRELIGHT (2026-09-08) |
 | 1.0.63 | T76 typing calls sync_dirty; T77 GTK parses file-actions CSS (2026-09-08) |

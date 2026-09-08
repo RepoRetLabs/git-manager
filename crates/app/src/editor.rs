@@ -465,7 +465,7 @@ impl EditorPane {
             #[strong]
             file_actions_sizer,
             move |overlay, child| {
-                let (slot, widget, center) = if child.has_css_class("md-mode") {
+                let (slot, widget, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, &md_mode, true)
                 } else if child.has_css_class("file-actions") {
                     (
@@ -480,8 +480,8 @@ impl EditorPane {
                 let (_, nat_h, _, _) = widget.measure(gtk::Orientation::Vertical, -1);
                 let w = nat_w.max(1);
                 let h = nat_h.max(1);
-                let x = if center {
-                    (slot.x() + (slot.width() - w as f32) / 2.0).round() as i32
+                let x = if from_end {
+                    (slot.x() + slot.width() - w as f32).round() as i32
                 } else {
                     slot.x().round() as i32
                 };
