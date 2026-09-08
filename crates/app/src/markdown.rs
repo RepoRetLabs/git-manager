@@ -1202,6 +1202,25 @@ mod tests {
     }
 
     #[test]
+    fn t48_open_file_scrolls_to_top() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+        let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
+        assert!(body.contains("editor_place_insert_start"));
+        assert!(body.contains("editor_scroll_ancestor_to_top"));
+        assert!(body.contains("pending_fragment"));
+        assert!(body.contains("editor_scroll_to_top"));
+        assert!(EDITOR.contains("fn editor_disable_scroll_to_focus"));
+        let yaml = EDITOR.find("fn md_yaml_view").expect("yaml");
+        let yaml_body = &EDITOR[yaml..EDITOR.find("fn md_yaml_sync_height").expect("yaml sync")];
+        assert!(yaml_body.contains("focusable(false)"));
+        let fence = EDITOR.find("fn md_fence_view").expect("fence");
+        let fence_body = &EDITOR[fence..EDITOR.find("fn md_fence_header").expect("header")];
+        assert!(fence_body.contains("focusable(false)"));
+        assert!(fence_body.contains("editor_place_insert_start"));
+    }
+
+    #[test]
     fn t46_fence_type_is_mono_scheme_tokens() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let view = css_rule(CSS, ".repo-md-code-view {");

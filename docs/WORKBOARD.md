@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.130.0"
+version: "1.131.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Open file starts at the top of Source/Preview (T48).
 - 2026-09-07 Preview fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (T46–T47).
 - 2026-09-07 Preview prose type: 1.6 leading, 0.9em blocks, 46rem column, strike, lists, quotes, hrs (T43–T45).
 - 2026-09-07 Preview YAML front matter (line-1 `---` … `---`) (T40–T42).
@@ -142,11 +143,6 @@ last_updated: "2026-09-07"
 - 2026-09-07 Revert inline-code pad-skip / forced-dark-amber follow-up.
 - 2026-09-07 Preview inline code is Monospace Adwaita amber (T12, T32).
 - 2026-09-07 Preview inline code uses theme ink, luma-aware chip, keeps spaces (T12, T32).
-- 2026-09-07 Fence `bash` / `shell` flags map to GtkSourceView `sh` (T29, T30).
-- 2026-09-07 Fence syntax colors: do not inherit page `color` onto SourceView (T29, T30).
-- 2026-09-07 Fence syntax uses GtkSourceView language ids like Source (T17, T29).
-- 2026-09-07 Fence Copy icon idle ink matches the language label (T28).
-- 2026-09-07 Fence header Copy icon with Copied flash (T28).
 - 2026-09-07 Fence header group (`.repo-md-fence`) gets a 1px border matching its fill (T27).
 - 2026-09-07 Reverse language header border (T27).
 - 2026-09-07 Fence group fill matches SourceView paper; language header unchanged (T25).

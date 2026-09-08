@@ -494,6 +494,7 @@ impl EditorPane {
             .vexpand(true)
             .child(&md_clamp)
             .build();
+        editor_disable_scroll_to_focus(&md_scroll);
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
         pages.add_named(&scroll, Some("file"));
@@ -798,19 +799,29 @@ impl EditorPane {
         self.buf.begin_irreversible_action();
         self.buf.set_text(text);
         self.buf.end_irreversible_action();
+        editor_place_insert_start(&self.buf);
+        editor_scroll_ancestor_to_top(&self.view);
         self.set_editable_view(true);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.md_workdir
             .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
+            let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.md_mode.set_visible(true);
             self.pages.set_visible_child_name("markdown");
             self.rebuild_markdown_preview();
             self.preview_btn.set_active(true);
+            if !keep_fragment {
+                editor_scroll_to_top(&self.md_nav.md_scroll);
+                let scroll = self.md_nav.md_scroll.clone();
+                glib::idle_add_local_once(move || editor_scroll_to_top(&scroll));
+            }
         } else {
             self.md_mode.set_visible(false);
             self.pages.set_visible_child_name("file");
+            let view = self.view.clone();
+            glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
         }
         self.sync_dirty();
     }
@@ -929,6 +940,38 @@ fn buf_text(buf: &sourceview5::Buffer) -> String {
 fn clear_box(box_: &gtk::Box) {
     while let Some(child) = box_.first_child() {
         box_.remove(&child);
+    }
+}
+
+fn editor_place_insert_start(buf: &sourceview5::Buffer) {
+    let start = buf.start_iter();
+    buf.place_cursor(&start);
+}
+
+fn editor_scroll_to_top(scroll: &gtk::ScrolledWindow) {
+    scroll.hadjustment().set_value(0.0);
+    scroll.vadjustment().set_value(0.0);
+}
+
+fn editor_scroll_ancestor_to_top(widget: &impl gtk::prelude::IsA<gtk::Widget>) {
+    let mut current = widget.clone().upcast::<gtk::Widget>();
+    while let Some(parent) = current.parent() {
+        if let Ok(scroll) = parent.clone().downcast::<gtk::ScrolledWindow>() {
+            editor_scroll_to_top(&scroll);
+            return;
+        }
+        current = parent;
+    }
+}
+
+fn editor_disable_scroll_to_focus(scroll: &gtk::ScrolledWindow) {
+    let mut child = scroll.first_child();
+    while let Some(widget) = child {
+        if let Ok(viewport) = widget.clone().downcast::<gtk::Viewport>() {
+            viewport.set_scroll_to_focus(false);
+            return;
+        }
+        child = widget.first_child();
     }
 }
 
@@ -1070,6 +1113,7 @@ fn md_yaml_view(body: &str) -> gtk::Widget {
         .right_margin(0)
         .top_margin(0)
         .bottom_margin(0)
+        .focusable(false)
         .hexpand(true)
         .vexpand(false)
         .css_classes(["repo-md-yaml"])
@@ -1090,6 +1134,7 @@ fn md_yaml_view(body: &str) -> gtk::Widget {
     host.append(&view);
     view.set_height_request(md_fence_min_content_height(&view, body));
     buf.set_text(body);
+    editor_place_insert_start(&buf);
     probe.connect_resize(glib::clone!(
         #[weak]
         view,
@@ -1132,6 +1177,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .monospace(true)
         .show_line_numbers(false)
         .wrap_mode(gtk::WrapMode::None)
+        .focusable(false)
         .hexpand(true)
         .vexpand(true)
         .css_classes(["repo-md-code-view"])
@@ -1163,6 +1209,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     md_bind_fence_group_paper(&buf, &scroll);
     host.append(&scroll);
     buf.set_text(body);
+    editor_place_insert_start(&buf);
     let body_owned = body.to_string();
     view.connect_map(glib::clone!(
         #[weak]
