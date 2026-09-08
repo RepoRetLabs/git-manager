@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T58.
-version: "1.0.40"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T59.
+version: "1.0.41"
 status: current
 audience:
   - ai-agents
@@ -199,6 +199,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T56 | Markdown Editor-only never freezes wrap during the Tools inset | polish | unit (`include_str`) |
 | T57 | Split Tools overlay insets file header chrome so Viewer / Split / Editor stay uncovered | polish | unit (`include_str`) |
 | T58 | Tools-from-Split selects Viewer in the header before disabling Split; layout stays the tuck | polish | unit (`include_str`) |
+| T59 | Tools-from-Split Editor restacks in front of Viewer; covering_split stays; tuck does not collapse | polish | unit (`include_str`) |
 
 ---
 
@@ -356,6 +357,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.41 | T59 Tools-from-Split Editor restacks in front of Viewer without collapsing the tuck (2026-09-08) |
 | 1.0.40 | T58 Tools-from-Split selects Viewer in the header without a layout switch (2026-09-08) |
 | 1.0.39 | T57 Split Tools inset keeps Viewer / Split / Editor header buttons visible (2026-09-08) |
 | 1.0.38 | T56 markdown Editor-only keeps wrap during the Tools inset (2026-09-08) |

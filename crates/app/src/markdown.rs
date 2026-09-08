@@ -1702,6 +1702,39 @@ mod tests {
     }
 
     #[test]
+    fn t59_covering_split_editor_restacks_in_front() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("md-split-editor"));
+        assert!(EDITOR.contains("md-split-preview"));
+        assert!(EDITOR.contains("fn set_covering_split_view"));
+        assert!(EDITOR.contains("fn restack_covering_split"));
+        assert!(EDITOR.contains("insert_after"));
+        let set_view = EDITOR
+            .find("pub(crate) fn set_md_view")
+            .expect("set_md_view");
+        let set_body =
+            &EDITOR[set_view..EDITOR.find("fn set_covering_split_view").expect("cover fn")];
+        assert!(set_body.contains("covering_split.get()"));
+        assert!(set_body.contains("set_covering_split_view"));
+        let cover = EDITOR
+            .find("fn set_covering_split_view")
+            .expect("covering view");
+        let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
+        assert!(!cover_body.contains("covering_split.set(false)"));
+        assert!(cover_body.contains("md_scroll.set_visible(true)"));
+        assert!(cover_body.contains("file_scroll.set_visible(true)"));
+        assert!(cover_body.contains("restack_covering_split(true)"));
+        let progress = EDITOR
+            .find("pub(crate) fn set_tools_progress")
+            .expect("progress");
+        let progress_body =
+            &EDITOR[progress..EDITOR.find("fn sync_chrome_tools_inset").expect("chrome")];
+        assert!(progress_body.contains("MdViewMode::Editor"));
+        assert!(progress_body.contains("follow_tuck"));
+        assert!(progress_body.contains("md_scroll.set_visible(false)"));
+    }
+
+    #[test]
     fn t58_covering_split_selects_viewer_before_disable() {
         const EDITOR: &str = include_str!("editor.rs");
         let overlay = EDITOR
