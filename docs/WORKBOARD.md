@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.123.0"
+version: "1.124.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview keeps GtkSourceView fences across Preview/Source and theme (T33, T34).
 - 2026-09-07 Preview fenced code keeps height across Preview/Source and theme (T34).
 - 2026-09-07 Preview inline code follows light/dark theme switches (T33).
 - 2026-09-07 Preview inline code: Adwaita orange_5/orange_2 on a 7% chip (T12, T32).

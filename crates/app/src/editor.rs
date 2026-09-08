@@ -178,6 +178,7 @@ pub(crate) struct EditorPane {
     preview_btn: gtk::ToggleButton,
     source_btn: gtk::ToggleButton,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
+    md_painted: Rc<RefCell<Option<String>>>,
 }
 
 impl EditorPane {
@@ -502,6 +503,7 @@ impl EditorPane {
         let header_path = Rc::new(RefCell::new(String::new()));
         let current_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
         let md_workdir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let md_painted: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         preview_btn.connect_toggled(clone!(
             #[strong]
             pages,
@@ -513,17 +515,23 @@ impl EditorPane {
             current_rel,
             #[strong]
             md_workdir,
+            #[strong]
+            md_painted,
             move |btn| {
                 if !btn.is_active() {
                     return;
                 }
                 pages.set_visible_child_name("markdown");
-                fill_markdown_preview(
-                    &md_box,
-                    &buf_text(&buf),
-                    md_workdir.borrow().as_deref(),
-                    current_rel.borrow().as_deref(),
-                );
+                let text = buf_text(&buf);
+                if md_painted.borrow().as_deref() != Some(text.as_str()) {
+                    fill_markdown_preview(
+                        &md_box,
+                        &text,
+                        md_workdir.borrow().as_deref(),
+                        current_rel.borrow().as_deref(),
+                    );
+                    md_painted.replace(Some(text));
+                }
             }
         ));
         source_btn.connect_toggled(clone!(
@@ -563,7 +571,6 @@ impl EditorPane {
                 }
             }
         ));
-        bind_markdown_preview_theme(&pages, &md_box, &md_scroll, &buf, &current_rel, &md_workdir);
         Self {
             stack,
             pages,
@@ -591,6 +598,7 @@ impl EditorPane {
             preview_btn,
             source_btn,
             md_workdir,
+            md_painted,
         }
     }
 
@@ -709,6 +717,7 @@ impl EditorPane {
         self.empty.set_description(Some(description));
         self.md_mode.set_visible(false);
         self.md_workdir.replace(None);
+        self.md_painted.replace(None);
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("none");
     }
@@ -727,6 +736,7 @@ impl EditorPane {
         self.binary.set_description(Some(message));
         self.md_mode.set_visible(false);
         self.md_workdir.replace(None);
+        self.md_painted.replace(None);
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
     }
@@ -765,12 +775,14 @@ impl EditorPane {
     }
 
     fn rebuild_markdown_preview(&self) {
+        let text = self.buffer_text();
         fill_markdown_preview(
             &self.md_box,
-            &self.buffer_text(),
+            &text,
             self.md_workdir.borrow().as_deref(),
             self.current_rel.borrow().as_deref(),
         );
+        self.md_painted.replace(Some(text));
     }
 
     fn show_source_page(&self) {
@@ -878,45 +890,6 @@ fn buf_text(buf: &sourceview5::Buffer) -> String {
         .to_string()
 }
 
-fn bind_markdown_preview_theme(
-    pages: &gtk::Stack,
-    md_box: &gtk::Box,
-    md_scroll: &gtk::ScrolledWindow,
-    buf: &sourceview5::Buffer,
-    current_rel: &Rc<RefCell<Option<PathBuf>>>,
-    md_workdir: &Rc<RefCell<Option<PathBuf>>>,
-) {
-    adw::StyleManager::default().connect_dark_notify(glib::clone!(
-        #[strong]
-        pages,
-        #[strong]
-        md_box,
-        #[strong]
-        md_scroll,
-        #[strong]
-        buf,
-        #[strong]
-        current_rel,
-        #[strong]
-        md_workdir,
-        move |_| {
-            if pages.visible_child_name().as_deref() != Some("markdown") {
-                return;
-            }
-            pages.set_visible_child_name("markdown");
-            let vadj = md_scroll.vadjustment();
-            let y = vadj.value();
-            fill_markdown_preview(
-                &md_box,
-                &buf_text(&buf),
-                md_workdir.borrow().as_deref(),
-                current_rel.borrow().as_deref(),
-            );
-            vadj.set_value(y);
-        }
-    ));
-}
-
 fn clear_box(box_: &gtk::Box) {
     while let Some(child) = box_.first_child() {
         box_.remove(&child);
@@ -999,11 +972,6 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .enable_undo(false)
         .highlight_syntax(true)
         .build();
-    theme::bind_sourceview_scheme(&buf);
-    if let Some(info) = language {
-        buf.set_language(md_source_language(info).as_ref());
-    }
-    buf.set_text(body);
     let view = sourceview5::View::builder()
         .buffer(&buf)
         .editable(false)
@@ -1012,9 +980,13 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .show_line_numbers(false)
         .wrap_mode(gtk::WrapMode::None)
         .hexpand(true)
-        .vexpand(false)
+        .vexpand(true)
         .css_classes(["repo-md-code-view"])
         .build();
+    theme::bind_sourceview_scheme(&buf);
+    if let Some(info) = language {
+        buf.set_language(md_source_language(info).as_ref());
+    }
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     host.add_css_class("repo-md-fence");
     host.set_hexpand(true);
@@ -1022,6 +994,7 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
     host.set_valign(gtk::Align::Start);
     host.append(&md_fence_header(language, body));
     let min_h = md_fence_min_content_height(&view, body);
+    view.set_height_request(min_h);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
@@ -1035,6 +1008,8 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .build();
     scroll.set_overflow(gtk::Overflow::Hidden);
     md_bind_fence_group_paper(&buf, &scroll);
+    host.append(&scroll);
+    buf.set_text(body);
     let body_owned = body.to_string();
     view.connect_map(glib::clone!(
         #[weak]
@@ -1043,9 +1018,11 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         view,
         #[strong]
         body_owned,
-        move |_| md_fence_sync_height(&scroll, &view, &body_owned)
+        move |_| {
+            md_fence_sync_height(&scroll, &view, &body_owned);
+            view.queue_draw();
+        }
     ));
-    host.append(&scroll);
     host.upcast()
 }
 
@@ -1071,7 +1048,9 @@ fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
 fn md_fence_sync_height(scroll: &gtk::ScrolledWindow, view: &sourceview5::View, body: &str) {
     let measured = view.measure(gtk::Orientation::Vertical, -1).1;
     let min = md_fence_min_content_height(view, body);
-    scroll.set_min_content_height(measured.max(min));
+    let height = measured.max(min);
+    view.set_height_request(height);
+    scroll.set_min_content_height(height);
     scroll.queue_resize();
 }
 
@@ -1599,9 +1578,21 @@ fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
 
 fn md_flow_label(nodes: &[MdInline]) -> gtk::Label {
     let label = md_label_shell();
-    let colors = md_code_colors(&label);
-    apply_markup(&label, &inline_markup(nodes, colors.as_ref()));
+    let nodes = Rc::new(nodes.to_vec());
+    md_apply_flow_markup(&label, nodes.as_slice());
+    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+        #[weak]
+        label,
+        #[strong]
+        nodes,
+        move |_| md_apply_flow_markup(&label, nodes.as_slice())
+    ));
     label
+}
+
+fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
+    let colors = md_code_colors(label);
+    apply_markup(label, &inline_markup(nodes, colors.as_ref()));
 }
 
 fn md_label_shell() -> gtk::Label {

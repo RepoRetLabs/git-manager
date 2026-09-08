@@ -816,20 +816,16 @@ mod tests {
     #[test]
     fn t33_preview_rebuilds_inline_code_on_dark_notify() {
         const EDITOR: &str = include_str!("editor.rs");
-        let start = EDITOR
-            .find("fn bind_markdown_preview_theme")
-            .expect("bind md theme");
-        let rest = &EDITOR[start..];
-        let end = rest.find("fn clear_box").unwrap_or(1200);
-        let body = &rest[..end];
+        let start = EDITOR.find("fn md_flow_label").expect("flow label");
+        let body = &EDITOR[start..EDITOR.find("fn md_label_shell").expect("shell")];
         assert!(body.contains("connect_dark_notify"));
-        assert!(body.contains("fill_markdown_preview"));
-        assert!(body.contains("buf_text"));
-        assert!(body.contains("\"markdown\""));
-        assert!(body.contains("vadjustment"));
-        assert!(!body.contains("write_file"));
-        assert!(!body.contains("load_file"));
-        assert!(EDITOR.contains("bind_markdown_preview_theme("));
+        assert!(body.contains("md_apply_flow_markup"));
+        assert!(body.contains("inline_markup"));
+        assert!(!body.contains("fill_markdown_preview"));
+        assert!(
+            !EDITOR.contains("fn bind_markdown_preview_theme"),
+            "theme switch must not destroy GtkSourceView fences"
+        );
     }
 
     #[test]
@@ -838,12 +834,21 @@ mod tests {
         let start = EDITOR.find("fn md_fence_view").expect("fence");
         let body = &EDITOR[start..EDITOR.find("fn md_fence_header").expect("header")];
         assert!(body.contains("min_content_height"));
+        assert!(body.contains("set_height_request"));
         assert!(body.contains("md_fence_sync_height"));
         assert!(body.contains("connect_map"));
+        assert!(body.contains("queue_draw"));
+        let set_text = body.find("set_text(body)").expect("set_text after view");
+        let append = body.find("host.append(&scroll)").expect("parent first");
+        assert!(
+            append < set_text,
+            "buffer text must be set after the view is parented: {body}"
+        );
         let toggle_at = EDITOR
             .find("preview_btn.connect_toggled")
             .expect("preview toggle");
         let toggle = &EDITOR[toggle_at..EDITOR.find("buf.connect_changed").expect("changed")];
+        assert!(toggle.contains("md_painted"));
         let vis = toggle
             .find("set_visible_child_name(\"markdown\")")
             .expect("toggle shows markdown");
