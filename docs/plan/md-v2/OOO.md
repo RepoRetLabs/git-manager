@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.12"
+version: "1.0.13"
 status: current
 audience:
   - ai-agents
@@ -121,7 +121,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | `h3`: 1.12em, quieter rule (`color-mix` 8% ink), pad-bottom 0.105em | `.repo-md-h3`; `border-bottom: 1px solid alpha(@theme_fg_color, 0.08)` | Same underline as H1 |
 | `h4`–`h6`: smaller, no rule | `.repo-md-h4` … `.repo-md-h6`; no border | Underlines on H4+ |
 | Body leading 1.6; block margin ~0.9em | `.repo-md` child spacing (6–12px); inherit Cantarell/document font | 46rem `max-width` |
-| Inline `code`: `--md-code-bg`, radius 4px, pad 0.12em 0.32em, 0.9em mono, `--md-code-fg` (warning/orange) | Label `.repo-md-code-inline`; bg `alpha(@theme_fg_color, 0.07)`; fg `@warning_color`; `font-family: monospace` | Pango `<tt>` only; `#hex` |
+| Inline `code`: `--md-code-bg`, radius 4px, pad 0.12em 0.32em, 0.9em mono, inherit document ink | Pango monospace span; luma-aware chip mix; `&#160;` keeps spaces; no `@warning_color` | Pango `<tt>` only; `#hex` CSS |
 | Fence: radius 10px, `--md-code-bg`, `overflow: auto`, `line-height: 1.25`, lang overlay | GtkSourceView `WrapMode::None` in a horizontal `ScrolledWindow`; CSS radius + pad; Label `.repo-md-code-lang` when info-string present; header Copy icon flashes Copied | `WrapMode::Char`; Wrap buttons; `fence.js` |
 | Strip one trailing newline on fence paint | Trim at paint, not in the IR | Changing `collect_text` for other blocks |
 | Table: 8px radius, 1px `@borders`, header 6% ink, cell pad 0.4rem 0.75rem, `:` alignment | `gtk::Grid` `.repo-md-table`; `.repo-md-th` / `.repo-md-td`; `xalign` from `MdAlign` | HTML `<table>`; nested blocks in cells |
@@ -149,7 +149,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T9 | Heading widgets use `repo-md-h1` / `h2` / `h3`; markdown path does not rely on `title-1` | S2 | unit (`include_str`) |
 | T10 | CSS `border-bottom` on `.repo-md-h1`, `.repo-md-h2`, `.repo-md-h3`; pad-bottom 0.131em / 0.105em; `margin-top: 4px`; underlined headings `margin-bottom: 4px` | S2 | unit (`include_str`) |
 | T11 | Inline code uses class `repo-md-code-inline` (not only `<tt>`) | S2 | unit (`include_str`) |
-| T12 | `.repo-md-code-inline` has background, padding, monospace; no `#` hex | S2 | unit (`include_str`) |
+| T12 | Inline code chip looks up theme paper/ink (not `warning_color`); luma-aware mix; no `.repo-md-code-inline` CSS | S2 | unit (`include_str`) |
 | T13 | New `.repo-md*` rules use `@` / `alpha` / `color-mix` only | S2 | unit (`include_str`) |
 | T14 | Preview / toggle still does not call `write_file` | S2 | unit (`include_str`) |
 | T15 | Fence view sets `WrapMode::None` (not `Char`) | S3 | unit (`include_str`) |
@@ -165,6 +165,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T29 | Fence syntax maps info-string to GtkSourceView language id / glob like Source (`highlight_syntax`) | polish | unit (`include_str`) |
 | T30 | `.repo-md` does not set `color` (would flatten SourceView tags); common fence langs resolve including `bash`→`sh` | polish | unit |
 | T31 | Table column CSS uses `border-right` (GTK ignores `border-inline-end`); last column/row drop the inner edge | polish | unit (`include_str`) |
+| T32 | Inline code inherits theme ink, keeps spaces (`&#160;`), stronger chip mix on dark paper | polish | unit |
 
 ---
 
@@ -322,6 +323,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.13 | T12/T32 inline code theme ink, luma chip, keep spaces (2026-09-07) |
 | 1.0.12 | T10 heading underline gap −25%; 4px extra below the rule (2026-09-07) |
 | 1.0.11 | T10 heading underline gap halved; 4px extra above headings (2026-09-07) |
 | 1.0.10 | T21/T31 table cells fill columns; wrap at the column edge (2026-09-07) |

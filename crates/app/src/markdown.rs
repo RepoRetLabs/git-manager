@@ -496,6 +496,27 @@ mod tests {
     }
 
     #[test]
+    fn t32_inline_code_keeps_internal_spaces() {
+        let blocks = parse_markdown("`a b`\n");
+        let MdBlock::Paragraph(children) = &blocks[0] else {
+            panic!("paragraph");
+        };
+        assert!(children
+            .iter()
+            .any(|n| matches!(n, MdInline::Code(c) if c == "a b")));
+        let padded = parse_markdown("`  t  `\n");
+        let MdBlock::Paragraph(children) = &padded[0] else {
+            panic!("padded");
+        };
+        assert!(
+            children
+                .iter()
+                .any(|n| matches!(n, MdInline::Code(c) if c.contains('t') && c.contains(' '))),
+            "code spans that keep spaces after CommonMark trim must retain them: {children:?}"
+        );
+    }
+
+    #[test]
     fn t4_fenced_code_keeps_language_and_body() {
         let blocks = parse_markdown("```rust\nfn x() {}\n```\n");
         assert!(blocks.iter().any(|block| matches!(
@@ -937,15 +958,15 @@ mod tests {
         let body = &EDITOR[start..EDITOR.find("fn md_code_colors").expect("colors")];
         assert!(body.contains("md_flow_label"));
         assert!(!body.contains("MdInline::Code(_)"));
-        assert!(!EDITOR.contains("fn md_code_chip"));
+        assert!(!EDITOR.contains("fn md_code_chip("));
         assert!(!EDITOR.contains("fn md_inline_row"));
-        let markup = EDITOR.find("fn inline_markup").expect("markup");
-        let arm = &EDITOR[markup..markup + 1200];
+        let markup = EDITOR.find("fn pango_inline_code").expect("pango code");
+        let arm = &EDITOR[markup..EDITOR.find("fn inline_markup").expect("markup") + 400];
         assert!(
             arm.contains("font_family=\\\"monospace\\\"")
                 || arm.contains("font_family=\"monospace\"")
         );
-        assert!(arm.contains("MdInline::Code"));
+        assert!(EDITOR.contains("MdInline::Code"));
     }
 
     #[test]
@@ -954,7 +975,12 @@ mod tests {
         let start = EDITOR.find("fn md_code_colors").expect("colors");
         let body = &EDITOR[start..EDITOR.find("fn mix_rgba").expect("mix")];
         assert!(body.contains("lookup_color"));
-        assert!(body.contains("warning_color"));
+        assert!(body.contains("theme_fg_color"));
+        assert!(body.contains("md_code_chip_mix"));
+        assert!(
+            !body.contains("warning_color"),
+            "inline code must inherit theme ink, not warning orange"
+        );
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];

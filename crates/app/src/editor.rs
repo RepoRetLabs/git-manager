@@ -1387,20 +1387,26 @@ fn md_inlines_widget(
 
 struct MdCodeColors {
     bg: String,
-    fg: String,
+}
+
+fn md_code_chip_mix(paper: gtk::gdk::RGBA) -> f32 {
+    let luma = 0.2126 * paper.red() + 0.7152 * paper.green() + 0.0722 * paper.blue();
+    if luma > 0.5 {
+        0.05
+    } else {
+        0.10
+    }
 }
 
 #[allow(deprecated)]
 fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
     let ctx = widget.style_context();
-    let fg = ctx.lookup_color("warning_color")?;
     let paper = ctx
         .lookup_color("theme_bg_color")
         .or_else(|| ctx.lookup_color("view_bg_color"))?;
-    let ink = ctx.lookup_color("theme_fg_color").unwrap_or(fg);
+    let ink = ctx.lookup_color("theme_fg_color")?;
     Some(MdCodeColors {
-        bg: rgba_to_pango(mix_rgba(paper, ink, 0.07)),
-        fg: rgba_to_pango(fg),
+        bg: rgba_to_pango(mix_rgba(paper, ink, md_code_chip_mix(paper))),
     })
 }
 
@@ -1453,26 +1459,27 @@ fn md_text_label(markup: &str) -> gtk::Label {
     label
 }
 
+fn pango_keep_spaces(escaped: &str) -> String {
+    escaped.replace(' ', "&#160;")
+}
+
+fn pango_inline_code(code: &str, bg: Option<&str>) -> String {
+    let body = pango_keep_spaces(&glib::markup_escape_text(code));
+    match bg {
+        Some(bg) => {
+            format!("<span font_family=\"monospace\" background=\"{bg}\">&#160;{body}&#160;</span>")
+        }
+        None => format!("<span font_family=\"monospace\">&#160;{body}&#160;</span>"),
+    }
+}
+
 fn inline_markup(nodes: &[MdInline], colors: Option<&MdCodeColors>) -> String {
     let mut out = String::new();
     for node in nodes {
         match node {
             MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
             MdInline::Code(code) => {
-                let escaped = glib::markup_escape_text(code);
-                if let Some(colors) = colors {
-                    out.push_str("<span font_family=\"monospace\" background=\"");
-                    out.push_str(&colors.bg);
-                    out.push_str("\" foreground=\"");
-                    out.push_str(&colors.fg);
-                    out.push_str("\">");
-                    out.push_str(&escaped);
-                    out.push_str("</span>");
-                } else {
-                    out.push_str("<span font_family=\"monospace\">");
-                    out.push_str(&escaped);
-                    out.push_str("</span>");
-                }
+                out.push_str(&pango_inline_code(code, colors.map(|c| c.bg.as_str())));
             }
             MdInline::SoftBreak => out.push(' '),
             MdInline::HardBreak => out.push('\n'),
@@ -1721,6 +1728,40 @@ mod tests {
                 "fence info {info} must resolve to a GtkSourceView language"
             );
         }
+    }
+
+    #[test]
+    fn t32_inline_code_keeps_spaces_and_inherits_ink() {
+        let plain = inline_markup(&[MdInline::Code(" t ".into())], None);
+        assert!(plain.contains("font_family=\"monospace\""));
+        assert!(
+            !plain.contains("foreground="),
+            "inline code must inherit theme ink: {plain}"
+        );
+        assert!(
+            plain.contains("&#160;"),
+            "spaces in inline code must be non-breaking: {plain}"
+        );
+        let colors = MdCodeColors {
+            bg: "#333333".into(),
+        };
+        let chip = inline_markup(&[MdInline::Code("a b".into())], Some(&colors));
+        assert!(chip.contains("background=\"#333333\""));
+        assert!(!chip.contains("foreground="));
+        assert!(
+            chip.contains("a&#160;b"),
+            "internal spaces must stay visible: {chip}"
+        );
+        assert!(
+            chip.starts_with("<span") && chip.contains(">&#160;"),
+            "chip padding is a non-breaking space on each side: {chip}"
+        );
+        let light = gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0);
+        let dark = gtk::gdk::RGBA::new(0.12, 0.12, 0.12, 1.0);
+        assert!(
+            md_code_chip_mix(dark) > md_code_chip_mix(light),
+            "dark paper needs a stronger chip mix so light/dark look even"
+        );
     }
 
     #[test]
