@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.164.0"
+version: "1.165.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Typing calls sync_dirty; PRELIGHT fans Discard; GTK parses file-actions CSS (T76–T77).
 - 2026-09-08 File-actions CSS uses GTK min-width only; no max-width/overflow/:has (T75).
 - 2026-09-08 Dirty Save/Discard button enter sets file-actions-expanded (T74).
 - 2026-09-08 Dirty Save button hover opens adjacent Discard (T73).

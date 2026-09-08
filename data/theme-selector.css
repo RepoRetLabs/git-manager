@@ -437,7 +437,6 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 .file-actions-dirty:hover,
 .file-actions.file-actions-expanded {
   background-color: color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color);
-  z-index: 1;
 }
 
 .file-actions button.flat {

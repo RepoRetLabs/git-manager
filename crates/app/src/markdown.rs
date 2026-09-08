@@ -1929,26 +1929,22 @@ mod tests {
         let grown = css_rule(CSS, ".file-actions-sizer.file-actions-expanded {");
         assert!(grown.contains("min-width: 72px"));
         assert!(EDITOR.contains("file-actions-dirty"));
-        assert!(EDITOR.contains("on_file_hover"));
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
-        let hover = EDITOR.find("let on_file_hover").expect("on_file_hover");
-        let hover_body = &EDITOR[hover..EDITOR.find("for widget in").expect("for widget")];
-        assert!(hover_body.contains("file-actions-dirty"));
-        assert!(hover_body.contains("file_actions_sizer.add_css_class"));
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        assert!(EDITOR.contains("fn sync_file_actions_fanout"));
+        assert!(EDITOR.contains("StateFlags::PRELIGHT"));
     }
 
     #[test]
     fn t69_discard_fan_out_shifts_path_with_opaque_button_hover() {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
-        let hover = EDITOR.find("let on_file_hover").expect("on_file_hover");
-        let hover_body = &EDITOR[hover..EDITOR.find("for widget in").expect("for widget")];
-        assert!(hover_body.contains("file_actions_sizer.add_css_class(\"file-actions-expanded\")"));
-        assert!(
-            hover_body.contains("file_actions_sizer.remove_css_class(\"file-actions-expanded\")")
-        );
-        assert!(hover_body.contains("file-actions-dirty"));
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
+        let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
+        let fan_body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
+        assert!(fan_body.contains("file_actions_sizer"));
+        assert!(fan_body.contains("add_css_class(\"file-actions-expanded\")"));
+        assert!(fan_body.contains("remove_css_class(\"file-actions-expanded\")"));
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        assert!(EDITOR.contains("StateFlags::PRELIGHT"));
         let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
         let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file_actions_sizer"));
@@ -1992,8 +1988,8 @@ mod tests {
         let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file-actions-dirty"));
         assert!(body.contains("file-actions-expanded"));
-        assert!(EDITOR.contains("on_file_hover"));
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        assert!(EDITOR.contains("fn sync_file_actions_fanout"));
         assert!(EDITOR.contains("Orientation::Horizontal, 0"));
     }
 
@@ -2048,7 +2044,7 @@ mod tests {
         let hover = css_rule(CSS, ".file-actions-dirty:hover,");
         assert!(hover.contains(".file-actions.file-actions-expanded"));
         assert!(hover.contains("color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color)"));
-        assert!(hover.contains("z-index: 1"));
+        assert!(!hover.contains("z-index"));
         assert!(!hover.contains("alpha("));
         assert!(!hover.contains('#'));
     }
@@ -2080,8 +2076,8 @@ mod tests {
         assert!(chip.contains(".file-actions.file-actions-expanded"));
         assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
         assert!(!CSS.contains(".file-actions button.flat:hover,"));
-        assert!(EDITOR.contains("on_file_hover"));
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        assert!(EDITOR.contains("fn sync_file_actions_fanout"));
         assert!(!idle.contains('#'));
     }
 
@@ -2102,11 +2098,11 @@ mod tests {
     fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
-        assert!(EDITOR.contains("on_file_hover"));
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
-        assert!(EDITOR.contains("discard.clone().upcast::<gtk::Widget>()"));
-        let hover = EDITOR.find("let on_file_hover").expect("on_file_hover");
-        let body = &EDITOR[hover..EDITOR.find("for widget in").expect("for widget")];
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        assert!(EDITOR.contains("fn sync_file_actions_fanout"));
+        assert!(EDITOR.contains("StateFlags::PRELIGHT"));
+        let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
+        let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file-actions-dirty"));
         assert!(body.contains("add_css_class(\"file-actions-expanded\")"));
         let fan = css_rule(
@@ -2126,17 +2122,33 @@ mod tests {
     #[test]
     fn t74_dirty_save_button_enter_sets_file_actions_expanded() {
         const EDITOR: &str = include_str!("editor.rs");
-        assert!(EDITOR.contains("save.clone().upcast::<gtk::Widget>()"));
-        assert!(EDITOR.contains("discard.clone().upcast::<gtk::Widget>()"));
-        assert!(EDITOR.contains("on_file_hover(1)"));
-        assert!(EDITOR.contains("on_file_hover(-1)"));
-        let hover = EDITOR.find("let on_file_hover").expect("on_file_hover");
-        let body = &EDITOR[hover..EDITOR.find("for widget in").expect("for widget")];
+        assert!(EDITOR.contains("connect_state_flags_changed"));
+        assert!(EDITOR.contains("StateFlags::PRELIGHT"));
+        assert!(EDITOR.contains("pane.sync_dirty()"));
+        let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
+        let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(body.contains("file-actions-dirty"));
         assert!(body.contains("file-actions-expanded"));
         assert!(EDITOR.contains("discard.set_width_request(0)"));
-        assert!(body.contains("discard.set_width_request(-1)"));
+        assert!(body.contains("set_width_request(-1)"));
         assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
+    }
+
+    #[test]
+    fn t76_buffer_changed_calls_sync_dirty() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let start = EDITOR.find("let pane = Self").expect("pane");
+        let body = &EDITOR[start
+            ..EDITOR
+                .find("pane.viewer_btn.connect_toggled")
+                .expect("toggled")];
+        assert!(body.contains("pane.buf.connect_changed"));
+        assert!(body.contains("pane.sync_dirty()"));
+        let before = &EDITOR[..start];
+        assert!(
+            !before.contains("buf.connect_changed"),
+            "typing must not use a second changed handler that skips sync_dirty"
+        );
     }
 
     #[test]

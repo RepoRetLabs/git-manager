@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T75.
-version: "1.0.62"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T77.
+version: "1.0.63"
 status: current
 audience:
   - ai-agents
@@ -216,6 +216,8 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T73 | Dirty Save **button** `:hover +` Discard opens the slide-out (GTK `:hover` is on the icon, not the chip) | polish | unit (`include_str`) |
 | T74 | Dirty Save/Discard **button** enter/leave sets `file-actions-expanded` (chip-only motion misses sensitive buttons) | polish | unit (`include_str`) |
 | T75 | File-actions CSS uses GTK `min-width`/`opacity` only (no `max-width`, `overflow`, or `:has()`) | polish | unit (`include_str`) |
+| T76 | Buffer `changed` calls `sync_dirty` (typing adds `file-actions-dirty`) | polish | unit (`include_str`) |
+| T77 | GTK CssProvider loads the file-actions CSS slice with no parser errors | polish | unit (gtk init) |
 
 ---
 
@@ -373,6 +375,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.63 | T76 typing calls sync_dirty; T77 GTK parses file-actions CSS (2026-09-08) |
 | 1.0.62 | T75 file-actions CSS drops invalid max-width/overflow/:has (2026-09-08) |
 | 1.0.61 | T74 dirty Save button enter sets file-actions-expanded (2026-09-08) |
 | 1.0.60 | T73 dirty Save button hover opens adjacent Discard (2026-09-08) |

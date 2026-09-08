@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- File pane typing now calls `sync_dirty`, so `file-actions-dirty` is set when Save becomes live. Hover uses Save/Discard `PRELIGHT` to fan Discard; compact CSS can no longer stay on after an edit.
 - File pane Discard fan-out no longer uses GTK-invalid CSS (`max-width`, `overflow`, `:has()`). Compact/expand use `min-width` and `opacity`; the chip clips with `set_overflow(Hidden)` and Discard width is `set_width_request`.
 - File pane dirty Save hover fans Discard by listening on the Save and Discard **buttons** (the pick targets once Save is sensitive). A chip-only motion controller never saw the pointer after `set_sensitive(true)`.
 - File pane dirty Save **button** hover opens Discard (`:hover +` sibling). GTK puts `:hover` on the Save icon, not the chip box, so a box-only hover rule never fanned out once Save was sensitive.

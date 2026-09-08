@@ -330,6 +330,7 @@ pub(crate) struct EditorPane {
     md_mode_sizer: gtk::Box,
     file_actions: gtk::Box,
     file_actions_sizer: gtk::Box,
+    file_actions_hot: Rc<Cell<bool>>,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
@@ -508,52 +509,6 @@ impl EditorPane {
             }
         ));
         md_mode.add_controller(md_mode_motion);
-        // Sensitive Save/Discard are the pick targets; the chip box is not.
-        let file_hover = Rc::new(Cell::new(0i32));
-        let on_file_hover = Rc::new(clone!(
-            #[strong]
-            file_actions,
-            #[strong]
-            file_actions_sizer,
-            #[strong]
-            discard,
-            #[strong]
-            header_row,
-            #[strong]
-            file_hover,
-            move |delta: i32| {
-                let next = (file_hover.get() + delta).max(0);
-                file_hover.set(next);
-                if next > 0 && file_actions.has_css_class("file-actions-dirty") {
-                    file_actions.add_css_class("file-actions-expanded");
-                    file_actions_sizer.add_css_class("file-actions-expanded");
-                    discard.set_width_request(-1);
-                } else {
-                    file_actions.remove_css_class("file-actions-expanded");
-                    file_actions_sizer.remove_css_class("file-actions-expanded");
-                    discard.set_width_request(0);
-                }
-                header_row.queue_allocate();
-            }
-        ));
-        for widget in [
-            file_actions.clone().upcast::<gtk::Widget>(),
-            save.clone().upcast::<gtk::Widget>(),
-            discard.clone().upcast::<gtk::Widget>(),
-        ] {
-            let motion = gtk::EventControllerMotion::new();
-            motion.connect_enter(clone!(
-                #[strong]
-                on_file_hover,
-                move |_, _, _| on_file_hover(1)
-            ));
-            motion.connect_leave(clone!(
-                #[strong]
-                on_file_hover,
-                move |_| on_file_hover(-1)
-            ));
-            widget.add_controller(motion);
-        }
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
         search_settings.set_wrap_around(true);
@@ -840,33 +795,6 @@ impl EditorPane {
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
         };
-        buf.connect_changed(clone!(
-            #[strong]
-            original,
-            #[strong]
-            on_dirty,
-            #[strong]
-            save,
-            #[strong]
-            discard,
-            #[strong]
-            header,
-            #[strong]
-            header_path,
-            move |buf| {
-                let now = buf.text(&buf.start_iter(), &buf.end_iter(), true);
-                let dirty = original
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|orig| buffer_dirty(orig, now.as_str()));
-                save.set_sensitive(dirty);
-                discard.set_sensitive(dirty);
-                paint_header(&header, header_path.borrow().as_str(), dirty);
-                if let Some(hook) = on_dirty.borrow().clone() {
-                    hook(dirty);
-                }
-            }
-        ));
         let pane = Self {
             stack,
             pages,
@@ -895,6 +823,7 @@ impl EditorPane {
             md_mode_sizer,
             file_actions,
             file_actions_sizer,
+            file_actions_hot: Rc::new(Cell::new(false)),
             md_split_layout,
             md_split,
             chrome_slide,
@@ -911,6 +840,21 @@ impl EditorPane {
             md_painted,
             md_nav,
         };
+        pane.buf.connect_changed(clone!(
+            #[strong]
+            pane,
+            move |_| pane.sync_dirty()
+        ));
+        pane.save.connect_state_flags_changed(clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.refresh_file_actions_hot()
+        ));
+        pane.discard.connect_state_flags_changed(clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.refresh_file_actions_hot()
+        ));
         pane.viewer_btn.connect_toggled(clone!(
             #[strong]
             pane,
@@ -1097,10 +1041,40 @@ impl EditorPane {
             self.discard.set_width_request(0);
             self.save.remove_css_class("accent");
         }
+        self.sync_file_actions_fanout();
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
         }
+    }
+
+    fn refresh_file_actions_hot(&self) {
+        let hot = self.save.state_flags().contains(gtk::StateFlags::PRELIGHT)
+            || self
+                .discard
+                .state_flags()
+                .contains(gtk::StateFlags::PRELIGHT);
+        self.file_actions_hot.set(hot);
+        self.sync_file_actions_fanout();
+    }
+
+    fn sync_file_actions_fanout(&self) {
+        let open =
+            self.file_actions.has_css_class("file-actions-dirty") && self.file_actions_hot.get();
+        if open {
+            self.file_actions.add_css_class("file-actions-expanded");
+            self.file_actions_sizer
+                .add_css_class("file-actions-expanded");
+            self.discard.set_width_request(-1);
+            self.discard.set_opacity(1.0);
+        } else {
+            self.file_actions.remove_css_class("file-actions-expanded");
+            self.file_actions_sizer
+                .remove_css_class("file-actions-expanded");
+            self.discard.set_width_request(0);
+            self.discard.set_opacity(0.0);
+        }
+        self.header_row.queue_allocate();
     }
 
     pub(crate) fn show_none(&self, title: &str, description: &str) {
@@ -2910,6 +2884,33 @@ mod tests {
         assert!(buffer_dirty("a", ""));
         assert!(buffer_dirty("a", "b"));
         assert!(buffer_dirty("hi\n", "hi"));
+    }
+
+    #[test]
+    fn t77_file_actions_css_parses_in_gtk() {
+        if gtk::init().is_err() && !gtk::is_initialized() {
+            return;
+        }
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let start = CSS.find(".file-actions-sizer {").expect("sizer");
+        let end = CSS.find("/* Repository markdown Preview").expect("preview");
+        let slice = &CSS[start..end];
+        assert!(!slice.contains("max-width"), "{slice}");
+        assert!(!slice.contains(":has("), "{slice}");
+        assert!(!slice.contains("overflow"), "{slice}");
+        assert!(!slice.contains("z-index"), "{slice}");
+        let errors = Rc::new(RefCell::new(Vec::<String>::new()));
+        let provider = gtk::CssProvider::new();
+        provider.connect_parsing_error(clone!(
+            #[strong]
+            errors,
+            move |_, _, error| {
+                errors.borrow_mut().push(error.to_string());
+            }
+        ));
+        provider.load_from_string(slice);
+        let errs = errors.borrow();
+        assert!(errs.is_empty(), "GTK rejected file-actions CSS: {errs:?}");
     }
 
     #[test]
