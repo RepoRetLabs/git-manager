@@ -1833,6 +1833,21 @@ mod tests {
     }
 
     #[test]
+    fn t62_preview_pane_fills_view_paper() {
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let rule = css_rule(CSS, ".md-split-preview,");
+        assert!(rule.contains("background-color: @view_bg_color"));
+        assert!(rule.contains(".md-split-preview > viewport"));
+        assert!(
+            !rule.lines().any(|line| line.trim().starts_with("color:")),
+            "do not set color on the Viewer pane: {rule}"
+        );
+        assert!(!rule.contains('#'), "named GTK colors only: {rule}");
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("md-split-preview"));
+    }
+
+    #[test]
     fn t15_ctrl_f_stays_editor_find() {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));

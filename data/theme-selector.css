@@ -370,6 +370,11 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 /* Repository markdown Preview. Named GTK colors only. */
+.md-split-preview,
+.md-split-preview > viewport {
+  background-color: @view_bg_color;
+}
+
 .repo-md {
   min-width: 0;
   max-width: 46rem;
