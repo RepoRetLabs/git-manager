@@ -3,9 +3,9 @@
   "Phase": "pre",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-08T16:53:28Z",
+  "GeneratedAt": "2026-09-08T17:07:38Z",
   "RepoRoot": ".",
-  "GitCommit": "12ad4e6d6b48176eb8480a2913dee83ef0841794",
+  "GitCommit": "2f98233668bd79627294950f0a83ffc4489628ca",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -52,7 +52,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1456
+      "DurationMs": 1504
     },
     {
       "Name": "cargo-audit",
@@ -61,7 +61,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 1031
+      "DurationMs": 955
     },
     {
       "Name": "pylint",
@@ -70,7 +70,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2310
+      "DurationMs": 2328
     },
     {
       "Name": "bandit",
@@ -79,7 +79,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 134
+      "DurationMs": 133
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

@@ -388,8 +388,10 @@ impl EditorPane {
             &chrome::tooltip_with_shortcut("Save", "<Control>s"),
             "Save",
         );
+        save.add_css_class("file-action-save");
         let discard = header_icon_button("edit-clear-all-symbolic", "Discard", "Discard");
         discard.add_css_class("file-action-discard");
+        discard.add_css_class("error");
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);
         header_bar.append(&header);
@@ -1061,9 +1063,11 @@ impl EditorPane {
         self.discard.set_sensitive(dirty && on);
         if dirty && on {
             self.file_actions.add_css_class("file-actions-dirty");
+            self.save.add_css_class("accent");
         } else {
             self.file_actions.remove_css_class("file-actions-dirty");
             self.file_actions.remove_css_class("file-actions-expanded");
+            self.save.remove_css_class("accent");
         }
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {

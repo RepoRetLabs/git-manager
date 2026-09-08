@@ -418,13 +418,14 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 .file-actions-sizer {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 38px;
+  min-height: 38px;
 }
 
 .file-actions {
+  background-color: alpha(@theme_fg_color, 0.08);
   border-radius: 999px;
-  padding: 0;
+  padding: 2px;
 }
 
 .file-actions button.flat {
@@ -432,7 +433,7 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   min-height: 34px;
   padding: 0;
   border-radius: 999px;
-  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease;
+  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
 }
 
 .file-actions:not(:hover):not(.file-actions-expanded) {
@@ -451,32 +452,43 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   opacity: 0;
 }
 
-.file-actions-dirty:hover,
-.file-actions-dirty.file-actions-expanded {
-  background-color: @view_bg_color;
-  padding: 2px;
-  overflow: hidden;
-}
-
-.file-actions-dirty .file-action-discard,
-.file-actions-dirty .file-action-discard:hover,
-.file-actions-dirty .file-action-discard:active {
-  color: @error_color;
-}
-
 .file-actions-dirty:hover .file-action-discard,
 .file-actions-dirty.file-actions-expanded .file-action-discard {
   min-width: 34px;
   max-width: 34px;
   padding: 0;
   opacity: 1;
-  color: @error_color;
 }
 
 .file-actions-dirty:hover .file-action-discard > image,
 .file-actions-dirty.file-actions-expanded .file-action-discard > image {
   opacity: 1;
-  color: @error_color;
+}
+
+.file-actions.file-actions-dirty button.flat.file-action-save,
+.file-actions.file-actions-dirty button.flat.file-action-save:hover,
+.file-actions.file-actions-dirty button.flat.file-action-save:active,
+.file-actions.file-actions-dirty button.flat.file-action-save:checked {
+  color: @accent_color;
+}
+
+.file-actions.file-actions-dirty button.flat.file-action-save > image {
+  color: @accent_color;
+}
+
+.file-actions button.flat.file-action-discard,
+.file-actions button.flat.file-action-discard:hover,
+.file-actions button.flat.file-action-discard:active,
+.file-actions button.flat.file-action-discard:checked,
+.file-actions button.flat.file-action-discard.error,
+.file-actions button.flat.file-action-discard.error:hover,
+.file-actions button.flat.file-action-discard.error:active {
+  color: @destructive_color;
+}
+
+.file-actions button.flat.file-action-discard > image,
+.file-actions button.flat.file-action-discard.error > image {
+  color: @destructive_color;
 }
 
 /* Repository markdown Preview. Named GTK colors only. */

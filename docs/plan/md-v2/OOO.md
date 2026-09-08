@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T67.
-version: "1.0.50"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T68.
+version: "1.0.51"
 status: current
 audience:
   - ai-agents
@@ -208,6 +208,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T65 | Save is left of the path; hover/`file-actions-expanded` reveals Discard over the header | polish | unit (`include_str`) |
 | T66 | Compact Save has no extra gap; Discard fan-out requires dirty (`file-actions-dirty`) | polish | unit (`include_str`) |
 | T67 | Dirty Save/Discard fan-out uses one `@view_bg_color` chip; Discard is `@error_color` `edit-clear-all-symbolic` | polish | unit (`include_str`) |
+| T68 | Save/Discard share the `.md-mode` track; dirty Save is `@accent_color`; Discard is `@destructive_color` `error` | polish | unit (`include_str`) |
 
 ---
 
@@ -365,6 +366,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.51 | T68 Save/Discard share Viewer-mode track; accent Save and destructive Discard (2026-09-08) |
 | 1.0.50 | T67 unified Save/Discard paper chip; Discard error ink + `edit-clear-all-symbolic` (2026-09-08) |
 | 1.0.49 | T66 compact Save pad/gap; Discard hover only when dirty (2026-09-08) |
 | 1.0.48 | T65 Save left of path, hover fans out Discard (2026-09-08) |

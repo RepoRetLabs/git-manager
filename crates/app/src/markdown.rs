@@ -1920,7 +1920,7 @@ mod tests {
         );
         assert!(fan.contains("min-width: 34px"));
         let sizer = css_rule(CSS, ".file-actions-sizer {");
-        assert!(sizer.contains("min-width: 34px"));
+        assert!(sizer.contains("min-width: 38px"));
         assert!(!sizer.contains('#'));
         assert!(EDITOR.contains("file-actions-dirty"));
         let enter = EDITOR
@@ -1938,7 +1938,8 @@ mod tests {
         const EDITOR: &str = include_str!("editor.rs");
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let pill = css_rule(CSS, ".file-actions {");
-        assert!(pill.contains("padding: 0"));
+        assert!(pill.contains("padding: 2px"));
+        assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
         let compact = css_rule(
             CSS,
             ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
@@ -1966,15 +1967,41 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
         assert!(!EDITOR.contains("\"document-revert-symbolic\""));
-        let paper = css_rule(CSS, ".file-actions-dirty.file-actions-expanded {");
-        assert!(paper.contains("background-color: @view_bg_color"));
-        assert!(paper.contains("padding: 2px"));
-        assert!(paper.contains("overflow: hidden"));
-        assert!(!paper.contains("transparent"));
-        assert!(!paper.contains("alpha("));
-        let ink = css_rule(CSS, ".file-actions-dirty .file-action-discard,");
-        assert!(ink.contains("color: @error_color"));
+        let track = css_rule(CSS, ".file-actions {");
+        assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+        assert!(track.contains("padding: 2px"));
+        assert!(track.contains("border-radius: 999px"));
+        assert!(!track.contains("@view_bg_color"));
+        assert!(EDITOR.contains("add_css_class(\"error\")"));
+        let ink = css_rule(CSS, ".file-actions button.flat.file-action-discard,");
+        assert!(ink.contains("color: @destructive_color"));
         assert!(!ink.contains('#'));
+    }
+
+    #[test]
+    fn t68_save_discard_share_mode_track_with_accent_and_destructive() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let mode = css_rule(CSS, ".md-mode {");
+        let actions = css_rule(CSS, ".file-actions {");
+        assert!(mode.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+        assert!(actions.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+        assert!(actions.contains("padding: 2px"));
+        assert!(actions.contains("border-radius: 999px"));
+        assert!(!actions.contains("@view_bg_color"));
+        assert!(EDITOR.contains("file-action-save"));
+        assert!(EDITOR.contains("add_css_class(\"accent\")"));
+        assert!(EDITOR.contains("remove_css_class(\"accent\")"));
+        assert!(EDITOR.contains("add_css_class(\"error\")"));
+        let save = css_rule(
+            CSS,
+            ".file-actions.file-actions-dirty button.flat.file-action-save,",
+        );
+        assert!(save.contains("color: @accent_color"));
+        let discard = css_rule(CSS, ".file-actions button.flat.file-action-discard,");
+        assert!(discard.contains("color: @destructive_color"));
+        assert!(!save.contains('#'));
+        assert!(!discard.contains('#'));
     }
 
     #[test]

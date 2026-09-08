@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.152.0"
+version: "1.153.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Save/Discard share the Viewer-mode track; dirty Save is accent, Discard is destructive red (T68).
 - 2026-09-08 Dirty Save/Discard fan-out uses one paper chip; Discard is error-red `edit-clear-all-symbolic` (T67).
 - 2026-09-08 Save compact pad is even; Discard hover only when dirty (T66).
 - 2026-09-08 Save sits left of the path; hover fans out Discard (T65).
@@ -141,32 +142,6 @@ last_updated: "2026-09-08"
 - 2026-09-08 Split Tools inset keeps Viewer / Split / Editor header buttons visible (T57).
 - 2026-09-08 Markdown Editor-only keeps wrap during the Tools inset (T56).
 - 2026-09-08 Tools overlay keeps Editor-only markdown in Editor (T55).
-- 2026-09-08 Split tuck keeps word wrap on while Editor is hidden (T54).
-- 2026-09-07 File pane Save is a save icon; discard icon restores the buffer (T51).
-- 2026-09-07 Fence paper/radius/pad on the SourceView, not a nested group (T50).
-- 2026-09-07 Preview does not auto-select the first heading on open (T49).
-- 2026-09-07 Open file starts at the top of Source/Preview (T48).
-- 2026-09-07 Preview fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (T46–T47).
-- 2026-09-07 Preview prose type: 1.6 leading, 0.9em blocks, 46rem column, strike, lists, quotes, hrs (T43–T45).
-- 2026-09-07 Preview YAML front matter (line-1 `---` … `---`) (T40–T42).
-- 2026-09-07 Preview headings: 1.35em/0.45em, H1–H3 underlines, H5/H6 0.83/0.67em (T10).
-- 2026-09-07 Preview link click does not reborrow RefCell (T39).
-- 2026-09-07 Preview heading and worktree file links (T35–T38).
-- 2026-09-07 Preview keeps GtkSourceView fences across Preview/Source and theme (T33, T34).
-- 2026-09-07 Preview fenced code keeps height across Preview/Source and theme (T34).
-- 2026-09-07 Preview inline code follows light/dark theme switches (T33).
-- 2026-09-07 Preview inline code: Adwaita orange_5/orange_2 on a 7% chip (T12, T32).
-- 2026-09-07 Preview inline code: no chip pads; keep only authored backtick spaces (T32).
-- 2026-09-07 Preview inline code: skip chip pad on an edge that already has a space (T32).
-- 2026-09-07 Preview inline code uses theme ink, luma-aware chip, keeps spaces (T12, T32).
-- 2026-09-07 Fence header group (`.repo-md-fence`) gets a 1px border matching its fill (T27).
-- 2026-09-07 Reverse language header border (T27).
-- 2026-09-07 Fence group fill matches SourceView paper; language header unchanged (T25).
-- 2026-09-07 Reverse fence group/text fill split (T16).
-- 2026-09-07 Revert fence body-only tint; prose line-height 1.5 stays (T16, T24).
-- 2026-09-07 Preview tables drop the inner ScrolledWindow gap (T21).
-- 2026-09-07 Inline backtick code stays in-flow (T11–T12, T22).
-- 2026-09-07 Preview tables hug content; inline code wraps (T21–T23).
 - 2026-09-07 **S3** Fence chrome and table Grid (T15–T20) (`9021f4a`); archive next.
 - 2026-09-07 **S2** Heading underlines and inline code chips (T9–T14) (`b0d4729`).
 - 2026-09-07 **S1** GFM table IR (T1–T8) (`a25afd8`).
