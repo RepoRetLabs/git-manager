@@ -1884,13 +1884,17 @@ fn md_open_external(widget: &impl gtk::prelude::IsA<gtk::Widget>, uri: &str) {
 }
 
 fn md_label_shell() -> gtk::Label {
-    gtk::Label::builder()
+    let label = gtk::Label::builder()
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .selectable(true)
         .hexpand(true)
-        .build()
+        .build();
+    // selectable(true) makes the label focusable; the page would then
+    // focus the first heading and show it as selected.
+    label.set_focusable(false);
+    label
 }
 
 fn apply_markup(label: &gtk::Label, markup: &str) {

@@ -1221,6 +1221,15 @@ mod tests {
     }
 
     #[test]
+    fn t49_preview_labels_are_not_auto_focused() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let shell = EDITOR.find("fn md_label_shell").expect("shell");
+        let body = &EDITOR[shell..EDITOR.find("fn apply_markup").expect("markup")];
+        assert!(body.contains("selectable(true)"));
+        assert!(body.contains("set_focusable(false)"));
+    }
+
+    #[test]
     fn t46_fence_type_is_mono_scheme_tokens() {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let view = css_rule(CSS, ".repo-md-code-view {");

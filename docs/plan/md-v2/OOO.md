@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T48.
-version: "1.0.29"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T49.
+version: "1.0.30"
 status: current
 audience:
   - ai-agents
@@ -189,6 +189,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T46 | Fence text is `ui-monospace` 0.9em / 1.25 leading; chrome box unchanged; tokens from GtkSourceView scheme (no syntect / `md-syn-*`) | polish | unit (`include_str`) |
 | T47 | Fence tokens bind Adwaita / Adwaita-dark; `def:*` mapping table matches Editor `md-syn-*` colors | polish | unit |
 | T48 | Opening a file places the insert cursor at the start and resets Source/Preview scroll to the top (fragment jumps still run) | polish | unit (`include_str`) |
+| T49 | Preview labels stay selectable but are not focusable, so the first heading is not auto-selected on open | polish | unit (`include_str`) |
 
 ---
 
@@ -346,6 +347,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.30 | T49 Preview labels are selectable but not auto-focused on open (2026-09-07) |
 | 1.0.29 | T48 open file starts at the top of Source/Preview (2026-09-07) |
 | 1.0.28 | T46–T47 fence text: 0.9em mono / 1.25 leading; Adwaita scheme tokens (2026-09-07) |
 | 1.0.27 | T43–T45 Preview prose: 1.6 leading, 0.9em blocks, 46rem column, strike, lists, quotes, hrs (2026-09-07) |
