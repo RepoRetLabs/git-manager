@@ -1251,8 +1251,9 @@ mod tests {
         assert!(EDITOR.contains("fn header_icon_button"));
         assert!(EDITOR.contains(".icon_name(icon)"));
         assert!(!EDITOR.contains("label(\"Save\")"));
-        assert!(EDITOR.contains("file_actions.append(&discard)"));
         assert!(EDITOR.contains("file_actions.append(&save)"));
+        assert!(EDITOR.contains("file_actions.append(&discard)"));
+        assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
         assert!(EDITOR.contains("self.discard.set_visible(on)"));
         assert!(EDITOR.contains("self.discard.set_sensitive(dirty && on)"));
         assert!(WINDOW.contains("editor.discard.connect_clicked"));
@@ -1893,6 +1894,32 @@ mod tests {
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let sizer = css_rule(CSS, ".md-mode-sizer {");
         assert!(sizer.contains("min-width: 52px"));
+        assert!(!sizer.contains('#'));
+    }
+
+    #[test]
+    fn t65_save_left_of_path_fans_discard_on_hover() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        assert!(EDITOR.contains("file-actions"));
+        assert!(EDITOR.contains("file-actions-sizer"));
+        assert!(EDITOR.contains("file-actions-expanded"));
+        assert!(EDITOR.contains("file-action-discard"));
+        assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
+        assert!(EDITOR.contains("file_actions.append(&save)"));
+        assert!(EDITOR.contains("file_actions.append(&discard)"));
+        let compact = css_rule(
+            CSS,
+            ".file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {",
+        );
+        assert!(compact.contains("opacity: 0"));
+        let fan = css_rule(
+            CSS,
+            ".file-actions.file-actions-expanded .file-action-discard",
+        );
+        assert!(fan.contains("min-width: 28px"));
+        let sizer = css_rule(CSS, ".file-actions-sizer {");
+        assert!(sizer.contains("min-width: 32px"));
         assert!(!sizer.contains('#'));
     }
 

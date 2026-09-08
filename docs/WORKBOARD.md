@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.149.0"
+version: "1.150.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-08 Save sits left of the path; hover fans out Discard (T65).
 - 2026-09-08 Mode slider fans out from center over the header (T64).
 - 2026-09-08 Markdown mode icons are a compact slider that fans out on hover (T63).
 - 2026-09-08 Viewer pane fills with document paper so Split tuck is not transparent (T62).

@@ -327,6 +327,8 @@ pub(crate) struct EditorPane {
     md_box: gtk::Box,
     md_mode: gtk::Box,
     md_mode_sizer: gtk::Box,
+    file_actions: gtk::Box,
+    file_actions_sizer: gtk::Box,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
@@ -387,6 +389,7 @@ impl EditorPane {
             "Save",
         );
         let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
+        discard.add_css_class("file-action-discard");
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         header_bar.set_hexpand(true);
         header_bar.append(&header);
@@ -421,10 +424,14 @@ impl EditorPane {
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        file_actions.add_css_class("file-actions");
         file_actions.set_valign(gtk::Align::Center);
-        file_actions.append(&discard);
         file_actions.append(&save);
-        header_bar.append(&file_actions);
+        file_actions.append(&discard);
+        let file_actions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        file_actions_sizer.add_css_class("file-actions-sizer");
+        file_actions_sizer.set_valign(gtk::Align::Center);
+        header_bar.prepend(&file_actions_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);
         header_row.set_hexpand(true);
@@ -434,6 +441,8 @@ impl EditorPane {
         header_row.set_margin_bottom(4);
         header_row.set_visible(false);
         header_row.set_child(Some(&header_bar));
+        header_row.add_overlay(&file_actions);
+        header_row.set_clip_overlay(&file_actions, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
         header_row.connect_get_child_position(clone!(
@@ -441,16 +450,31 @@ impl EditorPane {
             md_mode,
             #[strong]
             md_mode_sizer,
+            #[strong]
+            file_actions,
+            #[strong]
+            file_actions_sizer,
             move |overlay, child| {
-                if !child.has_css_class("md-mode") {
+                let (slot, widget, center) = if child.has_css_class("md-mode") {
+                    (md_mode_sizer.compute_bounds(overlay)?, &md_mode, true)
+                } else if child.has_css_class("file-actions") {
+                    (
+                        file_actions_sizer.compute_bounds(overlay)?,
+                        &file_actions,
+                        false,
+                    )
+                } else {
                     return None;
-                }
-                let slot = md_mode_sizer.compute_bounds(overlay)?;
-                let (_, nat_w, _, _) = md_mode.measure(gtk::Orientation::Horizontal, -1);
-                let (_, nat_h, _, _) = md_mode.measure(gtk::Orientation::Vertical, -1);
+                };
+                let (_, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+                let (_, nat_h, _, _) = widget.measure(gtk::Orientation::Vertical, -1);
                 let w = nat_w.max(1);
                 let h = nat_h.max(1);
-                let x = (slot.x() + (slot.width() - w as f32) / 2.0).round() as i32;
+                let x = if center {
+                    (slot.x() + (slot.width() - w as f32) / 2.0).round() as i32
+                } else {
+                    slot.x().round() as i32
+                };
                 let y = (slot.y() + (slot.height() - h as f32) / 2.0).round() as i32;
                 Some(gtk::gdk::Rectangle::new(x, y, w, h))
             }
@@ -477,6 +501,28 @@ impl EditorPane {
             }
         ));
         md_mode.add_controller(md_mode_motion);
+        let file_actions_motion = gtk::EventControllerMotion::new();
+        file_actions_motion.connect_enter(clone!(
+            #[strong]
+            file_actions,
+            #[strong]
+            header_row,
+            move |_, _, _| {
+                file_actions.add_css_class("file-actions-expanded");
+                header_row.queue_allocate();
+            }
+        ));
+        file_actions_motion.connect_leave(clone!(
+            #[strong]
+            file_actions,
+            #[strong]
+            header_row,
+            move |_| {
+                file_actions.remove_css_class("file-actions-expanded");
+                header_row.queue_allocate();
+            }
+        ));
+        file_actions.add_controller(file_actions_motion);
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
         search_settings.set_wrap_around(true);
@@ -816,6 +862,8 @@ impl EditorPane {
             md_box,
             md_mode,
             md_mode_sizer,
+            file_actions,
+            file_actions_sizer,
             md_split_layout,
             md_split,
             chrome_slide,
@@ -976,6 +1024,8 @@ impl EditorPane {
         self.view.set_cursor_visible(on);
         self.save.set_visible(on);
         self.discard.set_visible(on);
+        self.file_actions.set_visible(on);
+        self.file_actions_sizer.set_visible(on);
         if !on {
             self.save.set_sensitive(false);
             self.discard.set_sensitive(false);

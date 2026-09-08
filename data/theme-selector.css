@@ -417,6 +417,47 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   opacity: 1;
 }
 
+.file-actions-sizer {
+  min-width: 32px;
+  min-height: 28px;
+}
+
+.file-actions {
+  background-color: alpha(@theme_fg_color, 0.08);
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.file-actions button.flat {
+  min-width: 28px;
+  min-height: 24px;
+  padding: 4px;
+  border-radius: 999px;
+  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease;
+}
+
+.file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard {
+  min-width: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+.file-actions:not(:hover):not(.file-actions-expanded) .file-action-discard > image {
+  opacity: 0;
+}
+
+.file-actions:hover .file-action-discard,
+.file-actions.file-actions-expanded .file-action-discard {
+  min-width: 28px;
+  padding: 4px;
+  opacity: 1;
+}
+
+.file-actions:hover .file-action-discard > image,
+.file-actions.file-actions-expanded .file-action-discard > image {
+  opacity: 1;
+}
+
 /* Repository markdown Preview. Named GTK colors only. */
 .md-split-preview,
 .md-split-preview > viewport {
