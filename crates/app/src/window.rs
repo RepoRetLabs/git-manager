@@ -919,7 +919,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     content_host.add_named(&preview.stack, Some("preview"));
     let editor_slide = PreviewSlideLayout::inset();
     let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
-    preview.add_content_slide(editor_slide.clone());
     content_host.add_named(&editor_clip, Some("editor"));
     let wizard_slide = PreviewSlideLayout::inset();
     let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
@@ -965,10 +964,12 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         let editor = editor.clone();
         let editor_slide = editor_slide;
         move |progress| {
-            editor.set_tools_progress(progress);
             if editor.holds_preview_static() {
                 editor_slide.set_progress(0.0);
+            } else {
+                editor_slide.set_progress(progress);
             }
+            editor.set_tools_progress(progress);
         }
     }));
     tools_split_passthrough_preview(&tools_split);

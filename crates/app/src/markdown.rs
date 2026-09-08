@@ -1759,6 +1759,43 @@ mod tests {
     }
 
     #[test]
+    fn t60_covering_split_mode_icons_stay_live() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const WINDOW: &str = include_str!("window.rs");
+        let overlay = EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay");
+        let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+        assert!(body.contains("split_btn.set_visible(!(open && covering))"));
+        assert!(body.contains("split_btn.set_sensitive(true)"));
+        assert!(body.contains("split_btn.set_sensitive(!open)"));
+        let chrome = EDITOR
+            .find("fn tools_chrome_host_width")
+            .expect("host width");
+        let chrome_body =
+            &EDITOR[chrome..EDITOR.find("fn sync_chrome_tools_inset").expect("inset")];
+        assert!(chrome_body.contains("parent()"));
+        assert!(chrome_body.contains("width()"));
+        let hook = WINDOW
+            .find("preview.set_slide_progress_hook")
+            .expect("hook");
+        let hook_body = &WINDOW[hook..WINDOW
+            .find("tools_split_passthrough_preview")
+            .expect("pass")];
+        let zero = hook_body
+            .find("editor_slide.set_progress(0.0)")
+            .expect("zero");
+        let tools = hook_body
+            .find("editor.set_tools_progress(progress)")
+            .expect("tools");
+        assert!(
+            zero < tools,
+            "zero covering host before chrome inset: {hook_body}"
+        );
+        assert!(!WINDOW.contains("add_content_slide(editor_slide"));
+    }
+
+    #[test]
     fn t57_split_tools_insets_header_chrome() {
         const EDITOR: &str = include_str!("editor.rs");
         let progress = EDITOR
@@ -1774,6 +1811,7 @@ mod tests {
         assert!(body.contains("header_row"));
         assert!(body.contains("set_margin_end"));
         assert!(body.contains("search_bar"));
+        assert!(body.contains("tools_chrome_host_width"));
         assert!(EDITOR.contains("FILE_CHROME_END_PAD"));
     }
 

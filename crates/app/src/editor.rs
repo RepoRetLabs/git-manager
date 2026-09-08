@@ -1200,11 +1200,21 @@ impl EditorPane {
         self.sync_chrome_tools_inset(progress);
     }
 
+    /// Overlay clip width: `stack` is temporarily inset each spring frame before
+    /// covering zeros the host, so measuring `stack` undershoots the Tools edge.
+    fn tools_chrome_host_width(&self) -> i32 {
+        self.stack
+            .parent()
+            .map(|parent| parent.width())
+            .filter(|width| *width > 0)
+            .unwrap_or_else(|| self.stack.width().max(0))
+    }
+
     /// Split keeps the Viewer host full-width; inset header chrome so Viewer /
     /// Split / Editor (and Save) stay in the uncovered band.
     fn sync_chrome_tools_inset(&self, progress: f64) {
         let extra = if self.covering_split.get() {
-            pane::tools_empty_inset(progress, self.stack.width())
+            pane::tools_empty_inset(progress, self.tools_chrome_host_width())
         } else {
             0
         };
@@ -1213,13 +1223,13 @@ impl EditorPane {
     }
 
     /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
-    /// Covering-Split chrome only: select Viewer in the header before disabling
-    /// Split (GTK will not move a radio group off an insensitive active button).
-    /// `md_view` stays Split; the tuck owns the layout.
+    /// Covering-Split chrome: select Viewer, hide Split (do not disable it — a
+    /// disabled member freezes the radio group so Viewer/Editor look stuck).
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
             self.split_btn.set_sensitive(true);
+            self.split_btn.set_visible(true);
             self.covering_split.set(false);
             return;
         }
@@ -1227,8 +1237,14 @@ impl EditorPane {
             self.covering_split.set(true);
             self.sync_md_view_buttons();
         }
-        self.split_btn.set_sensitive(!open);
-        if !open && self.covering_split.get() {
+        let covering = self.covering_split.get();
+        self.split_btn.set_visible(!(open && covering));
+        if covering {
+            self.split_btn.set_sensitive(true);
+        } else {
+            self.split_btn.set_sensitive(!open);
+        }
+        if !open && covering {
             self.sync_md_view_buttons();
         }
     }

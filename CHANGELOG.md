@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening Tools from markdown Split no longer freezes the Viewer / Split / Editor icons: Split is hidden (not disabled) so Viewer and Editor can still show the checked state, and the header inset tracks the overlay clip.
 - Switching to Editor while Tools covers markdown Split keeps the tuck and paints Editor in front of Viewer (it no longer collapses to Editor-only until Tools closes).
 - Opening the Tools pane from markdown Split selects Viewer in the header without changing the layout (Editor still tucks; Split stays the stored mode). Split is disabled after Viewer is checked so the radio group can move.
 - Opening the Tools pane from markdown Split no longer covers the Viewer / Split / Editor header buttons (the file header insets with the overlay; Viewer stays full-width).
