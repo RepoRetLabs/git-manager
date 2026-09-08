@@ -60,6 +60,9 @@ pub enum MdBlock {
         rows: Vec<Vec<Vec<MdInline>>>,
     },
     Rule,
+    FrontMatter {
+        body: String,
+    },
 }
 
 /// `.md`, `.markdown`, and `.mdown` (any case). Not `.mdx`.
@@ -341,16 +344,70 @@ fn code_span_from_src(src: &str, range: Range<usize>) -> &str {
 
 /// Parse CommonMark plus GFM pipe tables. HTML events are omitted.
 /// Inline code keeps the characters between the backticks (including spaces).
+/// A closed document-start `---` … `---` is YAML front matter, not Markdown.
 #[must_use]
 pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
-    let events: Vec<Event<'_>> = Parser::new_ext(src, Options::ENABLE_TABLES)
+    let src = src.strip_prefix('\u{feff}').unwrap_or(src);
+    let mut blocks = Vec::new();
+    let markdown = if let Some((interior, rest)) = split_yaml_front_matter(src) {
+        blocks.push(MdBlock::FrontMatter {
+            body: strip_one_edge_newline(interior).to_string(),
+        });
+        rest
+    } else {
+        src
+    };
+    let events: Vec<Event<'_>> = Parser::new_ext(markdown, Options::ENABLE_TABLES)
         .into_offset_iter()
         .map(|(event, range)| match event {
-            Event::Code(_) => Event::Code(code_span_from_src(src, range).to_string().into()),
+            Event::Code(_) => Event::Code(code_span_from_src(markdown, range).to_string().into()),
             other => other,
         })
         .collect();
-    parse_blocks(&events)
+    blocks.extend(parse_blocks(&events));
+    blocks
+}
+
+/// Closed line-1 `---` … `---` (optional BOM). Unclosed or mid-document `---` is not YAML.
+#[must_use]
+pub fn split_yaml_front_matter(src: &str) -> Option<(&str, &str)> {
+    let src = src.strip_prefix('\u{feff}').unwrap_or(src);
+    let after_open = strip_fm_open(src)?;
+    split_fm_close(after_open)
+}
+
+fn strip_fm_open(src: &str) -> Option<&str> {
+    let rest = src.strip_prefix("---")?;
+    if rest.starts_with('\n') {
+        Some(&rest[1..])
+    } else if rest.starts_with("\r\n") {
+        Some(&rest[2..])
+    } else {
+        None
+    }
+}
+
+fn split_fm_close(src: &str) -> Option<(&str, &str)> {
+    let mut idx = 0usize;
+    for line in src.split_inclusive('\n') {
+        let without_nl = line.strip_suffix('\n').unwrap_or(line);
+        let content = without_nl.strip_suffix('\r').unwrap_or(without_nl);
+        if content == "---" {
+            return Some((&src[..idx], &src[idx + line.len()..]));
+        }
+        idx += line.len();
+    }
+    None
+}
+
+fn strip_one_edge_newline(s: &str) -> &str {
+    let s = s
+        .strip_prefix("\r\n")
+        .or_else(|| s.strip_prefix('\n'))
+        .unwrap_or(s);
+    s.strip_suffix("\r\n")
+        .or_else(|| s.strip_suffix('\n'))
+        .unwrap_or(s)
 }
 
 fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
@@ -669,7 +726,7 @@ mod tests {
                         }
                     }
                 }
-                MdBlock::Rule => {}
+                MdBlock::Rule | MdBlock::FrontMatter { .. } => {}
             }
         }
         out
@@ -928,6 +985,128 @@ mod tests {
         assert_eq!(
             classify_md_link("#intro", Some(tmp.path()), Some(Path::new("docs/a.md"))),
             MdLinkTarget::Fragment("intro".into())
+        );
+    }
+
+    #[test]
+    fn t40_yaml_front_matter_is_not_markdown() {
+        let blocks = parse_markdown("---\ntitle: Demo\n---\n\n# Real heading\n");
+        assert!(matches!(
+            &blocks[0],
+            MdBlock::FrontMatter { body } if body == "title: Demo"
+        ));
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Heading { level: 1, children } if inlines_plain(children) == "Real heading")));
+        assert!(!blocks
+            .iter()
+            .any(|block| matches!(block, MdBlock::Heading { children, .. } if inlines_plain(children).contains("title"))));
+        let listed = parse_markdown("---\n- item\n---\n\n# H\n");
+        assert!(matches!(&listed[0], MdBlock::FrontMatter { body } if body == "- item"));
+        assert!(!listed
+            .iter()
+            .any(|block| matches!(block, MdBlock::List { .. })));
+        let empty = parse_markdown("---\n---\n# H\n");
+        assert!(matches!(
+            &empty[0],
+            MdBlock::FrontMatter { body } if body.is_empty()
+        ));
+        assert!(empty
+            .iter()
+            .any(|block| matches!(block, MdBlock::Heading { level: 1, .. })));
+        let bom = parse_markdown("\u{feff}---\nkey: v\n---\n# H\n");
+        assert!(matches!(
+            &bom[0],
+            MdBlock::FrontMatter { body } if body == "key: v"
+        ));
+        let indexed = parse_markdown("---\n# comment\ntitle: x\n- item\n---\n# Real\n");
+        assert!(matches!(
+            &indexed[0],
+            MdBlock::FrontMatter { body }
+                if body.contains("# comment") && body.contains("- item")
+        ));
+        assert_eq!(
+            indexed
+                .iter()
+                .filter_map(|block| match block {
+                    MdBlock::Heading { children, .. } => Some(inlines_plain(children)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            vec!["Real".to_string()]
+        );
+        assert!(!indexed
+            .iter()
+            .any(|block| matches!(block, MdBlock::List { .. })));
+    }
+
+    #[test]
+    fn t41_unclosed_and_mid_document_dashes_are_not_front_matter() {
+        let unclosed = parse_markdown("---\n\n# H\n");
+        assert!(!unclosed
+            .iter()
+            .any(|block| matches!(block, MdBlock::FrontMatter { .. })));
+        assert!(unclosed.iter().any(|block| matches!(block, MdBlock::Rule)));
+        assert!(unclosed
+            .iter()
+            .any(|block| matches!(block, MdBlock::Heading { level: 1, .. })));
+        let mid = parse_markdown("# H\n\n---\n");
+        assert!(!mid
+            .iter()
+            .any(|block| matches!(block, MdBlock::FrontMatter { .. })));
+        assert!(mid.iter().any(|block| matches!(block, MdBlock::Rule)));
+        let four = parse_markdown("----\nkey: v\n---\n# H\n");
+        assert!(!four
+            .iter()
+            .any(|block| matches!(block, MdBlock::FrontMatter { .. })));
+        assert!(split_yaml_front_matter("---\ntitle: x\n---\n\n# H").is_some());
+        assert!(split_yaml_front_matter("----\n---\n").is_none());
+        assert!(split_yaml_front_matter("--- \nkey: v\n---\n").is_none());
+    }
+
+    #[test]
+    fn t42_front_matter_paints_yaml_not_fence() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("MdBlock::FrontMatter"));
+        assert!(EDITOR.contains("fn md_front_matter_view"));
+        assert!(EDITOR.contains("fn md_yaml_view"));
+        let start = EDITOR.find("fn md_yaml_view").expect("yaml view");
+        let body = &EDITOR[start..EDITOR.find("fn md_fence_view").unwrap_or(start + 1600)];
+        assert!(body.contains("WrapMode::Char"));
+        assert!(body.contains("repo-md-yaml"));
+        assert!(body.contains("md_source_language(\"yaml\")"));
+        assert!(body.contains("fn md_yaml_sync_height"));
+        assert!(body.contains("connect_resize"));
+        assert!(!body.contains("repo-md-fence"));
+        assert!(!body.contains("md_fence_header"));
+        assert!(!body.contains("edit-copy"));
+        let hr = EDITOR.find("fn md_front_matter_hr").expect("fm hr");
+        let hr_body = &EDITOR[hr..EDITOR.find("fn md_front_matter_view").expect("fm view")];
+        assert!(hr_body.contains("repo-md-fm-hr"));
+        let fm = EDITOR.find("fn md_front_matter_view").expect("fm view");
+        let fm_body = &EDITOR[fm..EDITOR.find("fn md_yaml_view").expect("yaml")];
+        assert!(fm_body.contains("md_front_matter_hr"));
+        assert!(fm_body.contains("repo-md-front-matter"));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let hr = css_rule(CSS, ".repo-md-fm-hr {");
+        assert!(hr.contains("@borders"));
+        assert!(hr.contains("margin-top: 0.55em"));
+        assert!(hr.contains("margin-bottom: 0.55em"));
+        assert!(!hr.contains('#'));
+        let yaml = css_rule(CSS, ".repo-md-yaml {");
+        assert!(yaml.contains("font-family: ui-monospace, monospace"));
+        assert!(yaml.contains("font-size: 0.9em"));
+        assert!(yaml.contains("line-height: 1.25"));
+        assert!(yaml.contains("padding-top: 0.35em"));
+        assert!(yaml.contains("padding-bottom: 0.35em"));
+        assert!(yaml.contains("transparent"));
+        assert!(!yaml.contains("border-radius"));
+        assert!(!yaml.contains('#'));
+        let text = css_rule(CSS, "textview.repo-md-yaml,");
+        assert!(text.contains("transparent"));
+        assert!(
+            !text.lines().any(|line| line.trim().starts_with("color:")),
+            "YAML CSS must not flatten SourceView tags: {text}"
         );
     }
 

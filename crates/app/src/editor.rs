@@ -11,7 +11,9 @@ use gtk::gdk::prelude::DisplayExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{Cast, EditableExt, GridExt, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{
+    Cast, DrawingAreaExt, EditableExt, GridExt, TextBufferExt, TextViewExt, WidgetExt,
+};
 use sourceview5::prelude::*;
 
 use crate::chrome;
@@ -1012,6 +1014,88 @@ fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
             rows,
         } => md_table_widget(alignments, header, rows, nav),
         MdBlock::Rule => gtk::Separator::new(gtk::Orientation::Horizontal).upcast(),
+        MdBlock::FrontMatter { body } => md_front_matter_view(body),
+    }
+}
+
+fn md_front_matter_hr() -> gtk::Separator {
+    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    sep.add_css_class("repo-md-fm-hr");
+    sep
+}
+
+fn md_front_matter_view(body: &str) -> gtk::Widget {
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.add_css_class("repo-md-front-matter");
+    host.set_hexpand(true);
+    host.set_vexpand(false);
+    host.append(&md_front_matter_hr());
+    host.append(&md_yaml_view(body));
+    host.append(&md_front_matter_hr());
+    host.upcast()
+}
+
+fn md_yaml_view(body: &str) -> gtk::Widget {
+    let buf = sourceview5::Buffer::builder()
+        .enable_undo(false)
+        .highlight_syntax(true)
+        .build();
+    buf.set_highlight_matching_brackets(false);
+    let view = sourceview5::View::builder()
+        .buffer(&buf)
+        .editable(false)
+        .cursor_visible(false)
+        .monospace(true)
+        .show_line_numbers(false)
+        .highlight_current_line(false)
+        .wrap_mode(gtk::WrapMode::Char)
+        .left_margin(0)
+        .right_margin(0)
+        .top_margin(0)
+        .bottom_margin(0)
+        .hexpand(true)
+        .vexpand(false)
+        .css_classes(["repo-md-yaml"])
+        .build();
+    theme::bind_sourceview_scheme(&buf);
+    buf.set_language(md_source_language("yaml").as_ref());
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.set_hexpand(true);
+    host.set_vexpand(false);
+    let probe = gtk::DrawingArea::builder()
+        .hexpand(true)
+        .vexpand(false)
+        .can_target(false)
+        .content_height(0)
+        .css_classes(["repo-md-yaml-probe"])
+        .build();
+    host.append(&probe);
+    host.append(&view);
+    view.set_height_request(md_fence_min_content_height(&view, body));
+    buf.set_text(body);
+    probe.connect_resize(glib::clone!(
+        #[weak]
+        view,
+        move |_, width, _| {
+            md_yaml_sync_height(&view, width);
+        }
+    ));
+    view.connect_map(glib::clone!(
+        #[weak]
+        view,
+        move |_| {
+            md_yaml_sync_height(&view, view.width());
+            view.queue_draw();
+        }
+    ));
+    host.upcast()
+}
+
+fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
+    let for_width = if width > 0 { width } else { -1 };
+    let measured = view.measure(gtk::Orientation::Vertical, for_width).1;
+    if measured > 0 && view.height_request() != measured {
+        view.set_height_request(measured);
     }
 }
 
@@ -1996,6 +2080,7 @@ mod tests {
             "bash",
             "shell",
             "sh",
+            "yaml",
         ] {
             assert!(
                 md_source_language(info).is_some(),

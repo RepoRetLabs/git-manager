@@ -50,6 +50,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Ctrl+O no longer shows an accent focus ring on the path button or repository list rows.
 - Backspace in the commit comment deletes a Select All selection instead of moving to the subject.
 
+#### Added
+
+- Repository markdown Preview treats a closed document-start `---` … `---` as YAML front matter (not headings or lists). Delimiters paint as rules; the YAML wraps in Editor scheme colors on document paper (no fence chrome).
+
 #### Changed
 
 - Repository markdown Preview headings use document type sizes (H1 1.6em … H6 0.67em), weight 600, line-height 1.3, 1.35em/0.45em gaps, and H1–H3 underlines (H3 quieter). A heading that is the first Preview block has no top margin.

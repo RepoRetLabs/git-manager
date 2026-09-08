@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.127.0"
+version: "1.128.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Preview YAML front matter (line-1 `---` … `---`) (T40–T42).
 - 2026-09-07 Preview headings: 1.35em/0.45em, H1–H3 underlines, H5/H6 0.83/0.67em (T10).
 - 2026-09-07 Preview link click does not reborrow RefCell (T39).
 - 2026-09-07 Preview heading and worktree file links (T35–T38).

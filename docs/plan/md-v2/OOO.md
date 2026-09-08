@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
 description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit).
-version: "1.0.25"
+version: "1.0.26"
 status: current
 audience:
   - ai-agents
@@ -59,7 +59,7 @@ last_updated: "2026-09-07"
 | WebKit / HTML plan / `base.css` / `fence.js` / mermaid / KaTeX | [SECURITY.md](../../../SECURITY.md); workspace forbids WebKit |
 | Wrap fence toolbar | Wrap stays off; Copy is a native GTK header control (T28) |
 | 46rem centered column | Repository Preview is already a pane |
-| GFM task lists, strikethrough, footnotes, autolinks, YAML front matter | Not in the reported issues |
+| GFM task lists, strikethrough, footnotes, autolinks | Not in the reported issues |
 | Commits / History Before\|After as markdown | Those panes are diffs |
 | Preview Find; desktop handler as viewer | md-v1 invariants |
 | Switch parser to comrak, or float pulldown-cmark to 0.13 | Debian 13 pin stays **0.10** |
@@ -129,6 +129,7 @@ Extrapolate **font, formatting, and visualization**. Re-implement with widgets +
 | Quote 3px start border | Already `.repo-md-quote` | Redo quotes |
 | Jailed local images | Already S3 md-v1 | Remote `Picture` |
 | `[text](#id)` / `[text](./a.md)` clickable | In-flow `<a href>` + `activate-link`; GitHub-style slugs; jailed worktree open | WebKit navigation; wiki `[[links]]` |
+| YAML front matter: line-1 `---` … `---`; delimiters as hr; unboxed wrapping YAML | `MdBlock::FrontMatter`; GtkSourceView `yaml`; `.repo-md-fm-hr` / `.repo-md-yaml` | Fence chrome; Copy; parse YAML as Markdown |
 
 **Inline split:** paragraphs with `MdInline::Code` split like images already do (`md_inlines_widget`): text runs stay markup Labels; each Code is its own chip Label. gtk4 0.11 has no `WrapBox`; wrap at run boundaries.
 
@@ -175,6 +176,9 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T37 | Relative / `/root` / `../` file hrefs jail to the worktree; `.git` and escape denied | polish | unit |
 | T38 | Preview links are in-flow `<a href>`; `activate-link` handles fragment / worktree / UriLauncher; no `write_file` | polish | unit (`include_str`) |
 | T39 | Link click clones RefCell values before nested Preview rebuild / jump; worktree open is idle-deferred | polish | unit (`include_str`) |
+| T40 | Closed line-1 `---` … `---` is `FrontMatter`; YAML keys/lists/`# comment` are not headings/lists; Index skips the region; empty pair and BOM match | polish | unit |
+| T41 | Unclosed line-1 `---`, mid-document `---`, `----`, and trailing-space `--- ` are not front matter | polish | unit |
+| T42 | Front matter paints wrapping YAML (no fence chrome/Copy); delimiter hrs use `@borders` 0.55em; wrap height follows allocated width | polish | unit (`include_str`) |
 
 ---
 
@@ -332,6 +336,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.26 | T40–T42 YAML front matter (line-1 `---` … `---`) (2026-09-07) |
 | 1.0.25 | T10 heading type: 1.35em/0.45em, H1–H3 pad 0.35/0.28em, H5/H6 0.83/0.67em (2026-09-07) |
 | 1.0.24 | T39 Preview link click does not reborrow RefCell in activate-link (2026-09-07) |
 | 1.0.23 | T35–T38 Preview heading and worktree file links (2026-09-07) |
