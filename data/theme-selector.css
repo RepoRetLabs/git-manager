@@ -370,6 +370,11 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
 }
 
 /* Markdown Viewer / Split / Editor: compact slider, fan-out on hover. */
+.md-mode-sizer {
+  min-width: 52px;
+  min-height: 28px;
+}
+
 .md-mode {
   background-color: alpha(@theme_fg_color, 0.08);
   border-radius: 999px;

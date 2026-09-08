@@ -307,7 +307,7 @@ pub(crate) struct EditorPane {
     empty: adw::StatusPage,
     binary: adw::StatusPage,
     header: gtk::Label,
-    header_row: gtk::Box,
+    header_row: gtk::Overlay,
     header_path: Rc<RefCell<String>>,
     buf: sourceview5::Buffer,
     view: sourceview5::View,
@@ -326,6 +326,7 @@ pub(crate) struct EditorPane {
     slide_wrap_frozen: Rc<Cell<bool>>,
     md_box: gtk::Box,
     md_mode: gtk::Box,
+    md_mode_sizer: gtk::Box,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
@@ -386,13 +387,9 @@ impl EditorPane {
             "Save",
         );
         let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
-        let header_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        header_row.set_margin_start(8);
-        header_row.set_margin_end(FILE_CHROME_END_PAD);
-        header_row.set_margin_top(8);
-        header_row.set_margin_bottom(4);
-        header_row.set_visible(false);
-        header_row.append(&header);
+        let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        header_bar.set_hexpand(true);
+        header_bar.append(&header);
         let viewer_btn = header_mode_toggle(
             "view-reveal-symbolic",
             &chrome::tooltip_with_shortcut("Viewer", "<Control><Alt>1"),
@@ -418,24 +415,68 @@ impl EditorPane {
         md_mode.append(&viewer_btn);
         md_mode.append(&split_btn);
         md_mode.append(&editor_btn);
-        let md_mode_motion = gtk::EventControllerMotion::new();
-        md_mode_motion.connect_enter(clone!(
-            #[strong]
-            md_mode,
-            move |_, _, _| md_mode.add_css_class("md-mode-expanded")
-        ));
-        md_mode_motion.connect_leave(clone!(
-            #[strong]
-            md_mode,
-            move |_| md_mode.remove_css_class("md-mode-expanded")
-        ));
-        md_mode.add_controller(md_mode_motion);
-        header_row.append(&md_mode);
+        let md_mode_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        md_mode_sizer.add_css_class("md-mode-sizer");
+        md_mode_sizer.set_valign(gtk::Align::Center);
+        md_mode_sizer.set_visible(false);
+        header_bar.append(&md_mode_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions.set_valign(gtk::Align::Center);
         file_actions.append(&discard);
         file_actions.append(&save);
-        header_row.append(&file_actions);
+        header_bar.append(&file_actions);
+        let header_row = gtk::Overlay::new();
+        header_row.set_overflow(gtk::Overflow::Visible);
+        header_row.set_hexpand(true);
+        header_row.set_margin_start(8);
+        header_row.set_margin_end(FILE_CHROME_END_PAD);
+        header_row.set_margin_top(8);
+        header_row.set_margin_bottom(4);
+        header_row.set_visible(false);
+        header_row.set_child(Some(&header_bar));
+        header_row.add_overlay(&md_mode);
+        header_row.set_clip_overlay(&md_mode, false);
+        header_row.connect_get_child_position(clone!(
+            #[strong]
+            md_mode,
+            #[strong]
+            md_mode_sizer,
+            move |overlay, child| {
+                if !child.has_css_class("md-mode") {
+                    return None;
+                }
+                let slot = md_mode_sizer.compute_bounds(overlay)?;
+                let (_, nat_w, _, _) = md_mode.measure(gtk::Orientation::Horizontal, -1);
+                let (_, nat_h, _, _) = md_mode.measure(gtk::Orientation::Vertical, -1);
+                let w = nat_w.max(1);
+                let h = nat_h.max(1);
+                let x = (slot.x() + (slot.width() - w as f32) / 2.0).round() as i32;
+                let y = (slot.y() + (slot.height() - h as f32) / 2.0).round() as i32;
+                Some(gtk::gdk::Rectangle::new(x, y, w, h))
+            }
+        ));
+        let md_mode_motion = gtk::EventControllerMotion::new();
+        md_mode_motion.connect_enter(clone!(
+            #[strong]
+            md_mode,
+            #[strong]
+            header_row,
+            move |_, _, _| {
+                md_mode.add_css_class("md-mode-expanded");
+                header_row.queue_allocate();
+            }
+        ));
+        md_mode_motion.connect_leave(clone!(
+            #[strong]
+            md_mode,
+            #[strong]
+            header_row,
+            move |_| {
+                md_mode.remove_css_class("md-mode-expanded");
+                header_row.queue_allocate();
+            }
+        ));
+        md_mode.add_controller(md_mode_motion);
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
         search_settings.set_wrap_around(true);
@@ -774,6 +815,7 @@ impl EditorPane {
             slide_wrap_frozen,
             md_box,
             md_mode,
+            md_mode_sizer,
             md_split_layout,
             md_split,
             chrome_slide,
@@ -977,6 +1019,7 @@ impl EditorPane {
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
         self.md_mode.set_visible(false);
+        self.md_mode_sizer.set_visible(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
         clear_box(&self.md_box);
@@ -996,6 +1039,7 @@ impl EditorPane {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.binary.set_description(Some(message));
         self.md_mode.set_visible(false);
+        self.md_mode_sizer.set_visible(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
         clear_box(&self.md_box);
@@ -1028,6 +1072,7 @@ impl EditorPane {
         if markdown::is_markdown_path(rel) {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.md_mode.set_visible(true);
+            self.md_mode_sizer.set_visible(true);
             self.pages.set_visible_child_name("work");
             let mode = if self.tools_overlay.get() {
                 MdViewMode::Preview
@@ -1042,6 +1087,7 @@ impl EditorPane {
             }
         } else {
             self.md_mode.set_visible(false);
+            self.md_mode_sizer.set_visible(false);
             self.pages.set_visible_child_name("work");
             self.md_nav.md_scroll.set_visible(false);
             self.file_scroll.set_visible(true);

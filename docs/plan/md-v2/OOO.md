@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T63.
-version: "1.0.46"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T64.
+version: "1.0.47"
 status: current
 audience:
   - ai-agents
@@ -204,6 +204,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T61 | Closing Tools after covering Split restores Split; Editor-front slides out with the overlay | polish | unit (`include_str`) |
 | T62 | Viewer pane (`.md-split-preview`) fills `@view_bg_color`; no `color` on the scroller | polish | unit (`include_str`) |
 | T63 | Viewer / Split / Editor is a compact slider (peeks); hover/`md-mode-expanded` fans out | polish | unit (`include_str`) |
+| T64 | Mode slider fan-out is centered on a compact sizer overlay (does not reflow left) | polish | unit (`include_str`) |
 
 ---
 
@@ -361,6 +362,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.47 | T64 mode slider fans out from center over the header (2026-09-08) |
 | 1.0.46 | T63 compact Viewer / Split / Editor slider fans out on hover (2026-09-08) |
 | 1.0.45 | T62 Viewer pane fills document paper so it is not transparent (2026-09-08) |
 | 1.0.44 | T61 closing Tools after covering Split restores Split (2026-09-08) |

@@ -1874,6 +1874,26 @@ mod tests {
             ".md-mode:not(:hover):not(.md-mode-expanded) button.flat:not(:checked) > image {",
         );
         assert!(img.contains("opacity: 0"));
+        assert!(EDITOR.contains("md-mode-sizer"));
+        assert!(EDITOR.contains("connect_get_child_position"));
+        assert!(EDITOR.contains("set_clip_overlay"));
+        assert!(EDITOR.contains("Overflow::Visible"));
+        let sizer = css_rule(CSS, ".md-mode-sizer {");
+        assert!(sizer.contains("min-width: 52px"));
+    }
+
+    #[test]
+    fn t64_md_mode_fan_out_centers_on_sizer_overlay() {
+        const EDITOR: &str = include_str!("editor.rs");
+        assert!(EDITOR.contains("md-mode-sizer"));
+        assert!(EDITOR.contains("connect_get_child_position"));
+        assert!(EDITOR.contains("set_clip_overlay"));
+        assert!(EDITOR.contains("Overflow::Visible"));
+        assert!(EDITOR.contains("slot.width() - w as f32) / 2.0"));
+        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        let sizer = css_rule(CSS, ".md-mode-sizer {");
+        assert!(sizer.contains("min-width: 52px"));
+        assert!(!sizer.contains('#'));
     }
 
     #[test]
