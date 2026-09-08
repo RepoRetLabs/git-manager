@@ -25,9 +25,9 @@ last_updated: "2026-09-08"
 | Field | Value |
 |-------|--------|
 | **Program id** | `nav-v1` |
-| **Status** | active (S0 shipped; S1 active) |
-| **Next phase** | S1 |
-| **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY (network list if pane leave changes) · shortcuts overlay |
+| **Status** | active (S0–S1 shipped; archive next) |
+| **Next phase** | archive |
+| **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY · shortcuts overlay |
 
 ## Contents of this annex
 
@@ -35,6 +35,7 @@ last_updated: "2026-09-08"
 |------|------|
 | This README | Status, next phase, link **back** to the board |
 | [OOO.md](./OOO.md) | Goals, parked GitHub inventory, QA T1–T16, master OOO |
+| [s1.md](./s1.md) | S1 Progress Tracker |
 
 ## Rules
 

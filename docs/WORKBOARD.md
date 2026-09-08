@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.169.0"
+version: "1.170.0"
 status: current
 audience:
   - ai-agents
@@ -44,8 +44,8 @@ last_updated: "2026-09-08"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + parked GitHub inventory + QA T1–T16 | `done` | — | Tracker: [nav-v1/OOO.md](./plan/nav-v1/OOO.md) |
-| S1 | Files \| GitHub \| History tabs; drop GitHub section and Ctrl+Up/Down | `active` | — | T1–T16 |
+| S0 | Register annex + parked GitHub inventory + QA T1–T16 | `done` | `f524101` | Tracker: [nav-v1/OOO.md](./plan/nav-v1/OOO.md) |
+| S1 | Files \| GitHub \| History tabs; drop GitHub section and Ctrl+Up/Down | `done` | — | T1–T16; [s1.md](./plan/nav-v1/s1.md) |
 
 ### Last program — md-v2 (complete)
 
@@ -134,7 +134,8 @@ last_updated: "2026-09-08"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-08 Registered **nav-v1**. S0 Files \| GitHub \| History + parked GitHub inventory + QA T1–T16.
+- 2026-09-08 **S1** Files \| GitHub \| History tabs; GitHub section parked; no Ctrl+Up/Down.
+- 2026-09-08 Registered **nav-v1**. S0 Files \| GitHub \| History + parked GitHub inventory + QA T1–T16 (`f524101`).
 - 2026-09-08 **md-v2 complete.** Annex archived.
 - 2026-09-08 Viewer/Split/Editor hover chip right-aligns so Editor is not clipped (T80).
 - 2026-09-08 File header vertical pad matches Repository | Commits tab bar (T79).

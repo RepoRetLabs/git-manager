@@ -2215,7 +2215,7 @@ mod tests {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));
         assert!(CHROME.contains("<Ctrl>f"));
-        let tree_start = CHROME.find("title(\"Repository\")").expect("tree group");
+        let tree_start = CHROME.find("title(\"Files\")").expect("tree group");
         let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
         assert!(!tree.contains("Preview"));
         const EDITOR: &str = include_str!("editor.rs");

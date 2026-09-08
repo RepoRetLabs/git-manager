@@ -67,14 +67,8 @@ Use Open in the app for any local folder.
 The application does not restore the last session.
 Close Repository in the primary menu returns to the empty canvas;
 the window stays.
-The sidebar switches GitHub, Repository, and History with buttons
-(GitHub at the top of Repository;
-History at the bottom of Repository and of Commits
-(the commit composer sits above History);
-Repository at the top of History and at the bottom of GitHub)
-and a short slide animation.
-Repository has tabs Repository and Commits.
-The Repository tab lists the worktree (not .git)
+The left sidebar has tabs Files, GitHub, and History.
+Files lists the worktree (not .git)
 and can create, delete, copy, paste, and drop files
 inside that worktree only.
 A filter field sits left of New file, New folder, and Delete.
@@ -114,38 +108,24 @@ Hover the save icon or its track to reveal Discard over the path (the path does 
 Writes stay inside the local worktree (never .git).
 Find and Replace (Ctrl+F / Ctrl+H) stay in the buffer
 until Save writes.
-Commits and History still preview before and after.
-Commits is status, stage, and confirmed commit.
-A clean tree selects the Repository tab instead of
+GitHub and History still preview before and after.
+GitHub is status, stage, and confirmed commit.
+A clean tree selects the History tab instead of
 an empty commit list.
-Ctrl+Up and Ctrl+Down move one step
-(History to Repository to GitHub and back).
-While GitHub is showing, the right pane is GitHub content
-(not the file before/after preview).
-Signed out, the pane offers Sign in with GitHub
-(the same device flow as the primary menu).
-Signed in, it shows the public login and a github.com
-owner/repo parsed from local remotes, or that this
-repository has no github.com remote.
-Entering GitHub mode does not contact GitHub.
-Open on GitHub, Compare, and Open pull request
-open the current github.com repository in the browser
-(local remotes and the current branch; no GitHub API).
-Compare and Open pull request are hidden on a detached
-or unborn HEAD, or when there is no github.com remote.
-When signed in, Refresh repositories lists GitHub
-repositories including private ones the installed App
-can see (REST all/private, installation repositories,
+Switching Files, GitHub, or History does not contact GitHub.
+When signed in, expanding the Ctrl+O GitHub group
+Refresh repositories lists GitHub repositories
+including private ones the installed App can see
+(REST all/private, installation repositories,
 and GraphQL private viewer repositories; not on
-entering the mode, not on opening Ctrl+O; expanding
+opening a tab, not on opening Ctrl+O; expanding
 the Ctrl+O GitHub group may list if empty). Sign in
 authorizes the App; private repos also need the App
 installed on the account with All repositories and
 Metadata (read). If the list is public-only, Refresh
 says so and can open GitHub Apps settings.
 Clone confirms into the projects folder as a
-first-level directory from the GitHub pane or the
-Ctrl+O GitHub group.
+first-level directory from the Ctrl+O GitHub group.
 Clone uses Git credentials, not the GitHub sign-in token.
 Create repository makes an empty repo on github.com
 after confirm (no README). It may set origin on the
@@ -153,12 +133,12 @@ open tree if origin is missing, or init an empty
 folder in the projects folder. Origin is an HTTPS
 github.com URL with no token.
 Refresh pull requests lists open PRs for this
-github.com repository (not on entering the mode).
+github.com repository (not on entering a tab).
 Select a row to read the title and body; Open in
 browser loads that pull request page.
 Refresh issues lists open issues for this
 github.com repository (not pull requests, not on
-entering the mode). Select a row to read the title
+entering a tab). Select a row to read the title
 and body; Open in browser loads that issue page.
 F4 or Ctrl+] opens a right Tools pane over the preview;
 the pane covers half the file preview

@@ -11,15 +11,20 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::git::FileSides;
 
-/// Inner tab on the Repository (Changes) sidebar pane.
+/// Inner tab on the left pane. Labels are Files / GitHub / History.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepoTab {
     Repository,
     Commits,
+    History,
 }
 
-/// Switcher button on History and GitHub. Internal mode stays `SidebarMode::Changes`.
-pub const SWITCHER_LABEL: &str = "Repository";
+/// Files tab (worktree tree). Internal variant stays `RepoTab::Repository`.
+pub const TAB_FILES: &str = "Files";
+/// GitHub tab (status/stage/commit). Internal variant stays `RepoTab::Commits`.
+pub const TAB_GITHUB: &str = "GitHub";
+/// History tab (commit expander list).
+pub const TAB_HISTORY: &str = "History";
 
 /// Sidebar landing tab after a successful open.
 #[must_use]
@@ -27,42 +32,38 @@ pub fn open_repo_tab(has_conflicts: bool, has_changes: bool) -> RepoTab {
     if has_conflicts || has_changes {
         RepoTab::Commits
     } else {
-        RepoTab::Repository
+        RepoTab::History
     }
 }
 
-/// Tab after a status refresh. Becoming clean always selects Repository.
-/// A user click is kept while the tree stays in that cleanliness.
+/// Tab after a status refresh. Files stays when the user chose it.
+/// Becoming clean selects History. Becoming dirty from History selects Commits.
 #[must_use]
 pub fn live_repo_tab(
     current: RepoTab,
     user_chose: bool,
-    was_clean: bool,
+    _was_clean: bool,
     is_clean: bool,
 ) -> RepoTab {
-    if is_clean {
-        if !was_clean {
-            return RepoTab::Repository;
-        }
-        if user_chose {
-            return current;
-        }
+    if current == RepoTab::Repository && user_chose {
         return RepoTab::Repository;
     }
-    if user_chose {
-        current
-    } else {
-        RepoTab::Commits
+    if is_clean {
+        return RepoTab::History;
     }
+    if current == RepoTab::Commits {
+        return RepoTab::Commits;
+    }
+    RepoTab::Commits
 }
 
-/// GitHub switcher + rows + History switcher.
+/// File rows only. Section switchers are gone.
 #[must_use]
 pub fn tree_nav_len(file_count: usize) -> usize {
-    file_count.saturating_add(2)
+    file_count
 }
 
-/// Vertical chrome slots under GitHub for one Repository inner tab.
+/// Vertical chrome slots for one left-pane tab.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepoSlot {
     Tabs,
@@ -70,25 +71,16 @@ pub enum RepoSlot {
     Tree,
     CommitLists,
     Composer,
-    History,
+    HistoryList,
 }
 
-/// Tabs, then the tab's body, then History last on both pages.
+/// Tabs, then that tab's body. No History switcher bar.
 #[must_use]
 pub fn repo_pane_slots(tab: RepoTab) -> &'static [RepoSlot] {
     match tab {
-        RepoTab::Repository => &[
-            RepoSlot::Tabs,
-            RepoSlot::TreeActions,
-            RepoSlot::Tree,
-            RepoSlot::History,
-        ],
-        RepoTab::Commits => &[
-            RepoSlot::Tabs,
-            RepoSlot::CommitLists,
-            RepoSlot::Composer,
-            RepoSlot::History,
-        ],
+        RepoTab::Repository => &[RepoSlot::Tabs, RepoSlot::TreeActions, RepoSlot::Tree],
+        RepoTab::Commits => &[RepoSlot::Tabs, RepoSlot::CommitLists, RepoSlot::Composer],
+        RepoTab::History => &[RepoSlot::Tabs, RepoSlot::HistoryList],
     }
 }
 
@@ -1215,18 +1207,18 @@ mod tests {
     }
 
     #[test]
-    fn t1_open_repo_tab_clean_is_repository() {
-        assert_eq!(open_repo_tab(false, false), RepoTab::Repository);
+    fn t1_open_repo_tab_clean_is_history() {
+        assert_eq!(open_repo_tab(false, false), RepoTab::History);
         assert_eq!(open_repo_tab(false, true), RepoTab::Commits);
         assert_eq!(open_repo_tab(true, false), RepoTab::Commits);
         assert_eq!(open_repo_tab(true, true), RepoTab::Commits);
     }
 
     #[test]
-    fn t2_live_repo_tab_empty_commits_goes_repository() {
+    fn t2_live_repo_tab_files_stays_and_clean_goes_history() {
         assert_eq!(
             live_repo_tab(RepoTab::Commits, false, false, true),
-            RepoTab::Repository
+            RepoTab::History
         );
         assert_eq!(
             live_repo_tab(RepoTab::Repository, true, false, false),
@@ -1234,11 +1226,15 @@ mod tests {
         );
         assert_eq!(
             live_repo_tab(RepoTab::Commits, true, true, true),
+            RepoTab::History
+        );
+        assert_eq!(
+            live_repo_tab(RepoTab::History, false, true, false),
             RepoTab::Commits
         );
         assert_eq!(
-            live_repo_tab(RepoTab::Repository, false, true, true),
-            RepoTab::Repository
+            live_repo_tab(RepoTab::History, false, false, true),
+            RepoTab::History
         );
         assert_eq!(
             live_repo_tab(RepoTab::Repository, false, true, false),
@@ -1247,9 +1243,12 @@ mod tests {
     }
 
     #[test]
-    fn t3_switcher_label_is_repository() {
-        assert_eq!(SWITCHER_LABEL, "Repository");
-        assert_ne!(SWITCHER_LABEL, "Changes");
+    fn t3_tab_labels_are_files_github_history() {
+        assert_eq!(TAB_FILES, "Files");
+        assert_eq!(TAB_GITHUB, "GitHub");
+        assert_eq!(TAB_HISTORY, "History");
+        assert_ne!(TAB_FILES, "Repository");
+        assert_ne!(TAB_GITHUB, "Commits");
     }
 
     #[test]
@@ -1424,9 +1423,9 @@ mod tests {
     }
 
     #[test]
-    fn t13_tree_nav_len_adds_switchers() {
-        assert_eq!(tree_nav_len(0), 2);
-        assert_eq!(tree_nav_len(3), 5);
+    fn t13_tree_nav_len_is_file_count() {
+        assert_eq!(tree_nav_len(0), 0);
+        assert_eq!(tree_nav_len(3), 3);
     }
 
     #[test]
@@ -1571,9 +1570,9 @@ mod tests {
     }
 
     #[test]
-    fn t5_tree_nav_len_adds_switchers() {
-        assert_eq!(tree_nav_len(0), 2);
-        assert_eq!(tree_nav_len(3), 5);
+    fn t5_tree_nav_len_is_file_count() {
+        assert_eq!(tree_nav_len(0), 0);
+        assert_eq!(tree_nav_len(3), 3);
     }
 
     #[test]
@@ -1786,36 +1785,18 @@ mod tests {
     }
 
     #[test]
-    fn t1_repo_pane_slots_repository_ends_history() {
+    fn t1_repo_pane_slots_have_no_history_switcher() {
         assert_eq!(
             repo_pane_slots(RepoTab::Repository),
-            &[
-                RepoSlot::Tabs,
-                RepoSlot::TreeActions,
-                RepoSlot::Tree,
-                RepoSlot::History,
-            ]
+            &[RepoSlot::Tabs, RepoSlot::TreeActions, RepoSlot::Tree]
         );
-        assert_eq!(
-            repo_pane_slots(RepoTab::Repository).last(),
-            Some(&RepoSlot::History)
-        );
-    }
-
-    #[test]
-    fn t2_repo_pane_slots_commits_ends_history() {
         assert_eq!(
             repo_pane_slots(RepoTab::Commits),
-            &[
-                RepoSlot::Tabs,
-                RepoSlot::CommitLists,
-                RepoSlot::Composer,
-                RepoSlot::History,
-            ]
+            &[RepoSlot::Tabs, RepoSlot::CommitLists, RepoSlot::Composer]
         );
         assert_eq!(
-            repo_pane_slots(RepoTab::Commits).last(),
-            Some(&RepoSlot::History)
+            repo_pane_slots(RepoTab::History),
+            &[RepoSlot::Tabs, RepoSlot::HistoryList]
         );
         assert!(!repo_pane_slots(RepoTab::Commits).contains(&RepoSlot::TreeActions));
         const WINDOW: &str = include_str!("window.rs");
@@ -1825,16 +1806,13 @@ mod tests {
         let rest = &WINDOW[start..];
         let end = rest.find("fn changes_section").unwrap_or(rest.len());
         let body = &rest[..end];
-        assert!(body.contains("add_bottom_bar(&to_history)"));
+        assert!(!body.contains("add_top_bar(&to_github)"));
+        assert!(!body.contains("add_bottom_bar(&to_history)"));
+        assert!(body.contains("inner.add_named(&history_page"));
         assert!(
             !body.contains("add_bottom_bar(&composer)"),
-            "composer must not be a bottom bar below History"
+            "composer stays in the GitHub tab body"
         );
-        let hist = body
-            .find("add_bottom_bar(&to_history)")
-            .expect("history bar");
-        let extra = body[hist + 1..].find("add_bottom_bar(");
-        assert!(extra.is_none(), "History must be the only bottom bar");
     }
 
     #[test]
@@ -1850,16 +1828,34 @@ mod tests {
         assert!(body.contains("tab_bar.append(&tabs)"));
         assert!(
             !body.contains("tab_bar.append(&tree_actions)"),
-            "tree actions must not share the Repository|Commits row"
+            "tree actions must not share the Files|GitHub|History row"
         );
         assert!(body.contains("files_page.append(&tree_actions)"));
         assert!(body.contains("commits_page.append(&composer)"));
+        assert!(body.contains("tabs.append(&tab_history)"));
+        assert!(body.contains("workdir::TAB_FILES"));
+        assert!(body.contains("workdir::TAB_GITHUB"));
+        assert!(body.contains("workdir::TAB_HISTORY"));
     }
 
     #[test]
-    fn t4_tree_nav_len_still_adds_switchers() {
-        assert_eq!(tree_nav_len(0), 2);
-        assert_eq!(tree_nav_len(3), 5);
+    fn t10_ctrl_up_down_accels_removed() {
+        const MAIN: &str = include_str!("main.rs");
+        assert!(!MAIN.contains("win.sidebar-up"));
+        assert!(!MAIN.contains("win.sidebar-down"));
+        const CHROME: &str = include_str!("chrome.rs");
+        assert!(!CHROME.contains("<Ctrl>Up"));
+        assert!(!CHROME.contains("<Ctrl>Down"));
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(!WINDOW.contains("sidebar_stack.add_named(&github_page"));
+        assert!(!WINDOW.contains("add_named(&github_page"));
+        assert!(!WINDOW.contains("lists_pane.add_top_bar(&to_github)"));
+    }
+
+    #[test]
+    fn t4_tree_nav_len_is_file_count() {
+        assert_eq!(tree_nav_len(0), 0);
+        assert_eq!(tree_nav_len(3), 3);
     }
 
     #[test]
@@ -2013,8 +2009,8 @@ mod tests {
 
     #[test]
     fn t4_tree_nav_len_after_menu_host() {
-        assert_eq!(tree_nav_len(0), 2);
-        assert_eq!(tree_nav_len(3), 5);
+        assert_eq!(tree_nav_len(0), 0);
+        assert_eq!(tree_nav_len(3), 3);
     }
 
     #[test]
@@ -2339,7 +2335,7 @@ mod tests {
         const CHROME: &str = include_str!("chrome.rs");
         assert!(CHROME.contains("Find"));
         assert!(CHROME.contains("<Ctrl>f"));
-        let tree_start = CHROME.find("title(\"Repository\")").expect("tree group");
+        let tree_start = CHROME.find("title(\"Files\")").expect("tree group");
         let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
         assert!(!tree.contains("Filter files"));
         assert!(!tree.contains("<Ctrl><Shift>f"));

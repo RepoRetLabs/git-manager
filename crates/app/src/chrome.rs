@@ -47,8 +47,6 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "New Tools tab", "<Ctrl><Shift>t");
     add_shortcut(&general, "Switch session", "<Ctrl>equal");
-    add_shortcut(&general, "Previous sidebar mode", "<Ctrl>Up");
-    add_shortcut(&general, "Next sidebar mode", "<Ctrl>Down");
     add_shortcut(&general, "Commit", "<Ctrl>Return");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
     add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");
@@ -57,7 +55,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "About", "F1");
     add_shortcut(&general, "Quit", "<Ctrl>Q");
 
-    let changes = gtk::ShortcutsGroup::builder().title("Commits").build();
+    let changes = gtk::ShortcutsGroup::builder().title("GitHub").build();
     add_shortcut(&changes, "Previous file", "Up");
     add_shortcut(&changes, "Next file", "Down");
     add_shortcut(&changes, "Page up", "Page_Up");
@@ -71,7 +69,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&changes, "Select last file", "Return");
     add_shortcut(&changes, "Deselect file", "Escape");
 
-    let tree = gtk::ShortcutsGroup::builder().title("Repository").build();
+    let tree = gtk::ShortcutsGroup::builder().title("Files").build();
     add_shortcut(&tree, "Previous file", "Up");
     add_shortcut(&tree, "Next file", "Down");
     add_shortcut(&tree, "Expand folder", "Right");

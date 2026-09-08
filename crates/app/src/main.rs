@@ -80,8 +80,6 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.toggle-tools", &["F4", "<Control>bracketright"]);
     app.set_accels_for_action("win.new-tools-tab", &["<Control><Shift>t"]);
     app.set_accels_for_action("win.cycle-tools-session", &["<Control>equal"]);
-    app.set_accels_for_action("win.sidebar-up", &["<Control>Up"]);
-    app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
     app.set_accels_for_action("win.save-file", &["<Control>s"]);
     app.set_accels_for_action("win.md-view-preview", &["<Control><Alt>1"]);

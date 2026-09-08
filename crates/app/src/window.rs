@@ -481,12 +481,7 @@ struct HistoryReload {
     github_issues_loaded: Rc<Cell<bool>>,
     github_issues_repo: Rc<RefCell<Option<String>>>,
     github_selected_issue: Rc<RefCell<Option<github::GithubIssue>>>,
-    sidebar_up: gio::SimpleAction,
-    sidebar_down: gio::SimpleAction,
-    to_changes: gtk::Button,
-    github_to_changes: gtk::Button,
     github_home: GitHubHomePane,
-    history_on_switcher: Rc<Cell<bool>>,
     /// Set when Enter on the History switcher opens History so the next
     /// Down selects the first commit instead of continuing a leftover cursor.
     history_nav_fresh: Rc<Cell<bool>>,
@@ -508,6 +503,8 @@ struct HistoryReload {
 #[derive(Clone)]
 struct GitHubHomePane {
     content: adw::StatusPage,
+    /// Parked GitHub-section sidebar (nav-v1). Not on the live stack.
+    #[allow(dead_code)]
     sidebar: gtk::Box,
     sign_in: gtk::Button,
     login_label: gtk::Label,
@@ -546,7 +543,6 @@ struct ConflictsPane {
     write: gtk::Button,
     current: Rc<RefCell<Option<String>>>,
     last_sides: Rc<RefCell<Option<git::ConflictSides>>>,
-    to_github: gtk::Button,
 }
 
 /// Changes mode: status lists + commit composer.
@@ -569,10 +565,6 @@ struct ChangesPane {
     /// Last Changes keyboard place. Kept after Escape so arrows continue
     /// from here instead of jumping to the first or last file.
     cursor: Rc<RefCell<Option<(String, git::StatusSide)>>>,
-    to_history: gtk::Button,
-    to_github: gtk::Button,
-    on_switcher: Rc<Cell<bool>>,
-    on_github_switcher: Rc<Cell<bool>>,
     tab: Rc<Cell<workdir::RepoTab>>,
     tab_user: Rc<Cell<bool>>,
     ignore_tab: Rc<Cell<bool>>,
@@ -580,6 +572,7 @@ struct ChangesPane {
     files: gtk::ListBox,
     tab_files: gtk::ToggleButton,
     tab_commits: gtk::ToggleButton,
+    tab_history: gtk::ToggleButton,
     tab_bar: gtk::Box,
     files_page: gtk::Box,
     new_file: gtk::Button,
@@ -743,17 +736,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     changes_pending.set_visible(false);
     changes_pending.set_tooltip_text(Some("Uncommitted changes"));
     changes_pending.update_property(&[gtk::accessible::Property::Label("Uncommitted changes")]);
-    let to_changes = sidebar_switcher_button(
-        workdir::SWITCHER_LABEL,
-        "pan-up-symbolic",
-        "Show Repository",
-        "<Control>Up",
-        "win.show-changes",
-        Some(changes_pending.upcast_ref()),
-    );
-    let history_page = adw::ToolbarView::new();
-    history_page.add_top_bar(&to_changes);
-    history_page.set_content(Some(&scrolled));
     let branch_dropdown = gtk::DropDown::builder()
         .model(&gtk::StringList::new(&[]))
         .enable_search(true)
@@ -765,26 +747,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .build();
     branch_dropdown.update_property(&[gtk::accessible::Property::Label("Local branches")]);
 
-    let github_to_changes = sidebar_switcher_button(
-        workdir::SWITCHER_LABEL,
-        "pan-down-symbolic",
-        "Show Repository",
-        "<Control>Down",
-        "win.show-changes",
-        None,
-    );
     let github_home = build_github_home_pane();
-    let github_page = adw::ToolbarView::new();
-    github_page.set_content(Some(&github_home.sidebar));
-    github_page.add_bottom_bar(&github_to_changes);
-    let changes = build_changes_pane();
+    let changes = build_changes_pane(&scrolled, &changes_pending);
     let conflicts = build_conflicts_pane();
     let sidebar_stack = gtk::Stack::new();
-    sidebar_stack.add_named(&github_page, Some("github"));
-    sidebar_stack.add_named(&history_page, Some("history"));
     sidebar_stack.add_named(&changes.lists, Some("changes"));
     sidebar_stack.add_named(&conflicts.lists, Some("wizard"));
-    sidebar_stack.set_visible_child_name("history");
+    sidebar_stack.set_visible_child_name("changes");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
     history_pane.set_content(Some(&sidebar_stack));
@@ -1057,6 +1026,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     show_history.set_enabled(false);
     let show_github = gio::SimpleAction::new("show-github", None);
     show_github.set_enabled(false);
+    // Parked GitHub-section action (nav-v1). Kept so GitHubHomePane buttons stay wired.
     let github_open_repo = gio::SimpleAction::new("github-open-repo", None);
     github_open_repo.set_enabled(false);
     let github_compare = gio::SimpleAction::new("github-compare", None);
@@ -1073,10 +1043,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     github_refresh_issues.set_enabled(false);
     let github_open_pull = gio::SimpleAction::new("github-open-pull", None);
     github_open_pull.set_enabled(false);
-    let sidebar_up = gio::SimpleAction::new("sidebar-up", None);
-    sidebar_up.set_enabled(false);
-    let sidebar_down = gio::SimpleAction::new("sidebar-down", None);
-    sidebar_down.set_enabled(false);
+
     let commit_action = gio::SimpleAction::new("commit", None);
     commit_action.set_enabled(false);
     let stage_all_action = gio::SimpleAction::new("stage-all", None);
@@ -1217,12 +1184,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_issues_loaded: Rc::new(Cell::new(false)),
         github_issues_repo: Rc::new(RefCell::new(None)),
         github_selected_issue: Rc::new(RefCell::new(None)),
-        sidebar_up: sidebar_up.clone(),
-        sidebar_down: sidebar_down.clone(),
-        to_changes: to_changes.clone(),
-        github_to_changes: github_to_changes.clone(),
         github_home: github_home.clone(),
-        history_on_switcher: Rc::new(Cell::new(false)),
         history_nav_fresh: Rc::new(Cell::new(false)),
         commit_action: commit_action.clone(),
         stage_all_action: stage_all_action.clone(),
@@ -1520,37 +1482,7 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             );
         }
     ));
-    reload.show_github.connect_activate(clone!(
-        #[strong]
-        reload,
-        move |_, _| {
-            apply_sidebar_mode(
-                &reload,
-                git::SidebarMode::GitHub,
-                SidebarModeReason::UserClick,
-            );
-        }
-    ));
-    reload.sidebar_up.connect_activate(clone!(
-        #[strong]
-        reload,
-        move |_, _| {
-            let next = sidebar_step(reload.sidebar_mode.get(), SidebarDir::Up);
-            if next != reload.sidebar_mode.get() {
-                apply_sidebar_mode(&reload, next, SidebarModeReason::UserClick);
-            }
-        }
-    ));
-    reload.sidebar_down.connect_activate(clone!(
-        #[strong]
-        reload,
-        move |_, _| {
-            let next = sidebar_step(reload.sidebar_mode.get(), SidebarDir::Down);
-            if next != reload.sidebar_mode.get() {
-                apply_sidebar_mode(&reload, next, SidebarModeReason::UserClick);
-            }
-        }
-    ));
+    reload.show_github.connect_activate(|_, _| {});
     reload.github_open_repo.connect_activate(clone!(
         #[strong]
         reload,
@@ -2051,8 +1983,6 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.github_refresh_pulls);
     window.add_action(&reload.github_refresh_issues);
     window.add_action(&reload.github_open_pull);
-    window.add_action(&reload.sidebar_up);
-    window.add_action(&reload.sidebar_down);
     window.add_action(&reload.commit_action);
     window.add_action(&reload.stage_all_action);
     window.add_action(&reload.unstage_all_action);
@@ -2350,9 +2280,8 @@ fn sidebar_content_child(mode: git::SidebarMode) -> &'static str {
 #[must_use]
 fn sidebar_stack_child(mode: git::SidebarMode) -> &'static str {
     match mode {
-        git::SidebarMode::GitHub => "github",
-        git::SidebarMode::Changes => "changes",
-        git::SidebarMode::History => "history",
+        git::SidebarMode::GitHub => "changes",
+        git::SidebarMode::Changes | git::SidebarMode::History => "changes",
     }
 }
 
@@ -2402,11 +2331,7 @@ fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
             .borrow()
             .iter()
             .any(|row| row.is_expanded()),
-        reload.history_cursor.get().is_some()
-            || reload.history_on_switcher.get()
-            || reload.history_nav_fresh.get()
-            || reload.changes.on_switcher.get()
-            || reload.changes.on_github_switcher.get(),
+        reload.history_cursor.get().is_some() || reload.history_nav_fresh.get(),
     )
 }
 
@@ -2438,35 +2363,6 @@ fn sidebar_stack_transition(slide: SidebarSlide) -> gtk::StackTransitionType {
         SidebarSlide::Down => gtk::StackTransitionType::SlideDown,
         SidebarSlide::None => gtk::StackTransitionType::None,
     }
-}
-
-fn sidebar_switcher_button(
-    label: &str,
-    icon: &str,
-    tooltip: &str,
-    accel: &str,
-    action: &str,
-    leading: Option<&gtk::Widget>,
-) -> gtk::Button {
-    let icon = gtk::Image::from_icon_name(icon);
-    let text = gtk::Label::new(Some(label));
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    row.set_halign(gtk::Align::Center);
-    if let Some(leading) = leading {
-        row.append(leading);
-    }
-    row.append(&icon);
-    row.append(&text);
-    let button = gtk::Button::builder()
-        .child(&row)
-        .has_frame(false)
-        .hexpand(true)
-        .tooltip_text(chrome::tooltip_with_shortcut(tooltip, accel))
-        .action_name(action)
-        .css_classes(["flat", "sidebar-switcher"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
 }
 
 fn composer_placeholder(text: &str) -> gtk::Label {
@@ -2682,11 +2578,7 @@ fn history_step(
     cursor: Option<usize>,
     delta: i32,
 ) -> Option<usize> {
-    if selected.is_none() && cursor.is_none() && delta > 0 {
-        list_nav_index(len, Some(0), None, delta)
-    } else {
-        list_nav_index(len, selected, cursor, delta)
-    }
+    list_nav_index(len, selected, cursor, delta)
 }
 
 /// First list row. `switcher_at_start` is History (Changes button is index 0).
@@ -2785,11 +2677,9 @@ fn history_activate_kind(on_file: bool, expanded: bool, file_count: usize) -> Op
 
 #[must_use]
 fn changes_nav_len(file_count: usize) -> usize {
-    file_count.saturating_add(2)
+    file_count
 }
 
-/// Changes nav: index 0 is GitHub, last is History. From nothing, Down
-/// starts at the first file instead of landing on GitHub.
 #[must_use]
 fn changes_step(
     len: usize,
@@ -2797,16 +2687,12 @@ fn changes_step(
     cursor: Option<usize>,
     delta: i32,
 ) -> Option<usize> {
-    if selected.is_none() && cursor.is_none() && delta > 0 {
-        list_nav_index(len, Some(0), None, delta)
-    } else {
-        list_nav_index(len, selected, cursor, delta)
-    }
+    list_nav_index(len, selected, cursor, delta)
 }
 
 #[must_use]
 fn history_nav_len(row_count: usize) -> usize {
-    row_count.saturating_add(1)
+    row_count
 }
 
 #[must_use]
@@ -2941,36 +2827,19 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
     if reload.changes.tab.get() == workdir::RepoTab::Repository {
         return handle_tree_sidebar_key(reload, action);
     }
+    if reload.changes.tab.get() == workdir::RepoTab::History {
+        return handle_history_sidebar_key(reload, action);
+    }
     match action {
-        SidebarKey::Prev => {
-            if reload.changes.on_github_switcher.get() {
-                reload.changes.to_github.emit_clicked();
-                return glib::Propagation::Stop;
-            }
-            navigate_changes_file(reload, -1);
-        }
+        SidebarKey::Prev => navigate_changes_file(reload, -1),
         SidebarKey::Next => navigate_changes_file(reload, 1),
         SidebarKey::PagePrev => navigate_changes_file(reload, -changes_page_delta(reload)),
         SidebarKey::PageNext => navigate_changes_file(reload, changes_page_delta(reload)),
         SidebarKey::First => navigate_changes_edge(reload, true),
         SidebarKey::Last => navigate_changes_edge(reload, false),
-        SidebarKey::Stage => {
-            if reload.changes.on_switcher.get() || reload.changes.on_github_switcher.get() {
-                return glib::Propagation::Stop;
-            }
-            stage_or_unstage_current(reload, true);
-        }
-        SidebarKey::Unstage => {
-            if reload.changes.on_switcher.get() || reload.changes.on_github_switcher.get() {
-                return glib::Propagation::Stop;
-            }
-            stage_or_unstage_current(reload, false);
-        }
+        SidebarKey::Stage => stage_or_unstage_current(reload, true),
+        SidebarKey::Unstage => stage_or_unstage_current(reload, false),
         SidebarKey::Escape => {
-            if reload.changes.on_switcher.get() || reload.changes.on_github_switcher.get() {
-                leave_changes_switcher(reload);
-                return glib::Propagation::Stop;
-            }
             if !sidebar_file_is_selected(
                 git::SidebarMode::Changes,
                 reload.changes.current.borrow().is_some(),
@@ -2981,16 +2850,6 @@ fn handle_changes_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
             clear_sidebar_file_preview(reload);
         }
         SidebarKey::Activate => {
-            if reload.changes.on_github_switcher.get() {
-                reload.changes.to_github.emit_clicked();
-                return glib::Propagation::Stop;
-            }
-            if reload.changes.on_switcher.get() {
-                clear_history_nav_highlights(reload);
-                reload.history_nav_fresh.set(true);
-                reload.changes.to_history.emit_clicked();
-                return glib::Propagation::Stop;
-            }
             if reload.changes.current.borrow().is_some() {
                 return glib::Propagation::Stop;
             }
@@ -3016,30 +2875,16 @@ fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
         SidebarKey::First => navigate_history_edge(reload, true),
         SidebarKey::Last => navigate_history_edge(reload, false),
         SidebarKey::Expand => {
-            if reload.history_on_switcher.get() {
-                clear_changes_nav_place(reload);
-                reload.to_changes.emit_clicked();
-                return glib::Propagation::Stop;
-            }
             if !history_drill(reload, false) {
                 return glib::Propagation::Proceed;
             }
         }
         SidebarKey::Activate => {
-            if reload.history_on_switcher.get() {
-                clear_changes_nav_place(reload);
-                reload.to_changes.emit_clicked();
-                return glib::Propagation::Stop;
-            }
             if !history_drill(reload, true) {
                 return glib::Propagation::Proceed;
             }
         }
         SidebarKey::Collapse | SidebarKey::Escape => {
-            if reload.history_on_switcher.get() {
-                leave_history_switcher(reload);
-                return glib::Propagation::Stop;
-            }
             if !history_step_out(reload) {
                 return glib::Propagation::Proceed;
             }
@@ -3049,22 +2894,8 @@ fn handle_history_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> gli
     glib::Propagation::Stop
 }
 
-fn handle_github_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::Propagation {
-    if reload.opened_repo.borrow().is_none() {
-        return glib::Propagation::Proceed;
-    }
-    match action {
-        SidebarKey::Next | SidebarKey::Activate | SidebarKey::Expand => {
-            clear_changes_nav_place(reload);
-            apply_sidebar_mode(
-                reload,
-                git::SidebarMode::Changes,
-                SidebarModeReason::UserClick,
-            );
-            glib::Propagation::Stop
-        }
-        _ => glib::Propagation::Stop,
-    }
+fn handle_github_sidebar_key(_reload: &HistoryReload, _action: SidebarKey) -> glib::Propagation {
+    glib::Propagation::Proceed
 }
 
 #[must_use]
@@ -3084,44 +2915,23 @@ fn changes_nav_place(
     reload: &HistoryReload,
     items: &[(String, git::StatusSide)],
 ) -> (Option<usize>, Option<usize>) {
-    if reload.changes.on_github_switcher.get() {
-        return (Some(0), Some(0));
-    }
-    let history = items.len().saturating_add(1);
-    if reload.changes.on_switcher.get() {
-        return (Some(history), Some(history));
-    }
     let selected = reload
         .changes
         .current
         .borrow()
         .as_ref()
-        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
-        .map(|i| i + 1);
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
     let cursor = reload
         .changes
         .cursor
         .borrow()
         .as_ref()
-        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side))
-        .map(|i| i + 1);
+        .and_then(|(path, side)| items.iter().position(|(p, s)| p == path && s == side));
     (selected, cursor)
 }
 
 fn apply_changes_nav(reload: &HistoryReload, next: usize, items: &[(String, git::StatusSide)]) {
-    if next == 0 {
-        focus_github_switcher(reload);
-        return;
-    }
-    if next == items.len().saturating_add(1) {
-        focus_changes_switcher(reload);
-        return;
-    }
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    let (path, side) = &items[next - 1];
+    let (path, side) = &items[next];
     activate_changes_file(reload, path, *side);
 }
 
@@ -3139,24 +2949,14 @@ fn navigate_changes_edge(reload: &HistoryReload, home: bool) {
     let items = changes_nav_items(reload);
     let len = changes_nav_len(items.len());
     let next = if home {
-        list_nav_home(len, true)
+        list_nav_home(len, false)
     } else {
-        list_nav_end(len, true)
+        list_nav_end(len, false)
     };
     let Some(next) = next else {
         return;
     };
     apply_changes_nav(reload, next, &items);
-}
-
-fn clear_changes_nav_place(reload: &HistoryReload) {
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.current.replace(None);
-    reload.changes.cursor.replace(None);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    clear_change_row_highlights(reload);
 }
 
 fn changes_page_delta(reload: &HistoryReload) -> i32 {
@@ -3170,48 +2970,6 @@ fn changes_page_delta(reload: &HistoryReload) -> i32 {
         widget_viewport_height(reload.changes.unstaged.upcast_ref()),
         row_h,
     )
-}
-
-fn focus_changes_switcher(reload: &HistoryReload) {
-    reload.changes.on_switcher.set(true);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    clear_change_row_highlights(reload);
-    if reload.changes.current.borrow().is_some() {
-        reload.changes.current.replace(None);
-        reload.preview.set_empty_copy(
-            "Select a file",
-            "Choose a path in the sidebar to compare before and after.",
-        );
-        reload.preview.show_none();
-    }
-    reload.changes.to_history.add_css_class("nav-cursor");
-    let _ = reload.changes.to_history.grab_focus();
-}
-
-fn focus_github_switcher(reload: &HistoryReload) {
-    reload.changes.on_github_switcher.set(true);
-    reload.changes.on_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    clear_change_row_highlights(reload);
-    if reload.changes.current.borrow().is_some() {
-        reload.changes.current.replace(None);
-        reload.preview.set_empty_copy(
-            "Select a file",
-            "Choose a path in the sidebar to compare before and after.",
-        );
-        reload.preview.show_none();
-    }
-    reload.changes.to_github.add_css_class("nav-cursor");
-    let _ = reload.changes.to_github.grab_focus();
-}
-
-fn leave_changes_switcher(reload: &HistoryReload) {
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    park_changes_cursor(reload);
 }
 
 fn activate_changes_file(reload: &HistoryReload, path: &str, side: git::StatusSide) {
@@ -3306,21 +3064,14 @@ fn history_nav_place(
         reload.history_nav_fresh.set(false);
         return (None, None);
     }
-    if reload.history_on_switcher.get() {
-        return (Some(0), Some(0));
-    }
     (
-        history_selected_index(reload, rows).map(|i| i + 1),
-        history_cursor_index(rows, reload.history_cursor.get()).map(|i| i + 1),
+        history_selected_index(reload, rows),
+        history_cursor_index(rows, reload.history_cursor.get()),
     )
 }
 
 fn apply_history_nav(reload: &HistoryReload, next: usize, rows: &[HistoryCursor]) {
-    if next == 0 {
-        focus_history_switcher(reload);
-        return;
-    }
-    apply_history_cursor(reload, rows[next - 1], true);
+    apply_history_cursor(reload, rows[next], true);
 }
 
 fn navigate_history(reload: &HistoryReload, delta: i32) {
@@ -3337,7 +3088,7 @@ fn navigate_history_edge(reload: &HistoryReload, home: bool) {
     let rows = history_nav_items(reload);
     let len = history_nav_len(rows.len());
     let next = if home {
-        list_nav_home(len, true)
+        list_nav_home(len, false)
     } else {
         list_nav_end(len, false)
     };
@@ -3372,32 +3123,6 @@ fn widget_viewport_height(widget: &gtk::Widget) -> i32 {
         node = current.parent();
     }
     widget.height()
-}
-
-fn focus_history_switcher(reload: &HistoryReload) {
-    reload.history_nav_fresh.set(false);
-    reload.history_on_switcher.set(true);
-    clear_history_nav_highlights(reload);
-    if reload.selected_file.borrow().is_some() {
-        clear_file_selection(&reload.selected_file, &reload.preview);
-    }
-    reload.preview.set_empty_copy(
-        "Select a file",
-        "Expand a commit and choose a file to compare before and after.",
-    );
-    reload.preview.show_none();
-    reload.to_changes.add_css_class("nav-cursor");
-    let _ = reload.to_changes.grab_focus();
-}
-
-fn leave_history_switcher(reload: &HistoryReload) {
-    reload.history_on_switcher.set(false);
-    reload.to_changes.remove_css_class("nav-cursor");
-    if let Some(cursor) = reload.history_cursor.get() {
-        apply_history_cursor(reload, cursor, false);
-    } else {
-        let _ = reload.to_changes.grab_focus();
-    }
 }
 
 fn history_drill(reload: &HistoryReload, activate: bool) -> bool {
@@ -3498,8 +3223,6 @@ fn history_step_out(reload: &HistoryReload) -> bool {
 
 fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_file: bool) {
     reload.history_nav_fresh.set(false);
-    reload.history_on_switcher.set(false);
-    reload.to_changes.remove_css_class("nav-cursor");
     reload.history_cursor.set(Some(cursor));
     clear_history_nav_highlights(reload);
     let expanders = reload.expanders.borrow();
@@ -3536,7 +3259,6 @@ fn apply_history_cursor(reload: &HistoryReload, cursor: HistoryCursor, select_fi
 }
 
 fn clear_history_nav_highlights(reload: &HistoryReload) {
-    reload.to_changes.remove_css_class("nav-cursor");
     for expander in reload.expanders.borrow().iter() {
         expander.remove_css_class("nav-cursor");
         for row in expander_file_rows(expander) {
@@ -4076,14 +3798,9 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
             SidebarModeReason::OpenRepo | SidebarModeReason::Unload => {}
         }
     }
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    reload.history_on_switcher.set(false);
-    reload.to_changes.remove_css_class("nav-cursor");
-    reload.github_to_changes.remove_css_class("nav-cursor");
-    reload.conflicts.to_github.remove_css_class("nav-cursor");
+    if mode == git::SidebarMode::GitHub {
+        return;
+    }
     if mode != git::SidebarMode::History {
         reload.history_nav_fresh.set(false);
     }
@@ -4103,23 +3820,10 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
     reload.sidebar_mode.set(mode);
     reload.split.queue_allocate();
     let repo_open = reload.opened_repo.borrow().is_some();
-    reload
-        .branches
-        .set_visible(repo_open && mode != git::SidebarMode::GitHub);
+    reload.branches.set_visible(repo_open);
     match mode {
         git::SidebarMode::History => {
-            reload
-                .sidebar_stack
-                .set_visible_child_name(sidebar_stack_child(mode));
-            reload
-                .content_host
-                .set_visible_child_name(sidebar_content_child(mode));
-            reload.changes.composer.set_visible(false);
-            reload.preview.set_empty_copy(
-                "Select a file",
-                "Expand a commit and choose a file to compare before and after.",
-            );
-            reload.preview.show_none();
+            show_repo_tab_apply(reload, workdir::RepoTab::History, false);
         }
         git::SidebarMode::Changes => {
             if let Some(row) = reload.selected_file.borrow_mut().take() {
@@ -4128,32 +3832,16 @@ fn apply_sidebar_mode(reload: &HistoryReload, mode: git::SidebarMode, reason: Si
             refresh_changes(reload);
             maybe_select_changes_branch(reload);
         }
-        git::SidebarMode::GitHub => {
-            if let Some(row) = reload.selected_file.borrow_mut().take() {
-                row.remove_css_class("selected");
-            }
-            reload.changes.current.replace(None);
-            reload.changes.composer.set_visible(false);
-            reload
-                .sidebar_stack
-                .set_visible_child_name(sidebar_stack_child(mode));
-            reload
-                .content_host
-                .set_visible_child_name(sidebar_content_child(mode));
-            reload.preview.show_none();
-            sync_github_home(reload);
-        }
+        git::SidebarMode::GitHub => {}
     }
-    if mode != git::SidebarMode::GitHub {
-        sync_github_browser_actions(
-            reload,
-            github::GithubBrowserChrome {
-                show_open: false,
-                show_compare: false,
-                show_new_pr: false,
-            },
-        );
-    }
+    sync_github_browser_actions(
+        reload,
+        github::GithubBrowserChrome {
+            show_open: false,
+            show_compare: false,
+            show_new_pr: false,
+        },
+    );
     sync_changes_file_actions(reload);
 }
 
@@ -4166,17 +3854,13 @@ fn sync_repo_chrome(reload: &HistoryReload) {
     let visible = repo_chrome_visible(reload.opened_repo.borrow().is_some());
     reload.history_toggle.set_visible(visible);
     reload.tools_toggle.set_visible(visible);
-    reload
-        .branches
-        .set_visible(visible && reload.sidebar_mode.get() != git::SidebarMode::GitHub);
+    reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
     reload.toggle_tools.set_enabled(visible);
     reload.new_tools_tab.set_enabled(visible);
     reload.show_changes.set_enabled(visible);
     reload.show_history.set_enabled(visible);
-    reload.show_github.set_enabled(visible);
-    reload.sidebar_up.set_enabled(visible);
-    reload.sidebar_down.set_enabled(visible);
+    reload.show_github.set_enabled(false);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);
@@ -5439,7 +5123,10 @@ fn unload_repository(reload: &HistoryReload) {
     sync_repo_chrome(reload);
 }
 
-fn build_changes_pane() -> ChangesPane {
+fn build_changes_pane(
+    history_scroll: &gtk::ScrolledWindow,
+    changes_pending: &gtk::Image,
+) -> ChangesPane {
     let none_open = gtk::Button::builder()
         .label("Open Repository…")
         .halign(gtk::Align::Center)
@@ -5537,25 +5224,37 @@ fn build_changes_pane() -> ChangesPane {
         .child(&files)
         .build();
     let tab_files = gtk::ToggleButton::builder()
-        .label("Repository")
+        .label(workdir::TAB_FILES)
         .hexpand(true)
         .css_classes(["flat"])
         .build();
     tab_files.set_active(true);
-    tab_files.update_property(&[gtk::accessible::Property::Label("Repository")]);
+    tab_files.update_property(&[gtk::accessible::Property::Label(workdir::TAB_FILES)]);
+    let github_tab_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    github_tab_row.set_halign(gtk::Align::Center);
+    github_tab_row.append(changes_pending);
+    github_tab_row.append(&gtk::Label::new(Some(workdir::TAB_GITHUB)));
     let tab_commits = gtk::ToggleButton::builder()
-        .label("Commits")
+        .child(&github_tab_row)
         .hexpand(true)
         .css_classes(["flat"])
         .build();
     tab_commits.set_group(Some(&tab_files));
-    tab_commits.update_property(&[gtk::accessible::Property::Label("Commits")]);
+    tab_commits.update_property(&[gtk::accessible::Property::Label(workdir::TAB_GITHUB)]);
+    let tab_history = gtk::ToggleButton::builder()
+        .label(workdir::TAB_HISTORY)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    tab_history.set_group(Some(&tab_files));
+    tab_history.update_property(&[gtk::accessible::Property::Label(workdir::TAB_HISTORY)]);
     let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tabs.add_css_class("linked");
     tabs.add_css_class("repo-tabs");
     tabs.set_hexpand(true);
     tabs.append(&tab_files);
     tabs.append(&tab_commits);
+    tabs.append(&tab_history);
     let new_file = gtk::Button::builder()
         .icon_name("document-new-symbolic")
         .has_frame(false)
@@ -5698,37 +5397,21 @@ fn build_changes_pane() -> ChangesPane {
     commits_page.append(&lists_scroll);
     commits_page.append(&composer);
 
+    let history_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    history_page.set_vexpand(true);
+    history_page.set_hexpand(true);
+    history_page.append(history_scroll);
+
     let inner = gtk::Stack::new();
     inner.add_named(&files_page, Some("files"));
     inner.add_named(&commits_page, Some("commits"));
+    inner.add_named(&history_page, Some("history"));
     inner.set_visible_child_name("files");
 
-    let to_github = sidebar_switcher_button(
-        "GitHub",
-        "pan-up-symbolic",
-        "Show GitHub",
-        "<Control>Up",
-        "win.show-github",
-        None,
-    );
-    let to_history = sidebar_switcher_button(
-        "History",
-        "pan-down-symbolic",
-        "Show History",
-        "<Control>Down",
-        "win.show-history",
-        None,
-    );
     let pane = adw::ToolbarView::new();
     pane.set_content(Some(&inner));
     debug_assert!(workdir::tabs_row_is_switcher_only());
-    debug_assert_eq!(
-        workdir::repo_pane_slots(workdir::RepoTab::Commits).last(),
-        Some(&workdir::RepoSlot::History)
-    );
-    pane.add_top_bar(&to_github);
     pane.add_top_bar(&tab_bar);
-    pane.add_bottom_bar(&to_history);
 
     let pick = adw::StatusPage::builder()
         .title("Stage files")
@@ -5761,10 +5444,6 @@ fn build_changes_pane() -> ChangesPane {
         last: Rc::new(RefCell::new(None)),
         current: Rc::new(RefCell::new(None)),
         cursor: Rc::new(RefCell::new(None)),
-        to_history,
-        to_github,
-        on_switcher: Rc::new(Cell::new(false)),
-        on_github_switcher: Rc::new(Cell::new(false)),
         tab: Rc::new(Cell::new(workdir::RepoTab::Repository)),
         tab_user: Rc::new(Cell::new(false)),
         ignore_tab: Rc::new(Cell::new(false)),
@@ -5772,6 +5451,7 @@ fn build_changes_pane() -> ChangesPane {
         files,
         tab_files,
         tab_commits,
+        tab_history,
         tab_bar,
         files_page,
         new_file,
@@ -5838,6 +5518,16 @@ fn wire_repo_tree(reload: &HistoryReload) {
                 return;
             }
             show_repo_tab(&reload, workdir::RepoTab::Commits, true);
+        }
+    ));
+    reload.changes.tab_history.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.changes.ignore_tab.get() || !button.is_active() {
+                return;
+            }
+            show_repo_tab(&reload, workdir::RepoTab::History, true);
         }
     ));
     reload.changes.new_file.connect_clicked(clone!(
@@ -6277,7 +5967,7 @@ fn save_editor_file(reload: &HistoryReload) -> bool {
 }
 
 fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
-    if tab == workdir::RepoTab::Commits && editor_needs_leave(reload) {
+    if tab != workdir::RepoTab::Repository && editor_needs_leave(reload) {
         if user {
             reload.changes.ignore_tab.set(true);
             reload.changes.tab_files.set_active(true);
@@ -6297,6 +5987,7 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
     reload.changes.tab.set(tab);
     match tab {
         workdir::RepoTab::Repository => {
+            reload.sidebar_mode.set(git::SidebarMode::Changes);
             reload.changes.inner.set_visible_child_name("files");
             reload.changes.tab_files.set_active(true);
             reload.changes.composer.set_visible(false);
@@ -6304,6 +5995,7 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
             show_repository_editor(reload);
         }
         workdir::RepoTab::Commits => {
+            reload.sidebar_mode.set(git::SidebarMode::Changes);
             hide_tree_menu(reload);
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
@@ -6326,6 +6018,22 @@ fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool
                     );
                     restore_change_preview(reload, &status);
                 }
+            }
+        }
+        workdir::RepoTab::History => {
+            hide_tree_menu(reload);
+            reload.sidebar_mode.set(git::SidebarMode::History);
+            reload.changes.inner.set_visible_child_name("history");
+            reload.changes.tab_history.set_active(true);
+            reload.changes.composer.set_visible(false);
+            reload.sidebar_stack.set_visible_child_name("changes");
+            reload.content_host.set_visible_child_name("preview");
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Expand a commit and choose a file to compare before and after.",
+            );
+            if reload.selected_file.borrow().is_none() {
+                reload.preview.show_none();
             }
         }
     }
@@ -6530,10 +6238,6 @@ fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
 }
 
 fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
     let is_dir = reload
         .changes
         .tree_rows
@@ -6663,14 +6367,6 @@ fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::
         SidebarKey::Expand => tree_expand_current(reload),
         SidebarKey::Collapse => tree_collapse_current(reload),
         SidebarKey::Activate => {
-            if reload.changes.on_github_switcher.get() {
-                reload.changes.to_github.emit_clicked();
-                return glib::Propagation::Stop;
-            }
-            if reload.changes.on_switcher.get() {
-                reload.changes.to_history.emit_clicked();
-                return glib::Propagation::Stop;
-            }
             if let Some(path) = reload.changes.tree_cursor.borrow().clone() {
                 select_tree_path(reload, &path, true);
             }
@@ -6678,10 +6374,6 @@ fn handle_tree_sidebar_key(reload: &HistoryReload, action: SidebarKey) -> glib::
         SidebarKey::Escape => {
             if reload.changes.tree_menu.is_visible() {
                 hide_tree_menu(reload);
-                return glib::Propagation::Stop;
-            }
-            if reload.changes.on_switcher.get() || reload.changes.on_github_switcher.get() {
-                leave_changes_switcher(reload);
                 return glib::Propagation::Stop;
             }
             request_leave_editor(reload, PendingLeave::EscapeDeselect);
@@ -6716,38 +6408,21 @@ fn tree_nav_place(reload: &HistoryReload, items: &[PathBuf]) -> (Option<usize>, 
         .tree_current
         .borrow()
         .as_ref()
-        .and_then(|path| items.iter().position(|item| item == path))
-        .map(|i| i + 1);
+        .and_then(|path| items.iter().position(|item| item == path));
     let cursor = reload
         .changes
         .tree_cursor
         .borrow()
         .as_ref()
-        .and_then(|path| items.iter().position(|item| item == path))
-        .map(|i| i + 1);
+        .and_then(|path| items.iter().position(|item| item == path));
     (selected, cursor)
 }
 
 fn apply_tree_nav(reload: &HistoryReload, next: usize, items: &[PathBuf]) {
-    if next == 0 {
-        focus_github_switcher(reload);
-        return;
-    }
-    if next == items.len().saturating_add(1) {
-        focus_changes_switcher(reload);
-        return;
-    }
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
-    select_tree_path(reload, &items[next - 1], false);
+    select_tree_path(reload, &items[next], false);
 }
 
 fn navigate_tree(reload: &HistoryReload, delta: i32) {
-    if reload.changes.on_github_switcher.get() && delta < 0 {
-        return;
-    }
     let items = tree_nav_items(reload);
     let len = workdir::tree_nav_len(items.len());
     let (selected, cursor) = tree_nav_place(reload, &items);
@@ -6761,9 +6436,9 @@ fn navigate_tree_edge(reload: &HistoryReload, home: bool) {
     let items = tree_nav_items(reload);
     let len = workdir::tree_nav_len(items.len());
     let next = if home {
-        list_nav_home(len, true)
+        list_nav_home(len, false)
     } else {
-        list_nav_end(len, true)
+        list_nav_end(len, false)
     };
     let Some(next) = next else {
         return;
@@ -6822,8 +6497,6 @@ fn tree_collapse_current(reload: &HistoryReload) {
         workdir::TreeDrill::Parent => {
             if let Some(parent) = workdir::parent_rel(&path) {
                 select_tree_path(reload, &parent, false);
-            } else {
-                focus_github_switcher(reload);
             }
         }
         workdir::TreeDrill::Expand | workdir::TreeDrill::None => {}
@@ -7220,26 +6893,8 @@ fn build_conflicts_pane() -> ConflictsPane {
     lists.set_margin_bottom(12);
     lists.append(&heading);
     lists.append(&list_scroll);
-    let to_github = sidebar_switcher_button(
-        "GitHub",
-        "pan-up-symbolic",
-        "Show GitHub",
-        "<Control>Up",
-        "win.show-github",
-        None,
-    );
-    let to_history = sidebar_switcher_button(
-        "History",
-        "pan-down-symbolic",
-        "Show History",
-        "<Control>Down",
-        "win.show-history",
-        None,
-    );
     let lists_pane = adw::ToolbarView::new();
     lists_pane.set_content(Some(&lists));
-    lists_pane.add_top_bar(&to_github);
-    lists_pane.add_bottom_bar(&to_history);
 
     let ours_buf = sourceview5::Buffer::builder().enable_undo(false).build();
     let theirs_buf = sourceview5::Buffer::builder().enable_undo(false).build();
@@ -7314,7 +6969,6 @@ fn build_conflicts_pane() -> ConflictsPane {
         write,
         current: Rc::new(RefCell::new(None)),
         last_sides: Rc::new(RefCell::new(None)),
-        to_github,
     }
 }
 
@@ -7458,7 +7112,7 @@ fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
 }
 
 fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus, load_conflicts: bool) {
-    let leaving_history = reload.sidebar_stack.visible_child_name().as_deref() == Some("history");
+    let leaving_history = reload.changes.tab.get() == workdir::RepoTab::History;
     if !leaving_history {
         reload
             .sidebar_stack
@@ -7707,10 +7361,6 @@ fn show_change_sides(
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    reload.changes.on_switcher.set(false);
-    reload.changes.on_github_switcher.set(false);
-    reload.changes.to_history.remove_css_class("nav-cursor");
-    reload.changes.to_github.remove_css_class("nav-cursor");
     clear_change_row_highlights(reload);
     row.add_css_class("selected");
     reload
@@ -8684,8 +8334,6 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
         return;
     };
     if in_tools {
-        app.set_accels_for_action("win.sidebar-up", &[]);
-        app.set_accels_for_action("win.sidebar-down", &[]);
         app.set_accels_for_action("win.commit", &[]);
         app.set_accels_for_action("win.stage-all", &[]);
         app.set_accels_for_action("win.unstage-all", &[]);
@@ -8695,8 +8343,6 @@ fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools
         app.set_accels_for_action("win.find-next", &[]);
         app.set_accels_for_action("win.find-prev", &[]);
     } else {
-        app.set_accels_for_action("win.sidebar-up", &["<Control>Up"]);
-        app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
         app.set_accels_for_action("win.commit", &["<Control>Return"]);
         app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
         app.set_accels_for_action(
@@ -12360,9 +12006,9 @@ mod picker_size {
         assert_eq!(sidebar_content_child(SidebarMode::GitHub), "github");
         assert_eq!(sidebar_content_child(SidebarMode::Changes), "preview");
         assert_eq!(sidebar_content_child(SidebarMode::History), "preview");
-        assert_eq!(sidebar_stack_child(SidebarMode::GitHub), "github");
+        assert_eq!(sidebar_stack_child(SidebarMode::GitHub), "changes");
         assert_eq!(sidebar_stack_child(SidebarMode::Changes), "changes");
-        assert_eq!(sidebar_stack_child(SidebarMode::History), "history");
+        assert_eq!(sidebar_stack_child(SidebarMode::History), "changes");
     }
 
     #[test]
@@ -12410,11 +12056,11 @@ mod picker_size {
     }
 
     #[test]
-    fn sidebar_nav_len_includes_switcher() {
-        assert_eq!(changes_nav_len(0), 2);
-        assert_eq!(changes_nav_len(3), 5);
-        assert_eq!(history_nav_len(0), 1);
-        assert_eq!(history_nav_len(5), 6);
+    fn sidebar_nav_len_is_row_count() {
+        assert_eq!(changes_nav_len(0), 0);
+        assert_eq!(changes_nav_len(3), 3);
+        assert_eq!(history_nav_len(0), 0);
+        assert_eq!(history_nav_len(5), 5);
         assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
         assert_eq!(list_nav_index(4, Some(3), Some(3), 1), Some(3));
         assert_eq!(list_nav_index(4, Some(3), Some(3), -1), Some(2));
@@ -12423,24 +12069,24 @@ mod picker_size {
     }
 
     #[test]
-    fn changes_nav_history_is_last_github_is_first() {
+    fn changes_nav_stays_in_files() {
         let n = 3;
         let len = changes_nav_len(n);
-        assert_eq!(len - 1, n + 1);
-        assert_eq!(list_nav_home(len, true), Some(1));
-        assert_eq!(list_nav_end(len, true), Some(n));
-        assert_eq!(changes_step(len, None, None, 1), Some(1));
+        assert_eq!(len, n);
+        assert_eq!(list_nav_home(len, false), Some(0));
+        assert_eq!(list_nav_end(len, false), Some(n - 1));
+        assert_eq!(changes_step(len, None, None, 1), Some(0));
         assert_eq!(changes_step(len, Some(0), Some(0), 1), Some(1));
-        assert_eq!(changes_step(len, Some(n), Some(n), 1), Some(n + 1));
+        assert_eq!(changes_step(len, Some(n - 1), Some(n - 1), 1), Some(n - 1));
     }
 
     #[test]
     fn history_step_from_none_down_selects_first_commit() {
-        assert_eq!(history_step(6, None, None, 1), Some(1));
-        assert_eq!(history_step(6, None, None, 3), Some(3));
-        assert_eq!(history_step(6, Some(1), Some(1), 1), Some(2));
-        assert_eq!(history_step(6, None, None, -1), Some(5));
-        assert_eq!(history_step(6, Some(0), Some(0), 1), Some(1));
+        assert_eq!(history_step(5, None, None, 1), Some(0));
+        assert_eq!(history_step(5, None, None, 3), Some(2));
+        assert_eq!(history_step(5, Some(1), Some(1), 1), Some(2));
+        assert_eq!(history_step(5, None, None, -1), Some(4));
+        assert_eq!(history_step(5, Some(0), Some(0), 1), Some(1));
         assert_eq!(history_step(1, None, None, 1), Some(0));
     }
 

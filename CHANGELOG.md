@@ -10,8 +10,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Left sidebar tabs are **Files \| GitHub \| History**. Files is the worktree tree. GitHub is status, stage, and commit (the former Commits tab). History is the commit list as a tab, not a stacked section.
+- The GitHub sidebar section (home pane, switcher buttons, Ctrl+Up/Down) is removed. Clone and repository list stay on the Ctrl+O GitHub expander.
 - Markdown Viewer / Split / Editor hover chip right-aligns to its slot so Editor stays on-screen (it expands left over the path).
-- File pane header chrome uses the same 2px/4px vertical pad as the Repository | Commits tab bar.
+- File pane header chrome uses the same 2px/4px vertical pad as the Files | GitHub | History tab bar.
 - Repository file header path is `./<rel>` (`./README.md`, `./crates/app/src/window.rs`). `./` is the open worktree root, not the folder name.
 
 #### Fixed
