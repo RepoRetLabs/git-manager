@@ -331,8 +331,6 @@ pub(crate) struct EditorPane {
     editor_btn: gtk::ToggleButton,
     md_view: Rc<Cell<MdViewMode>>,
     tools_overlay: Rc<Cell<bool>>,
-    saved_md_view: Rc<Cell<Option<MdViewMode>>>,
-    tools_forced_viewer: Rc<Cell<bool>>,
     md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
@@ -756,8 +754,6 @@ impl EditorPane {
             editor_btn,
             md_view: Rc::new(Cell::new(MdViewMode::Split)),
             tools_overlay: Rc::new(Cell::new(false)),
-            saved_md_view: Rc::new(Cell::new(None)),
-            tools_forced_viewer: Rc::new(Cell::new(false)),
             md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
             md_painted,
@@ -770,8 +766,6 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.tools_forced_viewer.set(false);
-                pane.saved_md_view.set(None);
                 pane.set_md_view(MdViewMode::Preview);
             }
         ));
@@ -782,8 +776,6 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.tools_forced_viewer.set(false);
-                pane.saved_md_view.set(None);
                 pane.set_md_view(MdViewMode::Split);
             }
         ));
@@ -794,8 +786,6 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.tools_forced_viewer.set(false);
-                pane.saved_md_view.set(None);
                 pane.set_md_view(MdViewMode::Editor);
             }
         ));
@@ -1145,7 +1135,7 @@ impl EditorPane {
         }
     }
 
-    /// Tools overlay covers the file: tuck Split Editor under Viewer; collapse Editor-only.
+    /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
@@ -1155,19 +1145,9 @@ impl EditorPane {
         }
         self.split_btn.set_sensitive(!open);
         if open {
-            let cur = self.md_view.get();
-            if cur == MdViewMode::Split {
+            if self.md_view.get() == MdViewMode::Split {
                 self.covering_split.set(true);
                 self.sync_md_view_buttons();
-            } else if cur == MdViewMode::Editor {
-                self.saved_md_view.set(Some(cur));
-                self.tools_forced_viewer.set(true);
-                self.set_md_view(MdViewMode::Preview);
-            }
-        } else if self.tools_forced_viewer.get() {
-            self.tools_forced_viewer.set(false);
-            if let Some(mode) = self.saved_md_view.take() {
-                self.set_md_view(mode);
             }
         } else if self.covering_split.get() {
             self.sync_md_view_buttons();

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening the Tools pane while a markdown file is in Editor (not Split) no longer switches to Viewer.
 - Markdown Split keeps word wrap on for the whole Tools tuck (hide, while hidden, and slide-back). Wrap is not frozen after the Editor is behind Viewer.
 - Repository markdown Preview no longer auto-selects the first heading when a markdown file is opened (labels stay copyable, but are not focused).
 - Repository files and markdown Preview open at the top of the document (insert cursor and scroll were left at the previous position or the end of the buffer).
@@ -61,7 +62,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - Opening the Tools pane from markdown Split keeps Viewer still and tucks the Editor behind it (the preview no longer expands then clips).
-- Repository markdown files default to Split (Viewer left, Editor right, 50/50). Header mode is three icons: Viewer, Split, and Editor (Ctrl+Alt+1/2/3). Opening the Tools pane switches to Viewer and disables Split.
+- Repository markdown files default to Split (Viewer left, Editor right, 50/50). Header mode is three icons: Viewer, Split, and Editor (Ctrl+Alt+1/2/3). Opening the Tools pane from Split tucks Editor under Viewer and disables Split; Editor-only stays in Editor.
 - Repository file pane Save is a save icon; a discard icon next to it restores unsaved buffer edits (no disk write).
 - Repository markdown Preview fenced-code paper, 10px radius, and 8px pad sit on the SourceView. The horizontal scroller is no longer a second rounded group.
 - Repository markdown Preview fenced-code text is 0.9em ui-monospace at 1.25 leading. Token colors stay the Editor GtkSourceView scheme (Adwaita `def:*`); the rounded fence chrome is unchanged.

@@ -1642,8 +1642,21 @@ mod tests {
             .expect("overlay");
         let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
         assert!(body.contains("MdViewMode::Split"));
-        assert!(!body.contains("set_md_view(MdViewMode::Preview)") || body.contains("Editor"));
+        assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
+        assert!(!body.contains("MdViewMode::Editor"));
         assert!(body.contains("covering_split.set(true)"));
+    }
+
+    #[test]
+    fn t55_tools_overlay_keeps_editor_only_mode() {
+        const EDITOR: &str = include_str!("editor.rs");
+        let overlay = EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay");
+        let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+        assert!(body.contains("MdViewMode::Split"));
+        assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
+        assert!(!body.contains("MdViewMode::Editor"));
     }
 
     #[test]
