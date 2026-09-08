@@ -4,7 +4,7 @@
 //! Expanding a commit
 //! lists changed files, the message, and Restore. Selecting a History or
 //! Commits file shows before/after SourceViews. The Repository tab opens an
-//! editable single-pane worktree file (Find/Replace, explicit Save).
+//! editable single-pane worktree file (Find/Replace, Save and Discard icons).
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -1841,6 +1841,13 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         reload,
         move |_| {
             save_editor_file(&reload);
+        }
+    ));
+    reload.editor.discard.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.editor.discard_edits();
         }
     ));
     {

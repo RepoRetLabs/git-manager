@@ -152,7 +152,7 @@ fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
     None
 }
 
-/// Worktree file surface with explicit Save.
+/// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
     pub(crate) stack: gtk::Box,
@@ -167,6 +167,7 @@ pub(crate) struct EditorPane {
     original: Rc<RefCell<Option<String>>>,
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     pub(crate) save: gtk::Button,
+    pub(crate) discard: gtk::Button,
     current_rel: Rc<RefCell<Option<PathBuf>>>,
     search_bar: gtk::SearchBar,
     find_entry: gtk::SearchEntry,
@@ -222,14 +223,12 @@ impl EditorPane {
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
             .css_classes(["heading"])
             .build();
-        let save = gtk::Button::builder()
-            .label("Save")
-            .sensitive(false)
-            .visible(false)
-            .valign(gtk::Align::Center)
-            .tooltip_text(chrome::tooltip_with_shortcut("Save", "<Control>s"))
-            .css_classes(["suggested-action"])
-            .build();
+        let save = header_icon_button(
+            "document-save-symbolic",
+            &chrome::tooltip_with_shortcut("Save", "<Control>s"),
+            "Save",
+        );
+        let discard = header_icon_button("document-revert-symbolic", "Discard", "Discard");
         let header_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         header_row.set_margin_start(8);
         header_row.set_margin_end(8);
@@ -254,7 +253,11 @@ impl EditorPane {
         md_mode.append(&preview_btn);
         md_mode.append(&source_btn);
         header_row.append(&md_mode);
-        header_row.append(&save);
+        let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        file_actions.set_valign(gtk::Align::Center);
+        file_actions.append(&discard);
+        file_actions.append(&save);
+        header_row.append(&file_actions);
         let defaults = search_defaults();
         let search_settings = sourceview5::SearchSettings::new();
         search_settings.set_wrap_around(true);
@@ -568,6 +571,8 @@ impl EditorPane {
             #[strong]
             save,
             #[strong]
+            discard,
+            #[strong]
             header,
             #[strong]
             header_path,
@@ -578,6 +583,7 @@ impl EditorPane {
                     .as_ref()
                     .is_some_and(|orig| buffer_dirty(orig, now.as_str()));
                 save.set_sensitive(dirty);
+                discard.set_sensitive(dirty);
                 paint_header(&header, header_path.borrow().as_str(), dirty);
                 if let Some(hook) = on_dirty.borrow().clone() {
                     hook(dirty);
@@ -597,6 +603,7 @@ impl EditorPane {
             original,
             on_dirty,
             save,
+            discard,
             current_rel,
             search_bar,
             find_entry,
@@ -718,8 +725,10 @@ impl EditorPane {
         self.view.set_editable(on);
         self.view.set_cursor_visible(on);
         self.save.set_visible(on);
+        self.discard.set_visible(on);
         if !on {
             self.save.set_sensitive(false);
+            self.discard.set_sensitive(false);
         }
     }
 
@@ -743,7 +752,9 @@ impl EditorPane {
 
     fn sync_dirty(&self) {
         let dirty = self.is_dirty();
-        self.save.set_sensitive(dirty && self.save.is_visible());
+        let on = self.save.is_visible();
+        self.save.set_sensitive(dirty && on);
+        self.discard.set_sensitive(dirty && on);
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
@@ -1982,6 +1993,20 @@ fn find_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
         .css_classes(["flat", "repo-find"])
         .valign(gtk::Align::Center)
         .build()
+}
+
+fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
+    let btn = gtk::Button::builder()
+        .icon_name(icon)
+        .has_frame(false)
+        .tooltip_text(tooltip)
+        .css_classes(["flat", "circular"])
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    btn
 }
 
 #[derive(Clone, Copy)]

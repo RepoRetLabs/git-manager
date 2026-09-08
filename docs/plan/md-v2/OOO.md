@@ -1,7 +1,7 @@
 ---
 title: "md-v2 — order of operations"
-description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T50.
-version: "1.0.31"
+description: Owns evaluation, visual mapping from Markdown Editor, QA contracts, and the order of operations for native GTK markdown Preview typography, GFM pipe tables, and fenced-code chrome (no WebKit). QA through T51.
+version: "1.0.32"
 status: current
 audience:
   - ai-agents
@@ -191,6 +191,7 @@ Each ID is a named test in the same phase change set. No coverage percent is dec
 | T48 | Opening a file places the insert cursor at the start and resets Source/Preview scroll to the top (fragment jumps still run) | polish | unit (`include_str`) |
 | T49 | Preview labels stay selectable but are not focusable, so the first heading is not auto-selected on open | polish | unit (`include_str`) |
 | T50 | Fence paper/radius/pad sit on the GtkSourceView; the scroller is not a second rounded group | polish | unit (`include_str`) |
+| T51 | File pane Save is `document-save-symbolic`; Discard is `document-revert-symbolic` next to it; both follow dirty/editable | polish | unit (`include_str`) |
 
 ---
 
@@ -348,6 +349,7 @@ Rollback: revert the phase commit.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.32 | T51 file pane Save and Discard icons (2026-09-07) |
 | 1.0.31 | T50 fence paper/radius/pad on the SourceView, not a nested group (2026-09-07) |
 | 1.0.30 | T49 Preview labels are selectable but not auto-focused on open (2026-09-07) |
 | 1.0.29 | T48 open file starts at the top of Source/Preview (2026-09-07) |

@@ -1243,6 +1243,23 @@ mod tests {
     }
 
     #[test]
+    fn t51_header_save_and_discard_are_icons() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(EDITOR.contains("\"document-save-symbolic\""));
+        assert!(EDITOR.contains("\"document-revert-symbolic\""));
+        assert!(EDITOR.contains("fn header_icon_button"));
+        assert!(EDITOR.contains(".icon_name(icon)"));
+        assert!(!EDITOR.contains("label(\"Save\")"));
+        assert!(EDITOR.contains("file_actions.append(&discard)"));
+        assert!(EDITOR.contains("file_actions.append(&save)"));
+        assert!(EDITOR.contains("self.discard.set_visible(on)"));
+        assert!(EDITOR.contains("self.discard.set_sensitive(dirty && on)"));
+        assert!(WINDOW.contains("editor.discard.connect_clicked"));
+        assert!(WINDOW.contains("reload.editor.discard_edits()"));
+    }
+
+    #[test]
     fn t49_preview_labels_are_not_auto_focused() {
         const EDITOR: &str = include_str!("editor.rs");
         let shell = EDITOR.find("fn md_label_shell").expect("shell");
@@ -1433,7 +1450,7 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("set_editable_view(true)"));
         assert!(EDITOR.contains("sourceview5::View"));
-        assert!(EDITOR.contains("label(\"Save\")"));
+        assert!(EDITOR.contains("\"document-save-symbolic\""));
     }
 
     #[test]
