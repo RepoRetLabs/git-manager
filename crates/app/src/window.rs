@@ -3753,11 +3753,11 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
     reload
         .preview
         .set_after_only(pane::tools_preview_after_only(mode));
+    reload.editor.on_tools_overlay(want_show);
     reload.preview.play_preview_slide(
         pane::tools_preview_slide_to(mode, reload.tools_expanded.get()),
         pane::tools_preview_slide_animates(prev, mode),
     );
-    reload.editor.on_tools_overlay(want_show);
     if want_show {
         start_tools_width_sync(reload);
         sync_tools_pane_width(reload);
