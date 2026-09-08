@@ -152,6 +152,14 @@ fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
     None
 }
 
+/// Markdown file header mode: Viewer, Split (Viewer+Editor), or Editor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MdViewMode {
+    Preview,
+    Split,
+    Editor,
+}
+
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -179,8 +187,16 @@ pub(crate) struct EditorPane {
     slide_wrap_frozen: Rc<Cell<bool>>,
     md_box: gtk::Box,
     md_mode: gtk::Box,
-    preview_btn: gtk::ToggleButton,
-    source_btn: gtk::ToggleButton,
+    md_paned: gtk::Paned,
+    file_scroll: gtk::ScrolledWindow,
+    viewer_btn: gtk::ToggleButton,
+    split_btn: gtk::ToggleButton,
+    editor_btn: gtk::ToggleButton,
+    md_view: Rc<Cell<MdViewMode>>,
+    tools_overlay: Rc<Cell<bool>>,
+    saved_md_view: Rc<Cell<Option<MdViewMode>>>,
+    tools_forced_viewer: Rc<Cell<bool>>,
+    md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
     md_nav: MdPreviewNav,
@@ -236,22 +252,30 @@ impl EditorPane {
         header_row.set_margin_bottom(4);
         header_row.set_visible(false);
         header_row.append(&header);
-        let preview_btn = gtk::ToggleButton::builder()
-            .label("Preview")
-            .valign(gtk::Align::Center)
-            .build();
-        let source_btn = gtk::ToggleButton::builder()
-            .label("Source")
-            .valign(gtk::Align::Center)
-            .build();
-        source_btn.set_group(Some(&preview_btn));
-        preview_btn.set_active(true);
+        let viewer_btn = header_mode_toggle(
+            "view-reveal-symbolic",
+            &chrome::tooltip_with_shortcut("Viewer", "<Control><Alt>1"),
+            "Viewer",
+        );
+        let split_btn = header_mode_toggle(
+            "view-dual-symbolic",
+            &chrome::tooltip_with_shortcut("Viewer + Editor", "<Control><Alt>2"),
+            "Viewer + Editor",
+        );
+        let editor_btn = header_mode_toggle(
+            "document-edit-symbolic",
+            &chrome::tooltip_with_shortcut("Editor", "<Control><Alt>3"),
+            "Editor",
+        );
+        split_btn.set_group(Some(&viewer_btn));
+        editor_btn.set_group(Some(&viewer_btn));
+        split_btn.set_active(true);
         let md_mode = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        md_mode.add_css_class("linked");
         md_mode.set_valign(gtk::Align::Center);
         md_mode.set_visible(false);
-        md_mode.append(&preview_btn);
-        md_mode.append(&source_btn);
+        md_mode.append(&viewer_btn);
+        md_mode.append(&split_btn);
+        md_mode.append(&editor_btn);
         header_row.append(&md_mode);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions.set_valign(gtk::Align::Center);
@@ -498,10 +522,21 @@ impl EditorPane {
             .child(&md_clamp)
             .build();
         editor_disable_scroll_to_focus(&md_scroll);
+        let md_paned = gtk::Paned::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .wide_handle(false)
+            .resize_start_child(true)
+            .resize_end_child(true)
+            .shrink_start_child(true)
+            .shrink_end_child(true)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+        md_paned.set_start_child(Some(&md_scroll));
+        md_paned.set_end_child(Some(&scroll));
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
-        pages.add_named(&scroll, Some("file"));
-        pages.add_named(&md_scroll, Some("markdown"));
+        pages.add_named(&md_paned, Some("work"));
         pages.add_named(&binary, Some("binary"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
@@ -527,42 +562,6 @@ impl EditorPane {
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
         };
-        preview_btn.connect_toggled(clone!(
-            #[strong]
-            pages,
-            #[strong]
-            md_box,
-            #[strong]
-            buf,
-            #[strong]
-            md_painted,
-            #[strong]
-            md_nav,
-            move |btn| {
-                if !btn.is_active() {
-                    return;
-                }
-                pages.set_visible_child_name("markdown");
-                let text = buf_text(&buf);
-                if md_painted.borrow().as_deref() != Some(text.as_str()) {
-                    fill_markdown_preview(&md_box, &text, &md_nav);
-                    md_painted.replace(Some(text));
-                }
-            }
-        ));
-        source_btn.connect_toggled(clone!(
-            #[strong]
-            pages,
-            #[strong]
-            view,
-            move |btn| {
-                if !btn.is_active() {
-                    return;
-                }
-                pages.set_visible_child_name("file");
-                view.grab_focus();
-            }
-        ));
         buf.connect_changed(clone!(
             #[strong]
             original,
@@ -590,7 +589,7 @@ impl EditorPane {
                 }
             }
         ));
-        Self {
+        let pane = Self {
             stack,
             pages,
             empty,
@@ -615,12 +614,57 @@ impl EditorPane {
             slide_wrap_frozen,
             md_box,
             md_mode,
-            preview_btn,
-            source_btn,
+            md_paned,
+            file_scroll: scroll,
+            viewer_btn,
+            split_btn,
+            editor_btn,
+            md_view: Rc::new(Cell::new(MdViewMode::Split)),
+            tools_overlay: Rc::new(Cell::new(false)),
+            saved_md_view: Rc::new(Cell::new(None)),
+            tools_forced_viewer: Rc::new(Cell::new(false)),
+            md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
             md_painted,
             md_nav,
-        }
+        };
+        pane.viewer_btn.connect_toggled(clone!(
+            #[strong]
+            pane,
+            move |btn| {
+                if pane.md_view_syncing.get() || !btn.is_active() {
+                    return;
+                }
+                pane.tools_forced_viewer.set(false);
+                pane.saved_md_view.set(None);
+                pane.set_md_view(MdViewMode::Preview);
+            }
+        ));
+        pane.split_btn.connect_toggled(clone!(
+            #[strong]
+            pane,
+            move |btn| {
+                if pane.md_view_syncing.get() || !btn.is_active() {
+                    return;
+                }
+                pane.tools_forced_viewer.set(false);
+                pane.saved_md_view.set(None);
+                pane.set_md_view(MdViewMode::Split);
+            }
+        ));
+        pane.editor_btn.connect_toggled(clone!(
+            #[strong]
+            pane,
+            move |btn| {
+                if pane.md_view_syncing.get() || !btn.is_active() {
+                    return;
+                }
+                pane.tools_forced_viewer.set(false);
+                pane.saved_md_view.set(None);
+                pane.set_md_view(MdViewMode::Editor);
+            }
+        ));
+        pane
     }
 
     /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
@@ -716,7 +760,7 @@ impl EditorPane {
         self.buf.set_text(&orig);
         self.buf.end_irreversible_action();
         self.sync_dirty();
-        if self.markdown_page_showing() {
+        if self.preview_visible() {
             self.rebuild_markdown_preview();
         }
     }
@@ -820,9 +864,13 @@ impl EditorPane {
         if markdown::is_markdown_path(rel) {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.md_mode.set_visible(true);
-            self.pages.set_visible_child_name("markdown");
-            self.rebuild_markdown_preview();
-            self.preview_btn.set_active(true);
+            self.pages.set_visible_child_name("work");
+            let mode = if self.tools_overlay.get() {
+                MdViewMode::Preview
+            } else {
+                MdViewMode::Split
+            };
+            self.set_md_view(mode);
             if !keep_fragment {
                 editor_scroll_to_top(&self.md_nav.md_scroll);
                 let scroll = self.md_nav.md_scroll.clone();
@@ -830,7 +878,9 @@ impl EditorPane {
             }
         } else {
             self.md_mode.set_visible(false);
-            self.pages.set_visible_child_name("file");
+            self.pages.set_visible_child_name("work");
+            self.md_nav.md_scroll.set_visible(false);
+            self.file_scroll.set_visible(true);
             let view = self.view.clone();
             glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
         }
@@ -844,18 +894,124 @@ impl EditorPane {
     }
 
     fn show_source_page(&self) {
-        self.source_btn.set_active(true);
-        self.pages.set_visible_child_name("file");
+        if self.md_mode.is_visible() {
+            self.set_md_view(MdViewMode::Editor);
+        } else {
+            self.file_scroll.set_visible(true);
+            self.view.grab_focus();
+        }
+    }
+
+    fn ensure_editor_for_find(&self) {
+        if self.md_mode.is_visible() && !self.editor_visible() {
+            self.show_source_page();
+        }
     }
 
     #[must_use]
     pub(crate) fn markdown_page_showing(&self) -> bool {
-        self.pages.visible_child_name().as_deref() == Some("markdown")
+        self.preview_visible()
     }
 
     #[must_use]
     pub(crate) fn file_page_showing(&self) -> bool {
-        self.pages.visible_child_name().as_deref() == Some("file")
+        self.editor_visible()
+    }
+
+    #[must_use]
+    fn work_page_showing(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("work")
+    }
+
+    #[must_use]
+    fn preview_visible(&self) -> bool {
+        self.work_page_showing() && self.md_nav.md_scroll.is_visible()
+    }
+
+    #[must_use]
+    fn editor_visible(&self) -> bool {
+        self.work_page_showing() && self.file_scroll.is_visible()
+    }
+
+    pub(crate) fn set_md_view(&self, mode: MdViewMode) {
+        if !self.md_mode.is_visible() {
+            return;
+        }
+        if self.tools_overlay.get() && mode == MdViewMode::Split {
+            self.sync_md_view_buttons();
+            return;
+        }
+        let preview = mode != MdViewMode::Editor;
+        let editor = mode != MdViewMode::Preview;
+        self.md_view.set(mode);
+        self.md_nav.md_scroll.set_visible(preview);
+        self.file_scroll.set_visible(editor);
+        if preview {
+            let text = self.buffer_text();
+            if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
+                fill_markdown_preview(&self.md_box, &text, &self.md_nav);
+                self.md_painted.replace(Some(text));
+            }
+        }
+        if mode == MdViewMode::Split {
+            self.center_md_split();
+        }
+        if mode == MdViewMode::Editor {
+            self.view.grab_focus();
+        }
+        self.sync_md_view_buttons();
+    }
+
+    fn sync_md_view_buttons(&self) {
+        let (viewer, split, editor) = match self.md_view.get() {
+            MdViewMode::Preview => (true, false, false),
+            MdViewMode::Split => (false, true, false),
+            MdViewMode::Editor => (false, false, true),
+        };
+        self.md_view_syncing.set(true);
+        if self.viewer_btn.is_active() != viewer {
+            self.viewer_btn.set_active(viewer);
+        }
+        if self.split_btn.is_active() != split {
+            self.split_btn.set_active(split);
+        }
+        if self.editor_btn.is_active() != editor {
+            self.editor_btn.set_active(editor);
+        }
+        self.md_view_syncing.set(false);
+    }
+
+    fn center_md_split(&self) {
+        let paned = self.md_paned.clone();
+        glib::idle_add_local_once(move || {
+            let width = paned.width();
+            if width > 1 {
+                paned.set_position(width / 2);
+            }
+        });
+    }
+
+    /// Tools overlay covers the file: collapse Split/Editor to Viewer.
+    pub(crate) fn on_tools_overlay(&self, open: bool) {
+        self.tools_overlay.set(open);
+        if !self.md_mode.is_visible() {
+            self.split_btn.set_sensitive(true);
+            return;
+        }
+        self.split_btn.set_sensitive(!open);
+        if open {
+            let cur = self.md_view.get();
+            if cur != MdViewMode::Preview {
+                self.saved_md_view.set(Some(cur));
+                self.tools_forced_viewer.set(true);
+                self.set_md_view(MdViewMode::Preview);
+            }
+        } else if self.tools_forced_viewer.get() {
+            self.tools_forced_viewer.set(false);
+            if let Some(mode) = self.saved_md_view.take() {
+                self.set_md_view(mode);
+            }
+        }
     }
 
     #[must_use]
@@ -874,9 +1030,7 @@ impl EditorPane {
     }
 
     pub(crate) fn open_find(&self) {
-        if self.markdown_page_showing() {
-            self.show_source_page();
-        }
+        self.ensure_editor_for_find();
         if !self.file_page_showing() {
             return;
         }
@@ -893,9 +1047,7 @@ impl EditorPane {
     }
 
     pub(crate) fn open_replace(&self) {
-        if self.markdown_page_showing() {
-            self.show_source_page();
-        }
+        self.ensure_editor_for_find();
         if !self.file_page_showing() {
             return;
         }
@@ -905,9 +1057,7 @@ impl EditorPane {
     }
 
     pub(crate) fn find_next(&self) {
-        if self.markdown_page_showing() {
-            self.show_source_page();
-        }
+        self.ensure_editor_for_find();
         if !self.file_page_showing() {
             return;
         }
@@ -924,9 +1074,7 @@ impl EditorPane {
     }
 
     pub(crate) fn find_prev(&self) {
-        if self.markdown_page_showing() {
-            self.show_source_page();
-        }
+        self.ensure_editor_for_find();
         if !self.file_page_showing() {
             return;
         }
@@ -941,11 +1089,6 @@ impl EditorPane {
         self.search_ctx.set_highlight(true);
         find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Prev);
     }
-}
-
-fn buf_text(buf: &sourceview5::Buffer) -> String {
-    buf.text(&buf.start_iter(), &buf.end_iter(), true)
-        .to_string()
 }
 
 fn clear_box(box_: &gtk::Box) {
@@ -2004,6 +2147,20 @@ fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
         .valign(gtk::Align::Center)
         .sensitive(false)
         .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    btn
+}
+
+fn header_mode_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButton {
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_pixel_size(16);
+    let btn = gtk::ToggleButton::builder()
+        .child(&image)
+        .has_frame(false)
+        .tooltip_text(tooltip)
+        .css_classes(["flat"])
+        .valign(gtk::Align::Center)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
     btn

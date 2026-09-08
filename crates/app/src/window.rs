@@ -2026,6 +2026,29 @@ fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);
     {
+        let md_view_preview = gio::SimpleAction::new("md-view-preview", None);
+        md_view_preview.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Preview)
+        ));
+        window.add_action(&md_view_preview);
+        let md_view_split = gio::SimpleAction::new("md-view-split", None);
+        md_view_split.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Split)
+        ));
+        window.add_action(&md_view_split);
+        let md_view_editor = gio::SimpleAction::new("md-view-editor", None);
+        md_view_editor.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Editor)
+        ));
+        window.add_action(&md_view_editor);
+    }
+    {
         debug_assert_eq!(
             workdir::tree_create_key(true, false, false, false, true),
             Some(workdir::TreeCreate::File)
@@ -3716,6 +3739,7 @@ fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
         pane::tools_preview_slide_to(mode, reload.tools_expanded.get()),
         pane::tools_preview_slide_animates(prev, mode),
     );
+    reload.editor.on_tools_overlay(want_show);
     if want_show {
         start_tools_width_sync(reload);
         sync_tools_pane_width(reload);

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.134.0"
+version: "1.135.0"
 status: current
 audience:
   - ai-agents
@@ -127,6 +127,7 @@ last_updated: "2026-09-07"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-07 Markdown Viewer / Split / Editor icons; Tools overlay collapses Split (T52).
 - 2026-09-07 File pane Save is a save icon; discard icon restores the buffer (T51).
 - 2026-09-07 Fence paper/radius/pad on the SourceView, not a nested group (T50).
 - 2026-09-07 Preview does not auto-select the first heading on open (T49).

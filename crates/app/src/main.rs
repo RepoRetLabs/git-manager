@@ -83,6 +83,9 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.sidebar-down", &["<Control>Down"]);
     app.set_accels_for_action("win.commit", &["<Control>Return"]);
     app.set_accels_for_action("win.save-file", &["<Control>s"]);
+    app.set_accels_for_action("win.md-view-preview", &["<Control><Alt>1"]);
+    app.set_accels_for_action("win.md-view-split", &["<Control><Alt>2"]);
+    app.set_accels_for_action("win.md-view-editor", &["<Control><Alt>3"]);
     app.set_accels_for_action("win.find", &["<Control>f"]);
     app.set_accels_for_action("win.replace", &["<Control>h"]);
     app.set_accels_for_action("win.find-next", &["F3"]);

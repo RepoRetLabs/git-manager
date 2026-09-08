@@ -1417,7 +1417,9 @@ mod tests {
     #[test]
     fn t9_editor_stack_has_markdown_page() {
         const EDITOR: &str = include_str!("editor.rs");
-        assert!(EDITOR.contains("pages.add_named(&md_scroll, Some(\"markdown\"))"));
+        assert!(EDITOR.contains("pages.add_named(&md_paned, Some(\"work\"))"));
+        assert!(EDITOR.contains("md_paned.set_start_child(Some(&md_scroll))"));
+        assert!(EDITOR.contains("md_paned.set_end_child(Some(&scroll))"));
     }
 
     #[test]
@@ -1428,15 +1430,20 @@ mod tests {
         let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
         let body = &rest[..end];
         assert!(body.contains("is_markdown_path"));
-        assert!(body.contains("set_visible_child_name(\"markdown\")"));
-        assert!(body.contains("set_visible_child_name(\"file\")"));
+        assert!(body.contains("set_visible_child_name(\"work\")"));
+        assert!(body.contains("MdViewMode::Split"));
+        assert!(body.contains("md_nav.md_scroll.set_visible(false)"));
+        assert!(body.contains("file_scroll.set_visible(true)"));
     }
 
     #[test]
     fn t11_header_preview_source_hidden_when_not_markdown() {
         const EDITOR: &str = include_str!("editor.rs");
-        assert!(EDITOR.contains(".label(\"Preview\")"));
-        assert!(EDITOR.contains(".label(\"Source\")"));
+        assert!(EDITOR.contains("view-reveal-symbolic"));
+        assert!(EDITOR.contains("view-dual-symbolic"));
+        assert!(EDITOR.contains("document-edit-symbolic"));
+        assert!(!EDITOR.contains(".label(\"Preview\")"));
+        assert!(!EDITOR.contains(".label(\"Source\")"));
         assert!(EDITOR.contains("md_mode.set_visible(false)"));
         assert!(EDITOR.contains("md_mode.set_visible(true)"));
     }
@@ -1505,33 +1512,33 @@ mod tests {
             append < set_text,
             "buffer text must be set after the view is parented: {body}"
         );
-        let toggle_at = EDITOR
-            .find("preview_btn.connect_toggled")
-            .expect("preview toggle");
-        let toggle = &EDITOR[toggle_at..EDITOR.find("buf.connect_changed").expect("changed")];
-        assert!(toggle.contains("md_painted"));
-        let vis = toggle
-            .find("set_visible_child_name(\"markdown\")")
-            .expect("toggle shows markdown");
-        let fill = toggle
+        let apply_at = EDITOR
+            .find("pub(crate) fn set_md_view")
+            .expect("set_md_view");
+        let apply = &EDITOR[apply_at..EDITOR.find("fn sync_md_view_buttons").expect("sync")];
+        assert!(apply.contains("md_painted"));
+        let vis = apply
+            .find("md_scroll.set_visible(preview)")
+            .expect("preview visible");
+        let fill = apply
             .find("fill_markdown_preview")
-            .expect("toggle fills preview");
+            .expect("set_md_view fills preview");
         assert!(
             vis < fill,
-            "Preview must be visible before GtkSourceView fences are built: {toggle}"
+            "Preview must be visible before GtkSourceView fences are built: {apply}"
         );
         let show_at = EDITOR.find("pub(crate) fn show_file").expect("show_file");
         let show = &EDITOR[show_at..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
         let md = show.find("is_markdown_path").expect("md path");
         let vis_md = show[md..]
-            .find("set_visible_child_name(\"markdown\")")
-            .expect("show_file shows markdown");
+            .find("set_visible_child_name(\"work\")")
+            .expect("show_file shows work");
         let rebuild = show[md..]
-            .find("rebuild_markdown_preview")
-            .expect("show_file rebuilds");
+            .find("set_md_view")
+            .expect("show_file applies view");
         assert!(
             vis_md < rebuild,
-            "open markdown must show Preview before painting fences: {show}"
+            "open markdown must show the work paned before painting fences: {show}"
         );
         const CSS: &str = include_str!("../../../data/theme-selector.css");
         let code = css_rule(CSS, ".repo-md-code {");
@@ -1589,16 +1596,32 @@ mod tests {
     fn t14_preview_toggle_does_not_write_file() {
         const EDITOR: &str = include_str!("editor.rs");
         let start = EDITOR
-            .find("preview_btn.connect_toggled")
-            .expect("preview toggle");
-        let end = EDITOR
-            .find("buf.connect_changed")
-            .expect("changed after toggle");
+            .find("pub(crate) fn set_md_view")
+            .expect("set_md_view");
+        let end = EDITOR.find("fn sync_md_view_buttons").expect("sync");
         let body = &EDITOR[start..end];
         assert!(body.contains("fill_markdown_preview"));
-        assert!(body.contains("buf_text"));
+        assert!(body.contains("buffer_text"));
         assert!(!body.contains("write_file"));
         assert!(!EDITOR.contains("workdir::write_file"));
+    }
+
+    #[test]
+    fn t52_markdown_view_modes_are_icons_split_default() {
+        const EDITOR: &str = include_str!("editor.rs");
+        const WINDOW: &str = include_str!("window.rs");
+        assert!(EDITOR.contains("view-reveal-symbolic"));
+        assert!(EDITOR.contains("view-dual-symbolic"));
+        assert!(EDITOR.contains("document-edit-symbolic"));
+        assert!(EDITOR.contains("MdViewMode::Split"));
+        assert!(EDITOR.contains("fn on_tools_overlay"));
+        assert!(EDITOR.contains("split_btn.set_sensitive(!open)"));
+        assert!(EDITOR.contains("set_md_view(MdViewMode::Preview)"));
+        assert!(WINDOW.contains("editor.on_tools_overlay(want_show)"));
+        let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+        let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
+        assert!(body.contains("MdViewMode::Split"));
+        assert!(body.contains("tools_overlay.get()"));
     }
 
     #[test]
