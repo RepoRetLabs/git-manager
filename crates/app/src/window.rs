@@ -2159,6 +2159,7 @@ fn install_picker_css() {
              }
              .repo-tabs button {
                font-weight: 600;
+               min-width: 0;
              }
              .changes-composer-card {
                background-color: @card_bg_color;
@@ -5232,6 +5233,7 @@ fn build_changes_pane(
     tab_files.update_property(&[gtk::accessible::Property::Label(workdir::TAB_FILES)]);
     let github_tab_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     github_tab_row.set_halign(gtk::Align::Center);
+    github_tab_row.set_hexpand(true);
     github_tab_row.append(changes_pending);
     github_tab_row.append(&gtk::Label::new(Some(workdir::TAB_GITHUB)));
     let tab_commits = gtk::ToggleButton::builder()
@@ -5252,6 +5254,7 @@ fn build_changes_pane(
     tabs.add_css_class("linked");
     tabs.add_css_class("repo-tabs");
     tabs.set_hexpand(true);
+    tabs.set_homogeneous(true);
     tabs.append(&tab_files);
     tabs.append(&tab_commits);
     tabs.append(&tab_history);

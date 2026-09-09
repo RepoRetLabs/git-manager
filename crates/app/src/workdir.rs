@@ -1833,6 +1833,7 @@ mod tests {
         assert!(body.contains("files_page.append(&tree_actions)"));
         assert!(body.contains("commits_page.append(&composer)"));
         assert!(body.contains("tabs.append(&tab_history)"));
+        assert!(body.contains("tabs.set_homogeneous(true)"));
         assert!(body.contains("workdir::TAB_FILES"));
         assert!(body.contains("workdir::TAB_GITHUB"));
         assert!(body.contains("workdir::TAB_HISTORY"));
