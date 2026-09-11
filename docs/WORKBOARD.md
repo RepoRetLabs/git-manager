@@ -1,13 +1,14 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.175.0"
+version: "1.176.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
+  - plan/quality-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../kit/rules/files.md
   - ../SECURITY.md
@@ -20,7 +21,7 @@ last_updated: "2026-09-11"
 # Workboard
 
 **Updated:** 2026-09-11  
-**Primary program:** none  
+**Primary program:** quality-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +35,28 @@ last_updated: "2026-09-11"
 
 ---
 
-## Active program
+## Active program — quality-v1
 
-None. Register a program here before starting multi-phase work.
+**Goal:** Directory-index `README.md` in every `src/` directory; then P4 extract residue, honest `cargo test`, remaining ≳1500-line splits.  
+**L4 on ship:** phase-specific — see [quality-v1 OOO](./plan/quality-v1/OOO.md) §7.  
+**Optional annex:** [docs/plan/quality-v1/](./plan/quality-v1/)  
+**Gates:** P0 author checklist. P1: every `src/` dir has README. Later: `cargo fmt --check`; kit clippy; `cargo test --all-targets` (not Domain A/B); `cargo audit`.
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Open annex; board primary | `done` | — | [OOO](./plan/quality-v1/OOO.md) |
+| P1 | `src/**/README.md`; as-built src-map; cert pair | `active` | — | every navigable `src/` dir |
+| P2 | Window extract residue (imports, allows, dead helpers) | `open` | — | continuity `window/` |
+| P3 | Test honesty (GTK flake, Commits/crates fixtures) | `open` | — | `cargo test` green |
+| P4 | Extract tests out of git/markdown/workdir | `open` | — | mechanical |
+| P5 | files_changes picker tail → picker.rs | `open` | — | ≲ 1500 |
+| P6 | github noun leaves | `open` | — | continuity github |
+| P7 | editor noun leaves | `open` | — | continuity editor |
+| P8 | git noun leaves | `open` | — | after P4 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **quality-v1** opened. P0 annex; P1 `src/` READMEs next.
 - 2026-09-11 **org-v1 complete.** Annex [archive/org-v1](./plan/archive/org-v1/). P7 `d5231dd`.
 - 2026-09-11 **P7** Wrapper `tree/` removed; leftover icons not shipped.
 - 2026-09-11 **P6** Package 0.2.0; new CHANGELOG section.
