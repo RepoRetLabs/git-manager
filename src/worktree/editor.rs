@@ -102,6 +102,7 @@ pub(crate) struct EditorPane {
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
     index_tools_progress: Rc<Cell<f64>>,
+    preview_slide: PreviewSlideLayout,
 }
 
 impl EditorPane {
@@ -517,13 +518,35 @@ impl EditorPane {
         md_split.append(&scroll);
         md_split.append(&md_scroll);
         let md_index = MdIndex::new();
+        let preview_slide = PreviewSlideLayout::fill_span(INDEX_WIDTH);
+        let preview_clip = wrap_preview_idle(&md_split, &preview_slide);
         let work_page = gtk::Overlay::new();
         work_page.add_css_class("md-work-page");
         work_page.set_hexpand(true);
         work_page.set_vexpand(true);
         work_page.set_overflow(gtk::Overflow::Hidden);
-        work_page.set_child(Some(&md_split));
+        work_page.set_child(Some(&preview_clip));
         work_page.add_overlay(md_index.widget());
+        work_page.connect_get_child_position(clone!(
+            #[strong]
+            md_index,
+            move |overlay, child| {
+                if !child.has_css_class("md-index") {
+                    return None;
+                }
+                let span = INDEX_WIDTH;
+                let mut x = crate::slide::span_slide_x(md_index.slide_progress(), span);
+                if overlay.direction() == gtk::TextDirection::Rtl {
+                    x = f64::from(overlay.width() - span) - x;
+                }
+                Some(gtk::gdk::Rectangle::new(
+                    x.round() as i32,
+                    0,
+                    span,
+                    overlay.height().max(1),
+                ))
+            }
+        ));
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
         pages.add_named(&work_page, Some("work"));
@@ -615,6 +638,7 @@ impl EditorPane {
             md_index,
             show_index: Rc::new(Cell::new(settings::show_index(settings))),
             index_tools_progress: Rc::new(Cell::new(0.0)),
+            preview_slide,
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -864,14 +888,8 @@ impl EditorPane {
         let allowed = self.index_allowed();
         let progress = self.index_tools_progress.get();
         self.md_index.apply_tools_progress(progress, allowed);
-        let gutter = crate::slide::index_overlay_gutter(allowed, progress, INDEX_WIDTH);
-        if self.md_split.direction() == gtk::TextDirection::Rtl {
-            self.md_split.set_margin_start(0);
-            self.md_split.set_margin_end(gutter);
-        } else {
-            self.md_split.set_margin_start(gutter);
-            self.md_split.set_margin_end(0);
-        }
+        self.preview_slide
+            .set_progress(if allowed { progress } else { 1.0 });
     }
 
     pub(crate) fn toggle_index(&self) {

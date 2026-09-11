@@ -8,7 +8,6 @@ use gtk::glib;
 use gtk::prelude::*;
 
 use crate::markdown::{self, MdBlock};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 
 /// Click lock so programmatic document scroll does not echo.
 pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
@@ -106,7 +105,7 @@ pub fn centered_scroll_value(row_y: f64, row_height: f64, page: f64, upper: f64)
 #[derive(Clone)]
 pub struct MdIndex {
     host: gtk::Box,
-    slide: PreviewSlideLayout,
+    progress: Rc<Cell<f64>>,
     list: gtk::ListBox,
     empty: gtk::Label,
     scrolled: gtk::ScrolledWindow,
@@ -157,16 +156,11 @@ impl MdIndex {
         inner.append(&heading);
         inner.append(&empty);
         inner.append(&scrolled);
-        let slide = PreviewSlideLayout::span(INDEX_WIDTH);
-        let host = wrap_preview_idle(&inner, &slide);
-        inner.set_hexpand(false);
-        host.set_hexpand(false);
-        host.set_halign(gtk::Align::Start);
-        host.set_valign(gtk::Align::Fill);
-        host.set_size_request(INDEX_WIDTH, -1);
+        inner.set_halign(gtk::Align::Start);
+        inner.set_valign(gtk::Align::Fill);
         let index = Self {
-            host,
-            slide,
+            host: inner,
+            progress: Rc::new(Cell::new(0.0)),
             list,
             empty,
             scrolled,
@@ -203,14 +197,22 @@ impl MdIndex {
         &self.host
     }
 
-    /// Overlay clip stays mapped while allowed. Inner sidebar translates;
-    /// Viewer/Editor keep their own x-axis (Tools inset / Split tuck).
+    /// Overlay Index stays one widget (sidebar background + text). Progress
+    /// is applied by the work-page overlay position, not an inner translate.
     pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
         self.host.set_visible(allowed);
         self.host
             .set_can_target(allowed && index_column_visible(progress));
-        self.slide
-            .set_progress(if allowed { progress } else { 0.0 });
+        self.progress.set(if allowed { progress } else { 1.0 });
+        self.host.queue_allocate();
+        if let Some(parent) = self.host.parent() {
+            parent.queue_allocate();
+        }
+    }
+
+    #[must_use]
+    pub fn slide_progress(&self) -> f64 {
+        self.progress.get()
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {

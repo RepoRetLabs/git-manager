@@ -503,19 +503,20 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(body.contains("fn snap_index_tools_collapsed"));
     const INDEX: &str = include_str!("md_index.rs");
     assert!(INDEX.contains("index_slide_x"));
-    assert!(INDEX.contains("PreviewSlideLayout::span"));
+    assert!(!INDEX.contains("wrap_preview_idle"));
     let apply = INDEX
         .find("fn apply_tools_progress")
         .expect("apply_tools_progress");
     let apply_body = &INDEX[apply..INDEX.find("fn connect_jump").expect("connect_jump")];
     assert!(apply_body.contains("set_visible(allowed)"));
-    assert!(apply_body.contains("self.slide"));
+    assert!(apply_body.contains("self.progress.set"));
     assert!(EDITOR.contains("gtk::Overlay::new()"));
     assert!(EDITOR.contains("add_overlay(md_index.widget())"));
-    assert!(EDITOR.contains("index_overlay_gutter"));
+    assert!(EDITOR.contains("PreviewSlideLayout::fill_span"));
+    assert!(EDITOR.contains("span_slide_x(md_index.slide_progress()"));
     assert!(!EDITOR.contains("PreviewSlideLayout::row"));
     assert!(include_str!("../tools/slide.rs").contains("fn overlay_spring"));
-    assert!(include_str!("../tools/slide.rs").contains("fn index_overlay_gutter"));
+    assert!(include_str!("../tools/slide.rs").contains("fn fill_span"));
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));
     assert!(HOST.contains("tools_preview_slide_animates"));

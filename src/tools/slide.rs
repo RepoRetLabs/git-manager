@@ -21,14 +21,12 @@ pub fn span_slide_x(progress: f64, span: i32) -> f64 {
 }
 
 /// LTR origin of the remainder pane beside a span column.
-#[cfg(test)]
 #[must_use]
 pub fn span_row_fill_x(progress: f64, span: i32) -> f64 {
     f64::from(span.max(0)) + span_slide_x(progress, span)
 }
 
 /// Remainder width. Live frames keep `host - span`; rest-off is full host.
-#[cfg(test)]
 #[must_use]
 pub fn span_row_fill_width(host: i32, span: i32, column_visible: bool) -> i32 {
     if column_visible {
@@ -46,14 +44,14 @@ pub fn span_row_in_flow(progress: f64) -> bool {
     progress.clamp(0.0, 1.0) < 0.999
 }
 
-/// Overlay Index gutter. Only at rest-idle so Viewer/Editor do not share
-/// Index's x translate while Tools is moving.
+/// Preview left edge beside an overlay Index (tracks [`span_row_fill_x`]).
+#[cfg(test)]
 #[must_use]
 pub fn index_overlay_gutter(allowed: bool, progress: f64, span: i32) -> i32 {
-    if allowed && progress.abs() < 0.001 {
-        span.max(0)
-    } else {
+    if !allowed {
         0
+    } else {
+        span_row_fill_x(progress, span).round() as i32
     }
 }
 
@@ -80,6 +78,8 @@ mod preview_slide_layout {
         pub layout_progress: Cell<f64>,
         /// When > 0, translate by [`span_slide_x`] instead of half-content cover.
         pub span: Cell<i32>,
+        /// One child: remainder beside a span column (markdown Preview).
+        pub fill: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -124,6 +124,20 @@ mod preview_slide_layout {
                 return;
             }
             let span = self.span.get();
+            if self.fill.get() && span > 0 {
+                let in_flow = span_row_in_flow(progress);
+                let mut x = if in_flow {
+                    span_row_fill_x(progress, span)
+                } else {
+                    0.0
+                };
+                let child_w = span_row_fill_width(width, span, in_flow);
+                if widget.direction() == gtk::TextDirection::Rtl {
+                    x = f64::from(width) - x - f64::from(child_w);
+                }
+                child.allocate(child_w, height, baseline, slide_transform(x));
+                return;
+            }
             let mut x = if span > 0 {
                 span_slide_x(progress, span)
             } else {
@@ -160,6 +174,13 @@ impl PreviewSlideLayout {
     pub(crate) fn span(px: i32) -> Self {
         let layout = Self::new();
         layout.imp().span.set(px.max(1));
+        layout
+    }
+
+    /// Remainder beside a span column: translate at fixed wrap; full width at rest.
+    pub(crate) fn fill_span(px: i32) -> Self {
+        let layout = Self::span(px);
+        layout.imp().fill.set(true);
         layout
     }
 
@@ -243,7 +264,7 @@ mod tests {
         assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(0.5)), 608);
         assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(1.0)), 800);
         assert_eq!(index_overlay_gutter(true, 0.0, 192), 192);
-        assert_eq!(index_overlay_gutter(true, 0.5, 192), 0);
+        assert_eq!(index_overlay_gutter(true, 0.5, 192), 96);
         assert_eq!(index_overlay_gutter(true, 1.0, 192), 0);
         assert_eq!(index_overlay_gutter(false, 0.0, 192), 0);
     }
