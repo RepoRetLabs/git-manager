@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-08"
 ---
 
 # nav-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — browse stays local; GitHub HTTP stays explicit (Sign in, Refresh, clone, create, PR/issue list). Removing the GitHub **section** must not add sockets.  
-**Predecessor:** [repo-v1](../archive/repo-v1/OOO.md) (Repository \| Commits) · [github-v2](../archive/github-v2/OOO.md) (GitHub section) · [github-v3](../archive/github-v3/OOO.md) (workspace features).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — browse stays local; GitHub HTTP stays explicit (Sign in, Refresh, clone, create, PR/issue list). Removing the GitHub **section** must not add sockets.  
+**Predecessor:** [repo-v1](../repo-v1/OOO.md) (Repository \| Commits) · [github-v2](../github-v2/OOO.md) (GitHub section) · [github-v3](../github-v3/OOO.md) (workspace features).
 
 ## Contents
 

@@ -189,7 +189,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Git recording: default branch `main`, local author identity, kit commit trailers; no remote yet
 - [SECURITY.md](SECURITY.md): privacy-first trust boundary (no app credential store; v1 local-only and read-only)
 - Certification: pre/post compile pair is **tracked**; gitignore only `certification/logs/` ([certification/README.md](certification/README.md))
-- [docs/WORKBOARD.md](docs/WORKBOARD.md) + [foundations-v1 OOO](docs/plan/foundations-v1/OOO.md) (P0 active)
+- [docs/WORKBOARD.md](docs/WORKBOARD.md) + [foundations-v1 OOO](docs/plan/archive/foundations-v1/OOO.md) (P0–P5 shipped; archaeology)
 - Vendor `.deb` recipe `packaging/debian/build-deb.sh`; man page `git-mgr(1)`; honest desktop/AppStream copy (no `inode/directory`).
 - `build-aux/certify.py` + `run-dev.sh` write tracked pre/post certification pairs (Domain B/A then ELF RELRO/BIND_NOW/PIE). `--no-build` skips certify.
 - Window HeaderBar shows the open repository path (ellipsized; window title stays Git Manager).

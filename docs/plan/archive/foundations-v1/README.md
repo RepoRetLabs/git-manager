@@ -8,26 +8,26 @@ audience:
   - developers
 doc_type: other
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
   - ./preview-hunk-separators.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-04"
 ---
 
 # Foundations v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — archaeology; program complete (not an Optional annex).  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; program complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Architecture:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `foundations-v1` |
-| **Status** | `done` |
-| **Next phase** | none — program complete. [modes-v2](../archive/modes-v2/) is also complete |
+| **Status** | `archived` |
+| **Next phase** | none — program complete. [modes-v2](../modes-v2/) is also complete |
 | **L4 owners to update on ship** | `kit/RULES.md` · `SECURITY.md` · `README.md` · `CHANGELOG.md` · `certification/README.md` |
 
 ## Contents of this annex

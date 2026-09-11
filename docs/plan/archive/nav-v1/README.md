@@ -8,25 +8,25 @@ audience:
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-last_updated: "2026-09-08"
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+last_updated: "2026-09-10"
 ---
 
 # nav-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Predecessor:** [archive/md-v2](../archive/md-v2/) (Preview typography). Chrome predecessor: [archive/repo-v1](../archive/repo-v1/) (Repository \| Commits) · [archive/github-v2](../archive/github-v2/) (GitHub section).
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; nav-v1 is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Predecessor:** [md-v2](../md-v2/) (Preview typography). Chrome predecessor: [repo-v1](../repo-v1/) (Repository \| Commits) · [github-v2](../github-v2/) (GitHub section).
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `nav-v1` |
-| **Status** | active (S0–S1 shipped; archive next) |
-| **Next phase** | archive |
+| **Status** | `archived` |
+| **Next phase** | none |
 | **L4 owners to update on ship** | S1: CHANGELOG · README · PLAN-CONCEPT · `data/git-mgr.1` · SECURITY · shortcuts overlay |
 
 ## Contents of this annex

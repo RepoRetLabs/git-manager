@@ -10,11 +10,11 @@ doc_type: other
 related:
   - ./README.md
   - ./preview-hunk-separators.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/verification-and-ops.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/verification-and-ops.md
 last_updated: "2026-09-04"
 ---
 
@@ -22,7 +22,7 @@ last_updated: "2026-09-04"
 
 Phased execution for the first implementation program. Live status lives on the [workboard](../../WORKBOARD.md); this annex is not a second board.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
 **Architecture:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)  

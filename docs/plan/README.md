@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (nav-v1 open). Archaeology lives here and under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.50"
+description: Index of Git Manager program annexes (org-v1 open). Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.51"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-09-08"
+last_updated: "2026-09-10"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [nav-v1](./nav-v1/).
+**Open annex:** [org-v1](./org-v1/).
 
 ## Conventions
 
@@ -36,7 +36,9 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [nav-v1](./nav-v1/) | open | Left pane Files \| GitHub \| History tabs; GitHub section parked. |
+| [org-v1](./org-v1/) | open | `src/` home for programming source; noun segments; evaluation remediations. |
+| [archive/nav-v1](./archive/nav-v1/) | done | Left pane Files \| GitHub \| History tabs. Archaeology. |
+| [archive/foundations-v1](./archive/foundations-v1/) | done | First implementation program P0–P5. Archaeology. |
 | [archive/md-v2](./archive/md-v2/) | done | Native GTK markdown Preview typography, GFM tables, fence chrome. Archaeology. |
 | [archive/md-v1](./archive/md-v1/) | done | Native GTK markdown Preview/Source on the Repository editor (no WebKit). Archaeology. |
 | [archive/repo-v6](./archive/repo-v6/) | done | Prefix glob in the tree filter; Expand All / Collapse All. Archaeology. |
@@ -58,6 +60,6 @@ Detailed execution plans for AI and humans.
 | [archive/kit-upgrade-2.13](./archive/kit-upgrade-2.13/) | done | Routine repo-kit upgrade 2.8.2 → 2.13.0. Archaeology. |
 | [archive/work-v1](./archive/work-v1/) | done | Sidebar Changes/History; Conflicts wizard under Changes. Archaeology. |
 | [archive/home-v1](./archive/home-v1/) | done | Path button, overlay dropdown, home chrome, Close repository. Archaeology. |
-| [foundations-v1](./foundations-v1/) | done | P0–P5 shipped. Archaeology. |
+
 | [archive/library-v1](./archive/library-v1/) | done | Projects folder, worktree library, local needs-work. Archaeology. |
 | [archive/modes-v2](./archive/modes-v2/) | done | M0–M3 and F1 shipped. Archaeology. |

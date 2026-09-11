@@ -10,10 +10,10 @@ doc_type: other
 related:
   - ./OOO.md
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../kit/rules/verification-and-ops.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../kit/rules/verification-and-ops.md
+  - ../../../../SECURITY.md
 last_updated: "2026-09-04"
 ---
 
@@ -25,7 +25,7 @@ Shipped: `snapshot_layer` double rule in the vspace band plus one custom gutter 
 
 As-built Before/After **Line change only**: one scrolling blank + double rule + blank between non-adjacent hunks, and a **single** line-number painter that honors Preferences.
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Program OOO:** [OOO.md](./OOO.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md)
 
