@@ -45,7 +45,7 @@ last_updated: "2026-09-11"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Open annex; board primary | `done` | `7c7fbea` | [OOO](./plan/quality-v1/OOO.md) |
-| P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | — | every navigable `src/` dir |
+| P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | `8ed299c` | every navigable `src/` dir |
 | P2 | Window extract residue (imports, allows, dead helpers) | `active` | — | continuity `window/` |
 | P3 | Test honesty (GTK flake, Commits/crates fixtures) | `open` | — | `cargo test` green |
 | P4 | Extract tests out of git/markdown/workdir | `open` | — | mechanical |
