@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.171.0"
+version: "1.172.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,13 @@ related:
   - ../SECURITY.md
   - ../CHANGELOG.md
   - ../kit/RULES.md
-last_updated: "2026-09-10"
+  - ../CLI-GUIDE.md
+last_updated: "2026-09-11"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-10  
+**Updated:** 2026-09-11  
 **Primary program:** org-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -48,13 +49,13 @@ last_updated: "2026-09-10"
 | P2 | Freeze target map + continuity overlay | `done` | `7f70868` | [src-map](./project_build/src-map.md) |
 | P3 | Mechanical move into `src/` | `done` | `577b5b0` | follow src-map; no splits |
 | P4 | Split oversized modules into noun leaves | `done` | `61b8391` | window/ leaves; github+editor still oversized |
-| P5 | CLI-GUIDE owner; density; RULES map | `active` | — | after paths exist |
-| P6 | Version honesty (new CHANGELOG section) | `open` | — | do not rewrite `0.1.0` date |
+| P5 | CLI-GUIDE owner; density; RULES map | `done` | — | [CLI-GUIDE.md](../CLI-GUIDE.md) |
+| P6 | Version honesty (new CHANGELOG section) | `active` | — | do not rewrite `0.1.0` date |
 | P7 | Wrapper dual tree + leftover icons | `open` | — | |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-10 **P4** window.rs → `src/app/window/` noun leaves (shell ≲ 800). github/editor still >1500 prod.
+- 2026-09-11 **P5** CLI-GUIDE owner; landing/SECURITY/man density; annex catalog dropped. P6 version next.
 - 2026-09-10 Archived **nav-v1** (S1 `8154e3f`) and **foundations-v1**.
 - 2026-09-08 **nav-v1 S1** Files \| GitHub \| History tabs (`8154e3f`).
 - 2026-09-08 **md-v2 complete.** Annex archived.

@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, open org-v1 annex, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.37"
+version: "1.0.38"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../kit/RULES.md
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # docs/ — AI resource workspace
@@ -26,7 +26,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 
 | Module | Path | Enabled? | Purpose |
 |--------|------|----------|---------|
-| Concept | `docs/concept/` | yes | Planned product architecture |
+| Concept | `docs/concept/` | yes | Shipped stack/layout (architecture concept) |
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
 | Research | `docs/research/` | no | Scaffold when research work starts |

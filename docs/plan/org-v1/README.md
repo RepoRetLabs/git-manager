@@ -1,7 +1,7 @@
 ---
 title: "org-v1 — program annex"
 description: Index of the org-v1 annex (src/ home for programming source, noun segments, evaluation remediations). Live only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../kit/rules/architecture.md
   - ../../../kit/rules/workboard.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # org-v1
@@ -27,7 +27,7 @@ last_updated: "2026-09-10"
 |-------|--------|
 | **Program id** | `org-v1` |
 | **Status** | `active` |
-| **Next phase** | **P5** — must match the board `active` row |
+| **Next phase** | **P6** — must match the board `active` row |
 | **L4 owners to update on ship** | Phase-specific: files/architecture (P1); continuity + src map (P2); meson/Cargo/inventory (P3–P4); CLI-GUIDE · README · SECURITY · PLAN-CONCEPT · `git-mgr.1` · RULES map (P5); CHANGELOG + package version (P6); wrapper (P7) |
 
 ## Contents of this annex

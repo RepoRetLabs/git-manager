@@ -10,7 +10,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 2. Language surface inventory in that hub — **declared** style and SAST gates only. Rust is declared: `cargo fmt --check`, kit clippy, `cargo audit`. Python (Nautilus extension): pylint + bandit. Do not invent undeclared gates (`meson test` / `cargo test` are not Domain A/B). Wrapper under `docs/` is not a declared surface.
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
 4. `SECURITY.md` — privacy, credentials, v1 local-only; Restore is confirmed. Do not paste the trust table here.
-5. `docs/concept/PLAN-CONCEPT.md` — planned architecture (not a substitute for shipped L4).
+5. `docs/concept/PLAN-CONCEPT.md` — shipped stack/layout (not CLI-GUIDE or SECURITY). GUI/CLI: `CLI-GUIDE.md`.
 6. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
 
 ## Working memory
@@ -47,4 +47,4 @@ If neither PLAN Agent models nor generated packs exist: **skip Instruct**. Use `
 - **CLI binary:** `git-mgr`
 - **GSettings path:** `/io/github/gitmanager/GitManager/`
 - **Git:** default branch `main`; commit law `kit/rules/versioning-and-git.md`
-- **Verify (if declared):** `cargo fmt --check`; `cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`; `cargo audit`; `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py`; `python3 -m bandit -r src/nautilus`. Docs: author checklist in `kit/MARKDOWN-STANDARD.md`; trust edits also check `SECURITY.md`; certification: `src/build/certify.py` / [certification/README.md](certification/README.md)
+- **Verify (if declared):** `cargo fmt --check`; kit clippy; `cargo audit`; pylint + bandit on `src/nautilus/`. Product edits also run `cargo test --all-targets` (**not** Domain A/B). Docs: author checklist; GUI/CLI [CLI-GUIDE.md](CLI-GUIDE.md); trust [SECURITY.md](SECURITY.md); certification `src/build/certify.py`

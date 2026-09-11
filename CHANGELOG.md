@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- [CLI-GUIDE.md](CLI-GUIDE.md) owns GUI/CLI verbs. Landing README, SECURITY, `git-mgr(1)`, and PLAN-CONCEPT cite it instead of reprinting.
 - Window shell is `src/app/window/` (picker, sidebar, composer, files, GitHub chrome, tools wiring). `window/mod.rs` is spawn/present only.
 - Programming source lives under `src/` (segments `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `build`, `nautilus`). Developer run is `./src/build/run-dev.sh`.
 - Upgraded repo-kit baseline to **2.14.0** (programming source home is `src/`; historical `crates/` is not a complete-fail).

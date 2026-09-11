@@ -1,0 +1,122 @@
+---
+title: Git Manager CLI and in-app verbs
+description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
+version: "0.1.0"
+status: current
+audience:
+  - developers
+  - automation
+doc_type: cli
+related:
+  - README.md
+  - SECURITY.md
+  - data/git-mgr.1
+  - kit/RULES.md
+last_updated: "2026-09-11"
+---
+
+# Git Manager — CLI and in-app verbs
+
+`git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
+
+**Package version:** 0.1.0
+
+| Item | Value |
+|------|--------|
+| **Binary** | `git-mgr` (`src/main.rs`) |
+| **Application ID** | `io.github.gitmanager.GitManager` |
+| **GSettings** | `/io/github/gitmanager/GitManager/` |
+
+## Contents
+
+1. [Invocation](#invocation)
+2. [Exit codes](#exit-codes)
+3. [Open a repository](#open-a-repository)
+4. [Sidebar tabs](#sidebar-tabs)
+5. [Tools pane](#tools-pane)
+6. [Primary menu](#primary-menu)
+7. [Shortcuts](#shortcuts)
+
+---
+
+## Invocation
+
+Debian 13 (GTK 4). Developer run: `./src/build/run-dev.sh`. Installed: `git-mgr`.
+
+```bash
+git-mgr [OPTION...] [PATH...]
+```
+
+| Argument | Meaning |
+|----------|---------|
+| *(none)* | Empty window; pick a repository from the path button |
+| `PATH` | Local worktree, `.git` directory, or gitdir file (the `gitdir:` pointer). The app resolves the worktree and does **not** execute gitdir contents |
+
+Standard GTK / GIO flags (`--help`, `--help-all`, `--help-gtk`, `--help-gapplication`). No Git Manager-specific flags.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| **0** | Process started (GTK main loop). In-app errors use dialogs/toasts, not this exit |
+| **nonzero** | Failed to start, or GTK/GIO reported an error |
+
+## Open a repository
+
+Opening, walking history, and live UI refresh do **not** use the network ([SECURITY.md](./SECURITY.md)).
+
+| Verb | Behavior |
+|------|----------|
+| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
+| **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
+| Primary menu **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
+| Primary menu **Close Repository** | Empty canvas; window stays |
+| GNOME Files | Optional `git-manager-nautilus` package: right-click a worktree → Open in Git Manager |
+
+The projects folder is a user grant (path only), not a sandbox.
+
+## Sidebar tabs
+
+After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or hides the sidebar). Switching tabs does not open a socket.
+
+| Tab | Role |
+|-----|------|
+| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Create/delete/copy/paste/rename/drop are jailed off `.git` |
+| **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
+| **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
+
+A dirty or conflicted repo opens on **GitHub**; a clean tree on **History**. Live refresh follows that rule when History is idle. A pending dot on the GitHub tab means uncommitted work while History is showing.
+
+The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or fetch).
+
+## Tools pane
+
+F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session. Trust for the PTY: [SECURITY.md](./SECURITY.md).
+
+## Primary menu
+
+| Verb | Network? | Notes |
+|------|----------|--------|
+| **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
+| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push) |
+| **Open Repository…** / **Close Repository** | No | Close does not quit |
+| **Preferences** | No | Includes projects folder and public GitHub App client ID |
+
+## Shortcuts
+
+| Key | Action |
+|-----|--------|
+| Ctrl+O | Toggle repository list |
+| F9 / Ctrl+[ | Toggle left sidebar |
+| F4 / Ctrl+] | Toggle Tools pane |
+| Ctrl+Shift+T | New Tools tab |
+| Ctrl+= | Cycle Tools sessions |
+| Ctrl+S | Save open Files-tab buffer |
+| Ctrl+F / Ctrl+H | Find / Replace (buffer only until Save) |
+| Ctrl+Enter | Confirm commit (GitHub tab composer) |
+| Ctrl+N / Ctrl+Shift+N | New file / New folder (Files) |
+| F2 | Rename (Files) |
+| F11 | Fullscreen |
+| Esc | Close picker, hide Tools, or deselect in the active tab |
+
+Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).

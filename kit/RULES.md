@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.95"
+version: "2.7.96"
 status: current
 audience:
   - developers
@@ -10,6 +10,7 @@ audience:
 doc_type: other
 related:
   - ../README.md
+  - ../CLI-GUIDE.md
   - ../docs/concept/PLAN-CONCEPT.md
   - UPGRADE.md
   - MARKDOWN-STANDARD.md
@@ -27,14 +28,14 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # Repository Maintenance Rules
 
 Fundamental rules for maintaining a professional, auditable repository. This file is the **hub**: authority map, kit baseline, and Must / Must not. Domain detail lives in [rules/](./rules/). In this product repo the hub lives at **`kit/RULES.md`**.
 
-**Related:** [README.md](../README.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · file placement [files.md](./rules/files.md)
+**Related:** [README.md](../README.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) · [UPGRADE.md](./UPGRADE.md) · [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [CHANGELOG.md](../CHANGELOG.md) · [HABITAT](./agents/HABITAT.md) · [rules/](./rules/) · file placement [files.md](./rules/files.md)
 
 ---
 
@@ -137,6 +138,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Concern | Canonical source |
 |---------|------------------|
 | Repo purpose and quick start | Project root [README.md](../README.md) — **shape:** [landing](./MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter) (`Overview` + `Operator prompts`) |
+| GUI / CLI verbs | Project root [CLI-GUIDE.md](../CLI-GUIDE.md) — invocation, tabs, keys; not the trust boundary |
+| Man page | `data/git-mgr.1` — launch; GUI verbs in CLI-GUIDE |
 | Kit upgrade / migration (durable) | [UPGRADE.md](./UPGRADE.md) — under `kit/` |
 | Markdown structure, frontmatter / description identity (current-content summary), author checklist | [MARKDOWN-STANDARD.md](./MARKDOWN-STANDARD.md) · [templates/](./templates/) |
 | Maintenance policy hub (this file) | **`kit/RULES.md`** ([RULES.md](./RULES.md)) |
@@ -145,7 +148,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | File placement / creation / naming | [rules/files.md](./rules/files.md) — create, category, path shape, directory index (forward-only; not Domain A/B) |
 | Authoring + style gates | [rules/authoring-and-style.md](./rules/authoring-and-style.md) |
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
-| Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
+| Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
@@ -181,31 +184,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Curated AI resources | [docs/resources/README.md](../docs/resources/README.md) |
 | Workboard / annex / archive policy | [rules/workboard.md](./rules/workboard.md) |
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
-| nav-v1 annex | [docs/plan/archive/nav-v1/](../docs/plan/archive/nav-v1/) — archaeology (S0–S1 shipped) |
-| md-v2 annex | [docs/plan/archive/md-v2/](../docs/plan/archive/md-v2/) — archaeology (S0–S3 shipped) |
-| md-v1 annex | [docs/plan/archive/md-v1/](../docs/plan/archive/md-v1/) — archaeology (S0–S3 shipped) |
-| repo-v6 annex | [docs/plan/archive/repo-v6/](../docs/plan/archive/repo-v6/) — archaeology (S0–S2 shipped) |
-| repo-v5 annex | [docs/plan/archive/repo-v5/](../docs/plan/archive/repo-v5/) — archaeology (S0–S2 shipped) |
-| pane-v2 annex | [docs/plan/archive/pane-v2/](../docs/plan/archive/pane-v2/) — archaeology (S0–S3 shipped) |
-| repo-v4 annex | [docs/plan/archive/repo-v4/](../docs/plan/archive/repo-v4/) — archaeology (S0–S4 shipped) |
-| repo-v3 annex | [docs/plan/archive/repo-v3/](../docs/plan/archive/repo-v3/) — archaeology (S0–S2 shipped) |
-| repo-v2 annex | [docs/plan/archive/repo-v2/](../docs/plan/archive/repo-v2/) — archaeology (S0–S4 shipped) |
-| repo-v1 annex | [docs/plan/archive/repo-v1/](../docs/plan/archive/repo-v1/) — archaeology (S0–S1 shipped) |
-| library-v4 annex | [docs/plan/archive/library-v4/](../docs/plan/archive/library-v4/) — archaeology (S0–S1 shipped) |
-| library-v3 annex | [docs/plan/archive/library-v3/](../docs/plan/archive/library-v3/) — archaeology (S0–S2 shipped) |
-| push-v1 annex | [docs/plan/archive/push-v1/](../docs/plan/archive/push-v1/) — archaeology (S0–S2 shipped) |
-| github-v3 annex | [docs/plan/archive/github-v3/](../docs/plan/archive/github-v3/) — archaeology (S0–S6 shipped) |
-| github-v2 annex | [docs/plan/archive/github-v2/](../docs/plan/archive/github-v2/) — archaeology (S0–S3 shipped) |
-| github-v1 annex | [docs/plan/archive/github-v1/](../docs/plan/archive/github-v1/) — archaeology (S0–S3 shipped) |
-| library-v2 annex | [docs/plan/archive/library-v2/](../docs/plan/archive/library-v2/) — archaeology (S0–S2 shipped) |
-| pane-v1 annex | [docs/plan/archive/pane-v1/](../docs/plan/archive/pane-v1/) — archaeology (S0–S3 shipped) |
-| Foundations v1 annex | [docs/plan/archive/foundations-v1/](../docs/plan/archive/foundations-v1/) — archaeology (P0–P5 shipped) |
-| kit-upgrade-2.13 annex | [docs/plan/archive/kit-upgrade-2.13/](../docs/plan/archive/kit-upgrade-2.13/) — archaeology (repo-kit 2.8.2 → 2.13.0) |
-| work-v2 annex | [docs/plan/archive/work-v2/](../docs/plan/archive/work-v2/) — archaeology (S0–S2 shipped) |
-| work-v1 annex | [docs/plan/archive/work-v1/](../docs/plan/archive/work-v1/) — archaeology (W0–W3 shipped) |
-| Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
-| home-v1 annex | [docs/plan/archive/home-v1/](../docs/plan/archive/home-v1/) — archaeology (H1–H3 shipped) |
-| library-v1 annex | [docs/plan/archive/library-v1/](../docs/plan/archive/library-v1/) — archaeology (P0–P3 shipped) |
+| Plan archaeology | [docs/plan/archive/](../docs/plan/archive/) — shipped annexes; not L4 |
 | Code continuity overlay | Portable policy [rules/continuity.md](./rules/continuity.md); filled overlay [docs/project_build/continuity.md](../docs/project_build/continuity.md) |
 | Project build context (AI) | [docs/project_build/](../docs/project_build/) — src map + continuity (org-v1 P2) |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
@@ -252,6 +231,7 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 | Security / SAST (Python) | `python3 -m bandit -r src/nautilus` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
 | Formal certification | [certification/README.md](../certification/README.md): `src/build/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
+| Public behavior (Rust) | `cargo test --all-targets` — **not** Domain A/B |
 
 Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add C/C++ style or SAST rows while that surface is absent. Wrapper under `docs/` is not a declared surface. `certify.py` remains a helper (not the Python product row).
 
@@ -353,6 +333,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.96 | CLI-GUIDE map row; annex catalog dropped; cargo test verify row (not Domain A/B) (2026-09-11) |
 | 2.7.95 | Authority map product paths under `src/` (org-v1 P3) (2026-09-10) |
 | 2.7.94 | Continuity overlay + project_build src-map on the authority map (2026-09-10) |
 | 2.7.93 | Kit baseline 2.14.0 (2026-09-10) |

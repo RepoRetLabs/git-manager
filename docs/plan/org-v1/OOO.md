@@ -1,7 +1,7 @@
 ---
 title: "org-v1 — order of operations"
 description: Owns goals, src/ placement law (category / segment-noun / module-noun / verb-as-function), retained 2026-09-10 evaluation findings, and the phased OOO to reorganize Git Manager. Open while org-v1 is the workboard primary.
-version: "1.0.0"
+version: "1.1.0"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../kit/rules/architecture.md
   - ../../../kit/rules/contracts.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # org-v1 — order of operations
@@ -337,6 +337,28 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | New top-level segments; CLI-GUIDE; package 0.2.0; wrapper delete; full-file rewrite of window.rs |
 | **Exit** | No compiled module ≳ 1 500 lines; window shell ≲ 800; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; behavior unchanged |
 
+### P5
+
+| Field | Value |
+|-------|--------|
+| **Current state** | GUI/CLI law dumped in README, SECURITY, PLAN-CONCEPT, and `git-mgr.1`. RULES map listed every annex. |
+| **Issue** | No single L4 owner; landing is a spec; man page still said Commits/Repository. |
+| **Fix** | Add `CLI-GUIDE.md`. Thin landing and SECURITY. Align man page. PLAN-CONCEPT is stack/layout. Drop annex catalog; add cargo test verify row. |
+| **Allow** | `CLI-GUIDE.md`; `README.md`; `SECURITY.md`; `docs/concept/PLAN-CONCEPT.md`; `data/git-mgr.1`; `kit/RULES.md` map/verify; `AGENTS.md` verify line; CHANGELOG note |
+| **Deny** | Package version bump (P6); wrapper delete (P7); source splits |
+| **Exit** | CLI-GUIDE mapped; Overview is a landing; SECURITY is trust; man page Files \| GitHub \| History; no annex catalog on the map |
+
+### P6
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Package/meson/debian still `0.1.0` dated 2026-08-25; all ships dumped in that section. |
+| **Issue** | Versioning frozen while behavior shipped. |
+| **Fix** | New dated CHANGELOG section and matching package/meson/debian/metainfo. Do not rewrite the 2026-08-25 heading. |
+| **Allow** | `CHANGELOG.md`; `Cargo.toml`; `meson.build`; `packaging/debian/changelog`; AppStream metainfo; SECURITY package version line |
+| **Deny** | Rewriting `### [0.1.0] - 2026-08-25`; wrapper delete |
+| **Exit** | New `### [X.Y.Z]`; package surfaces match |
+
 ---
 
 ## 8. Verification
@@ -390,4 +412,5 @@ Rollback: P0–P2 are docs/`kit` — revert those commits. P3–P4: `git revert`
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | P5 and P6 implementation briefs (2026-09-11) |
 | 1.0.0 | Initial org-v1 OOO (src/ home, evaluation retained, P0–P7) |

@@ -1,4 +1,4 @@
-.TH GIT-MGR 1 "7 September 2026" "Git Manager" "User Commands"
+.TH GIT-MGR 1 "11 September 2026" "Git Manager" "User Commands"
 .SH NAME
 git-mgr \- local Git history viewer
 .SH SYNOPSIS
@@ -7,34 +7,13 @@ git-mgr \- local Git history viewer
 .RI [ PATH... ]
 .SH DESCRIPTION
 .B git-mgr
-starts Git Manager, a local Git history viewer for GTK 4.
-It walks a repository on this machine, lists commits in an accordion,
-and previews each file before and after.
+starts Git Manager, a GTK 4 local Git history viewer.
+It lists commits and previews each file before and after.
 Opening a repository does not use the network.
-Fetch and Push are explicit actions in the application.
-Push fetches first and pauses if the remote has commits
-you lack; Pull merges those commits into HEAD.
-.PP
-History browse is read-only.
-Restore of one local branch is confirmed in the application
-(not from this command line).
-A commit of staged files is also confirmed in the application
-and uses the Git user.name / user.email identity.
-Merge-conflict resolution (ours/theirs/result) is confirmed
-in the application; it does not run a mergetool.
-Fetch and Push use Git’s credential helper or the SSH agent
-(not this command line). Push fetches before it pushes.
-HTTPS github.com remotes may use
-the signed-in GitHub token as x-access-token; it is not
-written to git config. They do not run on startup.
-Sign in with GitHub is an explicit action in the primary menu.
-It does not run on startup.
-The public GitHub App client ID is stored in GSettings
-(not a token). Access tokens are stored in the desktop keyring.
 .PP
 Each
 .I PATH
-argument is a local Git worktree, a
+is a local Git worktree, a
 .B .git
 directory, or a gitdir file
 (the
@@ -42,190 +21,19 @@ directory, or a gitdir file
 pointer).
 The application resolves the worktree and does not execute gitdir contents.
 With no path, the window starts empty.
-The HeaderBar path button opens an overlay dropdown of
-Repositories (first-level worktrees under a chosen
-projects folder, if set; last-opened first then last
-modified) then, when signed in, a collapsed GitHub
-expander (expand to list the same GitHub repositories as the
-GitHub pane, including private; matching clones get
-a GitHub mark) then Folders (first-level
-directories without .git) above Change Repo Folder.
-Opening the dropdown does not contact GitHub.
-Initiate Git on a Folder asks for Name and Email
-(Git user.name and user.email), writes them in that
-repository only, and remembers them for next time.
-The path button is 240px, centered in the header;
-the list is 400px and centered under the button.
-While no repository is open and the window is active,
-the path button border pulses in the system accent color.
-The ring is hidden while the window is inactive.
-Ctrl+O toggles the dropdown (no focus ring).
-Arrow keys move in the list; letter keys jump to a matching name;
-Escape closes it.
-The dropdown does not move the window content.
-Use Open in the app for any local folder.
-The application does not restore the last session.
-Close Repository in the primary menu returns to the empty canvas;
-the window stays.
-The left sidebar has tabs Files, GitHub, and History.
-Files lists the worktree (not .git)
-and can create, delete, copy, paste, and drop files
-inside that worktree only.
-A filter field sits left of New file, New folder, and Delete.
-It matches ordered path words and globs such as *.md
-(typing *.m still lists .md files),
-keeps ancestor folders of hits without expanding them,
-and hides folders with no matching file.
-Right-click Expand All or Collapse All.
-Ctrl+F remains Find in the open file.
-Ctrl+N creates a new file; Ctrl+Shift+N a new folder.
-New Window is in the primary menu without a shortcut.
-Right-click a path for New file, New folder, Copy, Paste,
-Rename (F2), Delete, Expand All, and Collapse All
-(empty area omits Copy, Rename, and Delete).
-Opening a file in that tab shows one pane whose header
-is the path rooted at the worktree folder name.
-Markdown files (.md) open in Split (Viewer left, Editor right).
-Viewer, Split, and Editor are a compact header slider (Ctrl+Alt+1/2/3); hover fans out the modes.
-Opening the Tools pane from Split tucks Editor under Viewer and disables Split.
-Editor-only stays in Editor.
-Preview does not write.
-Preview uses document type (1.6 leading, 0.9em block gaps, a 46rem column).
-Headings #, ##, and ### have underlines; inline code is a padded Monospace chip in Adwaita orange.
-Links use accent ink and underline on hover; strikethrough is dim.
-Fenced code is 0.9em monospace at 1.25 leading, uses the same syntax colors as Source, does not wrap,
-and may show a language label with a Copy control that flashes Copied;
-pipe tables span the preview and fill each column. Inline code stays in the paragraph.
-A closed document-start --- YAML --- block is front matter, not Markdown;
-delimiters paint as rules and the YAML wraps in Editor colors on the page.
-Preview links stay in the paragraph: a #heading scrolls the Preview,
-a relative worktree file opens in the Repository pane (never .git),
-and http(s) or mailto opens with the desktop handler on click.
-Images are local worktree files only.
-The file header path is ./rel from the worktree root (./README.md).
-That file can be edited and saved (Ctrl+S save icon, left of the path).
-Hover the save icon or its track to reveal Discard over the path (the path does not shift); Discard restores unsaved edits without writing disk.
-Writes stay inside the local worktree (never .git).
-Find and Replace (Ctrl+F / Ctrl+H) stay in the buffer
-until Save writes.
-GitHub and History still preview before and after.
+.PP
+After a repository is open, the left sidebar tabs are
+.BR Files ", " GitHub ", and " History .
+Files is the worktree tree.
 GitHub is status, stage, and confirmed commit.
-A clean tree selects the History tab instead of
-an empty commit list.
-Switching Files, GitHub, or History does not contact GitHub.
-When signed in, expanding the Ctrl+O GitHub group
-Refresh repositories lists GitHub repositories
-including private ones the installed App can see
-(REST all/private, installation repositories,
-and GraphQL private viewer repositories; not on
-opening a tab, not on opening Ctrl+O; expanding
-the Ctrl+O GitHub group may list if empty). Sign in
-authorizes the App; private repos also need the App
-installed on the account with All repositories and
-Metadata (read). If the list is public-only, Refresh
-says so and can open GitHub Apps settings.
-Clone confirms into the projects folder as a
-first-level directory from the Ctrl+O GitHub group.
-Clone uses Git credentials, not the GitHub sign-in token.
-Create repository makes an empty repo on github.com
-after confirm (no README). It may set origin on the
-open tree if origin is missing, or init an empty
-folder in the projects folder. Origin is an HTTPS
-github.com URL with no token.
-Refresh pull requests lists open PRs for this
-github.com repository (not on entering a tab).
-Select a row to read the title and body; Open in
-browser loads that pull request page.
-Refresh issues lists open issues for this
-github.com repository (not pull requests, not on
-entering a tab). Select a row to read the title
-and body; Open in browser loads that issue page.
-F4 or Ctrl+] opens a right Tools pane over the preview;
-the pane covers half the file preview
-and stays even when the window is resized;
-opening, closing, or maximizing the overlay uses the
-same spring on the pane and the file view;
-Before and After slide together so After moves left
-with the pane;
-the Repository editor insets with that spring
-(wrap is frozen during the motion so it does not reflow
-every frame);
-with no file selected, the empty preview recenters
-in the remaining space with the same motion;
-the overlay does not dim, drop a shadow, or block
-the file preview or stop editing the Repository file;
-it stays until F4, Ctrl+], last-tab close, or Esc in the pane.
-The pane chrome is a maximize control and New tab
-on the left, then tabs
-(no Tools title, pin, or collapse);
-window-maximize and window-restore enlarge and restore
-the overlay (larger maximize glyph, same control size);
-New tab uses the GNOME Terminal tab-new icon;
-maximize width is kept when hiding and showing the pane;
-exit in the shell closes that tab;
-the last tab hides the pane;
-the full overlay tracks window resize;
-closing the last tab hides the pane.
-Tab titles follow the terminal window title.
-Ctrl+Shift+T opens a new tab.
-Ctrl+= switches among worktrees that have an
-active terminal session (an unused idle shell is not a session).
-With more than two sessions, Ctrl+= opens a dropdown
-(Up/Down and Enter pick a session).
-Ctrl+O repository rows show a dot to the left of the
-folder icon when that tree has an active session.
-Each tab has a hidden id for its worktree;
-switching repositories restores the last tab for that tree,
-or creates one if the previous tree had a terminal session.
-Each tab is a VTE terminal ($SHELL in the open worktree);
-colors follow the GNOME light or dark palette.
-While the terminal has focus, arrows and Enter go to the shell;
-Esc still hides the overlay.
-In Commits, selecting a file shows before and after
-like History.
-In Commits, Up/Down move between files,
-+ stages the selected file, - unstages it,
-Ctrl++ stages all, and Ctrl+- unstages all.
-Up past the first file focuses the GitHub button;
-Enter opens GitHub.
-Down past the last file focuses the History button;
-Enter opens History.
-After that switch, Down selects the first commit.
-In the Repository tab, Up/Down move files and folders,
-Right expands, Left collapses or goes to the parent,
-Ctrl+C copies, Ctrl+V pastes, and Delete confirms delete.
-In History, Up/Down move between commits and expanded files.
-Up past the first commit focuses the Repository button;
-Enter opens Repository.
-After that switch, Down selects the first file.
-Page Up/Down move the selection by one view;
-Home and End jump to the first and last list row
-(not while typing in the composer).
-Right or Enter expands a commit;
-Enter on an expanded commit opens the first file,
-and Enter on a file re-selects it.
-Left or Escape deselects a file, then collapses the commit.
-After Escape, arrows continue from the last place
-instead of jumping to the ends of the list.
-Escape deselects the selected file in Repository, Commits, and History
-(not in the composer or repository list).
-The commit composer is one sidebar card:
-subject on the first line (text past 50 characters is marked),
-a comment that grows while typing (wrapped to 72 columns when committing),
-and a smaller Commit button in the comment corner.
-Ctrl+Enter opens the confirm dialog; Enter confirms.
-Merge conflicts open a helper in Commits
-(ours / theirs / result).
-A dirty or conflicted repository opens on Repository (Commits).
-Live refresh switches to History when the tree is clean,
-and to Repository when new uncommitted files appear
-and History is idle (no file, no expanded commit,
-no History cursor).
-A dot on the Repository button (History view) means uncommitted work.
-F9 or Ctrl+[ shows or hides that sidebar.
-The local-branch dropdown sits on the HeaderBar
-to the right of the sidebar button.
-The projects folder is a user grant, not a sandbox.
+History is the commit list.
+Sign in, Fetch, and Push are explicit actions in the application,
+not this command line.
+.PP
+In-app keys and verbs are in the Help overlay (Ctrl+?)
+and in
+.I CLI-GUIDE.md
+in the source tree.
 .SH OPTIONS
 Standard GTK and GIO options apply.
 There are no Git Manager-specific command-line flags.
