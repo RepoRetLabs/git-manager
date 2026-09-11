@@ -44,8 +44,8 @@ last_updated: "2026-09-10"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Archive nav-v1 + foundations-v1; slim board; open this annex | `done` | `0bb172d` | [OOO P0 brief](./plan/org-v1/OOO.md#p0) |
-| P1 | Encode `src/` home + segment/noun/verb in kit law | `active` | — | repo-kit then this `kit/` |
-| P2 | Freeze target map + continuity overlay | `open` | — | no `git mv` |
+| P1 | Encode `src/` home + segment/noun/verb in kit law | `done` | `bbac191` | repo-kit `7e27feb` then this `kit/` |
+| P2 | Freeze target map + continuity overlay | `active` | — | no `git mv` |
 | P3 | Mechanical move into `src/` | `open` | — | behavior unchanged |
 | P4 | Split oversized modules into noun leaves | `open` | — | continuity |
 | P5 | CLI-GUIDE owner; density; RULES map | `open` | — | after paths exist |

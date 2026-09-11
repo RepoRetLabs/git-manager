@@ -27,7 +27,7 @@ last_updated: "2026-09-10"
 |-------|--------|
 | **Program id** | `org-v1` |
 | **Status** | `active` |
-| **Next phase** | **P1** — must match the board `active` row |
+| **Next phase** | **P2** — must match the board `active` row |
 | **L4 owners to update on ship** | Phase-specific: files/architecture (P1); continuity + src map (P2); meson/Cargo/inventory (P3–P4); CLI-GUIDE · README · SECURITY · PLAN-CONCEPT · `git-mgr.1` · RULES map (P5); CHANGELOG + package version (P6); wrapper (P7) |
 
 ## Contents of this annex

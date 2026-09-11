@@ -304,6 +304,17 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | `git mv` of product source; `window.rs` split; CLI-GUIDE; package 0.2.0 |
 | **Exit** | files.md Must: programming source home is `src/`; three layers documented; UPGRADE notes historical crates/; git-manager `kit/` matches; architecture overlay names this app |
 
+### P2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Law is 2.14.0. Product source still in `crates/app/src/`, `build-aux/`, `extensions/nautilus/`. No continuity overlay. No frozen destination table. |
+| **Issue** | P3 must not invent paths. `window.rs` is high-blast-radius; continuity is required before P4 and useful for P3 path list. |
+| **Fix** | Scaffold `docs/project_build/` (index + `src-map.md` + continuity overlay from TEMPLATE-CONTINUITY). Every current `.rs` / Nautilus `.py` / `build-aux` helper gets a destination row. Record overlay path on the authority map. Cargo/meson/certify/pylint successor paths listed. No `git mv`. |
+| **Allow** | `docs/project_build/`; `docs/README.md` module row; `kit/RULES.md` authority-map row for continuity + project_build; TEMPLATE copy only |
+| **Deny** | `git mv` of source; splitting `window.rs`; CLI-GUIDE; package bump; wrapper delete |
+| **Exit** | Map complete (every current script has a row); continuity overlay names protected surfaces; `docs/README.md` project_build on; map recorded |
+
 ---
 
 ## 8. Verification
