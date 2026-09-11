@@ -1,7 +1,7 @@
 ---
 title: "md-v3 — order of operations"
 description: Owns goals, native GTK mapping of heading-span scroll-sync, QA T1–T53, and the phased order of operations for Files-tab Split (Rust only; no WebKit).
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../archive/md-v2/OOO.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../md-v2/OOO.md
 last_updated: "2026-09-11"
 ---
 
 # md-v3 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — file text is untrusted; WebKit is forbidden.  
-**Predecessor:** [md-v2](../archive/md-v2/OOO.md) (native Preview typography, GFM tables, fence chrome).  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — file text is untrusted; WebKit is forbidden.  
+**Predecessor:** [md-v2](../md-v2/OOO.md) (native Preview typography, GFM tables, fence chrome).  
 **Formula reference (sibling, not a crate):** `~/code/markdown-editor` `crates/md-app/src/scroll_sync.rs` · `scroll_gate.rs` · `editor_scroll.rs` — copy **math and timing**, never WebKit, `fence.js`, `data-line` HTML, mermaid, or KaTeX.
 
 ## Contents
@@ -413,6 +413,7 @@ Rollback: revert the phase commit. Formula (S1) has no runtime callers until S3.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | S5 Index shipped; annex archived (2026-09-11) |
 | 1.0.4 | S4 magnet + caret; S5 brief filled (2026-09-11) |
 | 1.0.3 | S3 Split wiring; S4 brief filled (2026-09-11) |
 | 1.0.2 | S2 heading lines; S3 brief filled (2026-09-11) |
