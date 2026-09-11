@@ -1,7 +1,7 @@
 ---
 title: "md-v3 — order of operations"
 description: Owns goals, native GTK mapping of heading-span scroll-sync, QA T1–T53, and the phased order of operations for Files-tab Split (Rust only; no WebKit).
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -346,16 +346,16 @@ Body cites: prefer repo-root `kit/…` (or product L4) so they survive archive. 
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### S1
+### S2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | No `ScrollAnchor`. Sibling formula lives only in `~/code/markdown-editor` (WebKit). Git Manager Split panes scroll independently. |
-| **Issue** | Without the GTK-free math, S3 would invent a second interpolator (or import JS). |
-| **Fix** | Add `src/worktree/scroll_sync.rs` and `scroll_gate.rs` porting sibling constants, `ScrollAnchor`, `anchor_at` / `y_at`, snap, magnet, `apply_scroll`, encode/parse (test), `caret_snaps_bottom`, and `ScrollGate`. `#[cfg(test)]` covers T1–T20. Register the leaves on `worktree/README.md`, src-map, and the authority map. Do not wire GTK. |
-| **Allow** | `src/worktree/scroll_sync.rs` · `src/worktree/scroll_gate.rs` · `src/worktree/mod.rs` · `src/worktree/README.md` · `docs/project_build/src-map.md` · `kit/RULES.md` (authority-map rows only) · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
-| **Deny** | `editor.rs` behavior rewrites · schema · `markdown.rs` · Index · WebKit · `docs/gnome-app-wrapper/` · History preview |
-| **Exit** | T1–T20 pass; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; board S1 `done` + SHA; S2 `active` |
+| **Current state** | `MdBlock::Heading { level, children }` has no source line. `parse_markdown` already uses `into_offset_iter()` for inline-code spans; heading offsets are dropped. YAML front matter is stripped before parse, so remaining offsets are relative to `rest`, not the Editor buffer. |
+| **Issue** | `heading_points` needs a 1-based line that matches GtkSourceView `iter_at_line`. Rest-relative lines would miss YAML and desync Index/Editor. |
+| **Fix** | Store `line: u32` on `MdBlock::Heading`. Convert the heading start offset to a 1-based line in the **full buffer** (add front-matter line/byte offset). Skip headings in the YAML region (existing FM rule). T21–T27. |
+| **Allow** | `src/preview/markdown.rs` · `src/preview/markdown_tests.rs` · `src/preview/README.md` · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
+| **Deny** | Scroll wiring · GSettings · Index UI · WebKit · `editor.rs` behavior rewrites · History preview |
+| **Exit** | T21–T27 pass; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; board S2 `done` + SHA; S3 `active` |
 
 ---
 
@@ -413,4 +413,5 @@ Rollback: revert the phase commit. Formula (S1) has no runtime callers until S3.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 formula leaves; S2 brief filled (2026-09-11) |
 | 1.0.0 | Open annex: native map, QA T1–T53, phases S0–S5 (2026-09-11) |

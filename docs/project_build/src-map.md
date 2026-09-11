@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - ai-agents
@@ -45,6 +45,8 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers |
 | `src/worktree/md_split.rs` | Markdown split layout |
 | `src/worktree/md_preview.rs` | Markdown Preview widgets (not WebKit) |
+| `src/worktree/scroll_sync.rs` | GTK-free Split `ScrollAnchor` formula |
+| `src/worktree/scroll_gate.rs` | GTK-free Editor scroll 16ms coalesce |
 | `src/preview/markdown.rs` | pulldown-cmark IR (not WebKit) |
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
@@ -79,5 +81,6 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.1 | `scroll_sync` / `scroll_gate` worktree leaves (md-v3 S1) (2026-09-11) |
 | 1.1.0 | As-built after org-v1; `window/` leaves; no live `crates/` destinations (2026-09-11) |
 | 1.0.0 | Frozen P3 destination table |

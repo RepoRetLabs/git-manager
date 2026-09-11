@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.98"
+version: "2.7.99"
 status: current
 audience:
   - developers
@@ -154,6 +154,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
 | Repository single-pane file | `src/worktree/editor.rs` — Repository tab file surface (not Before/After) |
+| Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3; not WebKit) |
 | Tools terminal | `src/tools/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
 | Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
@@ -333,6 +334,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.99 | Map Split scroll formula leaves (`scroll_sync`, `scroll_gate`) (2026-09-11) |
 | 2.7.98 | Project-build map row is as-built src (quality-v1 P1) (2026-09-11) |
 | 2.7.97 | Wrapper map row is a pointer; `tree/` removed (2026-09-11) |
 | 2.7.96 | CLI-GUIDE map row; annex catalog dropped; cargo test verify row (not Domain A/B) (2026-09-11) |

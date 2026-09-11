@@ -1,4 +1,6 @@
 //! Open worktree: jailed file tree and single-pane editor.
 
 pub(crate) mod editor;
+pub(crate) mod scroll_gate;
+pub(crate) mod scroll_sync;
 pub(crate) mod workdir;
