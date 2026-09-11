@@ -12,6 +12,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - Package version is **0.2.0** (Cargo workspace, meson, Debian changelog/control, AppStream). The published `### [0.1.0] - 2026-08-25` heading is unchanged.
 - Catch-up for work shipped while 0.1.0 stayed frozen: **Files \| GitHub \| History**, [CLI-GUIDE.md](CLI-GUIDE.md), programming source under `src/`, window shell `src/app/window/`, kit baseline 2.14.0.
+- Retired `docs/gnome-app-wrapper/tree/` (no second Cargo/meson app under `docs/`). Leftover `.bak` / `.round` icons are not shipped.
 
 ### [0.1.0] - 2026-08-25
 

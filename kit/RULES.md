@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.96"
+version: "2.7.97"
 status: current
 audience:
   - developers
@@ -150,7 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
-| GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
+| GNOME application wrapper (retired) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — pointer; `tree/` removed; **not** live product code |
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
 | Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
 | Repository single-pane file | `src/worktree/editor.rs` — Repository tab file surface (not Before/After) |
@@ -189,7 +189,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Project build context (AI) | [docs/project_build/](../docs/project_build/) — src map + continuity (org-v1 P2) |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
-**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary. Compile recipes that write the certificate pair exist (`src/build/certify.py`).
+**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. Do not compile anything under `docs/` as this product. Compile recipes that write the certificate pair exist (`src/build/certify.py`).
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -333,6 +333,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.97 | Wrapper map row is a pointer; `tree/` removed (2026-09-11) |
 | 2.7.96 | CLI-GUIDE map row; annex catalog dropped; cargo test verify row (not Domain A/B) (2026-09-11) |
 | 2.7.95 | Authority map product paths under `src/` (org-v1 P3) (2026-09-10) |
 | 2.7.94 | Continuity overlay + project_build src-map on the authority map (2026-09-10) |

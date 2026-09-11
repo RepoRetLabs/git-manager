@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.173.0"
+version: "1.174.0"
 status: current
 audience:
   - ai-agents
@@ -51,10 +51,11 @@ last_updated: "2026-09-11"
 | P4 | Split oversized modules into noun leaves | `done` | `61b8391` | window/ leaves; github+editor still oversized |
 | P5 | CLI-GUIDE owner; density; RULES map | `done` | `205a092` | [CLI-GUIDE.md](../CLI-GUIDE.md) |
 | P6 | Version honesty (new CHANGELOG section) | `done` | `cb0212c` | `0.2.0`; do not rewrite `0.1.0` date |
-| P7 | Wrapper dual tree + leftover icons | `active` | — | |
+| P7 | Wrapper dual tree + leftover icons | `done` | — | tree retired; leftover icons not shipped |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **P7** Wrapper `tree/` removed; leftover icons not shipped. Program complete next.
 - 2026-09-11 **P6** Package 0.2.0; new CHANGELOG section. P7 wrapper next.
 - 2026-09-11 **P5** CLI-GUIDE owner; landing/SECURITY/man density; annex catalog dropped. P6 version next.
 - 2026-09-10 Archived **nav-v1** (S1 `8154e3f`) and **foundations-v1**.

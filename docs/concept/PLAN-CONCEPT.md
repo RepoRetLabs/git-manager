@@ -65,7 +65,7 @@ sudo apt install \
   pkg-config meson ninja-build build-essential
 ```
 
-Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/debian/build-deb.sh`. Do not compile `docs/gnome-app-wrapper/tree/` as this product.
+Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/debian/build-deb.sh`. Do not compile anything under `docs/` as this product.
 
 ## 4. Next
 

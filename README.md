@@ -64,7 +64,7 @@ Vendor `.deb` (do not commit `.deb` files):
 ./packaging/debian/build-deb.sh
 ```
 
-Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) as this product. Language gates: [inventory](./kit/RULES.md#language-surface-inventory).
+Do not compile [docs/gnome-app-wrapper/](./docs/gnome-app-wrapper/README.md) or anything else under `docs/` as this product. Language gates: [inventory](./kit/RULES.md#language-surface-inventory).
 
 ### For maintainers
 

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.52"
+version: "0.1.53"
 status: current
 audience:
   - security
@@ -86,7 +86,6 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 |------|-------------|
 | **Version / host** | Linux (Debian 13), GTK 4 + libadwaita |
 | **Libraries** | Distro libgit2, GTK stack, libvte-2.91-gtk4, `libsoup-3.0-0` + glib-networking, and `libsecret-1-0` |
-| **Starter tree** | `docs/gnome-app-wrapper/tree/` is copy-out memory; do not compile it as this product |
 
 ---
 
@@ -102,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.53 | Dropped starter-tree runtime row; wrapper tree is gone (2026-09-11) |
 | 0.1.52 | Package version line 0.2.0 (2026-09-11) |
 | 0.1.51 | Density: trust table cites CLI-GUIDE; unique privilege/network/secrets/writes only (2026-09-11) |
 | 0.1.50 | GitHub sidebar **section** removed; tab enter still must not open sockets; clone/refresh stay on Ctrl+O GitHub expand |

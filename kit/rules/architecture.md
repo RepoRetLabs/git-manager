@@ -1,7 +1,7 @@
 ---
 title: Architecture and Boundaries
 description: Package composition, entry points, runtime separation, dependency policy, and source layout (cite files.md).
-version: "1.2.0"
+version: "1.2.1"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ./contracts.md
   - ./security.md
   - ./files.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # Architecture and Boundaries
@@ -55,7 +55,7 @@ Public automation surfaces (CLI, API, schema fields) must follow [contracts.md](
 | **Runtime separation** | Do not import Python from the Rust binary. Nautilus is GI inside Files. |
 | **Dependencies** | Distro shared libraries; `LIBGIT2_NO_VENDOR=1`; no WebKit / Electron / vendored libgit2. |
 | **Source layout** | [files.md](./files.md). Segments: `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `build`, `nautilus`. Live program: [docs/WORKBOARD.md](../../docs/WORKBOARD.md). |
-| **Never** | Product source under `docs/`; compile `docs/gnome-app-wrapper/tree/` as this binary |
+| **Never** | Product source under `docs/`; compile anything under `docs/` as this binary |
 
 ---
 
@@ -63,6 +63,7 @@ Public automation surfaces (CLI, API, schema fields) must follow [contracts.md](
 
 | Version | Notes |
 |---------|--------|
+| 1.2.1 | Never: no product compile under `docs/` (wrapper tree retired) (2026-09-11) |
 | 1.2.0 | Source-layout row cites files.md (kit 2.14.0); **This repository** overlay (one GTK process; Nautilus separate; historical crates/ until P3) |
 | 1.1.0 | Density restyle; rules unchanged |
 | 1.0.0 | Extracted from RULES 1.4.1 for kit 2.0; data/contract rules moved to contracts.md |

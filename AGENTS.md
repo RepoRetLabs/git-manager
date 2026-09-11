@@ -11,7 +11,7 @@ This project uses **repo-kit**. Portable law is under `kit/`. This file is a **p
 3. `kit/rules/contracts.md` — one canonical owner; update that owner in the **same change set** as behavior.
 4. `SECURITY.md` — privacy, credentials, v1 local-only; Restore is confirmed. Do not paste the trust table here.
 5. `docs/concept/PLAN-CONCEPT.md` — shipped stack/layout (not CLI-GUIDE or SECURITY). GUI/CLI: `CLI-GUIDE.md`.
-6. `docs/gnome-app-wrapper/README.md` — GNOME application starter; copy-out, do not compile as this product.
+6. `docs/gnome-app-wrapper/README.md` — retired pointer; do not compile `docs/` as this product.
 
 ## Working memory
 

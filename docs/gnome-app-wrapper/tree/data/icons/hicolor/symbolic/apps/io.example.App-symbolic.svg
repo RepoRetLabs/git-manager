@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <!-- Placeholder symbolic icon (currentColor). Replace before shipping. -->
-  <path fill="currentColor" d="M13.5 1.5c.828 0 1.5.672 1.5 1.5v10c0 .828-.672 1.5-1.5 1.5h-11C1.672 14.5 1 13.828 1 13V3c0-.828.672-1.5 1.5-1.5zM2.25 3.25h11.5v1.75H2.25zM8 11.25A2.25 2.25 0 1 0 8 6.75a2.25 2.25 0 0 0 0 4.5z"/>
-</svg>

@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, open org-v1 annex, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.38"
+version: "1.0.39"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 |--------|------|----------|---------|
 | Concept | `docs/concept/` | yes | Shipped stack/layout (architecture concept) |
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
-| GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Native GTK 4 + libadwaita starter tree (copy-out; not live product) |
+| GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
 | Plan | `docs/plan/` | yes | Open: [org-v1](./plan/org-v1/). Archaeology: [plan/archive](./plan/archive/) |
@@ -40,7 +40,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 2. Keep this index accurate when modules change.
 3. Prefer thin notes + links to L4 (`kit/RULES.md`, `SECURITY.md`).
 4. When a finding becomes a product promise, **promote** to the authority-map owner.
-5. Copy [gnome-app-wrapper/tree/](./gnome-app-wrapper/tree/) to the **product root** when instantiating; do not compile this `docs/` tree as the Git Manager binary.
+5. Do not compile [gnome-app-wrapper/](./gnome-app-wrapper/README.md) or anything else under `docs/` as this product. Living code is `src/`.
 
 ## Related
 

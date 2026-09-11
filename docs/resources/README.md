@@ -1,7 +1,7 @@
 ---
 title: "docs/resources/"
 description: Curated Debian policy maps and external citations for Git Manager. Guidance only; not L4 product contracts.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ./debian-application-policy.md
   - ./debian-os-policy.md
   - ../../SECURITY.md
-last_updated: "2026-09-04"
+last_updated: "2026-09-11"
 ---
 
 # docs/resources/
@@ -39,7 +39,7 @@ Curated resources for AI: in-repo paths and external citations with purpose.
 | [SECURITY.md](../../SECURITY.md) | Product trust boundary |
 | [certification/README.md](../../certification/README.md) | Pre/post compile self-attestation (pair when recipes exist) |
 | [docs/concept/PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) | Planned architecture |
-| [docs/gnome-app-wrapper/README.md](../gnome-app-wrapper/README.md) | GNOME application starter tree |
+| [docs/gnome-app-wrapper/README.md](../gnome-app-wrapper/README.md) | Retired wrapper pointer (not a second app) |
 
 ## External (citations)
 
