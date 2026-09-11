@@ -52,7 +52,7 @@ last_updated: "2026-09-11"
 | P5 | files_changes picker tail → picker.rs | `done` | `3702f26` | ≲ 1500 |
 | P6 | github noun leaves | `done` | `a4543c8` | continuity github |
 | P7 | editor noun leaves | `done` | `ccae7b6` | continuity editor |
-| P8 | git noun leaves | `done` | — | after P4 |
+| P8 | git noun leaves | `done` | `d1fecb9` | after P4 |
 
 ### Progress log (newest first, max ~15 lines)
 
