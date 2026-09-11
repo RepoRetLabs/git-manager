@@ -101,6 +101,7 @@ pub(crate) struct EditorPane {
     last_edit: Rc<Cell<Option<Instant>>>,
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
+    index_tools_progress: Rc<Cell<f64>>,
 }
 
 impl EditorPane {
@@ -611,6 +612,7 @@ impl EditorPane {
             last_edit: Rc::new(Cell::new(None)),
             md_index,
             show_index: Rc::new(Cell::new(settings::show_index(settings))),
+            index_tools_progress: Rc::new(Cell::new(0.0)),
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -850,12 +852,15 @@ impl EditorPane {
         self.sync_index_visible();
     }
 
-    fn sync_index_visible(&self) {
-        let show = self.show_index.get()
+    fn index_allowed(&self) -> bool {
+        self.show_index.get()
             && self.md_mode.is_visible()
             && self.md_view.get() != MdViewMode::Editor
-            && !self.tools_overlay.get();
-        self.md_index.widget().set_visible(show);
+    }
+
+    fn sync_index_visible(&self) {
+        self.md_index
+            .apply_tools_progress(self.index_tools_progress.get(), self.index_allowed());
     }
 
     pub(crate) fn toggle_index(&self) {
@@ -1364,6 +1369,15 @@ impl EditorPane {
             0.0
         };
         self.chrome_slide.set_progress(chrome);
+        self.index_tools_progress.set(progress);
+        self.sync_index_visible();
+    }
+
+    /// Docked Tools has no overlay spring: snap Index collapsed or restored.
+    pub(crate) fn snap_index_tools_collapsed(&self, collapsed: bool) {
+        self.index_tools_progress
+            .set(if collapsed { 1.0 } else { 0.0 });
+        self.sync_index_visible();
     }
 
     /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.

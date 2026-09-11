@@ -494,15 +494,16 @@ fn t52_show_index_schema_and_ctrl_i() {
 #[test]
 fn t54_index_hides_completely_when_tools_overlay_open() {
     const EDITOR: &str = include_str!("editor.rs");
-    let vis = EDITOR.find("fn sync_index_visible").expect("sync index");
-    let vis_body = &EDITOR[vis..vis + 280];
-    assert!(vis_body.contains("tools_overlay.get()"));
-    assert!(vis_body.contains("set_visible(show)"));
-    let overlay = EDITOR
-        .find("pub(crate) fn on_tools_overlay")
-        .expect("overlay");
-    let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+    let progress = EDITOR
+        .find("pub(crate) fn set_tools_progress")
+        .expect("progress");
+    let body = &EDITOR[progress..EDITOR.find("fn find_bar_revealed").expect("find")];
+    assert!(body.contains("index_tools_progress.set(progress)"));
     assert!(body.contains("sync_index_visible()"));
+    assert!(body.contains("fn snap_index_tools_collapsed"));
+    const HOST: &str = include_str!("../app/window/tools_host.rs");
+    assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));
+    assert!(HOST.contains("tools_preview_slide_animates"));
 }
 
 #[test]

@@ -14,7 +14,16 @@ pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
 /// Index row flash after a click.
 pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 
-const INDEX_WIDTH: i32 = 192;
+/// Natural Index column width. Tools overlay progress 0→1 collapses this to 0.
+pub const INDEX_WIDTH: i32 = 192;
+
+/// Column width for the Tools overlay spring (`progress` 0 idle, 1 half, 2 full).
+/// Index is gone once the overlay reaches half, matching Temporary Tools.
+#[must_use]
+pub fn index_width_for_tools_progress(progress: f64) -> i32 {
+    let t = progress.clamp(0.0, 1.0);
+    ((1.0 - t) * f64::from(INDEX_WIDTH)).round() as i32
+}
 
 /// One Index row: ATX/setext heading from the IR.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,6 +127,7 @@ impl MdIndex {
         root.add_css_class("md-index");
         root.set_hexpand(false);
         root.set_vexpand(true);
+        root.set_overflow(gtk::Overflow::Hidden);
         root.set_size_request(INDEX_WIDTH, -1);
         root.append(&heading);
         root.append(&empty);
@@ -158,6 +168,18 @@ impl MdIndex {
     #[must_use]
     pub fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    /// Collapse with the Tools overlay spring. `allowed` is pref + markdown Viewer/Split.
+    pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
+        let width = index_width_for_tools_progress(progress);
+        if !allowed || width < 1 {
+            self.root.set_visible(false);
+            self.root.set_size_request(INDEX_WIDTH, -1);
+            return;
+        }
+        self.root.set_visible(true);
+        self.root.set_size_request(width, -1);
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {
@@ -272,5 +294,14 @@ mod tests {
         assert_eq!(centered_scroll_value(80.0, 20.0, 200.0, 1000.0), 0.0);
         assert!((centered_scroll_value(500.0, 20.0, 200.0, 1000.0) - 410.0).abs() < 1e-9);
         assert_eq!(centered_scroll_value(980.0, 20.0, 200.0, 1000.0), 800.0);
+    }
+
+    #[test]
+    fn t55_index_width_tracks_tools_progress() {
+        assert_eq!(index_width_for_tools_progress(0.0), INDEX_WIDTH);
+        assert_eq!(index_width_for_tools_progress(1.0), 0);
+        assert_eq!(index_width_for_tools_progress(2.0), 0);
+        assert_eq!(index_width_for_tools_progress(0.5), INDEX_WIDTH / 2);
+        assert!(index_width_for_tools_progress(0.25) > index_width_for_tools_progress(0.75));
     }
 }
