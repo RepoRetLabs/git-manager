@@ -2,6 +2,7 @@
 
 pub(crate) mod editor;
 pub(crate) mod editor_scroll;
+pub(crate) mod md_index;
 pub(crate) mod preview_scroll;
 pub(crate) mod scroll_gate;
 pub(crate) mod scroll_sync;

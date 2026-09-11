@@ -708,6 +708,13 @@ pub(crate) fn wire_window(
             move |_, _| reload.editor.set_md_view(editor::MdViewMode::Editor)
         ));
         window.add_action(&md_view_editor);
+        let toggle_index = gio::SimpleAction::new("toggle-index", None);
+        toggle_index.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.toggle_index()
+        ));
+        window.add_action(&toggle_index);
     }
     {
         debug_assert_eq!(

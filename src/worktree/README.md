@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - developers
@@ -35,6 +35,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
+| `md_index.rs` | Heading Index list (follow, click lock/flash) |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

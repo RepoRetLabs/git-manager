@@ -32,6 +32,11 @@
       <summary>Synchronize scrolling</summary>
       <description>When true, Editor and Viewer scroll positions stay aligned in markdown split view (heading span at 20% viewport y). Default true. Off in Viewer-only and Editor-only.</description>
     </key>
+    <key name="show-index" type="b">
+      <default>true</default>
+      <summary>Show Index</summary>
+      <description>When true, the markdown heading Index is shown on the Files work page (Viewer and Split). Default true. Ctrl+I toggles this key.</description>
+    </key>
     <key name="recent-repositories" type="as">
       <default>[]</default>
       <summary>Recent repository paths</summary>

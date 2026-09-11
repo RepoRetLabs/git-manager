@@ -441,3 +441,62 @@ fn t45_after_caret_window_wheel_uses_align_cue() {
     assert!(body.contains("editor_scroll_anchor"));
     assert!(EDITOR.contains("last_edit.set(Some(Instant::now()))"));
 }
+
+#[test]
+fn t47_follow_uses_same_flush_sample() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let flush = EDITOR.find("fn flush_editor_scroll").expect("flush");
+    let body = &EDITOR[flush..flush + 900];
+    assert!(body.contains("current_heading()"));
+    assert!(body.contains("follow_heading"));
+    assert!(body.contains("apply_anchor_to_viewer"));
+}
+
+#[test]
+fn t49_index_list_scroll_does_not_move_document() {
+    const INDEX: &str = include_str!("md_index.rs");
+    assert!(!INDEX.contains("apply_anchor_to_editor"));
+    assert!(!INDEX.contains("apply_anchor_to_preview"));
+    assert!(!INDEX.contains("push_scroll_sync"));
+    assert!(INDEX.contains("connect_row_activated"));
+}
+
+#[test]
+fn t50_click_lock_places_heading_at_align() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("fn reveal_heading"));
+    assert!(EDITOR.contains("md_index::REVEAL_LOCK"));
+    assert!(EDITOR.contains("ScrollAnchor::heading(line, line, 0.0)"));
+    assert!(include_str!("md_index.rs").contains("from_millis(280)"));
+}
+
+#[test]
+fn t51_click_flash_is_one_second() {
+    const INDEX: &str = include_str!("md_index.rs");
+    assert!(INDEX.contains("OUTLINE_FLASH"));
+    assert!(INDEX.contains("from_millis(1000)"));
+    assert!(INDEX.contains("flash_row"));
+}
+
+#[test]
+fn t52_show_index_schema_and_ctrl_i() {
+    const SCHEMA: &str = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+    assert!(SCHEMA.contains("<key name=\"show-index\" type=\"b\">"));
+    assert!(SCHEMA.contains("<default>true</default>"));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("fn toggle_index"));
+    assert!(EDITOR.contains("KEY_SHOW_INDEX"));
+    assert!(EDITOR.contains("MdViewMode::Editor"));
+    assert!(include_str!("../app/window/session_bind.rs").contains("toggle-index"));
+    assert!(include_str!("../main.rs").contains("win.toggle-index"));
+}
+
+#[test]
+fn t53_index_is_on_markdown_work_page() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("work_page.append(md_index.widget())"));
+    assert!(EDITOR.contains("pages.add_named(&work_page, Some(\"work\"))"));
+    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    assert!(!TREE.contains("md_index"));
+    assert!(!TREE.contains("MdIndex"));
+}

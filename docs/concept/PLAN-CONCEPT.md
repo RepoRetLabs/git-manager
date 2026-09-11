@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — architecture"
 description: Shipped GTK 4 stack, window layout (Files | GitHub | History), and Debian/Cargo dependencies. Not CLI-GUIDE and not SECURITY.
-version: "1.2.1"
+version: "1.2.2"
 status: current
 audience:
   - developers
@@ -47,7 +47,7 @@ Do not use the crate versions in old notes as a pin — [Cargo.toml](../../Cargo
 ┌─────────────────────────────────────────────────────────────┐
 │  HeaderBar: F9 sidebar · branch · path (Ctrl+O) · Tools F4  │
 │  ┌──────────────┬─────────────────────────────────────────┐ │
-│  │ Files        │  Files: editor ./<rel>                  │ │
+│  │ Files        │  Files: Index | Viewer | Editor         │ │
 │  │ GitHub       │  GitHub/History: Before | After         │ │
 │  │ History      │  Tools overlay (VTE tabs) when open     │ │
 │  └──────────────┴─────────────────────────────────────────┘ │

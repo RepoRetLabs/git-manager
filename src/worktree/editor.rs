@@ -17,7 +17,9 @@ use sourceview5::prelude::*;
 
 use crate::chrome;
 use crate::markdown::{self, MdInline};
-use crate::settings::{self, KEY_SCROLL_SYNC, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::settings::{
+    self, KEY_SCROLL_SYNC, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
+};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
@@ -32,6 +34,7 @@ mod md_preview;
 pub(crate) use md_preview::*;
 
 use super::editor_scroll;
+use super::md_index::{self, MdIndex};
 use super::preview_scroll;
 use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::ScrollAnchor;
@@ -96,6 +99,8 @@ pub(crate) struct EditorPane {
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
+    md_index: MdIndex,
+    show_index: Rc<Cell<bool>>,
 }
 
 impl EditorPane {
@@ -510,9 +515,15 @@ impl EditorPane {
         // Editor first so Viewer paints on top while Editor tucks underneath.
         md_split.append(&scroll);
         md_split.append(&md_scroll);
+        let md_index = MdIndex::new();
+        let work_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        work_page.set_hexpand(true);
+        work_page.set_vexpand(true);
+        work_page.append(md_index.widget());
+        work_page.append(&md_split);
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
-        pages.add_named(&md_split, Some("work"));
+        pages.add_named(&work_page, Some("work"));
         pages.add_named(&binary, Some("binary"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
@@ -598,6 +609,8 @@ impl EditorPane {
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
+            md_index,
+            show_index: Rc::new(Cell::new(settings::show_index(settings))),
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -654,6 +667,11 @@ impl EditorPane {
             }
         ));
         pane.wire_markdown_scroll(settings);
+        pane.md_index.connect_jump({
+            let pane = pane.clone();
+            move |line| pane.reveal_heading(line)
+        });
+        pane.sync_index_visible();
         pane
     }
 
@@ -682,6 +700,13 @@ impl EditorPane {
                 pane.push_scroll_sync();
             }
         });
+        settings.connect_changed(Some(KEY_SHOW_INDEX), {
+            let pane = self.clone();
+            move |settings, _| {
+                pane.show_index.set(settings.boolean(KEY_SHOW_INDEX));
+                pane.sync_index_visible();
+            }
+        });
     }
 
     #[must_use]
@@ -704,7 +729,7 @@ impl EditorPane {
         if self.scroll_lock.get() {
             return;
         }
-        if !self.scroll_sync_live() {
+        if !self.md_mode.is_visible() || !self.editor_visible() {
             return;
         }
         if self.scroll_gate.borrow_mut().on_pulse() != ScrollCue::Flush {
@@ -719,7 +744,7 @@ impl EditorPane {
     }
 
     fn flush_editor_scroll(&self) {
-        if self.scroll_lock.get() || !self.scroll_sync_live() {
+        if self.scroll_lock.get() {
             return;
         }
         let lines = self.heading_line_numbers();
@@ -728,6 +753,10 @@ impl EditorPane {
         } else {
             editor_scroll::editor_scroll_anchor(&self.view, &lines)
         };
+        self.md_index.follow_heading(anchor.current_heading());
+        if !self.scroll_sync_live() {
+            return;
+        }
         if anchor == self.last_anchor.get() {
             return;
         }
@@ -745,7 +774,7 @@ impl EditorPane {
             self.viewer_ignore.set(ignore.saturating_sub(1));
             return;
         }
-        if self.scroll_lock.get() || !self.scroll_sync_live() {
+        if self.scroll_lock.get() || !self.preview_visible() {
             return;
         }
         if self.viewer_queued.get() {
@@ -760,12 +789,16 @@ impl EditorPane {
     }
 
     fn flush_viewer_scroll(&self) {
-        if self.scroll_lock.get() || !self.scroll_sync_live() {
+        if self.scroll_lock.get() || !self.preview_visible() {
             return;
         }
         let points = self.viewer_heading_points();
         let anchor =
             preview_scroll::preview_scroll_anchor(&self.md_nav.md_scroll, &self.md_box, &points);
+        self.md_index.follow_heading(anchor.current_heading());
+        if !self.scroll_sync_live() {
+            return;
+        }
         if anchor == self.last_anchor.get() {
             return;
         }
@@ -809,6 +842,62 @@ impl EditorPane {
             .iter()
             .map(|(line, _)| *line)
             .collect()
+    }
+
+    fn refresh_index(&self) {
+        self.md_index
+            .set_headings(md_index::entries_from_markdown(&self.buffer_text()));
+        self.sync_index_visible();
+    }
+
+    fn sync_index_visible(&self) {
+        let show = self.show_index.get()
+            && self.md_mode.is_visible()
+            && self.md_view.get() != MdViewMode::Editor;
+        self.md_index.widget().set_visible(show);
+    }
+
+    pub(crate) fn toggle_index(&self) {
+        if !self.md_mode.is_visible() {
+            return;
+        }
+        let next = !self.show_index.get();
+        self.show_index.set(next);
+        if let Some(settings) = settings::load() {
+            let _ = settings.set_boolean(KEY_SHOW_INDEX, next);
+        }
+        self.sync_index_visible();
+    }
+
+    fn reveal_heading(&self, line: u32) {
+        let anchor = ScrollAnchor::heading(line, line, 0.0);
+        self.scroll_lock.set(true);
+        self.viewer_ignore.set(2);
+        if self.preview_visible() {
+            let points = self.viewer_heading_points();
+            preview_scroll::apply_anchor_to_preview(
+                &self.md_nav.md_scroll,
+                &self.md_box,
+                &points,
+                anchor,
+            );
+        }
+        if self.editor_visible() {
+            if let Some(adj) = self.view.vadjustment() {
+                editor_scroll::apply_anchor_to_editor(
+                    &self.view,
+                    &adj,
+                    &self.heading_line_numbers(),
+                    anchor,
+                );
+            }
+        }
+        self.last_anchor.set(anchor);
+        self.md_index.follow_heading(Some(line));
+        let pane = self.clone();
+        glib::timeout_add_local_once(md_index::REVEAL_LOCK, move || {
+            pane.scroll_lock.set(false);
+        });
     }
 
     /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
@@ -1009,6 +1098,8 @@ impl EditorPane {
         self.md_mode_sizer.set_visible(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
+        self.md_index.set_headings(Vec::new());
+        self.sync_index_visible();
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("none");
     }
@@ -1029,6 +1120,8 @@ impl EditorPane {
         self.md_mode_sizer.set_visible(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
+        self.md_index.set_headings(Vec::new());
+        self.sync_index_visible();
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
     }
@@ -1080,6 +1173,8 @@ impl EditorPane {
             self.pages.set_visible_child_name("work");
             self.md_nav.md_scroll.set_visible(false);
             self.file_scroll.set_visible(true);
+            self.md_index.set_headings(Vec::new());
+            self.sync_index_visible();
             let view = self.view.clone();
             glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
         }
@@ -1090,6 +1185,7 @@ impl EditorPane {
         let text = self.buffer_text();
         fill_markdown_preview(&self.md_box, &text, &self.md_nav);
         self.md_painted.replace(Some(text));
+        self.refresh_index();
     }
 
     fn show_source_page(&self) {
@@ -1157,6 +1253,7 @@ impl EditorPane {
             if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                 fill_markdown_preview(&self.md_box, &text, &self.md_nav);
                 self.md_painted.replace(Some(text));
+                self.refresh_index();
             }
         }
         if mode == MdViewMode::Split {
@@ -1166,6 +1263,7 @@ impl EditorPane {
         if mode == MdViewMode::Editor {
             self.view.grab_focus();
         }
+        self.sync_index_visible();
         self.sync_md_view_buttons();
     }
 
@@ -1187,9 +1285,11 @@ impl EditorPane {
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
                     self.md_painted.replace(Some(text));
+                    self.refresh_index();
                 }
             }
         }
+        self.sync_index_visible();
         self.sync_md_view_buttons();
     }
 

@@ -857,7 +857,7 @@ fn t9_editor_stack_has_markdown_page() {
         include_str!("../worktree/md_split.rs"),
         include_str!("../worktree/policy.rs"),
     );
-    assert!(EDITOR.contains("pages.add_named(&md_split, Some(\"work\"))"));
+    assert!(EDITOR.contains("pages.add_named(&work_page, Some(\"work\"))"));
     assert!(EDITOR.contains("md_split.append(&scroll)"));
     assert!(EDITOR.contains("md_split.append(&md_scroll)"));
 }

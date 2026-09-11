@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.1"
+version: "0.1.2"
 status: current
 audience:
   - developers
@@ -81,7 +81,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 
 | Tab | Role |
 |-----|------|
-| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. Create/delete/copy/paste/rename/drop are jailed off `.git` |
+| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (Ctrl+I, GSettings `show-index`) lists headings beside Viewer/Split; clicking a row places it at 20% in both visible panes. Create/delete/copy/paste/rename/drop are jailed off `.git` |
 | **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 
@@ -100,7 +100,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
 | **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push) |
 | **Open Repository…** / **Close Repository** | No | Close does not quit |
-| **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**), wrap, projects folder, public GitHub App client ID |
+| **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
 
 ## Shortcuts
 
@@ -111,6 +111,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | F4 / Ctrl+] | Toggle Tools pane |
 | Ctrl+Shift+T | New Tools tab |
 | Ctrl+= | Cycle Tools sessions |
+| Ctrl+I | Toggle markdown heading Index |
 | Ctrl+S | Save open Files-tab buffer |
 | Ctrl+F / Ctrl+H | Find / Replace (buffer only until Save) |
 | Ctrl+Enter | Confirm commit (GitHub tab composer) |

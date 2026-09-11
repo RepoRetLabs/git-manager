@@ -12,8 +12,8 @@ use gtk::prelude::{Cast, SettingsExtManual, WidgetExt};
 
 use crate::recents;
 use crate::settings::{
-    self, KEY_GITHUB_CLIENT_ID, KEY_LINE_CHANGE_ONLY, KEY_SCROLL_SYNC, KEY_SHOW_LINE_NUMBERS,
-    KEY_WRAP_TEXT,
+    self, KEY_GITHUB_CLIENT_ID, KEY_LINE_CHANGE_ONLY, KEY_SCROLL_SYNC, KEY_SHOW_INDEX,
+    KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
@@ -57,6 +57,12 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
         .bind(KEY_SCROLL_SYNC, &scroll_sync, "active")
         .build();
     display.add(&scroll_sync);
+    let show_index = adw::SwitchRow::builder()
+        .title("Show Index")
+        .subtitle("Heading list beside markdown Viewer and Split")
+        .build();
+    settings.bind(KEY_SHOW_INDEX, &show_index, "active").build();
+    display.add(&show_index);
     page.add(&display);
 
     let wrap = adw::PreferencesGroup::builder().title("Line Wrap").build();
