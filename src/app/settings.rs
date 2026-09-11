@@ -19,7 +19,7 @@ pub const KEY_WRAP_TEXT: &str = "wrap-text";
 pub const KEY_LINE_CHANGE_ONLY: &str = "line-change-only";
 /// Split Editor/Viewer heading-span scroll sync. Default on.
 pub const KEY_SCROLL_SYNC: &str = "scroll-sync";
-/// Markdown heading Index on the Files work page. Default on. Ctrl+I toggles.
+/// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+I toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
 pub const KEY_PROJECTS_FOLDER: &str = "projects-folder";
@@ -163,12 +163,12 @@ pub fn scroll_sync(settings: Option<&gio::Settings>) -> bool {
         .unwrap_or(true)
 }
 
-/// Heading Index visibility. Default true when settings are missing.
+/// Heading Index visibility. Default false when settings are missing.
 #[must_use]
 pub fn show_index(settings: Option<&gio::Settings>) -> bool {
     settings
         .map(|settings| settings.boolean(KEY_SHOW_INDEX))
-        .unwrap_or(true)
+        .unwrap_or(false)
 }
 
 /// Trim a public GitHub login. Empty after trim is signed out. Token-shaped values are refused.

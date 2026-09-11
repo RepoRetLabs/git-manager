@@ -185,7 +185,7 @@ fn t13_buffer_dirty_iff_bytes_differ() {
 #[test]
 fn t77_file_actions_css_has_no_invalid_properties() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    let start = CSS.find(".file-actions-sizer {").expect("sizer");
+    let start = CSS.find(".md-index-toggle-sizer {").expect("index sizer");
     let end = CSS.find("/* Repository markdown Preview").expect("preview");
     let slice = &CSS[start..end];
     assert!(!slice.contains("max-width"), "{slice}");
@@ -482,13 +482,22 @@ fn t51_click_flash_is_one_second() {
 fn t52_show_index_schema_and_ctrl_i() {
     const SCHEMA: &str = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
     assert!(SCHEMA.contains("<key name=\"show-index\" type=\"b\">"));
-    assert!(SCHEMA.contains("<default>true</default>"));
+    let key = SCHEMA
+        .split("<key name=\"show-index\"")
+        .nth(1)
+        .expect("key");
+    assert!(key.contains("<default>false</default>"));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("fn toggle_index"));
     assert!(EDITOR.contains("KEY_SHOW_INDEX"));
     assert!(EDITOR.contains("MdViewMode::Editor"));
+    assert!(EDITOR.contains("md-index-toggle"));
+    assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
+    assert!(EDITOR.contains("header_bar.prepend(&index_sizer)"));
+    assert!(EDITOR.contains("fn header_index_toggle"));
     assert!(include_str!("../app/window/session_bind.rs").contains("toggle-index"));
     assert!(include_str!("../main.rs").contains("win.toggle-index"));
+    assert!(include_str!("../app/settings.rs").contains("unwrap_or(false)"));
 }
 
 #[test]

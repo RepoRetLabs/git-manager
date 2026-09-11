@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::gio;
+use gtk::gio::prelude::SettingsExtManual;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
@@ -77,6 +78,8 @@ pub(crate) struct EditorPane {
     file_actions: gtk::Box,
     file_actions_sizer: gtk::Box,
     file_actions_hot: Rc<Cell<bool>>,
+    index_btn: gtk::ToggleButton,
+    index_sizer: gtk::Box,
     md_split_layout: MdSplitLayout,
     md_split: gtk::Box,
     chrome_slide: PreviewSlideLayout,
@@ -196,7 +199,14 @@ impl EditorPane {
         file_actions_sizer.add_css_class("file-actions-sizer");
         file_actions_sizer.set_valign(gtk::Align::Center);
         file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD);
+        let index_btn = header_index_toggle(&chrome::tooltip_with_shortcut("Index", "<Control>i"));
+        index_btn.set_active(settings::show_index(settings));
+        let index_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        index_sizer.add_css_class("md-index-toggle-sizer");
+        index_sizer.set_valign(gtk::Align::Center);
+        index_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
+        header_bar.prepend(&index_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);
         header_row.set_hexpand(true);
@@ -208,31 +218,29 @@ impl EditorPane {
         header_row.set_child(Some(&header_bar));
         header_row.add_overlay(&file_actions);
         header_row.set_clip_overlay(&file_actions, false);
+        header_row.add_overlay(&index_btn);
+        header_row.set_clip_overlay(&index_btn, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
         header_row.connect_get_child_position(clone!(
             #[strong]
-            md_mode,
-            #[strong]
             md_mode_sizer,
             #[strong]
-            file_actions,
-            #[strong]
             file_actions_sizer,
+            #[strong]
+            index_sizer,
             move |overlay, child| {
-                let (slot, widget, from_end) = if child.has_css_class("md-mode") {
-                    (md_mode_sizer.compute_bounds(overlay)?, &md_mode, true)
+                let (slot, from_end) = if child.has_css_class("md-mode") {
+                    (md_mode_sizer.compute_bounds(overlay)?, true)
+                } else if child.has_css_class("md-index-toggle") {
+                    (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-actions") {
-                    (
-                        file_actions_sizer.compute_bounds(overlay)?,
-                        &file_actions,
-                        false,
-                    )
+                    (file_actions_sizer.compute_bounds(overlay)?, false)
                 } else {
                     return None;
                 };
-                let (_, nat_w, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
-                let (_, nat_h, _, _) = widget.measure(gtk::Orientation::Vertical, -1);
+                let (_, nat_w, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
+                let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
                 let w = nat_w.max(1);
                 let h = nat_h.max(1);
                 let x = if from_end {
@@ -613,6 +621,8 @@ impl EditorPane {
             file_actions,
             file_actions_sizer,
             file_actions_hot: Rc::new(Cell::new(false)),
+            index_btn,
+            index_sizer,
             md_split_layout,
             md_split,
             chrome_slide,
@@ -699,6 +709,27 @@ impl EditorPane {
             let pane = pane.clone();
             move |line| pane.reveal_heading(line)
         });
+        if let Some(settings) = settings {
+            settings
+                .bind(KEY_SHOW_INDEX, &pane.index_btn, "active")
+                .build();
+        } else {
+            pane.index_btn.connect_toggled(clone!(
+                #[strong]
+                pane,
+                move |btn| {
+                    if pane.md_view_syncing.get() {
+                        return;
+                    }
+                    let next = btn.is_active();
+                    if next == pane.show_index.get() {
+                        return;
+                    }
+                    pane.show_index.set(next);
+                    pane.sync_index_visible();
+                }
+            ));
+        }
         pane.sync_index_visible();
         pane
     }
@@ -890,6 +921,15 @@ impl EditorPane {
         self.md_index.apply_tools_progress(progress, allowed);
         self.preview_slide
             .set_progress(if allowed { progress } else { 1.0 });
+        let chrome = self.md_mode.is_visible();
+        self.index_btn.set_visible(chrome);
+        self.index_sizer.set_visible(chrome);
+        if self.index_btn.is_active() != self.show_index.get() {
+            self.md_view_syncing.set(true);
+            self.index_btn.set_active(self.show_index.get());
+            self.md_view_syncing.set(false);
+        }
+        self.header_row.queue_allocate();
     }
 
     pub(crate) fn toggle_index(&self) {
@@ -1568,6 +1608,21 @@ fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
         .visible(false)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    btn
+}
+
+fn header_index_toggle(tooltip: &str) -> gtk::ToggleButton {
+    let image = gtk::Image::from_icon_name("view-list-symbolic");
+    image.set_pixel_size(16);
+    let btn = gtk::ToggleButton::builder()
+        .child(&image)
+        .has_frame(false)
+        .tooltip_text(tooltip)
+        .css_classes(["flat", "circular", "md-index-toggle"])
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("Index".into())]);
     btn
 }
 

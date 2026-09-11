@@ -59,7 +59,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     display.add(&scroll_sync);
     let show_index = adw::SwitchRow::builder()
         .title("Show Index")
-        .subtitle("Heading list beside markdown Viewer and Split")
+        .subtitle("Heading list beside markdown Viewer and Split (header button or Ctrl+I)")
         .build();
     settings.bind(KEY_SHOW_INDEX, &show_index, "active").build();
     display.add(&show_index);
