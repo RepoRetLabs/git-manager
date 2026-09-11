@@ -230,7 +230,9 @@ impl PreviewPane {
             ),
             target,
         );
-        anim.set_clamp(to < 0.5);
+        // Clamp open and close: unclamped open overshoots past 1 and reflows
+        // Editor/Viewer every extra frame. Close was already clamped (smooth).
+        anim.set_clamp(true);
         let gen = self.slide_gen.get();
         anim.connect_done(clone!(
             #[strong]

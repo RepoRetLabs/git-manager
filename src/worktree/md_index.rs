@@ -5,7 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::glib;
+use gtk::graphene;
+use gtk::gsk;
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
 
 use crate::markdown::{self, MdBlock};
 
@@ -14,15 +17,109 @@ pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
 /// Index row flash after a click.
 pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 
-/// Natural Index column width. Tools overlay progress 0→1 collapses this to 0.
+/// Natural Index column width. Tools overlay progress 0→1 slides this away.
 pub const INDEX_WIDTH: i32 = 192;
 
-/// Column width for the Tools overlay spring (`progress` 0 idle, 1 half, 2 full).
-/// Index is gone once the overlay reaches half, matching Temporary Tools.
+/// 0 idle … 1 fully off (Tools overlay half). Extra overlay progress stays 1.
 #[must_use]
+pub fn index_slide_t(progress: f64) -> f64 {
+    progress.clamp(0.0, 1.0)
+}
+
+/// Translate Index content left with the Tools spring. Layout width stays
+/// [`INDEX_WIDTH`] until rest so Viewer/Editor do not wrap every frame.
+#[must_use]
+pub fn index_slide_x(progress: f64) -> f64 {
+    -index_slide_t(progress) * f64::from(INDEX_WIDTH)
+}
+
+/// Column is in the work-page box only while the slide has not reached rest-off.
+#[must_use]
+pub fn index_column_visible(progress: f64) -> bool {
+    index_slide_t(progress) < 0.999
+}
+
+/// Rest column width (full or gone). Live frames keep [`INDEX_WIDTH`].
+#[must_use]
+#[cfg(test)]
 pub fn index_width_for_tools_progress(progress: f64) -> i32 {
-    let t = progress.clamp(0.0, 1.0);
-    ((1.0 - t) * f64::from(INDEX_WIDTH)).round() as i32
+    if index_column_visible(progress) {
+        INDEX_WIDTH
+    } else {
+        0
+    }
+}
+
+mod index_slide_layout {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct IndexSlideLayout {
+        pub slide: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for IndexSlideLayout {
+        const NAME: &'static str = "GitManagerIndexSlideLayout";
+        type Type = super::IndexSlideLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for IndexSlideLayout {}
+
+    impl LayoutManagerImpl for IndexSlideLayout {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            widget
+                .first_child()
+                .map(|child| child.measure(orientation, for_size))
+                .unwrap_or((0, 0, -1, -1))
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+            let Some(child) = widget.first_child() else {
+                return;
+            };
+            if !child.should_layout() {
+                return;
+            }
+            let mut x = index_slide_x(self.slide.get());
+            if widget.direction() == gtk::TextDirection::Rtl {
+                x = -x;
+            }
+            let transform = if x.abs() < 0.5 {
+                None
+            } else {
+                Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.0)))
+            };
+            child.allocate(INDEX_WIDTH.max(width), height, baseline, transform);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct IndexSlideLayout(ObjectSubclass<index_slide_layout::IndexSlideLayout>)
+        @extends gtk::LayoutManager;
+}
+
+impl IndexSlideLayout {
+    fn new() -> Self {
+        glib::Object::new()
+    }
+
+    fn set_slide(&self, slide: f64) {
+        let slide = index_slide_t(slide);
+        let imp = self.imp();
+        if (imp.slide.get() - slide).abs() < 0.001 {
+            return;
+        }
+        imp.slide.set(slide);
+        self.layout_changed();
+    }
 }
 
 /// One Index row: ATX/setext heading from the IR.
@@ -80,7 +177,8 @@ pub fn centered_scroll_value(row_y: f64, row_height: f64, page: f64, upper: f64)
 /// Sidebar list of document headings. Click reports the 1-based source line.
 #[derive(Clone)]
 pub struct MdIndex {
-    root: gtk::Box,
+    host: gtk::Box,
+    slide: IndexSlideLayout,
     list: gtk::ListBox,
     empty: gtk::Label,
     scrolled: gtk::ScrolledWindow,
@@ -122,18 +220,26 @@ impl MdIndex {
             .hexpand(true)
             .vexpand(true)
             .build();
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        root.add_css_class("sidebar");
-        root.add_css_class("md-index");
-        root.set_hexpand(false);
-        root.set_vexpand(true);
-        root.set_overflow(gtk::Overflow::Hidden);
-        root.set_size_request(INDEX_WIDTH, -1);
-        root.append(&heading);
-        root.append(&empty);
-        root.append(&scrolled);
+        let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        inner.add_css_class("sidebar");
+        inner.add_css_class("md-index");
+        inner.set_hexpand(false);
+        inner.set_vexpand(true);
+        inner.set_size_request(INDEX_WIDTH, -1);
+        inner.append(&heading);
+        inner.append(&empty);
+        inner.append(&scrolled);
+        let slide = IndexSlideLayout::new();
+        let host = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        host.set_overflow(gtk::Overflow::Hidden);
+        host.set_hexpand(false);
+        host.set_vexpand(true);
+        host.set_size_request(INDEX_WIDTH, -1);
+        host.set_layout_manager(Some(slide.clone()));
+        host.append(&inner);
         let index = Self {
-            root,
+            host,
+            slide,
             list,
             empty,
             scrolled,
@@ -167,19 +273,21 @@ impl MdIndex {
 
     #[must_use]
     pub fn widget(&self) -> &gtk::Box {
-        &self.root
+        &self.host
     }
 
-    /// Collapse with the Tools overlay spring. `allowed` is pref + markdown Viewer/Split.
+    /// Slide with the Tools overlay spring. Column width is committed only at
+    /// rest so markdown wrap does not run every frame.
     pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
-        let width = index_width_for_tools_progress(progress);
-        if !allowed || width < 1 {
-            self.root.set_visible(false);
-            self.root.set_size_request(INDEX_WIDTH, -1);
+        if !allowed || !index_column_visible(progress) {
+            self.host.set_visible(false);
+            self.slide.set_slide(0.0);
+            self.host.set_size_request(INDEX_WIDTH, -1);
             return;
         }
-        self.root.set_visible(true);
-        self.root.set_size_request(width, -1);
+        self.host.set_visible(true);
+        self.host.set_size_request(INDEX_WIDTH, -1);
+        self.slide.set_slide(progress);
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {
@@ -299,9 +407,12 @@ mod tests {
     #[test]
     fn t55_index_width_tracks_tools_progress() {
         assert_eq!(index_width_for_tools_progress(0.0), INDEX_WIDTH);
+        assert_eq!(index_width_for_tools_progress(0.5), INDEX_WIDTH);
         assert_eq!(index_width_for_tools_progress(1.0), 0);
         assert_eq!(index_width_for_tools_progress(2.0), 0);
-        assert_eq!(index_width_for_tools_progress(0.5), INDEX_WIDTH / 2);
-        assert!(index_width_for_tools_progress(0.25) > index_width_for_tools_progress(0.75));
+        assert!((index_slide_x(0.0) - 0.0).abs() < 1e-9);
+        assert!((index_slide_x(1.0) + f64::from(INDEX_WIDTH)).abs() < 1e-9);
+        assert!(index_column_visible(0.5));
+        assert!(!index_column_visible(1.0));
     }
 }

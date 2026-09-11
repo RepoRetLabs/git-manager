@@ -501,6 +501,9 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(body.contains("index_tools_progress.set(progress)"));
     assert!(body.contains("sync_index_visible()"));
     assert!(body.contains("fn snap_index_tools_collapsed"));
+    const INDEX: &str = include_str!("md_index.rs");
+    assert!(INDEX.contains("index_slide_x"));
+    assert!(INDEX.contains("IndexSlideLayout"));
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));
     assert!(HOST.contains("tools_preview_slide_animates"));

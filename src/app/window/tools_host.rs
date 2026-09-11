@@ -71,8 +71,9 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
     if want_show {
         start_tools_width_sync(reload);
         sync_tools_pane_width(reload);
-        grab_tools_terminal_focus(reload);
         tools_split_enable_content(split, mode);
+        let focus = reload.clone();
+        glib::idle_add_local_once(move || grab_tools_terminal_focus(&focus));
     } else {
         reload.tools_extent_sig.set(0);
     }
