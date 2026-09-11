@@ -50,9 +50,15 @@ fn t2_parse_atx_headings_and_paragraph() {
     let blocks = parse_markdown(src);
     let mut levels = Vec::new();
     for block in &blocks {
-        if let MdBlock::Heading { level, children } = block {
+        if let MdBlock::Heading {
+            level,
+            children,
+            line,
+        } = block
+        {
             levels.push(*level);
             assert!(!children.is_empty());
+            assert!(*line >= 1);
         }
     }
     assert_eq!(levels, vec![1, 2, 3, 4, 5, 6]);
@@ -60,6 +66,113 @@ fn t2_parse_atx_headings_and_paragraph() {
             block,
             MdBlock::Paragraph(children) if children.iter().any(|n| matches!(n, MdInline::Text(t) if t.contains("paragraph")))
         )));
+}
+
+fn heading_line(blocks: &[MdBlock], title: &str) -> u32 {
+    blocks
+        .iter()
+        .find_map(|block| match block {
+            MdBlock::Heading { children, line, .. } if inlines_plain(children) == title => {
+                Some(*line)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("heading {title}"))
+}
+
+#[test]
+fn t21_heading_carries_one_based_line() {
+    const SRC: &str = include_str!("markdown.rs");
+    assert!(SRC.contains("line: u32"));
+    let blocks = parse_markdown("# Hello\n");
+    let MdBlock::Heading { line, children, .. } = &blocks[0] else {
+        panic!("heading");
+    };
+    assert_eq!(*line, 1);
+    assert_eq!(inlines_plain(children), "Hello");
+}
+
+#[test]
+fn t22_atx_heading_line_matches_source() {
+    let src = "alpha\n\n# Title\n";
+    assert_eq!(heading_line(&parse_markdown(src), "Title"), 3);
+}
+
+#[test]
+fn t23_setext_heading_line_is_text_not_underline() {
+    let src = "Intro\n\nSetext\n------\n\n# After\n";
+    assert_eq!(heading_line(&parse_markdown(src), "Setext"), 3);
+    assert_eq!(heading_line(&parse_markdown(src), "After"), 6);
+}
+
+#[test]
+fn t24_front_matter_heading_line_is_full_buffer() {
+    let src = "---\ntitle: Demo\n---\n\n# Real heading\n";
+    let blocks = parse_markdown(src);
+    assert!(matches!(&blocks[0], MdBlock::FrontMatter { .. }));
+    assert_eq!(heading_line(&blocks, "Real heading"), 5);
+}
+
+#[test]
+fn t25_yaml_region_is_not_headings() {
+    let src = "---\n# comment\ntitle: x\n---\n# Real\n";
+    let blocks = parse_markdown(src);
+    assert_eq!(
+        outline_heading_lines(&blocks)
+            .iter()
+            .filter_map(|line| {
+                blocks.iter().find_map(|block| match block {
+                    MdBlock::Heading {
+                        line: l, children, ..
+                    } if l == line => Some(inlines_plain(children)),
+                    _ => None,
+                })
+            })
+            .collect::<Vec<_>>(),
+        vec!["Real".to_string()]
+    );
+    assert_eq!(heading_line(&blocks, "Real"), 5);
+    assert!(!blocks
+        .iter()
+        .any(|block| matches!(block, MdBlock::Heading { children, .. } if inlines_plain(children).contains("comment"))));
+}
+
+#[test]
+fn t26_html_absent_tables_and_strike_still_parse() {
+    let blocks =
+        parse_markdown("<div>nope</div>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n~~gone~~\n");
+    assert!(!texts(&blocks).contains("nope"));
+    assert!(blocks
+        .iter()
+        .any(|block| matches!(block, MdBlock::Table { .. })));
+    assert!(blocks.iter().any(|block| match block {
+        MdBlock::Paragraph(children) => children
+            .iter()
+            .any(|n| matches!(n, MdInline::Strikethrough(_))),
+        _ => false,
+    }));
+}
+
+#[test]
+fn t27_outline_heading_lines_skips_zero() {
+    let blocks = [
+        MdBlock::Heading {
+            level: 1,
+            children: vec![MdInline::Text("A".into())],
+            line: 1,
+        },
+        MdBlock::Heading {
+            level: 2,
+            children: vec![MdInline::Text("B".into())],
+            line: 0,
+        },
+        MdBlock::Heading {
+            level: 2,
+            children: vec![MdInline::Text("C".into())],
+            line: 8,
+        },
+    ];
+    assert_eq!(outline_heading_lines(&blocks), vec![1, 8]);
 }
 
 #[test]
@@ -297,7 +410,7 @@ fn t40_yaml_front_matter_is_not_markdown() {
     ));
     assert!(blocks
             .iter()
-            .any(|block| matches!(block, MdBlock::Heading { level: 1, children } if inlines_plain(children) == "Real heading")));
+            .any(|block| matches!(block, MdBlock::Heading { level: 1, children, .. } if inlines_plain(children) == "Real heading")));
     assert!(!blocks
             .iter()
             .any(|block| matches!(block, MdBlock::Heading { children, .. } if inlines_plain(children).contains("title"))));
@@ -1827,8 +1940,9 @@ fn t9_heading_classes_are_repo_md() {
         include_str!("../worktree/md_split.rs"),
         include_str!("../worktree/policy.rs"),
     );
-    let arm_at = EDITOR.find("MdBlock::Heading { level").expect("heading");
-    let arm = &EDITOR[arm_at..arm_at + 280];
+    let arm_at = EDITOR.find("fn md_block_widget").expect("heading widget");
+    let arm = &EDITOR[arm_at..arm_at + 500];
+    assert!(arm.contains("MdBlock::Heading"));
     assert!(arm.contains("md_heading_class"));
     assert!(!arm.contains("title-1"));
     assert!(!arm.contains("title-2"));

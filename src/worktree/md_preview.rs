@@ -59,7 +59,9 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
 
 fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
     match block {
-        MdBlock::Heading { level, children } => {
+        MdBlock::Heading {
+            level, children, ..
+        } => {
             let widget = md_inlines_widget(children, nav);
             widget.add_css_class(md_heading_class(*level));
             widget

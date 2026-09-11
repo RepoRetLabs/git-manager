@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.187.0"
+version: "1.188.0"
 status: current
 audience:
   - ai-agents
@@ -51,14 +51,15 @@ Native GTK Split scroll-sync for Files-tab markdown (heading-span cue at 20%, ma
 |----|------|--------|--------|-------|
 | S0 | Annex + OOO (native map, QA T1–T53) | `done` | `667f3a0` | Annex + indexes |
 | S1 | GTK-free `ScrollAnchor` + `ScrollGate` | `done` | `00a72c1` | T1–T20; no GTK wiring |
-| S2 | Heading source lines on IR | `active` | — | 1-based full-buffer line; FM offset |
-| S3 | Split wiring, GSettings, echo lock | `open` | — | Split only; 16ms gate; Y cache |
+| S2 | Heading source lines on IR | `done` | — | 1-based full-buffer line; FM offset |
+| S3 | Split wiring, GSettings, echo lock | `active` | — | Split only; 16ms gate; Y cache |
 | S4 | Magnet apply, 200ms caret, last-line snap | `open` | — | Mid-doc `p` stays out of `y_at` |
 | S5 | Index list, follow, click lock/flash | `open` | — | List scroll does not move document |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-11 **md-v3 S1** `00a72c1` GTK-free `ScrollAnchor` + `ScrollGate` (T1–T20). **S2** heading lines next.
+- 2026-09-11 **md-v3 S2** heading `line` on IR (T21–T27). **S3** Split wiring next.
+- 2026-09-11 **md-v3 S1** `00a72c1` GTK-free `ScrollAnchor` + `ScrollGate` (T1–T20).
 - 2026-09-11 **md-v3** opened. S0 `667f3a0`.
 - 2026-09-11 **quality-v1 complete.** Annex [archive/quality-v1](./plan/archive/quality-v1/). P8 `d1fecb9`.
 - 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.

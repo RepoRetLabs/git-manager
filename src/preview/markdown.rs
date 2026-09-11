@@ -44,6 +44,8 @@ pub enum MdBlock {
     Heading {
         level: u8,
         children: Vec<MdInline>,
+        /// 1-based line in the full source buffer (YAML front matter included).
+        line: u32,
     },
     Paragraph(Vec<MdInline>),
     Quote(Vec<MdBlock>),
@@ -358,18 +360,66 @@ pub fn parse_markdown(src: &str) -> Vec<MdBlock> {
     } else {
         src
     };
-    let events: Vec<Event<'_>> = Parser::new_ext(
+    let origin = src.len().saturating_sub(markdown.len());
+    let events: Vec<LocatedEvent<'_>> = Parser::new_ext(
         markdown,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
     .into_offset_iter()
-    .map(|(event, range)| match event {
-        Event::Code(_) => Event::Code(code_span_from_src(markdown, range).to_string().into()),
-        other => other,
+    .map(|(event, range)| {
+        let start = range.start;
+        LocatedEvent {
+            event: match event {
+                Event::Code(_) => {
+                    Event::Code(code_span_from_src(markdown, range).to_string().into())
+                }
+                other => other,
+            },
+            start,
+        }
     })
     .collect();
-    blocks.extend(parse_blocks(&events));
+    blocks.extend(parse_blocks(&events, src, origin));
     blocks
+}
+
+/// 1-based heading lines for Index / scroll-sync. Skips `line == 0`.
+/// Wired in md-v3 S3/S5.
+#[must_use]
+#[allow(dead_code)]
+pub fn outline_heading_lines(blocks: &[MdBlock]) -> Vec<u32> {
+    let mut lines = Vec::new();
+    collect_heading_lines(blocks, &mut lines);
+    lines
+}
+
+#[allow(dead_code)]
+fn collect_heading_lines(blocks: &[MdBlock], lines: &mut Vec<u32>) {
+    for block in blocks {
+        match block {
+            MdBlock::Heading { line, .. } if *line > 0 => lines.push(*line),
+            MdBlock::Quote(inner) => collect_heading_lines(inner, lines),
+            MdBlock::List { items, .. } => {
+                for item in items {
+                    collect_heading_lines(item, lines);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 1-based source line of `byte` in `src` (clamped).
+#[must_use]
+fn source_line(src: &str, byte: usize) -> u32 {
+    let prefix = src.get(..byte.min(src.len())).unwrap_or("");
+    let n = prefix.bytes().filter(|&b| b == b'\n').count();
+    u32::try_from(n + 1).unwrap_or(u32::MAX)
+}
+
+struct LocatedEvent<'a> {
+    event: Event<'a>,
+    start: usize,
 }
 
 /// Closed line-1 `---` … `---` (optional BOM). Unclosed or mid-document `---` is not YAML.
@@ -414,16 +464,18 @@ fn strip_one_edge_newline(s: &str) -> &str {
         .unwrap_or(s)
 }
 
-fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
+fn parse_blocks(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<MdBlock> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        match &events[i] {
+        match &events[i].event {
             Event::Start(Tag::Heading { level, .. }) => {
                 let end = find_end(events, i);
+                let line = source_line(src, origin.saturating_add(events[i].start));
                 out.push(MdBlock::Heading {
                     level: heading_level(*level),
                     children: parse_inlines(&events[i + 1..end]),
+                    line,
                 });
                 i = end + 1;
             }
@@ -434,14 +486,18 @@ fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
             }
             Event::Start(Tag::BlockQuote) => {
                 let end = find_end(events, i);
-                out.push(MdBlock::Quote(parse_blocks(&events[i + 1..end])));
+                out.push(MdBlock::Quote(parse_blocks(
+                    &events[i + 1..end],
+                    src,
+                    origin,
+                )));
                 i = end + 1;
             }
             Event::Start(Tag::List(start)) => {
                 let end = find_end(events, i);
                 out.push(MdBlock::List {
                     ordered: start.is_some(),
-                    items: parse_list_items(&events[i + 1..end]),
+                    items: parse_list_items(&events[i + 1..end], src, origin),
                 });
                 i = end + 1;
             }
@@ -471,7 +527,7 @@ fn parse_blocks(events: &[Event<'_>]) -> Vec<MdBlock> {
             Event::End(_) => i += 1,
             _ => {
                 let from = i;
-                while i < events.len() && is_loose_inline(&events[i]) {
+                while i < events.len() && is_loose_inline(&events[i].event) {
                     i += 1;
                 }
                 if i == from {
@@ -513,13 +569,13 @@ fn is_loose_inline(event: &Event<'_>) -> bool {
     )
 }
 
-fn parse_table(events: &[Event<'_>], alignments: &[Alignment]) -> MdBlock {
+fn parse_table(events: &[LocatedEvent<'_>], alignments: &[Alignment]) -> MdBlock {
     let alignments = alignments.iter().copied().map(md_align).collect();
     let mut header = Vec::new();
     let mut rows = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        match &events[i] {
+        match &events[i].event {
             Event::Start(Tag::TableHead) => {
                 let end = find_end(events, i);
                 header = parse_table_cells(&events[i + 1..end]);
@@ -540,11 +596,11 @@ fn parse_table(events: &[Event<'_>], alignments: &[Alignment]) -> MdBlock {
     }
 }
 
-fn parse_table_cells(events: &[Event<'_>]) -> Vec<Vec<MdInline>> {
+fn parse_table_cells(events: &[LocatedEvent<'_>]) -> Vec<Vec<MdInline>> {
     let mut cells = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        if matches!(&events[i], Event::Start(Tag::TableCell)) {
+        if matches!(&events[i].event, Event::Start(Tag::TableCell)) {
             let end = find_end(events, i);
             cells.push(parse_inlines(&events[i + 1..end]));
             i = end + 1;
@@ -564,13 +620,13 @@ fn md_align(alignment: Alignment) -> MdAlign {
     }
 }
 
-fn parse_list_items(events: &[Event<'_>]) -> Vec<Vec<MdBlock>> {
+fn parse_list_items(events: &[LocatedEvent<'_>], src: &str, origin: usize) -> Vec<Vec<MdBlock>> {
     let mut items = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        if matches!(&events[i], Event::Start(Tag::Item)) {
+        if matches!(&events[i].event, Event::Start(Tag::Item)) {
             let end = find_end(events, i);
-            items.push(parse_blocks(&events[i + 1..end]));
+            items.push(parse_blocks(&events[i + 1..end], src, origin));
             i = end + 1;
         } else {
             i += 1;
@@ -579,11 +635,11 @@ fn parse_list_items(events: &[Event<'_>]) -> Vec<Vec<MdBlock>> {
     items
 }
 
-fn parse_inlines(events: &[Event<'_>]) -> Vec<MdInline> {
+fn parse_inlines(events: &[LocatedEvent<'_>]) -> Vec<MdInline> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < events.len() {
-        match &events[i] {
+        match &events[i].event {
             Event::Text(text) => {
                 out.push(MdInline::Text(text.to_string()));
                 i += 1;
@@ -646,10 +702,10 @@ fn parse_inlines(events: &[Event<'_>]) -> Vec<MdInline> {
     out
 }
 
-fn find_end(events: &[Event<'_>], start: usize) -> usize {
+fn find_end(events: &[LocatedEvent<'_>], start: usize) -> usize {
     let mut depth = 0usize;
-    for (i, event) in events.iter().enumerate().skip(start) {
-        match event {
+    for (i, located) in events.iter().enumerate().skip(start) {
+        match &located.event {
             Event::Start(_) => depth += 1,
             Event::End(_) => {
                 depth = depth.saturating_sub(1);
@@ -681,10 +737,10 @@ fn fence_language(kind: &CodeBlockKind<'_>) -> Option<String> {
     }
 }
 
-fn collect_text(events: &[Event<'_>]) -> String {
+fn collect_text(events: &[LocatedEvent<'_>]) -> String {
     let mut body = String::new();
-    for event in events {
-        if let Event::Text(text) = event {
+    for located in events {
+        if let Event::Text(text) = &located.event {
             body.push_str(text);
         }
     }
