@@ -4,17 +4,20 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{Cast, EditableExt, LayoutManagerExt, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{
+    AdjustmentExt, Cast, EditableExt, LayoutManagerExt, TextBufferExt, TextViewExt, WidgetExt,
+};
 use sourceview5::prelude::*;
 
 use crate::chrome;
 use crate::markdown::{self, MdInline};
-use crate::settings::{KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
+use crate::settings::{self, KEY_SCROLL_SYNC, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
@@ -28,10 +31,17 @@ pub(crate) use md_split::*;
 mod md_preview;
 pub(crate) use md_preview::*;
 
+use super::editor_scroll;
+use super::preview_scroll;
+use super::scroll_gate::{ScrollCue, ScrollGate};
+use super::scroll_sync::ScrollAnchor;
+
 const FILE_CHROME_END_PAD: i32 = 8;
 const FILE_CHROME_TOP_PAD: i32 = 2;
 const FILE_CHROME_BOTTOM_PAD: i32 = 4;
 const FILE_ACTIONS_PATH_PAD: i32 = 24;
+/// One Editor `heading_points` pass per frame (md-v3 S3).
+const SCROLL_FRAME: Duration = Duration::from_millis(16);
 
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
@@ -79,6 +89,12 @@ pub(crate) struct EditorPane {
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
     md_nav: MdPreviewNav,
+    scroll_sync: Rc<Cell<bool>>,
+    scroll_lock: Rc<Cell<bool>>,
+    scroll_gate: Rc<RefCell<ScrollGate>>,
+    last_anchor: Rc<Cell<ScrollAnchor>>,
+    viewer_ignore: Rc<Cell<u8>>,
+    viewer_queued: Rc<Cell<bool>>,
 }
 
 impl EditorPane {
@@ -525,6 +541,8 @@ impl EditorPane {
             md_box: md_box.clone(),
             md_scroll: md_scroll.clone(),
             headings: Rc::new(RefCell::new(HashMap::new())),
+            heading_at: Rc::new(RefCell::new(Vec::new())),
+            y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
         };
@@ -572,6 +590,12 @@ impl EditorPane {
             md_workdir,
             md_painted,
             md_nav,
+            scroll_sync: Rc::new(Cell::new(settings::scroll_sync(settings))),
+            scroll_lock: Rc::new(Cell::new(false)),
+            scroll_gate: Rc::new(RefCell::new(ScrollGate::default())),
+            last_anchor: Rc::new(Cell::new(ScrollAnchor::ratio(0.0))),
+            viewer_ignore: Rc::new(Cell::new(0)),
+            viewer_queued: Rc::new(Cell::new(false)),
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -623,7 +647,153 @@ impl EditorPane {
                 pane.set_md_view(MdViewMode::Editor);
             }
         ));
+        pane.wire_markdown_scroll(settings);
         pane
+    }
+
+    fn wire_markdown_scroll(&self, settings: Option<&gio::Settings>) {
+        self.file_scroll.vadjustment().connect_value_changed({
+            let pane = self.clone();
+            move |_| pane.arm_editor_scroll()
+        });
+        self.md_nav.md_scroll.vadjustment().connect_value_changed({
+            let pane = self.clone();
+            move |_| pane.on_viewer_scroll()
+        });
+        self.md_nav.md_scroll.vadjustment().connect_changed({
+            let pane = self.clone();
+            move |_| {
+                pane.md_nav.y_cache.replace(None);
+            }
+        });
+        let Some(settings) = settings.cloned() else {
+            return;
+        };
+        settings.connect_changed(Some(KEY_SCROLL_SYNC), {
+            let pane = self.clone();
+            move |settings, _| {
+                pane.scroll_sync.set(settings.boolean(KEY_SCROLL_SYNC));
+                pane.push_scroll_sync();
+            }
+        });
+    }
+
+    #[must_use]
+    fn scroll_sync_live(&self) -> bool {
+        self.scroll_sync.get()
+            && self.md_view.get() == MdViewMode::Split
+            && !self.tools_overlay.get()
+            && self.preview_visible()
+            && self.editor_visible()
+    }
+
+    fn push_scroll_sync(&self) {
+        if !self.scroll_sync_live() {
+            return;
+        }
+        self.arm_editor_scroll();
+    }
+
+    fn arm_editor_scroll(&self) {
+        if self.scroll_lock.get() {
+            return;
+        }
+        if !self.scroll_sync_live() {
+            return;
+        }
+        if self.scroll_gate.borrow_mut().on_pulse() != ScrollCue::Flush {
+            return;
+        }
+        let pane = self.clone();
+        glib::timeout_add_local_once(SCROLL_FRAME, move || {
+            if pane.scroll_gate.borrow_mut().on_timer() {
+                pane.flush_editor_scroll();
+            }
+        });
+    }
+
+    fn flush_editor_scroll(&self) {
+        if self.scroll_lock.get() || !self.scroll_sync_live() {
+            return;
+        }
+        let lines = self.heading_line_numbers();
+        let anchor = editor_scroll::editor_scroll_anchor(&self.view, &lines);
+        if anchor == self.last_anchor.get() {
+            return;
+        }
+        self.apply_anchor_to_viewer(anchor);
+    }
+
+    fn on_viewer_scroll(&self) {
+        let ignore = self.viewer_ignore.get();
+        if ignore > 0 {
+            self.viewer_ignore.set(ignore.saturating_sub(1));
+            return;
+        }
+        if self.scroll_lock.get() || !self.scroll_sync_live() {
+            return;
+        }
+        if self.viewer_queued.get() {
+            return;
+        }
+        self.viewer_queued.set(true);
+        let pane = self.clone();
+        glib::idle_add_local_once(move || {
+            pane.viewer_queued.set(false);
+            pane.flush_viewer_scroll();
+        });
+    }
+
+    fn flush_viewer_scroll(&self) {
+        if self.scroll_lock.get() || !self.scroll_sync_live() {
+            return;
+        }
+        let points = self.viewer_heading_points();
+        let anchor =
+            preview_scroll::preview_scroll_anchor(&self.md_nav.md_scroll, &self.md_box, &points);
+        if anchor == self.last_anchor.get() {
+            return;
+        }
+        self.scroll_lock.set(true);
+        if let Some(adj) = self.view.vadjustment() {
+            editor_scroll::apply_anchor_to_editor(
+                &self.view,
+                &adj,
+                &self.heading_line_numbers(),
+                anchor,
+            );
+        }
+        self.last_anchor.set(anchor);
+        self.scroll_lock.set(false);
+    }
+
+    fn apply_anchor_to_viewer(&self, anchor: ScrollAnchor) {
+        self.scroll_lock.set(true);
+        self.viewer_ignore.set(2);
+        let points = self.viewer_heading_points();
+        preview_scroll::apply_anchor_to_preview(
+            &self.md_nav.md_scroll,
+            &self.md_box,
+            &points,
+            anchor,
+        );
+        self.last_anchor.set(anchor);
+        self.scroll_lock.set(false);
+    }
+
+    fn viewer_heading_points(&self) -> Vec<(u32, f64)> {
+        let widgets = self.md_nav.heading_at.borrow().clone();
+        let mut cache = self.md_nav.y_cache.borrow_mut();
+        preview_scroll::cached_heading_points(&mut cache, &self.md_box, &widgets)
+    }
+
+    fn heading_line_numbers(&self) -> Vec<u32> {
+        self.md_nav
+            .heading_at
+            .borrow()
+            .iter()
+            .map(|(line, _)| *line)
+            .collect()
     }
 
     /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
@@ -883,6 +1053,8 @@ impl EditorPane {
             };
             self.set_md_view(mode);
             if !keep_fragment {
+                self.viewer_ignore.set(2);
+                self.last_anchor.set(ScrollAnchor::ratio(0.0));
                 editor_scroll_to_top(&self.md_nav.md_scroll);
                 let scroll = self.md_nav.md_scroll.clone();
                 glib::idle_add_local_once(move || editor_scroll_to_top(&scroll));
@@ -974,6 +1146,7 @@ impl EditorPane {
         }
         if mode == MdViewMode::Split {
             self.md_split_layout.layout_changed();
+            self.push_scroll_sync();
         }
         if mode == MdViewMode::Editor {
             self.view.grab_focus();

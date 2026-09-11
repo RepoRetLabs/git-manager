@@ -1,4 +1,4 @@
-//! Markdown Preview widgets for the Files editor (GTK; not WebKit).
+//! Markdown Preview widgets for the Files editor (GTK labels and SourceView).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,6 +24,8 @@ pub(crate) struct MdPreviewNav {
     pub(crate) md_box: gtk::Box,
     pub(crate) md_scroll: gtk::ScrolledWindow,
     pub(crate) headings: Rc<RefCell<HashMap<String, gtk::Widget>>>,
+    pub(crate) heading_at: Rc<RefCell<Vec<(u32, gtk::Widget)>>>,
+    pub(crate) y_cache: Rc<RefCell<Option<Vec<(u32, f64)>>>>,
     pub(crate) on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
     pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
 }
@@ -31,13 +33,18 @@ pub(crate) struct MdPreviewNav {
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     clear_box(host);
     nav.headings.borrow_mut().clear();
+    nav.heading_at.borrow_mut().clear();
+    nav.y_cache.replace(None);
     let mut seen: HashMap<String, u32> = HashMap::new();
     for block in markdown::parse_markdown(text) {
         let widget = md_block_widget(&block, nav);
-        if let MdBlock::Heading { children, .. } = &block {
+        if let MdBlock::Heading { children, line, .. } = &block {
             let base = markdown::heading_slug(&markdown::inlines_plain(children));
             let slug = markdown::unique_heading_slug(&base, &mut seen);
             nav.headings.borrow_mut().insert(slug, widget.clone());
+            if *line > 0 {
+                nav.heading_at.borrow_mut().push((*line, widget.clone()));
+            }
         }
         host.append(&widget);
     }
@@ -838,7 +845,12 @@ fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
         label,
         #[strong]
         nodes,
-        move |_| md_apply_flow_markup(&label, nodes.as_slice())
+        #[strong]
+        nav,
+        move |_| {
+            nav.y_cache.replace(None);
+            md_apply_flow_markup(&label, nodes.as_slice());
+        }
     ));
     label.connect_activate_link(glib::clone!(
         #[strong]

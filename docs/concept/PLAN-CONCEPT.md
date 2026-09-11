@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — architecture"
 description: Shipped GTK 4 stack, window layout (Files | GitHub | History), and Debian/Cargo dependencies. Not CLI-GUIDE and not SECURITY.
-version: "1.2.0"
+version: "1.2.1"
 status: current
 audience:
   - developers
@@ -54,7 +54,7 @@ Do not use the crate versions in old notes as a pin — [Cargo.toml](../../Cargo
 └─────────────────────────────────────────────────────────────┘
 ```
 
-Sidebar tabs **Files \| GitHub \| History**. Files is the jailed worktree tree. GitHub is status/stage/commit. History is the commit list. Switching tabs does not open a socket.
+Sidebar tabs **Files \| GitHub \| History**. Files is the jailed worktree tree (markdown Split can synchronize Editor/Viewer scroll). GitHub is status/stage/commit. History is the commit list. Switching tabs does not open a socket.
 
 ## 3. Build dependencies
 

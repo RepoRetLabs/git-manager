@@ -291,3 +291,132 @@ fn t20_find_replace_is_not_a_write() {
     assert!(!POLICY.contains("fs::write"));
     assert!(!POLICY.contains("Command"));
 }
+
+const SCROLL_ORACLE: &str = concat!(
+    include_str!("editor.rs"),
+    include_str!("md_preview.rs"),
+    include_str!("editor_scroll.rs"),
+    include_str!("preview_scroll.rs"),
+    include_str!("../app/settings.rs"),
+    include_str!("../app/preferences.rs"),
+    include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml"),
+);
+
+#[test]
+fn t28_scroll_sync_schema_default_on() {
+    const SCHEMA: &str = include_str!("../../data/io.github.gitmanager.GitManager.gschema.xml");
+    assert!(SCHEMA.contains("<key name=\"scroll-sync\" type=\"b\">"));
+    let key = SCHEMA
+        .split("<key name=\"scroll-sync\"")
+        .nth(1)
+        .expect("key");
+    assert!(key.contains("<default>true</default>"));
+    assert!(include_str!("../app/settings.rs").contains("KEY_SCROLL_SYNC"));
+    assert!(include_str!("../app/settings.rs").contains("\"scroll-sync\""));
+}
+
+#[test]
+fn t29_preferences_binds_scroll_sync() {
+    const PREFS: &str = include_str!("../app/preferences.rs");
+    assert!(PREFS.contains("Synchronize scrolling"));
+    assert!(PREFS.contains("KEY_SCROLL_SYNC"));
+}
+
+#[test]
+fn t30_sync_only_in_split_without_tools_overlay() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let live = EDITOR.find("fn scroll_sync_live").expect("live");
+    let body = &EDITOR[live..live + 280];
+    assert!(body.contains("MdViewMode::Split"));
+    assert!(body.contains("tools_overlay"));
+    assert!(EDITOR.contains("fn push_scroll_sync"));
+    assert!(EDITOR.contains("if !self.scroll_sync_live()"));
+}
+
+#[test]
+fn t31_editor_heading_points_use_iter_location() {
+    const BODY: &str = include_str!("editor_scroll.rs");
+    assert!(BODY.contains("iter_location"));
+    assert!(BODY.contains("fn heading_points"));
+    assert!(!BODY.contains("compute_bounds"));
+}
+
+#[test]
+fn t32_viewer_heading_points_use_widget_bounds() {
+    const BODY: &str = include_str!("preview_scroll.rs");
+    assert!(BODY.contains("compute_bounds"));
+    assert!(BODY.contains("md_box"));
+    assert!(include_str!("md_preview.rs").contains("heading_at"));
+}
+
+#[test]
+fn t34_identical_anchor_is_not_applied_twice() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("last_anchor"));
+    assert!(EDITOR.contains("if anchor == self.last_anchor.get()"));
+}
+
+#[test]
+fn t35_viewer_y_cache_invalidates_on_rebuild_theme_resize() {
+    const PREVIEW: &str = include_str!("md_preview.rs");
+    assert!(PREVIEW.contains("y_cache.replace(None)"));
+    assert!(PREVIEW.contains("connect_dark_notify"));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("y_cache.replace(None)"));
+    assert!(EDITOR.contains("connect_changed"));
+    assert!(include_str!("preview_scroll.rs").contains("cached_heading_points"));
+}
+
+#[test]
+fn t36_scroll_lock_blocks_echo() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("scroll_lock"));
+    assert!(EDITOR.contains("if self.scroll_lock.get()"));
+    assert!(EDITOR.contains("self.scroll_lock.set(true)"));
+}
+
+#[test]
+fn t37_programmatic_viewer_scroll_ignores_next_two_events() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("viewer_ignore.set(2)"));
+    assert!(EDITOR.contains("ignore.saturating_sub(1)"));
+}
+
+#[test]
+fn t38_editor_wheel_uses_scroll_gate_16ms() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("SCROLL_FRAME"));
+    assert!(EDITOR.contains("from_millis(16)"));
+    assert!(EDITOR.contains("ScrollGate"));
+    assert!(EDITOR.contains("on_pulse"));
+}
+
+#[test]
+fn t39_prod_scroll_path_has_no_webview_scripts() {
+    let engine = ["web", "kit"].concat();
+    let fence = ["fence", ".js"].concat();
+    let js_api = ["setHeading", "Scroll"].concat();
+    for body in [
+        include_str!("editor.rs"),
+        include_str!("md_preview.rs"),
+        include_str!("editor_scroll.rs"),
+        include_str!("preview_scroll.rs"),
+        include_str!("scroll_sync.rs"),
+        include_str!("scroll_gate.rs"),
+        include_str!("../preview/markdown.rs"),
+    ] {
+        let lower = body.to_ascii_lowercase();
+        assert!(!lower.contains(&engine), "forbidden engine token");
+        assert!(!body.contains(&fence), "forbidden fence script");
+        assert!(!body.contains(&js_api), "forbidden heading JS");
+    }
+}
+
+#[test]
+fn t40_fragment_jump_and_open_file_top_remain() {
+    const EDITOR: &str = concat!(include_str!("editor.rs"), include_str!("md_preview.rs"),);
+    assert!(EDITOR.contains("fn md_jump_fragment"));
+    assert!(EDITOR.contains("editor_scroll_to_top"));
+    assert!(EDITOR.contains("editor_place_insert_start"));
+    let _ = SCROLL_ORACLE.len();
+}

@@ -27,6 +27,11 @@
       <summary>Line change only</summary>
       <description>Whether the before/after preview hides unchanged lines and shows only added or removed rows.</description>
     </key>
+    <key name="scroll-sync" type="b">
+      <default>true</default>
+      <summary>Synchronize scrolling</summary>
+      <description>When true, Editor and Viewer scroll positions stay aligned in markdown split view (heading span at 20% viewport y). Default true. Off in Viewer-only and Editor-only.</description>
+    </key>
     <key name="recent-repositories" type="as">
       <default>[]</default>
       <summary>Recent repository paths</summary>

@@ -1,7 +1,7 @@
 ---
 title: "md-v3 — order of operations"
 description: Owns goals, native GTK mapping of heading-span scroll-sync, QA T1–T53, and the phased order of operations for Files-tab Split (Rust only; no WebKit).
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -346,16 +346,16 @@ Body cites: prefer repo-root `kit/…` (or product L4) so they survive archive. 
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### S3
+### S4
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `ScrollAnchor` / `ScrollGate` compile (S1). Headings have 1-based `line` (S2). Split panes still scroll independently. No `scroll-sync` GSettings key. |
-| **Issue** | Formula and lines are unused; Editor and Viewer do not share a cue. |
-| **Fix** | Wire Split-only apply: GSettings `scroll-sync` default on; Editor `heading_points` from `iter_location`; Viewer from widget bounds keyed by `line`; `ScrollGate` 16ms; `last_anchor` skip; Viewer Y cache until rebuild/theme/resize; echo lock; ignore next two Viewer events. T28–T40. New leaves `editor_scroll.rs` / `preview_scroll.rs`. `editor.rs` wire-only. |
-| **Allow** | `src/worktree/editor.rs` (wire) · `editor_scroll.rs` · `preview_scroll.rs` · `md_preview.rs` · `editor_tests.rs` · `src/app/settings.rs` · `src/app/preferences.rs` · `data/io.github.gitmanager.GitManager.gschema.xml` · `src/worktree/README.md` · src-map · authority map · CLI-GUIDE · CHANGELOG · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
-| **Deny** | Index UI · caret 200ms window (S4) · WebKit · History preview · `docs/gnome-app-wrapper/` |
-| **Exit** | T28–T40 pass; Split wheel follows headings at 20%; declared Rust gates; board S3 `done` + SHA; S4 `active` |
+| **Current state** | Split wiring places heading Y at ALIGN. `apply_scroll` magnet is unused on the destination adj. No 200ms caret sample. |
+| **Issue** | Ends can 1px-jump; typing does not keep the caret in view. |
+| **Fix** | Call `apply_scroll` on the destination adjustment (magnet zone). After a keystroke, sample caret Y for 200ms; last line / document bottom snaps Viewer to ratio 1. T41–T45. |
+| **Allow** | `src/worktree/editor.rs` (wire) · `editor_scroll.rs` · `preview_scroll.rs` · `editor_tests.rs` · CHANGELOG · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
+| **Deny** | Index UI · schema keys other than existing `scroll-sync` · WebKit · History preview |
+| **Exit** | T41–T45 pass; declared Rust gates; board S4 `done` + SHA; S5 `active` |
 
 ---
 
@@ -413,6 +413,7 @@ Rollback: revert the phase commit. Formula (S1) has no runtime callers until S3.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3 Split wiring; S4 brief filled (2026-09-11) |
 | 1.0.2 | S2 heading lines; S3 brief filled (2026-09-11) |
 | 1.0.1 | S1 formula leaves; S2 brief filled (2026-09-11) |
 | 1.0.0 | Open annex: native map, QA T1–T53, phases S0–S5 (2026-09-11) |
