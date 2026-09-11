@@ -9,7 +9,7 @@ audience:
 doc_type: other
 related:
   - ../WORKBOARD.md
-  - ../plan/org-v1/OOO.md
+  - ../plan/archive/org-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/continuity.md
   - ../../kit/rules/ai-docs-workspace.md

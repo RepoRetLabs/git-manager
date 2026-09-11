@@ -10,7 +10,7 @@ doc_type: other
 related:
   - ./README.md
   - ./continuity.md
-  - ../plan/org-v1/OOO.md
+  - ../plan/archive/org-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
 last_updated: "2026-09-10"

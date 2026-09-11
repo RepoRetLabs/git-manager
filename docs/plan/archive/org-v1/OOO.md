@@ -1,7 +1,7 @@
 ---
 title: "org-v1 — order of operations"
-description: Owns goals, src/ placement law (category / segment-noun / module-noun / verb-as-function), retained 2026-09-10 evaluation findings, and the phased OOO to reorganize Git Manager. Open while org-v1 is the workboard primary.
-version: "1.2.0"
+description: Archived org-v1 OOO: src/ placement law, retained 2026-09-10 evaluation, and the phased reorganization. Archaeology only.
+version: "1.3.0"
 status: current
 audience:
   - ai-agents
@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/files.md
-  - ../../../kit/rules/architecture.md
-  - ../../../kit/rules/contracts.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/files.md
+  - ../../../../kit/rules/architecture.md
+  - ../../../../kit/rules/contracts.md
 last_updated: "2026-09-11"
 ---
 
 # org-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; org-v1 is complete.  
 **Annex index:** [README.md](./README.md)  
-**Placement:** [files.md](../../../kit/rules/files.md) · [architecture.md](../../../kit/rules/architecture.md)  
-**Contracts:** [contracts.md](../../../kit/rules/contracts.md)  
-**Predecessor:** [nav-v1](../archive/nav-v1/OOO.md) (S1 `8154e3f`).
+**Placement:** [files.md](../../../../kit/rules/files.md) · [architecture.md](../../../../kit/rules/architecture.md)  
+**Contracts:** [contracts.md](../../../../kit/rules/contracts.md)  
+**Predecessor:** [nav-v1](../nav-v1/OOO.md) (S1 `8154e3f`).
 
 This program keeps the 2026-09-10 evaluation and adds the intended **`src/` home** plus **segment / noun / verb** discovery. It does not start a second product feature.
 
@@ -423,6 +423,7 @@ Rollback: P0–P2 are docs/`kit` — revert those commits. P3–P4: `git revert`
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | Archived with org-v1 (2026-09-11) |
 | 1.2.0 | P7 implementation brief (2026-09-11) |
 | 1.1.0 | P5 and P6 implementation briefs (2026-09-11) |
 | 1.0.0 | Initial org-v1 OOO (src/ home, evaluation retained, P0–P7) |
