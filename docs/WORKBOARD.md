@@ -50,7 +50,7 @@ last_updated: "2026-09-11"
 | P3 | Test honesty (GTK flake, Commits/crates fixtures) | `done` | `6d755b2` | `cargo test` green |
 | P4 | Extract tests out of git/markdown/workdir | `done` | `915480f` | mechanical |
 | P5 | files_changes picker tail → picker.rs | `done` | `3702f26` | ≲ 1500 |
-| P6 | github noun leaves | `done` | — | continuity github |
+| P6 | github noun leaves | `done` | `a4543c8` | continuity github |
 | P7 | editor noun leaves | `active` | — | continuity editor |
 | P8 | git noun leaves | `open` | — | after P4 |
 
