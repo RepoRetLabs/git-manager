@@ -45,7 +45,7 @@ last_updated: "2026-09-10"
 |----|------|--------|--------|-------|
 | P0 | Archive nav-v1 + foundations-v1; slim board; open this annex | `done` | `0bb172d` | [OOO P0 brief](./plan/org-v1/OOO.md#p0) |
 | P1 | Encode `src/` home + segment/noun/verb in kit law | `done` | `bbac191` | repo-kit `7e27feb` then this `kit/` |
-| P2 | Freeze target map + continuity overlay | `done` | — | [src-map](./project_build/src-map.md) |
+| P2 | Freeze target map + continuity overlay | `done` | `7f70868` | [src-map](./project_build/src-map.md) |
 | P3 | Mechanical move into `src/` | `active` | — | follow src-map; no splits |
 | P4 | Split oversized modules into noun leaves | `open` | — | continuity |
 | P5 | CLI-GUIDE owner; density; RULES map | `open` | — | after paths exist |
