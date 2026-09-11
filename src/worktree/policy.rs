@@ -1,0 +1,131 @@
+//! GTK-free editor policy: dirty, leave, find/replace in strings.
+
+#[allow(dead_code)]
+pub fn file_uses_diff_tags() -> bool {
+    false
+}
+
+#[must_use]
+#[allow(dead_code)]
+pub fn file_hides_unchanged_lines(_line_change_only: bool) -> bool {
+    false
+}
+
+/// True iff the buffer text is not the loaded original.
+#[must_use]
+pub fn buffer_dirty(original: &str, now: &str) -> bool {
+    original != now
+}
+
+/// 1s refresh must not `set_text` while the buffer is dirty.
+#[must_use]
+pub fn reload_allowed(dirty: bool) -> bool {
+    !dirty
+}
+
+/// Leave the editor only when clean or the user confirmed Save/Discard.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LeaveEditor {
+    Stay,
+    Leave,
+}
+
+#[must_use]
+pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
+    if dirty && !confirmed {
+        LeaveEditor::Stay
+    } else {
+        LeaveEditor::Leave
+    }
+}
+
+#[must_use]
+#[allow(dead_code)]
+pub fn editor_undo_enabled() -> bool {
+    true
+}
+
+/// GTK SearchSettings defaults: wrap on, case-sensitive off.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SearchDefaults {
+    pub wrap: bool,
+    pub case_sensitive: bool,
+}
+
+#[must_use]
+pub fn search_defaults() -> SearchDefaults {
+    SearchDefaults {
+        wrap: true,
+        case_sensitive: false,
+    }
+}
+
+/// First match or every non-overlapping match. ASCII case-insensitive when
+/// `case_sensitive` is false. Never touches disk.
+#[must_use]
+#[allow(dead_code)]
+pub fn replace_in_str(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    all: bool,
+    case_sensitive: bool,
+) -> String {
+    if needle.is_empty() {
+        return haystack.to_string();
+    }
+    if case_sensitive {
+        if all {
+            haystack.replace(needle, replacement)
+        } else {
+            haystack.replacen(needle, replacement, 1)
+        }
+    } else {
+        replace_ascii_ci(haystack, needle, replacement, all)
+    }
+}
+
+#[allow(dead_code)]
+fn replace_ascii_ci(haystack: &str, needle: &str, replacement: &str, all: bool) -> String {
+    let mut out = String::with_capacity(haystack.len());
+    let mut rest = haystack;
+    loop {
+        let Some(at) = find_ascii_ci(rest, needle) else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..at]);
+        out.push_str(replacement);
+        rest = &rest[at + needle.len()..];
+        if !all {
+            out.push_str(rest);
+            break;
+        }
+    }
+    out
+}
+
+#[allow(dead_code)]
+fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
+    let nlen = needle.len();
+    if nlen == 0 || nlen > haystack.len() {
+        return None;
+    }
+    let n = needle.as_bytes();
+    let h = haystack.as_bytes();
+    let last = h.len() - nlen;
+    let mut i = 0;
+    while i <= last {
+        if haystack.is_char_boundary(i)
+            && haystack.is_char_boundary(i + nlen)
+            && h[i..i + nlen].eq_ignore_ascii_case(n)
+        {
+            return Some(i);
+        }
+        i += 1;
+        while i <= last && !haystack.is_char_boundary(i) {
+            i += 1;
+        }
+    }
+    None
+}

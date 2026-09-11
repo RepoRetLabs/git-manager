@@ -27,7 +27,11 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `mod.rs` | Segment mods |
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files-tab single pane, jailed Save/Discard, markdown Preview widgets |
+| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace |
+| `policy.rs` | GTK-free dirty/leave/search-replace helpers |
+| `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit) |
+| `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit) |
+| `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 

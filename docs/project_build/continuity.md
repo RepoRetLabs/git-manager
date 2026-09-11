@@ -50,7 +50,7 @@ Touch only when the user task **names** them. One protected surface per change s
 | Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, …) | High-blast-radius GTK chrome; surgical edits only |
 | Local Git | `src/git/mod.rs` | History walk, status, restore, commit, conflicts |
 | GitHub protocol | `src/github/` (`mod.rs` types; oauth, secret, repo, pull, issue, clone, chrome) | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
-| Worktree editor | `src/worktree/editor.rs` | Jailed Save/Discard; not Before/After |
+| Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `md_split.rs`; `md_preview.rs`) | Jailed Save/Discard; not Before/After |
 | Markdown preview | `src/preview/markdown.rs` | GTK widgets only; no WebKit |
 | Trust | `SECURITY.md` | Privilege / network / secrets |
 

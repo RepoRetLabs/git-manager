@@ -1,0 +1,1022 @@
+//! Markdown Preview widgets for the Files editor (GTK; not WebKit).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gtk::gdk::prelude::DisplayExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::prelude::{Cast, GridExt, TextViewExt, WidgetExt};
+use sourceview5::prelude::*;
+
+use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
+use crate::theme;
+
+use super::{clear_box, editor_place_insert_start};
+
+#[derive(Clone)]
+pub(crate) struct MdPreviewNav {
+    pub(crate) workdir: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) file_rel: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) md_box: gtk::Box,
+    pub(crate) md_scroll: gtk::ScrolledWindow,
+    pub(crate) headings: Rc<RefCell<HashMap<String, gtk::Widget>>>,
+    pub(crate) on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
+    pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
+}
+
+pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
+    clear_box(host);
+    nav.headings.borrow_mut().clear();
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    for block in markdown::parse_markdown(text) {
+        let widget = md_block_widget(&block, nav);
+        if let MdBlock::Heading { children, .. } = &block {
+            let base = markdown::heading_slug(&markdown::inlines_plain(children));
+            let slug = markdown::unique_heading_slug(&base, &mut seen);
+            nav.headings.borrow_mut().insert(slug, widget.clone());
+        }
+        host.append(&widget);
+    }
+    let pending = nav.pending_fragment.borrow().clone();
+    if let Some(slug) = pending {
+        if md_jump_fragment(nav, &slug) {
+            nav.pending_fragment.replace(None);
+        } else {
+            let nav = nav.clone();
+            glib::idle_add_local_once(move || {
+                let slug = nav.pending_fragment.borrow_mut().take();
+                if let Some(slug) = slug {
+                    let _ = md_jump_fragment(&nav, &slug);
+                }
+            });
+        }
+    }
+}
+
+fn md_block_widget(block: &MdBlock, nav: &MdPreviewNav) -> gtk::Widget {
+    match block {
+        MdBlock::Heading { level, children } => {
+            let widget = md_inlines_widget(children, nav);
+            widget.add_css_class(md_heading_class(*level));
+            widget
+        }
+        MdBlock::Paragraph(children) => {
+            let widget = md_inlines_widget(children, nav);
+            widget.add_css_class("repo-md-p");
+            widget
+        }
+        MdBlock::Quote(inner) => {
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            box_.add_css_class("repo-md-quote");
+            for child in inner {
+                box_.append(&md_block_widget(child, nav));
+            }
+            box_.upcast()
+        }
+        MdBlock::List { ordered, items } => {
+            let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            box_.add_css_class("repo-md-list");
+            for (i, item) in items.iter().enumerate() {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                row.add_css_class("repo-md-li");
+                let mark = if *ordered {
+                    format!("{}.", i + 1)
+                } else {
+                    "•".to_string()
+                };
+                let bullet = gtk::Label::builder()
+                    .label(&mark)
+                    .xalign(0.0)
+                    .valign(gtk::Align::Start)
+                    .css_classes(["repo-md-list-mark"])
+                    .build();
+                let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                col.set_hexpand(true);
+                for child in item {
+                    col.append(&md_block_widget(child, nav));
+                }
+                row.append(&bullet);
+                row.append(&col);
+                box_.append(&row);
+            }
+            box_.upcast()
+        }
+        MdBlock::Code { language, body } => md_fence_view(language.as_deref(), body),
+        MdBlock::Table {
+            alignments,
+            header,
+            rows,
+        } => md_table_widget(alignments, header, rows, nav),
+        MdBlock::Rule => {
+            let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+            sep.add_css_class("repo-md-hr");
+            sep.upcast()
+        }
+        MdBlock::FrontMatter { body } => md_front_matter_view(body),
+    }
+}
+
+fn md_front_matter_hr() -> gtk::Separator {
+    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    sep.add_css_class("repo-md-fm-hr");
+    sep
+}
+
+fn md_front_matter_view(body: &str) -> gtk::Widget {
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.add_css_class("repo-md-front-matter");
+    host.set_hexpand(true);
+    host.set_vexpand(false);
+    host.append(&md_front_matter_hr());
+    host.append(&md_yaml_view(body));
+    host.append(&md_front_matter_hr());
+    host.upcast()
+}
+
+fn md_yaml_view(body: &str) -> gtk::Widget {
+    let buf = sourceview5::Buffer::builder()
+        .enable_undo(false)
+        .highlight_syntax(true)
+        .build();
+    buf.set_highlight_matching_brackets(false);
+    let view = sourceview5::View::builder()
+        .buffer(&buf)
+        .editable(false)
+        .cursor_visible(false)
+        .monospace(true)
+        .show_line_numbers(false)
+        .highlight_current_line(false)
+        .wrap_mode(gtk::WrapMode::Char)
+        .left_margin(0)
+        .right_margin(0)
+        .top_margin(0)
+        .bottom_margin(0)
+        .focusable(false)
+        .hexpand(true)
+        .vexpand(false)
+        .css_classes(["repo-md-yaml"])
+        .build();
+    theme::bind_sourceview_scheme(&buf);
+    buf.set_language(md_source_language("yaml").as_ref());
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.set_hexpand(true);
+    host.set_vexpand(false);
+    let probe = gtk::DrawingArea::builder()
+        .hexpand(true)
+        .vexpand(false)
+        .can_target(false)
+        .content_height(0)
+        .css_classes(["repo-md-yaml-probe"])
+        .build();
+    host.append(&probe);
+    host.append(&view);
+    view.set_height_request(md_fence_min_content_height(&view, body));
+    buf.set_text(body);
+    editor_place_insert_start(&buf);
+    probe.connect_resize(glib::clone!(
+        #[weak]
+        view,
+        move |_, width, _| {
+            md_yaml_sync_height(&view, width);
+        }
+    ));
+    view.connect_map(glib::clone!(
+        #[weak]
+        view,
+        move |_| {
+            md_yaml_sync_height(&view, view.width());
+            view.queue_draw();
+        }
+    ));
+    host.upcast()
+}
+
+fn md_yaml_sync_height(view: &sourceview5::View, width: i32) {
+    let for_width = if width > 0 { width } else { -1 };
+    let measured = view.measure(gtk::Orientation::Vertical, for_width).1;
+    if measured > 0 && view.height_request() != measured {
+        view.set_height_request(measured);
+    }
+}
+
+fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
+    let body = body
+        .strip_suffix("\r\n")
+        .or_else(|| body.strip_suffix('\n'))
+        .unwrap_or(body);
+    let buf = sourceview5::Buffer::builder()
+        .enable_undo(false)
+        .highlight_syntax(true)
+        .build();
+    let view = sourceview5::View::builder()
+        .buffer(&buf)
+        .editable(false)
+        .cursor_visible(false)
+        .monospace(true)
+        .show_line_numbers(false)
+        .wrap_mode(gtk::WrapMode::None)
+        .focusable(false)
+        .hexpand(true)
+        .vexpand(true)
+        .css_classes(["repo-md-code", "repo-md-code-view"])
+        .build();
+    theme::bind_sourceview_scheme(&buf);
+    if let Some(info) = language {
+        buf.set_language(md_source_language(info).as_ref());
+    }
+    let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    host.add_css_class("repo-md-fence");
+    host.set_hexpand(true);
+    host.set_vexpand(false);
+    host.set_valign(gtk::Align::Start);
+    host.append(&md_fence_header(language, body));
+    let min_h = md_fence_min_content_height(&view, body);
+    view.set_height_request(min_h);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .min_content_height(min_h)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .vexpand(false)
+        .child(&view)
+        .build();
+    scroll.set_overflow(gtk::Overflow::Hidden);
+    md_bind_fence_group_paper(&buf, &view);
+    host.append(&scroll);
+    buf.set_text(body);
+    editor_place_insert_start(&buf);
+    let body_owned = body.to_string();
+    view.connect_map(glib::clone!(
+        #[weak]
+        scroll,
+        #[weak]
+        view,
+        #[strong]
+        body_owned,
+        move |_| {
+            md_fence_sync_height(&scroll, &view, &body_owned);
+            view.queue_draw();
+        }
+    ));
+    host.upcast()
+}
+
+pub(crate) fn md_fence_line_count(body: &str) -> i32 {
+    if body.is_empty() {
+        1
+    } else {
+        i32::try_from(body.lines().count().max(1)).unwrap_or(1)
+    }
+}
+
+fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
+    let lines = md_fence_line_count(body);
+    let ctx = view.pango_context();
+    let metrics = ctx.metrics(ctx.font_description().as_ref(), None);
+    let px = f64::from(metrics.ascent() + metrics.descent()) / f64::from(gtk::pango::SCALE);
+    let line = px.ceil() as i32;
+    let line = if line < 1 { 18 } else { line };
+    let extra = view.pixels_above_lines() + view.pixels_below_lines();
+    lines.saturating_mul(line.saturating_add(extra.max(0)))
+}
+
+fn md_fence_sync_height(scroll: &gtk::ScrolledWindow, view: &sourceview5::View, body: &str) {
+    let measured = view.measure(gtk::Orientation::Vertical, -1).1;
+    let min = md_fence_min_content_height(view, body);
+    let height = measured.max(min);
+    view.set_height_request(height);
+    scroll.set_min_content_height(height);
+    scroll.queue_resize();
+}
+
+fn md_fence_header(language: Option<&str>, body: &str) -> gtk::Widget {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("repo-md-code-bar");
+    bar.set_hexpand(true);
+    if let Some(info) = language {
+        if !info.is_empty() {
+            let lang = gtk::Label::builder()
+                .label(info)
+                .xalign(0.0)
+                .hexpand(true)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["repo-md-code-lang"])
+                .build();
+            bar.append(&lang);
+        }
+    }
+    if bar.first_child().is_none() {
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        bar.append(&spacer);
+    }
+    bar.append(&md_fence_copy_button(body));
+    bar.upcast()
+}
+
+fn md_fence_copy_button(body: &str) -> gtk::Button {
+    let payload = Rc::new(body.to_string());
+    let icon = gtk::Image::from_icon_name("edit-copy-symbolic");
+    icon.set_pixel_size(14);
+    let copied = gtk::Label::builder()
+        .label("Copied")
+        .css_classes(["repo-md-copied-label"])
+        .build();
+    let stack = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .transition_duration(200)
+        .build();
+    stack.add_named(&icon, Some("copy"));
+    stack.add_named(&copied, Some("copied"));
+    stack.set_visible_child_name("copy");
+    let btn = gtk::Button::builder()
+        .child(&stack)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .tooltip_text("Copy")
+        .css_classes(["flat", "repo-md-copy"])
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("Copy")]);
+    let pending = Rc::new(RefCell::new(None::<glib::SourceId>));
+    btn.connect_clicked(glib::clone!(
+        #[strong]
+        payload,
+        #[strong]
+        pending,
+        #[weak]
+        stack,
+        #[weak]
+        btn,
+        move |_| {
+            md_copy_fence_text(&payload);
+            stack.set_visible_child_name("copied");
+            btn.add_css_class("copied");
+            btn.set_tooltip_text(Some("Copied"));
+            btn.update_property(&[gtk::accessible::Property::Label("Copied")]);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let pending_clear = pending.clone();
+            let id = glib::timeout_add_local_once(
+                Duration::from_millis(1600),
+                glib::clone!(
+                    #[weak]
+                    stack,
+                    #[weak]
+                    btn,
+                    move || {
+                        pending_clear.replace(None);
+                        stack.set_visible_child_name("copy");
+                        btn.remove_css_class("copied");
+                        btn.set_tooltip_text(Some("Copy"));
+                        btn.update_property(&[gtk::accessible::Property::Label("Copy")]);
+                    }
+                ),
+            );
+            pending.replace(Some(id));
+        }
+    ));
+    btn.connect_destroy(glib::clone!(
+        #[strong]
+        pending,
+        move |_| {
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+        }
+    ));
+    btn
+}
+
+fn md_copy_fence_text(text: &str) {
+    if let Some(display) = gtk::gdk::Display::default() {
+        display.clipboard().set_text(text);
+    }
+}
+
+pub(crate) fn md_fence_lang_key(info: &str) -> Option<String> {
+    let key = info.trim();
+    if key.is_empty() {
+        None
+    } else {
+        Some(key.to_ascii_lowercase())
+    }
+}
+
+pub(crate) fn md_fence_lang_alias(key: &str) -> Option<&'static str> {
+    match key {
+        "bash" | "shell" | "zsh" | "ksh" => Some("sh"),
+        _ => None,
+    }
+}
+
+pub(crate) fn md_fence_lang_matches(key: &str, id: &str, name: &str, globs: &[&str]) -> bool {
+    if id.eq_ignore_ascii_case(key) || name.eq_ignore_ascii_case(key) {
+        return true;
+    }
+    let star = format!("*.{key}");
+    globs.iter().any(|glob| {
+        glob.split(';')
+            .any(|part| part.trim().eq_ignore_ascii_case(&star))
+    })
+}
+
+fn md_source_language(info: &str) -> Option<sourceview5::Language> {
+    let key = md_fence_lang_key(info)?;
+    let mgr = sourceview5::LanguageManager::default();
+    let alias = md_fence_lang_alias(&key);
+    for candidate in std::iter::once(key.as_str()).chain(alias) {
+        if let Some(lang) = mgr.language(candidate) {
+            return Some(lang);
+        }
+        if let Some(lang) = mgr.guess_language(Some(Path::new(&format!("file.{candidate}"))), None)
+        {
+            return Some(lang);
+        }
+    }
+    for id in mgr.language_ids() {
+        let Some(lang) = mgr.language(&id) else {
+            continue;
+        };
+        let globs: Vec<String> = lang.globs().iter().map(ToString::to_string).collect();
+        let glob_refs: Vec<&str> = globs.iter().map(String::as_str).collect();
+        if md_fence_lang_matches(&key, id.as_str(), lang.name().as_str(), &glob_refs) {
+            return Some(lang);
+        }
+        if let Some(alias) = alias {
+            if md_fence_lang_matches(alias, id.as_str(), lang.name().as_str(), &glob_refs) {
+                return Some(lang);
+            }
+        }
+    }
+    None
+}
+
+fn md_bind_fence_group_paper(buffer: &sourceview5::Buffer, view: &sourceview5::View) {
+    let provider = gtk::CssProvider::new();
+    md_load_fence_group_paper(&provider, buffer);
+    #[allow(deprecated)]
+    {
+        use gtk::prelude::StyleContextExt;
+        view.style_context()
+            .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+    }
+    buffer.connect_style_scheme_notify(glib::clone!(
+        #[weak]
+        provider,
+        move |buffer| md_load_fence_group_paper(&provider, buffer)
+    ));
+}
+
+fn md_load_fence_group_paper(provider: &gtk::CssProvider, buffer: &sourceview5::Buffer) {
+    let css = match md_fence_scheme_paper(buffer) {
+        Some(color) => format!("textview.repo-md-code {{ background-color: {color}; }}"),
+        None => String::new(),
+    };
+    provider.load_from_string(&css);
+}
+
+fn md_fence_scheme_paper(buffer: &sourceview5::Buffer) -> Option<String> {
+    let scheme = buffer.style_scheme()?;
+    let style = scheme.style("text")?;
+    if !style.is_background_set() {
+        return None;
+    }
+    md_css_color_token(style.background()?.as_str())
+}
+
+pub(crate) fn md_css_color_token(raw: &str) -> Option<String> {
+    let token = raw.trim();
+    let digits = token.strip_prefix('#')?;
+    if matches!(digits.len(), 3 | 4 | 6 | 8) && digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(token.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn md_table_column_count(
+    alignments: &[MdAlign],
+    header: &[Vec<MdInline>],
+    rows: &[Vec<Vec<MdInline>>],
+) -> usize {
+    alignments
+        .len()
+        .max(header.len())
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0))
+}
+
+fn md_table_widget(
+    alignments: &[MdAlign],
+    header: &[Vec<MdInline>],
+    rows: &[Vec<Vec<MdInline>>],
+    nav: &MdPreviewNav,
+) -> gtk::Widget {
+    let n_cols = md_table_column_count(alignments, header, rows);
+    let last_row_is_header = rows.is_empty();
+    let grid = gtk::Grid::builder()
+        .column_spacing(0)
+        .row_spacing(0)
+        .column_homogeneous(false)
+        .row_homogeneous(false)
+        .hexpand(true)
+        .vexpand(false)
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Start)
+        .css_classes(["repo-md-table"])
+        .build();
+    for col in 0..n_cols {
+        let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+        let children = header.get(col).map(Vec::as_slice).unwrap_or(&[]);
+        grid.attach(
+            &md_table_cell(
+                children,
+                align,
+                true,
+                col + 1 == n_cols,
+                last_row_is_header,
+                nav,
+            ),
+            col as i32,
+            0,
+            1,
+            1,
+        );
+    }
+    for (row_i, row) in rows.iter().enumerate() {
+        let last_row = row_i + 1 == rows.len();
+        for col in 0..n_cols {
+            let align = alignments.get(col).copied().unwrap_or(MdAlign::None);
+            let children = row.get(col).map(Vec::as_slice).unwrap_or(&[]);
+            grid.attach(
+                &md_table_cell(children, align, false, col + 1 == n_cols, last_row, nav),
+                col as i32,
+                (row_i + 1) as i32,
+                1,
+                1,
+            );
+        }
+    }
+    grid.upcast()
+}
+
+fn md_table_cell(
+    children: &[MdInline],
+    align: MdAlign,
+    header: bool,
+    last_col: bool,
+    last_row: bool,
+    nav: &MdPreviewNav,
+) -> gtk::Widget {
+    let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    cell.add_css_class(if header { "repo-md-th" } else { "repo-md-td" });
+    if last_col {
+        cell.add_css_class("repo-md-cell-end");
+    }
+    if last_row {
+        cell.add_css_class("repo-md-row-end");
+    }
+    cell.set_hexpand(true);
+    cell.set_vexpand(false);
+    cell.set_halign(gtk::Align::Fill);
+    let inner = md_inlines_widget(children, nav);
+    inner.set_hexpand(true);
+    if let Some(label) = inner.downcast_ref::<gtk::Label>() {
+        label.set_halign(gtk::Align::Fill);
+        label.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        label.set_xalign(md_align_xalign(align));
+    } else {
+        md_table_apply_align(&inner, align);
+    }
+    cell.append(&inner);
+    cell.upcast()
+}
+
+fn md_align_xalign(align: MdAlign) -> f32 {
+    match align {
+        MdAlign::None | MdAlign::Left => 0.0,
+        MdAlign::Center => 0.5,
+        MdAlign::Right => 1.0,
+    }
+}
+
+fn md_table_apply_align(widget: &gtk::Widget, align: MdAlign) {
+    let xalign = md_align_xalign(align);
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        label.set_xalign(xalign);
+        return;
+    }
+    let halign = match align {
+        MdAlign::None | MdAlign::Left => gtk::Align::Start,
+        MdAlign::Center => gtk::Align::Center,
+        MdAlign::Right => gtk::Align::End,
+    };
+    widget.set_halign(halign);
+}
+
+fn md_heading_class(level: u8) -> &'static str {
+    match level {
+        1 => "repo-md-h1",
+        2 => "repo-md-h2",
+        3 => "repo-md-h3",
+        4 => "repo-md-h4",
+        5 => "repo-md-h5",
+        _ => "repo-md-h6",
+    }
+}
+
+fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
+    if !nodes.iter().any(|n| matches!(n, MdInline::Image { .. })) {
+        return md_flow_label(nodes, nav).upcast();
+    }
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let mut run: Vec<MdInline> = Vec::new();
+    for node in nodes {
+        match node {
+            MdInline::Image { src, alt } => {
+                if !run.is_empty() {
+                    box_.append(&md_flow_label(&run, nav));
+                    run.clear();
+                }
+                let workdir = nav.workdir.borrow().clone();
+                let file_rel = nav.file_rel.borrow().clone();
+                if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
+                    if let Some(abs) = markdown::resolve_md_image(&workdir, &file_rel, src) {
+                        let picture = gtk::Picture::for_filename(&abs);
+                        picture.set_can_shrink(true);
+                        picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                        picture.set_halign(gtk::Align::Start);
+                        box_.append(&picture);
+                        continue;
+                    }
+                }
+                if !alt.is_empty() {
+                    box_.append(&md_text_label(&glib::markup_escape_text(alt)));
+                }
+            }
+            other => run.push(other.clone()),
+        }
+    }
+    if !run.is_empty() {
+        box_.append(&md_flow_label(&run, nav));
+    }
+    box_.upcast()
+}
+
+pub(crate) struct MdCodeColors {
+    pub(crate) bg: String,
+    pub(crate) fg: String,
+}
+
+pub(crate) fn md_code_chip_mix(_paper: gtk::gdk::RGBA) -> f32 {
+    0.07
+}
+
+pub(crate) fn md_adwaita_code_fg(dark: bool) -> gtk::gdk::RGBA {
+    // Adwaita orange_5 / Adwaita-dark orange_2 (def:statement).
+    let hex = if dark { "#ffa348" } else { "#c64600" };
+    gtk::gdk::RGBA::parse(hex).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.78, 0.27, 0.0, 1.0))
+}
+
+pub(crate) fn md_paper_matches_scheme(paper: gtk::gdk::RGBA, dark: bool) -> bool {
+    let luma = 0.2126 * paper.red() + 0.7152 * paper.green() + 0.0722 * paper.blue();
+    (luma < 0.5) == dark
+}
+
+pub(crate) fn md_adwaita_paper_ink(dark: bool) -> (gtk::gdk::RGBA, gtk::gdk::RGBA) {
+    if dark {
+        (
+            gtk::gdk::RGBA::parse("#1d1d20")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(0.114, 0.114, 0.125, 1.0)),
+            gtk::gdk::RGBA::parse("#ffffff")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)),
+        )
+    } else {
+        (
+            gtk::gdk::RGBA::parse("#ffffff")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)),
+            gtk::gdk::RGBA::parse("#1d1d20")
+                .unwrap_or_else(|_| gtk::gdk::RGBA::new(0.114, 0.114, 0.125, 1.0)),
+        )
+    }
+}
+
+fn md_rel_luma(c: gtk::gdk::RGBA) -> f32 {
+    fn lin(channel: f32) -> f32 {
+        if channel <= 0.03928 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    0.2126 * lin(c.red()) + 0.7152 * lin(c.green()) + 0.0722 * lin(c.blue())
+}
+
+fn md_contrast_ratio(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA) -> f32 {
+    let l1 = md_rel_luma(a);
+    let l2 = md_rel_luma(b);
+    let (hi, lo) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn md_scheme_style_fg(scheme: &sourceview5::StyleScheme, style_id: &str) -> Option<gtk::gdk::RGBA> {
+    let style = scheme.style(style_id)?;
+    if !style.is_foreground_set() {
+        return None;
+    }
+    gtk::gdk::RGBA::parse(style.foreground()?.as_str()).ok()
+}
+
+fn md_scheme_code_span_fg(
+    paper: gtk::gdk::RGBA,
+    body: gtk::gdk::RGBA,
+    dark: bool,
+) -> Option<gtk::gdk::RGBA> {
+    let scheme =
+        sourceview5::StyleSchemeManager::default().scheme(theme::sourceview_scheme_id(dark))?;
+    // Light: preprocessor/statement/list-marker are orange_5. Dark: statement is orange_2.
+    let styles: &[&str] = if dark {
+        &["def:statement", "def:preprocessor", "def:list-marker"]
+    } else {
+        &["def:preprocessor", "def:statement", "def:list-marker"]
+    };
+    for style_id in styles {
+        let Some(color) = md_scheme_style_fg(&scheme, style_id) else {
+            continue;
+        };
+        if md_contrast_ratio(color, paper) < 3.0 {
+            continue;
+        }
+        if md_contrast_ratio(color, body) < 1.35 {
+            continue;
+        }
+        return Some(color);
+    }
+    None
+}
+
+fn md_code_span_fg(paper: gtk::gdk::RGBA, body: gtk::gdk::RGBA) -> gtk::gdk::RGBA {
+    let dark = adw::StyleManager::default().is_dark();
+    md_scheme_code_span_fg(paper, body, dark).unwrap_or_else(|| md_adwaita_code_fg(dark))
+}
+
+#[allow(deprecated)]
+fn md_code_colors(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<MdCodeColors> {
+    let dark = adw::StyleManager::default().is_dark();
+    let ctx = widget.style_context();
+    let paper = ctx
+        .lookup_color("view_bg_color")
+        .or_else(|| ctx.lookup_color("theme_bg_color"));
+    let ink = ctx.lookup_color("theme_fg_color");
+    let (paper, ink) = match (paper, ink) {
+        (Some(paper), Some(ink)) if md_paper_matches_scheme(paper, dark) => (paper, ink),
+        _ => md_adwaita_paper_ink(dark),
+    };
+    Some(MdCodeColors {
+        bg: rgba_to_pango(mix_rgba(paper, ink, md_code_chip_mix(paper))),
+        fg: rgba_to_pango(md_code_span_fg(paper, ink)),
+    })
+}
+
+fn md_dim_mix(dark: bool) -> f32 {
+    if dark {
+        0.55
+    } else {
+        0.44
+    }
+}
+
+#[allow(deprecated)]
+fn md_dim_pango(widget: &impl gtk::prelude::IsA<gtk::Widget>) -> Option<String> {
+    let dark = adw::StyleManager::default().is_dark();
+    let ctx = widget.style_context();
+    let paper = ctx
+        .lookup_color("view_bg_color")
+        .or_else(|| ctx.lookup_color("theme_bg_color"));
+    let ink = ctx.lookup_color("theme_fg_color");
+    let (paper, ink) = match (paper, ink) {
+        (Some(paper), Some(ink)) if md_paper_matches_scheme(paper, dark) => (paper, ink),
+        _ => md_adwaita_paper_ink(dark),
+    };
+    let solid = gtk::gdk::RGBA::new(ink.red(), ink.green(), ink.blue(), 1.0);
+    Some(rgba_to_pango(mix_rgba(paper, solid, md_dim_mix(dark))))
+}
+
+fn mix_rgba(a: gtk::gdk::RGBA, b: gtk::gdk::RGBA, t: f32) -> gtk::gdk::RGBA {
+    gtk::gdk::RGBA::new(
+        a.red() + (b.red() - a.red()) * t,
+        a.green() + (b.green() - a.green()) * t,
+        a.blue() + (b.blue() - a.blue()) * t,
+        1.0,
+    )
+}
+
+fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
+    format!(
+        "#{r:02x}{g:02x}{b:02x}",
+        r = (color.red().clamp(0.0, 1.0) * 255.0).round() as u8,
+        g = (color.green().clamp(0.0, 1.0) * 255.0).round() as u8,
+        b = (color.blue().clamp(0.0, 1.0) * 255.0).round() as u8
+    )
+}
+
+fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
+    let label = md_label_shell();
+    let nodes = Rc::new(nodes.to_vec());
+    md_apply_flow_markup(&label, nodes.as_slice());
+    adw::StyleManager::default().connect_dark_notify(glib::clone!(
+        #[weak]
+        label,
+        #[strong]
+        nodes,
+        move |_| md_apply_flow_markup(&label, nodes.as_slice())
+    ));
+    label.connect_activate_link(glib::clone!(
+        #[strong]
+        nav,
+        move |label, uri| {
+            md_handle_link(label, &nav, uri);
+            glib::Propagation::Stop
+        }
+    ));
+    label
+}
+
+fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
+    let colors = md_code_colors(label);
+    let dim = md_dim_pango(label);
+    apply_markup(
+        label,
+        &inline_markup(nodes, colors.as_ref(), dim.as_deref()),
+    );
+}
+
+fn pango_href_attr(href: &str) -> String {
+    glib::markup_escape_text(href)
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn md_handle_link(widget: &impl gtk::prelude::IsA<gtk::Widget>, nav: &MdPreviewNav, uri: &str) {
+    let workdir = nav.workdir.borrow().clone();
+    let file_rel = nav.file_rel.borrow().clone();
+    let target = markdown::classify_md_link(uri, workdir.as_deref(), file_rel.as_deref());
+    match target {
+        MdLinkTarget::Fragment(slug) => {
+            let nav = nav.clone();
+            glib::idle_add_local_once(move || {
+                let _ = md_jump_fragment(&nav, &slug);
+            });
+        }
+        MdLinkTarget::Worktree { rel, fragment } => {
+            let hook = nav.on_open_path.borrow().clone();
+            glib::idle_add_local_once(move || {
+                if let Some(hook) = hook {
+                    hook(&rel, fragment.as_deref());
+                }
+            });
+        }
+        MdLinkTarget::External(uri) => md_open_external(widget, &uri),
+        MdLinkTarget::Deny => {}
+    }
+}
+
+pub(crate) fn md_jump_fragment(nav: &MdPreviewNav, slug: &str) -> bool {
+    let widget = {
+        let headings = nav.headings.borrow();
+        headings
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(slug))
+            .map(|(_, widget)| widget.clone())
+    };
+    let Some(widget) = widget else {
+        return false;
+    };
+    md_scroll_to_widget(&nav.md_scroll, &nav.md_box, &widget)
+}
+
+fn md_scroll_to_widget(
+    scroll: &gtk::ScrolledWindow,
+    host: &gtk::Box,
+    target: &gtk::Widget,
+) -> bool {
+    let Some(bounds) = target.compute_bounds(host) else {
+        return false;
+    };
+    let vadj = scroll.vadjustment();
+    let max = (vadj.upper() - vadj.page_size()).max(0.0);
+    vadj.set_value(f64::from(bounds.y()).clamp(0.0, max));
+    true
+}
+
+fn md_open_external(widget: &impl gtk::prelude::IsA<gtk::Widget>, uri: &str) {
+    let window = widget
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    gtk::UriLauncher::new(uri).launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
+}
+
+fn md_label_shell() -> gtk::Label {
+    let label = gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .selectable(true)
+        .hexpand(true)
+        .build();
+    // selectable(true) makes the label focusable; the page would then
+    // focus the first heading and show it as selected.
+    label.set_focusable(false);
+    label
+}
+
+fn apply_markup(label: &gtk::Label, markup: &str) {
+    if markup.is_empty() {
+        label.set_label("");
+    } else {
+        label.set_markup(markup);
+    }
+}
+
+fn md_text_label(markup: &str) -> gtk::Label {
+    let label = md_label_shell();
+    apply_markup(&label, markup);
+    label
+}
+
+fn pango_keep_spaces(escaped: &str) -> String {
+    escaped.replace(' ', "&#160;")
+}
+
+fn pango_inline_code(code: &str, colors: Option<&MdCodeColors>) -> String {
+    let body = pango_keep_spaces(&glib::markup_escape_text(code));
+    match colors {
+        Some(colors) => format!(
+            "<span font_family=\"Monospace\" background=\"{bg}\" foreground=\"{fg}\">{body}</span>",
+            bg = colors.bg,
+            fg = colors.fg
+        ),
+        None => format!("<span font_family=\"Monospace\">{body}</span>"),
+    }
+}
+
+pub(crate) fn inline_markup(
+    nodes: &[MdInline],
+    colors: Option<&MdCodeColors>,
+    dim: Option<&str>,
+) -> String {
+    let mut out = String::new();
+    for node in nodes {
+        match node {
+            MdInline::Text(text) => out.push_str(&glib::markup_escape_text(text)),
+            MdInline::Code(code) => {
+                out.push_str(&pango_inline_code(code, colors));
+            }
+            MdInline::SoftBreak => out.push(' '),
+            MdInline::HardBreak => out.push('\n'),
+            MdInline::Emphasis(children) => {
+                out.push_str("<i>");
+                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str("</i>");
+            }
+            MdInline::Strong(children) => {
+                out.push_str("<b>");
+                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str("</b>");
+            }
+            MdInline::Strikethrough(children) => {
+                let inner = inline_markup(children, colors, dim);
+                match dim {
+                    Some(fg) => {
+                        out.push_str("<span strikethrough=\"true\" foreground=\"");
+                        out.push_str(fg);
+                        out.push_str("\">");
+                        out.push_str(&inner);
+                        out.push_str("</span>");
+                    }
+                    None => {
+                        out.push_str("<span strikethrough=\"true\">");
+                        out.push_str(&inner);
+                        out.push_str("</span>");
+                    }
+                }
+            }
+            MdInline::Link { href, children } => {
+                out.push_str("<a href=\"");
+                out.push_str(&pango_href_attr(href));
+                out.push_str("\">");
+                out.push_str(&inline_markup(children, colors, dim));
+                out.push_str("</a>");
+            }
+            MdInline::Image { alt, .. } => out.push_str(&glib::markup_escape_text(alt)),
+        }
+    }
+    out
+}

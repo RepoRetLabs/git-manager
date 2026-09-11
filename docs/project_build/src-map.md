@@ -41,7 +41,10 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/git/mod.rs` | Local git2 (still oversized; quality-v1 P8) |
 | `src/github/` | OAuth, secret, repo list, pull, issue, clone, chrome leaves |
 | `src/worktree/workdir.rs` | Jailed tree writes |
-| `src/worktree/editor.rs` | Files-tab editor (still oversized; quality-v1 P7) |
+| `src/worktree/editor.rs` | Files-tab EditorPane, jailed Save/Discard |
+| `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers |
+| `src/worktree/md_split.rs` | Markdown split layout |
+| `src/worktree/md_preview.rs` | Markdown Preview widgets (not WebKit) |
 | `src/preview/markdown.rs` | pulldown-cmark IR (not WebKit) |
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
