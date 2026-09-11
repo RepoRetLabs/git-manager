@@ -26,14 +26,10 @@ pub fn span_row_fill_x(progress: f64, span: i32) -> f64 {
     f64::from(span.max(0)) + span_slide_x(progress, span)
 }
 
-/// Remainder width. Live frames keep `host - span`; rest-off is full host.
+/// Remainder width: `host` minus the remaining Index gutter (`span * (1 - t)`).
 #[must_use]
-pub fn span_row_fill_width(host: i32, span: i32, column_visible: bool) -> i32 {
-    if column_visible {
-        (host - span.max(0)).max(1)
-    } else {
-        host.max(1)
-    }
+pub fn span_row_fill_width(host: i32, span: i32, progress: f64) -> i32 {
+    (host - span_row_fill_x(progress, span).round() as i32).max(1)
 }
 
 /// Column still occupies the row (adjacent to the remainder). Rest-off parks it
@@ -125,13 +121,8 @@ mod preview_slide_layout {
             }
             let span = self.span.get();
             if self.fill.get() && span > 0 {
-                let in_flow = span_row_in_flow(progress);
-                let mut x = if in_flow {
-                    span_row_fill_x(progress, span)
-                } else {
-                    0.0
-                };
-                let child_w = span_row_fill_width(width, span, in_flow);
+                let mut x = span_row_fill_x(progress, span);
+                let child_w = span_row_fill_width(width, span, progress);
                 if widget.direction() == gtk::TextDirection::Rtl {
                     x = f64::from(width) - x - f64::from(child_w);
                 }
@@ -177,7 +168,7 @@ impl PreviewSlideLayout {
         layout
     }
 
-    /// Remainder beside a span column: translate at fixed wrap; full width at rest.
+    /// Remainder beside a span column: width and origin track the Index gutter.
     pub(crate) fn fill_span(px: i32) -> Self {
         let layout = Self::span(px);
         layout.imp().fill.set(true);
@@ -253,16 +244,16 @@ mod tests {
         assert!((span_row_fill_x(0.0, 192) - 192.0).abs() < 1e-9);
         assert!((span_row_fill_x(1.0, 192) - 0.0).abs() < 1e-9);
         assert!((span_row_fill_x(0.5, 192) - 96.0).abs() < 1e-9);
-        assert_eq!(span_row_fill_width(800, 192, true), 608);
-        assert_eq!(span_row_fill_width(800, 192, false), 800);
+        assert_eq!(span_row_fill_width(800, 192, 0.0), 608);
+        assert_eq!(span_row_fill_width(800, 192, 0.5), 704);
+        assert_eq!(span_row_fill_width(800, 192, 1.0), 800);
+        assert_eq!(span_row_fill_width(800, 192, 2.0), 800);
         assert!(span_row_in_flow(0.0));
         assert!(span_row_in_flow(0.5));
         assert!(span_row_in_flow(0.998));
         assert!(!span_row_in_flow(0.999));
         assert!(!span_row_in_flow(1.0));
         assert!(!span_row_in_flow(2.0));
-        assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(0.5)), 608);
-        assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(1.0)), 800);
         assert_eq!(index_overlay_gutter(true, 0.0, 192), 192);
         assert_eq!(index_overlay_gutter(true, 0.5, 192), 96);
         assert_eq!(index_overlay_gutter(true, 1.0, 192), 0);
