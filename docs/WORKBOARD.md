@@ -44,7 +44,7 @@ last_updated: "2026-09-11"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Open annex; board primary | `done` | — | [OOO](./plan/quality-v1/OOO.md) |
+| P0 | Open annex; board primary | `done` | `7c7fbea` | [OOO](./plan/quality-v1/OOO.md) |
 | P1 | `src/**/README.md`; as-built src-map; cert pair | `active` | — | every navigable `src/` dir |
 | P2 | Window extract residue (imports, allows, dead helpers) | `open` | — | continuity `window/` |
 | P3 | Test honesty (GTK flake, Commits/crates fixtures) | `open` | — | `cargo test` green |
