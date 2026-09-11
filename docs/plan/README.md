@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.54"
+version: "1.0.55"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [md-v3](./md-v3/) (Split scroll-sync).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [md-v3](./md-v3/) | active | Native GTK Split scroll-sync (heading span, magnet, caret, Index). Linked from the board. |
 | [archive/quality-v1](./archive/quality-v1/) | done | `src/` directory indexes; extract residue; remaining ≳1500 splits. Archaeology. |
 | [archive/org-v1](./archive/org-v1/) | done | `src/` home for programming source; noun segments; evaluation remediations. Archaeology. |
 | [archive/nav-v1](./archive/nav-v1/) | done | Left pane Files \| GitHub \| History tabs. Archaeology. |

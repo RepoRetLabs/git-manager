@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.185.0"
+version: "1.186.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-11"
 # Workboard
 
 **Updated:** 2026-09-11  
-**Primary program:** none  
+**Primary program:** md-v3  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,31 @@ last_updated: "2026-09-11"
 
 ---
 
-## Active program
+## Active program — md-v3
 
-None. Register a program here before starting multi-phase work.
+Native GTK Split scroll-sync for Files-tab markdown (heading-span cue at 20%, magnet ends, caret follow, Index). Formula is Rust; WebKit/JS is mapping only.
+
+| Field | Value |
+|-------|--------|
+| **Goal** | Editor and Viewer share one `ScrollAnchor` in Split; Index follows the same sample |
+| **L4 docs to update** | CLI-GUIDE · CHANGELOG · PLAN-CONCEPT · `data/git-mgr.1` · gschema · authority map · src-map (from S1) |
+| **Optional annex** | [docs/plan/md-v3/](./plan/md-v3/) |
+| **Smoke / gates** | Docs author checklist on S0. Product phases: `cargo fmt --check`; kit clippy; `cargo test --all-targets` (not Domain A/B); `cargo audit`; named T-IDs |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Annex + OOO (native map, QA T1–T53) | `done` | — | SHA on this commit |
+| S1 | GTK-free `ScrollAnchor` + `ScrollGate` | `active` | — | T1–T20; no GTK wiring |
+| S2 | Heading source lines on IR | `open` | — | 1-based full-buffer line; FM offset |
+| S3 | Split wiring, GSettings, echo lock | `open` | — | Split only; 16ms gate; Y cache |
+| S4 | Magnet apply, 200ms caret, last-line snap | `open` | — | Mid-doc `p` stays out of `y_at` |
+| S5 | Index list, follow, click lock/flash | `open` | — | List scroll does not move document |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **md-v3** opened. S0 annex; **S1** formula next.
 - 2026-09-11 **quality-v1 complete.** Annex [archive/quality-v1](./plan/archive/quality-v1/). P8 `d1fecb9`.
 - 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.
 - 2026-09-11 **P7** Editor split: policy, md_split, md_preview. P8 git leaves next.
@@ -54,9 +73,6 @@ None. Register a program here before starting multi-phase work.
 - 2026-09-11 **P7** Wrapper `tree/` removed; leftover icons not shipped.
 - 2026-09-11 **P6** Package 0.2.0; new CHANGELOG section.
 - 2026-09-11 **P5** CLI-GUIDE owner; landing/SECURITY/man density; annex catalog dropped.
-- 2026-09-10 Archived **nav-v1** (S1 `8154e3f`) and **foundations-v1**.
-- 2026-09-08 **nav-v1 S1** Files \| GitHub \| History tabs (`8154e3f`).
-- 2026-09-08 **md-v2 complete.** Annex archived.
 
 ---
 
