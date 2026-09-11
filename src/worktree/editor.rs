@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::gio;
@@ -95,6 +95,7 @@ pub(crate) struct EditorPane {
     last_anchor: Rc<Cell<ScrollAnchor>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
+    last_edit: Rc<Cell<Option<Instant>>>,
 }
 
 impl EditorPane {
@@ -596,11 +597,16 @@ impl EditorPane {
             last_anchor: Rc::new(Cell::new(ScrollAnchor::ratio(0.0))),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
+            last_edit: Rc::new(Cell::new(None)),
         };
         pane.buf.connect_changed(clone!(
             #[strong]
             pane,
-            move |_| pane.sync_dirty()
+            move |_| {
+                pane.last_edit.set(Some(Instant::now()));
+                pane.sync_dirty();
+                pane.push_scroll_sync();
+            }
         ));
         pane.file_actions.connect_state_flags_changed(clone!(
             #[strong]
@@ -717,11 +723,20 @@ impl EditorPane {
             return;
         }
         let lines = self.heading_line_numbers();
-        let anchor = editor_scroll::editor_scroll_anchor(&self.view, &lines);
+        let anchor = if self.prefer_caret() {
+            editor_scroll::editor_caret_anchor(&self.view, &lines)
+        } else {
+            editor_scroll::editor_scroll_anchor(&self.view, &lines)
+        };
         if anchor == self.last_anchor.get() {
             return;
         }
         self.apply_anchor_to_viewer(anchor);
+    }
+
+    #[must_use]
+    fn prefer_caret(&self) -> bool {
+        editor_scroll::prefer_caret_elapsed(self.last_edit.get().map(|t| t.elapsed()))
     }
 
     fn on_viewer_scroll(&self) {

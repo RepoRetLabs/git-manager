@@ -1,7 +1,7 @@
 ---
 title: "md-v3 — order of operations"
 description: Owns goals, native GTK mapping of heading-span scroll-sync, QA T1–T53, and the phased order of operations for Files-tab Split (Rust only; no WebKit).
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -346,16 +346,16 @@ Body cites: prefer repo-root `kit/…` (or product L4) so they survive archive. 
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### S4
+### S5
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Split wiring places heading Y at ALIGN. `apply_scroll` magnet is unused on the destination adj. No 200ms caret sample. |
-| **Issue** | Ends can 1px-jump; typing does not keep the caret in view. |
-| **Fix** | Call `apply_scroll` on the destination adjustment (magnet zone). After a keystroke, sample caret Y for 200ms; last line / document bottom snaps Viewer to ratio 1. T41–T45. |
-| **Allow** | `src/worktree/editor.rs` (wire) · `editor_scroll.rs` · `preview_scroll.rs` · `editor_tests.rs` · CHANGELOG · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
-| **Deny** | Index UI · schema keys other than existing `scroll-sync` · WebKit · History preview |
-| **Exit** | T41–T45 pass; declared Rust gates; board S4 `done` + SHA; S5 `active` |
+| **Current state** | Split sync samples `current_heading` but nothing lists headings. Files tree is not an Index. |
+| **Issue** | Document scroll does not highlight the heading row; click-to-align is missing. |
+| **Fix** | Heading Index column in the markdown work page (not the Files tree). Follow `current_heading` from the same flush sample; center once past mid-list. Click: 280ms lock, place that line at ALIGN in both visible panes, flash 1s. Index list scroll does not move the document. GSettings `show-index` default on; Ctrl+I. T46–T53. |
+| **Allow** | `src/worktree/md_index.rs` · `editor.rs` (host) · chrome Ctrl+I · `show-index` schema · prefs · CLI-GUIDE · CHANGELOG · PLAN-CONCEPT · `src/worktree/README.md` · src-map · authority map · `docs/WORKBOARD.md` · `docs/plan/md-v3/` |
+| **Deny** | Files tree rewrite · WebKit · Markdown Syntax helper · History preview |
+| **Exit** | T46–T53 pass; declared Rust gates; board S5 `done` + SHA; program archive |
 
 ---
 
@@ -413,6 +413,7 @@ Rollback: revert the phase commit. Formula (S1) has no runtime callers until S3.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S4 magnet + caret; S5 brief filled (2026-09-11) |
 | 1.0.3 | S3 Split wiring; S4 brief filled (2026-09-11) |
 | 1.0.2 | S2 heading lines; S3 brief filled (2026-09-11) |
 | 1.0.1 | S1 formula leaves; S2 brief filled (2026-09-11) |

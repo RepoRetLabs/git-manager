@@ -96,11 +96,12 @@ pub fn apply_anchor_to_preview(
         return;
     }
     let current = adj.value() + page * ALIGN;
-    adj.set_value(super::editor_scroll::place_align_scroll(
+    adj.set_value(super::editor_scroll::dest_scroll_value(
         target_y,
         current,
         adj.value(),
         max,
+        anchor.p,
     ));
 }
 

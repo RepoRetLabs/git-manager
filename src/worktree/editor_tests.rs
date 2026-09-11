@@ -420,3 +420,24 @@ fn t40_fragment_jump_and_open_file_top_remain() {
     assert!(EDITOR.contains("editor_place_insert_start"));
     let _ = SCROLL_ORACLE.len();
 }
+
+#[test]
+fn t41_apply_scroll_magnet_on_destination() {
+    const EDITOR: &str = include_str!("editor_scroll.rs");
+    const PREVIEW: &str = include_str!("preview_scroll.rs");
+    assert!(EDITOR.contains("fn dest_scroll_value"));
+    assert!(EDITOR.contains("apply_scroll"));
+    assert!(PREVIEW.contains("dest_scroll_value"));
+    assert!(EDITOR.contains("adj.set_value(dest_scroll_value"));
+}
+
+#[test]
+fn t45_after_caret_window_wheel_uses_align_cue() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let flush = EDITOR.find("fn flush_editor_scroll").expect("flush");
+    let body = &EDITOR[flush..flush + 700];
+    assert!(body.contains("prefer_caret"));
+    assert!(body.contains("editor_caret_anchor"));
+    assert!(body.contains("editor_scroll_anchor"));
+    assert!(EDITOR.contains("last_edit.set(Some(Instant::now()))"));
+}

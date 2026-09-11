@@ -1,7 +1,7 @@
 ---
 title: "md-v3 — program annex"
 description: Owns the open md-v3 annex (native GTK Split scroll-sync). Live only while the workboard Optional annex field points here.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -29,7 +29,7 @@ Depth is `docs/plan/md-v3/`; after archive, apply the substitution table in the 
 |-------|--------|
 | **Program id** | `md-v3` |
 | **Status** | `active` |
-| **Next phase** | **S4** — Magnet apply, 200ms caret, last-line snap |
+| **Next phase** | **S5** — Index list, follow, click lock/flash |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · `data/io.github.gitmanager.GitManager.gschema.xml` · [kit/RULES.md](../../../kit/RULES.md) authority map · [src-map](../../project_build/src-map.md) · `src/worktree/README.md` |
 
 ## Contents of this annex
