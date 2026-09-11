@@ -13,7 +13,7 @@ related:
   - ../../docs/resources/debian-os-policy.md
   - ../../kit/RULES.md
   - ../../certification/README.md
-  - ../../extensions/nautilus/README.md
+  - ../../src/nautilus/README.md
 last_updated: "2026-08-26"
 ---
 
@@ -23,7 +23,7 @@ Vendor `.deb` for Debian 13. Files live here (`packaging/debian/`), **not** at r
 
 **Related:** [landing README](../../README.md) · [Debian application policy](../../docs/resources/debian-application-policy.md) · [Debian OS / FHS](../../docs/resources/debian-os-policy.md) · [kit/RULES.md](../../kit/RULES.md) · [certification](../../certification/README.md)
 
-Daily tests stay uninstalled (`./build-aux/run-dev.sh`). Debian Policy and FHS apply when producing an installable `.deb`. Host `lintian` is a packaging check on that recipe, not a product runtime Depends. Missing `lintian` prints a note and does not fail `build-deb.sh`. When `lintian` is present, the recipe prints its output and exits non-zero on errors (`E:`), not on warnings or info.
+Daily tests stay uninstalled (`./src/build/run-dev.sh`). Debian Policy and FHS apply when producing an installable `.deb`. Host `lintian` is a packaging check on that recipe, not a product runtime Depends. Missing `lintian` prints a note and does not fail `build-deb.sh`. When `lintian` is present, the recipe prints its output and exits non-zero on errors (`E:`), not on warnings or info.
 
 Do not commit `.deb` files or the Meson/staging trees. `.gitignore` lists `*.deb`, `packaging/.build/`, and `packaging/staging/`.
 
@@ -37,7 +37,7 @@ From the repo root:
 ./packaging/debian/build-deb.sh
 ```
 
-The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright` and `changelog.gz` (native package), writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [build-aux/cargo.sh](../../build-aux/cargo.sh). `build-aux/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
+The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright` and `changelog.gz` (native package), writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
 
 Writes `packaging/git-manager_0.1.0_amd64.deb` on amd64 and `packaging/git-manager-nautilus_0.1.0_all.deb` (gitignored). Inspect without installing:
 
@@ -49,7 +49,7 @@ dpkg-deb --info packaging/git-manager-nautilus_*_all.deb
 
 Ship under `/usr`: binary `/usr/bin/git-mgr`, schema under `share/glib-2.0/schemas`, desktop under `share/applications`, metainfo under `share/metainfo`, icons in hicolor, docs under `share/doc/git-manager`. The Nautilus package ships `share/nautilus-python/extensions/git_manager_nautilus.py` only.
 
-Manual Files probe after `dpkg -i` of both packages: [extensions/nautilus/README.md](../../extensions/nautilus/README.md).
+Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](../../src/nautilus/README.md).
 
 ## Document history
 

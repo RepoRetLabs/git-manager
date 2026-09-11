@@ -720,7 +720,7 @@ mod tests {
 
     #[test]
     fn t16_apply_tools_pane_mode_slides_extra_content() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("add_content_slide"));
         assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
         assert!(WINDOW.contains("wrap_preview_idle(&conflicts.editor_stack"));
@@ -738,7 +738,7 @@ mod tests {
 
     #[test]
     fn t1_play_preview_slide_uses_tools_split_clock() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("set_slide_clock(tools_split.clone().upcast())"));
         let start = WINDOW
             .find("fn play_preview_slide")
@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn t3_editor_github_wizard_clips_live_inset() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(!WINDOW.contains("inset_at_rest"));
         assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
         let editor = WINDOW.find("let editor_slide").expect("editor_slide");
@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn t4_apply_tools_expanded_plays_cover_spring() {
         assert!(tools_cover_animates());
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         let start = WINDOW
             .find("fn apply_tools_expanded")
             .expect("apply_tools_expanded");
@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn t7_apply_tools_pane_mode_restores_content_input() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         let start = WINDOW
             .find("fn apply_tools_pane_mode")
             .expect("apply_tools_pane_mode");
@@ -836,7 +836,7 @@ mod tests {
     #[test]
     fn t8_click_shield_still_untargetable() {
         assert!(tools_overlay_is_click_shield("widget", false));
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("fn tools_split_passthrough_preview"));
         let start = WINDOW
             .find("fn tools_split_enable_content")
@@ -850,7 +850,7 @@ mod tests {
 
     #[test]
     fn t9_tools_split_css_hides_overlay_shadow() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("overlay-split-view.tools-split > shadow"));
         assert!(WINDOW.contains("overlay-split-view.tools-split > border"));
         assert!(WINDOW.contains("overlay-split-view.tools-split > outline"));
@@ -859,7 +859,7 @@ mod tests {
 
     #[test]
     fn t10_tools_split_dimming_stays_transparent() {
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("overlay-split-view.tools-split > dimming"));
         assert!(WINDOW.contains("background-color: transparent"));
     }

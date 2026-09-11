@@ -37,7 +37,7 @@ Project overlay on repo-kit continuity policy ([kit/rules/continuity.md](../../k
 | Update L4 + CHANGELOG when contracts change | Behavior-only commits for release-worthy surfaces |
 | Update [docs/WORKBOARD.md](../WORKBOARD.md) when multi-phase work advances | Claim phase complete only in chat |
 
-Paths below use **today’s** homes. After org-v1 **P3**, use [src-map.md](./src-map.md) (same nouns under `src/`).
+Paths match [src-map.md](./src-map.md) after org-v1 P3.
 
 ---
 
@@ -47,11 +47,11 @@ Touch only when the user task **names** them. One protected surface per change s
 
 | Surface | Paths (canonical) | Risk if mishandled |
 |---------|-------------------|--------------------|
-| Window shell | `crates/app/src/window.rs` | Sidebar, picker, composer, History/Files/GitHub chrome, Restore, and tests live here (~12.7k lines) |
-| Local Git | `crates/app/src/git.rs` | History walk, status, restore, commit, conflicts |
-| GitHub protocol | `crates/app/src/github.rs` | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
-| Worktree editor | `crates/app/src/editor.rs` | Jailed Save/Discard; not Before/After |
-| Markdown preview | `crates/app/src/markdown.rs` | GTK widgets only; no WebKit |
+| Window shell | `src/app/window.rs` | Sidebar, picker, composer, History/Files/GitHub chrome, Restore, and tests live here (~12.7k lines) |
+| Local Git | `src/git/mod.rs` | History walk, status, restore, commit, conflicts |
+| GitHub protocol | `src/github/mod.rs` | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
+| Worktree editor | `src/worktree/editor.rs` | Jailed Save/Discard; not Before/After |
+| Markdown preview | `src/preview/markdown.rs` | GTK widgets only; no WebKit |
 | Trust | `SECURITY.md` | Privilege / network / secrets |
 
 ---
@@ -63,7 +63,7 @@ Declared inventory: **Rust** (fmt, kit clippy, `cargo audit`) and **Python** Nau
 | After changing… | Run at least |
 |-----------------|--------------|
 | Rust product | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-| Nautilus extension | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` (after P3: `src/nautilus/…`); `python3 -m bandit -r extensions/nautilus` (after P3: `src/nautilus`) |
+| Nautilus extension | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py`; `python3 -m bandit -r src/nautilus` |
 | Trust / Git credentials | [SECURITY.md](../../SECURITY.md) still matches |
 
 Do **not** mark complete if a **declared** Domain A/B gate failed or was skipped, or if `cargo test --all-targets` failed after a product edit.

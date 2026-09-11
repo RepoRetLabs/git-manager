@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.94"
+version: "2.7.95"
 status: current
 audience:
   - developers
@@ -148,16 +148,16 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture concept (planned product) | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — planned Git/preview architecture; not a substitute for shipped L4 |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (starter) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — copy-out tree; **not** live product code |
-| Product binary crate | `crates/app/` — crate `git-manager`; CLI binary `git-mgr` |
-| Worktree file tree | `crates/app/src/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
-| Repository single-pane file | `crates/app/src/editor.rs` — Repository tab file surface (not Before/After) |
-| Tools terminal | `crates/app/src/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
-| Commit-walk fixture | `crates/app/src/git.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
-| Meson / data / build-aux | `meson.build` · `data/` · `build-aux/` |
+| Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
+| Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
+| Repository single-pane file | `src/worktree/editor.rs` — Repository tab file surface (not Before/After) |
+| Tools terminal | `src/tools/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
+| Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
+| Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo, hicolor icons) |
 | Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish; optional `git-manager-nautilus` |
-| Nautilus Files extension | `extensions/nautilus/` — optional package `git-manager-nautilus`; core `.deb` Suggests only (no Depends `nautilus`) |
+| Nautilus Files extension | `src/nautilus/` — optional package `git-manager-nautilus`; core `.deb` Suggests only (no Depends `nautilus`) |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
 | Debian OS / FHS / archive map (resource, not L4) | [docs/resources/debian-os-policy.md](../docs/resources/debian-os-policy.md) |
 | Security, inventory, SAST, certification | [rules/security.md](./rules/security.md) |
@@ -210,7 +210,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Project build context (AI) | [docs/project_build/](../docs/project_build/) — src map + continuity (org-v1 P2) |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
-**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary. Compile recipes that write the certificate pair exist (`build-aux/certify.py`).
+**Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary. Compile recipes that write the certificate pair exist (`src/build/certify.py`).
 
 **Rule:** Adding, removing, or renaming intentional source files should update this map (or a catalog if the project maintains one) in the same change set.
 
@@ -223,13 +223,13 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
 | **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`) + VTE GTK4 (`vte4` 0.10 `v0_80`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
-| **Python** | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` (exit 0, score **10.00/10**) | `python3 -m bandit -r extensions/nautilus` | Optional Nautilus extension only. Runtime GI is Debian `python3-nautilus` (no pip deps row). `build-aux/certify.py` is a helper, not this surface. |
+| **Python** | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` (exit 0, score **10.00/10**) | `python3 -m bandit -r src/nautilus` | Optional Nautilus extension only. Runtime GI is Debian `python3-nautilus` (no pip deps row). `src/build/certify.py` is a helper, not this surface. |
 
 Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B. No pip-audit row: the extension has no PyPI dependencies.
 
 **Secrets:** not declared. `.gitignore` ignores `.env` and `certification/logs/`. Certificate files are tracked when recipes write them.
 
-**Certification:** operator guide [certification/README.md](../certification/README.md). `build-aux/certify.py` + `run-dev.sh` write the tracked pre/post pair.
+**Certification:** operator guide [certification/README.md](../certification/README.md). `src/build/certify.py` + `run-dev.sh` write the tracked pre/post pair.
 
 ---
 
@@ -241,17 +241,17 @@ Policy owner: [verification-and-ops.md](./rules/verification-and-ops.md#verifica
 |-------------|----------------------|
 | Docs only | [Author checklist](./MARKDOWN-STANDARD.md#author-checklist) (including [density](./MARKDOWN-STANDARD.md#density-force-and-incorporation)); relative links resolve; last citations of used owners remain |
 | New navigable directory (intentional files) | Directory-index `README.md` (file → function) in the same change set ([files.md](./rules/files.md)); **forward-only** — missing historical indexes are not a failed gate; **not** Domain A/B |
-| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.13.0 — **do not** paste kit release history |
+| Kit adopt / baseline | [Kit baseline](#kit-baseline) filled; SETUP deleted; [UPGRADE.md](./UPGRADE.md) retained; root CHANGELOG notes kit 2.14.0 — **do not** paste kit release history |
 | Multi-phase / workboard | Update [docs/WORKBOARD.md](../docs/WORKBOARD.md) in the **same change set**; do not paste live phase tables into PLAN-CONCEPT |
 | New/removed source files | Authority map if listed paths change; this inventory if languages added/removed |
 | Finding becomes public product promise | Promote to the L4 owner in this map ([contracts](./rules/contracts.md)); same change set |
 | Git commit | Subject type matches staged files and names the staged change (not the completed objective); one logical surface; AI-assisted commits include `Assisted-by` / `Compliance` / `Instructed-by` with `Instructed-by` from `git config user.name` ([commit-note identity](./rules/versioning-and-git.md#commit-note-identity)) |
 | Rust product code style | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) — [Rust style gate](./rules/authoring-and-style.md#rust-style-gate-rustfmt--clippy) |
-| Python product code style | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` — [Python style gate](./rules/authoring-and-style.md#python-style-gate-pylint) |
+| Python product code style | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` — [Python style gate](./rules/authoring-and-style.md#python-style-gate-pylint) |
 | Security / SAST (Rust) | `cargo audit` |
-| Security / SAST (Python) | `python3 -m bandit -r extensions/nautilus` |
+| Security / SAST (Python) | `python3 -m bandit -r src/nautilus` |
 | Trust / privacy / Git credentials | [SECURITY.md](../SECURITY.md) still matches behavior; no app-side secret store; v1 remains local-only; Restore is confirmed |
-| Formal certification | [certification/README.md](../certification/README.md): `build-aux/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
+| Formal certification | [certification/README.md](../certification/README.md): `src/build/certify.py` writes tracked `last_certification.pre.*` then `last_certification.*`; `OverallPass`; do not stage `certification/logs/`. |
 
 Do **not** declare `meson test` or `cargo test` as Domain A/B. Do **not** add C/C++ style or SAST rows while that surface is absent. Wrapper under `docs/` is not a declared surface. `certify.py` remains a helper (not the Python product row).
 
@@ -353,6 +353,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.95 | Authority map product paths under `src/` (org-v1 P3) (2026-09-10) |
 | 2.7.94 | Continuity overlay + project_build src-map on the authority map (2026-09-10) |
 | 2.7.93 | Kit baseline 2.14.0 (2026-09-10) |
 | 2.7.92 | Operator step 4 points at WORKBOARD (not a frozen annex). nav-v1 and foundations-v1 map rows retarget `docs/plan/archive/` (2026-09-10) |

@@ -1078,7 +1078,7 @@ mod tests {
 
     #[test]
     fn t42_front_matter_paints_yaml_not_fence() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("MdBlock::FrontMatter"));
         assert!(EDITOR.contains("fn md_front_matter_view"));
         assert!(EDITOR.contains("fn md_yaml_view"));
@@ -1099,7 +1099,7 @@ mod tests {
         let fm_body = &EDITOR[fm..EDITOR.find("fn md_yaml_view").expect("yaml")];
         assert!(fm_body.contains("md_front_matter_hr"));
         assert!(fm_body.contains("repo-md-front-matter"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let hr = css_rule(CSS, ".repo-md-fm-hr {");
         assert!(hr.contains("@borders"));
         assert!(hr.contains("margin-top: 0.55em"));
@@ -1135,7 +1135,7 @@ mod tests {
         const SRC: &str = include_str!("markdown.rs");
         let prod = SRC.split("#[cfg(test)]").next().expect("prod");
         assert!(prod.contains("ENABLE_STRIKETHROUGH"));
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn inline_markup").expect("markup");
         let body = &EDITOR[start..EDITOR.find("fn find_icon_button").unwrap_or(start + 2000)];
         assert!(body.contains("MdInline::Strikethrough"));
@@ -1150,7 +1150,7 @@ mod tests {
 
     #[test]
     fn t44_prose_block_type_matches_document() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let page = css_rule(CSS, ".repo-md {");
         assert!(page.contains("max-width: 46rem"));
         assert!(page.contains("padding: 12px"));
@@ -1181,7 +1181,7 @@ mod tests {
         assert!(hr.contains("margin-bottom: 1.6em"));
         assert!(hr.contains("min-height: 1px"));
         assert!(!hr.contains('#'));
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("adw::Clamp"));
         assert!(EDITOR.contains("maximum_size(506)"));
         assert!(EDITOR.contains("LengthUnit::Pt"));
@@ -1192,7 +1192,7 @@ mod tests {
 
     #[test]
     fn t45_links_underline_on_hover_only() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let link = css_rule(CSS, ".repo-md label link {");
         assert!(link.contains("color: @accent_color"));
         assert!(link.contains("text-decoration: none"));
@@ -1203,7 +1203,7 @@ mod tests {
 
     #[test]
     fn t48_open_file_scrolls_to_top() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
         let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
         assert!(body.contains("editor_place_insert_start"));
@@ -1222,14 +1222,14 @@ mod tests {
 
     #[test]
     fn t50_fence_paper_lives_on_the_sourceview() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("fence");
         let body = &EDITOR[start..EDITOR.find("fn md_fence_header").expect("header")];
         assert!(body.contains("\"repo-md-code\""));
         assert!(body.contains("\"repo-md-code-view\""));
         assert!(body.contains("md_bind_fence_group_paper(&buf, &view)"));
         assert!(!body.contains("css_classes([\"repo-md-code\"])"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let paper = css_rule(CSS, ".repo-md-code {");
         assert!(paper.contains("border-radius: 10px"));
         assert!(paper.contains("padding: 8px"));
@@ -1244,8 +1244,8 @@ mod tests {
 
     #[test]
     fn t51_header_save_and_discard_are_icons() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const WINDOW: &str = include_str!("window.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(EDITOR.contains("\"document-save-symbolic\""));
         assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
         assert!(EDITOR.contains("fn header_icon_button"));
@@ -1262,7 +1262,7 @@ mod tests {
 
     #[test]
     fn t49_preview_labels_are_not_auto_focused() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let shell = EDITOR.find("fn md_label_shell").expect("shell");
         let body = &EDITOR[shell..EDITOR.find("fn apply_markup").expect("markup")];
         assert!(body.contains("selectable(true)"));
@@ -1271,7 +1271,7 @@ mod tests {
 
     #[test]
     fn t46_fence_type_is_mono_scheme_tokens() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let view = css_rule(CSS, ".repo-md-code-view {");
         assert!(view.contains("font-family: ui-monospace, monospace"));
         assert!(view.contains("font-size: 0.9em"));
@@ -1290,7 +1290,7 @@ mod tests {
             !code.contains("font-size: 0.9em"),
             "type lives on the view class, not the paper rule: {code}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("highlight_syntax(true)"));
@@ -1304,8 +1304,8 @@ mod tests {
     #[test]
     fn t8_pulldown_cmark_not_webkit() {
         const SRC: &str = include_str!("markdown.rs");
-        const APP: &str = include_str!("../Cargo.toml");
-        const WS: &str = include_str!("../../../Cargo.toml");
+        const APP: &str = include_str!("../../Cargo.toml");
+        const WS: &str = include_str!("../../Cargo.toml");
         let prod = SRC.split("#[cfg(test)]").next().expect("prod");
         assert!(prod.contains("pulldown_cmark"));
         assert!(APP.contains("pulldown-cmark"));
@@ -1417,7 +1417,7 @@ mod tests {
 
     #[test]
     fn t9_editor_stack_has_markdown_page() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("pages.add_named(&md_split, Some(\"work\"))"));
         assert!(EDITOR.contains("md_split.append(&scroll)"));
         assert!(EDITOR.contains("md_split.append(&md_scroll)"));
@@ -1425,7 +1425,7 @@ mod tests {
 
     #[test]
     fn t10_markdown_path_defaults_to_preview_rs_stays_file() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
         let rest = &EDITOR[start..];
         let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
@@ -1439,7 +1439,7 @@ mod tests {
 
     #[test]
     fn t11_header_preview_source_hidden_when_not_markdown() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("view-reveal-symbolic"));
         assert!(EDITOR.contains("view-dual-symbolic"));
         assert!(EDITOR.contains("document-edit-symbolic"));
@@ -1451,7 +1451,7 @@ mod tests {
 
     #[test]
     fn t12_source_keeps_editable_sourceview_and_save() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("pub(crate) fn show_file").expect("show_file");
         let rest = &EDITOR[start..];
         let end = rest.find("fn rebuild_markdown_preview").unwrap_or(1600);
@@ -1463,7 +1463,7 @@ mod tests {
 
     #[test]
     fn t13_preview_rebuilds_from_buffer_not_load_file() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR
             .find("fn rebuild_markdown_preview")
             .expect("rebuild_markdown_preview");
@@ -1484,7 +1484,7 @@ mod tests {
 
     #[test]
     fn t33_preview_rebuilds_inline_code_on_dark_notify() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_flow_label").expect("flow label");
         let body = &EDITOR[start..EDITOR.find("fn md_label_shell").expect("shell")];
         assert!(body.contains("connect_dark_notify"));
@@ -1499,7 +1499,7 @@ mod tests {
 
     #[test]
     fn t34_fence_keeps_height_across_preview_rebuild() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("fence");
         let body = &EDITOR[start..EDITOR.find("fn md_fence_header").expect("header")];
         assert!(body.contains("min_content_height"));
@@ -1541,7 +1541,7 @@ mod tests {
             vis_md < rebuild,
             "open markdown must show the work paned before painting fences: {show}"
         );
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let code = css_rule(CSS, ".repo-md-code {");
         assert!(
             !code.contains("min-height: 0"),
@@ -1551,7 +1551,7 @@ mod tests {
 
     #[test]
     fn t38_preview_links_are_in_flow_anchors() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let markup = EDITOR.find("fn inline_markup").expect("markup");
         let arm = &EDITOR[markup..EDITOR.find("fn find_icon_button").expect("find")];
         assert!(arm.contains("<a href="));
@@ -1566,7 +1566,7 @@ mod tests {
         let handle_body = &EDITOR[handle..EDITOR.find("fn md_jump_fragment").expect("jump")];
         assert!(!handle_body.contains("write_file"));
         assert!(EDITOR.contains("classify_md_link"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let link = css_rule(CSS, ".repo-md label link {");
         assert!(
             link.contains("@accent_color"),
@@ -1577,7 +1577,7 @@ mod tests {
 
     #[test]
     fn t39_preview_link_click_drops_refcell_before_rebuild() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(
             !EDITOR.contains("if let Some(slug) = nav.pending_fragment.borrow()"),
             "if-let must not hold pending_fragment across md_jump_fragment"
@@ -1595,7 +1595,7 @@ mod tests {
 
     #[test]
     fn t14_preview_toggle_does_not_write_file() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR
             .find("pub(crate) fn set_md_view")
             .expect("set_md_view");
@@ -1609,8 +1609,8 @@ mod tests {
 
     #[test]
     fn t52_markdown_view_modes_are_icons_split_default() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const WINDOW: &str = include_str!("window.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(EDITOR.contains("view-reveal-symbolic"));
         assert!(EDITOR.contains("view-dual-symbolic"));
         assert!(EDITOR.contains("document-edit-symbolic"));
@@ -1634,7 +1634,7 @@ mod tests {
         assert_eq!(crate::editor::md_split_editor_x(1.0, 1000), 0);
         assert_eq!(crate::editor::md_split_editor_x(0.5, 1000), 250);
         assert_eq!(crate::editor::md_split_editor_x(2.0, 1000), 0);
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("md_split.append(&scroll)"));
         assert!(EDITOR.contains("md_split.append(&md_scroll)"));
         assert!(EDITOR.contains("Overflow::Hidden"));
@@ -1650,7 +1650,7 @@ mod tests {
 
     #[test]
     fn t55_tools_overlay_keeps_editor_only_mode() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let overlay = EDITOR
             .find("pub(crate) fn on_tools_overlay")
             .expect("overlay");
@@ -1662,8 +1662,8 @@ mod tests {
 
     #[test]
     fn t54_split_tuck_keeps_wrap_always() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const WINDOW: &str = include_str!("window.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         let freeze = EDITOR
             .find("pub(crate) fn freeze_wrap_for_slide")
             .expect("freeze");
@@ -1690,7 +1690,7 @@ mod tests {
 
     #[test]
     fn t56_editor_only_keeps_wrap_during_tools_slide() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let freeze = EDITOR
             .find("pub(crate) fn freeze_wrap_for_slide")
             .expect("freeze");
@@ -1704,7 +1704,7 @@ mod tests {
 
     #[test]
     fn t59_covering_split_editor_restacks_in_front() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("md-split-editor"));
         assert!(EDITOR.contains("md-split-preview"));
         assert!(EDITOR.contains("fn set_covering_split_view"));
@@ -1741,7 +1741,7 @@ mod tests {
 
     #[test]
     fn t61_covering_split_close_restores_split() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let cover = EDITOR
             .find("fn set_covering_split_view")
             .expect("covering view");
@@ -1766,7 +1766,7 @@ mod tests {
 
     #[test]
     fn t58_covering_split_selects_viewer_before_disable() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let overlay = EDITOR
             .find("pub(crate) fn on_tools_overlay")
             .expect("overlay");
@@ -1790,8 +1790,8 @@ mod tests {
 
     #[test]
     fn t60_covering_split_header_uses_preview_slide_inset() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const WINDOW: &str = include_str!("window.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(EDITOR.contains("PreviewSlideLayout::inset()"));
         assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
         assert!(EDITOR.contains("chrome_slide.set_progress"));
@@ -1819,7 +1819,7 @@ mod tests {
 
     #[test]
     fn t57_split_tools_insets_header_chrome() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let progress = EDITOR
             .find("pub(crate) fn set_tools_progress")
             .expect("progress");
@@ -1837,7 +1837,7 @@ mod tests {
 
     #[test]
     fn t62_preview_pane_fills_view_paper() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let rule = css_rule(CSS, ".md-split-preview,");
         assert!(rule.contains("background-color: @view_bg_color"));
         assert!(rule.contains(".md-split-preview > viewport"));
@@ -1846,14 +1846,14 @@ mod tests {
             "do not set color on the Viewer pane: {rule}"
         );
         assert!(!rule.contains('#'), "named GTK colors only: {rule}");
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("md-split-preview"));
     }
 
     #[test]
     fn t63_md_mode_compact_slider_fans_out_on_hover() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         assert!(EDITOR.contains("md-mode"));
         assert!(EDITOR.contains("md-mode-expanded"));
         assert!(EDITOR.contains("EventControllerMotion"));
@@ -1887,14 +1887,14 @@ mod tests {
 
     #[test]
     fn t64_md_mode_fan_out_centers_on_sizer_overlay() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("md-mode-sizer"));
         assert!(EDITOR.contains("connect_get_child_position"));
         assert!(EDITOR.contains("set_clip_overlay"));
         assert!(EDITOR.contains("Overflow::Visible"));
         assert!(EDITOR.contains("slot.x() + slot.width() - w as f32"));
         assert!(!EDITOR.contains("slot.width() - w as f32) / 2.0"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let sizer = css_rule(CSS, ".md-mode-sizer {");
         assert!(sizer.contains("min-width: 52px"));
         assert!(!sizer.contains('#'));
@@ -1902,7 +1902,7 @@ mod tests {
 
     #[test]
     fn t80_md_mode_fan_out_right_aligns_so_editor_stays_on_screen() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("from_end"));
         assert!(EDITOR.contains("slot.x() + slot.width() - w as f32"));
         let pos = EDITOR.find("connect_get_child_position").expect("position");
@@ -1913,8 +1913,8 @@ mod tests {
 
     #[test]
     fn t65_save_left_of_path_fans_discard_on_hover() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         assert!(EDITOR.contains("file-actions"));
         assert!(EDITOR.contains("file-actions-sizer"));
         assert!(EDITOR.contains("file-actions-expanded"));
@@ -1949,8 +1949,8 @@ mod tests {
 
     #[test]
     fn t69_discard_fan_out_shifts_path_with_opaque_button_hover() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
         let fan_body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(fan_body.contains("add_css_class(\"file-actions-expanded\")"));
@@ -1975,8 +1975,8 @@ mod tests {
 
     #[test]
     fn t66_save_compact_path_pad_discard_only_when_dirty() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let pill = css_rule(CSS, ".file-actions {");
         assert!(pill.contains("padding: 2px"));
         assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
@@ -2003,8 +2003,8 @@ mod tests {
 
     #[test]
     fn t67_discard_uses_error_color_and_clear_icon_on_paper() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
         assert!(!EDITOR.contains("\"document-revert-symbolic\""));
         let track = css_rule(CSS, ".file-actions {");
@@ -2020,8 +2020,8 @@ mod tests {
 
     #[test]
     fn t68_save_discard_share_mode_track_with_accent_and_destructive() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let mode = css_rule(CSS, ".md-mode {");
         let actions = css_rule(CSS, ".file-actions {");
         assert!(mode.contains("background-color: alpha(@theme_fg_color, 0.08)"));
@@ -2046,7 +2046,7 @@ mod tests {
 
     #[test]
     fn t70_save_discard_hover_chip_paints_above_path() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let compact = css_rule(CSS, ".file-actions {");
         assert!(compact.contains("background-color: alpha(@theme_fg_color, 0.08)"));
         let hover = css_rule(CSS, ".file-actions-dirty:hover,");
@@ -2059,8 +2059,8 @@ mod tests {
 
     #[test]
     fn t71_inactive_save_hover_does_not_fan_discard() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
-        const EDITOR: &str = include_str!("editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let idle = css_rule(
             CSS,
             ".file-actions:not(.file-actions-dirty) .file-action-discard,",
@@ -2091,7 +2091,7 @@ mod tests {
 
     #[test]
     fn t73_dirty_save_button_hover_opens_adjacent_discard() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let fan = css_rule(
             CSS,
             ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {",
@@ -2104,8 +2104,8 @@ mod tests {
 
     #[test]
     fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         assert!(EDITOR.contains("pane.sync_dirty()"));
         assert!(EDITOR.contains("fn sync_file_actions_fanout"));
         assert!(EDITOR.contains("StateFlags::PRELIGHT"));
@@ -2129,7 +2129,7 @@ mod tests {
 
     #[test]
     fn t74_dirty_save_button_enter_sets_file_actions_expanded() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("connect_state_flags_changed"));
         assert!(EDITOR.contains("StateFlags::PRELIGHT"));
         assert!(EDITOR.contains("pane.sync_dirty()"));
@@ -2144,8 +2144,8 @@ mod tests {
 
     #[test]
     fn t78_discard_fan_out_does_not_grow_path_sizer() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
         let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
         assert!(!body.contains("file_actions_sizer"));
@@ -2162,8 +2162,8 @@ mod tests {
 
     #[test]
     fn t79_file_chrome_matches_repo_tab_bar_pad() {
-        const EDITOR: &str = include_str!("editor.rs");
-        const WINDOW: &str = include_str!("window.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(EDITOR.contains("const FILE_CHROME_TOP_PAD: i32 = 2"));
         assert!(EDITOR.contains("const FILE_CHROME_BOTTOM_PAD: i32 = 4"));
         assert!(EDITOR.contains("header_row.set_margin_top(FILE_CHROME_TOP_PAD)"));
@@ -2174,7 +2174,7 @@ mod tests {
 
     #[test]
     fn t76_buffer_changed_calls_sync_dirty() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("let pane = Self").expect("pane");
         let body = &EDITOR[start
             ..EDITOR
@@ -2191,7 +2191,7 @@ mod tests {
 
     #[test]
     fn t75_file_actions_css_uses_gtk_min_width_not_max_width() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let compact = css_rule(
             CSS,
             ".file-actions:not(.file-actions-expanded) .file-action-discard {",
@@ -2212,22 +2212,22 @@ mod tests {
 
     #[test]
     fn t15_ctrl_f_stays_editor_find() {
-        const CHROME: &str = include_str!("chrome.rs");
+        const CHROME: &str = include_str!("../app/chrome.rs");
         assert!(CHROME.contains("Find"));
         assert!(CHROME.contains("<Ctrl>f"));
         let tree_start = CHROME.find("title(\"Files\")").expect("tree group");
         let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
         assert!(!tree.contains("Preview"));
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(!EDITOR.contains("add_shortcut") || !EDITOR.contains("Preview Find"));
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         assert!(WINDOW.contains("markdown_page_showing"));
         assert!(WINDOW.contains("<Ctrl>f") || WINDOW.contains("open_find"));
     }
 
     #[test]
     fn t16_security_markdown_preview_is_gtk_not_webkit() {
-        const SEC: &str = include_str!("../../../SECURITY.md");
+        const SEC: &str = include_str!("../../SECURITY.md");
         let start = SEC.find("**Untrusted content**").expect("untrusted");
         let cell = &SEC[start..start + 800];
         assert!(cell.to_ascii_lowercase().contains("gtk"));
@@ -2238,7 +2238,7 @@ mod tests {
 
     #[test]
     fn t17_fenced_preview_guesses_language_from_info() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("md_source_language"));
@@ -2293,7 +2293,7 @@ mod tests {
         assert!(
             resolve_md_image(tmp.path(), Path::new("docs/note.md"), "https://ex/a.png").is_none()
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
         let body = &EDITOR[start..start + 2800];
         assert!(body.contains("resolve_md_image"));
@@ -2302,7 +2302,7 @@ mod tests {
 
     #[test]
     fn t20_repo_md_css_no_hardcoded_rgb() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];
         assert!(chunk.contains(".repo-md-quote"));
@@ -2315,7 +2315,7 @@ mod tests {
 
     #[test]
     fn t9_heading_classes_are_repo_md() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let arm_at = EDITOR.find("MdBlock::Heading { level").expect("heading");
         let arm = &EDITOR[arm_at..arm_at + 280];
         assert!(arm.contains("md_heading_class"));
@@ -2334,7 +2334,7 @@ mod tests {
 
     #[test]
     fn t10_heading_css_underlines() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".repo-md-h1 {").expect("h1");
         let chunk = &CSS[start..];
         assert!(chunk.contains(".repo-md-h2 {"));
@@ -2379,7 +2379,7 @@ mod tests {
             first.contains("margin-top: 0"),
             "first heading has no top margin: {first}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let box_at = EDITOR.find("let md_box = gtk::Box::new").expect("md_box");
         let box_line = &EDITOR[box_at..box_at + 80];
         assert!(
@@ -2390,7 +2390,7 @@ mod tests {
 
     #[test]
     fn t11_inline_code_is_in_flow_markup() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
         let body = &EDITOR[start..EDITOR.find("fn md_code_colors").expect("colors")];
         assert!(body.contains("md_flow_label"));
@@ -2408,7 +2408,7 @@ mod tests {
 
     #[test]
     fn t12_inline_code_uses_theme_lookup_not_hbox() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_code_chip_mix").expect("chip mix");
         let body = &EDITOR[start..EDITOR.find("fn mix_rgba").expect("mix")];
         assert!(body.contains("lookup_color"));
@@ -2422,7 +2422,7 @@ mod tests {
         assert!(body.contains("def:preprocessor"));
         assert!(body.contains("def:statement"));
         assert!(body.contains("sourceview_scheme_id"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];
         assert!(!chunk.contains(".repo-md-code-inline"));
@@ -2434,7 +2434,7 @@ mod tests {
 
     #[test]
     fn t13_repo_md_css_named_colors_only() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".repo-md {").expect(".repo-md");
         let chunk = &CSS[start..];
         assert!(chunk.contains(".repo-md-h1"));
@@ -2451,7 +2451,7 @@ mod tests {
 
     #[test]
     fn t15_fence_wrap_mode_none() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..start + 1800];
         assert!(body.contains("WrapMode::None"));
@@ -2460,7 +2460,7 @@ mod tests {
 
     #[test]
     fn t16_fence_radius_and_lang_label() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let rule = css_rule(CSS, ".repo-md-code {");
         assert!(rule.contains("border-radius"));
         let fence = css_rule(CSS, ".repo-md-fence {");
@@ -2473,7 +2473,7 @@ mod tests {
             lang.contains("padding: 4px 8px 0 8px"),
             "language header padding must stay: {lang}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("repo-md-code-lang"));
@@ -2482,7 +2482,7 @@ mod tests {
 
     #[test]
     fn t27_fence_header_group_border_matches_fill() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let fence = css_rule(CSS, ".repo-md-fence {");
         let lang = css_rule(CSS, ".repo-md-code-lang {");
         assert!(
@@ -2501,7 +2501,7 @@ mod tests {
             !fence.contains('#'),
             "header group CSS must not hardcode RGB: {fence}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         let fence_at = body.find("repo-md-fence").expect("fence class");
@@ -2514,7 +2514,7 @@ mod tests {
 
     #[test]
     fn t25_fence_group_fill_matches_code_paper() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let code = css_rule(CSS, ".repo-md-code {");
         assert!(
             !code.contains("alpha(@theme_fg_color"),
@@ -2531,7 +2531,7 @@ mod tests {
             !block.contains('#'),
             "fence view CSS must not hardcode RGB: {block}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("repo-md-code-view"));
@@ -2550,7 +2550,7 @@ mod tests {
 
     #[test]
     fn t28_fence_header_copy_icon_and_copied_flash() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("fn md_fence_header"));
@@ -2572,7 +2572,7 @@ mod tests {
         let rest = &body[body.find("fn md_fence_view").expect("view")..];
         assert!(rest.contains("md_fence_header"));
         assert!(copy_at < header.find("bar.upcast()").unwrap_or(header.len()));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let copy = css_rule(CSS, ".repo-md-copy {");
         assert!(
             copy.contains("alpha(@theme_fg_color, 0.55)"),
@@ -2599,7 +2599,7 @@ mod tests {
 
     #[test]
     fn t29_fence_syntax_uses_sourceview_language_id() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_fence_view").expect("md_fence_view");
         let body = &EDITOR[start..EDITOR.find("fn md_table_widget").expect("table")];
         assert!(body.contains("highlight_syntax(true)"));
@@ -2612,7 +2612,7 @@ mod tests {
             !body.contains("snippet."),
             "do not guess fence language from snippet.{{info}}"
         );
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let page = css_rule(CSS, ".repo-md {");
         assert!(
             !page.lines().any(|line| line.trim().starts_with("color:")),
@@ -2630,7 +2630,7 @@ mod tests {
 
     #[test]
     fn t24_prose_line_height_not_code() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let prose = css_rule(CSS, ".repo-md label {");
         assert!(prose.contains("line-height: 1.6"));
         let code = css_rule(CSS, ".repo-md-code {");
@@ -2642,7 +2642,7 @@ mod tests {
 
     #[test]
     fn t17_table_paints_gtk_grid() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(EDITOR.contains("MdBlock::Table"));
         assert!(EDITOR.contains("fn md_table_widget"));
         let start = EDITOR.find("fn md_table_widget").expect("table widget");
@@ -2653,19 +2653,19 @@ mod tests {
 
     #[test]
     fn t18_table_header_body_css_classes() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_table_cell").expect("table cell");
         let body = &EDITOR[start..start + 600];
         assert!(body.contains("repo-md-th"));
         assert!(body.contains("repo-md-td"));
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         assert!(CSS.contains(".repo-md-th"));
         assert!(CSS.contains(".repo-md-td"));
     }
 
     #[test]
     fn t19_table_align_xalign() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_align_xalign").expect("xalign");
         let body = &EDITOR[start..start + 280];
         assert!(body.contains("0.0"));
@@ -2678,7 +2678,7 @@ mod tests {
 
     #[test]
     fn t20_table_css_named_and_image_jail() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".repo-md-table {").expect("table css");
         let chunk = &CSS[start..];
         assert!(chunk.contains(".repo-md-th"));
@@ -2687,7 +2687,7 @@ mod tests {
             !chunk.contains('#'),
             "table CSS must not hardcode RGB: {chunk}"
         );
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let inlines = EDITOR.find("fn md_inlines_widget").expect("inlines");
         let body = &EDITOR[inlines..inlines + 2800];
         assert!(body.contains("resolve_md_image"));
@@ -2700,7 +2700,7 @@ mod tests {
 
     #[test]
     fn t21_table_fills_columns_no_last_row_stretch() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_table_widget").expect("table widget");
         let body = &EDITOR[start..EDITOR.find("fn md_table_cell").expect("cell")];
         assert!(body.contains("hexpand(true)"));
@@ -2725,7 +2725,7 @@ mod tests {
 
     #[test]
     fn t31_table_css_column_rules_are_physical() {
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let cells = css_rule(CSS, ".repo-md-th,\n.repo-md-td {");
         assert!(
             cells.contains("border-right:"),
@@ -2750,7 +2750,7 @@ mod tests {
 
     #[test]
     fn t22_inline_code_stays_in_flow() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
         let body = &EDITOR[start..EDITOR.find("struct MdCodeColors").expect("colors")];
         assert!(body.contains("md_flow_label"));
@@ -2763,7 +2763,7 @@ mod tests {
 
     #[test]
     fn t23_markdown_preview_constrains_width() {
-        const EDITOR: &str = include_str!("editor.rs");
+        const EDITOR: &str = include_str!("../worktree/editor.rs");
         let start = EDITOR
             .find("md_box.add_css_class(\"repo-md\")")
             .expect("repo-md");

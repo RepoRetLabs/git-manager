@@ -45,7 +45,7 @@ if [ -z "$pkg_name" ] || [ -z "$version" ] || [ -z "$arch" ]; then
     exit 1
 fi
 
-python3 "$root/build-aux/certify.py" --pre
+python3 "$root/src/build/certify.py" --pre
 
 rm -rf "$staging"
 mkdir -p "$staging"
@@ -113,7 +113,7 @@ dpkg-deb --info "$pkg"
 
 # Optional Files extension: separate package, Architecture: all.
 # Core Suggests this package and does not Depends nautilus.
-nautilus_src="$root/extensions/nautilus/git_manager_nautilus.py"
+nautilus_src="$root/src/nautilus/git_manager_nautilus.py"
 nautilus_control="$debian/git-manager-nautilus.control"
 if [ -f "$nautilus_src" ] && [ -f "$nautilus_control" ]; then
     rm -rf "$nstaging"
@@ -151,7 +151,7 @@ if [ -f "$nautilus_src" ] && [ -f "$nautilus_control" ]; then
     dpkg-deb --info "$npkg"
 fi
 
-python3 "$root/build-aux/certify.py" --post --binary "$bin"
+python3 "$root/src/build/certify.py" --post --binary "$bin"
 
 if command -v lintian >/dev/null 2>&1; then
     lintian --fail-on error "$pkg" || {

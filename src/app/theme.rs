@@ -8,7 +8,7 @@ use gtk::glib;
 
 use crate::settings::{self, KEY_STYLE_VARIANT};
 
-const THEME_CSS: &str = include_str!("../../../data/theme-selector.css");
+const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
 
 /// Bind `style-variant` to `AdwStyleManager:color-scheme` (Text Editor mapping).
 pub fn install(settings: Option<&gio::Settings>) {

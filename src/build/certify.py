@@ -6,9 +6,9 @@ last_certification.* pair. On failure, writes certification/logs/ and exits 1.
 Pre clears logs/. Python helper only — not a language-inventory surface.
 
 Usage:
-  python3 build-aux/certify.py --pre
-  python3 build-aux/certify.py --post
-  python3 build-aux/certify.py --post --binary build/git-mgr
+  python3 src/build/certify.py --pre
+  python3 src/build/certify.py --post
+  python3 src/build/certify.py --post --binary build/git-mgr
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ ELF_CHECKS = (
 
 
 def repo_root() -> Path:
-    return Path(__file__).resolve().parent.parent
+    return Path(__file__).resolve().parent.parent.parent
 
 
 def cert_dir(root: Path) -> Path:
@@ -350,11 +350,11 @@ def build_doc(
     pass_criteria = {
         "DomainB": (
             "cargo fmt --check; kit clippy flags exit 0; "
-            "pylint extensions/nautilus score 10.00/10"
+            "pylint src/nautilus score 10.00/10"
         ),
         "DomainA": (
             "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); "
-            "bandit -r extensions/nautilus exit 0"
+            "bandit -r src/nautilus exit 0"
         ),
     }
     domains = {
@@ -541,7 +541,7 @@ def phase_pre(root: Path) -> int:
         "-m",
         "pylint",
         "--rcfile=.pylintrc",
-        "extensions/nautilus/git_manager_nautilus.py",
+        "src/nautilus/git_manager_nautilus.py",
     ]
     pylint_missing = missing_python_module("pylint", env)
     if pylint_missing:
@@ -572,7 +572,7 @@ def phase_pre(root: Path) -> int:
         "-m",
         "bandit",
         "-r",
-        "extensions/nautilus",
+        "src/nautilus",
     ]
     bandit_missing = missing_python_module("bandit", env)
     if bandit_missing:

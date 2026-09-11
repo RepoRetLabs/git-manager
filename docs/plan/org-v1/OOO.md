@@ -326,6 +326,17 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | Splitting `window.rs`; CLI-GUIDE; package 0.2.0; wrapper delete; inventing segments not on the map |
 | **Exit** | App runs; declared gates + `cargo test --all-targets`; no product source left in `crates/`, `build-aux/`, or `extensions/` |
 
+### P4
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Source is under `src/<segment>/`. `src/app/window.rs` is still ~12.7k lines. Continuity overlay names it. |
+| **Issue** | God module; inverted composition. |
+| **Fix** | Surgical noun-leaf splits under frozen segments only (picker, sidebar, composer, shell; git/github/editor/markdown if still oversized). Continuity: one protected surface per change set. |
+| **Allow** | `src/app/`, `src/git/`, `src/github/`, `src/worktree/`, `src/preview/`; continuity overlay path updates; tests |
+| **Deny** | New top-level segments; CLI-GUIDE; package 0.2.0; wrapper delete; full-file rewrite of window.rs |
+| **Exit** | No compiled module ≳ 1 500 lines; window shell ≲ 800; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; behavior unchanged |
+
 ---
 
 ## 8. Verification

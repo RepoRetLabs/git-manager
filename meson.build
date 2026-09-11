@@ -38,7 +38,7 @@ conf.set('version', meson.project_version())
 subdir('data')
 
 cargo = find_program('cargo', required: true)
-cargo_wrapper = find_program('build-aux/cargo.sh', required: true)
+cargo_wrapper = find_program('src/build/cargo.sh', required: true)
 
 custom_target(
   'git-mgr',
@@ -61,7 +61,7 @@ custom_target(
   ],
 )
 
-# Uninstalled `meson devenv -C build ./git-mgr` (or build-aux/run-dev.sh).
+# Uninstalled `meson devenv -C build ./git-mgr` (or src/build/run-dev.sh).
 devenv = environment()
 devenv.prepend('XDG_DATA_DIRS', meson.project_source_root() / 'data')
 devenv.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')

@@ -50,11 +50,11 @@ Public automation surfaces (CLI, API, schema fields) must follow [contracts.md](
 
 | Rule | This product |
 |------|----------------|
-| **Entry** | CLI binary `git-mgr`. Meson wraps Cargo. Today `crates/app/src/main.rs` (historical until org-v1 **P3**). |
+| **Entry** | CLI binary `git-mgr`. Meson wraps Cargo. Entry `src/main.rs`. |
 | **Composition** | One GTK 4 + libadwaita process (explicit design). Optional Nautilus extension is a **separate** package (`git-manager-nautilus`); join at GNOME Files Open, not in-process Python. |
 | **Runtime separation** | Do not import Python from the Rust binary. Nautilus is GI inside Files. |
 | **Dependencies** | Distro shared libraries; `LIBGIT2_NO_VENDOR=1`; no WebKit / Electron / vendored libgit2. |
-| **Source layout** | [files.md](./files.md). Historical homes `crates/app/src/`, `build-aux/`, `extensions/nautilus/` are mapped, not a complete-fail. **New** programming source goes under `src/`. Target segments after P3: `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `build`, `nautilus`. Live program: [docs/WORKBOARD.md](../../docs/WORKBOARD.md). |
+| **Source layout** | [files.md](./files.md). Segments: `app`, `git`, `github`, `worktree`, `preview`, `tools`, `library`, `build`, `nautilus`. Live program: [docs/WORKBOARD.md](../../docs/WORKBOARD.md). |
 | **Never** | Product source under `docs/`; compile `docs/gnome-app-wrapper/tree/` as this binary |
 
 ---

@@ -3,8 +3,8 @@
 # Compile (optional) and launch without meson install or dpkg.
 # Certify wraps compile; --no-build skips it.
 #
-#   ./build-aux/run-dev.sh
-#   ./build-aux/run-dev.sh --no-build
+#   ./src/build/run-dev.sh
+#   ./src/build/run-dev.sh --no-build
 #
 # This is the uninstalled developer command. GitHub Sign in lives in the
 # primary menu; set the public Client ID there (or Preferences → Library).
@@ -12,7 +12,7 @@
 
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$root"
 
 do_build=1
@@ -88,12 +88,12 @@ if [ "$do_build" = 1 ]; then
         echo "git-manager: python3 not on PATH (required to certify)." >&2
         exit 1
     }
-    python3 "$root/build-aux/certify.py" --pre
+    python3 "$root/src/build/certify.py" --pre
     if [ ! -f "$root/build/build.ninja" ]; then
         "$meson_bin" setup "$root/build"
     fi
     "$meson_bin" compile -C "$root/build"
-    python3 "$root/build-aux/certify.py" --post --binary "$root/build/git-mgr"
+    python3 "$root/src/build/certify.py" --post --binary "$root/build/git-mgr"
 fi
 
 bin=$root/build/git-mgr

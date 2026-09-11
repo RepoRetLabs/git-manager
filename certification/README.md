@@ -20,13 +20,13 @@ Developer **self-attestation** that declared Domain A (SAST) and Domain B (style
 
 **Related:** [kit security](../kit/rules/security.md#security-and-code-validation-certification) · [SECURITY.md](../SECURITY.md) · [RULES](../kit/RULES.md#language-surface-inventory)
 
-Harness: `build-aux/certify.py`. `./build-aux/run-dev.sh` (with compile) runs `--pre`, meson compile, then `--post`. `--no-build` skips certify (launch only).
+Harness: `src/build/certify.py`. `./src/build/run-dev.sh` (with compile) runs `--pre`, meson compile, then `--post`. `--no-build` skips certify (launch only).
 
 ## When recipes run
 
 | Recipe | Pre | Compile | Post |
 |--------|-----|---------|------|
-| Product compile (`./build-aux/run-dev.sh`) | `python3 build-aux/certify.py --pre` (Domain B then Domain A) | meson | `python3 build-aux/certify.py --post --binary build/git-mgr` (ELF RELRO, BIND_NOW, PIE) |
+| Product compile (`./src/build/run-dev.sh`) | `python3 src/build/certify.py --pre` (Domain B then Domain A) | meson | `python3 src/build/certify.py --post --binary build/git-mgr` (ELF RELRO, BIND_NOW, PIE) |
 | Installable `.deb` (when `build-deb.sh` exists) | same pre | meson `--prefix=/usr` | hardening + host `lintian` as packaging policy requires (P5) |
 
 The harness:
@@ -45,7 +45,7 @@ Declared inventory is **Rust** and **Python** (Nautilus extension) ([RULES](../k
 | Surface | Domain B | Domain A | Pass |
 |---------|----------|----------|------|
 | Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` (exit 0; allowed git2 unsound warnings still pass) | exit 0 |
-| Python | `python3 -m pylint --rcfile=.pylintrc extensions/nautilus/git_manager_nautilus.py` | `python3 -m bandit -r extensions/nautilus` | pylint 10.00/10; bandit exit 0 |
+| Python | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` | `python3 -m bandit -r src/nautilus` | pylint 10.00/10; bandit exit 0 |
 
 Post-compile checks are **not** Domain A/B: GNU_RELRO, BIND_NOW, ELF Type DYN (PIE) on `build/git-mgr`.
 

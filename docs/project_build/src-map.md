@@ -46,7 +46,7 @@ Frozen destinations for **P3**. Law: [files.md](../../kit/rules/files.md) (`src/
 | `crates/app/src/pane.rs` | `src/tools/pane.rs` | — |
 | `crates/app/src/terminal.rs` | `src/tools/terminal.rs` | — |
 | `crates/app/src/slide.rs` | `src/tools/slide.rs` | — |
-| `crates/app/src/library.rs` | `src/library/library.rs` | — |
+| `crates/app/src/library.rs` | `src/library/mod.rs` | — |
 | `crates/app/src/recents.rs` | `src/library/recents.rs` | — |
 | `crates/app/Cargo.toml` | merge into root `Cargo.toml`; delete crate | — |
 | `build-aux/cargo.sh` | `src/build/cargo.sh` | — |

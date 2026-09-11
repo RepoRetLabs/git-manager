@@ -28,11 +28,11 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 
 | Use case | What you get | Start here |
 |----------|--------------|------------|
-| Run the empty shell | Uninstalled Adw window | `./build-aux/run-dev.sh` |
+| Run the empty shell | Uninstalled Adw window | `./src/build/run-dev.sh` |
 | Commit local changes | GitHub tab: click a file for Before/After, stage, confirm commit | Open a repo, then the GitHub tab (auto on a dirty tree) |
 | Resolve merge conflicts | Helper under GitHub: ours/theirs/result, confirm write | Open a conflicted repo (opens on the GitHub tab) |
 | Fetch or push | Explicit Fetch / Push in the primary menu. Push fetches first and pauses if origin has moved. HTTPS github.com may use the signed-in token | Open a repo with a remote |
-| Sign in with GitHub | Device-flow Sign in / Sign out in the primary menu. Set the public Client ID on first Sign in or in Preferences → Library. Private repos need the App installed on the account (All repositories, Metadata read), then Refresh | `./build-aux/run-dev.sh`, then primary menu (no repository required) |
+| Sign in with GitHub | Device-flow Sign in / Sign out in the primary menu. Set the public Client ID on first Sign in or in Preferences → Library. Private repos need the App installed on the account (All repositories, Metadata read), then Refresh | `./src/build/run-dev.sh`, then primary menu (no repository required) |
 | Open from Files | Right-click a worktree → Open in Git Manager | Optional `git-manager-nautilus` package |
 | Browse worktree files | Files tab: hierarchical tree, click opens a single-pane editor with `./<rel>` (markdown files default to Split (Viewer left, Editor right) with document type — 1.6 leading, 0.9em blocks, a 46rem column — heading underlines, inline code chips, clickable heading and worktree file links, GFM pipe tables that fill their columns, unwrapped syntax-highlighted fenced code (header Copy), and document-start YAML front matter as wrapping scheme-colored YAML between rules; Editor to edit; Tools pane from Split tucks Editor under Viewer and disables Split; Editor-only stays in Editor)); undo/redo, Find/Replace, Ctrl+S save icon left of the path (hover reveals Discard over the path); folders expand/collapse), filter by path words or globs (`*.md`; folders stay collapsed; right-click Expand All / Collapse All), accent highlight matching the system theme, arrows, create/delete, copy/paste, drop | Open a repo, then Files |
 | Browse local projects | Path button lists Repositories then a collapsed GitHub expander (including private) then Folders. Expand GitHub to load that list and mark matching clones. Initiate Git on a Folder | Click the header path, Ctrl+O (toggle), or Preferences → Library |
@@ -48,10 +48,9 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 | Path | Role |
 |------|------|
 | `SECURITY.md` | Privacy and trust boundary (L4) |
-| `crates/app/` | Product crate `git-manager`; CLI binary `git-mgr` |
+| `src/` | Product crate `git-manager`; CLI binary `git-mgr`; Nautilus source; build helpers |
 | `data/` | Desktop, gschema, metainfo, icons, `git-mgr(1)` (`io.github.gitmanager.GitManager.*`) |
 | `packaging/debian/` | Vendor `.deb` recipe (`build-deb.sh`); optional `git-manager-nautilus`; do not commit `.deb` files |
-| `extensions/nautilus/` | Optional GNOME Files “Open in Git Manager” (separate package) |
 | `rustfmt.toml` / `clippy.toml` | Domain B style configs (edition 2021) |
 | `kit/` | Portable standards (RULES hub, domain modules, templates) |
 | `docs/concept/` | Planned architecture |
@@ -64,7 +63,7 @@ Working identity (replace when a real GitHub/GitLab owner exists; never `org.gno
 Uninstalled developer run. Needs Debian `-dev` packages including `libgit2-dev` (CLI binary is `git-mgr`):
 
 ```bash
-./build-aux/run-dev.sh
+./src/build/run-dev.sh
 ```
 
 Vendor `.deb` (Policy/FHS apply to the installed prefix; do not commit `.deb` files):

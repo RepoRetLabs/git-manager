@@ -2767,7 +2767,7 @@ mod tests {
             ("def:boolean", "#7d8ac7"),
             ("def:decimal", "#7d8ac7"),
         ];
-        const THEME: &str = include_str!("theme.rs");
+        const THEME: &str = include_str!("../app/theme.rs");
         assert!(THEME.contains("sourceview_scheme_id"));
         assert!(THEME.contains("\"Adwaita\""));
         assert!(THEME.contains("\"Adwaita-dark\""));
@@ -2896,7 +2896,7 @@ mod tests {
         if gtk::init().is_err() && !gtk::is_initialized() {
             return;
         }
-        const CSS: &str = include_str!("../../../data/theme-selector.css");
+        const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".file-actions-sizer {").expect("sizer");
         let end = CSS.find("/* Repository markdown Preview").expect("preview");
         let slice = &CSS[start..end];
@@ -2922,7 +2922,7 @@ mod tests {
     fn t14_reload_allowed_false_when_dirty() {
         assert!(reload_allowed(false));
         assert!(!reload_allowed(true));
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         let start = WINDOW
             .find("fn show_repository_editor")
             .expect("show_repository_editor");
@@ -2952,7 +2952,7 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("enable_undo(true)"));
         assert!(body.contains("editable(true)"));
-        const WINDOW: &str = include_str!("window.rs");
+        const WINDOW: &str = include_str!("../app/window.rs");
         let start = WINDOW
             .find("fn build_preview_pane")
             .expect("build_preview_pane");

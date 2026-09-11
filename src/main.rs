@@ -1,27 +1,21 @@
 //! `git-manager` — AdwApplication wrapper (GTK 4 + Libadwaita).
 //!
-//! Extracted from markdown-editor crates/md-app/src/main.rs.
 //! Drop Markdown CLI options; keep HANDLES_OPEN, About, Quit, New Window.
+//! Source layout: src/<segment>/<module> (kit files.md).
 
-mod about;
-mod chrome;
-mod editor;
+mod app;
 mod git;
 mod github;
-mod identity;
 mod library;
-mod line_gutter;
-mod markdown;
-mod pane;
-mod preferences;
-mod preview_view;
-mod recents;
-mod settings;
-mod slide;
-mod terminal;
-mod theme;
-mod window;
-mod workdir;
+mod preview;
+mod tools;
+mod worktree;
+
+pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};
+pub(crate) use library::recents;
+pub(crate) use preview::{line_gutter, markdown, preview_view};
+pub(crate) use tools::{pane, slide, terminal};
+pub(crate) use worktree::{editor, workdir};
 
 use adw::prelude::*;
 use gtk::gio;

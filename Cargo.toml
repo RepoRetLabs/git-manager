@@ -1,10 +1,9 @@
-# Extracted from markdown-editor Cargo.toml. GTK 4 + Libadwaita workspace.
-# Distro GtkSourceView 5 via pkg-config (Debian 13 is 5.16.0). Do not enable v5_18+.
-# Do not add WebKit or other undeclared crates.
+# GTK 4 + Libadwaita. Distro GtkSourceView 5 via pkg-config (Debian 13 is 5.16.0).
+# Do not enable v5_18+. Do not add a browser-engine crate or other undeclared crates.
+# Programming source: src/ (kit files.md).
 
 [workspace]
 resolver = "2"
-members = ["crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -34,3 +33,33 @@ soup3 = "0.9"
 libsecret = "0.9"
 # Debian 13 pulldown-cmark is 0.10.3; do not float to 0.13 (sid).
 pulldown-cmark = { version = "0.10", default-features = false }
+
+[package]
+name = "git-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Git Manager — native GNOME Git history viewer (GTK 4 + Libadwaita)"
+publish = false
+
+[[bin]]
+name = "git-mgr"
+path = "src/main.rs"
+
+[dependencies]
+adw.workspace = true
+glib.workspace = true
+gtk.workspace = true
+git2 = { workspace = true, default-features = false, features = ["https", "ssh"] }
+libgit2-sys = { workspace = true, default-features = false }
+auth-git2.workspace = true
+sourceview5.workspace = true
+vte4.workspace = true
+serde_json.workspace = true
+soup3.workspace = true
+libsecret.workspace = true
+pulldown-cmark.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
