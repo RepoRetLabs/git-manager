@@ -293,6 +293,17 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | `crates/`; `src/` create; Overview dump rewrite; SECURITY; version bump; wrapper delete |
 | **Exit** | Board primary **org-v1**, P0 `done` with this commit SHA; archives in place; Operator prompts has no archive path list; AGENTS.md does not name a stale completed-set |
 
+### P1
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `files.md` Language/source home is “`src/`, `packages/`, crates”; “kit does not add extra taxonomy.” `architecture.md` is the empty kit table. git-manager source is `crates/app/src` + `build-aux/` + `extensions/nautilus/`. |
+| **Issue** | `./src` was intended, not a Must. P3 would look optional. Segment/noun/verb is not spelled (code leaves are nouns; verbs are functions; procedure scripts only under a procedure segment). |
+| **Fix** | In **repo-kit**: Language/source home **`src/`**; path-shape layers; greenfield Must; existing `crates/` not a complete-fail; UPGRADE + examples + kit CHANGELOG. Merge into this `kit/`. Thin architecture overlay: one GTK process, `src/` segments, Nautilus separate package. |
+| **Allow** | `../repo-kit/kit/rules/files.md`, `architecture.md`, `examples/*`, `UPGRADE.md`, `kit/CHANGELOG.md`; this repo `kit/` merge; `kit/RULES.md` baseline if the kit version bumps; project CHANGELOG **kit-upgrade note only** |
+| **Deny** | `git mv` of product source; `window.rs` split; CLI-GUIDE; package 0.2.0 |
+| **Exit** | files.md Must: programming source home is `src/`; three layers documented; UPGRADE notes historical crates/; git-manager `kit/` matches; architecture overlay names this app |
+
 ---
 
 ## 8. Verification

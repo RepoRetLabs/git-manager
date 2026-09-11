@@ -43,8 +43,8 @@ last_updated: "2026-09-10"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Archive nav-v1 + foundations-v1; slim board; open this annex | `active` | — | [OOO P0 brief](./plan/org-v1/OOO.md#p0) |
-| P1 | Encode `src/` home + segment/noun/verb in kit law | `open` | — | repo-kit then this `kit/` |
+| P0 | Archive nav-v1 + foundations-v1; slim board; open this annex | `done` | `0bb172d` | [OOO P0 brief](./plan/org-v1/OOO.md#p0) |
+| P1 | Encode `src/` home + segment/noun/verb in kit law | `active` | — | repo-kit then this `kit/` |
 | P2 | Freeze target map + continuity overlay | `open` | — | no `git mv` |
 | P3 | Mechanical move into `src/` | `open` | — | behavior unchanged |
 | P4 | Split oversized modules into noun leaves | `open` | — | continuity |
@@ -54,7 +54,7 @@ last_updated: "2026-09-10"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-10 Registered **org-v1**. P0 close leftover execution; `src/` law later.
+- 2026-09-10 **P0** archived nav-v1 + foundations-v1; opened org-v1 (`0bb172d`). P1 kit `src/` law next.
 - 2026-09-10 Archived **nav-v1** (S1 `8154e3f`) and **foundations-v1**.
 - 2026-09-08 **nav-v1 S1** Files \| GitHub \| History tabs (`8154e3f`).
 - 2026-09-08 **md-v2 complete.** Annex archived.
