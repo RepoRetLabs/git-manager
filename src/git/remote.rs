@@ -1,0 +1,533 @@
+//! Local git2 leaf. Shared types live in `mod.rs` unless noted.
+
+use super::*;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use auth_git2::GitAuthenticator;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteInfo {
+    pub name: String,
+    pub url: String,
+}
+
+/// Relative paths under `.git/` to watch for live local refresh. Not fetch.
+pub const GIT_WATCH_RELATIVE: &[&str] = &["HEAD", "index", "packed-refs", "MERGE_HEAD", "refs"];
+
+/// Open `path` and list remotes from local config. Does not connect.
+pub fn list_remotes(path: &Path) -> Result<Vec<RemoteInfo>, git2::Error> {
+    remotes_of(&open_repository(path)?)
+}
+
+fn remotes_of(repo: &git2::Repository) -> Result<Vec<RemoteInfo>, git2::Error> {
+    let names = repo.remotes()?;
+    let mut out = Vec::new();
+    for name in names.iter().flatten() {
+        if name.is_empty() {
+            continue;
+        }
+        let remote = repo.find_remote(name)?;
+        out.push(RemoteInfo {
+            name: name.to_string(),
+            url: remote.url().unwrap_or("").to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// `origin` if present, else the first remote.
+#[must_use]
+pub fn default_remote_name(remotes: &[RemoteInfo]) -> Option<&str> {
+    remotes
+        .iter()
+        .find(|remote| remote.name == "origin")
+        .or(remotes.first())
+        .map(|remote| remote.name.as_str())
+}
+
+/// Username + password for one HTTPS domain. Debug/Display redact the password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HttpsPlaintextAuth {
+    domain: String,
+    username: String,
+    password: String,
+}
+
+impl HttpsPlaintextAuth {
+    /// GitHub HTTPS git with an OAuth access token (`x-access-token`).
+    #[must_use]
+    pub fn github_oauth(token: impl Into<String>) -> Self {
+        Self {
+            domain: "github.com".into(),
+            username: "x-access-token".into(),
+            password: token.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn domain(&self) -> &str {
+        &self.domain
+    }
+
+    #[must_use]
+    pub fn username(&self) -> &str {
+        &self.username
+    }
+
+    #[must_use]
+    pub fn password(&self) -> &str {
+        &self.password
+    }
+}
+
+impl fmt::Debug for HttpsPlaintextAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpsPlaintextAuth")
+            .field("domain", &self.domain)
+            .field("username", &self.username)
+            .field("password", &"[redacted]")
+            .finish()
+    }
+}
+
+impl fmt::Display for HttpsPlaintextAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "HttpsPlaintextAuth {{ domain: {}, username: {}, password: [redacted] }}",
+            self.domain, self.username
+        )
+    }
+}
+
+fn git_authenticator(https_auth: Option<&HttpsPlaintextAuth>) -> GitAuthenticator {
+    let mut auth = GitAuthenticator::new();
+    if let Some(creds) = https_auth {
+        auth = auth.add_plaintext_credentials(creds.domain(), creds.username(), creds.password());
+    }
+    auth
+}
+
+/// Fetch `remote` using `auth-git2`. Does not merge or checkout.
+/// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
+pub fn fetch_remote(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let mut remote = repo.find_remote(remote)?;
+    git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)
+}
+
+/// Push the current local branch to its upstream, else `{default}/{branch}`.
+/// No force. Refuses detached HEAD and missing remotes.
+/// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
+pub fn push_current_branch(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<(String, String), git2::Error> {
+    let repo = open_repository(path)?;
+    if repo.head_detached()? {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head = repo.head()?;
+    if !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
+        .to_string();
+    let remotes = remotes_of(&repo)?;
+    let (remote_name, dst) = push_target(&repo, &branch, &remotes)?;
+    let refspec = format!("refs/heads/{branch}:{dst}");
+    let mut remote = repo.find_remote(&remote_name)?;
+    git_authenticator(https_auth).push(&repo, &mut remote, &[&refspec])?;
+    Ok((remote_name, dst))
+}
+
+fn push_target(
+    repo: &git2::Repository,
+    branch: &str,
+    remotes: &[RemoteInfo],
+) -> Result<(String, String), git2::Error> {
+    let local_ref = format!("refs/heads/{branch}");
+    if let (Ok(remote), Ok(upstream)) = (
+        repo.branch_upstream_remote(&local_ref),
+        repo.branch_upstream_name(&local_ref),
+    ) {
+        let remote = remote.as_str().unwrap_or("").to_string();
+        let upstream = upstream.as_str().unwrap_or("");
+        if !remote.is_empty() {
+            let prefix = format!("refs/remotes/{remote}/");
+            let dst = upstream
+                .strip_prefix(&prefix)
+                .map(|rest| format!("refs/heads/{rest}"))
+                .unwrap_or_else(|| format!("refs/heads/{branch}"));
+            return Ok((remote, dst));
+        }
+    }
+    let remote = default_remote_name(remotes)
+        .ok_or_else(|| git2::Error::from_str("no remotes configured"))?
+        .to_string();
+    Ok((remote, format!("refs/heads/{branch}")))
+}
+
+/// Short id length in Debug/Display (T4).
+const TIP_SHORT_LEN: usize = 7;
+
+/// One commit tip for Push classify (full id + subject). Debug shows the short id.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CommitTip {
+    pub(crate) id: String,
+    pub(crate) subject: String,
+}
+
+impl CommitTip {
+    fn from_commit(commit: &git2::Commit<'_>) -> Self {
+        Self {
+            id: commit.id().to_string(),
+            subject: commit.summary().unwrap_or("").to_string(),
+        }
+    }
+
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    #[must_use]
+    pub fn short_id(&self) -> &str {
+        let end = self.id.len().min(TIP_SHORT_LEN);
+        &self.id[..end]
+    }
+
+    #[must_use]
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+}
+
+impl fmt::Debug for CommitTip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CommitTip")
+            .field("id", &self.short_id())
+            .field("subject", &self.subject)
+            .finish()
+    }
+}
+
+impl fmt::Display for CommitTip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.short_id(), self.subject)
+    }
+}
+
+/// HEAD versus the upstream tracking tip. Does not fetch, push, or merge.
+#[derive(Clone, PartialEq, Eq)]
+pub enum PushReadiness {
+    Even {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Ahead {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Behind {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    Diverged {
+        head: CommitTip,
+        upstream: CommitTip,
+    },
+    NoUpstream {
+        head: CommitTip,
+    },
+}
+
+impl PushReadiness {
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn may_push(&self) -> bool {
+        matches!(self, Self::Ahead { .. } | Self::NoUpstream { .. })
+    }
+
+    #[must_use]
+    pub fn head(&self) -> &CommitTip {
+        match self {
+            Self::Even { head, .. }
+            | Self::Ahead { head, .. }
+            | Self::Behind { head, .. }
+            | Self::Diverged { head, .. }
+            | Self::NoUpstream { head } => head,
+        }
+    }
+
+    #[must_use]
+    pub fn upstream(&self) -> Option<&CommitTip> {
+        match self {
+            Self::Even { upstream, .. }
+            | Self::Ahead { upstream, .. }
+            | Self::Behind { upstream, .. }
+            | Self::Diverged { upstream, .. } => Some(upstream),
+            Self::NoUpstream { .. } => None,
+        }
+    }
+}
+
+/// What Push should do after classify (T6–T8). There is no force action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushAction {
+    SkipEven,
+    ConfirmPush,
+    PauseForPull,
+}
+
+/// Map readiness to the Push UI. Does not fetch, push, or merge.
+#[must_use]
+pub fn push_action(readiness: &PushReadiness) -> PushAction {
+    match readiness {
+        PushReadiness::Even { .. } => PushAction::SkipEven,
+        PushReadiness::Ahead { .. } | PushReadiness::NoUpstream { .. } => PushAction::ConfirmPush,
+        PushReadiness::Behind { .. } | PushReadiness::Diverged { .. } => PushAction::PauseForPull,
+    }
+}
+
+/// Result of merging the upstream tracking tip into HEAD. Does not push.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullResult {
+    FastForward,
+    Merged,
+    Conflicts,
+}
+
+impl fmt::Debug for PushReadiness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Even { head, upstream } => f
+                .debug_struct("Even")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Ahead { head, upstream } => f
+                .debug_struct("Ahead")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Behind { head, upstream } => f
+                .debug_struct("Behind")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::Diverged { head, upstream } => f
+                .debug_struct("Diverged")
+                .field("head", &head.short_id())
+                .field("upstream", &upstream.short_id())
+                .finish(),
+            Self::NoUpstream { head } => f
+                .debug_struct("NoUpstream")
+                .field("head", &head.short_id())
+                .finish(),
+        }
+    }
+}
+
+impl fmt::Display for PushReadiness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Even { head, upstream } => {
+                write!(f, "Even {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Ahead { head, upstream } => {
+                write!(f, "Ahead {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Behind { head, upstream } => {
+                write!(f, "Behind {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::Diverged { head, upstream } => {
+                write!(f, "Diverged {{ head: {head}, upstream: {upstream} }}")
+            }
+            Self::NoUpstream { head } => write!(f, "NoUpstream {{ head: {head} }}"),
+        }
+    }
+}
+
+fn commit_tip(repo: &git2::Repository, oid: git2::Oid) -> Result<CommitTip, git2::Error> {
+    Ok(CommitTip::from_commit(&repo.find_commit(oid)?))
+}
+
+fn upstream_tracking_oid(
+    repo: &git2::Repository,
+    branch: &str,
+) -> Result<Option<git2::Oid>, git2::Error> {
+    let local_ref = format!("refs/heads/{branch}");
+    if let Ok(name) = repo.branch_upstream_name(&local_ref) {
+        if let Some(name) = name.as_str().filter(|name| !name.is_empty()) {
+            match repo.refname_to_id(name) {
+                Ok(oid) => return Ok(Some(oid)),
+                Err(err) if err.code() == git2::ErrorCode::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    let remotes = remotes_of(repo)?;
+    let Some(remote) = default_remote_name(&remotes) else {
+        return Ok(None);
+    };
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    match repo.refname_to_id(&tracking) {
+        Ok(oid) => Ok(Some(oid)),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn classify_oids(
+    repo: &git2::Repository,
+    head: git2::Oid,
+    upstream: git2::Oid,
+) -> Result<PushReadiness, git2::Error> {
+    let head_tip = commit_tip(repo, head)?;
+    let upstream_tip = commit_tip(repo, upstream)?;
+    if head == upstream {
+        return Ok(PushReadiness::Even {
+            head: head_tip,
+            upstream: upstream_tip,
+        });
+    }
+    let (ahead, behind) = repo.graph_ahead_behind(head, upstream)?;
+    Ok(match (ahead, behind) {
+        (_, 0) => PushReadiness::Ahead {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+        (0, _) => PushReadiness::Behind {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+        _ => PushReadiness::Diverged {
+            head: head_tip,
+            upstream: upstream_tip,
+        },
+    })
+}
+
+/// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
+pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            return Err(git2::Error::from_str("unborn HEAD"));
+        }
+        Err(err) => return Err(err),
+    };
+    if repo.head_detached()? || !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head_oid = head
+        .target()
+        .ok_or_else(|| git2::Error::from_str("unborn HEAD"))?;
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?;
+    let Some(upstream_oid) = upstream_tracking_oid(&repo, branch)? else {
+        return Ok(PushReadiness::NoUpstream {
+            head: commit_tip(&repo, head_oid)?,
+        });
+    };
+    classify_oids(&repo, head_oid, upstream_oid)
+}
+
+/// Merge the upstream tracking tip into HEAD. No rebase. Does not push (T11).
+pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            return Err(git2::Error::from_str("unborn HEAD"));
+        }
+        Err(err) => return Err(err),
+    };
+    if repo.head_detached()? || !head.is_branch() {
+        return Err(git2::Error::from_str("detached HEAD"));
+    }
+    let head_oid = head
+        .target()
+        .ok_or_else(|| git2::Error::from_str("unborn HEAD"))?;
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
+        .to_string();
+    if merge_head_oid(&repo)?.is_some() {
+        return Err(git2::Error::from_str("merge in progress"));
+    }
+    let status = worktree_status(&repo)?;
+    if status.has_conflicts() || !status.is_clean() {
+        return Err(git2::Error::from_str("dirty worktree"));
+    }
+    let Some(upstream_oid) = upstream_tracking_oid(&repo, &branch)? else {
+        return Err(git2::Error::from_str("no upstream"));
+    };
+    if head_oid == upstream_oid {
+        return Ok(PullResult::FastForward);
+    }
+    let annotated = repo.find_annotated_commit(upstream_oid)?;
+    let (analysis, _) = repo.merge_analysis(&[&annotated])?;
+    if analysis.is_up_to_date() {
+        return Ok(PullResult::FastForward);
+    }
+    let local_ref = format!("refs/heads/{branch}");
+    if analysis.is_fast_forward() {
+        let mut reference = repo.find_reference(&local_ref)?;
+        reference.set_target(upstream_oid, "pull: fast-forward")?;
+        repo.set_head(&local_ref)?;
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.disable_filters(true);
+        repo.checkout_head(Some(&mut checkout))?;
+        return Ok(PullResult::FastForward);
+    }
+    if !analysis.is_normal() {
+        return Err(git2::Error::from_str("cannot merge"));
+    }
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout
+        .allow_conflicts(true)
+        .conflict_style_merge(true)
+        .disable_filters(true);
+    repo.merge(&[&annotated], None, Some(&mut checkout))?;
+    let mut index = repo.index()?;
+    if index.has_conflicts() {
+        return Ok(PullResult::Conflicts);
+    }
+    index.write()?;
+    let tree_id = index.write_tree()?;
+    let tree = repo.find_tree(tree_id)?;
+    let sig = repo.signature()?;
+    let parent = repo.find_commit(head_oid)?;
+    let merge_parent = repo.find_commit(upstream_oid)?;
+    let label = repo
+        .branch_upstream_name(&local_ref)
+        .ok()
+        .and_then(|name| name.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "upstream".to_string());
+    let message = format!("Merge {label}");
+    repo.commit(
+        Some("HEAD"),
+        &sig,
+        &sig,
+        &message,
+        &tree,
+        &[&parent, &merge_parent],
+    )?;
+    repo.cleanup_state()?;
+    Ok(PullResult::Merged)
+}

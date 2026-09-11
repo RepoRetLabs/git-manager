@@ -27,7 +27,7 @@ last_updated: "2026-09-11"
 |-------|--------|
 | **Program id** | `quality-v1` |
 | **Status** | `active` |
-| **Next phase** | **P8** — must match the board `active` row |
+| **Next phase** | none — program complete |
 | **L4 owners to update on ship** | Phase-specific: directory READMEs + src-map/continuity (P1); window continuity (P2–P3); CHANGELOG on behavior (P5–P8) |
 
 ## Contents of this annex

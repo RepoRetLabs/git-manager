@@ -1,6 +1,6 @@
-
 use super::*;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
     let flags = changed_line_flags(&aligned);

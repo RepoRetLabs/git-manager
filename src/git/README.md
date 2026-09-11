@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
-description: Catalog of local git2 (walk, status, restore, commit, conflicts, explicit fetch/push). Open when splitting this module; not GitHub HTTP.
-version: "1.0.0"
+description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, remote, restore). Open when changing Git contracts; not GitHub HTTP.
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-11"
 
 # src/git/
 
-Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_build/continuity.md). Still one leaf (`mod.rs`); quality-v1 P8 splits nouns if still ≳ 1500 prod.
+Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_build/continuity.md). Callers still use `crate::git::*`.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -24,7 +24,15 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Worktree resolve, commit walk, status, restore, confirmed commit, conflicts, fetch/push/pull |
+| `mod.rs` | Crate docs, consts, re-exports |
+| `align.rs` | Before/after line align and hunk marks |
+| `resolve.rs` | Worktree resolve, open, init, identity |
+| `walk.rs` | Commit/branch list, preview, file sides |
+| `status.rs` | Worktree status, stage/unstage, sidebar default |
+| `commit.rs` | Message wrap and confirmed `commit_index` |
+| `conflict.rs` | Conflict list, sides, write resolution |
+| `remote.rs` | Remotes, fetch, push, pull, clone, origin |
+| `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

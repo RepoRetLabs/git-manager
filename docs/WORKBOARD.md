@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.183.0"
+version: "1.184.0"
 status: current
 audience:
   - ai-agents
@@ -52,10 +52,11 @@ last_updated: "2026-09-11"
 | P5 | files_changes picker tail → picker.rs | `done` | `3702f26` | ≲ 1500 |
 | P6 | github noun leaves | `done` | `a4543c8` | continuity github |
 | P7 | editor noun leaves | `done` | `ccae7b6` | continuity editor |
-| P8 | git noun leaves | `active` | — | after P4 |
+| P8 | git noun leaves | `done` | — | after P4 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.
 - 2026-09-11 **P7** Editor split: policy, md_split, md_preview. P8 git leaves next.
 - 2026-09-11 **P6** GitHub protocol split into oauth/secret/repo/pull/issue/clone/chrome. P7 editor next.
 - 2026-09-11 **P5** Picker open/close/size moved to picker.rs. P6 github leaves next.

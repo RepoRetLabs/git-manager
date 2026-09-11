@@ -1,0 +1,355 @@
+//! Local git2 leaf. Shared types live in `mod.rs` unless noted.
+
+use super::*;
+use std::fmt;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use auth_git2::GitAuthenticator;
+
+#[derive(Debug)]
+pub struct ResolveError {
+    message: String,
+}
+
+impl ResolveError {
+    fn not_found() -> Self {
+        Self {
+            message: "path not found".into(),
+        }
+    }
+
+    fn not_a_repository() -> Self {
+        Self {
+            message: "not a Git repository".into(),
+        }
+    }
+
+    fn unsafe_gitdir() -> Self {
+        Self {
+            message: "gitdir pointer is not allowed".into(),
+        }
+    }
+
+    fn io(err: std::io::Error) -> Self {
+        Self {
+            message: err.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ResolveError {}
+
+/// Resolve a CLI / Open / HANDLES_OPEN path to a Git worktree (or a bare repo).
+///
+/// A worktree directory that contains `.git` (dir or file) stays that path.
+/// A `.git` **directory** argument opens its parent. A `.git` **file**
+/// (`gitdir: …`) is read as data and opens the worktree; it is never executed.
+/// Inner `gitdir` files that contain `..` are refused.
+pub fn resolve_git_worktree(path: &Path) -> Result<PathBuf, ResolveError> {
+    if !path.exists() {
+        return Err(ResolveError::not_found());
+    }
+    if path.is_file() {
+        return resolve_git_file(path);
+    }
+    if path.is_dir() {
+        return resolve_git_directory(path);
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn canon(path: &Path) -> Result<PathBuf, ResolveError> {
+    fs::canonicalize(path).map_err(|_| ResolveError::not_found())
+}
+
+fn looks_like_git_dir(path: &Path) -> bool {
+    path.join("HEAD").is_file()
+        && (path.join("objects").is_dir() || path.join("commondir").is_file())
+}
+
+fn path_has_parent_or_prefix(path: &Path) -> bool {
+    path.components()
+        .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
+}
+
+/// Parse a worktree `.git` file. Relative `gitdir:` paths are joined to the
+/// file's parent. NUL bytes are refused. Does not execute the file.
+fn read_gitdir_pointer(file: &Path) -> Result<(PathBuf, bool), ResolveError> {
+    let bytes = fs::read(file).map_err(ResolveError::io)?;
+    if bytes.contains(&0) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("gitdir:") else {
+            return Err(ResolveError::not_a_repository());
+        };
+        let rest = rest.trim();
+        if rest.is_empty() {
+            return Err(ResolveError::unsafe_gitdir());
+        }
+        let raw = Path::new(rest);
+        if raw.as_os_str().is_empty() {
+            return Err(ResolveError::unsafe_gitdir());
+        }
+        let has_parent = path_has_parent_or_prefix(raw);
+        let joined = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else {
+            file.parent()
+                .map(|parent| parent.join(raw))
+                .unwrap_or_else(|| raw.to_path_buf())
+        };
+        return Ok((joined, has_parent));
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn validate_gitdir_target(target: &Path) -> Result<(), ResolveError> {
+    let canon_target = fs::canonicalize(target).map_err(|_| ResolveError::not_a_repository())?;
+    if looks_like_git_dir(&canon_target) {
+        Ok(())
+    } else {
+        Err(ResolveError::not_a_repository())
+    }
+}
+
+/// Canonical gitdir target when `worktree/.git` is a file. `None` if `.git` is
+/// a directory (the git dir is inside the worktree).
+#[allow(dead_code)] // `library::open_from_library` (P2 wires the UI).
+pub(crate) fn worktree_gitdir_target(worktree: &Path) -> Result<Option<PathBuf>, ResolveError> {
+    let dot_git = worktree.join(".git");
+    if dot_git.is_dir() {
+        return Ok(None);
+    }
+    if !dot_git.is_file() {
+        return Ok(None);
+    }
+    let (target, _) = read_gitdir_pointer(&dot_git)?;
+    let canon_target = fs::canonicalize(&target).map_err(|_| ResolveError::not_a_repository())?;
+    Ok(Some(canon_target))
+}
+
+fn validate_dot_git(dot_git: &Path) -> Result<(), ResolveError> {
+    if dot_git.is_dir() {
+        if looks_like_git_dir(dot_git) {
+            return Ok(());
+        }
+        return Err(ResolveError::not_a_repository());
+    }
+    if !dot_git.is_file() {
+        return Err(ResolveError::not_a_repository());
+    }
+    let (target, _) = read_gitdir_pointer(dot_git)?;
+    validate_gitdir_target(&target)
+}
+
+fn worktree_from_inner_gitdir(file: &Path) -> Result<PathBuf, ResolveError> {
+    let bytes = fs::read(file).map_err(ResolveError::io)?;
+    if bytes.contains(&0) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let raw = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    if raw.is_empty() {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let pointed = Path::new(raw);
+    if path_has_parent_or_prefix(pointed) {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    let joined = if pointed.is_absolute() {
+        pointed.to_path_buf()
+    } else {
+        file.parent()
+            .map(|parent| parent.join(pointed))
+            .unwrap_or_else(|| pointed.to_path_buf())
+    };
+    let git_file = canon(&joined)?;
+    let parent = git_file
+        .parent()
+        .ok_or_else(ResolveError::not_a_repository)?;
+    Ok(canon(parent)?)
+}
+
+fn resolve_git_directory(path: &Path) -> Result<PathBuf, ResolveError> {
+    let path = canon(path)?;
+    let dot_git = path.join(".git");
+    if dot_git.exists() {
+        validate_dot_git(&dot_git)?;
+        return Ok(path);
+    }
+    if looks_like_git_dir(&path) {
+        if path.file_name().is_some_and(|name| name == ".git") {
+            let parent = path.parent().ok_or_else(ResolveError::not_a_repository)?;
+            return Ok(canon(parent)?);
+        }
+        let inner = path.join("gitdir");
+        if inner.is_file() {
+            return worktree_from_inner_gitdir(&inner);
+        }
+        return Ok(path);
+    }
+    Err(ResolveError::not_a_repository())
+}
+
+fn resolve_git_file(path: &Path) -> Result<PathBuf, ResolveError> {
+    let path = canon(path)?;
+    if path.file_name().is_some_and(|name| name == "gitdir") {
+        return worktree_from_inner_gitdir(&path);
+    }
+    let (target, has_parent) = read_gitdir_pointer(&path)?;
+    if has_parent && path.file_name().is_some_and(|name| name != ".git") {
+        return Err(ResolveError::unsafe_gitdir());
+    }
+    validate_gitdir_target(&target)?;
+    let parent = path.parent().ok_or_else(ResolveError::not_a_repository)?;
+    let parent_dot = parent.join(".git");
+    let named_dot_git = path.file_name().is_some_and(|name| name == ".git");
+    let is_worktree_git = named_dot_git
+        || fs::canonicalize(&parent_dot)
+            .ok()
+            .is_some_and(|dot| dot == path);
+    if !is_worktree_git {
+        return Err(ResolveError::not_a_repository());
+    }
+    Ok(canon(parent)?)
+}
+
+/// Open a local repository. Does not create, clone, or discover a parent.
+pub fn open_repository(path: &Path) -> Result<git2::Repository, git2::Error> {
+    git2::Repository::open(path)
+}
+
+/// Trimmed Git identity is ready when name is non-empty and email is
+/// `local@domain` with both sides non-empty and a single `@`.
+#[must_use]
+pub fn git_identity_ready(name: &str, email: &str) -> bool {
+    normalize_git_identity(name, email).is_some()
+}
+
+/// Trimmed name and email when [`git_identity_ready`].
+#[must_use]
+pub fn normalize_git_identity(name: &str, email: &str) -> Option<(String, String)> {
+    let name = name.trim();
+    let email = email.trim();
+    if name.is_empty() {
+        return None;
+    }
+    match email.split_once('@') {
+        Some((local, domain))
+            if !local.is_empty()
+                && !domain.is_empty()
+                && !domain.contains('@')
+                && !local.contains(char::is_whitespace)
+                && !domain.contains(char::is_whitespace) =>
+        {
+            Some((name.to_string(), email.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// `user.name` / `user.email` from Git's default config (read only).
+#[must_use]
+pub fn default_git_identity() -> (String, String) {
+    let Ok(cfg) = git2::Config::open_default() else {
+        return (String::new(), String::new());
+    };
+    (
+        cfg.get_string("user.name").unwrap_or_default(),
+        cfg.get_string("user.email").unwrap_or_default(),
+    )
+}
+
+/// Create a Git worktree at an existing directory.
+///
+/// Writes **local** `user.name` / `user.email` only. Does not copy template
+/// hooks, write global Git config, or create a commit.
+pub fn init_repository(path: &Path, name: &str, email: &str) -> Result<PathBuf, git2::Error> {
+    let Some((name, email)) = normalize_git_identity(name, email) else {
+        return Err(git2::Error::from_str("name and email are required"));
+    };
+    if !path.is_dir() {
+        return Err(git2::Error::from_str("path is not a directory"));
+    }
+    if path.join(".git").exists() {
+        return Err(git2::Error::from_str("already a Git repository"));
+    }
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false);
+    opts.initial_head("main");
+    let repo = git2::Repository::init_opts(path, &opts)?;
+    let config = repo.config()?;
+    let mut local = config.open_level(git2::ConfigLevel::Local)?;
+    local.set_str("user.name", &name)?;
+    local.set_str("user.email", &email)?;
+    Ok(path.to_path_buf())
+}
+
+/// Clone `url` into `dest` using `auth-git2`. Does not write a GitHub OAuth
+/// token into the remote URL. Refuses an existing dest. Checkout disables
+/// smudge/clean filters.
+pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> {
+    if url.is_empty() {
+        return Err(git2::Error::from_str("clone URL is empty"));
+    }
+    if dest.exists() {
+        return Err(git2::Error::from_str("destination already exists"));
+    }
+    let auth = GitAuthenticator::new();
+    let git_config = git2::Config::open_default()?;
+    let mut repo_builder = git2::build::RepoBuilder::new();
+    let mut fetch_options = git2::FetchOptions::new();
+    let mut remote_callbacks = git2::RemoteCallbacks::new();
+    remote_callbacks.credentials(auth.credentials(&git_config));
+    fetch_options.remote_callbacks(remote_callbacks);
+    repo_builder.fetch_options(fetch_options);
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.disable_filters(true);
+    repo_builder.with_checkout(checkout);
+    match repo_builder.clone(url, dest) {
+        Ok(_) => Ok(dest.to_path_buf()),
+        Err(err) => {
+            if dest.exists() {
+                let _ = fs::remove_dir_all(dest);
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Add `origin` with `url`. Refuses an existing `origin` (no force). Refuses
+/// URLs with userinfo (`@`) so a token cannot land in git config (T12).
+pub fn add_origin(path: &Path, url: &str) -> Result<(), git2::Error> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(git2::Error::from_str("origin URL is empty"));
+    }
+    if url.contains('@') {
+        return Err(git2::Error::from_str(
+            "origin URL must not contain userinfo",
+        ));
+    }
+    let repo = open_repository(path)?;
+    if repo.find_remote("origin").is_ok() {
+        return Err(git2::Error::from_str("origin already exists"));
+    }
+    repo.remote("origin", url)?;
+    Ok(())
+}

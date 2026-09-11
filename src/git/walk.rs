@@ -1,0 +1,556 @@
+//! Local git2 leaf. Shared types live in `mod.rs` unless noted.
+
+use super::*;
+use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchInfo {
+    /// Short name (`main`), not `refs/heads/main`.
+    pub name: String,
+    pub is_head: bool,
+}
+
+/// One commit as shown in the history list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitInfo {
+    /// Full hex object id (40-character SHA-1).
+    pub id: String,
+    pub short_id: String,
+    pub subject: String,
+    pub author_name: String,
+    pub time_seconds: i64,
+    /// View-all only: side-branch color when the commit is not on main/master.
+    pub lane: Option<CommitLane>,
+}
+
+/// Color index and local branch name for a View-all side-branch commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitLane {
+    pub index: u8,
+    pub branch: String,
+}
+
+/// Full commit message and unified diff versus the first parent.
+///
+/// `message` and `diff` are UTF-8 with lossy replacement (U+FFFD). They are
+/// untrusted data: do not execute them. Binary blobs may appear as git2's
+/// "Binary files … differ" marker rather than a text hunk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitPreview {
+    pub id: String,
+    pub message: String,
+    pub diff: String,
+}
+
+/// How a path changed versus the first parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileChangeKind {
+    Added,
+    Deleted,
+    Modified,
+    Renamed,
+    Copied,
+}
+
+/// One path in a commit’s first-parent diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitFile {
+    /// Path to show and to read from the new tree (new name if renamed).
+    pub path: String,
+    pub old_path: Option<String>,
+    pub kind: FileChangeKind,
+}
+
+/// Before/after blob text for one path. Untrusted data; `binary` means do not render bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileSides {
+    pub path: String,
+    pub old_text: Option<String>,
+    pub new_text: Option<String>,
+    pub binary: bool,
+}
+
+pub fn load_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
+    list_commits(&open_repository(path)?)
+}
+
+/// Open `path` and list local branches. Does not checkout or fetch.
+pub fn load_local_branches(path: &Path) -> Result<Vec<BranchInfo>, git2::Error> {
+    list_local_branches(&open_repository(path)?)
+}
+
+/// Preferred history default: `main`, else `master`.
+pub fn primary_branch(branches: &[BranchInfo]) -> Option<&BranchInfo> {
+    branches
+        .iter()
+        .find(|branch| branch.name.eq_ignore_ascii_case("main"))
+        .or_else(|| {
+            branches
+                .iter()
+                .find(|branch| branch.name.eq_ignore_ascii_case("master"))
+        })
+}
+
+/// Branch shown when a repo opens: primary, else HEAD, else first listed.
+pub fn default_history_branch(branches: &[BranchInfo]) -> Option<&str> {
+    primary_branch(branches)
+        .or_else(|| branches.iter().find(|branch| branch.is_head))
+        .or_else(|| branches.first())
+        .map(|branch| branch.name.as_str())
+}
+
+/// Current checkout when Changes has uncommitted work. Does not checkout.
+#[must_use]
+pub fn changes_auto_branch(status: &WorktreeStatus) -> Option<&str> {
+    if status.is_clean() || status.detached || status.unborn {
+        None
+    } else {
+        status.branch.as_deref()
+    }
+}
+
+/// Branch to select on open: dirty HEAD, else [`default_history_branch`].
+#[must_use]
+pub fn open_branch_name<'a>(
+    status: Option<&'a WorktreeStatus>,
+    branches: &'a [BranchInfo],
+) -> Option<&'a str> {
+    status
+        .and_then(changes_auto_branch)
+        .or_else(|| default_history_branch(branches))
+}
+
+/// Local `refs/heads/*`. `main`/`master` first; others by creation then name.
+pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, git2::Error> {
+    let mut branches = Vec::new();
+    for branch in repo.branches(Some(git2::BranchType::Local))? {
+        let (branch, _) = branch?;
+        let Some(name) = branch.name()? else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        branches.push(BranchInfo {
+            name: name.to_string(),
+            is_head: branch.is_head(),
+        });
+    }
+    branches.sort_by(|a, b| {
+        primary_rank(&a.name)
+            .cmp(&primary_rank(&b.name))
+            .then_with(|| {
+                branch_created_seconds(repo, &a.name).cmp(&branch_created_seconds(repo, &b.name))
+            })
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
+    Ok(branches)
+}
+
+/// Open `path` and list commits reachable from local branch `name`.
+pub fn load_commits_for_branch(path: &Path, name: &str) -> Result<Vec<CommitInfo>, git2::Error> {
+    list_commits_for_branch(&open_repository(path)?, name)
+}
+
+/// Walk a local branch like `git log <name>` (newest first). Empty if unborn.
+pub fn list_commits_for_branch(
+    repo: &git2::Repository,
+    name: &str,
+) -> Result<Vec<CommitInfo>, git2::Error> {
+    let branch = repo.find_branch(name, git2::BranchType::Local)?;
+    let Some(oid) = branch.get().target() else {
+        return Ok(Vec::new());
+    };
+    list_commits_from_oid(repo, oid)
+}
+
+/// Open `path` and list commits on every local branch (newest first).
+pub fn load_all_branch_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
+    list_all_branch_commits(&open_repository(path)?)
+}
+
+/// Union of local branches. Commits not on main/master get a side-branch lane.
+pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
+    let branches = list_local_branches(repo)?;
+    if branches.is_empty() {
+        return Ok(Vec::new());
+    }
+    let trunk = default_history_branch(&branches);
+    let mut trunk_ids = HashSet::new();
+    if let Some(name) = trunk {
+        for commit in list_commits_for_branch(repo, name)? {
+            trunk_ids.insert(commit.id);
+        }
+    }
+    let side_names: Vec<&str> = branches
+        .iter()
+        .filter(|branch| trunk.is_none_or(|name| branch.name != name))
+        .map(|branch| branch.name.as_str())
+        .collect();
+    let mut side_ids = Vec::new();
+    for name in &side_names {
+        let ids: HashSet<String> = list_commits_for_branch(repo, name)?
+            .into_iter()
+            .map(|commit| commit.id)
+            .collect();
+        side_ids.push(ids);
+    }
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    for branch in &branches {
+        let git_branch = repo.find_branch(&branch.name, git2::BranchType::Local)?;
+        if let Some(oid) = git_branch.get().target() {
+            walk.push(oid)?;
+        }
+    }
+    let mut commits = Vec::new();
+    let mut seen = HashSet::new();
+    for oid in walk {
+        let oid = oid?;
+        let id = oid.to_string();
+        if !seen.insert(id) {
+            continue;
+        }
+        let commit = repo.find_commit(oid)?;
+        let mut info = commit_info(&commit);
+        if !trunk_ids.contains(&info.id) {
+            info.lane = side_ids
+                .iter()
+                .position(|ids| ids.contains(&info.id))
+                .map(|index| CommitLane {
+                    index: (index as u8) % LANE_COUNT,
+                    branch: side_names[index].to_string(),
+                });
+        }
+        commits.push(info);
+    }
+    Ok(commits)
+}
+
+/// Walk commits like `git log` (HEAD, newest first). Empty if HEAD is unborn.
+pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
+    let head_oid = match repo.head() {
+        Ok(head) => head.target(),
+        Err(err) if is_unborn_or_missing_head(&err) => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+    let Some(head_oid) = head_oid else {
+        return Ok(Vec::new());
+    };
+    list_commits_from_oid(repo, head_oid)
+}
+
+fn list_commits_from_oid(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+) -> Result<Vec<CommitInfo>, git2::Error> {
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.push(oid)?;
+    let mut commits = Vec::new();
+    for oid in walk {
+        let commit = repo.find_commit(oid?)?;
+        commits.push(commit_info(&commit));
+    }
+    Ok(commits)
+}
+
+/// Open `path` and load the preview for a full hex object id.
+pub fn load_commit_preview(path: &Path, id: &str) -> Result<CommitPreview, git2::Error> {
+    commit_preview(&open_repository(path)?, parse_object_id(id)?)
+}
+
+/// Full raw message and first-parent unified diff. Root commits use an empty tree.
+pub fn commit_preview(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+) -> Result<CommitPreview, git2::Error> {
+    let commit = repo.find_commit(oid)?;
+    let diff = first_parent_diff(repo, &commit)?;
+    Ok(CommitPreview {
+        id: commit.id().to_string(),
+        message: String::from_utf8_lossy(commit.message_raw_bytes()).into_owned(),
+        diff: format_unified_patch(&diff)?,
+    })
+}
+
+/// Open `path` and list paths changed in `id` versus the first parent.
+pub fn load_commit_files(path: &Path, id: &str) -> Result<Vec<CommitFile>, git2::Error> {
+    commit_files(&open_repository(path)?, parse_object_id(id)?)
+}
+
+/// Paths in the first-parent diff (added/deleted/modified/renamed/copied).
+pub fn commit_files(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+) -> Result<Vec<CommitFile>, git2::Error> {
+    let commit = repo.find_commit(oid)?;
+    let diff = first_parent_diff(repo, &commit)?;
+    let mut files = Vec::new();
+    for delta in diff.deltas() {
+        let Some(kind) = file_change_kind(delta.status()) else {
+            continue;
+        };
+        let new_path = path_from_diff_file(delta.new_file());
+        let old_path = path_from_diff_file(delta.old_file());
+        let path = new_path
+            .clone()
+            .or_else(|| old_path.clone())
+            .unwrap_or_else(|| "(unknown)".to_string());
+        files.push(CommitFile {
+            path,
+            old_path,
+            kind,
+        });
+    }
+    Ok(files)
+}
+
+/// Open `path` and load before/after text for `file_path` in commit `id`.
+pub fn load_file_sides(path: &Path, id: &str, file_path: &str) -> Result<FileSides, git2::Error> {
+    file_sides(&open_repository(path)?, parse_object_id(id)?, file_path)
+}
+
+/// Before (first parent) and after (commit tree) text for one path.
+pub fn file_sides(
+    repo: &git2::Repository,
+    oid: git2::Oid,
+    file_path: &str,
+) -> Result<FileSides, git2::Error> {
+    let files = commit_files(repo, oid)?;
+    let file = files
+        .iter()
+        .find(|file| file.path == file_path || file.old_path.as_deref() == Some(file_path))
+        .ok_or_else(|| git2::Error::from_str("path not in commit diff"))?;
+    let commit = repo.find_commit(oid)?;
+    let new_tree = commit.tree()?;
+    let parent_tree = if commit.parent_count() == 0 {
+        None
+    } else {
+        Some(commit.parent(0)?.tree()?)
+    };
+    let old_lookup = file.old_path.as_deref().unwrap_or(file.path.as_str());
+    let (old_binary, old_text) = blob_text_at(repo, parent_tree.as_ref(), old_lookup)?;
+    let (new_binary, new_text) = blob_text_at(repo, Some(&new_tree), file.path.as_str())?;
+    Ok(FileSides {
+        path: file.path.clone(),
+        old_text,
+        new_text,
+        binary: old_binary || new_binary,
+    })
+}
+
+/// Tip object id of a local branch.
+pub fn branch_tip_id(path: &Path, branch: &str) -> Result<String, git2::Error> {
+    let repo = open_repository(path)?;
+    let git_branch = repo.find_branch(branch, git2::BranchType::Local)?;
+    git_branch
+        .get()
+        .target()
+        .map(|oid| oid.to_string())
+        .ok_or_else(|| git2::Error::from_str("branch has no tip"))
+}
+
+/// Whether `branch` is the current HEAD.
+pub fn branch_is_checked_out(path: &Path, branch: &str) -> Result<bool, git2::Error> {
+    Ok(open_repository(path)?
+        .find_branch(branch, git2::BranchType::Local)?
+        .is_head())
+}
+
+fn first_parent_diff<'repo>(
+    repo: &'repo git2::Repository,
+    commit: &git2::Commit<'repo>,
+) -> Result<git2::Diff<'repo>, git2::Error> {
+    let new_tree = commit.tree()?;
+    let parent_tree = if commit.parent_count() == 0 {
+        None
+    } else {
+        Some(commit.parent(0)?.tree()?)
+    };
+    let mut opts = git2::DiffOptions::new();
+    opts.context_lines(3).id_abbrev(COMMIT_ID_HEX_LEN as u16);
+    repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&new_tree), Some(&mut opts))
+}
+
+fn file_change_kind(status: git2::Delta) -> Option<FileChangeKind> {
+    match status {
+        git2::Delta::Added => Some(FileChangeKind::Added),
+        git2::Delta::Deleted => Some(FileChangeKind::Deleted),
+        git2::Delta::Modified | git2::Delta::Typechange => Some(FileChangeKind::Modified),
+        git2::Delta::Renamed => Some(FileChangeKind::Renamed),
+        git2::Delta::Copied => Some(FileChangeKind::Copied),
+        _ => None,
+    }
+}
+
+fn path_from_diff_file(file: git2::DiffFile<'_>) -> Option<String> {
+    file.path()
+        .map(|path| path.to_string_lossy().into_owned())
+        .filter(|path| !path.is_empty())
+}
+
+pub(crate) fn blob_text_at(
+    repo: &git2::Repository,
+    tree: Option<&git2::Tree<'_>>,
+    path: &str,
+) -> Result<(bool, Option<String>), git2::Error> {
+    let Some(tree) = tree else {
+        return Ok((false, None));
+    };
+    match tree.get_path(Path::new(path)) {
+        Ok(entry) => {
+            let object = entry.to_object(repo)?;
+            let blob = object.peel_to_blob()?;
+            if blob.is_binary() {
+                Ok((true, None))
+            } else {
+                Ok((
+                    false,
+                    Some(String::from_utf8_lossy(blob.content()).into_owned()),
+                ))
+            }
+        }
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok((false, None)),
+        Err(err) => Err(err),
+    }
+}
+
+pub(crate) fn parse_object_id(id: &str) -> Result<git2::Oid, git2::Error> {
+    if id.len() != COMMIT_ID_HEX_LEN {
+        return Err(git2::Error::from_str(
+            "commit id must be a 40-character hex object id",
+        ));
+    }
+    git2::Oid::from_str(id)
+}
+
+fn format_unified_patch(diff: &git2::Diff<'_>) -> Result<String, git2::Error> {
+    let mut out = Vec::new();
+    diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
+        if matches!(line.origin(), '+' | '-' | ' ') {
+            out.push(line.origin() as u8);
+        }
+        out.extend_from_slice(line.content());
+        true
+    })?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+fn commit_info(commit: &git2::Commit<'_>) -> CommitInfo {
+    let id = commit.id().to_string();
+    let short_id = id.chars().take(7).collect();
+    let message = commit.message().map_or_else(
+        || String::from_utf8_lossy(commit.message_bytes()).into_owned(),
+        str::to_owned,
+    );
+    let author = commit.author();
+    let author_name = author
+        .name()
+        .filter(|name| !name.is_empty())
+        .or_else(|| author.email())
+        .unwrap_or("Unknown")
+        .to_string();
+    CommitInfo {
+        id,
+        short_id,
+        subject: subject_from_message(&message),
+        author_name,
+        time_seconds: commit.time().seconds(),
+        lane: None,
+    }
+}
+
+fn primary_rank(name: &str) -> u8 {
+    if name.eq_ignore_ascii_case("main") {
+        0
+    } else if name.eq_ignore_ascii_case("master") {
+        1
+    } else {
+        2
+    }
+}
+
+fn branch_created_seconds(repo: &git2::Repository, name: &str) -> i64 {
+    if let Ok(reflog) = repo.reflog(&format!("refs/heads/{name}")) {
+        if let Some(entry) = reflog.len().checked_sub(1).and_then(|i| reflog.get(i)) {
+            return entry.committer().when().seconds();
+        }
+    }
+    repo.find_branch(name, git2::BranchType::Local)
+        .ok()
+        .and_then(|branch| branch.get().target())
+        .and_then(|oid| repo.find_commit(oid).ok())
+        .map(|commit| commit.time().seconds())
+        .unwrap_or(i64::MAX)
+}
+
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let mut a_rest = a;
+    let mut b_rest = b;
+    loop {
+        match (next_name_chunk(&mut a_rest), next_name_chunk(&mut b_rest)) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(NameChunk::Num(left)), Some(NameChunk::Num(right))) => {
+                if left != right {
+                    return left.cmp(&right);
+                }
+            }
+            (Some(NameChunk::Text(left)), Some(NameChunk::Text(right))) => {
+                let order = left.cmp(right);
+                if order != Ordering::Equal {
+                    return order;
+                }
+            }
+            (Some(NameChunk::Num(_)), Some(NameChunk::Text(_))) => return Ordering::Less,
+            (Some(NameChunk::Text(_)), Some(NameChunk::Num(_))) => return Ordering::Greater,
+        }
+    }
+}
+
+enum NameChunk<'a> {
+    Num(u64),
+    Text(&'a str),
+}
+
+fn next_name_chunk<'a>(rest: &mut &'a str) -> Option<NameChunk<'a>> {
+    if rest.is_empty() {
+        return None;
+    }
+    let first = rest.chars().next()?;
+    if first.is_ascii_digit() {
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let num = rest[..end].parse().unwrap_or(0);
+        *rest = &rest[end..];
+        Some(NameChunk::Num(num))
+    } else {
+        let end = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let text = &rest[..end];
+        *rest = &rest[end..];
+        Some(NameChunk::Text(text))
+    }
+}
+
+pub(crate) fn is_unborn_or_missing_head(err: &git2::Error) -> bool {
+    matches!(
+        err.code(),
+        git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound
+    ) || (err.code() == git2::ErrorCode::GenericError && err.class() == git2::ErrorClass::Reference)
+}
+
+fn subject_from_message(message: &str) -> String {
+    let subject = message.lines().next().unwrap_or("").trim();
+    if subject.is_empty() {
+        "(no subject)".to_string()
+    } else {
+        subject.to_string()
+    }
+}
