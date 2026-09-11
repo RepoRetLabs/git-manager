@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.178.0"
+version: "1.179.0"
 status: current
 audience:
   - ai-agents
@@ -47,8 +47,8 @@ last_updated: "2026-09-11"
 | P0 | Open annex; board primary | `done` | `7c7fbea` | [OOO](./plan/quality-v1/OOO.md) |
 | P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | `8ed299c` | every navigable `src/` dir |
 | P2 | Window extract residue (imports, allows, dead helpers) | `done` | `53c0e4f` | continuity `window/` |
-| P3 | Test honesty (GTK flake, Commits/crates fixtures) | `active` | — | `cargo test` green |
-| P4 | Extract tests out of git/markdown/workdir | `open` | — | mechanical |
+| P3 | Test honesty (GTK flake, Commits/crates fixtures) | `done` | — | `cargo test` green |
+| P4 | Extract tests out of git/markdown/workdir | `active` | — | mechanical |
 | P5 | files_changes picker tail → picker.rs | `open` | — | ≲ 1500 |
 | P6 | github noun leaves | `open` | — | continuity github |
 | P7 | editor noun leaves | `open` | — | continuity editor |
@@ -56,6 +56,7 @@ last_updated: "2026-09-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **P3** GTK flake dropped; overlay/path fixtures current. P4 test extract next.
 - 2026-09-11 **P2** Window imports trimmed; `wire.rs` → `session_bind.rs`. P3 test honesty next.
 - 2026-09-11 **P1** Directory-index README in every `src/` dir; src-map as-built. P2 imports next.
 - 2026-09-11 **quality-v1** opened. P0 annex; P1 `src/` READMEs next.

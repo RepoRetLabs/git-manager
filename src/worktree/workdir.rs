@@ -1629,10 +1629,10 @@ mod tests {
         let tmp = tempfile::tempdir().expect("temp");
         let root = tmp.path().join("git-manager");
         fs::create_dir(&root).expect("repo");
-        let rel = Path::new("crates/app/src/window.rs");
+        let rel = Path::new("src/app/window/mod.rs");
         assert_eq!(
             file_display_path(&root, rel).expect("path"),
-            "./crates/app/src/window.rs"
+            "./src/app/window/mod.rs"
         );
         assert_eq!(
             file_display_path(&root, Path::new("README.md")).expect("root file"),
@@ -2135,7 +2135,7 @@ mod tests {
         assert!(CHROME.contains("Rename"));
         let general_start = CHROME.find("title(\"General\")").expect("general");
         let general =
-            &CHROME[general_start..CHROME.find("title(\"Commits\")").unwrap_or(CHROME.len())];
+            &CHROME[general_start..CHROME.find("title(\"GitHub\")").unwrap_or(CHROME.len())];
         assert!(!general.contains("New window"));
         assert!(!general.contains("<Ctrl>N"));
     }

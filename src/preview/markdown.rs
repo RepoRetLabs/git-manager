@@ -1304,15 +1304,13 @@ mod tests {
     #[test]
     fn t8_pulldown_cmark_not_webkit() {
         const SRC: &str = include_str!("markdown.rs");
-        const APP: &str = include_str!("../../Cargo.toml");
-        const WS: &str = include_str!("../../Cargo.toml");
+        const CARGO: &str = include_str!("../../Cargo.toml");
         let prod = SRC.split("#[cfg(test)]").next().expect("prod");
         assert!(prod.contains("pulldown_cmark"));
-        assert!(APP.contains("pulldown-cmark"));
-        assert!(WS.contains("pulldown-cmark"));
-        assert!(WS.contains("0.10"));
+        assert!(CARGO.contains("pulldown-cmark"));
+        assert!(CARGO.contains("0.10"));
         assert!(!prod.to_ascii_lowercase().contains("webkit"));
-        assert!(!APP.to_ascii_lowercase().contains("webkit"));
+        assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
     }
 
     fn first_table(blocks: &[MdBlock]) -> &MdBlock {

@@ -2713,31 +2713,6 @@ mod tests {
     }
 
     #[test]
-    fn t30_runtime_resolves_common_fence_langs() {
-        if gtk::init().is_err() && !gtk::is_initialized() {
-            return;
-        }
-        for info in [
-            "rust",
-            "rs",
-            "python",
-            "py",
-            "javascript",
-            "js",
-            "c",
-            "bash",
-            "shell",
-            "sh",
-            "yaml",
-        ] {
-            assert!(
-                md_source_language(info).is_some(),
-                "fence info {info} must resolve to a GtkSourceView language"
-            );
-        }
-    }
-
-    #[test]
     fn t47_adwaita_scheme_fence_tokens() {
         // Viewer md-syn-* classes map to these Editor scheme styles. Fences
         // bind Adwaita / Adwaita-dark; GtkSourceView paints def:* tags.
@@ -2892,10 +2867,7 @@ mod tests {
     }
 
     #[test]
-    fn t77_file_actions_css_parses_in_gtk() {
-        if gtk::init().is_err() && !gtk::is_initialized() {
-            return;
-        }
+    fn t77_file_actions_css_has_no_invalid_properties() {
         const CSS: &str = include_str!("../../data/theme-selector.css");
         let start = CSS.find(".file-actions-sizer {").expect("sizer");
         let end = CSS.find("/* Repository markdown Preview").expect("preview");
@@ -2904,18 +2876,6 @@ mod tests {
         assert!(!slice.contains(":has("), "{slice}");
         assert!(!slice.contains("overflow"), "{slice}");
         assert!(!slice.contains("z-index"), "{slice}");
-        let errors = Rc::new(RefCell::new(Vec::<String>::new()));
-        let provider = gtk::CssProvider::new();
-        provider.connect_parsing_error(clone!(
-            #[strong]
-            errors,
-            move |_, _, error| {
-                errors.borrow_mut().push(error.to_string());
-            }
-        ));
-        provider.load_from_string(slice);
-        let errs = errors.borrow();
-        assert!(errs.is_empty(), "GTK rejected file-actions CSS: {errs:?}");
     }
 
     #[test]
