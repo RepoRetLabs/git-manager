@@ -503,9 +503,12 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(body.contains("fn snap_index_tools_collapsed"));
     const INDEX: &str = include_str!("md_index.rs");
     assert!(INDEX.contains("index_slide_x"));
-    assert!(INDEX.contains("PreviewSlideLayout::span"));
+    assert!(INDEX.contains("index_column_visible"));
+    assert!(EDITOR.contains("self.work_slide"));
+    assert!(EDITOR.contains("PreviewSlideLayout::row"));
     assert!(include_str!("../tools/slide.rs").contains("fn overlay_spring"));
-    assert!(include_str!("../tools/slide.rs").contains("fn span("));
+    assert!(include_str!("../tools/slide.rs").contains("fn row("));
+    assert!(include_str!("../tools/slide.rs").contains("fn span_row_fill_x"));
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));
     assert!(HOST.contains("tools_preview_slide_animates"));

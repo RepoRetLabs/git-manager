@@ -8,7 +8,6 @@ use gtk::glib;
 use gtk::prelude::*;
 
 use crate::markdown::{self, MdBlock};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 
 /// Click lock so programmatic document scroll does not echo.
 pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
@@ -105,7 +104,6 @@ pub fn centered_scroll_value(row_y: f64, row_height: f64, page: f64, upper: f64)
 #[derive(Clone)]
 pub struct MdIndex {
     host: gtk::Box,
-    slide: PreviewSlideLayout,
     list: gtk::ListBox,
     empty: gtk::Label,
     scrolled: gtk::ScrolledWindow,
@@ -156,14 +154,8 @@ impl MdIndex {
         inner.append(&heading);
         inner.append(&empty);
         inner.append(&scrolled);
-        let slide = PreviewSlideLayout::span(INDEX_WIDTH);
-        let host = wrap_preview_idle(&inner, &slide);
-        inner.set_hexpand(false);
-        host.set_hexpand(false);
-        host.set_size_request(INDEX_WIDTH, -1);
         let index = Self {
-            host,
-            slide,
+            host: inner,
             list,
             empty,
             scrolled,
@@ -200,18 +192,10 @@ impl MdIndex {
         &self.host
     }
 
-    /// Slide with the Tools overlay spring. Column width is committed only at
-    /// rest so markdown wrap does not run every frame.
+    /// Stay in the work-page row until the overlay spring reaches rest-off.
     pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
-        if !allowed || !index_column_visible(progress) {
-            self.host.set_visible(false);
-            self.slide.set_progress(0.0);
-            self.host.set_size_request(INDEX_WIDTH, -1);
-            return;
-        }
-        self.host.set_visible(true);
-        self.host.set_size_request(INDEX_WIDTH, -1);
-        self.slide.set_progress(progress);
+        self.host
+            .set_visible(allowed && index_column_visible(progress));
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {

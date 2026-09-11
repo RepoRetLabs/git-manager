@@ -1,7 +1,7 @@
 ---
 title: "src/tools/"
 description: Catalog of the Tools overlay (AdwOverlaySplitView, VTE tabs, shared slide layout). Open when changing the pane; not Git network.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ User-opened Tools pane. The app does not start a PTY until the user opens it.
 | `pane.rs` | Overlay vs dock, tab model, spawn helpers (VTE is `terminal.rs`) |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
 | `terminal.rs` | VTE `$SHELL` in the worktree |
-| `slide.rs` | Shared clip/translate layout + clamped overlay spring (Preview, chrome, Index) |
+| `slide.rs` | Shared clip/translate layout + clamped overlay spring (Preview, chrome, Index row) |
 
 ## When to add a sibling
 

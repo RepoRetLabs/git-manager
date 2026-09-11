@@ -34,7 +34,7 @@ mod md_preview;
 pub(crate) use md_preview::*;
 
 use super::editor_scroll;
-use super::md_index::{self, MdIndex};
+use super::md_index::{self, MdIndex, INDEX_WIDTH};
 use super::preview_scroll;
 use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::ScrollAnchor;
@@ -102,6 +102,7 @@ pub(crate) struct EditorPane {
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
     index_tools_progress: Rc<Cell<f64>>,
+    work_slide: PreviewSlideLayout,
 }
 
 impl EditorPane {
@@ -517,9 +518,12 @@ impl EditorPane {
         md_split.append(&scroll);
         md_split.append(&md_scroll);
         let md_index = MdIndex::new();
+        let work_slide = PreviewSlideLayout::row(INDEX_WIDTH);
         let work_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        work_page.set_overflow(gtk::Overflow::Hidden);
         work_page.set_hexpand(true);
         work_page.set_vexpand(true);
+        work_page.set_layout_manager(Some(work_slide.clone()));
         work_page.append(md_index.widget());
         work_page.append(&md_split);
         let pages = gtk::Stack::new();
@@ -613,6 +617,7 @@ impl EditorPane {
             md_index,
             show_index: Rc::new(Cell::new(settings::show_index(settings))),
             index_tools_progress: Rc::new(Cell::new(0.0)),
+            work_slide,
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -859,8 +864,11 @@ impl EditorPane {
     }
 
     fn sync_index_visible(&self) {
-        self.md_index
-            .apply_tools_progress(self.index_tools_progress.get(), self.index_allowed());
+        let allowed = self.index_allowed();
+        let progress = self.index_tools_progress.get();
+        self.md_index.apply_tools_progress(progress, allowed);
+        self.work_slide
+            .set_progress(if allowed { progress } else { 1.0 });
     }
 
     pub(crate) fn toggle_index(&self) {
