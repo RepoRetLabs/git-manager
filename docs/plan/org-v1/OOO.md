@@ -315,6 +315,17 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | `git mv` of source; splitting `window.rs`; CLI-GUIDE; package bump; wrapper delete |
 | **Exit** | Map complete (every current script has a row); continuity overlay names protected surfaces; `docs/README.md` project_build on; map recorded |
 
+### P3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Destinations frozen in [src-map.md](../../project_build/src-map.md). Source still under `crates/app/src/`, `build-aux/`, `extensions/nautilus/`. |
+| **Issue** | Law requires new source under `src/`; P4 cannot split files that still live under `crates/`. |
+| **Fix** | Mechanical `git mv` + Cargo root package + meson/certify/pylint/inventory path updates per the map. `src/README.md` index. No window.rs split. Behavior unchanged. |
+| **Allow** | Paths listed in src-map; `Cargo.toml`; `meson.build`; `kit/RULES.md` inventory command strings; `packaging/debian/` install source path; `src/README.md` |
+| **Deny** | Splitting `window.rs`; CLI-GUIDE; package 0.2.0; wrapper delete; inventing segments not on the map |
+| **Exit** | App runs; declared gates + `cargo test --all-targets`; no product source left in `crates/`, `build-aux/`, or `extensions/` |
+
 ---
 
 ## 8. Verification

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.93"
+version: "2.7.94"
 status: current
 audience:
   - developers
@@ -206,7 +206,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Modes v2 annex | [docs/plan/archive/modes-v2/](../docs/plan/archive/modes-v2/) — archaeology (M0–M3, F1 shipped) |
 | home-v1 annex | [docs/plan/archive/home-v1/](../docs/plan/archive/home-v1/) — archaeology (H1–H3 shipped) |
 | library-v1 annex | [docs/plan/archive/library-v1/](../docs/plan/archive/library-v1/) — archaeology (P0–P3 shipped) |
-| Code continuity overlay (optional) | Portable policy [rules/continuity.md](./rules/continuity.md); **no** filled product overlay |
+| Code continuity overlay | Portable policy [rules/continuity.md](./rules/continuity.md); filled overlay [docs/project_build/continuity.md](../docs/project_build/continuity.md) |
+| Project build context (AI) | [docs/project_build/](../docs/project_build/) — src map + continuity (org-v1 P2) |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
 **Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. The wrapper under `docs/gnome-app-wrapper/tree/` remains a starter, not the product binary. Compile recipes that write the certificate pair exist (`build-aux/certify.py`).
@@ -352,6 +353,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.94 | Continuity overlay + project_build src-map on the authority map (2026-09-10) |
 | 2.7.93 | Kit baseline 2.14.0 (2026-09-10) |
 | 2.7.92 | Operator step 4 points at WORKBOARD (not a frozen annex). nav-v1 and foundations-v1 map rows retarget `docs/plan/archive/` (2026-09-10) |
 | 2.7.91 | nav-v1 S1 shipped (Files \| GitHub \| History tabs); archive next (2026-09-08) |
