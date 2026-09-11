@@ -30,12 +30,12 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop) |
-| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists |
+| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists (not picker geometry) |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
 | `history_list.rs` | History-tab commit expander list |
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets |
-| `picker.rs` | Picker open/close, size, placement |
+| `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `preview_host.rs` | Before/After host, hunk gap, line-height |
 | `repo_watch.rs` | FileMonitor live refresh and confirm-commit |

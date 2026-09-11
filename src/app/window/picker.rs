@@ -6,10 +6,12 @@ use std::sync::{Once, OnceLock};
 use std::time::{Instant, SystemTime};
 
 use adw::prelude::*;
+use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
 use super::*;
+use crate::library;
 use crate::recents;
 use crate::settings::{self};
 
@@ -575,4 +577,256 @@ pub(crate) struct PickerSort {
     pub(crate) mtime: SystemTime,
     pub(crate) path: PathBuf,
     pub(crate) row: gtk::ListBoxRow,
+}
+
+/// Dismiss only for clicks outside both the path button and the list.
+/// Missing bounds do not close (allocation race / HeaderBar handle).
+pub(crate) fn click_closes_picker(
+    x: f64,
+    y: f64,
+    button: Option<(f32, f32, f32, f32)>,
+    list: Option<(f32, f32, f32, f32)>,
+) -> bool {
+    match button {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => return false,
+        None => return false,
+        Some(_) => {}
+    }
+    match list {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => false,
+        Some(_) => true,
+        None => false,
+    }
+}
+
+pub(crate) fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
+    let mut out = Vec::new();
+    for section in library::picker_nav_sections(
+        reload.library_list.is_visible(),
+        reload.library_github.is_visible(),
+        reload.library_folders.is_visible(),
+        reload.library_choose.is_visible(),
+    ) {
+        match section {
+            library::PickerNavSection::Repositories => {
+                append_picker_list_nav_targets(&reload.library_list, &mut out);
+            }
+            library::PickerNavSection::GitHub => {
+                append_picker_list_nav_targets(&reload.library_github, &mut out);
+                append_picker_list_nav_targets(&reload.library_github_items, &mut out);
+            }
+            library::PickerNavSection::Folders => {
+                append_picker_list_nav_targets(&reload.library_folders, &mut out);
+            }
+            library::PickerNavSection::ChangeFolder => {
+                out.push(reload.library_choose.clone().upcast());
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn ensure_picker_nav_visible(reload: &HistoryReload, widget: &gtk::Widget) {
+    if picker_anim_playing(reload) {
+        return;
+    }
+    let Some(bounds) = widget.compute_bounds(&reload.picker_scroll) else {
+        return;
+    };
+    let adj = reload.picker_scroll.vadjustment();
+    let y = f64::from(bounds.y());
+    let height = f64::from(bounds.height());
+    let value = adj.value();
+    let page = adj.page_size();
+    if page < 32.0 {
+        return;
+    }
+    if y < 0.0 {
+        adj.set_value(value + y);
+    } else if y + height > page {
+        adj.set_value(value + (y + height - page));
+    }
+}
+
+pub(crate) fn sync_picker_a11y(reload: &HistoryReload, open: bool) {
+    reload
+        .path_button
+        .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+}
+
+pub(crate) fn focus_picker_contents(reload: &HistoryReload) {
+    picker_debug(|| "focus: sync keyboard cursor".to_string());
+    picker_sync_cursor(reload);
+}
+
+pub(crate) fn stop_picker_animation(reload: &HistoryReload) {
+    if let Some(anim) = reload.picker_anim.borrow_mut().take() {
+        anim.pause();
+    }
+    reload
+        .picker_anim_gen
+        .set(reload.picker_anim_gen.get().saturating_add(1));
+}
+
+pub(crate) fn compute_picker_placement(reload: &HistoryReload) -> Option<(i32, i32, i32, i32)> {
+    let window = reload
+        .path_button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())?;
+    let window_h = window.height();
+    let button_bounds = reload.path_button.compute_bounds(&reload.picker_host)?;
+    let content_h = reload
+        .picker_scroll
+        .child()
+        .map(|child| {
+            child
+                .measure(gtk::Orientation::Vertical, picker_alloc_width())
+                .1
+        })
+        .unwrap_or(1);
+    picker_placement(
+        window_h,
+        button_bounds.x(),
+        button_bounds.y(),
+        button_bounds.width(),
+        button_bounds.height(),
+        content_h,
+    )
+}
+
+pub(crate) fn apply_picker_scroll(reload: &HistoryReload, width: i32, target_h: i32) {
+    reload.picker_scroll.set_min_content_width(width);
+    reload.picker_scroll.set_max_content_width(width);
+    reload.picker_scroll.set_min_content_height(-1);
+    reload.picker_scroll.set_max_content_height(target_h);
+    reload.picker_scroll.set_size_request(width, target_h);
+}
+
+pub(crate) fn apply_picker_frame(reload: &HistoryReload, x: i32, y: i32, width: i32, height: i32) {
+    let height = height.max(1);
+    let target_h = reload.picker_target_h.get().max(1);
+    reload.picker_panel.set_size_request(width, height);
+    if height < target_h {
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Never);
+    } else {
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+    }
+    if picker_cache_put(&reload.picker_alloc, (x, y, width, height)) {
+        reload.picker_host.queue_allocate();
+    }
+}
+
+pub(crate) fn play_picker_height(reload: &HistoryReload, from: i32, to: i32) {
+    stop_picker_animation(reload);
+    let from = picker_height_frame(f64::from(from));
+    let to = picker_height_frame(f64::from(to));
+    if from == to {
+        if let Some((x, y, w, _)) = reload.picker_alloc.get() {
+            apply_picker_frame(reload, x, y, w, to);
+        }
+        if !reload.picker_open.get() {
+            reload.picker_panel.set_visible(false);
+            reload.picker_alloc.set(None);
+        } else {
+            picker_reset_scroll(reload);
+            picker_sync_cursor(reload);
+        }
+        return;
+    }
+    let gen = reload.picker_anim_gen.get();
+    let target = adw::CallbackAnimationTarget::new(clone!(
+        #[strong]
+        reload,
+        move |value| {
+            let Some((x, y, w, _)) = reload.picker_alloc.get() else {
+                return;
+            };
+            apply_picker_frame(&reload, x, y, w, picker_height_frame(value));
+        }
+    ));
+    let anim = adw::TimedAnimation::new(
+        &reload.picker_panel,
+        f64::from(from),
+        f64::from(to),
+        PICKER_ANIM_MS,
+        target,
+    );
+    anim.set_easing(adw::Easing::EaseOutCubic);
+    anim.connect_done(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.picker_anim_gen.get() != gen {
+                return;
+            }
+            reload.picker_anim.borrow_mut().take();
+            if !reload.picker_open.get() {
+                reload.picker_panel.set_visible(false);
+                reload.picker_alloc.set(None);
+                return;
+            }
+            if reload.picker_nav_cursor.get().unwrap_or(0) == 0 {
+                picker_reset_scroll(&reload);
+            }
+            picker_sync_cursor(&reload);
+        }
+    ));
+    *reload.picker_anim.borrow_mut() = Some(anim.clone());
+    anim.play();
+}
+
+pub(crate) fn open_picker_dropdown(reload: &HistoryReload) -> bool {
+    stop_picker_animation(reload);
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "open: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let from = if reload.picker_panel.is_visible() {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        1
+    };
+    apply_picker_frame(reload, x, y, width, from);
+    reload.picker_panel.set_visible(true);
+    picker_reset_scroll(reload);
+    picker_debug(|| format!("open: animate {from} → {target_h} width={width}"));
+    play_picker_height(reload, from, target_h);
+    true
+}
+
+pub(crate) fn close_picker_dropdown(reload: &HistoryReload) {
+    let from = reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
+    if !reload.picker_panel.is_visible() {
+        reload.picker_alloc.set(None);
+        return;
+    }
+    picker_debug(|| format!("close: animate {from} → 1"));
+    play_picker_height(reload, from, 1);
+}
+
+/// Overlay dropdown: width matches the path button; height hugs the list
+/// up to 90% of the window and the remaining space under the path button.
+/// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
+/// Writes the allocation cache; `get-child-position` only reads it.
+pub(crate) fn size_picker_dropdown(reload: &HistoryReload) -> bool {
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "size: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let height = if picker_anim_playing(reload) {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        target_h
+    };
+    apply_picker_frame(reload, x, y, width, height);
+    picker_debug(|| format!("size: x={x} y={y} {width}x{height} target={target_h}"));
+    true
 }
