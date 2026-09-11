@@ -1,14 +1,13 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.184.0"
+version: "1.185.0"
 status: current
 audience:
   - ai-agents
   - developers
 doc_type: other
 related:
-  - plan/quality-v1/OOO.md
   - ../kit/rules/workboard.md
   - ../kit/rules/files.md
   - ../SECURITY.md
@@ -21,7 +20,7 @@ last_updated: "2026-09-11"
 # Workboard
 
 **Updated:** 2026-09-11  
-**Primary program:** quality-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -35,27 +34,13 @@ last_updated: "2026-09-11"
 
 ---
 
-## Active program — quality-v1
+## Active program
 
-**Goal:** Directory-index `README.md` in every `src/` directory; then P4 extract residue, honest `cargo test`, remaining ≳1500-line splits.  
-**L4 on ship:** phase-specific — see [quality-v1 OOO](./plan/quality-v1/OOO.md) §7.  
-**Optional annex:** [docs/plan/quality-v1/](./plan/quality-v1/)  
-**Gates:** P0 author checklist. P1: every `src/` dir has README. Later: `cargo fmt --check`; kit clippy; `cargo test --all-targets` (not Domain A/B); `cargo audit`.
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| P0 | Open annex; board primary | `done` | `7c7fbea` | [OOO](./plan/quality-v1/OOO.md) |
-| P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | `8ed299c` | every navigable `src/` dir |
-| P2 | Window extract residue (imports, allows, dead helpers) | `done` | `53c0e4f` | continuity `window/` |
-| P3 | Test honesty (GTK flake, Commits/crates fixtures) | `done` | `6d755b2` | `cargo test` green |
-| P4 | Extract tests out of git/markdown/workdir | `done` | `915480f` | mechanical |
-| P5 | files_changes picker tail → picker.rs | `done` | `3702f26` | ≲ 1500 |
-| P6 | github noun leaves | `done` | `a4543c8` | continuity github |
-| P7 | editor noun leaves | `done` | `ccae7b6` | continuity editor |
-| P8 | git noun leaves | `done` | `d1fecb9` | after P4 |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **quality-v1 complete.** Annex [archive/quality-v1](./plan/archive/quality-v1/). P8 `d1fecb9`.
 - 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.
 - 2026-09-11 **P7** Editor split: policy, md_split, md_preview. P8 git leaves next.
 - 2026-09-11 **P6** GitHub protocol split into oauth/secret/repo/pull/issue/clone/chrome. P7 editor next.
@@ -89,11 +74,11 @@ last_updated: "2026-09-11"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| quality-v1 | 2026-09-11 | [src/README.md](../src/README.md) · [src-map](./project_build/src-map.md) · annex [archive/quality-v1](./plan/archive/quality-v1/) |
 | org-v1 | 2026-09-11 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [files.md](../kit/rules/files.md) · [docs/gnome-app-wrapper/README.md](./gnome-app-wrapper/README.md) · annex [archive/org-v1](./plan/archive/org-v1/) |
 | nav-v1 | 2026-09-08 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · annex [archive/nav-v1](./plan/archive/nav-v1/) |
 | md-v2 | 2026-09-08 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` |
 | md-v1 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
-| repo-v6 | 2026-09-07 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · [SECURITY.md](../SECURITY.md) |
 
 ---
 

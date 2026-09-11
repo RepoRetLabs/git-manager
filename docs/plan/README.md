@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
-description: Index of Git Manager program annexes (quality-v1 open). Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.53"
+description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
+version: "1.0.54"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [quality-v1](./quality-v1/).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [quality-v1](./quality-v1/) | open | `src/` directory indexes; P4 residue; honest tests; remaining ≳1500 splits. |
+| [archive/quality-v1](./archive/quality-v1/) | done | `src/` directory indexes; extract residue; remaining ≳1500 splits. Archaeology. |
 | [archive/org-v1](./archive/org-v1/) | done | `src/` home for programming source; noun segments; evaluation remediations. Archaeology. |
 | [archive/nav-v1](./archive/nav-v1/) | done | Left pane Files \| GitHub \| History tabs. Archaeology. |
 | [archive/foundations-v1](./archive/foundations-v1/) | done | First implementation program P0–P5. Archaeology. |

@@ -9,7 +9,7 @@ audience:
 doc_type: other
 related:
   - ../WORKBOARD.md
-  - ../plan/quality-v1/OOO.md
+  - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/continuity.md
   - ../../kit/rules/ai-docs-workspace.md
@@ -27,4 +27,4 @@ Implementation / build context for the living `src/` tree.
 | [src-map.md](./src-map.md) | current | As-built `src/<segment>/<module>` (org-v1 shipped) |
 | [continuity.md](./continuity.md) | current | Protected surfaces and gates for surgical edits |
 
-Do not invent new top-level segments. Noun leaves stay under frozen segments ([quality-v1](../plan/quality-v1/OOO.md)).
+Do not invent new top-level segments. Noun leaves stay under frozen segments ([quality-v1](../plan/archive/quality-v1/OOO.md)).

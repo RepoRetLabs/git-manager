@@ -1,7 +1,7 @@
 ---
 title: "quality-v1 — order of operations"
-description: Owns post-org-v1 quality: README.md in every src/ directory, P4 extract residue, honest cargo test, and remaining ≳1500-line splits. Open while quality-v1 is the workboard primary.
-version: "1.0.0"
+description: Archived quality-v1 OOO: src/ directory indexes, extract residue, honest cargo test, remaining ≳1500 splits. Archaeology only.
+version: "1.1.0"
 status: current
 audience:
   - ai-agents
@@ -9,20 +9,20 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/files.md
-  - ../../../kit/rules/continuity.md
-  - ../../../kit/rules/workboard.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/files.md
+  - ../../../../kit/rules/continuity.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-11"
 ---
 
 # quality-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; quality-v1 is complete.  
 **Annex index:** [README.md](./README.md)  
-**Index law:** [files.md](../../../kit/rules/files.md)  
-**Continuity:** [docs/project_build/continuity.md](../../project_build/continuity.md)  
-**Predecessor:** [org-v1](../archive/org-v1/OOO.md) (P7 `d5231dd`).
+**Index law:** [files.md](../../../../kit/rules/files.md)  
+**Continuity:** [docs/project_build/continuity.md](../../../project_build/continuity.md)  
+**Predecessor:** [org-v1](../org-v1/OOO.md) (P7 `d5231dd`).
 
 This program is **quality follow-through**, not a feature program. It keeps the 2026-09-11 QA and adds a user overlay: **every navigable directory under `src/` has a directory-index `README.md`**.
 
@@ -34,7 +34,7 @@ This program is **quality follow-through**, not a feature program. It keeps the 
 
 | ID | Goal |
 |----|------|
-| G1 | **Every navigable directory under `src/` has a directory-index `README.md`** (file → unique function). Shape: [files.md — Directory index](../../../kit/rules/files.md#directory-index) · [TEMPLATE-DIR-README](../../../kit/templates/TEMPLATE-DIR-README.md). Kit remains forward-only for **other** adopters; this repo fills current `src/` because the user asked. |
+| G1 | **Every navigable directory under `src/` has a directory-index `README.md`** (file → unique function). Shape: [files.md — Directory index](../../../../kit/rules/files.md)#directory-index) · [TEMPLATE-DIR-README](../../../../kit/templates/TEMPLATE-DIR-README.md). Kit remains forward-only for **other** adopters; this repo fills current `src/` because the user asked. |
 | G2 | Later splits **update or add** that index in the **same change set** as the new path. |
 | G3 | `docs/project_build/src-map.md` is **as-built** (`src/app/window/`, no `crates/` as a live destination). Continuity overlay paths match. |
 | G4 | P4 extract residue is gone: per-leaf imports (no copied god `use` block); no file-level `clippy::needless_borrow` on `wire.rs`; unused nav-v1 helpers not compiled. |
@@ -101,7 +101,7 @@ Kit ceremony that stays: baseline 2.14.0; inventory Rust + Nautilus Python; Inst
 
 | Fact | Implication |
 |------|-------------|
-| [files.md](../../../kit/rules/files.md) indexes are **forward-only**; missing historical READMEs are not a kit complete-fail | P1 is a **user overlay** for this `src/` tree, not a kit law change |
+| [files.md](../../../../kit/rules/files.md)) indexes are **forward-only**; missing historical READMEs are not a kit complete-fail | P1 is a **user overlay** for this `src/` tree, not a kit law change |
 | Continuity overlay names `src/app/window/`, `git/mod.rs`, `github/mod.rs`, `editor.rs`, `markdown.rs` | One protected surface per commit; surgical extract |
 | `WINDOW_ORACLE` + `include_str` tests break on every extract | **P3–P4 before P6–P8** or each split must rewrite oracles in the same commit |
 | GTK `CssProvider` / `LanguageManager` are main-thread | Do not keep two `gtk::init()` tests on the default test harness |
@@ -203,7 +203,7 @@ P8  git noun leaves
 | `src/tools/` | none | Create |
 | `src/worktree/` | none | Create |
 
-Shape: YAML + H1 + Related + **Files** table. Function cells: uniqueness tests 2–3, one line, not a filename restatement. Cite [files.md](../../../kit/rules/files.md). Do not use Overview / Operator prompts.
+Shape: YAML + H1 + Related + **Files** table. Function cells: uniqueness tests 2–3, one line, not a filename restatement. Cite [files.md](../../../../kit/rules/files.md)). Do not use Overview / Operator prompts.
 
 ---
 

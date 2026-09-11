@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
-description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, open quality-v1 annex, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.41"
+description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
+version: "1.0.42"
 status: current
 audience:
   - ai-agents
@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open: [quality-v1](./plan/quality-v1/). Archaeology: [plan/archive](./plan/archive/) |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) |
 
 ## How to update
@@ -54,6 +54,5 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |
-| Open annex | `docs/plan/quality-v1/` — src/ READMEs, extract residue, remaining splits |
 | Project build | `docs/project_build/` — src map and continuity overlay |
-| Plan archaeology | `docs/plan/archive/` — includes [org-v1](./plan/archive/org-v1/) |
+| Plan archaeology | `docs/plan/archive/` — includes [quality-v1](./plan/archive/quality-v1/) · [org-v1](./plan/archive/org-v1/) |

@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.20"
+version: "1.0.21"
 status: current
 audience:
   - ai-agents
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [quality-v1](./quality-v1/) | 2026-09-11 | [src/README.md](../../../src/README.md) · [src-map](../../project_build/src-map.md) |
 | [org-v1](./org-v1/) | 2026-09-11 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [files.md](../../../kit/rules/files.md) · [gnome-app-wrapper](../../gnome-app-wrapper/README.md) |
 | [nav-v1](./nav-v1/) | 2026-09-08 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · `data/git-mgr.1` |
 | [foundations-v1](./foundations-v1/) | 2026-08-26 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [kit/RULES.md](../../../kit/RULES.md) |
