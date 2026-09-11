@@ -19,7 +19,7 @@ last_updated: "2026-09-11"
 
 `git-mgr` starts the GTK 4 Git Manager window. There are no Git subcommands on the command line. Shipped in-app verbs live **here**. Trust (privilege, network, secrets, writes): [SECURITY.md](./SECURITY.md). Landing: [README.md](./README.md). Man page: `git-mgr(1)`.
 
-**Package version:** 0.1.0
+**Package version:** 0.2.0
 
 | Item | Value |
 |------|--------|

@@ -1,7 +1,7 @@
 ---
 title: "org-v1 — order of operations"
 description: Owns goals, src/ placement law (category / segment-noun / module-noun / verb-as-function), retained 2026-09-10 evaluation findings, and the phased OOO to reorganize Git Manager. Open while org-v1 is the workboard primary.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - ai-agents
@@ -359,6 +359,17 @@ Defer per-phase implementation detail until that phase is `active`. P2+ get a br
 | **Deny** | Rewriting `### [0.1.0] - 2026-08-25`; wrapper delete |
 | **Exit** | New `### [X.Y.Z]`; package surfaces match |
 
+### P7
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `docs/gnome-app-wrapper/tree/` is a second Cargo/meson app; extra icon SVGs sit beside the shipped icon. |
+| **Issue** | Dual product tree; leftover assets. |
+| **Fix** | Wrapper is pointer-only (or delete the copy-out tree per freeze). Remove or justify extra SVGs. |
+| **Allow** | `docs/gnome-app-wrapper/`; leftover icons under `data/icons/`; `docs/README.md` wrapper row |
+| **Deny** | Source layout churn; rewriting `### [0.1.0] - 2026-08-25` |
+| **Exit** | No second Cargo/meson tree under `docs/` unless the freeze keeps a documented template; unused icons gone or justified |
+
 ---
 
 ## 8. Verification
@@ -412,5 +423,6 @@ Rollback: P0–P2 are docs/`kit` — revert those commits. P3–P4: `git revert`
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | P7 implementation brief (2026-09-11) |
 | 1.1.0 | P5 and P6 implementation briefs (2026-09-11) |
 | 1.0.0 | Initial org-v1 OOO (src/ home, evaluation retained, P0–P7) |

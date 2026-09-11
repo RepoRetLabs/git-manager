@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.51"
+version: "0.1.52"
 status: current
 audience:
   - security
@@ -20,7 +20,7 @@ last_updated: "2026-09-11"
 
 Privacy-first **local** Git history viewer on Debian 13. Optional GitHub Sign in is an explicit primary-menu action; OAuth tokens live in **libsecret** only (no app-side password store). Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** / **Push** / **Pull** / **Clone** / **Create repository** are explicit. Writes (Restore, commit, conflict result, Files-tab tree, editor Save) are confirmed and jailed off `.git`. Untrusted text renders in GtkSourceView or GTK widgets — **not WebKit**. In-app verbs: [CLI-GUIDE.md](./CLI-GUIDE.md).
 
-**Package version:** 0.1.0  
+**Package version:** 0.2.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process  
 **Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md)
 
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.52 | Package version line 0.2.0 (2026-09-11) |
 | 0.1.51 | Density: trust table cites CLI-GUIDE; unique privilege/network/secrets/writes only (2026-09-11) |
 | 0.1.50 | GitHub sidebar **section** removed; tab enter still must not open sockets; clone/refresh stay on Ctrl+O GitHub expand |
 | 0.1.49 | Editor Discard icon restores the buffer (no disk write); Save is the save icon |

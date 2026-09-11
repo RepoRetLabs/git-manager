@@ -6,6 +6,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
+### [0.2.0] - 2026-09-11
+
+#### Changed
+
+- Package version is **0.2.0** (Cargo workspace, meson, Debian changelog/control, AppStream). The published `### [0.1.0] - 2026-08-25` heading is unchanged.
+- Catch-up for work shipped while 0.1.0 stayed frozen: **Files \| GitHub \| History**, [CLI-GUIDE.md](CLI-GUIDE.md), programming source under `src/`, window shell `src/app/window/`, kit baseline 2.14.0.
+
 ### [0.1.0] - 2026-08-25
 
 #### Changed

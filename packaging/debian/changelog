@@ -1,3 +1,10 @@
+git-manager (0.2.0) unstable; urgency=medium
+
+  * Catch-up version. Sidebar tabs are Files, GitHub, and History.
+    CLI/GUI verbs live in CLI-GUIDE.md. Programming source is under src/.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Fri, 11 Sep 2026 04:13:14 +0000
+
 git-manager (0.1.0) unstable; urgency=medium
 
   * Initial Git history viewer (accordion commits and per-file before/after
