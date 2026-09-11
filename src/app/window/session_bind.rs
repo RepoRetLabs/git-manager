@@ -1,45 +1,25 @@
-//! Session wiring after HistoryReload is built.
+//! Signal bind after `HistoryReload` is built.
 
-#![allow(clippy::needless_borrow)]
-
-use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
-use std::rc::Rc;
-use std::sync::{Once, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::path::Path;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gdk::prelude::SurfaceExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::glib::prelude::{IsA, StaticType, ToValue};
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
-    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+    ButtonExt, Cast, EventControllerExt, GestureExt, ObjectExt, SettingsExt, TextBufferExt,
+    TextViewExt, WidgetExt,
 };
-use sourceview5::prelude::BufferExt;
-use vte4::prelude::TerminalExt;
 
 use super::*;
 use crate::chrome;
 use crate::editor;
-use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
-use crate::github::{self, TokenStore};
-use crate::identity::{APP_ID, APP_NAME};
-use crate::library;
+use crate::git::{self};
+use crate::github::{self};
 use crate::pane::{self, ToolsPaneMode};
-use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
-use crate::recents;
-use crate::settings::{
-    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
-    KEY_WRAP_TEXT,
-};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
-use crate::terminal;
-use crate::theme;
+use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
 
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
@@ -200,7 +180,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_| pick_projects_folder_home(&reload)
     ));
-    update_path_button(&reload);
+    update_path_button(reload);
     reload.path_hint.connect_map(clone!(
         #[strong]
         reload,
@@ -303,7 +283,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             ),
         );
     }
-    wire_repo_tree(&reload);
+    wire_repo_tree(reload);
     reload.show_changes.connect_activate(clone!(
         #[strong]
         reload,
@@ -848,8 +828,8 @@ pub(crate) fn wire_window(
             .is_some_and(|widget| focus_is_tools_widget(&widget));
         sync_sidebar_accels_for_tools_focus(window, in_tools);
     });
-    install_fullscreen_actions(&window);
-    wire_fullscreen_chrome(&window, &header, &restore);
+    install_fullscreen_actions(window);
+    wire_fullscreen_chrome(window, header, restore);
 
     let deselect = gtk::GestureClick::new();
     deselect.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -887,7 +867,7 @@ pub(crate) fn wire_window(
     reload.stack.add_controller(deselect);
 
     if !files.is_empty() {
-        open_files(&window, files);
+        open_files(window, files);
     }
 
     window.connect_map(clone!(

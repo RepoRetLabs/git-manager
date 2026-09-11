@@ -1,43 +1,15 @@
 //! sidebar helpers for the window shell.
 
-use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
-use std::rc::Rc;
-use std::sync::{Once, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::path::Path;
 
 use adw::prelude::*;
-use gtk::gdk::prelude::SurfaceExt;
-use gtk::gio;
 use gtk::glib;
-use gtk::glib::clone;
-use gtk::glib::prelude::{IsA, StaticType, ToValue};
-use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
-    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
-};
-use sourceview5::prelude::BufferExt;
-use vte4::prelude::TerminalExt;
+use gtk::prelude::{AdjustmentExt, Cast, WidgetExt};
 
 use super::*;
-use crate::chrome;
-use crate::editor;
-use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
-use crate::github::{self, TokenStore};
-use crate::identity::{APP_ID, APP_NAME};
-use crate::library;
-use crate::pane::{self, ToolsPaneMode};
-use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
-use crate::recents;
-use crate::settings::{
-    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
-    KEY_WRAP_TEXT,
-};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
-use crate::terminal;
-use crate::theme;
+use crate::git::{self};
+use crate::github::{self};
+use crate::pane::{self};
 use crate::workdir;
 
 pub(crate) const SIDEBAR_MIN: f64 = 240.0;
@@ -46,10 +18,7 @@ pub(crate) const SIDEBAR_FRACTION: f64 = 0.27;
 pub(crate) const SIDEBAR_ROW_PX: i32 = 36;
 pub(crate) const SIDEBAR_PAGE_FALLBACK: i32 = 8;
 
-use super::session::{
-    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
-    PreviewPane,
-};
+use super::session::{HistoryCursor, HistoryReload};
 /// History and Changes share one width.
 #[must_use]
 pub(crate) fn sidebar_width_preset(_mode: git::SidebarMode) -> (f64, f64, f64) {
@@ -65,6 +34,7 @@ pub(crate) enum SidebarSlide {
 }
 
 /// One step toward GitHub (Up) or History (Down).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SidebarDir {
     Up,
@@ -91,6 +61,7 @@ pub(crate) fn sidebar_slide(from: git::SidebarMode, to: git::SidebarMode) -> Sid
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn sidebar_neighbor(
     mode: git::SidebarMode,
@@ -105,11 +76,13 @@ pub(crate) fn sidebar_neighbor(
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn sidebar_step(mode: git::SidebarMode, dir: SidebarDir) -> git::SidebarMode {
     sidebar_neighbor(mode, dir).unwrap_or(mode)
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn sidebar_content_child(mode: git::SidebarMode) -> &'static str {
     match mode {
@@ -118,6 +91,7 @@ pub(crate) fn sidebar_content_child(mode: git::SidebarMode) -> &'static str {
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn sidebar_stack_child(mode: git::SidebarMode) -> &'static str {
     match mode {

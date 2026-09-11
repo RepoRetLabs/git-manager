@@ -14,9 +14,9 @@ mod picker_size;
 mod preview_host;
 mod repo_watch;
 mod session;
+mod session_bind;
 mod sidebar;
 mod tools_host;
-mod wire;
 
 #[cfg(test)]
 pub(crate) const WINDOW_ORACLE: &str = concat!(
@@ -34,7 +34,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("tools_host.rs"),
     include_str!("history_list.rs"),
     include_str!("repo_watch.rs"),
-    include_str!("wire.rs"),
+    include_str!("session_bind.rs"),
     include_str!("actions.rs"),
 );
 
@@ -50,15 +50,14 @@ use picker::*;
 use preview_host::*;
 use repo_watch::*;
 use session::*;
+use session_bind::*;
 use sidebar::*;
 use tools_host::*;
-use wire::*;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -68,18 +67,12 @@ use gtk::prelude::{Cast, WidgetExt};
 
 use crate::chrome;
 use crate::editor;
-use crate::git::{self, BranchInfo, CommitInfo};
-use crate::github::{self, TokenStore};
+use crate::git::{self, CommitInfo};
 use crate::identity::{APP_ID, APP_NAME};
-use crate::library;
 use crate::pane::{self, ToolsPaneMode};
-use crate::recents;
-use crate::settings::{self, KEY_PROJECTS_FOLDER, KEY_STYLE_VARIANT};
+use crate::settings::{self};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
-use crate::workdir;
-
-use session::*;
 
 pub(crate) const VIEW_ALL_LABEL: &str = "View all";
 

@@ -1,49 +1,21 @@
 //! history list helpers for the window shell.
 
-use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::{Once, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gdk::prelude::SurfaceExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::glib::prelude::{IsA, StaticType, ToValue};
-use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
-    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
-};
-use sourceview5::prelude::BufferExt;
-use vte4::prelude::TerminalExt;
+use gtk::prelude::{ButtonExt, Cast, WidgetExt};
 
 use super::*;
-use crate::chrome;
-use crate::editor;
-use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
-use crate::github::{self, TokenStore};
-use crate::identity::{APP_ID, APP_NAME};
-use crate::library;
-use crate::pane::{self, ToolsPaneMode};
-use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
-use crate::recents;
-use crate::settings::{
-    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
-    KEY_WRAP_TEXT,
-};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
-use crate::terminal;
-use crate::theme;
-use crate::workdir;
+use crate::git::{self, BranchInfo, CommitFile, CommitInfo};
 
-use super::session::{
-    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
-    PreviewPane,
-};
+use super::session::{HistoryCursor, HistoryReload};
 pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
     let Some((path, last)) = reload.changes.current.borrow().clone() else {
         clamp_changes_cursor(reload);

@@ -1,49 +1,23 @@
 //! library picker helpers for the window shell.
 
-use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
-use std::rc::Rc;
-use std::sync::{Once, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gdk::prelude::SurfaceExt;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::glib::prelude::{IsA, StaticType, ToValue};
-use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
-    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
-};
-use sourceview5::prelude::BufferExt;
-use vte4::prelude::TerminalExt;
+use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
 
 use super::*;
-use crate::chrome;
-use crate::editor;
-use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
-use crate::github::{self, TokenStore};
-use crate::identity::{APP_ID, APP_NAME};
+use crate::git::{self};
+use crate::github::{self};
 use crate::library;
-use crate::pane::{self, ToolsPaneMode};
-use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::recents;
-use crate::settings::{
-    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
-    KEY_WRAP_TEXT,
-};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
-use crate::terminal;
-use crate::theme;
-use crate::workdir;
+use crate::settings::{self};
 
-use super::session::{
-    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
-    PreviewPane,
-};
+use super::session::HistoryReload;
 pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
     for (path, dot) in reload.library_session_dots.borrow().iter() {

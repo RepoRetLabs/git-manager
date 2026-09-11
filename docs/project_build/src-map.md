@@ -37,7 +37,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/app/settings.rs` | GSettings + uninstalled schema |
 | `src/app/preferences.rs` | Preferences dialog |
 | `src/app/theme.rs` | Light / follow / dark |
-| `src/app/window/` | Noun leaves: spawn in `mod.rs` (≲ 800); picker, sidebar, composer, files_*, github_*, history, tools, wire |
+| `src/app/window/` | Noun leaves: spawn in `mod.rs` (≲ 800); picker, sidebar, composer, files_*, github_*, history, tools, session_bind |
 | `src/git/mod.rs` | Local git2 (still oversized; quality-v1 P8) |
 | `src/github/mod.rs` | OAuth / REST / GraphQL (still oversized; quality-v1 P6) |
 | `src/worktree/workdir.rs` | Jailed tree writes |

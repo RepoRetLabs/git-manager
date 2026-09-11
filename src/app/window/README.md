@@ -40,7 +40,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `preview_host.rs` | Before/After host, hunk gap, line-height |
 | `repo_watch.rs` | FileMonitor live refresh and confirm-commit |
 | `tools_host.rs` | Tools overlay attached to this window |
-| `wire.rs` | Signal connect after `HistoryReload` is built |
+| `session_bind.rs` | Signal connect after `HistoryReload` is built |
 
 ## When to add a sibling
 
