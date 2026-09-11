@@ -48,7 +48,7 @@ last_updated: "2026-09-11"
 | P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | `8ed299c` | every navigable `src/` dir |
 | P2 | Window extract residue (imports, allows, dead helpers) | `done` | `53c0e4f` | continuity `window/` |
 | P3 | Test honesty (GTK flake, Commits/crates fixtures) | `done` | `6d755b2` | `cargo test` green |
-| P4 | Extract tests out of git/markdown/workdir | `done` | — | mechanical |
+| P4 | Extract tests out of git/markdown/workdir | `done` | `915480f` | mechanical |
 | P5 | files_changes picker tail → picker.rs | `active` | — | ≲ 1500 |
 | P6 | github noun leaves | `open` | — | continuity github |
 | P7 | editor noun leaves | `open` | — | continuity editor |
