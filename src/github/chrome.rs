@@ -1,0 +1,634 @@
+//! GitHub protocol leaf. Types and errors live in `mod.rs`.
+
+use super::*;
+use gtk::gio;
+
+pub fn compile_time_client_id() -> &'static str {
+    option_env!("GIT_MANAGER_GITHUB_CLIENT_ID")
+        .unwrap_or("")
+        .trim()
+}
+
+/// GSettings client id if set, else [`compile_time_client_id`]. Empty means none yet.
+#[must_use]
+pub fn effective_client_id(settings: Option<&gio::Settings>) -> String {
+    let stored = crate::settings::load_github_client_id(settings);
+    if !stored.is_empty() {
+        return stored;
+    }
+    compile_time_client_id().to_string()
+}
+
+/// Primary-menu account chrome (T12). Login is a public string, never a token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccountChrome {
+    /// Empty / whitespace login: show Sign in.
+    SignedOut,
+    /// Non-empty trimmed login: show identity + Sign out.
+    SignedIn {
+        /// Public GitHub login (not a token).
+        login: String,
+    },
+}
+
+impl AccountChrome {
+    /// Menu label when signed out.
+    pub const SIGN_IN_LABEL: &'static str = "Sign in with GitHub";
+    /// Menu label when signed in.
+    pub const SIGN_OUT_LABEL: &'static str = "Sign out";
+
+    /// “Signed in as {login}”. `login` is not a secret.
+    #[must_use]
+    pub fn signed_in_label(login: &str) -> String {
+        format!("Signed in as {login}")
+    }
+}
+
+/// Empty / whitespace → [`AccountChrome::SignedOut`]. Non-empty trimmed → signed in.
+#[must_use]
+pub fn account_chrome(login: &str) -> AccountChrome {
+    let login = login.trim();
+    if login.is_empty() {
+        AccountChrome::SignedOut
+    } else {
+        AccountChrome::SignedIn {
+            login: login.to_string(),
+        }
+    }
+}
+
+/// Owner/name of a github.com remote. Public path, not a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRepoRef {
+    /// Repository owner (user or org).
+    pub owner: String,
+    /// Repository name (no `.git` suffix).
+    pub name: String,
+}
+
+impl GithubRepoRef {
+    /// `owner/name` as shown in the GitHub home.
+    #[must_use]
+    pub fn slug(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+/// Copy for the GitHub workspace (T13–T14). Built from GSettings login and
+/// local remotes only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GitHubHomeCopy {
+    /// Empty login: Sign in CTA. Strings must not look like tokens.
+    SignedOut {
+        /// StatusPage title.
+        title: String,
+        /// StatusPage description.
+        description: String,
+        /// Button / action label.
+        action: String,
+    },
+    /// Non-empty login: identity plus optional github.com remote.
+    SignedIn {
+        /// StatusPage title (`Signed in as {login}`).
+        title: String,
+        /// StatusPage description (remote slug or none).
+        description: String,
+    },
+}
+
+/// Opening GitHub mode paints local state only. Never device-flow,
+/// poll, `GET /user`, `GET /user/repos`, `POST /user/repos`, pulls, issues, clone, or refresh.
+#[must_use]
+pub fn github_mode_enter_uses_transport() -> bool {
+    false
+}
+
+/// Opening Ctrl+O paints from the in-memory GitHub list only. Never
+/// `GET /user/repos`, clone, or fetch (T8).
+#[must_use]
+pub fn github_picker_open_uses_transport() -> bool {
+    false
+}
+
+/// Why the UI asked to list GitHub repos or clone one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubNetworkReason {
+    /// User confirmed Clone, Create, or Push in a dialog (T10, T11, T17).
+    UserConfirm,
+    /// User invoked Fetch from the menu, or Push diagnostic fetch (T5, T17).
+    UserAction,
+    /// User clicked Refresh on the GitHub pane.
+    UserRefresh,
+    /// First click on the Pull requests row when the list is empty (T14).
+    FirstEnter,
+    /// Opening a local repository.
+    OpenRepo,
+    /// GFileMonitor / idle timer.
+    Timer,
+    /// Switching to GitHub mode.
+    ModeEnter,
+    /// Opening the Ctrl+O repository picker (library-v3 T8).
+    PickerOpen,
+}
+
+/// Clone runs only after an explicit confirm (T10).
+#[must_use]
+pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
+/// Repository list (`GET /user/repos`, installation repositories, and
+/// GraphQL private viewer repositories) runs on pane Refresh or first expand
+/// of the Ctrl+O GitHub group, not on picker open or mode enter.
+#[must_use]
+pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
+}
+
+/// Create runs only after an explicit confirm (T11).
+#[must_use]
+pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
+/// PR list runs on Refresh or first enter of the PR row, not a timer (T14).
+#[must_use]
+pub fn github_list_pulls_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
+}
+
+/// Issue list runs on Refresh or first enter, not a timer (same shell as T14).
+#[must_use]
+pub fn github_list_issues_is_allowed(reason: GithubNetworkReason) -> bool {
+    github_list_pulls_is_allowed(reason)
+}
+
+/// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).
+#[must_use]
+pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserConfirm | GithubNetworkReason::UserAction
+    )
+}
+
+/// Push diagnostic fetch is explicit only (T5). Not on open, timer, or mode enter.
+#[must_use]
+pub fn github_push_diagnostic_is_allowed(reason: GithubNetworkReason) -> bool {
+    github_oauth_git_https_is_allowed(reason)
+}
+
+/// ASCII case-insensitive owner/name equality (T1).
+fn github_picker_slug_eq(local: &GithubRepoRef, remote: &GithubRemoteRepo) -> bool {
+    local.owner.eq_ignore_ascii_case(&remote.owner) && local.name.eq_ignore_ascii_case(&remote.name)
+}
+
+/// True when a local github.com remote matches a cached GitHub repo (T1–T3, T6).
+///
+/// Does not fetch, clone, or write. Folder basename is not a match key.
+#[must_use]
+pub fn github_picker_badge(local: Option<&GithubRepoRef>, remotes: &[GithubRemoteRepo]) -> bool {
+    let Some(local) = local else {
+        return false;
+    };
+    remotes
+        .iter()
+        .any(|remote| github_picker_slug_eq(local, remote))
+}
+
+/// Cached GitHub repos whose slug is not among local remotes (T4–T6).
+///
+/// Preserves `remotes` order. Does not fetch, clone, or write.
+#[must_use]
+pub fn github_picker_uncloned(
+    remotes: &[GithubRemoteRepo],
+    local: &[GithubRepoRef],
+) -> Vec<GithubRemoteRepo> {
+    remotes
+        .iter()
+        .filter(|remote| !local.iter().any(|loc| github_picker_slug_eq(loc, remote)))
+        .cloned()
+        .collect()
+}
+
+/// Opening git2 remotes for badges is skipped when the GitHub cache is empty.
+#[must_use]
+pub fn github_picker_should_read_remotes(remotes: &[GithubRemoteRepo]) -> bool {
+    !remotes.is_empty()
+}
+
+/// True when a cached GitHub repo matches a local github.com remote.
+#[must_use]
+pub fn github_picker_is_cloned(repo: &GithubRemoteRepo, local: &[GithubRepoRef]) -> bool {
+    local.iter().any(|loc| github_picker_slug_eq(loc, repo))
+}
+
+/// Ctrl+O GitHub group starts collapsed (library-v4 T4).
+#[must_use]
+pub fn github_picker_group_starts_collapsed() -> bool {
+    true
+}
+
+/// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
+#[must_use]
+pub fn github_user_repos_page_url(page: u32) -> String {
+    github_query_page_url(USER_REPOS_URL, page)
+}
+
+/// `GET /user/repos` URL for one private page. Page 1 is [`USER_REPOS_PRIVATE_URL`].
+#[must_use]
+pub fn github_user_repos_private_page_url(page: u32) -> String {
+    github_query_page_url(USER_REPOS_PRIVATE_URL, page)
+}
+
+/// `GET /user/installations` URL for one page. Page 1 is [`USER_INSTALLATIONS_URL`].
+#[must_use]
+pub fn github_user_installations_page_url(page: u32) -> String {
+    github_query_page_url(USER_INSTALLATIONS_URL, page)
+}
+
+/// `GET /user/installations/{id}/repositories` URL. `installation_id` is a
+/// positive integer (no JWT, no installation access-token mint).
+pub fn github_installation_repos_page_url(
+    installation_id: u64,
+    page: u32,
+) -> Result<String, GitHubError> {
+    if installation_id == 0 {
+        return Err(GitHubError::InvalidBrowserUri("installation".into()));
+    }
+    let base = format!(
+        "https://api.github.com/user/installations/{installation_id}/repositories?per_page=100"
+    );
+    Ok(github_query_page_url(&base, page))
+}
+
+pub(crate) fn github_query_page_url(base: &str, page: u32) -> String {
+    if page <= 1 {
+        base.to_string()
+    } else {
+        format!("{base}&page={page}")
+    }
+}
+
+/// OAuth credentials for HTTPS github.com git (T16). SSH and other hosts are `None`.
+#[must_use]
+pub fn github_https_git_auth(
+    remote_url: &str,
+    access_token: Option<&str>,
+) -> Option<crate::git::HttpsPlaintextAuth> {
+    let token = access_token
+        .map(str::trim)
+        .filter(|token| !token.is_empty())?;
+    let url = remote_url.trim();
+    if url.contains('@') || looks_like_oauth_token(url) {
+        return None;
+    }
+    if !url.starts_with("https://github.com/") {
+        return None;
+    }
+    let _ = parse_github_repo_url(url)?;
+    Some(crate::git::HttpsPlaintextAuth::github_oauth(token))
+}
+
+/// One open issue from `GET /repos/…/issues` (T15). Pull requests are omitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubIssue {
+    pub number: u64,
+    pub title: String,
+    pub html_url: String,
+    pub state: String,
+    /// Markdown body as data. Empty when GitHub sent null or omitted it.
+    pub body: String,
+}
+
+impl GithubIssue {
+    #[must_use]
+    pub fn heading(&self) -> String {
+        format!("#{} {}", self.number, self.title)
+    }
+}
+
+/// One open pull request from `GET /repos/…/pulls` (T13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubPull {
+    pub number: u64,
+    pub title: String,
+    pub html_url: String,
+    pub draft: bool,
+    /// Markdown body as data. Empty when GitHub sent null or omitted it.
+    pub body: String,
+}
+
+impl GithubPull {
+    #[must_use]
+    pub fn heading(&self) -> String {
+        format!("#{} {}", self.number, self.title)
+    }
+}
+
+/// One row from `GET /user/repos` (T8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRemoteRepo {
+    pub owner: String,
+    pub name: String,
+    pub clone_url: String,
+    pub private: bool,
+}
+
+/// Merged repository list plus how many App installations the token saw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRepoList {
+    pub repos: Vec<GithubRemoteRepo>,
+    pub installation_count: usize,
+}
+
+/// Why private repositories are missing after a successful public list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubPrivateListHint {
+    /// `GET /user/installations` was empty or failed open.
+    InstallApp,
+    /// Installations exist, but no private rows were merged.
+    GrantAllRepositories,
+}
+
+/// `None` when the list already includes a private row.
+#[must_use]
+pub fn github_private_list_hint(list: &GithubRepoList) -> Option<GithubPrivateListHint> {
+    if list.repos.iter().any(|repo| repo.private) {
+        return None;
+    }
+    if list.installation_count == 0 {
+        Some(GithubPrivateListHint::InstallApp)
+    } else {
+        Some(GithubPrivateListHint::GrantAllRepositories)
+    }
+}
+
+/// User-facing next step for [`github_private_list_hint`].
+#[must_use]
+pub fn github_private_list_hint_text(hint: GithubPrivateListHint) -> &'static str {
+    match hint {
+        GithubPrivateListHint::InstallApp => PRIVATE_REPOS_INSTALL_HINT,
+        GithubPrivateListHint::GrantAllRepositories => PRIVATE_REPOS_GRANT_HINT,
+    }
+}
+
+/// `Ok` only for the two GitHub account-setup pages. Does not launch.
+pub fn github_account_setup_uri_to_open(uri: &str) -> Result<&str, GitHubError> {
+    if uri == GITHUB_SETTINGS_APPS_URL || uri == GITHUB_SETTINGS_INSTALLATIONS_URL {
+        Ok(uri)
+    } else {
+        Err(GitHubError::InvalidBrowserUri(uri.to_string()))
+    }
+}
+
+impl GithubRemoteRepo {
+    #[must_use]
+    pub fn slug(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+const HOME_SIGNED_OUT_DESCRIPTION: &str =
+    "Sign in from this pane or the primary menu. GitHub is not contacted until you sign in.";
+const HOME_NO_REMOTE: &str = "This repository has no github.com remote.";
+
+/// GitHub home copy from a public login string and an optional local remote.
+#[must_use]
+pub fn github_home_copy(login: &str, repo: Option<&GithubRepoRef>) -> GitHubHomeCopy {
+    match account_chrome(login) {
+        AccountChrome::SignedOut => GitHubHomeCopy::SignedOut {
+            title: AccountChrome::SIGN_IN_LABEL.to_string(),
+            description: HOME_SIGNED_OUT_DESCRIPTION.to_string(),
+            action: AccountChrome::SIGN_IN_LABEL.to_string(),
+        },
+        AccountChrome::SignedIn { login } => {
+            let description = match repo {
+                Some(repo) => format!("This repository is {} on github.com.", repo.slug()),
+                None => HOME_NO_REMOTE.to_string(),
+            };
+            GitHubHomeCopy::SignedIn {
+                title: AccountChrome::signed_in_label(&login),
+                description,
+            }
+        }
+    }
+}
+
+pub(crate) fn looks_like_oauth_token(s: &str) -> bool {
+    s.contains("ghu_") || s.contains("ghr_")
+}
+
+/// Parse a github.com HTTPS/SSH URL into owner/name. Local string only.
+#[must_use]
+pub fn parse_github_repo_url(url: &str) -> Option<GithubRepoRef> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    let prefixes = [
+        "git@github.com:",
+        "ssh://git@github.com/",
+        "ssh://github.com/",
+        "git://github.com/",
+        "https://github.com/",
+        "http://github.com/",
+        "https://www.github.com/",
+        "http://www.github.com/",
+    ];
+    let path = prefixes.iter().find_map(|prefix| {
+        lower
+            .starts_with(prefix)
+            .then(|| url.get(prefix.len()..).unwrap_or(""))
+    })?;
+    github_owner_repo_from_path(path)
+}
+
+fn github_owner_repo_from_path(path: &str) -> Option<GithubRepoRef> {
+    let path = path.split(['?', '#']).next().unwrap_or(path);
+    let path = path.trim_start_matches('/').trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let path = path.trim_end_matches('/');
+    let mut parts = path.split('/');
+    let owner = parts.next()?.trim();
+    let name = parts.next()?.trim();
+    if parts.next().is_some() || !github_path_segment(owner) || !github_path_segment(name) {
+        return None;
+    }
+    Some(GithubRepoRef {
+        owner: owner.to_string(),
+        name: name.to_string(),
+    })
+}
+
+pub(crate) fn github_path_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s != "."
+        && s != ".."
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+}
+
+/// Prefer `origin` when it is github.com; else the first github.com remote.
+#[must_use]
+pub fn github_repo_from_remotes<'a>(
+    remotes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    prefer: Option<&str>,
+) -> Option<GithubRepoRef> {
+    let remotes: Vec<(&str, &str)> = remotes.into_iter().collect();
+    if let Some(want) = prefer {
+        if let Some((_, url)) = remotes.iter().find(|(name, _)| *name == want) {
+            if let Some(repo) = parse_github_repo_url(url) {
+                return Some(repo);
+            }
+        }
+    }
+    remotes
+        .iter()
+        .find_map(|(_, url)| parse_github_repo_url(url))
+}
+
+const GITHUB_HTTPS: &str = "https://github.com";
+
+/// Which browser actions the GitHub home may show (T5, T7). Independent of
+/// signed-in vs signed-out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GithubBrowserChrome {
+    /// Open `https://github.com/owner/repo`.
+    pub show_open: bool,
+    /// Open the compare URL for local base...head.
+    pub show_compare: bool,
+    /// Open the compare URL with `?expand=1`.
+    pub show_new_pr: bool,
+}
+
+/// `true` when a github.com remote exists. Compare/PR also need non-empty
+/// local `base` and `head` (not detached/unborn).
+#[must_use]
+pub fn github_browser_chrome(
+    repo: Option<&GithubRepoRef>,
+    base: Option<&str>,
+    head: Option<&str>,
+) -> GithubBrowserChrome {
+    let show_open = repo.is_some();
+    let show_compare = repo.is_some()
+        && base.is_some_and(|s| !s.trim().is_empty())
+        && head.is_some_and(|s| !s.trim().is_empty());
+    GithubBrowserChrome {
+        show_open,
+        show_compare,
+        show_new_pr: show_compare,
+    }
+}
+
+fn encode_ref_name(name: &str) -> Result<String, GitHubError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(GitHubError::InvalidBrowserUri(name.to_string()));
+    }
+    let mut out = String::new();
+    for byte in name.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(char::from(byte));
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    Ok(out)
+}
+
+/// `https://github.com/{owner}/{repo}` (T1). No `.git`, no trailing slash.
+pub fn github_repo_page_url(repo: &GithubRepoRef) -> Result<String, GitHubError> {
+    if !github_path_segment(&repo.owner) || !github_path_segment(&repo.name) {
+        return Err(GitHubError::InvalidBrowserUri(repo.slug()));
+    }
+    Ok(format!("{GITHUB_HTTPS}/{}/{}", repo.owner, repo.name))
+}
+
+/// `https://github.com/{owner}/{repo}/compare/{base}...{head}` (T2).
+pub fn github_compare_url(
+    repo: &GithubRepoRef,
+    base: &str,
+    head: &str,
+) -> Result<String, GitHubError> {
+    let page = github_repo_page_url(repo)?;
+    let base = encode_ref_name(base)?;
+    let head = encode_ref_name(head)?;
+    Ok(format!("{page}/compare/{base}...{head}"))
+}
+
+/// Compare URL plus `?expand=1` (T3).
+pub fn github_new_pull_request_url(
+    repo: &GithubRepoRef,
+    base: &str,
+    head: &str,
+) -> Result<String, GitHubError> {
+    Ok(format!(
+        "{}?expand=1",
+        github_compare_url(repo, base, head)?
+    ))
+}
+
+/// `Ok` only for this repo’s page, compare, new-PR, `/pull/{n}`, or `/issues/{n}` URL.
+/// Does not launch.
+pub fn github_browser_uri_to_open<'a>(
+    uri: &'a str,
+    repo: &GithubRepoRef,
+) -> Result<&'a str, GitHubError> {
+    let Ok(page) = github_repo_page_url(repo) else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    if uri == page {
+        return Ok(uri);
+    }
+    if github_numbered_item_ok(uri, repo, "pull") || github_numbered_item_ok(uri, repo, "issues") {
+        return Ok(uri);
+    }
+    let Some(rest) = uri.strip_prefix(&format!("{page}/compare/")) else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    let path = match rest.split_once('?') {
+        Some((path, "expand=1")) => path,
+        Some(_) => return Err(GitHubError::InvalidBrowserUri(uri.to_string())),
+        None => rest,
+    };
+    if path.is_empty() || path.contains('#') || path.contains('/') {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    }
+    let Some((base, head)) = path.split_once("...") else {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    };
+    if base.is_empty() || head.is_empty() {
+        return Err(GitHubError::InvalidBrowserUri(uri.to_string()));
+    }
+    Ok(uri)
+}
+
+pub(crate) fn github_numbered_item_ok(uri: &str, repo: &GithubRepoRef, kind: &str) -> bool {
+    let Ok(page) = github_repo_page_url(repo) else {
+        return false;
+    };
+    let Some(rest) = uri.strip_prefix(&format!("{page}/{kind}/")) else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Delete the token store and clear `github-login` (T13).
+pub fn sign_out_session(
+    store: &mut impl TokenStore,
+    settings: Option<&gio::Settings>,
+) -> Result<(), GitHubError> {
+    let deleted = store.delete();
+    crate::settings::store_github_login(settings, "")
+        .map_err(|err| GitHubError::Store(err.to_string()))?;
+    deleted
+}

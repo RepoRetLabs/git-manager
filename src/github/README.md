@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, and explicit REST/GraphQL. Open when splitting this module; not window chrome.
-version: "1.0.0"
+description: Catalog of GitHub device-flow OAuth, libsecret, and explicit REST/GraphQL noun leaves. Open when changing protocol; not window chrome.
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-11"
 
 # src/github/
 
-GitHub protocol. No sockets except through injected `GitHubTransport`. Continuity: [continuity.md](../../docs/project_build/continuity.md). Still one leaf (`mod.rs`); quality-v1 P6 splits nouns if still ≳ 1500 prod.
+GitHub protocol. No sockets except through injected `GitHubTransport`. Continuity: [continuity.md](../../docs/project_build/continuity.md). Callers still use `crate::github::*`.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -24,7 +24,15 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Device flow, token store, user/repo/PR/issue lists, HTTPS git auth helper |
+| `mod.rs` | Error, transport/token traits, device/token types; re-exports leaves |
+| `oauth.rs` | Device flow, `GitHubClient`, `Soup3Transport`, JSON helpers |
+| `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
+| `repo.rs` | List/merge user, installation, and GraphQL private repos |
+| `pull.rs` | Open pull-request list/parse |
+| `issue.rs` | Open issue list/parse (skips pull_request items) |
+| `clone.rs` | Allowlisted clone URL, create-repo POST, origin URL |
+| `chrome.rs` | Account copy, picker match, browser URIs, Sign out |
+| `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 
