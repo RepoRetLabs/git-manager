@@ -492,6 +492,20 @@ fn t52_show_index_schema_and_ctrl_i() {
 }
 
 #[test]
+fn t54_index_hides_completely_when_tools_overlay_open() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let vis = EDITOR.find("fn sync_index_visible").expect("sync index");
+    let vis_body = &EDITOR[vis..vis + 280];
+    assert!(vis_body.contains("tools_overlay.get()"));
+    assert!(vis_body.contains("set_visible(show)"));
+    let overlay = EDITOR
+        .find("pub(crate) fn on_tools_overlay")
+        .expect("overlay");
+    let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+    assert!(body.contains("sync_index_visible()"));
+}
+
+#[test]
 fn t53_index_is_on_markdown_work_page() {
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("work_page.append(md_index.widget())"));

@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Repository markdown Split keeps Editor and Viewer on the same heading span (20% viewport y) when **Preferences → Synchronize scrolling** is on (GSettings `scroll-sync`, default on). Viewer-only, Editor-only, and the Tools overlay do not pair the panes. Near the top or bottom, the other pane eases magnetically to 0 / max. For 200ms after a keystroke, Viewer follows the caret; typing on the last line snaps Viewer to the end. A heading **Index** (Ctrl+I, default on) sits on the markdown work page; document scroll selects the current heading, and a click places that heading at 20% in both visible panes.
+- Repository markdown Split keeps Editor and Viewer on the same heading span (20% viewport y) when **Preferences → Synchronize scrolling** is on (GSettings `scroll-sync`, default on). Viewer-only, Editor-only, and the Tools overlay do not pair the panes. Near the top or bottom, the other pane eases magnetically to 0 / max. For 200ms after a keystroke, Viewer follows the caret; typing on the last line snaps Viewer to the end. A heading **Index** (Ctrl+I, default on) sits on the markdown work page; document scroll selects the current heading, and a click places that heading at 20% in both visible panes. Opening the Tools pane hides Index completely so Viewer can use that width.
 
 - Package version is **0.2.0** (Cargo workspace, meson, Debian changelog/control, AppStream). The published `### [0.1.0] - 2026-08-25` heading is unchanged.
 - Catch-up for work shipped while 0.1.0 stayed frozen: **Files \| GitHub \| History**, [CLI-GUIDE.md](CLI-GUIDE.md), programming source under `src/`, window shell `src/app/window/`, kit baseline 2.14.0.

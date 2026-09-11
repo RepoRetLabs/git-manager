@@ -853,7 +853,8 @@ impl EditorPane {
     fn sync_index_visible(&self) {
         let show = self.show_index.get()
             && self.md_mode.is_visible()
-            && self.md_view.get() != MdViewMode::Editor;
+            && self.md_view.get() != MdViewMode::Editor
+            && !self.tools_overlay.get();
         self.md_index.widget().set_visible(show);
     }
 
@@ -1386,6 +1387,7 @@ impl EditorPane {
         if !open && self.covering_split.get() {
             self.sync_md_view_buttons();
         }
+        self.sync_index_visible();
     }
 
     #[must_use]
