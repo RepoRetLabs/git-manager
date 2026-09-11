@@ -5,12 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::glib;
-use gtk::graphene;
-use gtk::gsk;
 use gtk::prelude::*;
-use gtk::subclass::prelude::*;
 
 use crate::markdown::{self, MdBlock};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 
 /// Click lock so programmatic document scroll does not echo.
 pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
@@ -28,9 +26,10 @@ pub fn index_slide_t(progress: f64) -> f64 {
 
 /// Translate Index content left with the Tools spring. Layout width stays
 /// [`INDEX_WIDTH`] until rest so Viewer/Editor do not wrap every frame.
+#[cfg(test)]
 #[must_use]
 pub fn index_slide_x(progress: f64) -> f64 {
-    -index_slide_t(progress) * f64::from(INDEX_WIDTH)
+    crate::slide::span_slide_x(index_slide_t(progress), INDEX_WIDTH)
 }
 
 /// Column is in the work-page box only while the slide has not reached rest-off.
@@ -47,78 +46,6 @@ pub fn index_width_for_tools_progress(progress: f64) -> i32 {
         INDEX_WIDTH
     } else {
         0
-    }
-}
-
-mod index_slide_layout {
-    use super::*;
-
-    #[derive(Default)]
-    pub struct IndexSlideLayout {
-        pub slide: Cell<f64>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for IndexSlideLayout {
-        const NAME: &'static str = "GitManagerIndexSlideLayout";
-        type Type = super::IndexSlideLayout;
-        type ParentType = gtk::LayoutManager;
-    }
-
-    impl ObjectImpl for IndexSlideLayout {}
-
-    impl LayoutManagerImpl for IndexSlideLayout {
-        fn measure(
-            &self,
-            widget: &gtk::Widget,
-            orientation: gtk::Orientation,
-            for_size: i32,
-        ) -> (i32, i32, i32, i32) {
-            widget
-                .first_child()
-                .map(|child| child.measure(orientation, for_size))
-                .unwrap_or((0, 0, -1, -1))
-        }
-
-        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
-            let Some(child) = widget.first_child() else {
-                return;
-            };
-            if !child.should_layout() {
-                return;
-            }
-            let mut x = index_slide_x(self.slide.get());
-            if widget.direction() == gtk::TextDirection::Rtl {
-                x = -x;
-            }
-            let transform = if x.abs() < 0.5 {
-                None
-            } else {
-                Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.0)))
-            };
-            child.allocate(INDEX_WIDTH.max(width), height, baseline, transform);
-        }
-    }
-}
-
-glib::wrapper! {
-    pub struct IndexSlideLayout(ObjectSubclass<index_slide_layout::IndexSlideLayout>)
-        @extends gtk::LayoutManager;
-}
-
-impl IndexSlideLayout {
-    fn new() -> Self {
-        glib::Object::new()
-    }
-
-    fn set_slide(&self, slide: f64) {
-        let slide = index_slide_t(slide);
-        let imp = self.imp();
-        if (imp.slide.get() - slide).abs() < 0.001 {
-            return;
-        }
-        imp.slide.set(slide);
-        self.layout_changed();
     }
 }
 
@@ -178,7 +105,7 @@ pub fn centered_scroll_value(row_y: f64, row_height: f64, page: f64, upper: f64)
 #[derive(Clone)]
 pub struct MdIndex {
     host: gtk::Box,
-    slide: IndexSlideLayout,
+    slide: PreviewSlideLayout,
     list: gtk::ListBox,
     empty: gtk::Label,
     scrolled: gtk::ScrolledWindow,
@@ -229,14 +156,11 @@ impl MdIndex {
         inner.append(&heading);
         inner.append(&empty);
         inner.append(&scrolled);
-        let slide = IndexSlideLayout::new();
-        let host = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        host.set_overflow(gtk::Overflow::Hidden);
+        let slide = PreviewSlideLayout::span(INDEX_WIDTH);
+        let host = wrap_preview_idle(&inner, &slide);
+        inner.set_hexpand(false);
         host.set_hexpand(false);
-        host.set_vexpand(true);
         host.set_size_request(INDEX_WIDTH, -1);
-        host.set_layout_manager(Some(slide.clone()));
-        host.append(&inner);
         let index = Self {
             host,
             slide,
@@ -281,13 +205,13 @@ impl MdIndex {
     pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
         if !allowed || !index_column_visible(progress) {
             self.host.set_visible(false);
-            self.slide.set_slide(0.0);
+            self.slide.set_progress(0.0);
             self.host.set_size_request(INDEX_WIDTH, -1);
             return;
         }
         self.host.set_visible(true);
         self.host.set_size_request(INDEX_WIDTH, -1);
-        self.slide.set_slide(progress);
+        self.slide.set_progress(progress);
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {

@@ -1,14 +1,24 @@
-//! Tools overlay slide: inset remaining content, or translate Before|After.
+//! Shared overlay slide: clip a child, then inset, cover-translate, or span-translate.
+//!
+//! One layout leaf for Tools chrome, Before/After, and the markdown Index.
+//! Path: `src/tools/slide.rs` ([files.md](../../kit/rules/files.md) `src/<segment>/<module>`).
 
 use std::cell::Cell;
 
+use adw::prelude::*;
 use gtk::glib;
 use gtk::graphene;
 use gtk::gsk;
-use gtk::prelude::*;
+use gtk::prelude::WidgetExt;
 use gtk::subclass::prelude::*;
 
 use crate::pane;
+
+/// Pixel offset for a span slide (progress 0 idle, 1 fully off).
+#[must_use]
+pub fn span_slide_x(progress: f64, span: i32) -> f64 {
+    -progress.clamp(0.0, 1.0) * f64::from(span.max(0))
+}
 
 mod preview_slide_layout {
     use super::*;
@@ -23,6 +33,8 @@ mod preview_slide_layout {
         /// does not reflow every spring frame.
         pub live: Cell<bool>,
         pub layout_progress: Cell<f64>,
+        /// When > 0, translate by [`span_slide_x`] instead of half-content cover.
+        pub span: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -54,8 +66,9 @@ mod preview_slide_layout {
             if !child.should_layout() {
                 return;
             }
+            let progress = self.layout_progress.get();
             if self.inset.get() {
-                let inset = pane::tools_empty_inset(self.layout_progress.get(), width);
+                let inset = pane::tools_empty_inset(progress, width);
                 let child_w = (width - inset).max(1);
                 let x = if widget.direction() == gtk::TextDirection::Rtl {
                     inset as f32
@@ -70,7 +83,12 @@ mod preview_slide_layout {
                 child.allocate(child_w, height, baseline, transform);
                 return;
             }
-            let mut x = pane::tools_preview_slide_x(self.layout_progress.get(), width);
+            let span = self.span.get();
+            let mut x = if span > 0 {
+                span_slide_x(progress, span)
+            } else {
+                pane::tools_preview_slide_x(progress, width)
+            };
             if widget.direction() == gtk::TextDirection::Rtl {
                 x = -x;
             }
@@ -79,7 +97,8 @@ mod preview_slide_layout {
             } else {
                 Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.0)))
             };
-            child.allocate(width, height, baseline, transform);
+            let child_w = if span > 0 { span.max(width) } else { width };
+            child.allocate(child_w, height, baseline, transform);
         }
     }
 }
@@ -102,6 +121,13 @@ impl PreviewSlideLayout {
         layout
     }
 
+    /// Translate a fixed-width column (Index). Progress 0–1 maps idle → fully off.
+    pub(crate) fn span(px: i32) -> Self {
+        let layout = Self::new();
+        layout.imp().span.set(px.max(1));
+        layout
+    }
+
     pub(crate) fn set_progress(&self, progress: f64) {
         let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
         let imp = self.imp();
@@ -114,6 +140,29 @@ impl PreviewSlideLayout {
             self.layout_changed();
         }
     }
+}
+
+/// Overlay spring used by Tools open/close and cover (clamped, no overshoot).
+#[must_use]
+pub fn overlay_spring_params() -> adw::SpringParams {
+    adw::SpringParams::new(
+        pane::TOOLS_SLIDE_DAMPING_RATIO,
+        pane::TOOLS_SLIDE_MASS,
+        pane::TOOLS_SLIDE_STIFFNESS,
+    )
+}
+
+/// Clamped overlay spring. `target` receives progress each frame.
+#[must_use]
+pub fn overlay_spring(
+    clock: &impl glib::object::IsA<gtk::Widget>,
+    from: f64,
+    to: f64,
+    target: adw::CallbackAnimationTarget,
+) -> adw::SpringAnimation {
+    let anim = adw::SpringAnimation::new(clock, from, to, overlay_spring_params(), target);
+    anim.set_clamp(true);
+    anim
 }
 
 pub(crate) fn wrap_preview_idle(
@@ -129,4 +178,17 @@ pub(crate) fn wrap_preview_idle(
     page.set_vexpand(true);
     page.set_parent(&clip);
     clip
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn span_slide_x_tracks_progress() {
+        assert!((span_slide_x(0.0, 192) - 0.0).abs() < 1e-9);
+        assert!((span_slide_x(1.0, 192) + 192.0).abs() < 1e-9);
+        assert!((span_slide_x(2.0, 192) + 192.0).abs() < 1e-9);
+        assert!((span_slide_x(0.5, 192) + 96.0).abs() < 1e-9);
+    }
 }

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.101"
+version: "2.7.102"
 status: current
 audience:
   - developers
@@ -158,6 +158,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
 | Tools terminal | `src/tools/terminal.rs` — user-initiated VTE PTY (`vte4` 0.10) |
+| Overlay slide | `src/tools/slide.rs` — shared clip/translate layout and clamped spring |
 | Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
@@ -336,6 +337,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.102 | Map overlay slide leaf as shared layout (`src/tools/slide.rs`) (2026-09-11) |
 | 2.7.101 | Map markdown Index leaf (`md_index`) (2026-09-11) |
 | 2.7.100 | Map Split scroll apply leaves (`editor_scroll`, `preview_scroll`) (2026-09-11) |
 | 2.7.99 | Map Split scroll formula leaves (`scroll_sync`, `scroll_gate`) (2026-09-11) |

@@ -20,7 +20,7 @@ use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
 use super::session::{PreviewAlign, PreviewPane};
@@ -219,20 +219,7 @@ impl PreviewPane {
             preview,
             move |value| preview.apply_preview_slide(value)
         ));
-        let anim = adw::SpringAnimation::new(
-            &clock,
-            from,
-            to,
-            adw::SpringParams::new(
-                pane::TOOLS_SLIDE_DAMPING_RATIO,
-                pane::TOOLS_SLIDE_MASS,
-                pane::TOOLS_SLIDE_STIFFNESS,
-            ),
-            target,
-        );
-        // Clamp open and close: unclamped open overshoots past 1 and reflows
-        // Editor/Viewer every extra frame. Close was already clamped (smooth).
-        anim.set_clamp(true);
+        let anim = slide::overlay_spring(&clock, from, to, target);
         let gen = self.slide_gen.get();
         anim.connect_done(clone!(
             #[strong]

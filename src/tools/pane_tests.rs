@@ -237,8 +237,10 @@ fn t1_play_preview_slide_uses_tools_split_clock() {
     let body = &rest[..end];
     assert!(body.contains("slide_clock_widget"));
     assert!(!body.contains("self.stack.is_mapped()"));
-    assert!(body.contains("set_clamp(true)"));
-    assert!(!body.contains("set_clamp(to < 0.5)"));
+    assert!(body.contains("overlay_spring"));
+    const SLIDE: &str = include_str!("slide.rs");
+    assert!(SLIDE.contains("anim.set_clamp(true)"));
+    assert!(!SLIDE.contains("set_clamp(to < 0.5)"));
 }
 
 #[test]
