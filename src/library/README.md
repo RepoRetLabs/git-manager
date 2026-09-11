@@ -1,0 +1,32 @@
+---
+title: "src/library/"
+description: Catalog of the projects-folder worktree list and GSettings recents. Open when changing library listing; not a sandbox.
+version: "1.0.0"
+status: current
+audience:
+  - developers
+  - maintainers
+doc_type: other
+related:
+  - ../../kit/rules/files.md
+  - ../../SECURITY.md
+  - ../app/window/README.md
+last_updated: "2026-09-11"
+---
+
+# src/library/
+
+Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a sandbox.
+
+**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
+
+## Files
+
+| File | Function |
+|------|----------|
+| `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open |
+| `recents.rs` | Recent repository **paths** in GSettings (not contents or tokens) |
+
+## When to add a sibling
+
+When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md).

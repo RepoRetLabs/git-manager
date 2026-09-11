@@ -1,7 +1,7 @@
 ---
 title: "docs/project_build/ (git-manager)"
-description: Index of Git Manager build context (src destination map and continuity overlay). Open before org-v1 P3 git mv or P4 splits.
-version: "1.0.0"
+description: Index of Git Manager build context (as-built src map and continuity overlay). Open before adding or splitting a source path.
+version: "1.1.0"
 status: current
 audience:
   - ai-agents
@@ -9,22 +9,22 @@ audience:
 doc_type: other
 related:
   - ../WORKBOARD.md
-  - ../plan/archive/org-v1/OOO.md
+  - ../plan/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/continuity.md
   - ../../kit/rules/ai-docs-workspace.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # docs/project_build/ (git-manager)
 
-Implementation / build context for the `src/` layout program.
+Implementation / build context for the living `src/` tree.
 
 **Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md)
 
 | Note | Status | Summary |
 |------|--------|---------|
-| [src-map.md](./src-map.md) | current | Frozen today → `src/<segment>/<module>` destinations for P3 |
+| [src-map.md](./src-map.md) | current | As-built `src/<segment>/<module>` (org-v1 shipped) |
 | [continuity.md](./continuity.md) | current | Protected surfaces and gates for surgical edits |
 
-P3 must not invent rows. P4 may add **noun leaves** under a frozen segment.
+Do not invent new top-level segments. Noun leaves stay under frozen segments ([quality-v1](../plan/quality-v1/OOO.md)).

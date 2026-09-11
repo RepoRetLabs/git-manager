@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.97"
+version: "2.7.98"
 status: current
 audience:
   - developers
@@ -186,7 +186,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Active multi-phase work / next phase | Project root [docs/WORKBOARD.md](../docs/WORKBOARD.md) — [workboard](./rules/workboard.md) |
 | Plan archaeology | [docs/plan/archive/](../docs/plan/archive/) — shipped annexes; not L4 |
 | Code continuity overlay | Portable policy [rules/continuity.md](./rules/continuity.md); filled overlay [docs/project_build/continuity.md](../docs/project_build/continuity.md) |
-| Project build context (AI) | [docs/project_build/](../docs/project_build/) — src map + continuity (org-v1 P2) |
+| Project build context (AI) | [docs/project_build/](../docs/project_build/) — as-built src map + continuity |
 | Security / code-validation certificates | [certification/README.md](../certification/README.md) — pre/post compile pair **tracked** when recipes exist; fail logs under `certification/logs/` (gitignored) |
 
 **Omitted until the surface exists:** `FILE-CATALOG.md`, GNOME application/OS policy packs, root `PLAN.md`. Do not compile anything under `docs/` as this product. Compile recipes that write the certificate pair exist (`src/build/certify.py`).
@@ -333,6 +333,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.98 | Project-build map row is as-built src (quality-v1 P1) (2026-09-11) |
 | 2.7.97 | Wrapper map row is a pointer; `tree/` removed (2026-09-11) |
 | 2.7.96 | CLI-GUIDE map row; annex catalog dropped; cargo test verify row (not Domain A/B) (2026-09-11) |
 | 2.7.95 | Authority map product paths under `src/` (org-v1 P3) (2026-09-10) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.176.0"
+version: "1.177.0"
 status: current
 audience:
   - ai-agents
@@ -45,8 +45,8 @@ last_updated: "2026-09-11"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Open annex; board primary | `done` | `7c7fbea` | [OOO](./plan/quality-v1/OOO.md) |
-| P1 | `src/**/README.md`; as-built src-map; cert pair | `active` | — | every navigable `src/` dir |
-| P2 | Window extract residue (imports, allows, dead helpers) | `open` | — | continuity `window/` |
+| P1 | `src/**/README.md`; as-built src-map; cert pair | `done` | — | every navigable `src/` dir |
+| P2 | Window extract residue (imports, allows, dead helpers) | `active` | — | continuity `window/` |
 | P3 | Test honesty (GTK flake, Commits/crates fixtures) | `open` | — | `cargo test` green |
 | P4 | Extract tests out of git/markdown/workdir | `open` | — | mechanical |
 | P5 | files_changes picker tail → picker.rs | `open` | — | ≲ 1500 |
@@ -56,6 +56,7 @@ last_updated: "2026-09-11"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-11 **P1** Directory-index README in every `src/` dir; src-map as-built. P2 imports next.
 - 2026-09-11 **quality-v1** opened. P0 annex; P1 `src/` READMEs next.
 - 2026-09-11 **org-v1 complete.** Annex [archive/org-v1](./plan/archive/org-v1/). P7 `d5231dd`.
 - 2026-09-11 **P7** Wrapper `tree/` removed; leftover icons not shipped.

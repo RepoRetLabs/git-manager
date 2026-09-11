@@ -1,26 +1,33 @@
 ---
-title: "git-manager-nautilus"
-description: Optional GNOME Files (Nautilus) “Open in Git Manager” extension.
-version: "1.0.0"
+title: "src/nautilus/"
+description: Catalog of the optional GNOME Files extension (Open in Git Manager). Open when changing the Python menu; not MimeType=inode/directory.
+version: "1.1.0"
 status: current
 audience:
   - developers
   - maintainers
 doc_type: other
 related:
+  - ../../kit/rules/files.md
   - ../../packaging/debian/README.md
-  - ../../docs/WORKBOARD.md
   - ../../kit/RULES.md
-last_updated: "2026-08-26"
+  - ../../SECURITY.md
+last_updated: "2026-09-11"
 ---
 
-# git-manager-nautilus
+# src/nautilus/
 
 Optional GNOME Files extension. **Not** in the core `git-manager` `.deb`. The core package **Suggests** this package and does **not** Depends `nautilus`.
 
-Installs `git_manager_nautilus.py` under `/usr/share/nautilus-python/extensions/`. Runtime Depends: `python3-nautilus`, `git-manager`.
+**Related:** [files.md](../../kit/rules/files.md) · [Debian packaging](../../packaging/debian/README.md) · [RULES](../../kit/RULES.md)
 
-The menu appears on a **worktree** folder (it contains `.git`), a `.git` directory, or a gitdir file. It launches `git-mgr`; the app resolves the worktree. It does **not** execute gitdir contents. It does **not** register `MimeType=inode/directory` or ship `mimeapps.list`.
+## Files
+
+| File | Function |
+|------|----------|
+| `git_manager_nautilus.py` | Right-click worktree / `.git` / gitdir → launch `git-mgr` (path resolve only) |
+
+Installs under `/usr/share/nautilus-python/extensions/`. Runtime Depends: `python3-nautilus`, `git-manager`. The menu does **not** execute gitdir contents. It does **not** register `MimeType=inode/directory` or ship `mimeapps.list`.
 
 ## Manual Files probe (not Domain A/B)
 
@@ -31,4 +38,8 @@ The menu appears on a **worktree** folder (it contains `.git`), a `.git` directo
 5. History should open that worktree (not the hidden `.git` directory as the document)
 6. Double-click a normal folder: Files (Nautilus) remains the folder handler
 
-Style/SAST for this Python: [kit/RULES.md](../../kit/RULES.md) inventory (`pylint`, `bandit`).
+Style/SAST: [kit/RULES.md](../../kit/RULES.md) inventory (`pylint`, `bandit`).
+
+## When to add a sibling
+
+When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md).

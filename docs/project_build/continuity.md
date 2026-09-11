@@ -1,7 +1,7 @@
 ---
 title: "Code Continuity and Quality (Git Manager)"
 description: Filled overlay for surgical edits of high-blast-radius Git Manager surfaces (window, git, github, editor, markdown). Open before editing a named protected surface.
-version: "1.0.0"
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ../../kit/rules/architecture.md
   - ./src-map.md
   - ../../kit/rules/verification-and-ops.md
-last_updated: "2026-09-10"
+last_updated: "2026-09-11"
 ---
 
 # Code Continuity and Quality (Git Manager)
@@ -37,7 +37,7 @@ Project overlay on repo-kit continuity policy ([kit/rules/continuity.md](../../k
 | Update L4 + CHANGELOG when contracts change | Behavior-only commits for release-worthy surfaces |
 | Update [docs/WORKBOARD.md](../WORKBOARD.md) when multi-phase work advances | Claim phase complete only in chat |
 
-Paths match [src-map.md](./src-map.md) after org-v1 P3.
+Paths match [src-map.md](./src-map.md) (as-built after org-v1). Every `src/` directory has a directory-index README (quality-v1).
 
 ---
 
@@ -74,4 +74,5 @@ Do **not** mark complete if a **declared** Domain A/B gate failed or was skipped
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | As-built src-map; src/ directory indexes (quality-v1 P1) (2026-09-11) |
 | 1.0.0 | Filled from kit TEMPLATE-CONTINUITY for org-v1 P2 |

@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-08T22:59:07Z",
+  "GeneratedAt": "2026-09-11T05:20:06Z",
   "RepoRoot": ".",
-  "GitCommit": "f524101b75eaee31f5ba24e3dc9d2838738776de",
+  "GitCommit": "a2708ab39b915f1fbaa77a82404cb61dc1bfdcc8",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -23,8 +23,8 @@
     "readelf": "GNU readelf (GNU Binutils for Debian) 2.44"
   },
   "PassCriteria": {
-    "DomainB": "cargo fmt --check; kit clippy flags exit 0; pylint extensions/nautilus score 10.00/10",
-    "DomainA": "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); bandit -r extensions/nautilus exit 0",
+    "DomainB": "cargo fmt --check; kit clippy flags exit 0; pylint src/nautilus score 10.00/10",
+    "DomainA": "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); bandit -r src/nautilus exit 0",
     "Hardening": "GNU_RELRO in program headers; BIND_NOW or FLAGS BIND_NOW in dynamic section; ELF Type DYN (PIE)"
   },
   "Domains": {
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 327
+      "DurationMs": 332
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2224
+      "DurationMs": 186
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 848
+      "DurationMs": 1165
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2338
+      "DurationMs": 2384
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 133
+      "DurationMs": 135
     },
     {
       "Name": "elf-gnu-relro",
@@ -94,7 +94,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "GNU_RELRO present",
-      "DurationMs": 1
+      "DurationMs": 0
     },
     {
       "Name": "elf-bind-now",
