@@ -1245,7 +1245,7 @@ mod tests {
     #[test]
     fn t51_header_save_and_discard_are_icons() {
         const EDITOR: &str = include_str!("../worktree/editor.rs");
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(EDITOR.contains("\"document-save-symbolic\""));
         assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
         assert!(EDITOR.contains("fn header_icon_button"));
@@ -1610,7 +1610,7 @@ mod tests {
     #[test]
     fn t52_markdown_view_modes_are_icons_split_default() {
         const EDITOR: &str = include_str!("../worktree/editor.rs");
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(EDITOR.contains("view-reveal-symbolic"));
         assert!(EDITOR.contains("view-dual-symbolic"));
         assert!(EDITOR.contains("document-edit-symbolic"));
@@ -1663,7 +1663,7 @@ mod tests {
     #[test]
     fn t54_split_tuck_keeps_wrap_always() {
         const EDITOR: &str = include_str!("../worktree/editor.rs");
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let freeze = EDITOR
             .find("pub(crate) fn freeze_wrap_for_slide")
             .expect("freeze");
@@ -1791,7 +1791,7 @@ mod tests {
     #[test]
     fn t60_covering_split_header_uses_preview_slide_inset() {
         const EDITOR: &str = include_str!("../worktree/editor.rs");
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(EDITOR.contains("PreviewSlideLayout::inset()"));
         assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
         assert!(EDITOR.contains("chrome_slide.set_progress"));
@@ -2163,7 +2163,7 @@ mod tests {
     #[test]
     fn t79_file_chrome_matches_repo_tab_bar_pad() {
         const EDITOR: &str = include_str!("../worktree/editor.rs");
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(EDITOR.contains("const FILE_CHROME_TOP_PAD: i32 = 2"));
         assert!(EDITOR.contains("const FILE_CHROME_BOTTOM_PAD: i32 = 4"));
         assert!(EDITOR.contains("header_row.set_margin_top(FILE_CHROME_TOP_PAD)"));
@@ -2220,7 +2220,7 @@ mod tests {
         assert!(!tree.contains("Preview"));
         const EDITOR: &str = include_str!("../worktree/editor.rs");
         assert!(!EDITOR.contains("add_shortcut") || !EDITOR.contains("Preview Find"));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(WINDOW.contains("markdown_page_showing"));
         assert!(WINDOW.contains("<Ctrl>f") || WINDOW.contains("open_find"));
     }

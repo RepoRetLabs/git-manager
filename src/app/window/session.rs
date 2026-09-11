@@ -1,0 +1,309 @@
+//! Open-window session types (HistoryReload and panes).
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+/// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
+#[derive(Clone)]
+pub(crate) struct PreviewPane {
+    pub(crate) stack: gtk::Stack,
+    pub(crate) empty: adw::StatusPage,
+    pub(crate) before_buf: sourceview5::Buffer,
+    pub(crate) after_buf: sourceview5::Buffer,
+    pub(crate) before_view: PreviewDiffView,
+    pub(crate) after_view: PreviewDiffView,
+    pub(crate) binary: adw::StatusPage,
+    pub(crate) align: Rc<PreviewAlign>,
+    pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) open_button: gtk::Button,
+    pub(crate) current_path: Rc<RefCell<Option<String>>>,
+    pub(crate) last_sides: Rc<RefCell<Option<FileSides>>>,
+    pub(crate) line_change_only: Rc<Cell<bool>>,
+    pub(crate) before_col: gtk::Box,
+    pub(crate) after_col: gtk::Box,
+    pub(crate) preview_slide: PreviewSlideLayout,
+    pub(crate) empty_slide: PreviewSlideLayout,
+    pub(crate) binary_slide: PreviewSlideLayout,
+    pub(crate) preview_grid: gtk::Grid,
+    pub(crate) after_only: Rc<Cell<bool>>,
+    pub(crate) slide_progress: Rc<Cell<f64>>,
+    pub(crate) slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
+    pub(crate) slide_gen: Rc<Cell<u32>>,
+    pub(crate) extra_slides: Rc<RefCell<Vec<PreviewSlideLayout>>>,
+    pub(crate) slide_clock: Rc<RefCell<Option<gtk::Widget>>>,
+    pub(crate) slide_wrap_hold: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
+    pub(crate) slide_progress_hook: Rc<RefCell<Option<Rc<dyn Fn(f64)>>>>,
+    pub(crate) _header_heights: gtk::SizeGroup,
+}
+
+pub(crate) struct PreviewAlign {
+    pub(crate) busy: Cell<bool>,
+    pub(crate) pending: Cell<bool>,
+    /// Ignore wrap-width notifies while just-applied padding is laying out.
+    pub(crate) settling: Cell<bool>,
+    pub(crate) extras: RefCell<Vec<(i32, i32)>>,
+    pub(crate) last_before_w: Cell<i32>,
+    pub(crate) last_after_w: Cell<i32>,
+    pub(crate) change_only: Cell<bool>,
+    pub(crate) hunk_ends: RefCell<Vec<usize>>,
+    pub(crate) gap_px: Cell<i32>,
+    pub(crate) after_only: Cell<bool>,
+}
+
+/// Keyboard place in the History accordion: a commit, or a file under it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct HistoryCursor {
+    pub(crate) commit: usize,
+    pub(crate) file: Option<usize>,
+}
+
+/// Widgets needed to reload history after Restore or a branch change.
+#[derive(Clone)]
+pub(crate) struct HistoryReload {
+    pub(crate) list: gtk::ListBox,
+    pub(crate) stack: gtk::Stack,
+    pub(crate) overlay: adw::ToastOverlay,
+    pub(crate) path_label: gtk::Label,
+    pub(crate) path_button: gtk::ToggleButton,
+    pub(crate) path_hint: gtk::Box,
+    pub(crate) path_hint_anim: adw::TimedAnimation,
+    pub(crate) picker_host: gtk::Overlay,
+    pub(crate) picker_panel: gtk::Box,
+    pub(crate) picker_scroll: gtk::ScrolledWindow,
+    pub(crate) picker_open: Rc<Cell<bool>>,
+    /// Keyboard cursor in the overlay list. Overlay `grab_focus` is not
+    /// reliable, so arrows must not depend on GTK focus.
+    pub(crate) picker_nav_cursor: Rc<Cell<Option<usize>>>,
+    pub(crate) picker_typeahead: Rc<RefCell<String>>,
+    pub(crate) picker_typeahead_at: Rc<Cell<Option<Instant>>>,
+    /// Cached overlay allocation `(x, y, width, height)` in host space.
+    /// `get-child-position` must only read this — never `compute_bounds`.
+    pub(crate) picker_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
+    pub(crate) picker_target_h: Rc<Cell<i32>>,
+    pub(crate) picker_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    pub(crate) picker_anim_gen: Rc<Cell<u32>>,
+    pub(crate) recent_menu: gio::Menu,
+    pub(crate) account_menu: gio::Menu,
+    pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
+    pub(crate) library_list: gtk::ListBox,
+    pub(crate) library_github: gtk::ListBox,
+    pub(crate) library_github_items: gtk::ListBox,
+    pub(crate) library_github_heading: gtk::Label,
+    pub(crate) library_folders: gtk::ListBox,
+    pub(crate) library_folders_heading: gtk::Label,
+    pub(crate) library_choose: gtk::Button,
+    pub(crate) library_empty: gtk::Label,
+    pub(crate) library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    pub(crate) library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Label)>>>,
+    pub(crate) library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    pub(crate) library_github_marks: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    pub(crate) github_picker_loaded: Rc<Cell<bool>>,
+    pub(crate) settings: Option<gio::Settings>,
+    pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) stored: Rc<RefCell<Vec<CommitInfo>>>,
+    pub(crate) expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    pub(crate) preview: PreviewPane,
+    pub(crate) editor: editor::EditorPane,
+    pub(crate) selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,
+    /// Last History keyboard place. Kept after Escape so arrows continue
+    /// from here instead of jumping to the first or last commit.
+    pub(crate) history_cursor: Rc<Cell<Option<HistoryCursor>>>,
+    pub(crate) branches: gtk::DropDown,
+    pub(crate) selected_branch: Rc<RefCell<Option<String>>>,
+    pub(crate) ignore_branch: Rc<Cell<bool>>,
+    pub(crate) changes: ChangesPane,
+    pub(crate) conflicts: ConflictsPane,
+    pub(crate) split: adw::OverlaySplitView,
+    pub(crate) tools_split: adw::OverlaySplitView,
+    pub(crate) tools_mode: Rc<Cell<ToolsPaneMode>>,
+    pub(crate) tools_tabs: adw::TabView,
+    pub(crate) tools_park: adw::TabView,
+    pub(crate) tools_tab_serial: Rc<Cell<u32>>,
+    pub(crate) tools_repo_last: Rc<RefCell<HashMap<PathBuf, u32>>>,
+    pub(crate) tools_ignore_tabs: Rc<Cell<bool>>,
+    pub(crate) tools_live_pty: Rc<Cell<u32>>,
+    pub(crate) new_tools_tab: gio::SimpleAction,
+    pub(crate) tools_sessions: gtk::Button,
+    pub(crate) tools_sessions_menu: gtk::MenuButton,
+    pub(crate) tools_sessions_stack: gtk::Stack,
+    pub(crate) tools_sessions_list: gtk::ListBox,
+    pub(crate) cycle_tools_session: gio::SimpleAction,
+    pub(crate) tools_active: Rc<RefCell<HashSet<u32>>>,
+    pub(crate) tools_toggle: gtk::ToggleButton,
+    pub(crate) tools_full: gtk::ToggleButton,
+    pub(crate) tools_expanded: Rc<Cell<bool>>,
+    pub(crate) toggle_tools: gio::SimpleAction,
+    pub(crate) ignore_tools: Rc<Cell<bool>>,
+    pub(crate) tools_extent_sig: Rc<Cell<u64>>,
+    pub(crate) tools_width_tick: Rc<Cell<bool>>,
+    pub(crate) sidebar_stack: gtk::Stack,
+    pub(crate) content_host: gtk::Stack,
+    pub(crate) sidebar_mode: Rc<Cell<git::SidebarMode>>,
+    pub(crate) changes_pending: gtk::Image,
+    pub(crate) history_toggle: gtk::ToggleButton,
+    pub(crate) toggle_history: gio::SimpleAction,
+    pub(crate) show_changes: gio::SimpleAction,
+    pub(crate) show_history: gio::SimpleAction,
+    pub(crate) show_github: gio::SimpleAction,
+    pub(crate) github_open_repo: gio::SimpleAction,
+    pub(crate) github_compare: gio::SimpleAction,
+    pub(crate) github_new_pr: gio::SimpleAction,
+    pub(crate) github_refresh_repos: gio::SimpleAction,
+    pub(crate) github_create_repo: gio::SimpleAction,
+    pub(crate) github_refresh_pulls: gio::SimpleAction,
+    pub(crate) github_refresh_issues: gio::SimpleAction,
+    pub(crate) github_open_pull: gio::SimpleAction,
+    pub(crate) github_repos: Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
+    pub(crate) github_installation_count: Rc<Cell<usize>>,
+    pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
+    pub(crate) github_pulls_loaded: Rc<Cell<bool>>,
+    pub(crate) github_pulls_repo: Rc<RefCell<Option<String>>>,
+    pub(crate) github_selected_pull: Rc<RefCell<Option<github::GithubPull>>>,
+    pub(crate) github_issues: Rc<RefCell<Vec<github::GithubIssue>>>,
+    pub(crate) github_issues_loaded: Rc<Cell<bool>>,
+    pub(crate) github_issues_repo: Rc<RefCell<Option<String>>>,
+    pub(crate) github_selected_issue: Rc<RefCell<Option<github::GithubIssue>>>,
+    pub(crate) github_home: GitHubHomePane,
+    /// Set when Enter on the History switcher opens History so the next
+    /// Down selects the first commit instead of continuing a leftover cursor.
+    pub(crate) history_nav_fresh: Rc<Cell<bool>>,
+    pub(crate) commit_action: gio::SimpleAction,
+    pub(crate) stage_all_action: gio::SimpleAction,
+    pub(crate) unstage_all_action: gio::SimpleAction,
+    pub(crate) fetch: gio::SimpleAction,
+    pub(crate) push: gio::SimpleAction,
+    pub(crate) close_repository: gio::SimpleAction,
+    pub(crate) save_file: gio::SimpleAction,
+    pub(crate) leave_prompt: Rc<Cell<bool>>,
+    pub(crate) monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) refreshing: Rc<Cell<bool>>,
+    pub(crate) refresh_pending: Rc<Cell<bool>>,
+}
+
+/// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
+#[derive(Clone)]
+pub(crate) struct GitHubHomePane {
+    pub(crate) content: adw::StatusPage,
+    /// Parked GitHub-section sidebar (nav-v1). Not on the live stack.
+    #[allow(dead_code)]
+    pub(crate) sidebar: gtk::Box,
+    pub(crate) sign_in: gtk::Button,
+    pub(crate) login_label: gtk::Label,
+    pub(crate) repo_label: gtk::Label,
+    pub(crate) open_repo: gtk::Button,
+    pub(crate) compare: gtk::Button,
+    pub(crate) new_pr: gtk::Button,
+    pub(crate) refresh_repos: gtk::Button,
+    pub(crate) create_repo: gtk::Button,
+    pub(crate) repos_heading: gtk::Label,
+    pub(crate) repos_empty: gtk::Label,
+    pub(crate) repos_list: gtk::ListBox,
+    pub(crate) refresh_pulls: gtk::Button,
+    pub(crate) open_pull: gtk::Button,
+    pub(crate) pulls_heading: gtk::Button,
+    pub(crate) pulls_empty: gtk::Label,
+    pub(crate) pulls_list: gtk::ListBox,
+    pub(crate) refresh_issues: gtk::Button,
+    pub(crate) issues_heading: gtk::Button,
+    pub(crate) issues_empty: gtk::Label,
+    pub(crate) issues_list: gtk::ListBox,
+}
+
+/// Conflicts helper under Changes: remaining paths + ours/theirs/result.
+#[derive(Clone)]
+pub(crate) struct ConflictsPane {
+    pub(crate) lists: adw::ToolbarView,
+    pub(crate) heading: gtk::Label,
+    pub(crate) list: gtk::ListBox,
+    pub(crate) editor_stack: gtk::Stack,
+    pub(crate) ours_buf: sourceview5::Buffer,
+    pub(crate) theirs_buf: sourceview5::Buffer,
+    pub(crate) result_buf: sourceview5::Buffer,
+    pub(crate) use_ours: gtk::Button,
+    pub(crate) use_theirs: gtk::Button,
+    pub(crate) write: gtk::Button,
+    pub(crate) current: Rc<RefCell<Option<String>>>,
+    pub(crate) last_sides: Rc<RefCell<Option<git::ConflictSides>>>,
+}
+
+/// Changes mode: status lists + commit composer.
+#[derive(Clone)]
+pub(crate) struct ChangesPane {
+    pub(crate) stack: gtk::Stack,
+    pub(crate) lists: adw::ToolbarView,
+    pub(crate) unstaged: gtk::ListBox,
+    pub(crate) staged: gtk::ListBox,
+    pub(crate) conflicts: gtk::ListBox,
+    pub(crate) unstaged_wrap: gtk::Box,
+    pub(crate) staged_wrap: gtk::Box,
+    pub(crate) conflicts_wrap: gtk::Box,
+    pub(crate) composer: gtk::Box,
+    pub(crate) subject: gtk::TextView,
+    pub(crate) body: gtk::TextView,
+    pub(crate) commit: gtk::Button,
+    pub(crate) last: Rc<RefCell<Option<git::WorktreeStatus>>>,
+    pub(crate) current: Rc<RefCell<Option<(String, git::StatusSide)>>>,
+    /// Last Changes keyboard place. Kept after Escape so arrows continue
+    /// from here instead of jumping to the first or last file.
+    pub(crate) cursor: Rc<RefCell<Option<(String, git::StatusSide)>>>,
+    pub(crate) tab: Rc<Cell<workdir::RepoTab>>,
+    pub(crate) tab_user: Rc<Cell<bool>>,
+    pub(crate) ignore_tab: Rc<Cell<bool>>,
+    pub(crate) inner: gtk::Stack,
+    pub(crate) files: gtk::ListBox,
+    pub(crate) tab_files: gtk::ToggleButton,
+    pub(crate) tab_commits: gtk::ToggleButton,
+    pub(crate) tab_history: gtk::ToggleButton,
+    pub(crate) tab_bar: gtk::Box,
+    pub(crate) files_page: gtk::Box,
+    pub(crate) new_file: gtk::Button,
+    pub(crate) new_folder: gtk::Button,
+    pub(crate) delete_file: gtk::Button,
+    pub(crate) tree_paste: gio::SimpleAction,
+    pub(crate) tree_menu: gtk::PopoverMenu,
+    pub(crate) expanded: Rc<RefCell<HashSet<PathBuf>>>,
+    pub(crate) tree_cursor: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    pub(crate) tree_filter: gtk::SearchEntry,
+    pub(crate) tree_index: Rc<RefCell<Vec<PathBuf>>>,
+    pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,
+}

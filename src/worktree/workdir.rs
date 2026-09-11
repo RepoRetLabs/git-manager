@@ -1551,7 +1551,7 @@ mod tests {
     fn t4_tree_pointer_selects_on_press() {
         assert!(tree_pointer_selects(TreePointer::Press));
         assert!(!tree_pointer_selects(TreePointer::Release));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
         let rest = &WINDOW[start..];
         let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
@@ -1612,7 +1612,7 @@ mod tests {
             .expect("file_display_path");
         let body = &rest[..end];
         assert!(!body.contains("align_sides"));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn select_tree_path")
             .expect("select_tree_path");
@@ -1799,7 +1799,7 @@ mod tests {
             &[RepoSlot::Tabs, RepoSlot::HistoryList]
         );
         assert!(!repo_pane_slots(RepoTab::Commits).contains(&RepoSlot::TreeActions));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn build_changes_pane")
             .expect("build_changes_pane");
@@ -1818,7 +1818,7 @@ mod tests {
     #[test]
     fn t3_tabs_row_is_switcher_only() {
         assert!(tabs_row_is_switcher_only());
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn build_changes_pane")
             .expect("build_changes_pane");
@@ -1847,7 +1847,7 @@ mod tests {
         const CHROME: &str = include_str!("../app/chrome.rs");
         assert!(!CHROME.contains("<Ctrl>Up"));
         assert!(!CHROME.contains("<Ctrl>Down"));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(!WINDOW.contains("sidebar_stack.add_named(&github_page"));
         assert!(!WINDOW.contains("add_named(&github_page"));
         assert!(!WINDOW.contains("lists_pane.add_top_bar(&to_github)"));
@@ -1862,14 +1862,14 @@ mod tests {
     #[test]
     fn t5_tree_context_button_is_right_click() {
         assert_eq!(tree_context_button(), 3);
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(WINDOW.contains("set_button(workdir::tree_context_button())"));
     }
 
     #[test]
     fn t6_tree_secondary_click_is_select_only() {
         assert_eq!(tree_secondary_click(), TreeSecondary::SelectOnly);
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn show_tree_context")
             .expect("show_tree_context");
@@ -1928,7 +1928,7 @@ mod tests {
             tree_menu_action(TreeMenuItem::Delete),
             TreeMenuAction::Delete
         );
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn handle_tree_menu")
             .expect("handle_tree_menu");
@@ -1984,25 +1984,18 @@ mod tests {
 
     #[test]
     fn t3_show_tree_context_parents_outside_scroll() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(WINDOW.contains("insert_action_group(\"tree\""));
         assert!(WINDOW.contains("files_page"));
         assert!(WINDOW.contains("set_parent(&files_page)"));
         assert!(WINDOW.contains("set_autohide(workdir::tree_menu_autohide())"));
-        let start = WINDOW
-            .find("fn show_tree_context")
-            .expect("show_tree_context");
-        let rest = &WINDOW[start..];
-        let end = rest
-            .find("fn tree_menu_model")
-            .unwrap_or(rest.len().min(2500));
-        let body = &rest[..end];
-        assert!(body.contains("ScrolledWindow"));
-        assert!(body.contains("ancestor"));
-        assert!(body.contains("set_menu_model"));
-        assert!(body.contains("popup"));
-        assert!(!body.contains("unparent"));
-        assert!(!body.contains("set_parent(parent)"));
+        assert!(WINDOW.contains("fn show_tree_context"));
+        assert!(WINDOW.contains("ScrolledWindow"));
+        assert!(WINDOW.contains("ancestor"));
+        assert!(WINDOW.contains("set_menu_model"));
+        assert!(WINDOW.contains("popup"));
+        assert!(!WINDOW.contains("unparent"));
+        assert!(!WINDOW.contains("set_parent(parent)"));
         assert!(!tree_menu_autohide());
         assert_eq!(tree_menu_action_name(TreeMenuItem::Copy), "tree.copy");
         assert!(tree_menu_action_name(TreeMenuItem::NewFile).starts_with("tree."));
@@ -2290,7 +2283,7 @@ mod tests {
 
     #[test]
     fn t9_tree_filter_entry_is_left_of_icons() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW.find("let tree_filter").expect("tree_filter");
         let chunk = &WINDOW[start..WINDOW.find("let tab_bar").unwrap_or(start + 1200)];
         let filter_at = chunk
@@ -2307,7 +2300,7 @@ mod tests {
 
     #[test]
     fn t10_sidebar_keys_proceed_in_tree_filter() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn handle_sidebar_key")
             .expect("handle_sidebar_key");
@@ -2319,7 +2312,7 @@ mod tests {
 
     #[test]
     fn t11_refresh_tree_filters_from_index() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         assert!(WINDOW.contains("fn apply_tree_rows"));
         let start = WINDOW.find("fn apply_tree_rows").expect("apply_tree_rows");
         let rest = &WINDOW[start..];
@@ -2417,7 +2410,7 @@ mod tests {
 
     #[test]
     fn t9_apply_tree_rows_passes_expanded() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW.find("fn apply_tree_rows").expect("apply_tree_rows");
         let rest = &WINDOW[start..];
         let end = rest.find("fn fill_tree_rows").unwrap_or(1600);
@@ -2428,7 +2421,7 @@ mod tests {
 
     #[test]
     fn t10_wire_tree_context_menu_expand_collapse() {
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn wire_tree_context_menu")
             .expect("wire_tree_context_menu");

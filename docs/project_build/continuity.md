@@ -47,7 +47,7 @@ Touch only when the user task **names** them. One protected surface per change s
 
 | Surface | Paths (canonical) | Risk if mishandled |
 |---------|-------------------|--------------------|
-| Window shell | `src/app/window.rs` | Sidebar, picker, composer, History/Files/GitHub chrome, Restore, and tests live here (~12.7k lines) |
+| Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, …) | High-blast-radius GTK chrome; surgical edits only |
 | Local Git | `src/git/mod.rs` | History walk, status, restore, commit, conflicts |
 | GitHub protocol | `src/github/mod.rs` | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
 | Worktree editor | `src/worktree/editor.rs` | Jailed Save/Discard; not Before/After |

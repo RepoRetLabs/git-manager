@@ -1,0 +1,1012 @@
+//! preview host helpers for the window shell.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+use super::session::{
+    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
+    PreviewPane,
+};
+impl PreviewPane {
+    pub(crate) fn show_none(&self) {
+        if self.last_sides.borrow().is_none()
+            && self.current_path.borrow().is_none()
+            && self.stack.visible_child_name().as_deref() == Some("none")
+        {
+            return;
+        }
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        self.current_path.borrow_mut().take();
+        self.last_sides.borrow_mut().take();
+        self.open_button.set_sensitive(false);
+        self.align.change_only.set(false);
+        self.align.hunk_ends.borrow_mut().clear();
+        self.align.gap_px.set(0);
+        apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
+        self.stack.set_visible_child_name("none");
+    }
+
+    pub(crate) fn show_binary(&self, path: &str) {
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        self.binary
+            .set_description(Some(&format!("{path} is binary and is not shown as text.")));
+        self.stack.set_visible_child_name("binary");
+    }
+
+    pub(crate) fn show_sides(&self, sides: &FileSides) {
+        *self.last_sides.borrow_mut() = Some(sides.clone());
+        *self.current_path.borrow_mut() = Some(sides.path.clone());
+        self.refresh_open_button();
+        if sides.binary {
+            self.show_binary(&sides.path);
+            return;
+        }
+        apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
+        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        self.before_buf.set_text(&aligned.left);
+        self.after_buf.set_text(&aligned.right);
+        apply_diff_tags(&self.before_buf, &aligned.left_marks);
+        apply_diff_tags(&self.after_buf, &aligned.right_marks);
+        let flags = git::changed_line_flags(&aligned);
+        let change_only = self.line_change_only.get();
+        apply_change_only_visibility(&self.before_buf, &self.after_buf, &flags, change_only);
+        self.align.change_only.set(change_only);
+        self.align.hunk_ends.replace(if change_only {
+            git::hunk_separator_lines(&flags)
+        } else {
+            Vec::new()
+        });
+        self.align.gap_px.set(0);
+        apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
+        self.stack.set_visible_child_name("preview");
+        self.align.extras.borrow_mut().clear();
+        self.align.settling.set(false);
+        if !self.after_only.get() {
+            schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+        }
+    }
+
+    /// History paints A/B on file click. Changes idle refresh must not
+    /// `set_text` when sides are unchanged — that resets GtkTextView scroll.
+    pub(crate) fn show_sides_if_changed(&self, sides: &FileSides) {
+        if self.last_sides.borrow().as_ref() == Some(sides) {
+            return;
+        }
+        self.show_sides(sides);
+    }
+
+    pub(crate) fn set_empty_copy(&self, title: &str, description: &str) {
+        self.empty.set_title(title);
+        self.empty.set_description(Some(description));
+    }
+
+    pub(crate) fn set_after_only(&self, after_only: bool) {
+        if self.after_only.get() == after_only {
+            return;
+        }
+        self.stop_preview_slide();
+        self.after_only.set(after_only);
+        self.align.after_only.set(after_only);
+        self.preview_grid.remove(&self.after_col);
+        if after_only {
+            self.preview_grid.remove(&self.before_col);
+            self.preview_grid.attach(&self.after_col, 0, 0, 1, 1);
+            self.preview_grid.set_column_homogeneous(false);
+            self.apply_preview_slide(0.0);
+        } else {
+            self.preview_grid.attach(&self.before_col, 0, 0, 1, 1);
+            self.preview_grid.attach(&self.after_col, 1, 0, 1, 1);
+            self.preview_grid.set_column_homogeneous(true);
+            schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
+        }
+    }
+
+    pub(crate) fn stop_preview_slide(&self) {
+        self.slide_gen.set(self.slide_gen.get().wrapping_add(1));
+        if let Some(anim) = self.slide_anim.borrow_mut().take() {
+            anim.pause();
+        }
+        self.hold_slide_wrap(false);
+    }
+
+    pub(crate) fn apply_preview_slide(&self, progress: f64) {
+        let progress = progress.clamp(0.0, pane::TOOLS_SLIDE_FULL);
+        self.slide_progress.set(progress);
+        self.preview_slide.set_progress(progress);
+        self.empty_slide.set_progress(progress);
+        self.binary_slide.set_progress(progress);
+        for slide in self.extra_slides.borrow().iter() {
+            slide.set_progress(progress);
+        }
+        if let Some(hook) = self.slide_progress_hook.borrow().clone() {
+            hook(progress);
+        }
+    }
+
+    pub(crate) fn add_content_slide(&self, layout: PreviewSlideLayout) {
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::Editor),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::GitHub),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::Wizard),
+            pane::ToolsContentSlide::Inset
+        );
+        debug_assert_eq!(
+            pane::tools_content_slide(pane::ToolsContentKind::PreviewDiff),
+            pane::ToolsContentSlide::Translate
+        );
+        debug_assert!(pane::tools_content_slide_live(
+            pane::ToolsContentKind::Editor
+        ));
+        debug_assert!(pane::tools_content_slide_live(
+            pane::ToolsContentKind::GitHub
+        ));
+        debug_assert!(pane::tools_content_slide_live(
+            pane::ToolsContentKind::Wizard
+        ));
+        debug_assert!(pane::tools_content_slide_live(
+            pane::ToolsContentKind::PreviewDiff
+        ));
+        self.extra_slides.borrow_mut().push(layout);
+    }
+
+    pub(crate) fn set_slide_clock(&self, widget: gtk::Widget) {
+        *self.slide_clock.borrow_mut() = Some(widget);
+    }
+
+    pub(crate) fn set_slide_wrap_hold(&self, hold: Rc<dyn Fn(bool)>) {
+        *self.slide_wrap_hold.borrow_mut() = Some(hold);
+    }
+
+    pub(crate) fn set_slide_progress_hook(&self, hook: Rc<dyn Fn(f64)>) {
+        *self.slide_progress_hook.borrow_mut() = Some(hook);
+    }
+
+    pub(crate) fn hold_slide_wrap(&self, hold: bool) {
+        if let Some(cb) = self.slide_wrap_hold.borrow().clone() {
+            cb(hold);
+        }
+    }
+
+    pub(crate) fn slide_clock_widget(&self) -> gtk::Widget {
+        self.slide_clock
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.stack.clone().upcast())
+    }
+
+    pub(crate) fn play_preview_slide(&self, to: f64, animate: bool) {
+        let from = self.slide_progress.get();
+        if pane::tools_preview_slide_settled(from, to) {
+            self.apply_preview_slide(to);
+            return;
+        }
+        self.stop_preview_slide();
+        let clock = self.slide_clock_widget();
+        if !animate || !clock.is_mapped() {
+            self.apply_preview_slide(to);
+            return;
+        }
+        debug_assert!(pane::tools_slide_holds_editor_wrap());
+        self.hold_slide_wrap(true);
+        let preview = self.clone();
+        let target = adw::CallbackAnimationTarget::new(clone!(
+            #[strong]
+            preview,
+            move |value| preview.apply_preview_slide(value)
+        ));
+        let anim = adw::SpringAnimation::new(
+            &clock,
+            from,
+            to,
+            adw::SpringParams::new(
+                pane::TOOLS_SLIDE_DAMPING_RATIO,
+                pane::TOOLS_SLIDE_MASS,
+                pane::TOOLS_SLIDE_STIFFNESS,
+            ),
+            target,
+        );
+        anim.set_clamp(to < 0.5);
+        let gen = self.slide_gen.get();
+        anim.connect_done(clone!(
+            #[strong]
+            preview,
+            move |_| {
+                if preview.slide_gen.get() != gen {
+                    return;
+                }
+                preview.slide_anim.borrow_mut().take();
+                preview.apply_preview_slide(to);
+                preview.hold_slide_wrap(false);
+            }
+        ));
+        *self.slide_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
+    pub(crate) fn refresh_open_button(&self) {
+        let ok = match (
+            self.opened_repo.borrow().as_ref(),
+            self.current_path.borrow().as_deref(),
+        ) {
+            (Some(repo), Some(rel)) => worktree_file_to_open(repo, rel).is_some(),
+            _ => false,
+        };
+        self.open_button.set_sensitive(ok);
+    }
+}
+
+pub(crate) fn apply_guessed_language(
+    before: &sourceview5::Buffer,
+    after: &sourceview5::Buffer,
+    path: &str,
+) {
+    let language =
+        sourceview5::LanguageManager::default().guess_language(Some(Path::new(path)), None);
+    before.set_language(language.as_ref());
+    after.set_language(language.as_ref());
+}
+
+pub(crate) fn build_preview_pane(
+    empty: adw::StatusPage,
+    settings: Option<&gio::Settings>,
+    opened_repo: Rc<RefCell<Option<PathBuf>>>,
+) -> PreviewPane {
+    let before_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let after_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    theme::bind_sourceview_scheme(&before_buf);
+    theme::bind_sourceview_scheme(&after_buf);
+    ensure_diff_tags(&before_buf);
+    ensure_diff_tags(&after_buf);
+
+    let before_view = PreviewDiffView::new(&before_buf);
+    let after_view = PreviewDiffView::new(&after_buf);
+    bind_preview_display(&before_view, settings);
+    bind_preview_display(&after_view, settings);
+    let align = Rc::new(PreviewAlign {
+        busy: Cell::new(false),
+        pending: Cell::new(false),
+        settling: Cell::new(false),
+        extras: RefCell::new(Vec::new()),
+        last_before_w: Cell::new(0),
+        last_after_w: Cell::new(0),
+        change_only: Cell::new(false),
+        hunk_ends: RefCell::new(Vec::new()),
+        gap_px: Cell::new(0),
+        after_only: Cell::new(false),
+    });
+    let before_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .vexpand(true)
+        .child(&before_view)
+        .build();
+    let after_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .vexpand(true)
+        .child(&after_view)
+        .build();
+    let current_path = Rc::new(RefCell::new(None::<String>));
+    let open_button = gtk::Button::builder()
+        .label("Open")
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .tooltip_text("Open this file in the default application")
+        .build();
+    open_button.connect_clicked(clone!(
+        #[strong]
+        opened_repo,
+        #[strong]
+        current_path,
+        move |button| open_worktree_file(button, &opened_repo, &current_path)
+    ));
+    let (before_col, before_header) = labeled_pane("Before", &before_scroll, None);
+    let (after_col, after_header) =
+        labeled_pane("After", &after_scroll, Some(open_button.upcast_ref()));
+    let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
+    header_heights.add_widget(&before_header);
+    header_heights.add_widget(&after_header);
+    bind_preview_scroll(&before_scroll, &after_scroll);
+    connect_preview_height_align(
+        &before_view,
+        &after_view,
+        &before_scroll,
+        &after_scroll,
+        &align,
+    );
+    after_col.add_css_class("preview-after");
+    let preview_page = gtk::Grid::new();
+    preview_page.set_column_homogeneous(true);
+    preview_page.set_hexpand(true);
+    preview_page.set_vexpand(true);
+    preview_page.attach(&before_col, 0, 0, 1, 1);
+    preview_page.attach(&after_col, 1, 0, 1, 1);
+    let preview_slide = PreviewSlideLayout::new();
+    let preview_clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    preview_clip.set_overflow(gtk::Overflow::Hidden);
+    preview_clip.set_hexpand(true);
+    preview_clip.set_vexpand(true);
+    preview_clip.set_layout_manager(Some(preview_slide.clone()));
+    preview_page.set_parent(&preview_clip);
+
+    let binary = adw::StatusPage::builder()
+        .title("Binary file")
+        .description("This path is binary and is not shown as text.")
+        .icon_name("folder-documents-symbolic")
+        .build();
+    let empty_slide = PreviewSlideLayout::inset();
+    let binary_slide = PreviewSlideLayout::inset();
+    let empty_clip = wrap_preview_idle(&empty, &empty_slide);
+    let binary_clip = wrap_preview_idle(&binary, &binary_slide);
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&empty_clip, Some("none"));
+    stack.add_named(&preview_clip, Some("preview"));
+    stack.add_named(&binary_clip, Some("binary"));
+    stack.set_visible_child_name("none");
+    stack.set_hexpand(true);
+    stack.set_vexpand(true);
+
+    let pane = PreviewPane {
+        stack,
+        empty,
+        before_buf,
+        after_buf,
+        before_view,
+        after_view,
+        binary,
+        align,
+        opened_repo,
+        open_button,
+        current_path,
+        last_sides: Rc::new(RefCell::new(None)),
+        line_change_only: Rc::new(Cell::new(
+            settings
+                .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
+                .unwrap_or(false),
+        )),
+        before_col,
+        after_col,
+        preview_slide,
+        empty_slide,
+        binary_slide,
+        preview_grid: preview_page,
+        after_only: Rc::new(Cell::new(false)),
+        slide_progress: Rc::new(Cell::new(0.0)),
+        slide_anim: Rc::new(RefCell::new(None)),
+        slide_gen: Rc::new(Cell::new(0)),
+        extra_slides: Rc::new(RefCell::new(Vec::new())),
+        slide_clock: Rc::new(RefCell::new(None)),
+        slide_wrap_hold: Rc::new(RefCell::new(None)),
+        slide_progress_hook: Rc::new(RefCell::new(None)),
+        _header_heights: header_heights,
+    };
+    if let Some(settings) = settings.cloned() {
+        settings.connect_changed(
+            Some(KEY_LINE_CHANGE_ONLY),
+            clone!(
+                #[strong]
+                pane,
+                move |settings, _| {
+                    pane.line_change_only
+                        .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
+                    let sides = pane.last_sides.borrow().clone();
+                    if let Some(sides) = sides {
+                        pane.show_sides(&sides);
+                    }
+                }
+            ),
+        );
+    }
+    pane
+}
+
+pub(crate) fn labeled_pane(
+    title: &str,
+    child: &impl glib::object::IsA<gtk::Widget>,
+    trailing: Option<&gtk::Widget>,
+) -> (gtk::Box, gtk::Box) {
+    let label = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["heading"])
+        .build();
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.set_margin_start(8);
+    header.set_margin_end(8);
+    header.set_margin_top(8);
+    header.set_margin_bottom(4);
+    header.append(&label);
+    if let Some(trailing) = trailing {
+        header.append(trailing);
+    }
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    box_.append(&header);
+    box_.append(child);
+    box_.set_hexpand(true);
+    box_.set_vexpand(true);
+    (box_, header)
+}
+
+pub(crate) fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.components().any(|part| {
+        matches!(
+            part,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        return None;
+    }
+    let joined = repo.join(rel_path);
+    let repo = repo.canonicalize().ok()?;
+    let file = joined.canonicalize().ok()?;
+    if !file.starts_with(&repo) || !file.is_file() {
+        return None;
+    }
+    Some(file)
+}
+
+pub(crate) fn open_worktree_file(
+    button: &gtk::Button,
+    opened_repo: &RefCell<Option<PathBuf>>,
+    current_path: &RefCell<Option<String>>,
+) {
+    let toast = |message: &str| {
+        if let Some(root) = button.root() {
+            if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
+                add_window_toast(&window, message);
+            }
+        }
+    };
+    let Some(repo) = opened_repo.borrow().clone() else {
+        toast("Open a repository first.");
+        return;
+    };
+    let Some(rel) = current_path.borrow().clone() else {
+        return;
+    };
+    let Some(path) = worktree_file_to_open(&repo, &rel) else {
+        toast("This file is not in the working tree.");
+        return;
+    };
+    let file = gio::File::for_path(&path);
+    let launcher = gtk::FileLauncher::new(Some(&file));
+    let parent = button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    launcher.launch(
+        parent.as_ref(),
+        None::<&gio::Cancellable>,
+        clone!(
+            #[weak]
+            button,
+            move |result| {
+                if let Err(err) = result {
+                    if let Some(root) = button.root() {
+                        if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
+                            add_window_toast(&window, &format!("Could not open file: {err}"));
+                        }
+                    }
+                }
+            }
+        ),
+    );
+}
+
+pub(crate) fn bind_preview_display(view: &PreviewDiffView, settings: Option<&gio::Settings>) {
+    let show_numbers = settings
+        .map(|settings| settings.boolean(KEY_SHOW_LINE_NUMBERS))
+        .unwrap_or(true);
+    let wrap = settings
+        .map(|settings| settings.boolean(KEY_WRAP_TEXT))
+        .unwrap_or(true);
+    view.set_show_line_numbers_visible(show_numbers);
+    apply_preview_wrap(view.upcast_ref(), wrap);
+    let Some(settings) = settings.cloned() else {
+        return;
+    };
+    settings.connect_changed(
+        Some(KEY_SHOW_LINE_NUMBERS),
+        clone!(
+            #[weak]
+            view,
+            move |settings, _| {
+                view.set_show_line_numbers_visible(settings.boolean(KEY_SHOW_LINE_NUMBERS));
+            }
+        ),
+    );
+    settings.connect_changed(
+        Some(KEY_WRAP_TEXT),
+        clone!(
+            #[weak]
+            view,
+            move |settings, _| {
+                apply_preview_wrap(view.upcast_ref(), settings.boolean(KEY_WRAP_TEXT));
+            }
+        ),
+    );
+}
+
+pub(crate) fn apply_preview_wrap(view: &sourceview5::View, wrap: bool) {
+    if wrap {
+        view.set_wrap_mode(gtk::WrapMode::WordChar);
+        view.set_pixels_inside_wrap(8);
+    } else {
+        view.set_wrap_mode(gtk::WrapMode::None);
+        view.set_pixels_inside_wrap(0);
+    }
+}
+
+pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
+    let table = buffer.tag_table();
+    if table.lookup("diff-removed").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-removed")
+            .background_rgba(&gtk::gdk::RGBA::new(0.96, 0.38, 0.32, 0.28))
+            .build();
+        table.add(&tag);
+    }
+    if table.lookup("diff-added").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-added")
+            .background_rgba(&gtk::gdk::RGBA::new(0.34, 0.89, 0.54, 0.28))
+            .build();
+        table.add(&tag);
+    }
+    if table.lookup("diff-context-hidden").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-context-hidden")
+            .invisible(true)
+            .build();
+        table.add(&tag);
+    }
+}
+
+pub(crate) fn apply_change_only_visibility(
+    before: &sourceview5::Buffer,
+    after: &sourceview5::Buffer,
+    changed: &[bool],
+    enabled: bool,
+) {
+    let tag = "diff-context-hidden";
+    before.remove_tag_by_name(tag, &before.start_iter(), &before.end_iter());
+    after.remove_tag_by_name(tag, &after.start_iter(), &after.end_iter());
+    if !enabled {
+        return;
+    }
+    for (line, is_changed) in changed.iter().enumerate() {
+        if *is_changed {
+            continue;
+        }
+        hide_buffer_line(before, line as i32);
+        hide_buffer_line(after, line as i32);
+    }
+}
+
+pub(crate) fn hide_buffer_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32) {
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start != end {
+        buffer.apply_tag_by_name("diff-context-hidden", &start, &end);
+    }
+}
+
+pub(crate) fn apply_diff_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
+    for mark in marks {
+        if mark.start >= mark.end {
+            continue;
+        }
+        let name = match mark.kind {
+            AlignKind::Removed => "diff-removed",
+            AlignKind::Added => "diff-added",
+            AlignKind::Context => continue,
+        };
+        let start = buffer.iter_at_offset(mark.start as i32);
+        let end = buffer.iter_at_offset(mark.end as i32);
+        buffer.apply_tag_by_name(name, &start, &end);
+    }
+}
+
+pub(crate) fn bind_preview_scroll(before: &gtk::ScrolledWindow, after: &gtk::ScrolledWindow) {
+    let busy = Rc::new(Cell::new(false));
+    let before_adj = before.vadjustment();
+    let after_adj = after.vadjustment();
+    before_adj.connect_value_changed(clone!(
+        #[weak]
+        after_adj,
+        #[strong]
+        busy,
+        move |adj| {
+            if busy.get() {
+                return;
+            }
+            busy.set(true);
+            after_adj.set_value(adj.value());
+            busy.set(false);
+        }
+    ));
+    after_adj.connect_value_changed(clone!(
+        #[weak]
+        before_adj,
+        #[strong]
+        busy,
+        move |adj| {
+            if busy.get() {
+                return;
+            }
+            busy.set(true);
+            before_adj.set_value(adj.value());
+            busy.set(false);
+        }
+    ));
+}
+
+pub(crate) fn connect_preview_height_align(
+    before: &PreviewDiffView,
+    after: &PreviewDiffView,
+    before_scroll: &gtk::ScrolledWindow,
+    after_scroll: &gtk::ScrolledWindow,
+    align: &Rc<PreviewAlign>,
+) {
+    let schedule = Rc::new({
+        let before = before.clone();
+        let after = after.clone();
+        let align = align.clone();
+        move || {
+            schedule_preview_height_align(&before, &after, &align);
+        }
+    });
+    connect_wrap_width_notify(&before_scroll.hadjustment(), align, true, schedule.clone());
+    connect_wrap_width_notify(&after_scroll.hadjustment(), align, false, schedule.clone());
+    before.connect_realize(clone!(
+        #[strong]
+        schedule,
+        move |_| schedule()
+    ));
+    after.connect_realize(clone!(
+        #[strong]
+        schedule,
+        move |_| schedule()
+    ));
+    before.connect_notify_local(
+        Some("wrap-mode"),
+        clone!(
+            #[strong]
+            schedule,
+            #[strong]
+            align,
+            move |_, _| {
+                align.settling.set(false);
+                schedule();
+            }
+        ),
+    );
+    after.connect_notify_local(
+        Some("wrap-mode"),
+        clone!(
+            #[strong]
+            schedule,
+            #[strong]
+            align,
+            move |_, _| {
+                align.settling.set(false);
+                schedule();
+            }
+        ),
+    );
+}
+
+pub(crate) fn connect_wrap_width_notify<F: Fn() + 'static>(
+    adj: &gtk::Adjustment,
+    align: &Rc<PreviewAlign>,
+    before_side: bool,
+    schedule: Rc<F>,
+) {
+    adj.connect_notify_local(
+        Some("page-size"),
+        clone!(
+            #[strong]
+            align,
+            #[strong]
+            schedule,
+            move |adj, _| {
+                let width = adj.page_size() as i32;
+                let last = if before_side {
+                    &align.last_before_w
+                } else {
+                    &align.last_after_w
+                };
+                if align.busy.get() || align.settling.get() {
+                    last.set(width);
+                    return;
+                }
+                if (width - last.get()).abs() < 8 {
+                    return;
+                }
+                last.set(width);
+                schedule();
+            }
+        ),
+    );
+}
+
+pub(crate) fn schedule_preview_height_align(
+    before: &PreviewDiffView,
+    after: &PreviewDiffView,
+    align: &Rc<PreviewAlign>,
+) {
+    if align.after_only.get() || align.pending.get() {
+        return;
+    }
+    align.pending.set(true);
+    let before = before.clone();
+    let after = after.clone();
+    let align = align.clone();
+    glib::idle_add_local_once(move || {
+        align.pending.set(false);
+        align_preview_heights(&before, &after, &align);
+    });
+}
+
+pub(crate) fn natural_line_height(measured: i32, extra: i32) -> i32 {
+    if measured <= 0 {
+        return 0;
+    }
+    if extra > 0 && measured > extra {
+        measured - extra
+    } else {
+        measured
+    }
+}
+
+pub(crate) fn align_preview_heights(
+    before: &PreviewDiffView,
+    after: &PreviewDiffView,
+    align: &Rc<PreviewAlign>,
+) {
+    if align.after_only.get() || align.busy.get() || !before.is_realized() || !after.is_realized() {
+        return;
+    }
+    align.busy.set(true);
+    let bbuf = before.buffer();
+    let abuf = after.buffer();
+    let lines = bbuf.line_count().min(abuf.line_count());
+    let n = lines.max(0) as usize;
+    let mut previous = align.extras.borrow().clone();
+    previous.resize(n, (0, 0));
+    let mut next = vec![(0i32, 0i32); n];
+    for (line, extra) in next.iter_mut().enumerate() {
+        let Some(before_iter) = bbuf.iter_at_line(line as i32) else {
+            *extra = previous[line];
+            continue;
+        };
+        let Some(after_iter) = abuf.iter_at_line(line as i32) else {
+            *extra = previous[line];
+            continue;
+        };
+        let (_, before_h) = before.line_yrange(&before_iter);
+        let (_, after_h) = after.line_yrange(&after_iter);
+        if before_h <= 0 || after_h <= 0 {
+            *extra = previous[line];
+            continue;
+        }
+        let (prev_b, prev_a) = previous[line];
+        let natural_b = natural_line_height(before_h, prev_b);
+        let natural_a = natural_line_height(after_h, prev_a);
+        if natural_b <= 0 || natural_a <= 0 {
+            *extra = previous[line];
+            continue;
+        }
+        let target = natural_b.max(natural_a);
+        *extra = (target - natural_b, target - natural_a);
+    }
+    let gap = hunk_gap_height(
+        before.upcast_ref(),
+        after.upcast_ref(),
+        &bbuf,
+        &abuf,
+        &previous,
+    );
+    if align.change_only.get() {
+        for &line in align.hunk_ends.borrow().iter() {
+            if line < n {
+                next[line].0 += gap;
+                next[line].1 += gap;
+            }
+        }
+    }
+    let stable = next
+        .iter()
+        .zip(previous.iter())
+        .all(|(now, was)| (now.0 - was.0).abs() <= 1 && (now.1 - was.1).abs() <= 1);
+    if !stable {
+        for (line, (now, was)) in next.iter().zip(previous.iter()).enumerate() {
+            if now.0 != was.0 {
+                set_line_vspace(&bbuf, line as i32, now.0);
+            }
+            if now.1 != was.1 {
+                set_line_vspace(&abuf, line as i32, now.1);
+            }
+        }
+        *align.extras.borrow_mut() = next;
+        align.settling.set(true);
+        let align_clear = align.clone();
+        glib::timeout_add_local_once(Duration::from_millis(50), move || {
+            align_clear.settling.set(false);
+        });
+    }
+    align.gap_px.set(gap);
+    apply_hunk_separators(before, after, align);
+    // Vspace tags may not be in line_yrange until the next layout pass.
+    let before_later = before.clone();
+    let after_later = after.clone();
+    let align_later = align.clone();
+    glib::idle_add_local_once(move || {
+        apply_hunk_separators(&before_later, &after_later, &align_later);
+    });
+    align.busy.set(false);
+}
+
+pub(crate) fn apply_hunk_separators(
+    before: &PreviewDiffView,
+    after: &PreviewDiffView,
+    align: &PreviewAlign,
+) {
+    if align.change_only.get() {
+        let ends = align.hunk_ends.borrow();
+        before.set_hunk_separators(true, &ends, align.gap_px.get());
+        after.set_hunk_separators(true, &ends, align.gap_px.get());
+    } else {
+        before.set_hunk_separators(false, &[], 0);
+        after.set_hunk_separators(false, &[], 0);
+    }
+}
+
+pub(crate) fn hunk_gap_height(
+    before: &sourceview5::View,
+    after: &sourceview5::View,
+    bbuf: &gtk::TextBuffer,
+    abuf: &gtk::TextBuffer,
+    extras: &[(i32, i32)],
+) -> i32 {
+    let row = single_row_height(before, bbuf, extras, true)
+        .max(single_row_height(after, abuf, extras, false))
+        .max(12);
+    row + HUNK_RULE_PX + row
+}
+
+pub(crate) fn single_row_height(
+    view: &sourceview5::View,
+    buffer: &gtk::TextBuffer,
+    extras: &[(i32, i32)],
+    before_side: bool,
+) -> i32 {
+    let mut best = 0;
+    let n = buffer.line_count().max(0) as usize;
+    for line in 0..n {
+        let Some(iter) = buffer.iter_at_line(line as i32) else {
+            continue;
+        };
+        let (_, height) = view.line_yrange(&iter);
+        if height <= 0 {
+            continue;
+        }
+        let extra = extras
+            .get(line)
+            .map(|pair| if before_side { pair.0 } else { pair.1 })
+            .unwrap_or(0);
+        let natural = natural_line_height(height, extra);
+        if natural > 0 && (best == 0 || natural < best) {
+            best = natural;
+        }
+    }
+    best
+}
+
+pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start == end {
+        return;
+    }
+    let table = buffer.tag_table();
+    let mut old = Vec::new();
+    table.foreach(|tag| {
+        if tag
+            .name()
+            .is_some_and(|name| name.starts_with("diff-vspace-"))
+        {
+            old.push(tag.clone());
+        }
+    });
+    for tag in old {
+        buffer.remove_tag(&tag, &start, &end);
+    }
+    if extra <= 0 {
+        return;
+    }
+    let extra = extra.clamp(1, 8000);
+    let name = format!("diff-vspace-{extra}");
+    let tag = match table.lookup(&name) {
+        Some(tag) => tag,
+        None => {
+            let tag = gtk::TextTag::builder()
+                .name(&name)
+                .pixels_below_lines(extra)
+                .build();
+            table.add(&tag);
+            tag
+        }
+    };
+    buffer.apply_tag(&tag, &start, &end);
+}

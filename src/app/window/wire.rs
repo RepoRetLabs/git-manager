@@ -1,0 +1,939 @@
+//! Session wiring after HistoryReload is built.
+
+#![allow(clippy::needless_borrow)]
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
+    reload.toggle_tools.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            let next = pane::tools_toggle(reload.tools_mode.get());
+            apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    reload.tools_toggle.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            let next = if button.is_active() {
+                pane::tools_open(reload.tools_mode.get())
+            } else {
+                pane::tools_hide(reload.tools_mode.get())
+            };
+            apply_tools_pane_mode(&reload, next);
+        }
+    ));
+    reload.tools_full.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.ignore_tools.get() {
+                return;
+            }
+            apply_tools_expanded(&reload, button.is_active());
+        }
+    ));
+    reload.tools_split.connect_show_sidebar_notify(clone!(
+        #[strong]
+        reload,
+        move |split| {
+            if split.shows_sidebar() {
+                tools_split_enable_content(split, reload.tools_mode.get());
+            }
+            if reload.ignore_tools.get() {
+                return;
+            }
+            if !split.shows_sidebar() && reload.tools_mode.get() != ToolsPaneMode::Hidden {
+                apply_tools_pane_mode(&reload, ToolsPaneMode::Hidden);
+            }
+        }
+    ));
+    reload.tools_split.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                    sync_tools_pane_width(&reload);
+                }
+            }
+        ),
+    );
+    reload.split.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                    sync_tools_pane_width(&reload);
+                }
+            }
+        ),
+    );
+    tools_new_tab.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| activate_new_tools_tab(&reload)
+    ));
+    reload.new_tools_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_new_tools_tab(&reload)
+    ));
+    reload.cycle_tools_session.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_cycle_tools_session(&reload)
+    ));
+    reload.tools_sessions.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| activate_cycle_tools_session(&reload)
+    ));
+    reload.tools_sessions_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let index = row.index();
+            if index < 0 {
+                return;
+            }
+            let repos = collect_tools_session_repos(&reload);
+            let Some(path) = repos.get(index as usize) else {
+                return;
+            };
+            let path = path.clone();
+            reload.tools_sessions_menu.popdown();
+            switch_tools_session(&reload, &path);
+        }
+    ));
+    reload.tools_tabs.connect_selected_page_notify(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.tools_ignore_tabs.get() {
+                return;
+            }
+            remember_tools_selected_tab(&reload);
+            grab_tools_terminal_focus(&reload);
+        }
+    ));
+    reload.tools_tabs.connect_close_page(clone!(
+        #[strong]
+        reload,
+        move |view, page| {
+            let remaining = pane::tools_tab_count_after_close(view.n_pages() as u32);
+            let serial = page
+                .keyword()
+                .as_deref()
+                .and_then(pane::tools_tab_id_serial);
+            view.close_page_finish(page, true);
+            if let Some(serial) = serial {
+                forget_tools_tab_serial(&reload, serial);
+                sync_tools_session_switcher(&reload);
+                sync_library_session_dots(&reload);
+            }
+            if pane::tools_close_last_hides(remaining) {
+                if pane::tools_reset_serial_on_last_close(
+                    remaining,
+                    reload.tools_park.n_pages() as u32,
+                ) {
+                    reload.tools_tab_serial.set(0);
+                    reload.tools_repo_last.borrow_mut().clear();
+                }
+                apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()));
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    reload.tools_park.connect_close_page(|view, page| {
+        view.close_page_finish(page, true);
+        glib::Propagation::Stop
+    });
+    reload.library_choose.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| pick_projects_folder_home(&reload)
+    ));
+    update_path_button(&reload);
+    reload.path_hint.connect_map(clone!(
+        #[strong]
+        reload,
+        move |_| sync_path_button_hint(&reload)
+    ));
+    reload.path_button.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            let open = button.is_active();
+            reload.picker_open.set(open);
+            reload.picker_panel.set_can_target(open);
+            sync_picker_a11y(&reload, open);
+            sync_path_button_hint(&reload);
+            if open {
+                picker_debug(|| "toggle open".to_string());
+                fill_library(&reload);
+                if !open_picker_dropdown(&reload) {
+                    picker_debug(|| "toggle open: placement failed, revert".to_string());
+                    button.set_active(false);
+                    return;
+                }
+                start_library_watches(&reload);
+                glib::idle_add_local_once(clone!(
+                    #[strong]
+                    reload,
+                    move || {
+                        if reload.picker_open.get() {
+                            size_picker_dropdown(&reload);
+                            start_library_watches(&reload);
+                            focus_picker_contents(&reload);
+                        }
+                    }
+                ));
+            } else {
+                picker_debug(|| "toggle close".to_string());
+                picker_clear_cursor(&reload);
+                close_picker_dropdown(&reload);
+                reload.path_button.grab_focus();
+                reload.library_monitors.borrow_mut().clear();
+                if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
+                    id.remove();
+                }
+            }
+        }
+    ));
+    let dismiss = gtk::GestureClick::new();
+    dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
+    dismiss.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |gesture, _, x, y| {
+            if !reload.picker_open.get() {
+                return;
+            }
+            let button = reload
+                .path_button
+                .compute_bounds(&reload.picker_host)
+                .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+            let list = reload
+                .picker_panel
+                .compute_bounds(&reload.picker_host)
+                .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+            if !click_closes_picker(x, y, button, list) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            reload.path_button.set_active(false);
+        }
+    ));
+    reload.picker_host.add_controller(dismiss);
+    reload.picker_host.connect_get_child_position(clone!(
+        #[strong]
+        reload,
+        move |_, child| {
+            if !child.has_css_class("picker-dropdown") {
+                return None;
+            }
+            let cached = reload.picker_alloc.get();
+            if cached.is_none() {
+                picker_debug(|| {
+                    "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
+                        .to_string()
+                });
+            }
+            let (x, y, w, h) = picker_overlay_rect(cached);
+            Some(gtk::gdk::Rectangle::new(x, y, w, h))
+        }
+    ));
+    if let Some(settings) = reload.settings.as_ref() {
+        settings.connect_changed(
+            Some(KEY_PROJECTS_FOLDER),
+            clone!(
+                #[strong]
+                reload,
+                move |_, _| {
+                    fill_library(&reload);
+                    update_path_button(&reload);
+                }
+            ),
+        );
+    }
+    wire_repo_tree(&reload);
+    reload.show_changes.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            apply_sidebar_mode(
+                &reload,
+                git::SidebarMode::Changes,
+                SidebarModeReason::UserClick,
+            );
+        }
+    ));
+    reload.show_history.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            apply_sidebar_mode(
+                &reload,
+                git::SidebarMode::History,
+                SidebarModeReason::UserClick,
+            );
+        }
+    ));
+    reload.show_github.connect_activate(|_, _| {});
+    reload.github_open_repo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::Open)
+    ));
+    reload.github_compare.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::Compare)
+    ));
+    reload.github_new_pr.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_browser_action(&reload, GithubBrowserKind::NewPullRequest)
+    ));
+    reload.github_refresh_repos.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true)
+    ));
+    reload.github_create_repo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| confirm_github_create(&reload)
+    ));
+    reload.github_refresh_pulls.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| refresh_github_pulls(&reload, github::GithubNetworkReason::UserRefresh)
+    ));
+    reload.github_refresh_issues.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| refresh_github_issues(&reload, github::GithubNetworkReason::UserRefresh)
+    ));
+    reload.github_open_pull.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| launch_github_pull(&reload)
+    ));
+    reload.github_home.pulls_heading.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if !reload.github_pulls_loaded.get() {
+                refresh_github_pulls(&reload, github::GithubNetworkReason::FirstEnter);
+            }
+        }
+    ));
+    reload.github_home.pulls_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            select_github_pull(&reload, action.title().as_str());
+        }
+    ));
+    reload.github_home.issues_heading.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if !reload.github_issues_loaded.get() {
+                refresh_github_issues(&reload, github::GithubNetworkReason::FirstEnter);
+            }
+        }
+    ));
+    reload.github_home.issues_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            select_github_issue(&reload, action.title().as_str());
+        }
+    ));
+    reload.github_home.repos_list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            confirm_github_clone(&reload, action.title().as_str());
+        }
+    ));
+    reload.library_github.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            confirm_github_clone(&reload, action.title().as_str());
+        }
+    ));
+    reload.changes.subject.buffer().connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(status) = reload.changes.last.borrow().as_ref() {
+                update_commit_sensitive(&reload, status);
+            }
+        }
+    ));
+    reload.commit_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| confirm_commit(&reload)
+    ));
+    reload.stage_all_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| stage_all_unstaged(&reload)
+    ));
+    reload.unstage_all_action.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| unstage_all_staged(&reload)
+    ));
+    let commit_keys = gtk::EventControllerKey::new();
+    commit_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    commit_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, mods| {
+            if composer_ctrl_enter(key, mods) {
+                reload.commit_action.activate(None);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    reload.changes.composer.add_controller(commit_keys);
+    reload.conflicts.list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(row) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            let Some(path) = row.subtitle() else {
+                return;
+            };
+            show_conflict_file(&reload, path.as_str());
+        }
+    ));
+    reload.conflicts.use_ours.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| fill_result_from_side(&reload, true)
+    ));
+    reload.conflicts.use_theirs.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| fill_result_from_side(&reload, false)
+    ));
+    reload.conflicts.write.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_write_resolution(&reload)
+    ));
+    reload.fetch.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| do_fetch(&reload)
+    ));
+    reload.push.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| confirm_push(&reload)
+    ));
+    reload.close_repository.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| request_leave_editor(&reload, PendingLeave::CloseRepo)
+    ));
+    reload.save_file.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            save_editor_file(&reload);
+        }
+    ));
+    reload.editor.save.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            save_editor_file(&reload);
+        }
+    ));
+    reload.editor.discard.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.editor.discard_edits();
+        }
+    ));
+    {
+        let save_file = reload.save_file.clone();
+        reload.editor.connect_dirty_changed(move |dirty| {
+            save_file.set_enabled(dirty);
+        });
+    }
+    reload.editor.connect_open_path(clone!(
+        #[strong]
+        reload,
+        move |rel, fragment| {
+            reload.editor.set_pending_fragment(fragment);
+            select_tree_path(&reload, rel, true);
+        }
+    ));
+    glib::timeout_add_local(
+        Duration::from_secs(1),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if reload.opened_repo.borrow().is_some() {
+                    refresh_changes(&reload);
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    reload.branches.connect_selected_notify(clone!(
+        #[strong]
+        reload,
+        move |dropdown| {
+            if reload.ignore_branch.get() {
+                return;
+            }
+            let Some(name) = dropdown_branch_name(dropdown) else {
+                return;
+            };
+            apply_branch_filter(&reload, &name);
+        }
+    ));
+}
+
+pub(crate) fn wire_window(
+    reload: &HistoryReload,
+    window: &adw::ApplicationWindow,
+    menu_button: &gtk::MenuButton,
+    header: &adw::HeaderBar,
+    restore: &gtk::Button,
+    files: &[gio::File],
+) {
+    let picker_keys = gtk::EventControllerKey::new();
+    picker_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    picker_keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, key, _, mods| {
+            if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
+                picker_debug(|| "escape closes picker".to_string());
+                reload.path_button.set_active(false);
+                return glib::Propagation::Stop;
+            }
+            if !reload.picker_open.get() {
+                return glib::Propagation::Proceed;
+            }
+            let restricting = picker_nav_restricting_mod(mods);
+            match picker_key_action(key, restricting) {
+                Some(PickerKeyAction::Nav(step)) => {
+                    picker_debug(|| format!("picker nav {step:?}"));
+                    picker_move_focus(&reload, step);
+                    glib::Propagation::Stop
+                }
+                Some(PickerKeyAction::Activate) => {
+                    picker_debug(|| "picker activate".to_string());
+                    picker_activate_cursor(&reload);
+                    glib::Propagation::Stop
+                }
+                None => {
+                    if let Some(ch) = picker_typeahead_char(key, restricting) {
+                        picker_run_typeahead(&reload, ch);
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                }
+            }
+        }
+    ));
+    window.add_controller(picker_keys);
+    #[allow(deprecated)]
+    window.set_help_overlay(Some(&chrome::shortcuts_window()));
+    if let Some(settings) = reload.settings.as_ref() {
+        let group = gio::SimpleActionGroup::new();
+        group.add_action(&settings.create_action(crate::settings::KEY_STYLE_VARIANT));
+        window.insert_action_group("settings", Some(&group));
+    }
+
+    {
+        let show_menu = gio::SimpleAction::new("show-primary-menu", None);
+        show_menu.connect_activate(clone!(
+            #[strong]
+            menu_button,
+            move |_, _| menu_button.popup()
+        ));
+        window.add_action(&show_menu);
+    }
+    {
+        let preferences = gio::SimpleAction::new("preferences", None);
+        let settings = reload.settings.clone();
+        preferences.connect_activate(clone!(
+            #[strong]
+            window,
+            #[strong]
+            settings,
+            move |_, _| {
+                if let Some(settings) = settings.as_ref() {
+                    crate::preferences::present(&window, settings);
+                }
+            }
+        ));
+        window.add_action(&preferences);
+    }
+    {
+        let open_repository = gio::SimpleAction::new("open-repository", None);
+        open_repository.connect_activate(clone!(
+            #[strong]
+            window,
+            #[strong]
+            reload,
+            move |_, _| pick_repository(&window, &reload)
+        ));
+        window.add_action(&open_repository);
+    }
+    {
+        let open_list = gio::SimpleAction::new("open-repository-list", None);
+        open_list.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| toggle_repository_list(&reload)
+        ));
+        window.add_action(&open_list);
+    }
+    {
+        let open_path =
+            gio::SimpleAction::new("open-repository-path", Some(&String::static_variant_type()));
+        open_path.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, param| {
+                let Some(path) = param.and_then(|value| value.str().map(str::to_string)) else {
+                    return;
+                };
+                load_history(Path::new(&path), &reload);
+            }
+        ));
+        window.add_action(&open_path);
+    }
+    {
+        let github_sign_in = gio::SimpleAction::new("github-sign-in", None);
+        github_sign_in.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| start_github_sign_in(&reload)
+        ));
+        window.add_action(&github_sign_in);
+    }
+    {
+        let github_sign_out = gio::SimpleAction::new("github-sign-out", None);
+        github_sign_out.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| do_github_sign_out(&reload)
+        ));
+        window.add_action(&github_sign_out);
+    }
+    window.add_action(&reload.fetch);
+    window.add_action(&reload.push);
+    window.add_action(&reload.close_repository);
+    window.add_action(&reload.save_file);
+    {
+        let md_view_preview = gio::SimpleAction::new("md-view-preview", None);
+        md_view_preview.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Preview)
+        ));
+        window.add_action(&md_view_preview);
+        let md_view_split = gio::SimpleAction::new("md-view-split", None);
+        md_view_split.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Split)
+        ));
+        window.add_action(&md_view_split);
+        let md_view_editor = gio::SimpleAction::new("md-view-editor", None);
+        md_view_editor.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Editor)
+        ));
+        window.add_action(&md_view_editor);
+    }
+    {
+        debug_assert_eq!(
+            workdir::tree_create_key(true, false, false, false, true),
+            Some(workdir::TreeCreate::File)
+        );
+        debug_assert_eq!(
+            workdir::tree_create_key(true, true, false, false, true),
+            Some(workdir::TreeCreate::Folder)
+        );
+        let tree_new_file = gio::SimpleAction::new("tree-new-file", None);
+        tree_new_file.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if reload.opened_repo.borrow().is_none() {
+                    return;
+                }
+                prompt_tree_create(&reload, false);
+            }
+        ));
+        window.add_action(&tree_new_file);
+        let tree_new_folder = gio::SimpleAction::new("tree-new-folder", None);
+        tree_new_folder.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if reload.opened_repo.borrow().is_none() {
+                    return;
+                }
+                prompt_tree_create(&reload, true);
+            }
+        ));
+        window.add_action(&tree_new_folder);
+    }
+    {
+        let find = gio::SimpleAction::new("find", None);
+        find.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.open_find();
+                }
+            }
+        ));
+        window.add_action(&find);
+    }
+    {
+        let replace = gio::SimpleAction::new("replace", None);
+        replace.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.open_replace();
+                }
+            }
+        ));
+        window.add_action(&replace);
+    }
+    {
+        let find_next = gio::SimpleAction::new("find-next", None);
+        find_next.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.find_next();
+                }
+            }
+        ));
+        window.add_action(&find_next);
+    }
+    {
+        let find_prev = gio::SimpleAction::new("find-prev", None);
+        find_prev.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if editor_search_available(&reload) {
+                    reload.editor.find_prev();
+                }
+            }
+        ));
+        window.add_action(&find_prev);
+    }
+    window.add_action(&reload.toggle_history);
+    window.add_action(&reload.toggle_tools);
+    window.add_action(&reload.new_tools_tab);
+    window.add_action(&reload.cycle_tools_session);
+    window.add_action(&reload.show_changes);
+    window.add_action(&reload.show_history);
+    window.add_action(&reload.show_github);
+    window.add_action(&reload.github_open_repo);
+    window.add_action(&reload.github_compare);
+    window.add_action(&reload.github_new_pr);
+    window.add_action(&reload.github_refresh_repos);
+    window.add_action(&reload.github_create_repo);
+    window.add_action(&reload.github_refresh_pulls);
+    window.add_action(&reload.github_refresh_issues);
+    window.add_action(&reload.github_open_pull);
+    window.add_action(&reload.commit_action);
+    window.add_action(&reload.stage_all_action);
+    window.add_action(&reload.unstage_all_action);
+    let changes_keys = gtk::EventControllerKey::new();
+    changes_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    changes_keys.connect_key_pressed(clone!(
+        #[strong]
+        window,
+        #[strong]
+        reload,
+        move |_, key, _, mods| handle_sidebar_key(&window, &reload, key, mods)
+    ));
+    window.add_controller(changes_keys);
+    window.connect_notify_local(Some("focus-widget"), move |window, _| {
+        let in_tools = gtk::prelude::RootExt::focus(window)
+            .is_some_and(|widget| focus_is_tools_widget(&widget));
+        sync_sidebar_accels_for_tools_focus(window, in_tools);
+    });
+    install_fullscreen_actions(&window);
+    wire_fullscreen_chrome(&window, &header, &restore);
+
+    let deselect = gtk::GestureClick::new();
+    deselect.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let stack = reload.stack.clone();
+    deselect.connect_pressed(clone!(
+        #[strong]
+        stack,
+        #[strong]
+        reload,
+        move |_, _, x, y| {
+            let Some(picked) = stack.pick(x, y, gtk::PickFlags::DEFAULT) else {
+                return;
+            };
+            if widget_has_css_ancestor(&picked, "commit-file") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "expander") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "history-list") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "changes-composer") {
+                return;
+            }
+            if widget_has_css_ancestor(&picked, "change-stage-all") {
+                return;
+            }
+            if !widget_has_css_ancestor(&picked, "history-panel") {
+                return;
+            }
+            clear_sidebar_file_preview(&reload);
+        }
+    ));
+    reload.stack.add_controller(deselect);
+
+    if !files.is_empty() {
+        open_files(&window, files);
+    }
+
+    window.connect_map(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            fill_library(&reload);
+            sync_path_button_hint(&reload);
+        }
+    ));
+
+    window.connect_is_active_notify(clone!(
+        #[strong]
+        reload,
+        move |window| {
+            sync_path_button_hint(&reload);
+            if window.is_active() && reload.opened_repo.borrow().is_some() {
+                refresh_changes(&reload);
+            }
+        }
+    ));
+    window.connect_fullscreened_notify(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.picker_open.get() {
+                size_picker_dropdown(&reload);
+            }
+        }
+    ));
+    window.connect_realize(clone!(
+        #[strong]
+        reload,
+        move |window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            surface.connect_layout(clone!(
+                #[strong]
+                reload,
+                move |_, _, _| {
+                    if reload.picker_open.get() {
+                        size_picker_dropdown(&reload);
+                    }
+                }
+            ));
+        }
+    ));
+}

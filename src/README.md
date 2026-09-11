@@ -22,7 +22,7 @@ Programming source home ([files.md](../kit/rules/files.md)). `src/build/` and `s
 | Path | Function |
 |------|----------|
 | `main.rs` | AdwApplication entry; `git-mgr` binary |
-| `app/` | Identity, chrome, window shell, settings, theme |
+| `app/` | Identity, chrome, settings, theme, window shell (`window/` noun leaves) |
 | `git/` | Local git2 walk, status, restore, commit, conflicts |
 | `github/` | Device-flow Sign in, REST/GraphQL, libsecret |
 | `worktree/` | Jailed file tree and single-pane editor |

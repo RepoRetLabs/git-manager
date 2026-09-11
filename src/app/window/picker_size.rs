@@ -1,0 +1,955 @@
+//! Picker geometry tests.
+#![cfg(test)]
+use std::cell::Cell;
+
+use super::*;
+use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
+
+#[test]
+fn picker_height_cap_prefers_room_when_tighter_than_90() {
+    assert_eq!(picker_height_cap(640, 50), 574);
+}
+
+#[test]
+fn picker_height_cap_small_window_room_wins() {
+    assert_eq!(picker_height_cap(400, 50), 334);
+}
+
+#[test]
+fn picker_height_cap_prefers_90_when_room_is_larger() {
+    assert_eq!(picker_height_cap(1000, 50), 900);
+}
+
+#[test]
+fn picker_height_cap_zero_or_negative_window_is_one() {
+    assert_eq!(picker_height_cap(0, 50), 1);
+    assert_eq!(picker_height_cap(-10, 50), 1);
+}
+
+#[test]
+fn picker_alloc_height_hugs_short_content() {
+    assert_eq!(picker_alloc_height(100, 500), 100);
+}
+
+#[test]
+fn picker_alloc_height_caps_tall_content() {
+    assert_eq!(picker_alloc_height(800, 500), 500);
+}
+
+#[test]
+fn picker_alloc_width_is_dropdown_not_button() {
+    assert_eq!(picker_alloc_width(), PICKER_DROPDOWN_WIDTH_PX);
+    assert_ne!(picker_alloc_width(), PATH_BUTTON_WIDTH_PX);
+}
+
+#[test]
+fn overlay_margin_top_is_button_bottom_not_content_origin() {
+    assert_eq!(overlay_margin_top(48.0, 0.0), 48 - PICKER_JOIN_OVERLAP_PX);
+    assert_ne!(overlay_margin_top(48.0, 0.0), 0);
+}
+
+#[test]
+fn overlay_margin_top_tucks_under_the_button() {
+    assert_eq!(overlay_margin_top(48.0, 0.0), 47);
+}
+
+#[test]
+fn picker_placement_sits_under_the_button_not_at_origin() {
+    let (x, y, width, height) =
+        picker_placement(640, 400.0, 8.0, PATH_BUTTON_WIDTH_PX as f32, 36.0, 100)
+            .expect("sized window");
+    assert_eq!(
+        x,
+        picker_align_x(400.0, PATH_BUTTON_WIDTH_PX as f32, PICKER_DROPDOWN_WIDTH_PX)
+    );
+    assert_eq!(y, 8 + 36 - PICKER_JOIN_OVERLAP_PX);
+    assert_ne!(y, 0);
+    assert_eq!(width, PICKER_DROPDOWN_WIDTH_PX);
+    assert_eq!(height, 100);
+}
+
+#[test]
+fn picker_placement_rejects_zero_window() {
+    assert!(picker_placement(0, 400.0, 8.0, 200.0, 36.0, 100).is_none());
+}
+
+#[test]
+fn picker_placement_keeps_dropdown_width_when_button_is_narrow() {
+    let (x, _, width, _) = picker_placement(640, 200.0, 8.0, PATH_BUTTON_WIDTH_PX as f32, 36.0, 50)
+        .expect("sized window");
+    assert_eq!(width, PICKER_DROPDOWN_WIDTH_PX);
+    assert_eq!(
+        x,
+        picker_align_x(200.0, PATH_BUTTON_WIDTH_PX as f32, PICKER_DROPDOWN_WIDTH_PX)
+    );
+}
+
+#[test]
+fn picker_align_x_centers_dropdown_on_narrower_button() {
+    assert_eq!(picker_align_x(100.0, 400.0, 400), 100);
+    assert_eq!(picker_align_x(100.0, 240.0, 400), 20);
+    assert_eq!(picker_align_x(100.0, 500.0, 400), 150);
+    assert_eq!(picker_align_x(10.0, 800.0, 400), 210);
+}
+
+#[test]
+fn picker_align_x_same_width_keeps_button_origin() {
+    assert_eq!(picker_align_x(400.0, 200.0, 200), 400);
+    assert_eq!(picker_align_x(0.0, 400.0, 400), 0);
+}
+
+#[test]
+fn picker_overlay_rect_empty_cache_is_one_pixel_not_full_window() {
+    assert_eq!(picker_overlay_rect(None), (0, 0, 1, 1));
+}
+
+#[test]
+fn picker_overlay_rect_uses_cache() {
+    assert_eq!(
+        picker_overlay_rect(Some((400, 43, 200, 120))),
+        (400, 43, 200, 120)
+    );
+}
+
+#[test]
+fn picker_cache_put_skips_relayout_when_unchanged() {
+    let cache = Cell::new(None);
+    assert!(picker_cache_put(&cache, (10, 20, 200, 100)));
+    assert!(!picker_cache_put(&cache, (10, 20, 200, 100)));
+    assert!(picker_cache_put(&cache, (10, 21, 200, 100)));
+    assert_eq!(cache.get(), Some((10, 21, 200, 100)));
+}
+
+#[test]
+fn picker_height_frame_never_zero() {
+    assert_eq!(picker_height_frame(0.0), 1);
+    assert_eq!(picker_height_frame(0.4), 1);
+    assert_eq!(picker_height_frame(1.0), 1);
+    assert_eq!(picker_height_frame(220.6), 221);
+}
+
+#[test]
+fn path_button_hint_only_when_no_repository() {
+    assert!(path_button_shows_empty_hint(false, false, true));
+    assert!(!path_button_shows_empty_hint(true, false, true));
+    assert!(!path_button_shows_empty_hint(false, true, true));
+    assert!(!path_button_shows_empty_hint(true, true, true));
+    assert!(!path_button_shows_empty_hint(false, false, false));
+}
+
+#[test]
+fn path_hint_pulse_waits_until_mapped() {
+    assert!(!path_hint_plays_when(false, true));
+    assert!(!path_hint_plays_when(true, false));
+    assert!(path_hint_plays_when(true, true));
+    assert!(!path_hint_plays_when(false, false));
+}
+
+#[test]
+fn picker_escape_closes_only_when_open() {
+    assert!(picker_escape_should_close(true, true));
+    assert!(!picker_escape_should_close(false, true));
+    assert!(!picker_escape_should_close(true, false));
+    assert!(!picker_escape_should_close(false, false));
+}
+
+#[test]
+fn repo_chrome_hidden_until_a_repository_is_open() {
+    assert!(!repo_chrome_visible(false));
+    assert!(repo_chrome_visible(true));
+}
+
+#[test]
+fn sidebar_width_preset_is_unified() {
+    assert_eq!(
+        sidebar_width_preset(SidebarMode::History),
+        sidebar_width_preset(SidebarMode::Changes)
+    );
+    assert_eq!(
+        sidebar_width_preset(SidebarMode::GitHub),
+        sidebar_width_preset(SidebarMode::Changes)
+    );
+    assert_eq!(
+        sidebar_width_preset(SidebarMode::GitHub),
+        (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
+    );
+    assert_eq!(
+        sidebar_width_preset(SidebarMode::History),
+        (SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_FRACTION)
+    );
+    assert_eq!(SIDEBAR_MIN, 240.0);
+    assert_eq!(SIDEBAR_MAX, 300.0);
+    assert_eq!(SIDEBAR_FRACTION, 0.27);
+}
+
+#[test]
+fn sidebar_slide_changes_to_history_is_up() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::Changes, SidebarMode::History),
+        SidebarSlide::Up
+    );
+}
+
+#[test]
+fn sidebar_slide_history_to_changes_is_down() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::History, SidebarMode::Changes),
+        SidebarSlide::Down
+    );
+}
+
+#[test]
+fn sidebar_slide_same_mode_is_none() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::Changes, SidebarMode::Changes),
+        SidebarSlide::None
+    );
+    assert_eq!(
+        sidebar_slide(SidebarMode::History, SidebarMode::History),
+        SidebarSlide::None
+    );
+    assert_eq!(
+        sidebar_slide(SidebarMode::GitHub, SidebarMode::GitHub),
+        SidebarSlide::None
+    );
+}
+
+#[test]
+fn sidebar_slide_github_to_changes_is_up() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::GitHub, SidebarMode::Changes),
+        SidebarSlide::Up
+    );
+}
+
+#[test]
+fn sidebar_slide_changes_to_github_is_down() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::Changes, SidebarMode::GitHub),
+        SidebarSlide::Down
+    );
+}
+
+#[test]
+fn sidebar_slide_github_history_skip_is_none() {
+    assert_eq!(
+        sidebar_slide(SidebarMode::GitHub, SidebarMode::History),
+        SidebarSlide::None
+    );
+    assert_eq!(
+        sidebar_slide(SidebarMode::History, SidebarMode::GitHub),
+        SidebarSlide::None
+    );
+}
+
+#[test]
+fn sidebar_neighbor_steps_one_mode() {
+    assert_eq!(
+        sidebar_neighbor(SidebarMode::GitHub, SidebarDir::Down),
+        Some(SidebarMode::Changes)
+    );
+    assert_eq!(
+        sidebar_neighbor(SidebarMode::Changes, SidebarDir::Up),
+        Some(SidebarMode::GitHub)
+    );
+    assert_eq!(
+        sidebar_neighbor(SidebarMode::Changes, SidebarDir::Down),
+        Some(SidebarMode::History)
+    );
+    assert_eq!(
+        sidebar_neighbor(SidebarMode::History, SidebarDir::Up),
+        Some(SidebarMode::Changes)
+    );
+    assert_eq!(sidebar_neighbor(SidebarMode::GitHub, SidebarDir::Up), None);
+    assert_eq!(
+        sidebar_neighbor(SidebarMode::History, SidebarDir::Down),
+        None
+    );
+}
+
+#[test]
+fn sidebar_content_child_github_is_github() {
+    assert_eq!(sidebar_content_child(SidebarMode::GitHub), "github");
+    assert_eq!(sidebar_content_child(SidebarMode::Changes), "preview");
+    assert_eq!(sidebar_content_child(SidebarMode::History), "preview");
+    assert_eq!(sidebar_stack_child(SidebarMode::GitHub), "changes");
+    assert_eq!(sidebar_stack_child(SidebarMode::Changes), "changes");
+    assert_eq!(sidebar_stack_child(SidebarMode::History), "changes");
+}
+
+#[test]
+fn sidebar_step_keeps_mode_when_neighbor_none() {
+    assert_eq!(
+        sidebar_step(SidebarMode::GitHub, SidebarDir::Up),
+        SidebarMode::GitHub
+    );
+    assert_eq!(
+        sidebar_step(SidebarMode::History, SidebarDir::Down),
+        SidebarMode::History
+    );
+    assert_eq!(
+        sidebar_step(SidebarMode::Changes, SidebarDir::Up),
+        SidebarMode::GitHub
+    );
+    assert_eq!(
+        sidebar_step(SidebarMode::Changes, SidebarDir::Down),
+        SidebarMode::History
+    );
+}
+
+#[test]
+fn list_nav_index_steps_and_clamps() {
+    assert_eq!(list_nav_index(0, None, None, 1), None);
+    assert_eq!(list_nav_index(3, None, None, 1), Some(0));
+    assert_eq!(list_nav_index(3, None, None, -1), Some(2));
+    assert_eq!(list_nav_index(10, None, None, 4), Some(3));
+    assert_eq!(list_nav_index(10, None, None, -4), Some(6));
+    assert_eq!(list_nav_index(3, Some(0), Some(0), 1), Some(1));
+    assert_eq!(list_nav_index(3, Some(0), Some(0), -1), Some(0));
+    assert_eq!(list_nav_index(3, Some(2), Some(2), 1), Some(2));
+    assert_eq!(list_nav_index(3, Some(1), Some(1), -1), Some(0));
+}
+
+#[test]
+fn list_nav_index_continues_from_cursor_after_deselect() {
+    assert_eq!(list_nav_index(4, None, Some(2), 1), Some(3));
+    assert_eq!(list_nav_index(4, None, Some(2), -1), Some(1));
+    assert_eq!(list_nav_index(4, None, Some(0), -1), Some(0));
+    assert_eq!(list_nav_index(4, None, Some(3), 1), Some(3));
+    assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
+    assert_eq!(list_nav_index(4, None, None, 1), Some(0));
+    assert_eq!(list_nav_index(4, None, None, -1), Some(3));
+}
+
+#[test]
+fn sidebar_nav_len_is_row_count() {
+    assert_eq!(changes_nav_len(0), 0);
+    assert_eq!(changes_nav_len(3), 3);
+    assert_eq!(history_nav_len(0), 0);
+    assert_eq!(history_nav_len(5), 5);
+    assert_eq!(list_nav_index(4, Some(2), Some(2), 1), Some(3));
+    assert_eq!(list_nav_index(4, Some(3), Some(3), 1), Some(3));
+    assert_eq!(list_nav_index(4, Some(3), Some(3), -1), Some(2));
+    assert_eq!(list_nav_index(6, Some(0), Some(0), 1), Some(1));
+    assert_eq!(list_nav_index(6, Some(1), Some(1), -1), Some(0));
+}
+
+#[test]
+fn changes_nav_stays_in_files() {
+    let n = 3;
+    let len = changes_nav_len(n);
+    assert_eq!(len, n);
+    assert_eq!(list_nav_home(len, false), Some(0));
+    assert_eq!(list_nav_end(len, false), Some(n - 1));
+    assert_eq!(changes_step(len, None, None, 1), Some(0));
+    assert_eq!(changes_step(len, Some(0), Some(0), 1), Some(1));
+    assert_eq!(changes_step(len, Some(n - 1), Some(n - 1), 1), Some(n - 1));
+}
+
+#[test]
+fn history_step_from_none_down_selects_first_commit() {
+    assert_eq!(history_step(5, None, None, 1), Some(0));
+    assert_eq!(history_step(5, None, None, 3), Some(2));
+    assert_eq!(history_step(5, Some(1), Some(1), 1), Some(2));
+    assert_eq!(history_step(5, None, None, -1), Some(4));
+    assert_eq!(history_step(5, Some(0), Some(0), 1), Some(1));
+    assert_eq!(history_step(1, None, None, 1), Some(0));
+}
+
+#[test]
+fn list_nav_home_and_end_skip_switcher() {
+    assert_eq!(list_nav_home(6, true), Some(1));
+    assert_eq!(list_nav_home(1, true), Some(0));
+    assert_eq!(list_nav_home(4, false), Some(0));
+    assert_eq!(list_nav_end(6, false), Some(5));
+    assert_eq!(list_nav_end(4, true), Some(2));
+    assert_eq!(list_nav_end(1, true), Some(0));
+    assert_eq!(list_nav_home(0, true), None);
+    assert_eq!(list_nav_end(0, false), None);
+}
+
+#[test]
+fn sidebar_page_step_uses_viewport_or_fallback() {
+    assert_eq!(sidebar_page_step(360, 36), 10);
+    assert_eq!(sidebar_page_step(36, 36), 1);
+    assert_eq!(sidebar_page_step(0, 36), SIDEBAR_PAGE_FALLBACK);
+    assert_eq!(sidebar_page_step(20, 36), SIDEBAR_PAGE_FALLBACK);
+    assert_eq!(sidebar_row_height(40), 40);
+    assert_eq!(sidebar_row_height(200), SIDEBAR_ROW_PX);
+    assert_eq!(sidebar_row_height(0), SIDEBAR_ROW_PX);
+}
+
+#[test]
+fn history_nav_items_include_files_only_when_expanded() {
+    let items = history_nav_items_from(&[false, true, false], &[2, 3, 1]);
+    assert_eq!(
+        items,
+        vec![
+            HistoryCursor {
+                commit: 0,
+                file: None
+            },
+            HistoryCursor {
+                commit: 1,
+                file: None
+            },
+            HistoryCursor {
+                commit: 1,
+                file: Some(0)
+            },
+            HistoryCursor {
+                commit: 1,
+                file: Some(1)
+            },
+            HistoryCursor {
+                commit: 1,
+                file: Some(2)
+            },
+            HistoryCursor {
+                commit: 2,
+                file: None
+            },
+        ]
+    );
+}
+
+#[test]
+fn history_escape_steps_out_one_level() {
+    assert_eq!(
+        history_escape_kind(true, true),
+        Some(HistoryEscape::DeselectFile)
+    );
+    assert_eq!(
+        history_escape_kind(false, true),
+        Some(HistoryEscape::Collapse)
+    );
+    assert_eq!(history_escape_kind(false, false), None);
+    assert_eq!(
+        history_escape_kind(true, false),
+        Some(HistoryEscape::DeselectFile)
+    );
+}
+
+#[test]
+fn history_right_expands_then_enters_first_file() {
+    assert_eq!(
+        history_right_kind(false, false, 2),
+        Some(HistoryDrill::Expand)
+    );
+    assert_eq!(
+        history_right_kind(false, true, 2),
+        Some(HistoryDrill::FirstFile)
+    );
+    assert_eq!(history_right_kind(false, true, 0), None);
+    assert_eq!(history_right_kind(true, true, 2), None);
+}
+
+#[test]
+fn history_enter_reselects_file_or_expands() {
+    assert_eq!(
+        history_activate_kind(true, true, 2),
+        Some(HistoryDrill::SelectFile)
+    );
+    assert_eq!(
+        history_activate_kind(false, false, 2),
+        Some(HistoryDrill::Expand)
+    );
+    assert_eq!(
+        history_activate_kind(false, true, 2),
+        Some(HistoryDrill::FirstFile)
+    );
+}
+
+#[test]
+fn sidebar_key_maps_arrows_plus_minus_and_tree_keys() {
+    let none = gtk::gdk::ModifierType::empty();
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Down, none, false),
+        Some(SidebarKey::Next)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Up, none, false),
+        Some(SidebarKey::Prev)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::plus, none, false),
+        Some(SidebarKey::Stage)
+    );
+    assert_eq!(
+        sidebar_key(
+            gtk::gdk::Key::equal,
+            gtk::gdk::ModifierType::SHIFT_MASK,
+            false
+        ),
+        Some(SidebarKey::Stage)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::minus, none, false),
+        Some(SidebarKey::Unstage)
+    );
+    assert_eq!(sidebar_key(gtk::gdk::Key::Down, none, true), None);
+    assert_eq!(
+        sidebar_key(
+            gtk::gdk::Key::plus,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+            false
+        ),
+        None
+    );
+    assert_eq!(
+        sidebar_key(
+            gtk::gdk::Key::bracketleft,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+            false
+        ),
+        None
+    );
+    assert_eq!(
+        sidebar_key(
+            gtk::gdk::Key::bracketright,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+            false
+        ),
+        None
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Escape, none, false),
+        Some(SidebarKey::Escape)
+    );
+    assert_eq!(sidebar_key(gtk::gdk::Key::Escape, none, true), None);
+    assert_eq!(
+        sidebar_key(
+            gtk::gdk::Key::Escape,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+            false
+        ),
+        None
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Right, none, false),
+        Some(SidebarKey::Expand)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Left, none, false),
+        Some(SidebarKey::Collapse)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Return, none, false),
+        Some(SidebarKey::Activate)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::KP_Down, none, false),
+        Some(SidebarKey::Next)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Page_Down, none, false),
+        Some(SidebarKey::PageNext)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Page_Up, none, false),
+        Some(SidebarKey::PagePrev)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::Home, none, false),
+        Some(SidebarKey::First)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::End, none, false),
+        Some(SidebarKey::Last)
+    );
+    assert_eq!(
+        sidebar_key(gtk::gdk::Key::KP_Home, none, false),
+        Some(SidebarKey::First)
+    );
+    assert_eq!(sidebar_key(gtk::gdk::Key::Home, none, true), None);
+    assert_eq!(sidebar_key(gtk::gdk::Key::F4, none, false), None);
+}
+
+#[test]
+fn sidebar_file_is_selected_follows_mode() {
+    assert!(sidebar_file_is_selected(SidebarMode::Changes, true, false));
+    assert!(!sidebar_file_is_selected(SidebarMode::Changes, false, true));
+    assert!(sidebar_file_is_selected(SidebarMode::History, false, true));
+    assert!(!sidebar_file_is_selected(SidebarMode::History, true, false));
+    assert!(!sidebar_file_is_selected(SidebarMode::GitHub, true, true));
+}
+
+#[test]
+fn composer_ctrl_enter_is_control_return() {
+    assert!(composer_ctrl_enter(
+        gtk::gdk::Key::Return,
+        gtk::gdk::ModifierType::CONTROL_MASK
+    ));
+    assert!(composer_ctrl_enter(
+        gtk::gdk::Key::KP_Enter,
+        gtk::gdk::ModifierType::CONTROL_MASK
+    ));
+    assert!(!composer_ctrl_enter(
+        gtk::gdk::Key::Return,
+        gtk::gdk::ModifierType::empty()
+    ));
+    assert!(!composer_ctrl_enter(
+        gtk::gdk::Key::Return,
+        gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK
+    ));
+}
+
+#[test]
+fn comment_backspace_deletes_selection_instead_of_leaving() {
+    assert!(comment_backspace_moves_to_subject(0, false));
+    assert!(!comment_backspace_moves_to_subject(0, true));
+    assert!(!comment_backspace_moves_to_subject(4, false));
+    assert!(!comment_backspace_moves_to_subject(4, true));
+}
+
+#[test]
+fn sidebar_mode_animates_only_user_click() {
+    assert!(sidebar_mode_animates(SidebarModeReason::UserClick));
+    assert!(!sidebar_mode_animates(SidebarModeReason::OpenRepo));
+    assert!(!sidebar_mode_animates(SidebarModeReason::Unload));
+    assert!(!sidebar_mode_animates(SidebarModeReason::Programmatic));
+}
+
+#[test]
+fn sidebar_live_target_clean_goes_to_history() {
+    assert_eq!(
+        sidebar_live_target(SidebarMode::History, false, false),
+        None
+    );
+    assert_eq!(sidebar_live_target(SidebarMode::History, false, true), None);
+    assert_eq!(
+        sidebar_live_target(SidebarMode::Changes, false, false),
+        Some(SidebarMode::History)
+    );
+    assert_eq!(
+        sidebar_live_target(SidebarMode::Changes, false, true),
+        Some(SidebarMode::History)
+    );
+}
+
+#[test]
+fn sidebar_live_target_work_switches_history_only_when_idle() {
+    assert_eq!(sidebar_live_target(SidebarMode::Changes, true, false), None);
+    assert_eq!(sidebar_live_target(SidebarMode::Changes, true, true), None);
+    assert_eq!(
+        sidebar_live_target(SidebarMode::History, true, false),
+        Some(SidebarMode::Changes)
+    );
+    assert_eq!(sidebar_live_target(SidebarMode::History, true, true), None);
+}
+
+#[test]
+fn sidebar_live_target_github_stays() {
+    assert_eq!(sidebar_live_target(SidebarMode::GitHub, false, false), None);
+    assert_eq!(sidebar_live_target(SidebarMode::GitHub, false, true), None);
+    assert_eq!(sidebar_live_target(SidebarMode::GitHub, true, false), None);
+    assert_eq!(sidebar_live_target(SidebarMode::GitHub, true, true), None);
+    assert_ne!(
+        sidebar_live_target(SidebarMode::History, true, false),
+        Some(SidebarMode::GitHub)
+    );
+    assert_ne!(
+        sidebar_live_target(SidebarMode::Changes, false, false),
+        Some(SidebarMode::GitHub)
+    );
+}
+
+#[test]
+fn sidebar_inspecting_includes_history_cursor() {
+    assert!(!sidebar_is_inspecting_state(false, false, false, false));
+    assert!(sidebar_is_inspecting_state(true, false, false, false));
+    assert!(sidebar_is_inspecting_state(false, true, false, false));
+    assert!(sidebar_is_inspecting_state(false, false, true, false));
+    assert!(sidebar_is_inspecting_state(false, false, false, true));
+}
+
+#[test]
+fn sidebar_stack_transition_maps_slide() {
+    assert_eq!(
+        sidebar_stack_transition(SidebarSlide::Up),
+        gtk::StackTransitionType::SlideUp
+    );
+    assert_eq!(
+        sidebar_stack_transition(SidebarSlide::Down),
+        gtk::StackTransitionType::SlideDown
+    );
+    assert_eq!(
+        sidebar_stack_transition(SidebarSlide::None),
+        gtk::StackTransitionType::None
+    );
+}
+
+fn status_entry(
+    path: &str,
+    staged: Option<StatusKind>,
+    unstaged: Option<StatusKind>,
+) -> StatusEntry {
+    StatusEntry {
+        path: path.to_string(),
+        staged,
+        unstaged,
+    }
+}
+
+#[test]
+fn change_preview_side_keeps_last_when_still_present() {
+    let entry = status_entry(
+        "a.txt",
+        Some(StatusKind::Modified),
+        Some(StatusKind::Modified),
+    );
+    assert_eq!(
+        change_preview_side(&entry, StatusSide::Staged),
+        Some(StatusSide::Staged)
+    );
+    assert_eq!(
+        change_preview_side(&entry, StatusSide::Unstaged),
+        Some(StatusSide::Unstaged)
+    );
+}
+
+#[test]
+fn change_preview_side_follows_path_after_stage() {
+    let entry = status_entry("a.txt", Some(StatusKind::Modified), None);
+    assert_eq!(
+        change_preview_side(&entry, StatusSide::Unstaged),
+        Some(StatusSide::Staged)
+    );
+}
+
+#[test]
+fn change_preview_side_skips_conflicted() {
+    let entry = status_entry(
+        "a.txt",
+        Some(StatusKind::Conflicted),
+        Some(StatusKind::Conflicted),
+    );
+    assert_eq!(change_preview_side(&entry, StatusSide::Unstaged), None);
+}
+
+fn conflict_file(path: &str) -> ConflictFile {
+    ConflictFile {
+        path: path.to_string(),
+        binary: false,
+    }
+}
+
+#[test]
+fn next_conflict_path_keeps_current_if_listed() {
+    let files = [conflict_file("a.txt"), conflict_file("b.txt")];
+    assert_eq!(next_conflict_path(&files, Some("b.txt")), Some("b.txt"));
+}
+
+#[test]
+fn next_conflict_path_falls_back_to_first() {
+    let files = [conflict_file("a.txt"), conflict_file("b.txt")];
+    assert_eq!(next_conflict_path(&files, Some("gone.txt")), Some("a.txt"));
+    assert_eq!(next_conflict_path(&files, None), Some("a.txt"));
+    assert_eq!(next_conflict_path(&[], Some("a.txt")), None);
+}
+
+#[test]
+fn conflict_helper_heading_singular_and_plural() {
+    assert_eq!(conflict_helper_heading(1), "Resolve 1 merge conflict");
+    assert_eq!(conflict_helper_heading(2), "Resolve 2 merge conflicts");
+}
+
+#[test]
+fn overlay_margin_top_subtracts_host() {
+    assert_eq!(overlay_margin_top(80.0, 10.0), 70 - PICKER_JOIN_OVERLAP_PX);
+}
+
+#[test]
+fn overlay_margin_top_clamps_negative() {
+    assert_eq!(overlay_margin_top(5.0, 10.0), 0);
+}
+
+#[test]
+fn overlay_margin_start_button_right_of_host() {
+    assert_eq!(overlay_margin_start(400.0, 0.0), 400);
+}
+
+#[test]
+fn overlay_margin_start_aligned_is_zero() {
+    assert_eq!(overlay_margin_start(10.0, 10.0), 0);
+}
+
+#[test]
+fn overlay_margin_start_clamps_negative() {
+    assert_eq!(overlay_margin_start(5.0, 10.0), 0);
+}
+
+#[test]
+fn point_in_rect_inside() {
+    assert!(point_in_rect(10.0, 15.0, 0.0, 0.0, 20.0, 30.0));
+}
+
+#[test]
+fn point_in_rect_on_edge() {
+    assert!(point_in_rect(0.0, 0.0, 0.0, 0.0, 20.0, 30.0));
+    assert!(point_in_rect(20.0, 30.0, 0.0, 0.0, 20.0, 30.0));
+    assert!(point_in_rect(0.0, 15.0, 0.0, 0.0, 20.0, 30.0));
+    assert!(point_in_rect(20.0, 0.0, 0.0, 0.0, 20.0, 30.0));
+}
+
+#[test]
+fn point_in_rect_outside() {
+    assert!(!point_in_rect(-0.1, 15.0, 0.0, 0.0, 20.0, 30.0));
+    assert!(!point_in_rect(20.1, 15.0, 0.0, 0.0, 20.0, 30.0));
+    assert!(!point_in_rect(10.0, -0.1, 0.0, 0.0, 20.0, 30.0));
+    assert!(!point_in_rect(10.0, 30.1, 0.0, 0.0, 20.0, 30.0));
+}
+
+#[test]
+fn click_on_button_does_not_close() {
+    let button = Some((200.0, 8.0, 200.0, 36.0));
+    let list = Some((200.0, 44.0, 200.0, 120.0));
+    assert!(!click_closes_picker(250.0, 20.0, button, list));
+}
+
+#[test]
+fn click_on_list_does_not_close() {
+    let button = Some((200.0, 8.0, 200.0, 36.0));
+    let list = Some((200.0, 44.0, 200.0, 120.0));
+    assert!(!click_closes_picker(250.0, 80.0, button, list));
+}
+
+#[test]
+fn click_outside_button_and_list_closes() {
+    let button = Some((200.0, 8.0, 200.0, 36.0));
+    let list = Some((200.0, 44.0, 200.0, 120.0));
+    assert!(click_closes_picker(10.0, 80.0, button, list));
+}
+
+#[test]
+fn click_does_not_close_when_button_bounds_missing() {
+    let list = Some((200.0, 44.0, 200.0, 120.0));
+    assert!(!click_closes_picker(10.0, 80.0, None, list));
+}
+
+#[test]
+fn click_does_not_close_when_list_bounds_missing() {
+    let button = Some((200.0, 8.0, 200.0, 36.0));
+    assert!(!click_closes_picker(10.0, 80.0, button, None));
+}
+
+#[test]
+fn picker_nav_index_empty_is_none() {
+    assert_eq!(picker_nav_index(0, None, PickerNav::Next), None);
+    assert_eq!(picker_nav_index(0, Some(0), PickerNav::Prev), None);
+}
+
+#[test]
+fn picker_nav_index_moves_and_stops_at_ends() {
+    assert_eq!(picker_nav_index(4, None, PickerNav::Next), Some(0));
+    assert_eq!(picker_nav_index(4, None, PickerNav::Prev), Some(0));
+    assert_eq!(picker_nav_index(4, Some(0), PickerNav::Next), Some(1));
+    assert_eq!(picker_nav_index(4, Some(0), PickerNav::Prev), Some(0));
+    assert_eq!(picker_nav_index(4, Some(3), PickerNav::Next), Some(3));
+    assert_eq!(picker_nav_index(4, Some(3), PickerNav::Prev), Some(2));
+    assert_eq!(picker_nav_index(4, Some(2), PickerNav::First), Some(0));
+    assert_eq!(picker_nav_index(4, Some(0), PickerNav::Last), Some(3));
+}
+
+#[test]
+fn picker_key_action_maps_arrows_home_end_and_activate() {
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::Down, false),
+        Some(PickerKeyAction::Nav(PickerNav::Next))
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::downarrow, false),
+        Some(PickerKeyAction::Nav(PickerNav::Next))
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::KP_Up, false),
+        Some(PickerKeyAction::Nav(PickerNav::Prev))
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::Home, false),
+        Some(PickerKeyAction::Nav(PickerNav::First))
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::KP_End, false),
+        Some(PickerKeyAction::Nav(PickerNav::Last))
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::Return, false),
+        Some(PickerKeyAction::Activate)
+    );
+    assert_eq!(
+        picker_key_action(gtk::gdk::Key::space, false),
+        Some(PickerKeyAction::Activate)
+    );
+    assert_eq!(picker_key_action(gtk::gdk::Key::Escape, false), None);
+    assert_eq!(picker_key_action(gtk::gdk::Key::Down, true), None);
+}
+
+#[test]
+fn picker_nav_restricting_mod_ignores_ctrl_alt_super() {
+    assert!(!picker_nav_restricting_mod(gtk::gdk::ModifierType::empty()));
+    assert!(!picker_nav_restricting_mod(
+        gtk::gdk::ModifierType::SHIFT_MASK
+    ));
+    assert!(picker_nav_restricting_mod(
+        gtk::gdk::ModifierType::CONTROL_MASK
+    ));
+    assert!(picker_nav_restricting_mod(gtk::gdk::ModifierType::ALT_MASK));
+    assert!(picker_nav_restricting_mod(
+        gtk::gdk::ModifierType::SUPER_MASK
+    ));
+}
+
+#[test]
+fn picker_typeahead_char_skips_control_and_modifiers() {
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::g, false), Some('g'));
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::G, false), Some('G'));
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::space, false), None);
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::Escape, false), None);
+    assert_eq!(picker_typeahead_char(gtk::gdk::Key::g, true), None);
+}
+
+#[test]
+fn picker_typeahead_should_restart_after_timeout() {
+    assert!(!picker_typeahead_should_restart(999, PICKER_TYPEAHEAD_MS));
+    assert!(picker_typeahead_should_restart(1001, PICKER_TYPEAHEAD_MS));
+}
+
+#[test]
+fn picker_prefix_index_matches_from_start() {
+    let labels = ["alpha", "beta", "gamma"];
+    assert_eq!(picker_prefix_index(&labels, 0, "b", false), Some(1));
+    assert_eq!(picker_prefix_index(&labels, 0, "ga", false), Some(2));
+    assert_eq!(picker_prefix_index(&labels, 0, "z", false), None);
+}
+
+#[test]
+fn picker_typeahead_step_prefix_and_same_letter_cycle() {
+    let labels = ["apple", "apricot", "banana"];
+    let mut buffer = String::new();
+    assert_eq!(
+        picker_typeahead_step(&labels, None, &mut buffer, 'a', true),
+        Some(0)
+    );
+    assert_eq!(buffer, "a");
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'a', false),
+        Some(1)
+    );
+    assert_eq!(buffer, "a");
+    buffer.clear();
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'a', true),
+        Some(0)
+    );
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'p', false),
+        Some(0)
+    );
+    assert_eq!(buffer, "ap");
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'r', false),
+        Some(1)
+    );
+    assert_eq!(buffer, "apr");
+}

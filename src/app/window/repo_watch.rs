@@ -1,0 +1,541 @@
+//! repo watch helpers for the window shell.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+use super::session::{
+    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
+    PreviewPane,
+};
+pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
+    reload.monitors.borrow_mut().clear();
+    let Ok(repo) = git::open_repository(repo_path) else {
+        return;
+    };
+    let git_dir = repo.path().to_path_buf();
+    drop(repo);
+    let mut holders = Vec::new();
+    attach_watch(&git_dir, true, reload, &mut holders);
+    for rel in git::GIT_WATCH_RELATIVE {
+        let path = git_dir.join(rel);
+        let directory = *rel == "refs";
+        attach_watch(&path, directory, reload, &mut holders);
+        if directory {
+            attach_watch(&path.join("heads"), true, reload, &mut holders);
+            attach_watch(&path.join("remotes"), true, reload, &mut holders);
+        }
+    }
+    *reload.monitors.borrow_mut() = holders;
+}
+
+pub(crate) fn attach_watch(
+    path: &Path,
+    directory: bool,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+) {
+    if directory && !path.is_dir() {
+        return;
+    }
+    if !directory && !path.is_file() {
+        return;
+    }
+    let file = gio::File::for_path(path);
+    let monitor = if directory {
+        file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    } else {
+        file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    };
+    let Ok(monitor) = monitor else {
+        return;
+    };
+    monitor.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_, _, _, _| schedule_local_refresh(&reload)
+    ));
+    holders.push(monitor);
+}
+
+/// Refresh History/Changes/Conflicts from disk. Never fetch.
+pub(crate) fn schedule_local_refresh(reload: &HistoryReload) {
+    if reload.refreshing.get() {
+        reload.refresh_pending.set(true);
+        return;
+    }
+    if let Some(id) = reload.debounce.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        run_local_refresh(&queued);
+    });
+    *reload.debounce.borrow_mut() = Some(id);
+}
+
+pub(crate) fn run_local_refresh(reload: &HistoryReload) {
+    reload.debounce.borrow_mut().take();
+    if reload.refreshing.get() {
+        reload.refresh_pending.set(true);
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    reload.refreshing.set(true);
+    reload_history_scope(&path, reload);
+    reload.refreshing.set(false);
+    if reload.refresh_pending.get() {
+        reload.refresh_pending.set(false);
+        schedule_local_refresh(reload);
+    }
+}
+
+pub(crate) fn do_fetch(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository first."));
+        return;
+    };
+    let remotes = match git::list_remotes(&path) {
+        Ok(remotes) => remotes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            return;
+        }
+    };
+    let Some(name) = git::default_remote_name(&remotes).map(str::to_owned) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No remotes configured."));
+        return;
+    };
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
+    match git::fetch_remote(&path, &name, auth.as_ref()) {
+        Ok(()) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Fetched from {name}.")));
+            reload_history_scope(&path, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}"))),
+    }
+}
+
+pub(crate) fn confirm_push(reload: &HistoryReload) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_push_diagnostic_is_allowed(github::GithubNetworkReason::UserAction) {
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository first."));
+        return;
+    };
+    let remotes = match git::list_remotes(&path) {
+        Ok(remotes) => remotes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            return;
+        }
+    };
+    if remotes.is_empty() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No remotes configured."));
+        return;
+    }
+    let remote_name = git::default_remote_name(&remotes)
+        .unwrap_or("origin")
+        .to_string();
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == remote_name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
+    if let Err(err) = git::fetch_remote(&path, &remote_name, auth.as_ref()) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}")));
+        return;
+    }
+    reload_history_scope(&path, reload);
+    let readiness = match git::classify_push_readiness(&path) {
+        Ok(readiness) => readiness,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not compare with {remote_name}: {err}"
+            )));
+            return;
+        }
+    };
+    match git::push_action(&readiness) {
+        git::PushAction::SkipEven => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Already up to date with {remote_name}."
+            )));
+        }
+        git::PushAction::ConfirmPush => present_push_confirm(reload, &path, &remotes, &remote_name),
+        git::PushAction::PauseForPull => {
+            present_push_pause(reload, &path, &remote_name, &readiness)
+        }
+    }
+}
+
+pub(crate) fn present_push_confirm(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remotes: &[git::RemoteInfo],
+    remote_name: &str,
+) {
+    let branch = reload
+        .selected_branch
+        .borrow()
+        .clone()
+        .filter(|name| name != VIEW_ALL_LABEL)
+        .unwrap_or_else(|| "HEAD".to_string());
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Push {branch}?"))
+        .body(format!(
+            "Push the current local branch to {remote_name}. This is not a force push."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("push", "Push");
+    dialog.set_response_appearance("push", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let path = path.to_path_buf();
+    let remotes = remotes.to_vec();
+    let remote_name = remote_name.to_string();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "push" {
+                    return;
+                }
+                execute_push(&reload, &path, &remotes, &remote_name);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn present_push_pause(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remote_name: &str,
+    readiness: &git::PushReadiness,
+) {
+    let head = readiness.head();
+    let upstream = readiness.upstream();
+    let origin_line = match upstream {
+        Some(tip) => format!("{remote_name} is {} ({}).", tip.short_id(), tip.subject()),
+        None => format!("{remote_name} has no tracking tip."),
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Cannot push yet")
+        .body(format!(
+            "HEAD is {} ({}).\n{origin_line}\nPull to merge, then Push again. This is not a force push.",
+            head.short_id(),
+            head.subject()
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("pull", "Pull");
+    dialog.set_response_appearance("pull", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let path = path.to_path_buf();
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "pull" {
+                    return;
+                }
+                match git::pull_upstream(&path) {
+                    Ok(git::PullResult::FastForward) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Pulled (fast-forward). Push again if you have commits to publish.",
+                        ));
+                    }
+                    Ok(git::PullResult::Merged) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Merged into this branch. Push again to publish.",
+                        ));
+                    }
+                    Ok(git::PullResult::Conflicts) => {
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Pull left conflicts. Resolve them in Changes, then commit.",
+                        ));
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}"))),
+                }
+                reload_history_scope(&path, &reload);
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn execute_push(
+    reload: &HistoryReload,
+    path: &std::path::Path,
+    remotes: &[git::RemoteInfo],
+    remote_name: &str,
+) {
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == remote_name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
+    match git::push_current_branch(path, auth.as_ref()) {
+        Ok((remote, dst)) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Pushed to {remote} ({dst}).")));
+            reload_history_scope(path, reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
+    }
+}
+
+pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
+    if editor_needs_leave(reload)
+        && reload
+            .opened_repo
+            .borrow()
+            .as_ref()
+            .is_some_and(|open| open != path)
+    {
+        request_leave_editor(
+            reload,
+            PendingLeave::OpenRepo {
+                path: path.to_path_buf(),
+            },
+        );
+        return;
+    }
+    let path = match git::resolve_git_worktree(path) {
+        Ok(path) => path,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+            return;
+        }
+    };
+    let branches = match git::load_local_branches(&path) {
+        Ok(branches) => branches,
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+            return;
+        }
+    };
+    let status = git::load_status(&path).ok();
+    let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
+    let commits = match selected.as_deref() {
+        Some(name) => git::load_commits_for_branch(&path, name),
+        None => git::load_commits(&path),
+    };
+    match commits {
+        Ok(commits) => {
+            reload.preview.show_none();
+            let previous = reload.opened_repo.borrow().clone();
+            *reload.opened_repo.borrow_mut() = Some(path.clone());
+            recents::remember(reload.settings.as_ref(), &path);
+            reload.path_button.set_active(false);
+            update_path_button(reload);
+            refresh_recent_ui(reload);
+            replace_rows(&commits, reload);
+            fill_branch_dropdown(&branches, selected.as_deref(), reload);
+            reload.stack.set_visible_child_name("open");
+            reload.library_monitors.borrow_mut().clear();
+            sync_repo_chrome(reload);
+            start_repo_watch(reload, &path);
+            let mode = status
+                .as_ref()
+                .map(git::WorktreeStatus::default_sidebar_mode)
+                .unwrap_or(git::SidebarMode::History);
+            apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
+            sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not open repository: {err}"
+            )));
+        }
+    }
+}
+
+pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
+    let name = reload.selected_branch.borrow().clone();
+    let commits = match name.as_deref() {
+        Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(path),
+        Some(branch) => git::load_commits_for_branch(path, branch),
+        None => git::load_commits(path),
+    };
+    match commits {
+        Ok(commits) => {
+            reload.preview.show_none();
+            replace_rows(&commits, reload);
+            refresh_changes(reload);
+            refresh_conflicts(reload);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not reload history: {err}"))),
+    }
+}
+
+pub(crate) fn confirm_commit(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let status = match git::load_status(&path) {
+        Ok(status) => status,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            return;
+        }
+    };
+    if status.has_conflicts() {
+        reload.overlay.add_toast(adw::Toast::new(
+            "Index has conflicts. Resolve them before committing.",
+        ));
+        return;
+    }
+    if status.detached {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Cannot commit on a detached HEAD."));
+        return;
+    }
+    let message = commit_message(reload);
+    if message.trim().is_empty() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Enter a commit subject."));
+        return;
+    }
+    let n = status.staged_count();
+    let branch = status.branch.clone().unwrap_or_else(|| "HEAD".to_string());
+    let heading = if status.unborn {
+        "Create the first commit?".to_string()
+    } else {
+        format!("Commit to {branch}?")
+    };
+    let body = format!(
+        "Create a commit with {n} staged file(s) on {branch}. This writes the index and moves the branch. It cannot be undone from Git Manager."
+    );
+    let dialog = adw::AlertDialog::builder()
+        .heading(&heading)
+        .body(&body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("commit", "Commit");
+    dialog.set_response_appearance("commit", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("commit"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "commit" {
+                    return;
+                }
+                match git::commit_index(&path, &message) {
+                    Ok(_) => {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Created a local commit."));
+                        reload.changes.subject.buffer().set_text("");
+                        reload.changes.body.buffer().set_text("");
+                        refresh_changes(&reload);
+                        reload_history_scope(&path, &reload);
+                    }
+                    Err(err) => {
+                        let text = err.message().to_string();
+                        let toast = if text.contains("config") || text.contains("signature") {
+                            format!("Could not commit: {err}. Set user.name and user.email in Git.")
+                        } else {
+                            format!("Could not commit: {err}")
+                        };
+                        reload.overlay.add_toast(adw::Toast::new(&toast));
+                    }
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.commit));
+}

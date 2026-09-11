@@ -1,0 +1,708 @@
+//! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
+
+mod actions;
+mod composer;
+mod files_changes;
+mod files_tree;
+mod github_auth;
+mod github_home;
+mod history_list;
+mod library_picker;
+mod picker;
+#[cfg(test)]
+mod picker_size;
+mod preview_host;
+mod repo_watch;
+mod session;
+mod sidebar;
+mod tools_host;
+mod wire;
+
+#[cfg(test)]
+pub(crate) const WINDOW_ORACLE: &str = concat!(
+    include_str!("mod.rs"),
+    include_str!("session.rs"),
+    include_str!("preview_host.rs"),
+    include_str!("picker.rs"),
+    include_str!("library_picker.rs"),
+    include_str!("composer.rs"),
+    include_str!("sidebar.rs"),
+    include_str!("github_home.rs"),
+    include_str!("github_auth.rs"),
+    include_str!("files_tree.rs"),
+    include_str!("files_changes.rs"),
+    include_str!("tools_host.rs"),
+    include_str!("history_list.rs"),
+    include_str!("repo_watch.rs"),
+    include_str!("wire.rs"),
+    include_str!("actions.rs"),
+);
+
+use actions::*;
+use composer::*;
+use files_changes::*;
+use files_tree::*;
+use github_auth::*;
+use github_home::*;
+use history_list::*;
+use library_picker::*;
+use picker::*;
+use preview_host::*;
+use repo_watch::*;
+use session::*;
+use sidebar::*;
+use tools_host::*;
+use wire::*;
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::prelude::{Cast, WidgetExt};
+
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, BranchInfo, CommitInfo};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::recents;
+use crate::settings::{self, KEY_PROJECTS_FOLDER, KEY_STYLE_VARIANT};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::theme;
+use crate::workdir;
+
+use session::*;
+
+pub(crate) const VIEW_ALL_LABEL: &str = "View all";
+
+/// Show the application window (reuse the active window when one exists).
+pub fn present(app: &adw::Application, files: &[gio::File]) {
+    if let Some(existing) = app.active_window() {
+        if let Ok(window) = existing.downcast::<adw::ApplicationWindow>() {
+            if !files.is_empty() {
+                open_files(&window, files);
+            }
+            window.present();
+            return;
+        }
+    }
+    spawn_window(app, files);
+}
+
+/// Primary-menu New Window (no Ctrl+N; that creates a Repository file).
+pub fn open_new_window(app: &adw::Application) {
+    spawn_window(app, &[]);
+}
+
+pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
+    install_picker_css();
+    let settings = settings::load();
+
+    let library_heading = gtk::Label::builder()
+        .label("Repositories")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let library_choose = gtk::Button::builder()
+        .label("Change Repo Folder")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .build();
+    let library_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    library_list.set_can_focus(true);
+    let library_empty = gtk::Label::builder()
+        .label("No Git repositories under this folder.")
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
+    let library_github_heading = gtk::Label::builder()
+        .label("GitHub")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    library_github_heading.set_visible(false);
+    let library_github = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    library_github.set_can_focus(true);
+    library_github.set_visible(false);
+    let library_github_items = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    library_github_items.set_can_focus(true);
+    library_github_items.set_visible(false);
+    let library_folders_heading = gtk::Label::builder()
+        .label("Folders")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    library_folders_heading.set_visible(false);
+    let library_folders = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    library_folders.set_can_focus(true);
+    library_folders.set_visible(false);
+    let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    library_section.set_hexpand(true);
+    library_section.append(&library_heading);
+    library_section.append(&library_list);
+    library_section.append(&library_empty);
+    library_section.append(&library_github_heading);
+    library_section.append(&library_github);
+    library_section.append(&library_github_items);
+    library_section.append(&library_folders_heading);
+    library_section.append(&library_folders);
+    library_section.append(&library_choose);
+
+    let picker_col = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    picker_col.set_margin_start(12);
+    picker_col.set_margin_end(12);
+    picker_col.set_margin_top(12);
+    picker_col.set_margin_bottom(12);
+    picker_col.append(&library_section);
+    let picker_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .hexpand(true)
+        .vexpand(true)
+        .propagate_natural_width(false)
+        .propagate_natural_height(true)
+        .child(&picker_col)
+        .build();
+    let picker_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    picker_panel.add_css_class("picker-dropdown");
+    picker_panel.set_halign(gtk::Align::Start);
+    picker_panel.set_valign(gtk::Align::Start);
+    picker_panel.set_hexpand(false);
+    picker_panel.set_vexpand(false);
+    picker_panel.set_overflow(gtk::Overflow::Hidden);
+    picker_panel.set_can_target(false);
+    picker_panel.set_visible(false);
+    picker_panel.set_can_focus(false);
+    picker_panel.set_accessible_role(gtk::AccessibleRole::Group);
+    picker_panel.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
+        library_heading.upcast_ref(),
+        library_github_heading.upcast_ref(),
+        library_folders_heading.upcast_ref(),
+    ])]);
+    picker_panel.append(&picker_scroll);
+    library_heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    library_heading.update_property(&[gtk::accessible::Property::Level(2)]);
+    library_github_heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    library_github_heading.update_property(&[gtk::accessible::Property::Level(2)]);
+    library_folders_heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    library_folders_heading.update_property(&[gtk::accessible::Property::Level(2)]);
+    let empty = adw::StatusPage::builder()
+        .title(APP_NAME)
+        .description("Use the path button or Ctrl+O to choose a repository.")
+        .icon_name(format!("{APP_ID}-symbolic"))
+        .build();
+
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .show_separators(false)
+        .css_classes(["boxed-list", "history-list"])
+        .build();
+    list.set_hexpand(true);
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
+        .child(&list)
+        .build();
+    let changes_pending = gtk::Image::from_icon_name("media-record-symbolic");
+    changes_pending.add_css_class("changes-pending-dot");
+    changes_pending.set_pixel_size(8);
+    changes_pending.set_visible(false);
+    changes_pending.set_tooltip_text(Some("Uncommitted changes"));
+    changes_pending.update_property(&[gtk::accessible::Property::Label("Uncommitted changes")]);
+    let branch_dropdown = gtk::DropDown::builder()
+        .model(&gtk::StringList::new(&[]))
+        .enable_search(true)
+        .valign(gtk::Align::Center)
+        .hexpand(false)
+        .visible(false)
+        .tooltip_text("Local branches")
+        .css_classes(["history-branch"])
+        .build();
+    branch_dropdown.update_property(&[gtk::accessible::Property::Label("Local branches")]);
+
+    let github_home = build_github_home_pane();
+    let changes = build_changes_pane(&scrolled, &changes_pending);
+    let conflicts = build_conflicts_pane();
+    let sidebar_stack = gtk::Stack::new();
+    sidebar_stack.add_named(&changes.lists, Some("changes"));
+    sidebar_stack.add_named(&conflicts.lists, Some("wizard"));
+    sidebar_stack.set_visible_child_name("changes");
+    let history_pane = adw::ToolbarView::new();
+    history_pane.add_css_class("history-panel");
+    history_pane.set_content(Some(&sidebar_stack));
+
+    let preview_empty = adw::StatusPage::builder()
+        .title("Select a file")
+        .description("Expand a commit and choose a file to compare before and after.")
+        .icon_name("view-paged-symbolic")
+        .build();
+    let opened_repo = Rc::new(RefCell::new(None::<PathBuf>));
+    let preview = build_preview_pane(preview_empty, settings.as_ref(), opened_repo.clone());
+    let editor = editor::EditorPane::new(settings.as_ref());
+    changes.composer.set_visible(false);
+    let content_host = gtk::Stack::new();
+    content_host.add_named(&preview.stack, Some("preview"));
+    let editor_slide = PreviewSlideLayout::inset();
+    let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
+    content_host.add_named(&editor_clip, Some("editor"));
+    let wizard_slide = PreviewSlideLayout::inset();
+    let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
+    preview.add_content_slide(wizard_slide);
+    content_host.add_named(&wizard_clip, Some("wizard"));
+    let github_slide = PreviewSlideLayout::inset();
+    let github_clip = wrap_preview_idle(&github_home.content, &github_slide);
+    preview.add_content_slide(github_slide);
+    content_host.add_named(&github_clip, Some("github"));
+    content_host.set_visible_child_name("preview");
+    let (
+        tools_page,
+        tools_tabs,
+        tools_new_tab,
+        tools_full,
+        tools_sessions,
+        tools_sessions_menu,
+        tools_sessions_stack,
+        tools_sessions_list,
+    ) = build_tools_pane();
+    let (tools_min, tools_max, tools_frac) = pane::tools_width_preset();
+    let tools_split = adw::OverlaySplitView::builder()
+        .sidebar(&tools_page)
+        .content(&content_host)
+        .sidebar_position(gtk::PackType::End)
+        .collapsed(true)
+        .show_sidebar(false)
+        .enable_hide_gesture(false)
+        .min_sidebar_width(tools_min)
+        .max_sidebar_width(tools_max)
+        .sidebar_width_fraction(tools_frac)
+        .sidebar_width_unit(adw::LengthUnit::Px)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    tools_split.add_css_class("tools-split");
+    preview.set_slide_clock(tools_split.clone().upcast());
+    preview.set_slide_wrap_hold(Rc::new({
+        let editor = editor.clone();
+        move |hold| editor.freeze_wrap_for_slide(hold)
+    }));
+    preview.set_slide_progress_hook(Rc::new({
+        let editor = editor.clone();
+        let editor_slide = editor_slide;
+        move |progress| {
+            if editor.holds_preview_static() {
+                editor_slide.set_progress(0.0);
+            } else {
+                editor_slide.set_progress(progress);
+            }
+            editor.set_tools_progress(progress);
+        }
+    }));
+    tools_split_passthrough_preview(&tools_split);
+    let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&history_pane)
+        .content(&tools_split)
+        .min_sidebar_width(hist_min)
+        .max_sidebar_width(hist_max)
+        .sidebar_width_fraction(hist_frac)
+        .sidebar_width_unit(adw::LengthUnit::Px)
+        .show_sidebar(true)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&empty, Some("empty"));
+    stack.add_named(&split, Some("open"));
+    stack.set_visible_child_name("empty");
+
+    let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
+    let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
+    let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
+
+    let path_label = gtk::Label::builder()
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .single_line_mode(true)
+        .hexpand(true)
+        .halign(gtk::Align::Center)
+        .xalign(0.5)
+        .justify(gtk::Justification::Center)
+        .css_classes(["heading", "header-repo-path"])
+        .build();
+    let path_button = gtk::ToggleButton::builder()
+        .has_frame(false)
+        .hexpand(false)
+        .halign(gtk::Align::Center)
+        .can_shrink(false)
+        .width_request(PATH_BUTTON_WIDTH_PX)
+        .css_classes(["flat", "header-repo-path"])
+        .focus_on_click(false)
+        .child(&path_label)
+        .build();
+    let path_hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    path_hint.add_css_class(PATH_BUTTON_HINT_CLASS);
+    path_hint.set_can_target(false);
+    path_hint.set_hexpand(true);
+    path_hint.set_vexpand(true);
+    path_hint.set_halign(gtk::Align::Fill);
+    path_hint.set_valign(gtk::Align::Fill);
+    path_hint.set_opacity(0.0);
+    path_hint.set_visible(false);
+    let path_host = gtk::Overlay::new();
+    path_host.set_overflow(gtk::Overflow::Visible);
+    path_host.set_hexpand(false);
+    path_host.set_halign(gtk::Align::Center);
+    path_host.set_child(Some(&path_button));
+    path_host.add_overlay(&path_hint);
+    let path_hint_anim = {
+        let ring = path_hint.clone();
+        let target = adw::CallbackAnimationTarget::new(move |value| {
+            ring.set_opacity(value);
+        });
+        let anim = adw::TimedAnimation::new(
+            &path_hint,
+            PATH_HINT_OPACITY_DIM,
+            PATH_HINT_OPACITY_BRIGHT,
+            PATH_HINT_PULSE_MS,
+            target,
+        );
+        anim.set_repeat_count(0);
+        anim.set_alternate(true);
+        anim.set_easing(adw::Easing::EaseInOutCubic);
+        anim
+    };
+    path_button.update_property(&[
+        gtk::accessible::Property::Label("Repository"),
+        gtk::accessible::Property::HasPopup(true),
+    ]);
+    path_button.update_state(&[gtk::accessible::State::Expanded(Some(false))]);
+    path_button.update_relation(&[gtk::accessible::Relation::Controls(&[
+        picker_panel.upcast_ref()
+    ])]);
+    // CenterBox keeps the path button in the title slot without
+    // stretching it (a GtkBox packed the button to the start).
+    let title_wrap = gtk::CenterBox::new();
+    title_wrap.set_hexpand(true);
+    title_wrap.set_center_widget(Some(&path_host));
+    let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
+
+    let menu = gio::Menu::new();
+    let theme_section = gio::Menu::new();
+    let theme_item = gio::MenuItem::new(None, None);
+    theme_item.set_attribute_value("custom", Some(&"theme".to_variant()));
+    theme_section.append_item(&theme_item);
+    menu.append_section(None, &theme_section);
+
+    let account_menu = gio::Menu::new();
+    fill_account_menu(&account_menu, settings.as_ref());
+    menu.append_section(None, &account_menu);
+
+    let file_section = gio::Menu::new();
+    file_section.append(Some("_Open Repository…"), Some("win.open-repository"));
+    let close_item = gio::MenuItem::new(Some("_Close Repository"), Some("win.close-repository"));
+    close_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&close_item);
+    let fetch_item = gio::MenuItem::new(Some("_Fetch"), Some("win.fetch"));
+    fetch_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&fetch_item);
+    let push_item = gio::MenuItem::new(Some("_Push"), Some("win.push"));
+    push_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    file_section.append_item(&push_item);
+    menu.append_section(None, &file_section);
+    let recent_menu = gio::Menu::new();
+    fill_recent_menu(&recent_menu, settings.as_ref());
+    menu.append_section(Some("Recent"), &recent_menu);
+
+    let window_section = gio::Menu::new();
+    window_section.append(Some("_New Window"), Some("app.new-window"));
+    let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
+    fullscreen_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    window_section.append_item(&fullscreen_item);
+    let leave_fs_item = chrome::accel_item("_Leave Fullscreen", "win.unfullscreen", "F11");
+    leave_fs_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    window_section.append_item(&leave_fs_item);
+    menu.append_section(None, &window_section);
+
+    let prefs_section = gio::Menu::new();
+    prefs_section.append_item(&chrome::accel_item(
+        "_Preferences",
+        "win.preferences",
+        "<Control>comma",
+    ));
+    prefs_section.append(Some("_Keyboard Shortcuts"), Some("win.show-help-overlay"));
+    prefs_section.append(Some(&format!("_About {APP_NAME}")), Some("app.about"));
+    menu.append_section(None, &prefs_section);
+
+    let menu_button = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&menu)
+        .primary(true)
+        .tooltip_text(chrome::tooltip_with_shortcut("Main Menu", "F10"))
+        .build();
+    if let Some(popover) = menu_button.popover() {
+        if let Ok(popover) = popover.downcast::<gtk::PopoverMenu>() {
+            popover.add_child(&theme::selector(), "theme");
+        }
+    }
+    let restore = gtk::Button::builder()
+        .icon_name("view-restore-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut("Leave Fullscreen", "F11"))
+        .action_name("win.unfullscreen")
+        .has_frame(false)
+        .visible(false)
+        .build();
+    let history_toggle = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcuts(
+            "Sidebar",
+            &["<Control>bracketleft", "F9"],
+        ))
+        .active(true)
+        .visible(false)
+        .build();
+    history_toggle.connect_toggled(clone!(
+        #[strong]
+        split,
+        move |button| {
+            if split.shows_sidebar() != button.is_active() {
+                split.set_show_sidebar(button.is_active());
+            }
+        }
+    ));
+    split.connect_show_sidebar_notify(clone!(
+        #[weak]
+        history_toggle,
+        move |split| {
+            if history_toggle.is_active() != split.shows_sidebar() {
+                history_toggle.set_active(split.shows_sidebar());
+            }
+        }
+    ));
+    let fetch = gio::SimpleAction::new("fetch", None);
+    fetch.set_enabled(false);
+    let push = gio::SimpleAction::new("push", None);
+    push.set_enabled(false);
+    let close_repository = gio::SimpleAction::new("close-repository", None);
+    close_repository.set_enabled(false);
+    let save_file = gio::SimpleAction::new("save-file", None);
+    save_file.set_enabled(false);
+    let toggle_history = gio::SimpleAction::new("toggle-history", None);
+    toggle_history.set_enabled(false);
+    toggle_history.connect_activate(clone!(
+        #[strong]
+        split,
+        move |_, _| split.set_show_sidebar(!split.shows_sidebar())
+    ));
+    let show_changes = gio::SimpleAction::new("show-changes", None);
+    show_changes.set_enabled(false);
+    let show_history = gio::SimpleAction::new("show-history", None);
+    show_history.set_enabled(false);
+    let show_github = gio::SimpleAction::new("show-github", None);
+    show_github.set_enabled(false);
+    // Parked GitHub-section action (nav-v1). Kept so GitHubHomePane buttons stay wired.
+    let github_open_repo = gio::SimpleAction::new("github-open-repo", None);
+    github_open_repo.set_enabled(false);
+    let github_compare = gio::SimpleAction::new("github-compare", None);
+    github_compare.set_enabled(false);
+    let github_new_pr = gio::SimpleAction::new("github-new-pr", None);
+    github_new_pr.set_enabled(false);
+    let github_refresh_repos = gio::SimpleAction::new("github-refresh-repos", None);
+    github_refresh_repos.set_enabled(false);
+    let github_create_repo = gio::SimpleAction::new("github-create-repo", None);
+    github_create_repo.set_enabled(false);
+    let github_refresh_pulls = gio::SimpleAction::new("github-refresh-pulls", None);
+    github_refresh_pulls.set_enabled(false);
+    let github_refresh_issues = gio::SimpleAction::new("github-refresh-issues", None);
+    github_refresh_issues.set_enabled(false);
+    let github_open_pull = gio::SimpleAction::new("github-open-pull", None);
+    github_open_pull.set_enabled(false);
+
+    let commit_action = gio::SimpleAction::new("commit", None);
+    commit_action.set_enabled(false);
+    let stage_all_action = gio::SimpleAction::new("stage-all", None);
+    stage_all_action.set_enabled(false);
+    let unstage_all_action = gio::SimpleAction::new("unstage-all", None);
+    unstage_all_action.set_enabled(false);
+    header.pack_start(&history_toggle);
+    header.pack_start(&branch_dropdown);
+    header.pack_end(&restore);
+    header.pack_end(&menu_button);
+    let tools_toggle = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-right-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcuts(
+            "Tools pane",
+            &["<Control>bracketright", "F4"],
+        ))
+        .active(false)
+        .visible(false)
+        .build();
+    let toggle_tools = gio::SimpleAction::new("toggle-tools", None);
+    toggle_tools.set_enabled(false);
+    let new_tools_tab = gio::SimpleAction::new("new-tools-tab", None);
+    new_tools_tab.set_enabled(false);
+    let cycle_tools_session = gio::SimpleAction::new("cycle-tools-session", None);
+    cycle_tools_session.set_enabled(false);
+    header.pack_end(&tools_toggle);
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&stack));
+
+    let picker_host = gtk::Overlay::new();
+    picker_host.set_child(Some(&toolbar));
+    picker_host.add_overlay(&picker_panel);
+
+    let toast_overlay = adw::ToastOverlay::new();
+    toast_overlay.set_child(Some(&picker_host));
+
+    let selected_branch = Rc::new(RefCell::new(None::<String>));
+    let ignore_branch = Rc::new(Cell::new(false));
+    let reload = HistoryReload {
+        list: list.clone(),
+        stack: stack.clone(),
+        overlay: toast_overlay.clone(),
+        path_label: path_label.clone(),
+        path_button: path_button.clone(),
+        path_hint: path_hint.clone(),
+        path_hint_anim: path_hint_anim.clone(),
+        picker_host: picker_host.clone(),
+        picker_panel: picker_panel.clone(),
+        picker_scroll: picker_scroll.clone(),
+        picker_open: Rc::new(Cell::new(false)),
+        picker_nav_cursor: Rc::new(Cell::new(None)),
+        picker_typeahead: Rc::new(RefCell::new(String::new())),
+        picker_typeahead_at: Rc::new(Cell::new(None)),
+        picker_alloc: Rc::new(Cell::new(None)),
+        picker_target_h: Rc::new(Cell::new(1)),
+        picker_anim: Rc::new(RefCell::new(None)),
+        picker_anim_gen: Rc::new(Cell::new(0)),
+        recent_menu: recent_menu.clone(),
+        account_menu: account_menu.clone(),
+        github_sign_in_busy: Rc::new(Cell::new(false)),
+        library_list: library_list.clone(),
+        library_github: library_github.clone(),
+        library_github_items: library_github_items.clone(),
+        library_github_heading: library_github_heading.clone(),
+        library_folders: library_folders.clone(),
+        library_folders_heading: library_folders_heading.clone(),
+        library_choose: library_choose.clone(),
+        library_empty: library_empty.clone(),
+        library_monitors: Rc::new(RefCell::new(Vec::new())),
+        library_hint_debounce: Rc::new(RefCell::new(None)),
+        library_hints: Rc::new(RefCell::new(Vec::new())),
+        library_session_dots: Rc::new(RefCell::new(Vec::new())),
+        library_github_marks: Rc::new(RefCell::new(Vec::new())),
+        github_picker_loaded: Rc::new(Cell::new(false)),
+        settings: settings.clone(),
+        opened_repo: opened_repo.clone(),
+        stored: commits.clone(),
+        expanders: expanders.clone(),
+        preview: preview.clone(),
+        editor: editor.clone(),
+        selected_file: selected_file.clone(),
+        history_cursor: Rc::new(Cell::new(None)),
+        branches: branch_dropdown.clone(),
+        selected_branch: selected_branch.clone(),
+        ignore_branch: ignore_branch.clone(),
+        changes: changes.clone(),
+        conflicts: conflicts.clone(),
+        split: split.clone(),
+        tools_split: tools_split.clone(),
+        tools_mode: Rc::new(Cell::new(ToolsPaneMode::Hidden)),
+        tools_tabs: tools_tabs.clone(),
+        tools_park: adw::TabView::new(),
+        tools_tab_serial: Rc::new(Cell::new(0)),
+        tools_repo_last: Rc::new(RefCell::new(HashMap::new())),
+        tools_ignore_tabs: Rc::new(Cell::new(false)),
+        tools_live_pty: Rc::new(Cell::new(0)),
+        new_tools_tab: new_tools_tab.clone(),
+        tools_sessions: tools_sessions.clone(),
+        tools_sessions_menu: tools_sessions_menu.clone(),
+        tools_sessions_stack: tools_sessions_stack.clone(),
+        tools_sessions_list: tools_sessions_list.clone(),
+        cycle_tools_session: cycle_tools_session.clone(),
+        tools_active: Rc::new(RefCell::new(HashSet::new())),
+        tools_toggle: tools_toggle.clone(),
+        tools_full: tools_full.clone(),
+        tools_expanded: Rc::new(Cell::new(false)),
+        toggle_tools: toggle_tools.clone(),
+        ignore_tools: Rc::new(Cell::new(false)),
+        tools_extent_sig: Rc::new(Cell::new(0)),
+        tools_width_tick: Rc::new(Cell::new(false)),
+        sidebar_stack: sidebar_stack.clone(),
+        content_host: content_host.clone(),
+        sidebar_mode: Rc::new(Cell::new(git::SidebarMode::History)),
+        changes_pending: changes_pending.clone(),
+        history_toggle: history_toggle.clone(),
+        toggle_history: toggle_history.clone(),
+        show_changes: show_changes.clone(),
+        show_history: show_history.clone(),
+        show_github: show_github.clone(),
+        github_open_repo: github_open_repo.clone(),
+        github_compare: github_compare.clone(),
+        github_new_pr: github_new_pr.clone(),
+        github_refresh_repos: github_refresh_repos.clone(),
+        github_create_repo: github_create_repo.clone(),
+        github_refresh_pulls: github_refresh_pulls.clone(),
+        github_refresh_issues: github_refresh_issues.clone(),
+        github_open_pull: github_open_pull.clone(),
+        github_repos: Rc::new(RefCell::new(Vec::new())),
+        github_installation_count: Rc::new(Cell::new(0)),
+        github_pulls: Rc::new(RefCell::new(Vec::new())),
+        github_pulls_loaded: Rc::new(Cell::new(false)),
+        github_pulls_repo: Rc::new(RefCell::new(None)),
+        github_selected_pull: Rc::new(RefCell::new(None)),
+        github_issues: Rc::new(RefCell::new(Vec::new())),
+        github_issues_loaded: Rc::new(Cell::new(false)),
+        github_issues_repo: Rc::new(RefCell::new(None)),
+        github_selected_issue: Rc::new(RefCell::new(None)),
+        github_home: github_home.clone(),
+        history_nav_fresh: Rc::new(Cell::new(false)),
+        commit_action: commit_action.clone(),
+        stage_all_action: stage_all_action.clone(),
+        unstage_all_action: unstage_all_action.clone(),
+        fetch: fetch.clone(),
+        push: push.clone(),
+        close_repository: close_repository.clone(),
+        save_file: save_file.clone(),
+        leave_prompt: Rc::new(Cell::new(false)),
+        monitors: Rc::new(RefCell::new(Vec::new())),
+        debounce: Rc::new(RefCell::new(None)),
+        refreshing: Rc::new(Cell::new(false)),
+        refresh_pending: Rc::new(Cell::new(false)),
+    };
+    wire_reload(&reload, &tools_new_tab);
+
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title(APP_NAME)
+        .content(&toast_overlay)
+        .default_width(1120)
+        .default_height(640)
+        .build();
+    wire_window(&reload, &window, &menu_button, &header, &restore, files);
+
+    window.present();
+}

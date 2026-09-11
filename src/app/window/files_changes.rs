@@ -1,0 +1,1477 @@
+//! files changes helpers for the window shell.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+use super::session::{
+    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
+    PreviewPane,
+};
+pub(crate) fn collect_change_rows(
+    list: &gtk::ListBox,
+    side: git::StatusSide,
+    out: &mut Vec<(String, git::StatusSide)>,
+) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if let Some(path) = change_row_path(&row) {
+            out.push((path, side));
+        }
+        i += 1;
+    }
+}
+
+pub(crate) fn build_changes_pane(
+    history_scroll: &gtk::ScrolledWindow,
+    changes_pending: &gtk::Image,
+) -> ChangesPane {
+    let none_open = gtk::Button::builder()
+        .label("Open Repository…")
+        .halign(gtk::Align::Center)
+        .action_name("win.open-repository")
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    let none = adw::StatusPage::builder()
+        .title("Changes")
+        .description("Open a local Git repository to stage files and commit.")
+        .icon_name("document-edit-symbolic")
+        .child(&none_open)
+        .build();
+    let clean = adw::StatusPage::builder()
+        .title("No local changes")
+        .description("The working tree matches the current commit.")
+        .icon_name("emblem-ok-symbolic")
+        .build();
+
+    let unstaged = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let staged = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let conflicts = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let stage_all = gtk::Button::builder()
+        .label("Stage all")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .action_name("win.stage-all")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Stage all unstaged files",
+            "<Control>plus",
+        ))
+        .css_classes(["flat", "heading", "change-stage-all"])
+        .build();
+    stage_all.update_property(&[gtk::accessible::Property::Label("Stage all")]);
+    let unstage_all = gtk::Button::builder()
+        .label("Unstage all")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .action_name("win.unstage-all")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Unstage all staged files",
+            "<Control>minus",
+        ))
+        .css_classes(["flat", "heading", "change-stage-all"])
+        .build();
+    unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
+    let unstaged_wrap = changes_section(
+        "Unstaged",
+        &unstaged,
+        Some(stage_all.upcast_ref()),
+        Some("changes-unstaged"),
+    );
+    let staged_wrap = changes_section(
+        "Staged",
+        &staged,
+        Some(unstage_all.upcast_ref()),
+        Some("changes-staged"),
+    );
+    let conflicts_wrap = changes_section("Conflicts", &conflicts, None, None);
+
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    lists.set_margin_start(12);
+    lists.set_margin_end(12);
+    lists.set_margin_top(12);
+    lists.set_margin_bottom(12);
+    lists.append(&conflicts_wrap);
+    lists.append(&unstaged_wrap);
+    lists.append(&staged_wrap);
+    let lists_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
+        .child(&lists)
+        .build();
+    let files = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .show_separators(false)
+        .css_classes(["history-list", "repo-tree"])
+        .build();
+    files.set_hexpand(true);
+    let files_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
+        .child(&files)
+        .build();
+    let tab_files = gtk::ToggleButton::builder()
+        .label(workdir::TAB_FILES)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    tab_files.set_active(true);
+    tab_files.update_property(&[gtk::accessible::Property::Label(workdir::TAB_FILES)]);
+    let github_tab_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    github_tab_row.set_halign(gtk::Align::Center);
+    github_tab_row.set_hexpand(true);
+    github_tab_row.append(changes_pending);
+    github_tab_row.append(&gtk::Label::new(Some(workdir::TAB_GITHUB)));
+    let tab_commits = gtk::ToggleButton::builder()
+        .child(&github_tab_row)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    tab_commits.set_group(Some(&tab_files));
+    tab_commits.update_property(&[gtk::accessible::Property::Label(workdir::TAB_GITHUB)]);
+    let tab_history = gtk::ToggleButton::builder()
+        .label(workdir::TAB_HISTORY)
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    tab_history.set_group(Some(&tab_files));
+    tab_history.update_property(&[gtk::accessible::Property::Label(workdir::TAB_HISTORY)]);
+    let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tabs.add_css_class("linked");
+    tabs.add_css_class("repo-tabs");
+    tabs.set_hexpand(true);
+    tabs.set_homogeneous(true);
+    tabs.append(&tab_files);
+    tabs.append(&tab_commits);
+    tabs.append(&tab_history);
+    let new_file = gtk::Button::builder()
+        .icon_name("document-new-symbolic")
+        .has_frame(false)
+        .tooltip_text("New file")
+        .css_classes(["flat", "circular"])
+        .build();
+    new_file.update_property(&[gtk::accessible::Property::Label("New file")]);
+    let new_folder = gtk::Button::builder()
+        .icon_name("folder-new-symbolic")
+        .has_frame(false)
+        .tooltip_text("New folder")
+        .css_classes(["flat", "circular"])
+        .build();
+    new_folder.update_property(&[gtk::accessible::Property::Label("New folder")]);
+    let delete_file = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .has_frame(false)
+        .tooltip_text(chrome::tooltip_with_shortcut("Delete", "Delete"))
+        .css_classes(["flat", "circular"])
+        .build();
+    delete_file.update_property(&[gtk::accessible::Property::Label("Delete")]);
+    let tree_paste = gio::SimpleAction::new("paste", None);
+    let tree_filter = gtk::SearchEntry::builder()
+        .placeholder_text("Filter files")
+        .hexpand(true)
+        .css_classes(["repo-tree-filter"])
+        .build();
+    tree_filter.update_property(&[gtk::accessible::Property::Label("Filter files")]);
+    tree_filter.set_tooltip_text(Some("Filter by path words or globs such as *.md"));
+    let tree_icons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tree_icons.set_halign(gtk::Align::End);
+    tree_icons.append(&new_file);
+    tree_icons.append(&new_folder);
+    tree_icons.append(&delete_file);
+    let tree_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    tree_actions.add_css_class("repo-tree-actions");
+    tree_actions.set_hexpand(true);
+    tree_actions.append(&tree_filter);
+    tree_actions.append(&tree_icons);
+    let tab_bar = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    tab_bar.add_css_class("repo-tab-bar");
+    tab_bar.set_hexpand(true);
+    tab_bar.append(&tabs);
+
+    let subject = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .hexpand(true)
+        .top_margin(4)
+        .bottom_margin(2)
+        .left_margin(4)
+        .right_margin(4)
+        .css_classes(["changes-composer-field"])
+        .build();
+    subject.update_property(&[gtk::accessible::Property::Label("Commit subject")]);
+    install_subject_overflow_tag(&subject.buffer());
+    let subject_ph = composer_placeholder("Commit subject");
+    let subject_host = composer_field_overlay(&subject, &subject_ph);
+    bind_composer_placeholder(&subject, &subject_ph);
+
+    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    sep.add_css_class("changes-composer-sep");
+
+    let body = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .hexpand(true)
+        .top_margin(2)
+        .bottom_margin(26)
+        .left_margin(4)
+        .right_margin(4)
+        .css_classes(["changes-composer-field", "changes-commit-body"])
+        .build();
+    body.update_property(&[gtk::accessible::Property::Label("Commit comment")]);
+    let body_ph = composer_placeholder("Commit comment");
+    let body_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .min_content_height(COMPOSER_BODY_MIN_PX)
+        .max_content_height(COMPOSER_BODY_MAX_PX)
+        .hexpand(true)
+        .child(&body)
+        .build();
+    let commit = gtk::Button::builder()
+        .label("Commit")
+        .action_name("win.commit")
+        .css_classes(["suggested-action", "changes-composer-commit"])
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::End)
+        .sensitive(false)
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Commit staged files",
+            "<Control>Return",
+        ))
+        .build();
+    let body_host = gtk::Overlay::new();
+    body_host.set_child(Some(&body_scroll));
+    body_host.add_overlay(&body_ph);
+    body_host.add_overlay(&commit);
+    bind_composer_placeholder(&body, &body_ph);
+    body.buffer().connect_changed(clone!(
+        #[strong]
+        body_scroll,
+        move |_| body_scroll.queue_resize()
+    ));
+
+    wire_composer_focus(&subject, &body);
+
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("changes-composer-card");
+    card.append(&subject_host);
+    card.append(&sep);
+    card.append(&body_host);
+
+    let composer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    composer.add_css_class("changes-composer");
+    composer.set_margin_start(12);
+    composer.set_margin_end(12);
+    composer.set_margin_top(4);
+    composer.set_margin_bottom(8);
+    composer.append(&card);
+
+    let files_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    files_page.set_vexpand(true);
+    files_page.set_hexpand(true);
+    files_page.append(&tree_actions);
+    files_page.append(&files_scroll);
+    let tree_menu = gtk::PopoverMenu::from_model(Some(&gio::Menu::new()));
+    tree_menu.set_autohide(workdir::tree_menu_autohide());
+    tree_menu.set_has_arrow(true);
+    match workdir::tree_menu_position() {
+        workdir::TreeMenuSide::Right => tree_menu.set_position(gtk::PositionType::Right),
+    }
+    tree_menu.set_parent(&files_page);
+
+    let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    commits_page.set_vexpand(true);
+    commits_page.set_hexpand(true);
+    commits_page.append(&lists_scroll);
+    commits_page.append(&composer);
+
+    let history_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    history_page.set_vexpand(true);
+    history_page.set_hexpand(true);
+    history_page.append(history_scroll);
+
+    let inner = gtk::Stack::new();
+    inner.add_named(&files_page, Some("files"));
+    inner.add_named(&commits_page, Some("commits"));
+    inner.add_named(&history_page, Some("history"));
+    inner.set_visible_child_name("files");
+
+    let pane = adw::ToolbarView::new();
+    pane.set_content(Some(&inner));
+    debug_assert!(workdir::tabs_row_is_switcher_only());
+    pane.add_top_bar(&tab_bar);
+
+    let pick = adw::StatusPage::builder()
+        .title("Stage files")
+        .description("Stage or unstage paths in the sidebar, then commit.")
+        .icon_name("document-edit-symbolic")
+        .build();
+    let work = adw::ToolbarView::new();
+    work.add_css_class("changes-panel");
+    work.set_content(Some(&pick));
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&none, Some("none"));
+    stack.add_named(&clean, Some("clean"));
+    stack.add_named(&work, Some("work"));
+    stack.set_visible_child_name("none");
+
+    ChangesPane {
+        stack,
+        lists: pane,
+        unstaged,
+        staged,
+        conflicts,
+        unstaged_wrap,
+        staged_wrap,
+        conflicts_wrap,
+        composer,
+        subject,
+        body,
+        commit,
+        last: Rc::new(RefCell::new(None)),
+        current: Rc::new(RefCell::new(None)),
+        cursor: Rc::new(RefCell::new(None)),
+        tab: Rc::new(Cell::new(workdir::RepoTab::Repository)),
+        tab_user: Rc::new(Cell::new(false)),
+        ignore_tab: Rc::new(Cell::new(false)),
+        inner,
+        files,
+        tab_files,
+        tab_commits,
+        tab_history,
+        tab_bar,
+        files_page,
+        new_file,
+        new_folder,
+        delete_file,
+        tree_paste,
+        tree_menu,
+        expanded: Rc::new(RefCell::new(HashSet::new())),
+        tree_cursor: Rc::new(RefCell::new(None)),
+        tree_current: Rc::new(RefCell::new(None)),
+        tree_rows: Rc::new(RefCell::new(Vec::new())),
+        tree_filter,
+        tree_index: Rc::new(RefCell::new(Vec::new())),
+        clipboard: Rc::new(RefCell::new(Vec::new())),
+    }
+}
+
+pub(crate) fn changes_section(
+    title: &str,
+    list: &gtk::ListBox,
+    trailing: Option<&gtk::Widget>,
+    css_class: Option<&str>,
+) -> gtk::Box {
+    let heading = gtk::Label::builder()
+        .label(title)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    header.add_css_class("changes-section-header");
+    header.set_valign(gtk::Align::Center);
+    header.set_hexpand(true);
+    header.append(&heading);
+    if let Some(trailing) = trailing {
+        header.append(trailing);
+    }
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    if let Some(class) = css_class {
+        wrap.add_css_class(class);
+    }
+    wrap.append(&header);
+    wrap.append(list);
+    wrap
+}
+
+pub(crate) fn show_tree_context(
+    reload: &HistoryReload,
+    rel: Option<&Path>,
+    is_dir: bool,
+    parent: &impl IsA<gtk::Widget>,
+    x: f64,
+    y: f64,
+) {
+    let target = workdir::tree_menu_target(rel.is_some(), is_dir);
+    if let Some(rel) = rel {
+        match workdir::tree_secondary_click() {
+            workdir::TreeSecondary::SelectOnly => select_tree_path(reload, rel, false),
+        }
+    }
+    let has_clipboard = !reload.changes.clipboard.borrow().is_empty();
+    reload
+        .changes
+        .tree_paste
+        .set_enabled(workdir::tree_menu_paste_sensitive(has_clipboard));
+    let model = tree_menu_model(target);
+    let popover = &reload.changes.tree_menu;
+    let click = parent.upcast_ref::<gtk::Widget>();
+    let host = tree_menu_host_widget(click);
+    let pt = click
+        .compute_point(&host, &gtk::graphene::Point::new(x as f32, y as f32))
+        .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
+    debug_assert!(!workdir::tree_menu_autohide());
+    popover.set_menu_model(Some(&model));
+    popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
+        pt.x().round() as i32,
+        pt.y().round() as i32,
+        1,
+        1,
+    )));
+    popover.popup();
+}
+
+pub(crate) fn current_tree_rel(reload: &HistoryReload) -> Option<PathBuf> {
+    reload
+        .changes
+        .tree_current
+        .borrow()
+        .clone()
+        .or_else(|| reload.changes.tree_cursor.borrow().clone())
+}
+
+pub(crate) fn current_tree_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
+    reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == rel)
+        .is_some_and(|row| row.node.is_dir)
+}
+
+pub(crate) fn build_conflicts_pane() -> ConflictsPane {
+    let heading = gtk::Label::builder()
+        .label("Resolve merge conflicts")
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .css_classes(["heading"])
+        .build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["boxed-list", "history-list"])
+        .build();
+    let list_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
+        .child(&list)
+        .build();
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    lists.set_margin_start(12);
+    lists.set_margin_end(12);
+    lists.set_margin_top(12);
+    lists.set_margin_bottom(12);
+    lists.append(&heading);
+    lists.append(&list_scroll);
+    let lists_pane = adw::ToolbarView::new();
+    lists_pane.set_content(Some(&lists));
+
+    let ours_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let theirs_buf = sourceview5::Buffer::builder().enable_undo(false).build();
+    let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
+    theme::bind_sourceview_scheme(&ours_buf);
+    theme::bind_sourceview_scheme(&theirs_buf);
+    theme::bind_sourceview_scheme(&result_buf);
+    let ours_view = conflict_source_view(&ours_buf, false);
+    let theirs_view = conflict_source_view(&theirs_buf, false);
+    let result_view = conflict_source_view(&result_buf, true);
+
+    let sides = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    sides.set_homogeneous(true);
+    sides.set_vexpand(true);
+    sides.append(&labeled_conflict_view("Ours", &ours_view));
+    sides.append(&labeled_conflict_view("Theirs", &theirs_view));
+
+    let use_ours = gtk::Button::builder()
+        .label("Use ours")
+        .css_classes(["flat"])
+        .build();
+    let use_theirs = gtk::Button::builder()
+        .label("Use theirs")
+        .css_classes(["flat"])
+        .build();
+    let write = gtk::Button::builder()
+        .label("Write and stage…")
+        .css_classes(["suggested-action", "pill"])
+        .halign(gtk::Align::End)
+        .hexpand(true)
+        .build();
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    actions.append(&use_ours);
+    actions.append(&use_theirs);
+    actions.append(&write);
+
+    let editor = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    editor.set_margin_start(12);
+    editor.set_margin_end(12);
+    editor.set_margin_top(8);
+    editor.set_margin_bottom(12);
+    editor.append(&sides);
+    editor.append(&labeled_conflict_view("Result", &result_view));
+    editor.append(&actions);
+
+    let pick = adw::StatusPage::builder()
+        .title("Select a file")
+        .description("Choose a conflicted path to compare ours, theirs, and the result.")
+        .icon_name("dialog-warning-symbolic")
+        .build();
+    let binary = adw::StatusPage::builder()
+        .title("Binary file")
+        .description("This conflict is binary and is not shown as text.")
+        .icon_name("dialog-warning-symbolic")
+        .build();
+    let editor_stack = gtk::Stack::new();
+    editor_stack.add_named(&pick, Some("pick"));
+    editor_stack.add_named(&binary, Some("binary"));
+    editor_stack.add_named(&editor, Some("editor"));
+    editor_stack.set_visible_child_name("pick");
+
+    ConflictsPane {
+        lists: lists_pane,
+        heading,
+        list,
+        editor_stack,
+        ours_buf,
+        theirs_buf,
+        result_buf,
+        use_ours,
+        use_theirs,
+        write,
+        current: Rc::new(RefCell::new(None)),
+        last_sides: Rc::new(RefCell::new(None)),
+    }
+}
+
+pub(crate) fn conflict_source_view(
+    buffer: &sourceview5::Buffer,
+    editable: bool,
+) -> sourceview5::View {
+    let view = sourceview5::View::with_buffer(buffer);
+    view.set_editable(editable);
+    view.set_cursor_visible(editable);
+    view.set_monospace(true);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_hexpand(true);
+    view.set_vexpand(true);
+    view.set_top_margin(8);
+    view.set_bottom_margin(8);
+    view.set_left_margin(8);
+    view.set_right_margin(8);
+    view
+}
+
+pub(crate) fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gtk::Box {
+    let heading = gtk::Label::builder()
+        .label(title)
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(120)
+        .child(view)
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    box_.set_hexpand(true);
+    box_.set_vexpand(true);
+    box_.append(&heading);
+    box_.append(&scroll);
+    box_
+}
+
+pub(crate) fn refresh_changes(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        reload.changes.stack.set_visible_child_name("none");
+        reload.changes.commit.set_sensitive(false);
+        reload.commit_action.set_enabled(false);
+        reload.changes.last.replace(None);
+        reload.changes.current.replace(None);
+        reload.changes.cursor.replace(None);
+        reload.changes.tree_cursor.replace(None);
+        reload.changes.tree_current.replace(None);
+        reload.changes.tree_rows.replace(Vec::new());
+        reload.changes.expanded.borrow_mut().clear();
+        reload.changes.composer.set_visible(false);
+        clear_listbox(&reload.changes.files);
+        sync_changes_pending_dot(reload, false);
+        return;
+    };
+    match git::load_status(&path) {
+        Ok(status) => fill_changes(&status, reload),
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list changes: {err}")));
+            reload.changes.stack.set_visible_child_name("none");
+            reload.changes.commit.set_sensitive(false);
+            reload.commit_action.set_enabled(false);
+            reload.changes.last.replace(None);
+            reload.changes.current.replace(None);
+            reload.changes.cursor.replace(None);
+            reload.changes.composer.set_visible(false);
+            sync_changes_pending_dot(reload, false);
+        }
+    }
+}
+
+pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
+    let first = reload.changes.last.borrow().is_none();
+    if reload.changes.last.borrow().as_ref() == Some(status) {
+        update_commit_sensitive(reload, status);
+        sync_changes_pending_dot(reload, !status.is_clean());
+        if in_changes {
+            sync_changes_layout(reload, status, false);
+            if reload.changes.tab.get() == workdir::RepoTab::Repository {
+                refresh_tree(reload);
+            }
+        }
+        return;
+    }
+    clear_listbox(&reload.changes.unstaged);
+    clear_listbox(&reload.changes.staged);
+    clear_listbox(&reload.changes.conflicts);
+    let mut unstaged_n = 0;
+    let mut staged_n = 0;
+    for entry in &status.entries {
+        if entry.staged == Some(git::StatusKind::Conflicted)
+            || entry.unstaged == Some(git::StatusKind::Conflicted)
+        {
+            continue;
+        }
+        if let Some(kind) = entry.unstaged {
+            append_change_row(
+                &reload.changes.unstaged,
+                &entry.path,
+                kind,
+                Some(true),
+                reload,
+            );
+            unstaged_n += 1;
+        }
+        if let Some(kind) = entry.staged {
+            append_change_row(
+                &reload.changes.staged,
+                &entry.path,
+                kind,
+                Some(false),
+                reload,
+            );
+            staged_n += 1;
+        }
+    }
+    reload.changes.conflicts_wrap.set_visible(false);
+    reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
+    reload.changes.staged_wrap.set_visible(staged_n > 0);
+    if status.is_clean() {
+        reload.changes.stack.set_visible_child_name("clean");
+    } else {
+        reload.changes.stack.set_visible_child_name("work");
+    }
+    update_commit_sensitive(reload, status);
+    sync_changes_pending_dot(reload, !status.is_clean());
+    if !in_changes {
+        reload.changes.composer.set_visible(false);
+        reload.changes.last.replace(Some(status.clone()));
+        maybe_live_sidebar_switch(reload);
+        return;
+    }
+    sync_repo_tab(reload, status, first);
+    reload.changes.last.replace(Some(status.clone()));
+    sync_changes_layout(reload, status, true);
+    maybe_live_sidebar_switch(reload);
+}
+
+pub(crate) fn stage_all_unstaged(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::stage_unstaged(&repo) {
+        Ok(0) => {}
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+    }
+}
+
+pub(crate) fn unstage_all_staged(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::unstage_staged(&repo) {
+        Ok(0) => {}
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+    }
+}
+
+pub(crate) fn clear_listbox(list: &gtk::ListBox) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+}
+
+pub(crate) fn append_change_row(
+    list: &gtk::ListBox,
+    path: &str,
+    kind: git::StatusKind,
+    stage: Option<bool>,
+    reload: &HistoryReload,
+) {
+    let display = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    let name = gtk::Label::builder()
+        .label(display)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file-name"])
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    box_.set_margin_start(4);
+    box_.set_margin_end(8);
+    box_.set_margin_top(6);
+    box_.set_margin_bottom(6);
+    box_.append(&file_mime_icon(path));
+    box_.append(&name);
+    if let Some(stage) = stage {
+        let button = if stage {
+            let button = gtk::Button::builder()
+                .icon_name("list-add-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text(chrome::tooltip_with_shortcut("Add to stage", "plus"))
+                .css_classes(["flat", "change-stage"])
+                .build();
+            button.update_property(&[gtk::accessible::Property::Label("Add to stage")]);
+            button
+        } else {
+            let button = gtk::Button::builder()
+                .icon_name("list-remove-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text(chrome::tooltip_with_shortcut("Remove from stage", "minus"))
+                .css_classes(["flat", "change-stage"])
+                .build();
+            button.update_property(&[gtk::accessible::Property::Label("Remove from stage")]);
+            button
+        };
+        let file = path.to_string();
+        button.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                let Some(repo) = reload.opened_repo.borrow().clone() else {
+                    return;
+                };
+                let result = if stage {
+                    git::stage_path(&repo, Path::new(&file))
+                } else {
+                    git::unstage_path(&repo, Path::new(&file))
+                };
+                match result {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not update index: {err}"))),
+                }
+            }
+        ));
+        box_.append(&button);
+    }
+    let row = gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(stage.is_some())
+        .selectable(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file"])
+        .build();
+    let a11y = format!("{display}, {}", status_kind_label(kind));
+    row.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    if let Some(unstaged) = stage {
+        let side = if unstaged {
+            git::StatusSide::Unstaged
+        } else {
+            git::StatusSide::Staged
+        };
+        let file = path.to_string();
+        let select = Rc::new(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            row,
+            move || show_change_sides(&reload, &file, side, &row)
+        ));
+        row.connect_activate(clone!(
+            #[strong]
+            select,
+            move |_| select()
+        ));
+        let click = gtk::GestureClick::new();
+        click.connect_released(clone!(
+            #[strong]
+            select,
+            move |_, _, _, _| select()
+        ));
+        row.add_controller(click);
+    }
+    list.append(&row);
+}
+
+/// Which A/B pair to load after a Changes list rebuild.
+#[must_use]
+pub(crate) fn change_preview_side(
+    entry: &git::StatusEntry,
+    last: git::StatusSide,
+) -> Option<git::StatusSide> {
+    if entry.staged == Some(git::StatusKind::Conflicted)
+        || entry.unstaged == Some(git::StatusKind::Conflicted)
+    {
+        return None;
+    }
+    match last {
+        git::StatusSide::Unstaged if entry.unstaged.is_some() => Some(git::StatusSide::Unstaged),
+        git::StatusSide::Staged if entry.staged.is_some() => Some(git::StatusSide::Staged),
+        _ if entry.unstaged.is_some() => Some(git::StatusSide::Unstaged),
+        _ if entry.staged.is_some() => Some(git::StatusSide::Staged),
+        _ => None,
+    }
+}
+
+pub(crate) fn clear_change_row_highlights(reload: &HistoryReload) {
+    for list in [
+        &reload.changes.unstaged,
+        &reload.changes.staged,
+        &reload.changes.conflicts,
+    ] {
+        let mut i = 0;
+        while let Some(row) = list.row_at_index(i) {
+            row.remove_css_class("selected");
+            row.remove_css_class("nav-cursor");
+            i += 1;
+        }
+    }
+}
+
+pub(crate) fn highlight_change_row(list: &gtk::ListBox, path: &str) {
+    highlight_change_row_class(list, path, "selected");
+}
+
+pub(crate) fn highlight_change_row_class(list: &gtk::ListBox, path: &str, class: &str) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if change_row_path(&row).as_deref() == Some(path) {
+            row.add_css_class(class);
+            return;
+        }
+        i += 1;
+    }
+}
+
+pub(crate) fn change_row_path(row: &gtk::ListBoxRow) -> Option<String> {
+    row.tooltip_text().map(|tip| tip.to_string())
+}
+
+pub(crate) fn show_change_sides(
+    reload: &HistoryReload,
+    path: &str,
+    side: git::StatusSide,
+    row: &gtk::ListBoxRow,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    clear_change_row_highlights(reload);
+    row.add_css_class("selected");
+    reload
+        .changes
+        .current
+        .replace(Some((path.to_string(), side)));
+    reload
+        .changes
+        .cursor
+        .replace(Some((path.to_string(), side)));
+    match git::load_worktree_sides(&repo, Path::new(path), side) {
+        Ok(sides) => reload.preview.show_sides(&sides),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+    }
+}
+
+pub(crate) fn clamp_changes_cursor(reload: &HistoryReload) {
+    let items = changes_nav_items(reload);
+    let keep = reload
+        .changes
+        .cursor
+        .borrow()
+        .as_ref()
+        .is_some_and(|(path, side)| items.iter().any(|(p, s)| p == path && s == side));
+    if !keep {
+        reload.changes.cursor.replace(None);
+    }
+}
+
+pub(crate) fn status_kind_label(kind: git::StatusKind) -> &'static str {
+    match kind {
+        git::StatusKind::Untracked => "Untracked",
+        git::StatusKind::Added => "Added",
+        git::StatusKind::Modified => "Modified",
+        git::StatusKind::Deleted => "Deleted",
+        git::StatusKind::Conflicted => "Conflicted",
+    }
+}
+
+pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let subject = composer_buffer_text(&reload.changes.subject);
+    let ready = !status.has_conflicts()
+        && !status.detached
+        && status.staged_count() > 0
+        && !subject.trim().is_empty();
+    reload.changes.commit.set_sensitive(ready);
+    reload.commit_action.set_enabled(ready);
+    let tip = if status.detached {
+        "Commit is not available on a detached HEAD.".to_string()
+    } else if status.has_conflicts() {
+        "Resolve merge conflicts before committing.".to_string()
+    } else if status.staged_count() == 0 {
+        "Stage files to commit.".to_string()
+    } else if subject.trim().is_empty() {
+        "Enter a commit subject.".to_string()
+    } else {
+        chrome::tooltip_with_shortcut("Commit staged files", "<Control>Return")
+    };
+    reload.changes.commit.set_tooltip_text(Some(tip.as_str()));
+}
+
+pub(crate) fn commit_message(reload: &HistoryReload) -> String {
+    git::format_commit_message(
+        &composer_buffer_text(&reload.changes.subject),
+        &composer_buffer_text(&reload.changes.body),
+    )
+}
+
+pub(crate) fn refresh_conflicts(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        clear_conflict_editor(reload);
+        return;
+    };
+    match git::load_conflicts(&path) {
+        Ok(files) => fill_conflicts(&files, reload),
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
+            clear_conflict_editor(reload);
+        }
+    }
+}
+
+#[must_use]
+pub(crate) fn conflict_helper_heading(n: usize) -> String {
+    match n {
+        1 => "Resolve 1 merge conflict".to_string(),
+        n => format!("Resolve {n} merge conflicts"),
+    }
+}
+
+#[must_use]
+pub(crate) fn next_conflict_path<'a>(
+    files: &'a [git::ConflictFile],
+    current: Option<&str>,
+) -> Option<&'a str> {
+    if let Some(cur) = current {
+        if let Some(file) = files.iter().find(|file| file.path == cur) {
+            return Some(file.path.as_str());
+        }
+    }
+    files.first().map(|file| file.path.as_str())
+}
+
+pub(crate) fn fill_conflicts(files: &[git::ConflictFile], reload: &HistoryReload) {
+    clear_listbox(&reload.conflicts.list);
+    reload
+        .conflicts
+        .heading
+        .set_label(&conflict_helper_heading(files.len()));
+    let current = reload.conflicts.current.borrow().clone();
+    for file in files {
+        let row = adw::ActionRow::builder()
+            .title(recents::basename_label(Path::new(&file.path)))
+            .subtitle(&file.path)
+            .activatable(true)
+            .build();
+        if file.binary {
+            row.add_suffix(
+                &gtk::Label::builder()
+                    .label("Binary")
+                    .css_classes(["caption", "dim-label"])
+                    .build(),
+            );
+        }
+        reload.conflicts.list.append(&row);
+    }
+    match next_conflict_path(files, current.as_deref()) {
+        Some(path) => show_conflict_file(reload, path),
+        None => clear_conflict_editor(reload),
+    }
+}
+
+pub(crate) fn clear_conflict_editor(reload: &HistoryReload) {
+    reload.conflicts.ours_buf.set_text("");
+    reload.conflicts.theirs_buf.set_text("");
+    reload.conflicts.result_buf.set_text("");
+    reload.conflicts.current.replace(None);
+    reload.conflicts.last_sides.replace(None);
+    reload.conflicts.editor_stack.set_visible_child_name("pick");
+}
+
+pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::load_conflict_sides(&repo, Path::new(rel)) {
+        Ok(sides) => {
+            reload.conflicts.current.replace(Some(rel.to_string()));
+            reload.conflicts.last_sides.replace(Some(sides.clone()));
+            if sides.binary {
+                reload
+                    .conflicts
+                    .editor_stack
+                    .set_visible_child_name("binary");
+                return;
+            }
+            reload
+                .conflicts
+                .ours_buf
+                .set_text(sides.ours.as_deref().unwrap_or(""));
+            reload
+                .conflicts
+                .theirs_buf
+                .set_text(sides.theirs.as_deref().unwrap_or(""));
+            reload
+                .conflicts
+                .result_buf
+                .set_text(sides.result.as_deref().unwrap_or(""));
+            apply_guessed_language(
+                &reload.conflicts.ours_buf,
+                &reload.conflicts.theirs_buf,
+                rel,
+            );
+            apply_guessed_language(
+                &reload.conflicts.result_buf,
+                &reload.conflicts.result_buf,
+                rel,
+            );
+            reload
+                .conflicts
+                .editor_stack
+                .set_visible_child_name("editor");
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not load conflict: {err}"))),
+    }
+}
+
+pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
+    let Some(sides) = reload.conflicts.last_sides.borrow().clone() else {
+        return;
+    };
+    let text = if ours {
+        sides.ours.as_deref().unwrap_or("")
+    } else {
+        sides.theirs.as_deref().unwrap_or("")
+    };
+    reload.conflicts.result_buf.set_text(text);
+}
+
+pub(crate) fn confirm_write_resolution(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.conflicts.current.borrow().clone() else {
+        return;
+    };
+    let buffer = &reload.conflicts.result_buf;
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Write this resolution?")
+        .body(format!(
+            "Replace {rel} in the working tree and stage it. This cannot be undone from Git Manager."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("write", "Write and stage");
+    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "write" {
+                    return;
+                }
+                match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
+                    Ok(()) => {
+                        refresh_changes(&reload);
+                        let remaining = git::load_conflicts(&repo)
+                            .map(|files| files.len())
+                            .unwrap_or(1);
+                        let toast = if remaining == 0 {
+                            if git::merge_in_progress(&repo).unwrap_or(false) {
+                                "Conflicts resolved. Commit the merge."
+                            } else {
+                                "Conflicts resolved."
+                            }
+                        } else {
+                            "Wrote and staged the resolution."
+                        };
+                        reload.overlay.add_toast(adw::Toast::new(toast));
+                    }
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not write resolution: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.conflicts.write));
+}
+
+/// OAuth git HTTPS for explicit Fetch/Push only (T16–T17). SSH and signed-out
+/// HTTPS stay on the credential helper. Token load failure is `None`.
+pub(crate) fn github_https_auth_for_fetch_push(
+    url: &str,
+    reason: github::GithubNetworkReason,
+) -> Option<git::HttpsPlaintextAuth> {
+    if github::github_mode_enter_uses_transport() {
+        return None;
+    }
+    if !github::github_oauth_git_https_is_allowed(reason) {
+        return None;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) | Err(_) => return None,
+    };
+    github::github_https_git_auth(url, Some(tokens.access_token.as_str()))
+}
+
+/// Dismiss only for clicks outside both the path button and the list.
+/// Missing bounds do not close (allocation race / HeaderBar handle).
+pub(crate) fn click_closes_picker(
+    x: f64,
+    y: f64,
+    button: Option<(f32, f32, f32, f32)>,
+    list: Option<(f32, f32, f32, f32)>,
+) -> bool {
+    match button {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => return false,
+        None => return false,
+        Some(_) => {}
+    }
+    match list {
+        Some((rx, ry, rw, rh)) if point_in_rect(x, y, rx, ry, rw, rh) => false,
+        Some(_) => true,
+        None => false,
+    }
+}
+
+pub(crate) fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
+    let mut out = Vec::new();
+    for section in library::picker_nav_sections(
+        reload.library_list.is_visible(),
+        reload.library_github.is_visible(),
+        reload.library_folders.is_visible(),
+        reload.library_choose.is_visible(),
+    ) {
+        match section {
+            library::PickerNavSection::Repositories => {
+                append_picker_list_nav_targets(&reload.library_list, &mut out);
+            }
+            library::PickerNavSection::GitHub => {
+                append_picker_list_nav_targets(&reload.library_github, &mut out);
+                append_picker_list_nav_targets(&reload.library_github_items, &mut out);
+            }
+            library::PickerNavSection::Folders => {
+                append_picker_list_nav_targets(&reload.library_folders, &mut out);
+            }
+            library::PickerNavSection::ChangeFolder => {
+                out.push(reload.library_choose.clone().upcast());
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn ensure_picker_nav_visible(reload: &HistoryReload, widget: &gtk::Widget) {
+    if picker_anim_playing(reload) {
+        return;
+    }
+    let Some(bounds) = widget.compute_bounds(&reload.picker_scroll) else {
+        return;
+    };
+    let adj = reload.picker_scroll.vadjustment();
+    let y = f64::from(bounds.y());
+    let height = f64::from(bounds.height());
+    let value = adj.value();
+    let page = adj.page_size();
+    if page < 32.0 {
+        return;
+    }
+    if y < 0.0 {
+        adj.set_value(value + y);
+    } else if y + height > page {
+        adj.set_value(value + (y + height - page));
+    }
+}
+
+pub(crate) fn sync_picker_a11y(reload: &HistoryReload, open: bool) {
+    reload
+        .path_button
+        .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+}
+
+pub(crate) fn focus_picker_contents(reload: &HistoryReload) {
+    picker_debug(|| "focus: sync keyboard cursor".to_string());
+    picker_sync_cursor(reload);
+}
+
+pub(crate) fn stop_picker_animation(reload: &HistoryReload) {
+    if let Some(anim) = reload.picker_anim.borrow_mut().take() {
+        anim.pause();
+    }
+    reload
+        .picker_anim_gen
+        .set(reload.picker_anim_gen.get().saturating_add(1));
+}
+
+pub(crate) fn compute_picker_placement(reload: &HistoryReload) -> Option<(i32, i32, i32, i32)> {
+    let window = reload
+        .path_button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())?;
+    let window_h = window.height();
+    let button_bounds = reload.path_button.compute_bounds(&reload.picker_host)?;
+    let content_h = reload
+        .picker_scroll
+        .child()
+        .map(|child| {
+            child
+                .measure(gtk::Orientation::Vertical, picker_alloc_width())
+                .1
+        })
+        .unwrap_or(1);
+    picker_placement(
+        window_h,
+        button_bounds.x(),
+        button_bounds.y(),
+        button_bounds.width(),
+        button_bounds.height(),
+        content_h,
+    )
+}
+
+pub(crate) fn apply_picker_scroll(reload: &HistoryReload, width: i32, target_h: i32) {
+    reload.picker_scroll.set_min_content_width(width);
+    reload.picker_scroll.set_max_content_width(width);
+    reload.picker_scroll.set_min_content_height(-1);
+    reload.picker_scroll.set_max_content_height(target_h);
+    reload.picker_scroll.set_size_request(width, target_h);
+}
+
+pub(crate) fn apply_picker_frame(reload: &HistoryReload, x: i32, y: i32, width: i32, height: i32) {
+    let height = height.max(1);
+    let target_h = reload.picker_target_h.get().max(1);
+    reload.picker_panel.set_size_request(width, height);
+    if height < target_h {
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Never);
+    } else {
+        reload
+            .picker_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+    }
+    if picker_cache_put(&reload.picker_alloc, (x, y, width, height)) {
+        reload.picker_host.queue_allocate();
+    }
+}
+
+pub(crate) fn play_picker_height(reload: &HistoryReload, from: i32, to: i32) {
+    stop_picker_animation(reload);
+    let from = picker_height_frame(f64::from(from));
+    let to = picker_height_frame(f64::from(to));
+    if from == to {
+        if let Some((x, y, w, _)) = reload.picker_alloc.get() {
+            apply_picker_frame(reload, x, y, w, to);
+        }
+        if !reload.picker_open.get() {
+            reload.picker_panel.set_visible(false);
+            reload.picker_alloc.set(None);
+        } else {
+            picker_reset_scroll(reload);
+            picker_sync_cursor(reload);
+        }
+        return;
+    }
+    let gen = reload.picker_anim_gen.get();
+    let target = adw::CallbackAnimationTarget::new(clone!(
+        #[strong]
+        reload,
+        move |value| {
+            let Some((x, y, w, _)) = reload.picker_alloc.get() else {
+                return;
+            };
+            apply_picker_frame(&reload, x, y, w, picker_height_frame(value));
+        }
+    ));
+    let anim = adw::TimedAnimation::new(
+        &reload.picker_panel,
+        f64::from(from),
+        f64::from(to),
+        PICKER_ANIM_MS,
+        target,
+    );
+    anim.set_easing(adw::Easing::EaseOutCubic);
+    anim.connect_done(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.picker_anim_gen.get() != gen {
+                return;
+            }
+            reload.picker_anim.borrow_mut().take();
+            if !reload.picker_open.get() {
+                reload.picker_panel.set_visible(false);
+                reload.picker_alloc.set(None);
+                return;
+            }
+            if reload.picker_nav_cursor.get().unwrap_or(0) == 0 {
+                picker_reset_scroll(&reload);
+            }
+            picker_sync_cursor(&reload);
+        }
+    ));
+    *reload.picker_anim.borrow_mut() = Some(anim.clone());
+    anim.play();
+}
+
+pub(crate) fn open_picker_dropdown(reload: &HistoryReload) -> bool {
+    stop_picker_animation(reload);
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "open: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let from = if reload.picker_panel.is_visible() {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        1
+    };
+    apply_picker_frame(reload, x, y, width, from);
+    reload.picker_panel.set_visible(true);
+    picker_reset_scroll(reload);
+    picker_debug(|| format!("open: animate {from} → {target_h} width={width}"));
+    play_picker_height(reload, from, target_h);
+    true
+}
+
+pub(crate) fn close_picker_dropdown(reload: &HistoryReload) {
+    let from = reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
+    if !reload.picker_panel.is_visible() {
+        reload.picker_alloc.set(None);
+        return;
+    }
+    picker_debug(|| format!("close: animate {from} → 1"));
+    play_picker_height(reload, from, 1);
+}
+
+/// Overlay dropdown: width matches the path button; height hugs the list
+/// up to 90% of the window and the remaining space under the path button.
+/// Uses `gtk::Window::height()` only (not Gdk surface height / CSD shadows).
+/// Writes the allocation cache; `get-child-position` only reads it.
+pub(crate) fn size_picker_dropdown(reload: &HistoryReload) -> bool {
+    let Some((x, y, width, target_h)) = compute_picker_placement(reload) else {
+        picker_debug(|| "size: placement None".to_string());
+        return false;
+    };
+    reload.picker_target_h.set(target_h);
+    apply_picker_scroll(reload, width, target_h);
+    let height = if picker_anim_playing(reload) {
+        reload.picker_alloc.get().map(|alloc| alloc.3).unwrap_or(1)
+    } else {
+        target_h
+    };
+    apply_picker_frame(reload, x, y, width, height);
+    picker_debug(|| format!("size: x={x} y={y} {width}x{height} target={target_h}"));
+    true
+}

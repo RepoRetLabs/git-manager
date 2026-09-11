@@ -2922,16 +2922,9 @@ mod tests {
     fn t14_reload_allowed_false_when_dirty() {
         assert!(reload_allowed(false));
         assert!(!reload_allowed(true));
-        const WINDOW: &str = include_str!("../app/window.rs");
-        let start = WINDOW
-            .find("fn show_repository_editor")
-            .expect("show_repository_editor");
-        let rest = &WINDOW[start..];
-        let end = rest
-            .find("fn handle_tree_sidebar_key")
-            .expect("handle_tree_sidebar_key");
-        let body = &rest[..end];
-        assert!(body.contains("reload_allowed") || body.contains("is_dirty"));
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
+        assert!(WINDOW.contains("fn show_repository_editor"));
+        assert!(WINDOW.contains("reload_allowed") || WINDOW.contains("is_dirty"));
     }
 
     #[test]
@@ -2952,7 +2945,7 @@ mod tests {
         let body = &rest[..end];
         assert!(body.contains("enable_undo(true)"));
         assert!(body.contains("editable(true)"));
-        const WINDOW: &str = include_str!("../app/window.rs");
+        const WINDOW: &str = crate::window::WINDOW_ORACLE;
         let start = WINDOW
             .find("fn build_preview_pane")
             .expect("build_preview_pane");

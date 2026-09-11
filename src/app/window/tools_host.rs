@@ -1,0 +1,752 @@
+//! tools host helpers for the window shell.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+use super::session::{
+    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
+    PreviewPane,
+};
+pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode) {
+    if reload.ignore_tools.get() {
+        return;
+    }
+    reload.ignore_tools.set(true);
+    let prev = reload.tools_mode.get();
+    reload.tools_mode.set(mode);
+    let split = &reload.tools_split;
+    let want_show = pane::tools_pane_show_sidebar(mode);
+    let want_collapsed = pane::tools_pane_collapsed(mode);
+    if want_show {
+        ensure_tools_terminal_tab(reload);
+        // Pin first: collapsing otherwise hides the sidebar, then
+        // set_show_sidebar(true) slides it out again.
+        split.set_pin_sidebar(pane::tools_split_pin_sidebar(mode));
+        if split.is_collapsed() != want_collapsed {
+            split.set_collapsed(want_collapsed);
+        }
+        if !split.shows_sidebar() {
+            split.set_show_sidebar(true);
+        }
+    } else {
+        if split.shows_sidebar() {
+            split.set_show_sidebar(false);
+        }
+        if !split.is_collapsed() {
+            split.set_collapsed(true);
+        }
+        split.set_pin_sidebar(false);
+    }
+    split.set_enable_hide_gesture(pane::tools_enable_hide_gesture(mode));
+    if pane::tools_shifts_layout(mode) {
+        split.add_css_class("tools-docked");
+    } else {
+        split.remove_css_class("tools-docked");
+    }
+    if reload.tools_toggle.is_active() != want_show {
+        reload.tools_toggle.set_active(want_show);
+    }
+    sync_tools_full_button(reload);
+    reload
+        .preview
+        .set_after_only(pane::tools_preview_after_only(mode));
+    reload.editor.on_tools_overlay(want_show);
+    reload.preview.play_preview_slide(
+        pane::tools_preview_slide_to(mode, reload.tools_expanded.get()),
+        pane::tools_preview_slide_animates(prev, mode),
+    );
+    if want_show {
+        start_tools_width_sync(reload);
+        sync_tools_pane_width(reload);
+        grab_tools_terminal_focus(reload);
+        tools_split_enable_content(split, mode);
+    } else {
+        reload.tools_extent_sig.set(0);
+    }
+    reload.ignore_tools.set(false);
+}
+
+pub(crate) fn sync_tools_pane_width(reload: &HistoryReload) {
+    let mode = reload.tools_mode.get();
+    if !pane::tools_pane_show_sidebar(mode) {
+        return;
+    }
+    let total = reload.tools_split.width();
+    if total <= 0 {
+        return;
+    }
+    let progress = reload.preview.slide_progress.get();
+    let sig = pane::tools_extent_sig(mode, total, progress);
+    if sig == reload.tools_extent_sig.get() {
+        return;
+    }
+    reload.tools_extent_sig.set(sig);
+    let (min, max, frac) = pane::tools_sidebar_extent(mode, total, progress);
+    reload.tools_split.set_min_sidebar_width(min);
+    reload.tools_split.set_max_sidebar_width(max);
+    reload.tools_split.set_sidebar_width_fraction(frac);
+}
+
+pub(crate) fn start_tools_width_sync(reload: &HistoryReload) {
+    if reload.tools_width_tick.get() {
+        return;
+    }
+    reload.tools_width_tick.set(true);
+    reload.tools_split.add_tick_callback(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+                reload.tools_width_tick.set(false);
+                reload.tools_extent_sig.set(0);
+                return glib::ControlFlow::Break;
+            }
+            sync_tools_pane_width(&reload);
+            glib::ControlFlow::Continue
+        }
+    ));
+}
+
+/// OverlaySplitView puts a click-away shield over the content. That blocked
+/// scrolling the file preview while Tools was open. Showing the overlay also
+/// clears `can_focus` on the content bin, which blocked the Repository editor.
+pub(crate) fn tools_split_passthrough_preview(split: &adw::OverlaySplitView) {
+    let mut child = split.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        if pane::tools_overlay_is_click_shield(
+            widget.css_name().as_str(),
+            widget.first_child().is_some(),
+        ) {
+            widget.set_can_target(false);
+        }
+        child = next;
+    }
+}
+
+pub(crate) fn tools_split_enable_content(split: &adw::OverlaySplitView, mode: ToolsPaneMode) {
+    tools_split_passthrough_preview(split);
+    if !pane::tools_overlay_keeps_content_input(mode) {
+        return;
+    }
+    let mut child = split.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        let classes = widget.css_classes();
+        let class_refs: Vec<&str> = classes.iter().map(|c| c.as_str()).collect();
+        if pane::tools_overlay_is_content_bin(
+            widget.css_name().as_str(),
+            widget.first_child().is_some(),
+            &class_refs,
+        ) {
+            widget.set_can_focus(true);
+        }
+        child = next;
+    }
+}
+
+pub(crate) fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return;
+    }
+    if reload.tools_expanded.get() == expanded {
+        sync_tools_full_button(reload);
+        return;
+    }
+    reload.tools_expanded.set(expanded);
+    sync_tools_full_button(reload);
+    reload.preview.play_preview_slide(
+        pane::tools_preview_slide_to(reload.tools_mode.get(), expanded),
+        pane::tools_cover_animates(),
+    );
+}
+
+pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
+    let expanded = reload.tools_expanded.get();
+    if reload.tools_full.is_active() != expanded {
+        let held = reload.ignore_tools.replace(true);
+        reload.tools_full.set_active(expanded);
+        reload.ignore_tools.set(held);
+    }
+    if expanded {
+        reload.tools_full.set_icon_name("window-restore-symbolic");
+        reload
+            .tools_full
+            .set_tooltip_text(Some("Restore pane width"));
+        reload
+            .tools_full
+            .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
+    } else {
+        reload.tools_full.set_icon_name("window-maximize-symbolic");
+        reload.tools_full.set_tooltip_text(Some("Maximize pane"));
+        reload
+            .tools_full
+            .update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
+    }
+}
+
+const TOOLS_PANE_CSS: &str = "
+.tools-pane-tabs button.tools-maximize,
+.tools-pane-tabs button.tools-new-tab,
+.tools-pane-tabs button.tools-sessions {
+  min-width: 34px;
+  min-height: 34px;
+  max-width: 34px;
+  max-height: 34px;
+  padding: 0;
+}
+.tools-pane-tabs button.tools-sessions-menu {
+  min-height: 34px;
+  padding: 0 2px;
+}
+.tools-pane-tabs button.tools-maximize image {
+  -gtk-icon-size: 20px;
+}
+";
+
+pub(crate) fn install_tools_pane_css() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(TOOLS_PANE_CSS);
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
+}
+
+pub(crate) fn build_tools_pane() -> (
+    adw::ToolbarView,
+    adw::TabView,
+    gtk::Button,
+    gtk::ToggleButton,
+    gtk::Button,
+    gtk::MenuButton,
+    gtk::Stack,
+    gtk::ListBox,
+) {
+    install_tools_pane_css();
+    let full = gtk::ToggleButton::builder()
+        .icon_name("window-maximize-symbolic")
+        .tooltip_text("Maximize pane")
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "tools-maximize"])
+        .build();
+    full.update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
+    let new_tab = gtk::Button::builder()
+        .icon_name("tab-new-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "New tab",
+            "<Control><Shift>t",
+        ))
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "tools-new-tab"])
+        .build();
+    new_tab.update_property(&[gtk::accessible::Property::Label("New tab")]);
+    let sessions = gtk::Button::builder()
+        .icon_name("view-paged-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Switch session",
+            "<Control>equal",
+        ))
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .css_classes(["flat", "tools-sessions"])
+        .build();
+    sessions.update_property(&[gtk::accessible::Property::Label("Switch session")]);
+    let sessions_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["tools-session-list"])
+        .build();
+    sessions_list.set_can_focus(true);
+    let sessions_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .max_content_height(280)
+        .child(&sessions_list)
+        .build();
+    let sessions_popover = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(true)
+        .child(&sessions_scroll)
+        .build();
+    let sessions_menu = gtk::MenuButton::builder()
+        .icon_name("view-paged-symbolic")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Switch session",
+            "<Control>equal",
+        ))
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .always_show_arrow(true)
+        .sensitive(false)
+        .css_classes(["flat", "tools-sessions-menu"])
+        .popover(&sessions_popover)
+        .build();
+    sessions_menu.update_property(&[gtk::accessible::Property::Label("Switch session")]);
+    let sessions_list_focus = sessions_list.clone();
+    sessions_popover.connect_show(move |_| {
+        glib::idle_add_local_once(clone!(
+            #[strong]
+            sessions_list_focus,
+            move || {
+                if let Some(row) = sessions_list_focus.selected_row() {
+                    let _ = row.grab_focus();
+                } else {
+                    let _ = sessions_list_focus.grab_focus();
+                }
+            }
+        ));
+    });
+    let sessions_stack = gtk::Stack::new();
+    sessions_stack.add_named(&sessions, Some("cycle"));
+    sessions_stack.add_named(&sessions_menu, Some("menu"));
+    sessions_stack.set_visible_child_name("cycle");
+    let start = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    start.append(&full);
+    start.append(&new_tab);
+    let tabs = adw::TabView::new();
+    tabs.set_vexpand(true);
+    let bar = adw::TabBar::new();
+    bar.add_css_class("tools-pane-tabs");
+    bar.set_view(Some(&tabs));
+    bar.set_autohide(false);
+    bar.set_hexpand(true);
+    bar.set_start_action_widget(Some(&start));
+    bar.set_end_action_widget(Some(&sessions_stack));
+    let pane = adw::ToolbarView::new();
+    pane.add_css_class("tools-pane");
+    pane.upcast_ref::<gtk::Widget>()
+        .update_property(&[gtk::accessible::Property::Label("Tools")]);
+    pane.add_top_bar(&bar);
+    pane.set_content(Some(&tabs));
+    (
+        pane,
+        tabs,
+        new_tab,
+        full,
+        sessions,
+        sessions_menu,
+        sessions_stack,
+        sessions_list,
+    )
+}
+
+pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
+    let expected = pane::tools_tab_count_after_new(reload.tools_tabs.n_pages() as u32);
+    let serial = pane::tools_next_tab_serial(reload.tools_tab_serial.get());
+    reload.tools_tab_serial.set(serial);
+    let title = pane::tools_tab_title(serial);
+    let repo = reload.opened_repo.borrow().clone();
+    let child = terminal::tools_tab_child(repo.as_deref(), &reload.tools_live_pty);
+    let page = reload.tools_tabs.append(&child);
+    page.set_title(&title);
+    if let Some(repo) = repo.as_ref() {
+        page.set_keyword(&pane::tools_tab_id(serial, repo));
+        reload
+            .tools_repo_last
+            .borrow_mut()
+            .insert(repo.clone(), serial);
+    }
+    bind_tools_tab_title(&page, &title);
+    bind_tools_tab_exit(reload, &page);
+    bind_tools_tab_session(reload, &page, serial);
+    debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
+    grab_tools_terminal_focus(reload);
+}
+
+pub(crate) fn activate_new_tools_tab(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let hidden = !pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    let was_empty = pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32);
+    if hidden {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+    if !(hidden && was_empty) {
+        add_tools_terminal_tab(reload);
+    }
+}
+
+pub(crate) fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    page.set_title(&pane::tools_tab_label(
+        terminal::xterm_title(&term).as_deref(),
+        fallback,
+    ));
+    let fallback = fallback.to_string();
+    term.connect_termprop_changed(
+        None,
+        clone!(
+            #[weak]
+            page,
+            move |term, prop| {
+                if prop != terminal::XTERM_TITLE_TERMPROP {
+                    return;
+                }
+                page.set_title(&pane::tools_tab_label(
+                    terminal::xterm_title(term).as_deref(),
+                    &fallback,
+                ));
+            }
+        ),
+    );
+}
+
+pub(crate) fn bind_tools_tab_exit(reload: &HistoryReload, page: &adw::TabPage) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    term.connect_child_exited(clone!(
+        #[strong]
+        reload,
+        #[weak]
+        page,
+        move |_, _| {
+            glib::idle_add_local_once(clone!(
+                #[strong]
+                reload,
+                #[weak]
+                page,
+                move || {
+                    if reload.tools_tabs.page_position(&page) < 0 {
+                        return;
+                    }
+                    reload.tools_tabs.close_page(&page);
+                }
+            ));
+        }
+    ));
+}
+
+pub(crate) fn bind_tools_tab_session(reload: &HistoryReload, page: &adw::TabPage, serial: u32) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    term.connect_commit(clone!(
+        #[strong]
+        reload,
+        move |_, text, _| {
+            if !pane::tools_tab_is_session(!text.is_empty()) {
+                return;
+            }
+            if !reload.tools_active.borrow_mut().insert(serial) {
+                return;
+            }
+            sync_tools_session_switcher(&reload);
+            sync_library_session_dots(&reload);
+        }
+    ));
+}
+
+pub(crate) fn ensure_tools_terminal_tab(reload: &HistoryReload) {
+    if pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32) {
+        add_tools_terminal_tab(reload);
+    }
+}
+
+pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
+    reload.tools_ignore_tabs.set(true);
+    let view = &reload.tools_tabs;
+    while view.n_pages() > 0 {
+        view.close_page(&view.nth_page(0));
+    }
+    let park = &reload.tools_park;
+    while park.n_pages() > 0 {
+        park.close_page(&park.nth_page(0));
+    }
+    reload.tools_ignore_tabs.set(false);
+    reload.tools_tab_serial.set(0);
+    reload.tools_repo_last.borrow_mut().clear();
+    reload.tools_active.borrow_mut().clear();
+    sync_tools_session_switcher(reload);
+    reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
+        reload.tools_live_pty.get(),
+    ));
+}
+
+pub(crate) fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        let classes = node.css_classes();
+        let class_refs: Vec<&str> = classes.iter().map(|c| c.as_str()).collect();
+        if pane::tools_input_owns_keys(node.css_name().as_str(), &class_refs) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+pub(crate) fn grab_tools_terminal_focus(reload: &HistoryReload) {
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return;
+    }
+    let Some(page) = reload.tools_tabs.selected_page() else {
+        return;
+    };
+    let _ = page.child().grab_focus();
+}
+
+pub(crate) fn remember_tools_selected_tab(reload: &HistoryReload) {
+    let Some(page) = reload.tools_tabs.selected_page() else {
+        return;
+    };
+    let Some(id) = page.keyword() else {
+        return;
+    };
+    let Some(serial) = pane::tools_tab_id_serial(&id) else {
+        return;
+    };
+    let Some(repo) = pane::tools_tab_id_repo(&id) else {
+        return;
+    };
+    reload
+        .tools_repo_last
+        .borrow_mut()
+        .insert(repo.to_path_buf(), serial);
+}
+
+pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
+    reload
+        .tools_repo_last
+        .borrow_mut()
+        .retain(|_, v| *v != serial);
+    reload.tools_active.borrow_mut().remove(&serial);
+}
+
+pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
+    let active = reload.tools_active.borrow();
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for view in [&reload.tools_tabs, &reload.tools_park] {
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            let Some(id) = page.keyword() else {
+                continue;
+            };
+            let Some(serial) = pane::tools_tab_id_serial(&id) else {
+                continue;
+            };
+            if !active.contains(&serial) {
+                continue;
+            }
+            let Some(repo) = pane::tools_tab_id_repo(&id) else {
+                continue;
+            };
+            if !repos.iter().any(|path| path.as_path() == repo) {
+                repos.push(repo.to_path_buf());
+            }
+        }
+    }
+    repos.sort();
+    repos
+}
+
+pub(crate) fn sync_tools_session_switcher(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    fill_tools_session_list(reload, &repos);
+    let dropdown = pane::tools_session_shows_dropdown(repos.len() as u32);
+    if dropdown {
+        reload.tools_sessions_stack.set_visible_child_name("menu");
+    } else {
+        reload.tools_sessions_stack.set_visible_child_name("cycle");
+    }
+    let next = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos);
+    let on = dropdown || next.is_some();
+    reload.cycle_tools_session.set_enabled(on);
+    reload.tools_sessions.set_sensitive(next.is_some());
+    reload.tools_sessions_menu.set_sensitive(on);
+}
+
+pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf]) {
+    let list = &reload.tools_sessions_list;
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+    let current = reload.opened_repo.borrow();
+    for repo in repos {
+        let row = gtk::ListBoxRow::new();
+        let label = gtk::Label::builder()
+            .label(recents::basename_label(repo))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .margin_start(10)
+            .margin_end(10)
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        row.set_child(Some(&label));
+        list.append(&row);
+        if current.as_deref() == Some(repo.as_path()) {
+            list.select_row(Some(&row));
+        }
+    }
+}
+
+pub(crate) fn switch_tools_session(reload: &HistoryReload, path: &Path) {
+    load_history(path, reload);
+    if reload.opened_repo.borrow().as_deref() != Some(path) {
+        return;
+    }
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+}
+
+pub(crate) fn activate_cycle_tools_session(reload: &HistoryReload) {
+    let repos = collect_tools_session_repos(reload);
+    if pane::tools_session_shows_dropdown(repos.len() as u32) {
+        if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+            apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+        }
+        reload.tools_sessions_menu.popup();
+        return;
+    }
+    let Some(next) = pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos)
+    else {
+        return;
+    };
+    let next = next.to_path_buf();
+    switch_tools_session(reload, &next);
+}
+
+pub(crate) fn tools_tab_serials(view: &adw::TabView) -> Vec<u32> {
+    (0..view.n_pages())
+        .filter_map(|i| {
+            pane::tools_tab_id_serial(view.nth_page(i).keyword().as_deref().unwrap_or(""))
+        })
+        .collect()
+}
+
+pub(crate) fn tools_tab_count_for_repo(view: &adw::TabView, repo: &Path) -> u32 {
+    (0..view.n_pages())
+        .filter(|&i| {
+            pane::tools_tab_id_repo(view.nth_page(i).keyword().as_deref().unwrap_or(""))
+                == Some(repo)
+        })
+        .count() as u32
+}
+
+pub(crate) fn park_visible_tools_tabs(reload: &HistoryReload) {
+    let from = &reload.tools_tabs;
+    let to = &reload.tools_park;
+    while from.n_pages() > 0 {
+        let page = from.nth_page(0);
+        from.transfer_page(
+            &page,
+            to,
+            pane::tools_tab_transfer_append_at(to.n_pages() as u32),
+        );
+    }
+}
+
+pub(crate) fn restore_parked_tools_tabs(reload: &HistoryReload, repo: &Path) {
+    let from = &reload.tools_park;
+    let to = &reload.tools_tabs;
+    let mut i = 0;
+    while i < from.n_pages() {
+        let page = from.nth_page(i);
+        if pane::tools_tab_id_repo(page.keyword().as_deref().unwrap_or("")) == Some(repo) {
+            from.transfer_page(
+                &page,
+                to,
+                pane::tools_tab_transfer_append_at(to.n_pages() as u32),
+            );
+        } else {
+            i += 1;
+        }
+    }
+}
+
+pub(crate) fn select_tools_tab_serial(reload: &HistoryReload, serial: u32) {
+    for i in 0..reload.tools_tabs.n_pages() {
+        let page = reload.tools_tabs.nth_page(i);
+        if pane::tools_tab_id_serial(page.keyword().as_deref().unwrap_or("")) == Some(serial) {
+            reload.tools_tabs.set_selected_page(&page);
+            return;
+        }
+    }
+}
+
+pub(crate) fn sync_tools_tabs_on_repo_change(
+    reload: &HistoryReload,
+    previous: Option<&Path>,
+    next: &Path,
+) {
+    if previous == Some(next) {
+        return;
+    }
+    reload.tools_ignore_tabs.set(true);
+    remember_tools_selected_tab(reload);
+    park_visible_tools_tabs(reload);
+    restore_parked_tools_tabs(reload, next);
+    let live = tools_tab_serials(&reload.tools_tabs);
+    let last = reload.tools_repo_last.borrow().get(next).copied();
+    if let Some(id) = pane::tools_tab_to_restore(last, &live) {
+        select_tools_tab_serial(reload, id);
+        reload.tools_ignore_tabs.set(false);
+        grab_tools_terminal_focus(reload);
+        return;
+    }
+    let previous_has_tabs =
+        previous.is_some_and(|repo| tools_tab_count_for_repo(&reload.tools_park, repo) > 0);
+    let create = pane::tools_should_create_tab_on_repo_switch(
+        previous,
+        next,
+        previous_has_tabs,
+        !live.is_empty(),
+    );
+    reload.tools_ignore_tabs.set(false);
+    if create {
+        add_tools_terminal_tab(reload);
+    }
+    sync_tools_session_switcher(reload);
+}

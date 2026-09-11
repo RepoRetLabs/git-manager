@@ -1,0 +1,1385 @@
+//! files tree helpers for the window shell.
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use adw::prelude::*;
+use gtk::gdk::prelude::SurfaceExt;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, ObjectExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+};
+use sourceview5::prelude::BufferExt;
+use vte4::prelude::TerminalExt;
+
+use super::*;
+use crate::chrome;
+use crate::editor;
+use crate::git::{self, AlignKind, BranchInfo, CommitFile, CommitInfo, FileSides};
+use crate::github::{self, TokenStore};
+use crate::identity::{APP_ID, APP_NAME};
+use crate::library;
+use crate::pane::{self, ToolsPaneMode};
+use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
+use crate::recents;
+use crate::settings::{
+    self, KEY_LINE_CHANGE_ONLY, KEY_PROJECTS_FOLDER, KEY_SHOW_LINE_NUMBERS, KEY_STYLE_VARIANT,
+    KEY_WRAP_TEXT,
+};
+use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::terminal;
+use crate::theme;
+use crate::workdir;
+
+use super::session::{
+    ChangesPane, ConflictsPane, GitHubHomePane, HistoryCursor, HistoryReload, PreviewAlign,
+    PreviewPane,
+};
+/// Return to the empty canvas. The window and path button stay.
+pub(crate) fn unload_repository(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    reload.monitors.borrow_mut().clear();
+    if let Some(id) = reload.debounce.borrow_mut().take() {
+        id.remove();
+    }
+    reload.refreshing.set(false);
+    reload.refresh_pending.set(false);
+    *reload.opened_repo.borrow_mut() = None;
+    *reload.selected_branch.borrow_mut() = None;
+    if let Some(row) = reload.selected_file.borrow_mut().take() {
+        row.remove_css_class("selected");
+    }
+    reload.preview.show_none();
+    reload
+        .editor
+        .show_none("Select a file", "Choose a path in the repository tree.");
+    reload.changes.current.replace(None);
+    reload.changes.cursor.replace(None);
+    reload.history_cursor.set(None);
+    replace_rows(&[], reload);
+    reload.ignore_branch.set(true);
+    reload.branches.set_model(Some(&gtk::StringList::new(&[])));
+    reload.branches.set_sensitive(false);
+    reload.ignore_branch.set(false);
+    reload.stack.set_visible_child_name("empty");
+    apply_tools_pane_mode(reload, ToolsPaneMode::Hidden);
+    if pane::tools_reset_expanded_on_hide(true) {
+        reload.tools_expanded.set(false);
+        sync_tools_full_button(reload);
+    }
+    close_all_tools_tabs(reload);
+    activate_history_mode(reload);
+    refresh_changes(reload);
+    refresh_conflicts(reload);
+    update_path_button(reload);
+    sync_repo_chrome(reload);
+}
+
+pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
+    reload.changes.tab_files.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.changes.ignore_tab.get() || !button.is_active() {
+                return;
+            }
+            show_repo_tab(&reload, workdir::RepoTab::Repository, true);
+        }
+    ));
+    reload.changes.tab_commits.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.changes.ignore_tab.get() || !button.is_active() {
+                return;
+            }
+            show_repo_tab(&reload, workdir::RepoTab::Commits, true);
+        }
+    ));
+    reload.changes.tab_history.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            if reload.changes.ignore_tab.get() || !button.is_active() {
+                return;
+            }
+            show_repo_tab(&reload, workdir::RepoTab::History, true);
+        }
+    ));
+    reload.changes.new_file.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| prompt_tree_create(&reload, false)
+    ));
+    reload.changes.new_folder.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| prompt_tree_create(&reload, true)
+    ));
+    reload.changes.delete_file.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| confirm_tree_delete(&reload)
+    ));
+    reload.changes.tree_filter.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| apply_tree_rows(&reload)
+    ));
+    let drop = gtk::DropTarget::new(
+        gtk::gdk::FileList::static_type(),
+        gtk::gdk::DragAction::COPY,
+    );
+    drop.connect_drop(clone!(
+        #[strong]
+        reload,
+        move |_, value, _x, y| {
+            let Ok(list) = value.get::<gtk::gdk::FileList>() else {
+                return false;
+            };
+            let dest = tree_drop_dest(&reload, y);
+            paste_gio_files(&reload, &list.files(), &dest);
+            true
+        }
+    ));
+    reload.changes.files.add_controller(drop);
+    wire_tree_context_menu(reload);
+}
+
+pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
+    let group = gio::SimpleActionGroup::new();
+    let add = |name: &str, item: workdir::TreeMenuItem| {
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| handle_tree_menu(&reload, item)
+        ));
+        group.add_action(&action);
+    };
+    add("new-file", workdir::TreeMenuItem::NewFile);
+    add("new-folder", workdir::TreeMenuItem::NewFolder);
+    add("copy", workdir::TreeMenuItem::Copy);
+    add("rename", workdir::TreeMenuItem::Rename);
+    reload.changes.tree_paste.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| handle_tree_menu(&reload, workdir::TreeMenuItem::Paste)
+    ));
+    group.add_action(&reload.changes.tree_paste);
+    add("delete", workdir::TreeMenuItem::Delete);
+    add("expand-all", workdir::TreeMenuItem::ExpandAll);
+    add("collapse-all", workdir::TreeMenuItem::CollapseAll);
+    reload
+        .changes
+        .files_page
+        .insert_action_group("tree", Some(&group));
+    let right = gtk::GestureClick::new();
+    right.set_button(workdir::tree_context_button());
+    right.set_propagation_phase(gtk::PropagationPhase::Capture);
+    right.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |gesture, n_press, x, y| {
+            if n_press != 1 {
+                return;
+            }
+            let Some(origin) = gesture.widget() else {
+                return;
+            };
+            if !open_tree_context_at(&reload, &origin, x, y) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+        }
+    ));
+    reload.changes.files_page.add_controller(right);
+    let left = gtk::GestureClick::new();
+    left.set_button(1);
+    left.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, n_press, _, _| {
+            if n_press == 1 {
+                hide_tree_menu(&reload);
+            }
+        }
+    ));
+    reload.changes.files.add_controller(left);
+}
+
+pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {
+    hide_tree_menu(reload);
+    match workdir::tree_menu_action(item) {
+        workdir::TreeMenuAction::CreateFile => prompt_tree_create(reload, false),
+        workdir::TreeMenuAction::CreateDir => prompt_tree_create(reload, true),
+        workdir::TreeMenuAction::Copy => tree_copy(reload),
+        workdir::TreeMenuAction::Paste => tree_paste(reload),
+        workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
+        workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
+        workdir::TreeMenuAction::ExpandAll => tree_expand_all(reload),
+        workdir::TreeMenuAction::CollapseAll => tree_collapse_all(reload),
+    }
+}
+
+pub(crate) fn tree_expand_all(reload: &HistoryReload) {
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_filter_active(&query) {
+        if reload.changes.tree_index.borrow().is_empty() {
+            let Some(repo) = reload.opened_repo.borrow().clone() else {
+                return;
+            };
+            match workdir::list_all_files(&repo) {
+                Ok(files) => {
+                    reload.changes.tree_index.replace(files);
+                }
+                Err(err) => {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                    return;
+                }
+            }
+        }
+        let dirs = workdir::filter_match_dirs(&reload.changes.tree_index.borrow(), &query);
+        *reload.changes.expanded.borrow_mut() = dirs;
+    } else {
+        let Some(repo) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        match workdir::list_all_dirs(&repo) {
+            Ok(dirs) => {
+                *reload.changes.expanded.borrow_mut() = dirs;
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                return;
+            }
+        }
+    }
+    apply_tree_rows(reload);
+}
+
+pub(crate) fn tree_collapse_all(reload: &HistoryReload) {
+    reload.changes.expanded.borrow_mut().clear();
+    apply_tree_rows(reload);
+}
+
+pub(crate) fn hide_tree_menu(reload: &HistoryReload) {
+    reload.changes.tree_menu.popdown();
+}
+
+pub(crate) fn open_tree_context_at(
+    reload: &HistoryReload,
+    origin: &gtk::Widget,
+    x: f64,
+    y: f64,
+) -> bool {
+    let list = reload.changes.files.clone();
+    let Some(pt) = origin.compute_point(&list, &gtk::graphene::Point::new(x as f32, y as f32))
+    else {
+        return false;
+    };
+    if pt.y() < 0.0 {
+        return false;
+    }
+    if let Some(row) = list.row_at_y(pt.y() as i32) {
+        let Some(path) = change_row_path(&row) else {
+            return false;
+        };
+        let is_dir = current_tree_is_dir(reload, Path::new(&path));
+        show_tree_context(
+            reload,
+            Some(Path::new(&path)),
+            is_dir,
+            &list,
+            f64::from(pt.x()),
+            f64::from(pt.y()),
+        );
+        true
+    } else {
+        show_tree_context(
+            reload,
+            None,
+            false,
+            &list,
+            f64::from(pt.x()),
+            f64::from(pt.y()),
+        );
+        true
+    }
+}
+
+pub(crate) fn tree_menu_host_widget(click: &gtk::Widget) -> gtk::Widget {
+    debug_assert_eq!(
+        workdir::tree_menu_host_kind(),
+        workdir::TreeMenuHost::OutsideScroll
+    );
+    click
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_then(|scroll| scroll.parent())
+        .unwrap_or_else(|| click.clone())
+}
+
+pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
+    let menu = gio::Menu::new();
+    let mut section = gio::Menu::new();
+    let mut last_kind = None;
+    for item in workdir::tree_menu_items(target) {
+        let kind = match item {
+            workdir::TreeMenuItem::NewFile | workdir::TreeMenuItem::NewFolder => 0u8,
+            workdir::TreeMenuItem::Copy
+            | workdir::TreeMenuItem::Paste
+            | workdir::TreeMenuItem::Rename => 1,
+            workdir::TreeMenuItem::Delete => 2,
+            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
+        };
+        if last_kind.is_some_and(|k| k != kind) {
+            menu.append_section(None, &section);
+            section = gio::Menu::new();
+        }
+        last_kind = Some(kind);
+        let label = match item {
+            workdir::TreeMenuItem::NewFile => "New file",
+            workdir::TreeMenuItem::NewFolder => "New folder",
+            workdir::TreeMenuItem::Copy => "Copy",
+            workdir::TreeMenuItem::Paste => "Paste",
+            workdir::TreeMenuItem::Rename => "Rename",
+            workdir::TreeMenuItem::Delete => "Delete",
+            workdir::TreeMenuItem::ExpandAll => "Expand All",
+            workdir::TreeMenuItem::CollapseAll => "Collapse All",
+        };
+        section.append(Some(label), Some(workdir::tree_menu_action_name(*item)));
+    }
+    menu.append_section(None, &section);
+    menu
+}
+
+pub(crate) fn sync_repo_tab(reload: &HistoryReload, status: &git::WorktreeStatus, first: bool) {
+    if status.has_conflicts() {
+        reload.changes.tab_bar.set_visible(false);
+        return;
+    }
+    reload.changes.tab_bar.set_visible(true);
+    let was_clean = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .is_none_or(git::WorktreeStatus::is_clean);
+    let tab = if first {
+        reload.changes.tab_user.set(false);
+        workdir::open_repo_tab(status.has_conflicts(), !status.is_clean())
+    } else {
+        let next = workdir::live_repo_tab(
+            reload.changes.tab.get(),
+            reload.changes.tab_user.get(),
+            was_clean,
+            status.is_clean(),
+        );
+        if status.is_clean() && !was_clean {
+            reload.changes.tab_user.set(false);
+        }
+        next
+    };
+    show_repo_tab(reload, tab, false);
+}
+
+#[derive(Clone)]
+pub(crate) enum PendingLeave {
+    SelectTree {
+        rel: PathBuf,
+        activate: bool,
+    },
+    EscapeDeselect,
+    ShowTab {
+        tab: workdir::RepoTab,
+        user: bool,
+    },
+    Sidebar {
+        mode: git::SidebarMode,
+        reason: SidebarModeReason,
+    },
+    CloseRepo,
+    OpenRepo {
+        path: PathBuf,
+    },
+}
+
+pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
+    matches!(
+        editor::leave_editor(reload.editor.is_dirty(), false),
+        editor::LeaveEditor::Stay
+    )
+}
+
+pub(crate) fn request_leave_editor(reload: &HistoryReload, pending: PendingLeave) {
+    if editor_needs_leave(reload) {
+        prompt_save_editor(reload, pending);
+        return;
+    }
+    run_pending_leave(reload, pending);
+}
+
+pub(crate) fn prompt_save_editor(reload: &HistoryReload, pending: PendingLeave) {
+    if reload.leave_prompt.get() {
+        return;
+    }
+    reload.leave_prompt.set(true);
+    let path = reload.editor.display_path();
+    let body = if path.is_empty() {
+        "Save changes to this file?".to_string()
+    } else {
+        format!("Save changes to {path}?")
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Save changes?")
+        .body(body)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.add_response("save", "Save");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                reload.leave_prompt.set(false);
+                match response {
+                    "discard" => {
+                        reload.editor.discard_edits();
+                        run_pending_leave(&reload, pending.clone());
+                    }
+                    "save" if save_editor_file(&reload) => {
+                        run_pending_leave(&reload, pending.clone());
+                    }
+                    _ => {}
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
+    match pending {
+        PendingLeave::SelectTree { rel, activate } => {
+            select_tree_path_apply(reload, &rel, activate);
+        }
+        PendingLeave::EscapeDeselect => deselect_tree_editor(reload),
+        PendingLeave::ShowTab { tab, user } => show_repo_tab_apply(reload, tab, user),
+        PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
+        PendingLeave::CloseRepo => unload_repository(reload),
+        PendingLeave::OpenRepo { path } => load_history(&path, reload),
+    }
+}
+
+pub(crate) fn editor_search_available(reload: &HistoryReload) -> bool {
+    reload.content_host.visible_child_name().as_deref() == Some("editor")
+        && (reload.editor.file_page_showing() || reload.editor.markdown_page_showing())
+}
+
+pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return false;
+    };
+    if !reload.editor.is_dirty() {
+        return true;
+    }
+    match workdir::write_file(&repo, &rel, &reload.editor.buffer_text()) {
+        Ok(()) => {
+            reload.editor.mark_saved();
+            true
+        }
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not save file: {err}")));
+            false
+        }
+    }
+}
+
+pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
+    if tab != workdir::RepoTab::Repository && editor_needs_leave(reload) {
+        if user {
+            reload.changes.ignore_tab.set(true);
+            reload.changes.tab_files.set_active(true);
+            reload.changes.ignore_tab.set(false);
+            prompt_save_editor(reload, PendingLeave::ShowTab { tab, user });
+        }
+        return;
+    }
+    show_repo_tab_apply(reload, tab, user);
+}
+
+pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
+    if user {
+        reload.changes.tab_user.set(true);
+    }
+    reload.changes.ignore_tab.set(true);
+    reload.changes.tab.set(tab);
+    match tab {
+        workdir::RepoTab::Repository => {
+            reload.sidebar_mode.set(git::SidebarMode::Changes);
+            reload.changes.inner.set_visible_child_name("files");
+            reload.changes.tab_files.set_active(true);
+            reload.changes.composer.set_visible(false);
+            refresh_tree(reload);
+            show_repository_editor(reload);
+        }
+        workdir::RepoTab::Commits => {
+            reload.sidebar_mode.set(git::SidebarMode::Changes);
+            hide_tree_menu(reload);
+            reload.changes.inner.set_visible_child_name("commits");
+            reload.changes.tab_commits.set_active(true);
+            reload.content_host.set_visible_child_name("preview");
+            if let Some(status) = reload.changes.last.borrow().clone() {
+                reload
+                    .changes
+                    .composer
+                    .set_visible(!status.is_clean() && !status.has_conflicts());
+                if status.is_clean() {
+                    reload.preview.set_empty_copy(
+                        "No local changes",
+                        "The working tree matches the current commit.",
+                    );
+                    reload.preview.show_none();
+                } else if !status.has_conflicts() {
+                    reload.preview.set_empty_copy(
+                        "Select a file",
+                        "Choose a path in the sidebar to compare before and after.",
+                    );
+                    restore_change_preview(reload, &status);
+                }
+            }
+        }
+        workdir::RepoTab::History => {
+            hide_tree_menu(reload);
+            reload.sidebar_mode.set(git::SidebarMode::History);
+            reload.changes.inner.set_visible_child_name("history");
+            reload.changes.tab_history.set_active(true);
+            reload.changes.composer.set_visible(false);
+            reload.sidebar_stack.set_visible_child_name("changes");
+            reload.content_host.set_visible_child_name("preview");
+            reload.preview.set_empty_copy(
+                "Select a file",
+                "Expand a commit and choose a file to compare before and after.",
+            );
+            if reload.selected_file.borrow().is_none() {
+                reload.preview.show_none();
+            }
+        }
+    }
+    reload.changes.ignore_tab.set(false);
+    sync_changes_file_actions(reload);
+}
+
+pub(crate) fn refresh_tree(reload: &HistoryReload) {
+    reload.changes.tree_index.replace(Vec::new());
+    apply_tree_rows(reload);
+}
+
+pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        clear_listbox(&reload.changes.files);
+        reload.changes.tree_rows.replace(Vec::new());
+        return;
+    };
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_filter_active(&query) {
+        if reload.changes.tree_index.borrow().is_empty() {
+            match workdir::list_all_files(&repo) {
+                Ok(files) => {
+                    reload.changes.tree_index.replace(files);
+                }
+                Err(err) => {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not list files: {err}")));
+                    return;
+                }
+            }
+        }
+        let rows = workdir::filter_tree_rows(
+            &reload.changes.tree_index.borrow(),
+            &query,
+            &reload.changes.expanded.borrow(),
+        );
+        fill_tree_rows(reload, rows);
+        return;
+    }
+    match workdir::flatten_visible(&repo, &reload.changes.expanded.borrow()) {
+        Ok(rows) => fill_tree_rows(reload, rows),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not list files: {err}"))),
+    }
+}
+
+pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleRow>) {
+    let same = reload.changes.tree_rows.borrow().as_slice() == rows.as_slice();
+    if same {
+        highlight_tree_place(reload);
+        return;
+    }
+    clear_listbox(&reload.changes.files);
+    for row in &rows {
+        append_tree_row(reload, row);
+    }
+    reload.changes.tree_rows.replace(rows);
+    let still = |path: &PathBuf| {
+        reload
+            .changes
+            .tree_rows
+            .borrow()
+            .iter()
+            .any(|row| &row.node.rel == path)
+    };
+    if reload
+        .changes
+        .tree_current
+        .borrow()
+        .as_ref()
+        .is_some_and(|path| !still(path))
+    {
+        reload.changes.tree_current.replace(None);
+    }
+    if reload
+        .changes
+        .tree_cursor
+        .borrow()
+        .as_ref()
+        .is_some_and(|path| !still(path))
+    {
+        reload.changes.tree_cursor.replace(None);
+    }
+    highlight_tree_place(reload);
+}
+
+pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
+    let display = &row.node.name;
+    let rel = row.node.rel.to_string_lossy().into_owned();
+    let indent = 4 + i32::try_from(row.depth).unwrap_or(0) * 12;
+    let name = gtk::Label::builder()
+        .label(display.as_str())
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(&rel)
+        .css_classes(["commit-file-name"])
+        .build();
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    box_.set_margin_start(indent);
+    box_.set_margin_end(8);
+    box_.set_margin_top(6);
+    box_.set_margin_bottom(6);
+    if row.node.is_dir {
+        let icon = if row.expanded {
+            "pan-down-symbolic"
+        } else {
+            "pan-end-symbolic"
+        };
+        box_.append(&gtk::Image::from_icon_name(icon));
+        let folder = gtk::Image::from_icon_name("folder-symbolic");
+        folder.set_pixel_size(14);
+        box_.append(&folder);
+    } else {
+        let spacer = gtk::Image::from_icon_name("pan-end-symbolic");
+        spacer.set_opacity(0.0);
+        box_.append(&spacer);
+        box_.append(&file_mime_icon(&rel));
+    }
+    box_.append(&name);
+    let widget = gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(true)
+        .selectable(true)
+        .tooltip_text(&rel)
+        .css_classes(["commit-file"])
+        .build();
+    let a11y = if row.node.is_dir {
+        format!("{display}, folder")
+    } else {
+        display.clone()
+    };
+    widget.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    if let Some(repo) = reload.opened_repo.borrow().clone() {
+        let abs = repo.join(&row.node.rel);
+        let source = gtk::DragSource::new();
+        source.set_actions(gtk::gdk::DragAction::COPY);
+        source.connect_prepare(move |_, _, _| {
+            let file = gio::File::for_path(&abs);
+            let list = gtk::gdk::FileList::from_array(&[file]);
+            Some(gtk::gdk::ContentProvider::for_value(&list.to_value()))
+        });
+        widget.add_controller(source);
+    }
+    // DragSource first; click after so capture hits press before drag.
+    let click = gtk::GestureClick::new();
+    let path = rel.clone();
+    let is_dir = row.node.is_dir;
+    click.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, n_press, _, _| {
+            if n_press != 1 || !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
+                return;
+            }
+            hide_tree_menu(&reload);
+            select_tree_path(
+                &reload,
+                Path::new(&path),
+                matches!(workdir::tree_click(is_dir), workdir::TreeClick::ToggleDir),
+            );
+        }
+    ));
+    widget.add_controller(click);
+    reload.changes.files.append(&widget);
+}
+
+pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
+    let current = reload.changes.tree_current.borrow().clone();
+    let cursor = reload.changes.tree_cursor.borrow().clone();
+    let mut i = 0;
+    while let Some(row) = reload.changes.files.row_at_index(i) {
+        row.remove_css_class("selected");
+        row.remove_css_class("nav-cursor");
+        if let Some(path) = change_row_path(&row) {
+            match workdir::tree_highlight(current.as_deref(), cursor.as_deref(), Path::new(&path)) {
+                workdir::TreeHighlight::Selected => row.add_css_class("selected"),
+                workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
+                workdir::TreeHighlight::None => {}
+            }
+        }
+        i += 1;
+    }
+}
+
+pub(crate) fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: bool) {
+    let same = reload.changes.tree_current.borrow().as_deref() == Some(rel);
+    if !same && editor_needs_leave(reload) {
+        request_leave_editor(
+            reload,
+            PendingLeave::SelectTree {
+                rel: rel.to_path_buf(),
+                activate,
+            },
+        );
+        return;
+    }
+    select_tree_path_apply(reload, rel, activate);
+}
+
+pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
+    let is_dir = reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == rel)
+        .is_some_and(|row| row.node.is_dir);
+    reload.changes.tree_cursor.replace(Some(rel.to_path_buf()));
+    if is_dir {
+        reload.changes.tree_current.replace(Some(rel.to_path_buf()));
+        highlight_tree_place(reload);
+        if activate {
+            toggle_tree_dir(reload, rel);
+        }
+        reload.content_host.set_visible_child_name("editor");
+        reload.editor.show_none(
+            "Folder",
+            "Expand with Right, or create files in this folder.",
+        );
+        return;
+    }
+    reload.changes.tree_current.replace(Some(rel.to_path_buf()));
+    highlight_tree_place(reload);
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::load_file(&repo, rel) {
+        Ok(file) => present_worktree_file(reload, &repo, &file),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
+    }
+}
+
+pub(crate) fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
+    let mut expanded = reload.changes.expanded.borrow_mut();
+    if !expanded.remove(rel) {
+        expanded.insert(rel.to_path_buf());
+    }
+    drop(expanded);
+    apply_tree_rows(reload);
+}
+
+pub(crate) fn tree_current_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
+    reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == rel)
+        .is_some_and(|row| row.node.is_dir)
+}
+
+pub(crate) fn present_worktree_file(
+    reload: &HistoryReload,
+    repo: &Path,
+    file: &workdir::WorktreeFile,
+) {
+    if reload.editor.shows(&file.rel) {
+        reload.content_host.set_visible_child_name("editor");
+        reload.editor.jump_pending_fragment();
+        return;
+    }
+    reload.content_host.set_visible_child_name("editor");
+    let display = workdir::file_display_path(repo, &file.rel)
+        .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
+    let tooltip = workdir::jail_abs(repo, &file.rel)
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned());
+    if let Some(text) = file.text.as_deref() {
+        reload.editor.show_file(
+            &file.rel,
+            &display,
+            tooltip.as_deref(),
+            text,
+            &file.rel,
+            Some(repo),
+        );
+        return;
+    }
+    let message = if file.binary {
+        format!("{display} is binary and is not shown as text.")
+    } else {
+        format!("{display} cannot be shown as text.")
+    };
+    reload
+        .editor
+        .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+}
+
+pub(crate) fn show_repository_editor(reload: &HistoryReload) {
+    reload.content_host.set_visible_child_name("editor");
+    if !editor::reload_allowed(reload.editor.is_dirty()) {
+        return;
+    }
+    let Some(rel) = reload.changes.tree_current.borrow().clone() else {
+        reload
+            .editor
+            .show_none("Select a file", "Choose a path in the repository tree.");
+        return;
+    };
+    if tree_current_is_dir(reload, &rel) {
+        reload.editor.show_none(
+            "Folder",
+            "Expand with Right, or create files in this folder.",
+        );
+        return;
+    }
+    if reload.editor.shows(&rel) {
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::load_file(&repo, &rel) {
+        Ok(file) => present_worktree_file(reload, &repo, &file),
+        Err(_) => reload
+            .editor
+            .show_none("Select a file", "Choose a path in the repository tree."),
+    }
+}
+
+pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
+    reload.changes.tree_current.replace(None);
+    highlight_tree_place(reload);
+    reload.content_host.set_visible_child_name("editor");
+    reload
+        .editor
+        .show_none("Select a file", "Choose a path in the repository tree.");
+}
+
+pub(crate) fn tree_nav_items(reload: &HistoryReload) -> Vec<PathBuf> {
+    reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .map(|row| row.node.rel.clone())
+        .collect()
+}
+
+pub(crate) fn tree_nav_place(
+    reload: &HistoryReload,
+    items: &[PathBuf],
+) -> (Option<usize>, Option<usize>) {
+    let selected = reload
+        .changes
+        .tree_current
+        .borrow()
+        .as_ref()
+        .and_then(|path| items.iter().position(|item| item == path));
+    let cursor = reload
+        .changes
+        .tree_cursor
+        .borrow()
+        .as_ref()
+        .and_then(|path| items.iter().position(|item| item == path));
+    (selected, cursor)
+}
+
+pub(crate) fn apply_tree_nav(reload: &HistoryReload, next: usize, items: &[PathBuf]) {
+    select_tree_path(reload, &items[next], false);
+}
+
+pub(crate) fn navigate_tree(reload: &HistoryReload, delta: i32) {
+    let items = tree_nav_items(reload);
+    let len = workdir::tree_nav_len(items.len());
+    let (selected, cursor) = tree_nav_place(reload, &items);
+    let Some(next) = changes_step(len, selected, cursor, delta) else {
+        return;
+    };
+    apply_tree_nav(reload, next, &items);
+}
+
+pub(crate) fn navigate_tree_edge(reload: &HistoryReload, home: bool) {
+    let items = tree_nav_items(reload);
+    let len = workdir::tree_nav_len(items.len());
+    let next = if home {
+        list_nav_home(len, false)
+    } else {
+        list_nav_end(len, false)
+    };
+    let Some(next) = next else {
+        return;
+    };
+    apply_tree_nav(reload, next, &items);
+}
+
+pub(crate) fn tree_page_delta(reload: &HistoryReload) -> i32 {
+    let row = reload.changes.files.row_at_index(0);
+    let row_h = sidebar_row_height(row.map(|r| r.height()).unwrap_or(0));
+    sidebar_page_step(
+        widget_viewport_height(reload.changes.files.upcast_ref()),
+        row_h,
+    )
+}
+
+pub(crate) fn tree_expand_current(reload: &HistoryReload) {
+    let Some(path) = reload.changes.tree_cursor.borrow().clone() else {
+        return;
+    };
+    let row = reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == path)
+        .cloned();
+    let Some(row) = row else {
+        return;
+    };
+    if workdir::tree_right(row.node.is_dir, row.expanded) == workdir::TreeDrill::Expand {
+        reload.changes.expanded.borrow_mut().insert(path);
+        apply_tree_rows(reload);
+    }
+}
+
+pub(crate) fn tree_collapse_current(reload: &HistoryReload) {
+    let Some(path) = reload.changes.tree_cursor.borrow().clone() else {
+        return;
+    };
+    let row = reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .find(|row| row.node.rel == path)
+        .cloned();
+    let Some(row) = row else {
+        return;
+    };
+    match workdir::tree_left(row.node.is_dir, row.expanded) {
+        workdir::TreeDrill::Collapse => {
+            reload.changes.expanded.borrow_mut().remove(&path);
+            apply_tree_rows(reload);
+        }
+        workdir::TreeDrill::Parent => {
+            if let Some(parent) = workdir::parent_rel(&path) {
+                select_tree_path(reload, &parent, false);
+            }
+        }
+        workdir::TreeDrill::Expand | workdir::TreeDrill::None => {}
+    }
+}
+
+pub(crate) fn tree_edit_from_gdk(
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> Option<workdir::TreeEdit> {
+    let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+    let alt = mods.contains(gtk::gdk::ModifierType::ALT_MASK);
+    let super_key = mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
+    let edit = match key {
+        gtk::gdk::Key::c | gtk::gdk::Key::C => workdir::EditKey::C,
+        gtk::gdk::Key::v | gtk::gdk::Key::V => workdir::EditKey::V,
+        gtk::gdk::Key::Delete | gtk::gdk::Key::KP_Delete => workdir::EditKey::Delete,
+        gtk::gdk::Key::F2 => workdir::EditKey::F2,
+        _ => return None,
+    };
+    workdir::tree_edit_key(ctrl, shift, alt, super_key, edit)
+}
+
+pub(crate) fn handle_tree_edit(reload: &HistoryReload, edit: workdir::TreeEdit) {
+    match edit {
+        workdir::TreeEdit::Copy => tree_copy(reload),
+        workdir::TreeEdit::Paste => tree_paste(reload),
+        workdir::TreeEdit::Delete => confirm_tree_delete(reload),
+        workdir::TreeEdit::Rename => prompt_tree_rename(reload),
+    }
+}
+
+pub(crate) fn current_paste_dest(reload: &HistoryReload) -> PathBuf {
+    match current_tree_rel(reload) {
+        Some(rel) => {
+            let is_dir = current_tree_is_dir(reload, &rel);
+            workdir::paste_dest(Some(&rel), is_dir)
+        }
+        None => PathBuf::new(),
+    }
+}
+
+pub(crate) fn tree_drop_dest(reload: &HistoryReload, y: f64) -> PathBuf {
+    if let Some(row) = reload.changes.files.row_at_y(y as i32) {
+        if let Some(rel) = change_row_path(&row) {
+            let path = PathBuf::from(rel);
+            let is_dir = current_tree_is_dir(reload, &path);
+            return workdir::paste_dest(Some(&path), is_dir);
+        }
+    }
+    PathBuf::new()
+}
+
+pub(crate) fn tree_copy(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let abs = repo.join(&rel);
+    reload.changes.clipboard.replace(vec![rel.clone()]);
+    let file = gio::File::for_path(&abs);
+    let list = gtk::gdk::FileList::from_array(&[file]);
+    reload.changes.files.clipboard().set(&list);
+}
+
+pub(crate) fn tree_paste(reload: &HistoryReload) {
+    let dest = current_paste_dest(reload);
+    let internal = reload.changes.clipboard.borrow().clone();
+    if !internal.is_empty() {
+        let Some(repo) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        for src in internal {
+            let name = src
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("copy")
+                .to_string();
+            if let Err(err) = workdir::copy_path(&repo, &src, &dest, &name) {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not paste: {err}")));
+            }
+        }
+        refresh_changes(reload);
+        refresh_tree(reload);
+        return;
+    }
+    let clipboard = reload.changes.files.clipboard();
+    clipboard.read_value_async(
+        gtk::gdk::FileList::static_type(),
+        glib::Priority::DEFAULT,
+        None::<&gio::Cancellable>,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                let Ok(value) = result else {
+                    return;
+                };
+                let Ok(list) = value.get::<gtk::gdk::FileList>() else {
+                    return;
+                };
+                paste_gio_files(&reload, &list.files(), &dest);
+            }
+        ),
+    );
+}
+
+pub(crate) fn paste_gio_files(reload: &HistoryReload, files: &[gio::File], dest: &Path) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    for file in files {
+        let Some(src) = file.path() else {
+            continue;
+        };
+        let name = src
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("copy")
+            .to_string();
+        if let Err(err) = workdir::paste_external(&repo, dest, &src, &name) {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not drop: {err}")));
+        }
+    }
+    refresh_changes(reload);
+    refresh_tree(reload);
+}
+
+pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let current = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_string();
+    if current.is_empty() {
+        return;
+    }
+    let entry = gtk::Entry::builder()
+        .text(&current)
+        .activates_default(true)
+        .build();
+    entry.select_region(0, -1);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Rename")
+        .body("The new name stays in the same folder. Paths outside the worktree and .git are refused.")
+        .build();
+    dialog.set_extra_child(Some(&entry));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("rename", "Rename");
+    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("rename"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            entry,
+            move |_, response| {
+                if response != "rename" {
+                    return;
+                }
+                apply_tree_rename(&reload, &rel, entry.text().as_str());
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.files));
+}
+
+pub(crate) fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::rename_path(&repo, rel, new_name) {
+        Ok(dest) => {
+            retarget_tree_paths(reload, rel, &dest);
+            if let Some(cur) = reload.editor.current_rel() {
+                let next = workdir::retarget_rel(&cur, rel, &dest);
+                if next != cur {
+                    let display = workdir::file_display_path(&repo, &next)
+                        .unwrap_or_else(|_| next.display().to_string());
+                    let abs = repo.join(&next);
+                    reload.editor.retarget(&next, &display, abs.to_str());
+                }
+            }
+            refresh_changes(reload);
+            refresh_tree(reload);
+            select_tree_path(reload, &dest, false);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not rename: {err}"))),
+    }
+}
+
+pub(crate) fn retarget_tree_paths(reload: &HistoryReload, from: &Path, to: &Path) {
+    let mut expanded = reload.changes.expanded.borrow_mut();
+    let next: HashSet<PathBuf> = expanded
+        .iter()
+        .map(|path| workdir::retarget_rel(path, from, to))
+        .collect();
+    *expanded = next;
+    drop(expanded);
+    let mut clip = reload.changes.clipboard.borrow_mut();
+    for path in clip.iter_mut() {
+        *path = workdir::retarget_rel(path, from, to);
+    }
+    if reload
+        .changes
+        .tree_current
+        .borrow()
+        .as_deref()
+        .is_some_and(|path| path == from || path.starts_with(from))
+    {
+        let cur = reload.changes.tree_current.borrow().clone();
+        if let Some(cur) = cur {
+            reload
+                .changes
+                .tree_current
+                .replace(Some(workdir::retarget_rel(&cur, from, to)));
+        }
+    }
+    if reload
+        .changes
+        .tree_cursor
+        .borrow()
+        .as_deref()
+        .is_some_and(|path| path == from || path.starts_with(from))
+    {
+        let cur = reload.changes.tree_cursor.borrow().clone();
+        if let Some(cur) = cur {
+            reload
+                .changes
+                .tree_cursor
+                .replace(Some(workdir::retarget_rel(&cur, from, to)));
+        }
+    }
+}
+
+pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
+    let dest = current_paste_dest(reload);
+    let heading = if folder { "New folder" } else { "New file" };
+    let entry = gtk::Entry::builder().activates_default(true).build();
+    let dialog = adw::AlertDialog::builder()
+        .heading(heading)
+        .body("The name is created in the selected folder. Paths outside the worktree and .git are refused.")
+        .build();
+    dialog.set_extra_child(Some(&entry));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("create", "Create");
+    dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("create"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            entry,
+            move |_, response| {
+                if response != "create" {
+                    return;
+                }
+                let Some(repo) = reload.opened_repo.borrow().clone() else {
+                    return;
+                };
+                let name = entry.text();
+                let result = if folder {
+                    workdir::create_dir(&repo, &dest, name.as_str())
+                } else {
+                    workdir::create_file(&repo, &dest, name.as_str())
+                };
+                match result {
+                    Ok(rel) => {
+                        if !dest.as_os_str().is_empty() {
+                            reload.changes.expanded.borrow_mut().insert(dest.clone());
+                        }
+                        refresh_changes(&reload);
+                        refresh_tree(&reload);
+                        select_tree_path(&reload, &rel, false);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not create: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.files));
+}
+
+pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let display = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("this path");
+    let dialog = adw::AlertDialog::builder()
+        .heading("Delete")
+        .body(format!(
+            "Delete {display} from the worktree? This cannot be undone."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("delete", "Delete");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "delete" {
+                    return;
+                }
+                let Some(repo) = reload.opened_repo.borrow().clone() else {
+                    return;
+                };
+                match workdir::delete_path(&repo, &rel) {
+                    Ok(()) => {
+                        reload.changes.tree_current.replace(None);
+                        reload.changes.tree_cursor.replace(None);
+                        reload.changes.expanded.borrow_mut().remove(&rel);
+                        refresh_changes(&reload);
+                        refresh_tree(&reload);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not delete: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.changes.files));
+}
