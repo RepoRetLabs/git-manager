@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Upgraded repo-kit baseline to **2.14.0** (programming source home is `src/`; historical `crates/` is not a complete-fail).
 - Left sidebar tabs are **Files \| GitHub \| History**. Files is the worktree tree. GitHub is status, stage, and commit (the former Commits tab). History is the commit list as a tab, not a stacked section.
 - Files, GitHub, and History tabs share the tab row equally (same width).
 - The GitHub sidebar section (home pane, switcher buttons, Ctrl+Up/Down) is removed. Clone and repository list stay on the Ctrl+O GitHub expander.

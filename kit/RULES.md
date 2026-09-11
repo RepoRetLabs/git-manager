@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.92"
+version: "2.7.93"
 status: current
 audience:
   - developers
@@ -330,8 +330,8 @@ After initiation, `SETUP.md` is gone. Projects still need a durable record of **
 
 | Field | Value |
 |-------|--------|
-| Adopted kit version | `2.13.0` |
-| Adopted on | `2026-09-04` |
+| Adopted kit version | `2.14.0` |
+| Adopted on | `2026-09-10` |
 | Kit source | https://github.com/shainemeister/repo-kit |
 
 **Kit source** is always **https://github.com/shainemeister/repo-kit** for this standards kit (not a free-form alternate). Forks that deliberately diverge document their own source.
@@ -352,6 +352,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.93 | Kit baseline 2.14.0 (2026-09-10) |
 | 2.7.92 | Operator step 4 points at WORKBOARD (not a frozen annex). nav-v1 and foundations-v1 map rows retarget `docs/plan/archive/` (2026-09-10) |
 | 2.7.91 | nav-v1 S1 shipped (Files \| GitHub \| History tabs); archive next (2026-09-08) |
 | 2.7.90 | Map nav-v1 Optional annex; archive md-v2 (2026-09-08) |
