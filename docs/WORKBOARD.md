@@ -53,12 +53,12 @@ Native GTK Split scroll-sync for Files-tab markdown (heading-span cue at 20%, ma
 | S1 | GTK-free `ScrollAnchor` + `ScrollGate` | `done` | `00a72c1` | T1–T20; no GTK wiring |
 | S2 | Heading source lines on IR | `done` | `9ab1605` | 1-based full-buffer line; FM offset |
 | S3 | Split wiring, GSettings, echo lock | `done` | `569a8fd` | Split only; 16ms gate; Y cache |
-| S4 | Magnet apply, 200ms caret, last-line snap | `done` | — | Mid-doc `p` stays out of `y_at` |
+| S4 | Magnet apply, 200ms caret, last-line snap | `done` | `43802e8` | Mid-doc `p` stays out of `y_at` |
 | S5 | Index list, follow, click lock/flash | `active` | — | List scroll does not move document |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-11 **md-v3 S4** magnet ends + 200ms caret (T41–T45). **S5** Index next.
+- 2026-09-11 **md-v3 S4** `43802e8` magnet ends + 200ms caret (T41–T45). **S5** Index next.
 - 2026-09-11 **md-v3 S3** `569a8fd` Split `scroll-sync` wiring (T28–T40).
 - 2026-09-11 **md-v3 S2** `9ab1605` heading `line` on IR (T21–T27).
 - 2026-09-11 **md-v3 S1** `00a72c1` GTK-free `ScrollAnchor` + `ScrollGate` (T1–T20).
