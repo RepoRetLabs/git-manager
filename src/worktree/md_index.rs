@@ -18,6 +18,7 @@ pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 pub const INDEX_WIDTH: i32 = 192;
 
 /// 0 idle … 1 fully off (Tools overlay half). Extra overlay progress stays 1.
+#[cfg(test)]
 #[must_use]
 pub fn index_slide_t(progress: f64) -> f64 {
     progress.clamp(0.0, 1.0)
@@ -31,10 +32,10 @@ pub fn index_slide_x(progress: f64) -> f64 {
     crate::slide::span_slide_x(index_slide_t(progress), INDEX_WIDTH)
 }
 
-/// Column is in the work-page box only while the slide has not reached rest-off.
+/// Column is in the work-page flow only while the slide has not reached rest-off.
 #[must_use]
 pub fn index_column_visible(progress: f64) -> bool {
-    index_slide_t(progress) < 0.999
+    crate::slide::span_row_in_flow(progress)
 }
 
 /// Rest column width (full or gone). Live frames keep [`INDEX_WIDTH`].
@@ -192,10 +193,12 @@ impl MdIndex {
         &self.host
     }
 
-    /// Stay in the work-page row until the overlay spring reaches rest-off.
+    /// Stay mapped while allowed. Rest-off parks the column off-screen in the
+    /// row layout; unmapping first leaves a one-frame hole beside Preview.
     pub fn apply_tools_progress(&self, progress: f64, allowed: bool) {
+        self.host.set_visible(allowed);
         self.host
-            .set_visible(allowed && index_column_visible(progress));
+            .set_can_target(allowed && index_column_visible(progress));
     }
 
     pub fn connect_jump<F: Fn(u32) + 'static>(&self, f: F) {

@@ -504,10 +504,18 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     const INDEX: &str = include_str!("md_index.rs");
     assert!(INDEX.contains("index_slide_x"));
     assert!(INDEX.contains("index_column_visible"));
+    let apply = INDEX
+        .find("fn apply_tools_progress")
+        .expect("apply_tools_progress");
+    let apply_body = &INDEX[apply..INDEX.find("fn connect_jump").expect("connect_jump")];
+    assert!(apply_body.contains("set_visible(allowed)"));
+    assert!(!apply_body.contains("set_visible(allowed &&"));
+    assert!(apply_body.contains("set_can_target"));
     assert!(EDITOR.contains("self.work_slide"));
     assert!(EDITOR.contains("PreviewSlideLayout::row"));
     assert!(include_str!("../tools/slide.rs").contains("fn overlay_spring"));
     assert!(include_str!("../tools/slide.rs").contains("fn row("));
+    assert!(include_str!("../tools/slide.rs").contains("fn span_row_in_flow"));
     assert!(include_str!("../tools/slide.rs").contains("fn span_row_fill_x"));
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));

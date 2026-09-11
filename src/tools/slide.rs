@@ -36,6 +36,14 @@ pub fn span_row_fill_width(host: i32, span: i32, column_visible: bool) -> i32 {
     }
 }
 
+/// Column still occupies the row (adjacent to the remainder). Rest-off parks it
+/// off-screen instead of unmapping, so the remainder can expand in the same
+/// allocate (unmap-then-resize leaves a one-frame hole).
+#[must_use]
+pub fn span_row_in_flow(progress: f64) -> bool {
+    progress.clamp(0.0, 1.0) < 0.999
+}
+
 fn slide_transform(x: f64) -> Option<gsk::Transform> {
     if x.abs() < 0.5 {
         None
@@ -175,9 +183,14 @@ mod preview_slide_layout {
             if let Some(col) = col {
                 let span = self.span.get().max(1);
                 let progress = self.layout_progress.get();
+                let in_flow = span_row_in_flow(progress);
                 let mut col_x = span_slide_x(progress, span);
-                let mut fill_x = span_row_fill_x(progress, span);
-                let fill_w = span_row_fill_width(width, span, true);
+                let mut fill_x = if in_flow {
+                    span_row_fill_x(progress, span)
+                } else {
+                    0.0
+                };
+                let fill_w = span_row_fill_width(width, span, in_flow);
                 if widget.direction() == gtk::TextDirection::Rtl {
                     col_x = f64::from(width) - col_x - f64::from(span);
                     fill_x = f64::from(width) - fill_x - f64::from(fill_w);
@@ -294,5 +307,13 @@ mod tests {
         assert!((span_row_fill_x(0.5, 192) - 96.0).abs() < 1e-9);
         assert_eq!(span_row_fill_width(800, 192, true), 608);
         assert_eq!(span_row_fill_width(800, 192, false), 800);
+        assert!(span_row_in_flow(0.0));
+        assert!(span_row_in_flow(0.5));
+        assert!(span_row_in_flow(0.998));
+        assert!(!span_row_in_flow(0.999));
+        assert!(!span_row_in_flow(1.0));
+        assert!(!span_row_in_flow(2.0));
+        assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(0.5)), 608);
+        assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(1.0)), 800);
     }
 }
