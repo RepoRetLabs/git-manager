@@ -50,7 +50,7 @@ last_updated: "2026-09-11"
 | P3 | Mechanical move into `src/` | `done` | `577b5b0` | follow src-map; no splits |
 | P4 | Split oversized modules into noun leaves | `done` | `61b8391` | window/ leaves; github+editor still oversized |
 | P5 | CLI-GUIDE owner; density; RULES map | `done` | `205a092` | [CLI-GUIDE.md](../CLI-GUIDE.md) |
-| P6 | Version honesty (new CHANGELOG section) | `done` | — | `0.2.0`; do not rewrite `0.1.0` date |
+| P6 | Version honesty (new CHANGELOG section) | `done` | `cb0212c` | `0.2.0`; do not rewrite `0.1.0` date |
 | P7 | Wrapper dual tree + leftover icons | `active` | — | |
 
 ### Progress log (newest first, max ~15 lines)
