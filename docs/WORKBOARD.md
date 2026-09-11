@@ -49,7 +49,7 @@ Native GTK Split scroll-sync for Files-tab markdown (heading-span cue at 20%, ma
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Annex + OOO (native map, QA T1–T53) | `done` | — | SHA on this commit |
+| S0 | Annex + OOO (native map, QA T1–T53) | `done` | `667f3a0` | Annex + indexes |
 | S1 | GTK-free `ScrollAnchor` + `ScrollGate` | `active` | — | T1–T20; no GTK wiring |
 | S2 | Heading source lines on IR | `open` | — | 1-based full-buffer line; FM offset |
 | S3 | Split wiring, GSettings, echo lock | `open` | — | Split only; 16ms gate; Y cache |
@@ -58,7 +58,7 @@ Native GTK Split scroll-sync for Files-tab markdown (heading-span cue at 20%, ma
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-11 **md-v3** opened. S0 annex; **S1** formula next.
+- 2026-09-11 **md-v3** opened. S0 `667f3a0`; **S1** formula next.
 - 2026-09-11 **quality-v1 complete.** Annex [archive/quality-v1](./plan/archive/quality-v1/). P8 `d1fecb9`.
 - 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.
 - 2026-09-11 **P7** Editor split: policy, md_split, md_preview. P8 git leaves next.
