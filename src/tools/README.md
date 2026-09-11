@@ -26,6 +26,7 @@ User-opened Tools pane. The app does not start a PTY until the user opens it.
 |------|----------|
 | `mod.rs` | Segment mods |
 | `pane.rs` | Overlay vs dock, tab model, spawn helpers (VTE is `terminal.rs`) |
+| `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
 | `terminal.rs` | VTE `$SHELL` in the worktree |
 | `slide.rs` | Inset remaining content / translate Before\|After with the overlay |
 

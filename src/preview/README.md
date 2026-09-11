@@ -28,6 +28,7 @@ History Before/After and markdown IR. GtkSourceView / GTK widgets — **not WebK
 | `preview_view.rs` | Before/After view with hunk-separator paint |
 | `line_gutter.rs` | Line numbers that skip zero-height collapsed rows |
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough); GTK-free parse |
+| `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 

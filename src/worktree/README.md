@@ -26,6 +26,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 |------|----------|
 | `mod.rs` | Segment mods |
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks) |
+| `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab single pane, jailed Save/Discard, markdown Preview widgets |
 
 ## When to add a sibling

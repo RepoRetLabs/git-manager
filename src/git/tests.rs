@@ -1,0 +1,1909 @@
+
+use super::*;
+use std::path::Path;
+
+fn keep_changed_lines(aligned: AlignedSides) -> AlignedSides {
+    let flags = changed_line_flags(&aligned);
+    if !flags.iter().any(|changed| *changed) {
+        return aligned;
+    }
+    let (left, left_marks) = filter_side(&aligned.left, &aligned.left_marks, &flags);
+    let (right, right_marks) = filter_side(&aligned.right, &aligned.right_marks, &flags);
+    AlignedSides {
+        left,
+        right,
+        left_marks,
+        right_marks,
+    }
+}
+
+fn filter_side(text: &str, marks: &[TextMark], flags: &[bool]) -> (String, Vec<TextMark>) {
+    let mut out = String::new();
+    let mut out_marks = Vec::new();
+    let mut src = 0;
+    let mut dst = 0;
+    for (i, line) in super::split_display_lines(text).into_iter().enumerate() {
+        let len = line.chars().count() + 1;
+        if flags.get(i).copied().unwrap_or(true) {
+            for mark in marks {
+                if mark.start >= src && mark.start < src + len {
+                    out_marks.push(TextMark {
+                        start: mark.start - src + dst,
+                        end: mark.end - src + dst,
+                        kind: mark.kind,
+                    });
+                }
+            }
+            out.push_str(line);
+            out.push('\n');
+            dst += len;
+        }
+        src += len;
+    }
+    (out, out_marks)
+}
+
+fn marked(text: &str, marks: &[TextMark]) -> Vec<(AlignKind, String)> {
+    marks
+        .iter()
+        .map(|mark| {
+            let piece: String = text
+                .chars()
+                .skip(mark.start)
+                .take(mark.end.saturating_sub(mark.start))
+                .collect();
+            (mark.kind, piece)
+        })
+        .collect()
+}
+
+/// Oldest-first creation order. Walk / `git log` must reverse this.
+const FIXTURE_OLDEST_FIRST: [FixtureSpec; 3] = [
+    FixtureSpec {
+        subject: "first: initial commit",
+        author_name: "Alice Example",
+        author_email: "alice@example.test",
+        time: 1_700_000_000,
+        content: "one\n",
+    },
+    FixtureSpec {
+        subject: "second: add file",
+        author_name: "Bob Example",
+        author_email: "bob@example.test",
+        time: 1_700_000_060,
+        content: "two\n",
+    },
+    FixtureSpec {
+        subject: "third: add notes",
+        author_name: "Carol Example",
+        author_email: "carol@example.test",
+        time: 1_700_000_120,
+        content: "three\n",
+    },
+];
+
+const FIXTURE_SUBJECTS_NEWEST_FIRST: [&str; 3] = [
+    "third: add notes",
+    "second: add file",
+    "first: initial commit",
+];
+
+const FIXTURE_AUTHORS_NEWEST_FIRST: [&str; 3] = ["Carol Example", "Bob Example", "Alice Example"];
+
+/// Newest fixture commit (`two` → `three` on `note.txt`). Blob ids are SHA-1
+/// of `blob <len>\0<content>`; `id_abbrev(40)` so this does not follow
+/// `core.abbrev`.
+const FIXTURE_NEWEST_PATCH: &str = "\
+diff --git a/note.txt b/note.txt
+index f719efd430d52bcfc8566a43b2eb655688d38871..2bdf67abb163a4ffb2d7f3f0880c9fe5068ce782 100644
+--- a/note.txt
++++ b/note.txt
+@@ -1 +1 @@
+-two
++three
+";
+
+/// Root fixture commit (empty tree → `note.txt` with `one\n`).
+const FIXTURE_ROOT_PATCH: &str = "\
+diff --git a/note.txt b/note.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..5626abf0f72e58d7a153368ba57db4c673c0e171
+--- /dev/null
++++ b/note.txt
+@@ -0,0 +1 @@
++one
+";
+
+const NUL_BIN_BYTES: &[u8] = b"bin\x00ary\n";
+
+/// Root commit adding `nul.bin` (`bin\0ary\n`). git2 emits the binary
+/// marker; contents are data, never executed.
+const FIXTURE_NUL_BIN_PATCH: &str = "\
+diff --git a/nul.bin b/nul.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..7989678ab4a6aa63e80faf3ec63f094f48d780f7
+Binary files /dev/null and b/nul.bin differ
+";
+
+struct FixtureSpec {
+    subject: &'static str,
+    author_name: &'static str,
+    author_email: &'static str,
+    time: i64,
+    content: &'static str,
+}
+
+fn init_repo(dir: &Path) -> git2::Repository {
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false);
+    opts.initial_head("main");
+    let repo = git2::Repository::init_opts(dir, &opts).expect("init fixture repo");
+    let hooks = dir.join(".git").join("hooks-disabled");
+    std::fs::create_dir_all(&hooks).expect("fixture hooks dir");
+    let mut config = repo.config().expect("fixture config");
+    let _ = config.set_bool("core.autocrlf", false);
+    if let Some(hooks_path) = hooks.to_str() {
+        let _ = config.set_str("core.hooksPath", hooks_path);
+    }
+    repo
+}
+
+fn write_commit(
+    repo: &git2::Repository,
+    spec: &FixtureSpec,
+    parent: Option<git2::Oid>,
+) -> git2::Oid {
+    write_commit_ref(repo, spec, parent, Some("HEAD"))
+}
+
+fn write_commit_ref(
+    repo: &git2::Repository,
+    spec: &FixtureSpec,
+    parent: Option<git2::Oid>,
+    update_ref: Option<&str>,
+) -> git2::Oid {
+    let workdir = repo.workdir().expect("non-bare fixture");
+    std::fs::write(workdir.join("note.txt"), spec.content).expect("write fixture file");
+    let mut index = repo.index().expect("fixture index");
+    index
+        .add_path(Path::new("note.txt"))
+        .expect("stage fixture file");
+    index.write().expect("write fixture index");
+    let tree_id = index.write_tree().expect("write fixture tree");
+    let tree = repo.find_tree(tree_id).expect("find fixture tree");
+    let sig = git2::Signature::new(
+        spec.author_name,
+        spec.author_email,
+        &git2::Time::new(spec.time, 0),
+    )
+    .expect("fixture signature");
+    let parent_commit = parent.map(|oid| repo.find_commit(oid).expect("parent commit"));
+    let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+    repo.commit(update_ref, &sig, &sig, spec.subject, &tree, &parents)
+        .expect("create fixture commit")
+}
+
+fn build_fixture(dir: &Path) -> git2::Repository {
+    let repo = init_repo(dir);
+    let mut parent = None;
+    for spec in &FIXTURE_OLDEST_FIRST {
+        parent = Some(write_commit(&repo, spec, parent));
+    }
+    repo
+}
+
+fn git_log_subjects(dir: &Path) -> Option<Vec<String>> {
+    let path = dir.to_str()?;
+    let output = std::process::Command::new("git")
+        .args(["-C", path, "-c", "safe.directory=*", "log", "--format=%s"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    Some(
+        String::from_utf8(output.stdout)
+            .ok()?
+            .lines()
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+#[test]
+fn walk_matches_git_log_equivalent_order_and_subjects() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    drop(repo);
+
+    let subjects: Vec<&str> = commits.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, FIXTURE_SUBJECTS_NEWEST_FIRST);
+
+    let authors: Vec<&str> = commits.iter().map(|c| c.author_name.as_str()).collect();
+    assert_eq!(authors, FIXTURE_AUTHORS_NEWEST_FIRST);
+
+    let git_subjects = git_log_subjects(tmp.path()).expect("git log on fixture");
+    assert_eq!(
+        subjects,
+        git_subjects.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn load_commits_matches_fixture_contract() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    drop(repo);
+    let commits = load_commits(tmp.path()).expect("open fixture");
+    assert_eq!(commits.len(), 3);
+    assert_eq!(commits[0].subject, "third: add notes");
+    assert_eq!(commits[0].author_name, "Carol Example");
+    assert_eq!(commits[0].time_seconds, 1_700_000_120);
+    assert_eq!(commits[0].short_id.len(), 7);
+    assert_eq!(commits[0].id.len(), COMMIT_ID_HEX_LEN);
+    assert_eq!(&commits[0].id[..7], commits[0].short_id);
+}
+
+#[test]
+fn unborn_repo_lists_no_commits() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let commits = list_commits(&repo).expect("unborn walk");
+    assert!(commits.is_empty());
+}
+
+#[test]
+fn local_branches_list_head_and_side_branch_without_checkout() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let oldest = repo
+        .find_commit(git2::Oid::from_str(&commits[2].id).expect("oldest oid"))
+        .expect("oldest commit");
+    repo.branch("topic", &oldest, false)
+        .expect("create side branch");
+
+    let branches = list_local_branches(&repo).expect("list branches");
+    let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
+    assert_eq!(names, ["main", "topic"]);
+    assert!(branches[0].is_head);
+    assert!(!branches[1].is_head);
+    assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+    assert_eq!(default_history_branch(&branches), Some("main"));
+
+    let topic = list_commits_for_branch(&repo, "topic").expect("topic walk");
+    assert_eq!(topic.len(), 1);
+    assert_eq!(topic[0].subject, "first: initial commit");
+    assert_eq!(list_commits(&repo).expect("head walk").len(), 3);
+
+    repo.set_head("refs/heads/topic")
+        .expect("point HEAD at topic");
+    let switched = list_local_branches(&repo).expect("list after HEAD move");
+    assert_eq!(
+        switched
+            .iter()
+            .map(|branch| branch.name.as_str())
+            .collect::<Vec<_>>(),
+        ["main", "topic"]
+    );
+    assert!(!switched[0].is_head);
+    assert!(switched[1].is_head);
+    assert_eq!(default_history_branch(&switched), Some("main"));
+}
+
+#[test]
+fn primary_branch_stays_first_with_later_branches() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.branch("num-10", &head, false).expect("num-10");
+    repo.branch("num-2", &head, false).expect("num-2");
+    let names: Vec<String> = list_local_branches(&repo)
+        .expect("list branches")
+        .into_iter()
+        .map(|branch| branch.name)
+        .collect();
+    assert_eq!(names[0], "main");
+    assert_eq!(names.len(), 3);
+    assert!(names.contains(&"num-10".to_string()));
+    assert!(names.contains(&"num-2".to_string()));
+}
+
+#[test]
+fn view_all_lanes_side_branch_commits_only() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.branch("topic", &head, false).expect("topic");
+    let side = FixtureSpec {
+        subject: "topic: side work",
+        author_name: "Dana Example",
+        author_email: "dana@example.test",
+        time: 1_700_000_180,
+        content: "side\n",
+    };
+    write_commit_ref(&repo, &side, Some(head.id()), Some("refs/heads/topic"));
+    assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+
+    let all = list_all_branch_commits(&repo).expect("view all");
+    assert_eq!(all.len(), 4);
+    assert_eq!(all[0].subject, "topic: side work");
+    assert_eq!(all[0].lane.as_ref().map(|lane| lane.index), Some(0));
+    assert_eq!(
+        all[0].lane.as_ref().map(|lane| lane.branch.as_str()),
+        Some("topic")
+    );
+    assert!(all[1].lane.is_none());
+    assert!(all[2].lane.is_none());
+    assert!(all[3].lane.is_none());
+    assert_eq!(all[1].subject, "third: add notes");
+}
+
+#[test]
+fn unborn_repo_lists_no_local_branches() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let branches = list_local_branches(&repo).expect("unborn branches");
+    assert!(branches.is_empty());
+}
+
+#[test]
+fn open_non_repo_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    assert!(load_commits(tmp.path()).is_err());
+}
+
+fn same_canon(left: &Path, right: &Path) -> bool {
+    left.canonicalize().ok() == right.canonicalize().ok()
+}
+
+fn add_linked_worktree(repo: &git2::Repository, dest: &Path, name: &str) {
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    let branch = repo.branch(name, &head, false).expect("worktree branch");
+    let mut opts = git2::WorktreeAddOptions::new();
+    opts.reference(Some(branch.get()));
+    repo.worktree(name, dest, Some(&opts))
+        .expect("add linked worktree");
+}
+
+#[test]
+fn resolve_worktree_dot_git_dir_and_gitdir_file() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let main = tmp.path().join("main");
+    std::fs::create_dir(&main).expect("main");
+    let repo = build_fixture(&main);
+    let via_worktree = resolve_git_worktree(&main).expect("worktree");
+    let via_git_dir = resolve_git_worktree(&main.join(".git")).expect(".git directory");
+    assert!(same_canon(&via_worktree, &main));
+    assert!(same_canon(&via_git_dir, &main));
+
+    let linked = tmp.path().join("linked");
+    add_linked_worktree(&repo, &linked, "linked");
+    drop(repo);
+    let via_link = resolve_git_worktree(&linked).expect("linked worktree");
+    let via_git_file = resolve_git_worktree(&linked.join(".git")).expect("gitdir file");
+    assert!(linked.join(".git").is_file());
+    assert!(same_canon(&via_link, &linked));
+    assert!(same_canon(&via_git_file, &linked));
+    assert_eq!(via_worktree, via_git_dir);
+    assert_eq!(via_link, via_git_file);
+}
+
+#[test]
+fn resolve_inner_gitdir_file_opens_linked_worktree() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let main = tmp.path().join("main");
+    std::fs::create_dir(&main).expect("main");
+    let repo = build_fixture(&main);
+    let linked = tmp.path().join("linked");
+    add_linked_worktree(&repo, &linked, "linked");
+    drop(repo);
+    let inner = main.join(".git").join("worktrees").join("linked");
+    let via_inner = resolve_git_worktree(&inner).expect("worktree git dir");
+    let via_gitdir_file = resolve_git_worktree(&inner.join("gitdir")).expect("gitdir file");
+    assert!(same_canon(&via_inner, &linked));
+    assert!(same_canon(&via_gitdir_file, &linked));
+}
+
+#[test]
+fn resolve_rejects_non_repo_and_nul_gitdir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    assert!(resolve_git_worktree(tmp.path()).is_err());
+    let notes = tmp.path().join("notes.txt");
+    std::fs::write(&notes, "hello\n").expect("notes");
+    assert!(resolve_git_worktree(&notes).is_err());
+
+    let fake = tmp.path().join("fake");
+    std::fs::create_dir(&fake).expect("fake");
+    std::fs::write(fake.join(".git"), b"gitdir: \0/tmp\n").expect("nul gitdir");
+    assert!(resolve_git_worktree(&fake).is_err());
+    assert!(resolve_git_worktree(&fake.join(".git")).is_err());
+}
+
+#[test]
+fn resolve_rejects_inner_gitdir_parent_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let main = tmp.path().join("main");
+    std::fs::create_dir(&main).expect("main");
+    drop(build_fixture(&main));
+    let inner = main.join(".git").join("worktrees").join("evil");
+    std::fs::create_dir_all(&inner).expect("inner");
+    std::fs::write(inner.join("HEAD"), "ref: refs/heads/main\n").expect("HEAD");
+    std::fs::write(inner.join("commondir"), "../..\n").expect("commondir");
+    std::fs::write(inner.join("gitdir"), "../escape/.git\n").expect("gitdir ..");
+    assert!(resolve_git_worktree(&inner.join("gitdir")).is_err());
+}
+
+#[test]
+fn resolve_bare_repo_is_the_git_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.bare(true);
+    opts.external_template(false);
+    git2::Repository::init_opts(tmp.path(), &opts).expect("bare");
+    let resolved = resolve_git_worktree(tmp.path()).expect("bare");
+    assert!(same_canon(&resolved, tmp.path()));
+}
+
+#[test]
+fn open_requires_repo_root_not_subdir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    drop(repo);
+    let sub = tmp.path().join("subdir");
+    std::fs::create_dir(&sub).expect("subdir");
+    assert!(load_commits(&sub).is_err());
+}
+
+fn write_nul_bin_commit(repo: &git2::Repository) -> git2::Oid {
+    let workdir = repo.workdir().expect("non-bare fixture");
+    std::fs::write(workdir.join("nul.bin"), NUL_BIN_BYTES).expect("write nul.bin");
+    let mut index = repo.index().expect("fixture index");
+    index.add_path(Path::new("nul.bin")).expect("stage nul.bin");
+    index.write().expect("write fixture index");
+    let tree_id = index.write_tree().expect("write fixture tree");
+    let tree = repo.find_tree(tree_id).expect("find fixture tree");
+    let sig = git2::Signature::new(
+        "Dana Example",
+        "dana@example.test",
+        &git2::Time::new(1_700_000_180, 0),
+    )
+    .expect("fixture signature");
+    repo.commit(Some("HEAD"), &sig, &sig, "binary: nul.bin", &tree, &[])
+        .expect("create nul.bin commit")
+}
+
+#[test]
+fn newest_commit_preview_matches_fixture_patch() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let newest = commit_preview(&repo, parse_object_id(&commits[0].id).expect("full id"))
+        .expect("preview newest");
+    drop(repo);
+
+    assert_eq!(newest.id, commits[0].id);
+    assert_eq!(newest.message.trim(), "third: add notes");
+    assert!(newest.message.contains("third: add notes"));
+    assert_eq!(newest.diff, FIXTURE_NEWEST_PATCH);
+
+    let loaded = load_commit_preview(tmp.path(), &commits[0].id).expect("load preview");
+    assert_eq!(loaded, newest);
+}
+
+#[test]
+fn root_commit_preview_adds_note_txt() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    assert_eq!(commits[2].subject, "first: initial commit");
+    let root = commit_preview(&repo, parse_object_id(&commits[2].id).expect("full id"))
+        .expect("preview root");
+    assert!(root.message.contains("first: initial commit"));
+    assert_eq!(root.diff, FIXTURE_ROOT_PATCH);
+    assert!(root.diff.contains("+one\n"));
+}
+
+#[test]
+fn nul_file_preview_is_data_not_executed() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let oid = write_nul_bin_commit(&repo);
+    let preview = commit_preview(&repo, oid).expect("preview nul.bin");
+    assert!(preview.diff.contains("nul.bin"));
+    assert_eq!(preview.diff, FIXTURE_NUL_BIN_PATCH);
+    assert!(preview.diff.contains("Binary files"));
+}
+
+#[test]
+fn unborn_repo_preview_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let commits = list_commits(&repo).expect("unborn walk");
+    assert!(commits.is_empty());
+    drop(repo);
+    let missing = "0123456789abcdef0123456789abcdef01234567";
+    assert!(load_commit_preview(tmp.path(), missing).is_err());
+}
+
+#[test]
+fn missing_commit_preview_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    drop(repo);
+    let missing = "0123456789abcdef0123456789abcdef01234567";
+    assert!(load_commit_preview(tmp.path(), missing).is_err());
+}
+
+#[test]
+fn preview_requires_repo_root_not_subdir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    drop(repo);
+    let sub = tmp.path().join("subdir");
+    std::fs::create_dir(&sub).expect("subdir");
+    assert!(load_commit_preview(&sub, &commits[0].id).is_err());
+}
+
+#[test]
+fn short_commit_id_preview_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    drop(repo);
+    assert!(load_commit_preview(tmp.path(), &commits[0].short_id).is_err());
+}
+
+#[test]
+fn newest_commit_files_and_sides_match_note_txt() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let files = commit_files(&repo, parse_object_id(&commits[0].id).expect("id")).expect("files");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "note.txt");
+    assert_eq!(files[0].kind, FileChangeKind::Modified);
+    let sides = file_sides(
+        &repo,
+        parse_object_id(&commits[0].id).expect("id"),
+        "note.txt",
+    )
+    .expect("sides");
+    drop(repo);
+    assert_eq!(sides.old_text.as_deref(), Some("two\n"));
+    assert_eq!(sides.new_text.as_deref(), Some("three\n"));
+    assert!(!sides.binary);
+    let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+    assert_eq!(aligned.left, "two\n");
+    assert_eq!(aligned.right, "three\n");
+    assert_eq!(
+        marked(&aligned.left, &aligned.left_marks),
+        vec![(AlignKind::Removed, "two".into())]
+    );
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![(AlignKind::Added, "three".into())]
+    );
+    let loaded = load_file_sides(tmp.path(), &commits[0].id, "note.txt").expect("load sides");
+    assert_eq!(loaded, sides);
+}
+
+#[test]
+fn root_commit_file_is_added_note_txt() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let files = commit_files(&repo, parse_object_id(&commits[2].id).expect("id")).expect("files");
+    assert_eq!(files[0].path, "note.txt");
+    assert_eq!(files[0].kind, FileChangeKind::Added);
+    let sides = file_sides(
+        &repo,
+        parse_object_id(&commits[2].id).expect("id"),
+        "note.txt",
+    )
+    .expect("sides");
+    assert!(sides.old_text.is_none());
+    assert_eq!(sides.new_text.as_deref(), Some("one\n"));
+    assert!(!sides.binary);
+    let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+    assert!(aligned.left_marks.is_empty());
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![(AlignKind::Added, "one".into())]
+    );
+}
+
+#[test]
+fn align_sides_pads_unique_lines() {
+    let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
+    assert_eq!(aligned.left, "keep\ngone\n");
+    assert_eq!(aligned.right, "keep\nnew\n");
+    assert_eq!(
+        marked(&aligned.left, &aligned.left_marks),
+        vec![(AlignKind::Removed, "gone".into())]
+    );
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![(AlignKind::Added, "new".into())]
+    );
+    let extra = align_sides(Some("a\nb\n"), Some("a\n"));
+    assert_eq!(
+        marked(&extra.left, &extra.left_marks),
+        vec![(AlignKind::Removed, "b".into())]
+    );
+    assert!(extra.right_marks.is_empty());
+    assert_eq!(extra.right, "a\n\n");
+}
+
+#[test]
+fn align_sides_pairs_replacement_hunks() {
+    let aligned = align_sides(
+        Some("keep\nr1\nr2\nr3\nr4\nafter\n"),
+        Some("keep\na1\na2\na3\na4\nafter\n"),
+    );
+    assert_eq!(aligned.left, "keep\nr1\nr2\nr3\nr4\nafter\n");
+    assert_eq!(aligned.right, "keep\na1\na2\na3\na4\nafter\n");
+    assert_eq!(
+        marked(&aligned.left, &aligned.left_marks),
+        vec![
+            (AlignKind::Removed, "r1".into()),
+            (AlignKind::Removed, "r2".into()),
+            (AlignKind::Removed, "r3".into()),
+            (AlignKind::Removed, "r4".into()),
+        ]
+    );
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![
+            (AlignKind::Added, "a1".into()),
+            (AlignKind::Added, "a2".into()),
+            (AlignKind::Added, "a3".into()),
+            (AlignKind::Added, "a4".into()),
+        ]
+    );
+    let uneven = align_sides(Some("keep\nr1\nr2\nr3\n"), Some("keep\na1\n"));
+    assert_eq!(uneven.left, "keep\nr1\nr2\nr3\n");
+    assert_eq!(uneven.right, "keep\na1\n\n\n");
+    assert_eq!(
+        marked(&uneven.left, &uneven.left_marks),
+        vec![
+            (AlignKind::Removed, "r1".into()),
+            (AlignKind::Removed, "r2".into()),
+            (AlignKind::Removed, "r3".into()),
+        ]
+    );
+    assert_eq!(
+        marked(&uneven.right, &uneven.right_marks),
+        vec![(AlignKind::Added, "a1".into())]
+    );
+}
+
+#[test]
+fn changed_line_flags_marks_only_change_rows() {
+    let aligned = align_sides(Some("keep\ngone\nafter\n"), Some("keep\nnew\nafter\n"));
+    assert_eq!(changed_line_flags(&aligned), vec![false, true, false]);
+}
+
+#[test]
+fn changed_hunks_groups_consecutive_change_rows() {
+    assert!(changed_hunks(&[]).is_empty());
+    assert_eq!(changed_hunks(&[true, true, true]), vec![(0, 2)]);
+    assert_eq!(
+        changed_hunks(&[false, true, true, false, false, true, false]),
+        vec![(1, 2), (5, 5)]
+    );
+}
+
+#[test]
+fn keep_changed_lines_drops_context_rows() {
+    let aligned = align_sides(Some("keep\ngone\nafter\n"), Some("keep\nnew\nafter\n"));
+    let filtered = keep_changed_lines(aligned);
+    assert_eq!(filtered.left, "gone\n");
+    assert_eq!(filtered.right, "new\n");
+    assert_eq!(
+        marked(&filtered.left, &filtered.left_marks),
+        vec![(AlignKind::Removed, "gone".into())]
+    );
+    assert_eq!(
+        marked(&filtered.right, &filtered.right_marks),
+        vec![(AlignKind::Added, "new".into())]
+    );
+    let same = align_sides(Some("a\nb\n"), Some("a\nb\n"));
+    let kept = keep_changed_lines(same);
+    assert_eq!(kept.left, "a\nb\n");
+    assert_eq!(kept.right, "a\nb\n");
+    let hunk = keep_changed_lines(align_sides(
+        Some("keep\nr1\nr2\nafter\n"),
+        Some("keep\na1\na2\nafter\n"),
+    ));
+    assert_eq!(hunk.left, "r1\nr2\n");
+    assert_eq!(hunk.right, "a1\na2\n");
+}
+
+#[test]
+fn two_non_adjacent_hunks_get_one_separator() {
+    let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+    let flags = changed_line_flags(&aligned);
+    assert_eq!(flags, vec![false, true, false, false, true, false]);
+    assert_eq!(changed_hunks(&flags), vec![(1, 1), (4, 4)]);
+    assert_eq!(hunk_separator_lines(&flags), vec![1]);
+}
+
+#[test]
+fn hide_in_place_numbers_differ_from_drop() {
+    let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+    let flags = changed_line_flags(&aligned);
+    let hide: Vec<usize> = flags
+        .iter()
+        .enumerate()
+        .filter(|(_, changed)| **changed)
+        .map(|(i, _)| i + 1)
+        .collect();
+    let filtered = keep_changed_lines(aligned);
+    let drop: Vec<usize> = (1..=split_display_lines(&filtered.left).len()).collect();
+    assert_eq!(hide, vec![2, 5]);
+    assert_eq!(drop, vec![1, 2]);
+    assert_ne!(hide, drop);
+}
+
+#[test]
+fn hide_keeps_align_sides_line_count_drop_shortens() {
+    let aligned = align_sides(Some("a\nB\nc\nd\nE\nf\n"), Some("a\nX\nc\nd\nY\nf\n"));
+    let aligned_n = split_display_lines(&aligned.left).len();
+    assert_eq!(aligned_n, split_display_lines(&aligned.right).len());
+    let filtered = keep_changed_lines(aligned);
+    let drop_n = split_display_lines(&filtered.left).len();
+    assert_eq!(drop_n, split_display_lines(&filtered.right).len());
+    assert_eq!(aligned_n, 6);
+    assert_eq!(drop_n, 2);
+    assert!(drop_n < aligned_n);
+}
+
+#[test]
+fn no_separator_for_single_or_empty_hunks() {
+    assert_eq!(changed_hunks(&[true, true, true]), vec![(0, 2)]);
+    assert!(hunk_separator_lines(&[true, true, true]).is_empty());
+
+    assert_eq!(changed_hunks(&[false, true, true, false]), vec![(1, 2)]);
+    assert!(hunk_separator_lines(&[false, true, true, false]).is_empty());
+
+    assert_eq!(changed_hunks(&[true, true, true, true]), vec![(0, 3)]);
+    assert!(hunk_separator_lines(&[true, true, true, true]).is_empty());
+
+    assert!(changed_hunks(&[]).is_empty());
+    assert!(hunk_separator_lines(&[]).is_empty());
+}
+
+#[test]
+fn pad_rows_stay_inside_the_hunk() {
+    let uneven = align_sides(Some("keep\nr1\nr2\nr3\n"), Some("keep\na1\n"));
+    let flags = changed_line_flags(&uneven);
+    assert_eq!(flags, vec![false, true, true, true]);
+    assert_eq!(changed_hunks(&flags), vec![(1, 3)]);
+    assert!(hunk_separator_lines(&flags).is_empty());
+}
+
+#[test]
+fn align_sides_inline_only_changed_tokens() {
+    let aligned = align_sides(Some("hello world\n"), Some("hello earth\n"));
+    assert_eq!(aligned.left, "hello world\n");
+    assert_eq!(aligned.right, "hello earth\n");
+    assert_eq!(
+        marked(&aligned.left, &aligned.left_marks),
+        vec![(AlignKind::Removed, "world".into())]
+    );
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![(AlignKind::Added, "earth".into())]
+    );
+    let same = align_sides(Some("unchanged\nsecond\n"), Some("unchanged\nsecond\n"));
+    assert!(same.left_marks.is_empty());
+    assert!(same.right_marks.is_empty());
+}
+
+#[test]
+fn nul_bin_file_sides_marked_binary() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let oid = write_nul_bin_commit(&repo);
+    let files = commit_files(&repo, oid).expect("files");
+    assert!(files.iter().any(|file| file.path == "nul.bin"));
+    let sides = file_sides(&repo, oid, "nul.bin").expect("sides");
+    assert!(sides.binary);
+    assert!(sides.old_text.is_none());
+    assert!(sides.new_text.is_none());
+}
+
+#[test]
+fn restore_to_oldest_drops_later_commits() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    assert_eq!(commits.len(), 3);
+    let oldest = commits[2].id.clone();
+    drop(repo);
+    restore_branch_to_commit(tmp.path(), "main", &oldest).expect("restore");
+    let after = load_commits(tmp.path()).expect("reload");
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].id, oldest);
+    assert_eq!(after[0].subject, "first: initial commit");
+}
+
+#[test]
+fn restore_side_branch_does_not_move_main_or_head() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let main_tip = repo.head().expect("head").peel_to_commit().expect("commit");
+    let main_tip_id = main_tip.id();
+    repo.branch("topic", &main_tip, false).expect("topic");
+    drop(main_tip);
+    let side = FixtureSpec {
+        subject: "topic: side work",
+        author_name: "Dana Example",
+        author_email: "dana@example.test",
+        time: 1_700_000_180,
+        content: "side\n",
+    };
+    write_commit_ref(&repo, &side, Some(main_tip_id), Some("refs/heads/topic"));
+    let main_before = list_commits_for_branch(&repo, "main").expect("main before");
+    assert_eq!(main_before.len(), 3);
+    drop(repo);
+
+    restore_branch_to_commit(tmp.path(), "topic", &main_before[0].id).expect("restore topic");
+
+    let repo = git2::Repository::open(tmp.path()).expect("reopen");
+    assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+    let main_after = list_commits_for_branch(&repo, "main").expect("main after");
+    assert_eq!(main_after.len(), 3);
+    assert_eq!(main_after[0].id, main_before[0].id);
+    let topic = list_commits_for_branch(&repo, "topic").expect("topic after");
+    assert_eq!(topic[0].id, main_before[0].id);
+    assert_eq!(topic[0].subject, "third: add notes");
+}
+
+fn set_identity(repo: &git2::Repository) {
+    let mut config = repo.config().expect("config");
+    config.set_str("user.name", "M1 Tester").expect("user.name");
+    config
+        .set_str("user.email", "m1@example.test")
+        .expect("user.email");
+}
+
+fn blob_at_head(repo: &git2::Repository, path: &str) -> Vec<u8> {
+    let tree = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .tree()
+        .expect("tree");
+    let entry = tree.get_path(Path::new(path)).expect("path in tree");
+    repo.find_blob(entry.id()).expect("blob").content().to_vec()
+}
+
+fn conflict_index_entry(path: &[u8], id: git2::Oid, stage: u16) -> git2::IndexEntry {
+    git2::IndexEntry {
+        ctime: git2::IndexTime::new(0, 0),
+        mtime: git2::IndexTime::new(0, 0),
+        dev: 0,
+        ino: 0,
+        mode: 0o100644,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id,
+        flags: stage << 12,
+        flags_extended: 0,
+        path: path.to_vec(),
+    }
+}
+
+#[test]
+fn load_status_clean_fixture() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status.is_clean());
+    assert_eq!(status.staged_count(), 0);
+    assert!(!status.has_conflicts());
+    assert!(!status.detached);
+    assert!(!status.unborn);
+    assert_eq!(status.branch.as_deref(), Some("main"));
+}
+
+#[test]
+fn modified_stage_commit_tip_matches() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.entries.len(), 1);
+    assert_eq!(status.entries[0].path, "note.txt");
+    assert_eq!(status.entries[0].unstaged, Some(StatusKind::Modified));
+    assert_eq!(status.entries[0].staged, None);
+
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let status = load_status(tmp.path()).expect("staged status");
+    assert_eq!(status.staged_count(), 1);
+    assert!(!status.has_conflicts());
+    assert_eq!(status.entries[0].staged, Some(StatusKind::Modified));
+    assert_eq!(status.entries[0].unstaged, None);
+
+    let oid = commit_index(tmp.path(), "fourth: change notes").expect("commit");
+    let after = load_commits(tmp.path()).expect("walk");
+    assert_eq!(after[0].id, oid);
+    assert_eq!(after[0].subject, "fourth: change notes");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    assert_eq!(blob_at_head(&repo, "note.txt"), b"changed\n");
+    assert!(load_status(tmp.path()).expect("clean").is_clean());
+}
+
+#[test]
+fn stage_unstaged_stages_all_non_conflicted() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    let n = stage_unstaged(tmp.path()).expect("stage all");
+    assert_eq!(n, 2);
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.staged_count(), 2);
+    assert!(status
+        .entries
+        .iter()
+        .all(|entry| entry.unstaged.is_none() && entry.staged.is_some()));
+    assert_eq!(stage_unstaged(tmp.path()).expect("idempotent"), 0);
+}
+
+#[test]
+fn unstage_staged_unstages_all() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    assert_eq!(stage_unstaged(tmp.path()).expect("stage all"), 2);
+    assert_eq!(unstage_staged(tmp.path()).expect("unstage all"), 2);
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.staged_count(), 0);
+    assert!(status.entries.iter().all(|entry| entry.staged.is_none()));
+    assert_eq!(unstage_staged(tmp.path()).expect("idempotent"), 0);
+}
+
+#[test]
+fn unstage_returns_modified_worktree() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    unstage_path(tmp.path(), Path::new("note.txt")).expect("unstage");
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.entries[0].unstaged, Some(StatusKind::Modified));
+    assert_eq!(status.entries[0].staged, None);
+}
+
+#[test]
+fn untracked_stage_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.entries[0].path, "extra.txt");
+    assert_eq!(status.entries[0].unstaged, Some(StatusKind::Untracked));
+    stage_path(tmp.path(), Path::new("extra.txt")).expect("stage");
+    commit_index(tmp.path(), "add extra").expect("commit");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    assert_eq!(blob_at_head(&repo, "extra.txt"), b"new\n");
+}
+
+#[test]
+fn deleted_stage_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.entries[0].unstaged, Some(StatusKind::Deleted));
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage delete");
+    commit_index(tmp.path(), "drop note").expect("commit");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let tree = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .tree()
+        .expect("tree");
+    assert!(tree.get_path(Path::new("note.txt")).is_err());
+}
+
+#[test]
+fn unborn_first_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "one\n").expect("write");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status.unborn);
+    assert_eq!(status.entries[0].unstaged, Some(StatusKind::Untracked));
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    commit_index(tmp.path(), "first: initial commit").expect("commit");
+    let commits = load_commits(tmp.path()).expect("walk");
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].subject, "first: initial commit");
+}
+
+#[test]
+fn subject_overflow_offset_counts_spaces() {
+    let ok: String = "a".repeat(COMMIT_SUBJECT_LIMIT);
+    assert_eq!(subject_overflow_offset(&ok), None);
+    assert_eq!(subject_overflow_offset(""), None);
+    let over = format!("{ok}x");
+    assert_eq!(subject_overflow_offset(&over), Some(COMMIT_SUBJECT_LIMIT));
+    let spaced = format!("{} ", "b".repeat(COMMIT_SUBJECT_LIMIT - 1));
+    assert_eq!(subject_overflow_offset(&spaced), None);
+    let spaced_over = format!("{spaced}c");
+    assert_eq!(
+        subject_overflow_offset(&spaced_over),
+        Some(COMMIT_SUBJECT_LIMIT)
+    );
+}
+
+#[test]
+fn wrap_commit_comment_uses_72_and_keeps_paragraphs() {
+    let short = "one line";
+    assert_eq!(wrap_commit_comment(short), short);
+    let long = "x".repeat(COMMIT_BODY_WIDTH + 10);
+    let wrapped = wrap_commit_comment(&long);
+    let rows: Vec<&str> = wrapped.lines().collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].chars().count(), COMMIT_BODY_WIDTH);
+    assert_eq!(rows[1].chars().count(), 10);
+    let para = "hello world\n\nsecond";
+    assert_eq!(wrap_commit_comment(para), para);
+    let words = std::iter::repeat_n("word", 20)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(words.chars().count() > COMMIT_BODY_WIDTH);
+    let out = wrap_commit_comment(&words);
+    let rows: Vec<&str> = out.lines().collect();
+    assert!(rows.len() >= 2);
+    for line in &rows {
+        assert!(line.chars().count() <= COMMIT_BODY_WIDTH);
+    }
+}
+
+#[test]
+fn format_commit_message_joins_wrapped_body() {
+    assert_eq!(format_commit_message("  sub  ", "  "), "sub");
+    let body = "x".repeat(COMMIT_BODY_WIDTH + 5);
+    let msg = format_commit_message("sub", &body);
+    assert!(msg.starts_with("sub\n\n"));
+    let body_part = msg.strip_prefix("sub\n\n").expect("prefix");
+    assert!(body_part.lines().next().unwrap().chars().count() <= COMMIT_BODY_WIDTH);
+}
+
+#[test]
+fn empty_message_and_nothing_staged_refuse() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    let err = commit_index(tmp.path(), "   \n").expect_err("empty");
+    assert!(err.message().contains("empty"));
+    let err = commit_index(tmp.path(), "no changes").expect_err("clean");
+    assert!(err.message().contains("nothing to commit"));
+}
+
+#[test]
+fn detached_head_refuses_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.set_head_detached(tip.id()).expect("detach");
+    drop(tip);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let err = commit_index(tmp.path(), "nope").expect_err("detached");
+    assert!(err.message().contains("detached"));
+}
+
+#[test]
+fn missing_signature_refuses_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let repo = open_repository(tmp.path()).expect("open");
+    if repo.signature().is_ok() {
+        return;
+    }
+    drop(repo);
+    assert!(commit_index(tmp.path(), "nope").is_err());
+}
+
+#[test]
+fn conflicted_index_refuses_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let err = commit_index(tmp.path(), "merge").expect_err("conflicts");
+    assert!(err.message().contains("conflict"));
+}
+
+#[test]
+fn default_sidebar_mode_clean_is_history() {
+    assert_eq!(default_sidebar_mode(false, false), SidebarMode::History);
+    assert_ne!(default_sidebar_mode(false, false), SidebarMode::GitHub);
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.default_sidebar_mode(), SidebarMode::History);
+}
+
+#[test]
+fn default_sidebar_mode_dirty_or_conflicts_is_changes() {
+    assert_eq!(default_sidebar_mode(false, true), SidebarMode::Changes);
+    assert_eq!(default_sidebar_mode(true, false), SidebarMode::Changes);
+    assert_eq!(default_sidebar_mode(true, true), SidebarMode::Changes);
+    assert_ne!(default_sidebar_mode(false, true), SidebarMode::GitHub);
+    assert_ne!(default_sidebar_mode(true, false), SidebarMode::GitHub);
+    assert_ne!(default_sidebar_mode(true, true), SidebarMode::GitHub);
+}
+
+fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) -> WorktreeStatus {
+    WorktreeStatus {
+        entries: if dirty {
+            vec![StatusEntry {
+                path: "note.txt".into(),
+                staged: None,
+                unstaged: Some(StatusKind::Modified),
+            }]
+        } else {
+            Vec::new()
+        },
+        branch: branch.map(str::to_owned),
+        detached,
+        unborn,
+    }
+}
+
+#[test]
+fn changes_auto_branch_selects_dirty_head() {
+    let status = status_with(Some("topic"), true, false, false);
+    assert_eq!(changes_auto_branch(&status), Some("topic"));
+    assert_eq!(
+        changes_auto_branch(&status_with(Some("topic"), false, false, false)),
+        None
+    );
+    assert_eq!(
+        changes_auto_branch(&status_with(None, true, true, false)),
+        None
+    );
+    assert_eq!(
+        changes_auto_branch(&status_with(None, true, false, true)),
+        None
+    );
+}
+
+#[test]
+fn open_branch_name_prefers_dirty_head_over_primary() {
+    let branches = [
+        BranchInfo {
+            name: "main".into(),
+            is_head: false,
+        },
+        BranchInfo {
+            name: "topic".into(),
+            is_head: true,
+        },
+    ];
+    let dirty = status_with(Some("topic"), true, false, false);
+    assert_eq!(open_branch_name(Some(&dirty), &branches), Some("topic"));
+    let clean = status_with(Some("topic"), false, false, false);
+    assert_eq!(open_branch_name(Some(&clean), &branches), Some("main"));
+    assert_eq!(open_branch_name(None, &branches), Some("main"));
+}
+
+#[test]
+fn worktree_sides_unstaged_modified() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+        .expect("sides");
+    assert_eq!(sides.path, "note.txt");
+    assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+    assert_eq!(sides.new_text.as_deref(), Some("changed\n"));
+    assert!(!sides.binary);
+    let aligned = align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+    assert!(aligned
+        .left_marks
+        .iter()
+        .any(|mark| mark.kind == AlignKind::Removed));
+    assert!(aligned
+        .right_marks
+        .iter()
+        .any(|mark| mark.kind == AlignKind::Added));
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.default_sidebar_mode(), SidebarMode::Changes);
+}
+
+#[test]
+fn worktree_sides_untracked() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    let sides = load_worktree_sides(tmp.path(), Path::new("extra.txt"), StatusSide::Unstaged)
+        .expect("sides");
+    assert_eq!(sides.old_text, None);
+    assert_eq!(sides.new_text.as_deref(), Some("new\n"));
+    assert!(!sides.binary);
+}
+
+#[test]
+fn worktree_sides_deleted() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+    let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+        .expect("sides");
+    assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+    assert_eq!(sides.new_text, None);
+    assert!(!sides.binary);
+}
+
+#[test]
+fn worktree_sides_staged_only() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "staged\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let sides =
+        load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Staged).expect("staged");
+    assert_eq!(sides.old_text.as_deref(), Some("three\n"));
+    assert_eq!(sides.new_text.as_deref(), Some("staged\n"));
+    assert!(!sides.binary);
+    let unstaged = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+        .expect("unstaged");
+    assert_eq!(unstaged.old_text.as_deref(), Some("staged\n"));
+    assert_eq!(unstaged.new_text.as_deref(), Some("staged\n"));
+}
+
+#[test]
+fn worktree_sides_conflicted_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    drop(index);
+    drop(repo);
+    let err = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+        .expect_err("conflicted");
+    assert!(err.message().contains("conflicted"));
+    let err = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Staged)
+        .expect_err("conflicted staged");
+    assert!(err.message().contains("conflicted"));
+}
+
+#[test]
+fn worktree_sides_nul_is_binary() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), NUL_BIN_BYTES).expect("nul");
+    let sides = load_worktree_sides(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged)
+        .expect("sides");
+    assert!(sides.binary);
+    assert_eq!(sides.new_text, None);
+}
+
+fn commit_paths(
+    repo: &git2::Repository,
+    files: &[(&str, &str)],
+    subject: &str,
+    parent: Option<git2::Oid>,
+    update_ref: Option<&str>,
+    time: i64,
+) -> git2::Oid {
+    let workdir = repo.workdir().expect("workdir");
+    let mut index = repo.index().expect("index");
+    for (path, content) in files {
+        let abs = workdir.join(path);
+        if let Some(dir) = abs.parent() {
+            std::fs::create_dir_all(dir).expect("parent dir");
+        }
+        std::fs::write(&abs, content).expect("write");
+        index.add_path(Path::new(path)).expect("stage");
+    }
+    index.write().expect("write index");
+    let tree_id = index.write_tree().expect("tree");
+    let tree = repo.find_tree(tree_id).expect("find tree");
+    let sig = git2::Signature::new("M1 Tester", "m1@example.test", &git2::Time::new(time, 0))
+        .expect("sig");
+    let parent_commit = parent.map(|oid| repo.find_commit(oid).expect("parent"));
+    let parents: Vec<&git2::Commit<'_>> = parent_commit.iter().collect();
+    repo.commit(update_ref, &sig, &sig, subject, &tree, &parents)
+        .expect("commit")
+}
+
+fn two_file_merge_conflict(dir: &Path) -> git2::Repository {
+    let repo = init_repo(dir);
+    set_identity(&repo);
+    let base = commit_paths(
+        &repo,
+        &[("alpha.txt", "base-a\n"), ("beta.txt", "base-b\n")],
+        "base",
+        None,
+        Some("HEAD"),
+        1_700_000_300,
+    );
+    let base_commit = repo.find_commit(base).expect("base commit");
+    repo.branch("topic", &base_commit, false).expect("topic");
+    drop(base_commit);
+    let theirs = commit_paths(
+        &repo,
+        &[("alpha.txt", "theirs-a\n"), ("beta.txt", "theirs-b\n")],
+        "theirs",
+        Some(base),
+        Some("refs/heads/topic"),
+        1_700_000_360,
+    );
+    commit_paths(
+        &repo,
+        &[("alpha.txt", "ours-a\n"), ("beta.txt", "ours-b\n")],
+        "ours",
+        Some(base),
+        Some("HEAD"),
+        1_700_000_420,
+    );
+    let annotated = repo.find_annotated_commit(theirs).expect("annotated");
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout
+        .allow_conflicts(true)
+        .conflict_style_merge(true)
+        .disable_filters(true);
+    repo.merge(&[&annotated], None, Some(&mut checkout))
+        .expect("merge");
+    drop(annotated);
+    assert!(repo.index().expect("index").has_conflicts());
+    repo
+}
+
+#[test]
+fn two_file_merge_resolve_and_merge_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(two_file_merge_conflict(tmp.path()));
+    assert!(merge_in_progress(tmp.path()).expect("merge state"));
+    let files = load_conflicts(tmp.path()).expect("conflicts");
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["alpha.txt", "beta.txt"]);
+    assert!(files.iter().all(|file| !file.binary));
+
+    let alpha = load_conflict_sides(tmp.path(), Path::new("alpha.txt")).expect("alpha");
+    assert_eq!(alpha.ours.as_deref(), Some("ours-a\n"));
+    assert_eq!(alpha.theirs.as_deref(), Some("theirs-a\n"));
+    assert!(!alpha.binary);
+
+    write_resolution(tmp.path(), Path::new("alpha.txt"), b"resolved-a\n").expect("alpha");
+    write_resolution(tmp.path(), Path::new("beta.txt"), b"resolved-b\n").expect("beta");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    assert!(!repo.index().expect("index").has_conflicts());
+    drop(repo);
+
+    let oid = commit_index(tmp.path(), "Merge topic").expect("merge commit");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let commit = repo
+        .find_commit(git2::Oid::from_str(&oid).expect("oid"))
+        .expect("commit");
+    assert_eq!(commit.parent_count(), 2);
+    assert_eq!(commit.summary(), Some("Merge topic"));
+    assert!(!merge_in_progress(tmp.path()).expect("cleaned"));
+    assert_eq!(blob_at_head(&repo, "alpha.txt"), b"resolved-a\n");
+    assert_eq!(blob_at_head(&repo, "beta.txt"), b"resolved-b\n");
+    assert!(load_conflicts(tmp.path()).expect("none").is_empty());
+}
+
+fn file_url(dir: &Path) -> String {
+    let abs = dir.canonicalize().expect("canonicalize");
+    format!("file://{}", abs.display())
+}
+
+#[test]
+fn git_watch_relative_lists_git_metadata() {
+    assert_eq!(
+        GIT_WATCH_RELATIVE,
+        ["HEAD", "index", "packed-refs", "MERGE_HEAD", "refs"]
+    );
+}
+
+#[test]
+fn list_remotes_is_local_config_only() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    assert!(list_remotes(tmp.path()).expect("none").is_empty());
+    repo.remote("origin", "file:///tmp/git-manager-no-connect")
+        .expect("remote");
+    repo.remote("other", "file:///tmp/git-manager-other")
+        .expect("other");
+    drop(repo);
+    let remotes = list_remotes(tmp.path()).expect("list");
+    assert_eq!(remotes.len(), 2);
+    assert_eq!(default_remote_name(&remotes), Some("origin"));
+}
+
+#[test]
+fn file_url_fetch_updates_tracking_ref() {
+    let src = tempfile::tempdir().expect("src");
+    let dst = tempfile::tempdir().expect("dst");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dst_repo = init_repo(dst.path());
+    dst_repo
+        .remote("origin", &file_url(src.path()))
+        .expect("remote");
+    drop(dst_repo);
+    fetch_remote(dst.path(), "origin", None).expect("fetch");
+    let repo = open_repository(dst.path()).expect("reopen");
+    let oid = repo
+        .refname_to_id("refs/remotes/origin/main")
+        .expect("origin/main");
+    let src_oid = open_repository(src.path())
+        .expect("src")
+        .refname_to_id("refs/heads/main")
+        .expect("src main");
+    assert_eq!(oid, src_oid);
+}
+
+#[test]
+fn clone_repository_from_file_url() {
+    let src = tempfile::tempdir().expect("src");
+    let dst_parent = tempfile::tempdir().expect("dst parent");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dest = dst_parent.path().join("app");
+    clone_repository(&file_url(src.path()), &dest).expect("clone");
+    assert!(dest.join(".git").exists());
+    let remotes = list_remotes(&dest).expect("remotes");
+    assert_eq!(remotes.len(), 1);
+    assert!(remotes[0].url.starts_with("file://"), "{}", remotes[0].url);
+    assert!(!remotes[0].url.contains('@'));
+    assert!(clone_repository(&file_url(src.path()), &dest).is_err());
+}
+
+#[test]
+fn add_origin_refuses_existing_and_userinfo() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    drop(init_repo(tmp.path()));
+    add_origin(tmp.path(), "https://github.com/acme/app.git").expect("add");
+    let remotes = list_remotes(tmp.path()).expect("list");
+    assert_eq!(remotes.len(), 1);
+    assert_eq!(remotes[0].name, "origin");
+    assert_eq!(remotes[0].url, "https://github.com/acme/app.git");
+    assert!(!remotes[0].url.contains('@'));
+    assert!(add_origin(tmp.path(), "https://github.com/acme/app.git").is_err());
+    let other = tempfile::tempdir().expect("other");
+    drop(init_repo(other.path()));
+    assert!(add_origin(other.path(), "https://ghu_leak@github.com/acme/app.git").is_err());
+    assert!(list_remotes(other.path()).expect("none").is_empty());
+}
+
+#[test]
+fn https_plaintext_auth_debug_redacts_password() {
+    let auth = HttpsPlaintextAuth::github_oauth("ghu_secretfixture");
+    let debug = format!("{auth:?}");
+    let display = format!("{auth}");
+    assert_eq!(auth.username(), "x-access-token");
+    assert_eq!(auth.domain(), "github.com");
+    assert_eq!(auth.password(), "ghu_secretfixture");
+    assert!(!debug.contains("ghu_"));
+    assert!(!display.contains("ghu_"));
+    assert!(debug.contains("[redacted]"));
+}
+
+fn clone_fixture() -> (tempfile::TempDir, tempfile::TempDir, PathBuf) {
+    let origin = tempfile::tempdir().expect("origin");
+    let parent = tempfile::tempdir().expect("parent");
+    let origin_repo = build_fixture(origin.path());
+    set_identity(&origin_repo);
+    drop(origin_repo);
+    let dest = parent.path().join("app");
+    clone_repository(&file_url(origin.path()), &dest).expect("clone");
+    (origin, parent, dest)
+}
+
+fn extra_commit(dir: &Path, subject: &'static str, content: &'static str, time: i64) -> git2::Oid {
+    let repo = open_repository(dir).expect("open");
+    set_identity(&repo);
+    let parent = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    write_commit(
+        &repo,
+        &FixtureSpec {
+            subject,
+            author_name: "M1 Tester",
+            author_email: "m1@example.test",
+            time,
+            content,
+        },
+        Some(parent),
+    )
+}
+
+#[test]
+fn t1_file_url_tips_even_ahead_behind_diverged() {
+    let (origin, _parent, dest) = clone_fixture();
+    let even = classify_push_readiness(&dest).expect("even");
+    assert!(matches!(even, PushReadiness::Even { .. }), "{even:?}");
+    assert!(!even.may_push());
+
+    extra_commit(&dest, "local ahead", "ahead\n", 1_800_000_000);
+    let ahead = classify_push_readiness(&dest).expect("ahead");
+    assert!(matches!(ahead, PushReadiness::Ahead { .. }), "{ahead:?}");
+    assert!(ahead.may_push());
+
+    let (origin_b, _parent_b, dest_b) = clone_fixture();
+    extra_commit(origin_b.path(), "origin behind", "behind\n", 1_800_000_060);
+    fetch_remote(&dest_b, "origin", None).expect("fetch behind");
+    let behind = classify_push_readiness(&dest_b).expect("behind");
+    assert!(matches!(behind, PushReadiness::Behind { .. }), "{behind:?}");
+    assert!(!behind.may_push());
+
+    extra_commit(&dest, "local diverge", "diverge-local\n", 1_800_000_120);
+    extra_commit(
+        origin.path(),
+        "origin diverge",
+        "diverge-origin\n",
+        1_800_000_180,
+    );
+    fetch_remote(&dest, "origin", None).expect("fetch diverge");
+    let diverged = classify_push_readiness(&dest).expect("diverged");
+    assert!(
+        matches!(diverged, PushReadiness::Diverged { .. }),
+        "{diverged:?}"
+    );
+    assert!(!diverged.may_push());
+}
+
+#[test]
+fn t2_detached_unborn_missing_upstream_are_not_ahead() {
+    let unborn = tempfile::tempdir().expect("unborn");
+    drop(init_repo(unborn.path()));
+    let err = classify_push_readiness(unborn.path()).expect_err("unborn");
+    assert!(err.message().contains("unborn"), "{}", err.message());
+
+    let detached = tempfile::tempdir().expect("detached");
+    let repo = build_fixture(detached.path());
+    let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.set_head_detached(tip.id()).expect("detach");
+    drop(tip);
+    drop(repo);
+    let err = classify_push_readiness(detached.path()).expect_err("detached");
+    assert!(err.message().contains("detached"), "{}", err.message());
+
+    let missing = tempfile::tempdir().expect("missing");
+    drop(build_fixture(missing.path()));
+    let none = classify_push_readiness(missing.path()).expect("no upstream");
+    assert!(matches!(none, PushReadiness::NoUpstream { .. }), "{none:?}");
+    assert!(none.may_push());
+    assert!(none.upstream().is_none());
+}
+
+#[test]
+fn t3_classify_does_not_fetch_push_or_merge() {
+    let (_origin, _parent, dest) = clone_fixture();
+    extra_commit(&dest, "local only", "local\n", 1_800_000_240);
+    let head_before = open_repository(&dest)
+        .expect("open")
+        .refname_to_id("HEAD")
+        .expect("head");
+    let origin_before = open_repository(&dest)
+        .expect("open")
+        .refname_to_id("refs/remotes/origin/main")
+        .expect("origin/main");
+    let config_before = fs::read_to_string(dest.join(".git/config")).expect("config");
+    let classified = classify_push_readiness(&dest).expect("ahead");
+    assert!(matches!(classified, PushReadiness::Ahead { .. }));
+    let head_after = open_repository(&dest)
+        .expect("open")
+        .refname_to_id("HEAD")
+        .expect("head");
+    let origin_after = open_repository(&dest)
+        .expect("open")
+        .refname_to_id("refs/remotes/origin/main")
+        .expect("origin/main");
+    assert_eq!(head_before, head_after);
+    assert_eq!(origin_before, origin_after);
+    assert!(!merge_in_progress(&dest).expect("merge"));
+    let config_after = fs::read_to_string(dest.join(".git/config")).expect("config");
+    assert_eq!(config_before, config_after);
+}
+
+#[test]
+fn t4_readiness_debug_uses_short_ids_never_tokens() {
+    let (_origin, _parent, dest) = clone_fixture();
+    let even = classify_push_readiness(&dest).expect("even");
+    let debug = format!("{even:?}");
+    let display = format!("{even}");
+    let full = even.head().id();
+    let short = even.head().short_id();
+    assert_eq!(short.len(), 7);
+    assert!(full.starts_with(short));
+    assert!(debug.contains(short));
+    assert!(display.contains(short));
+    assert!(!even.head().subject().is_empty());
+    assert!(!debug.contains("ghu_"));
+    assert!(!display.contains("ghu_"));
+    assert!(!debug.contains("ghr_"));
+    assert!(!display.contains("ghr_"));
+    let tokenish = CommitTip {
+        id: "abc1234deadbeef".into(),
+        subject: "msg".into(),
+    };
+    let leaked = PushReadiness::NoUpstream {
+        head: CommitTip {
+            id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            subject: "ghu_secretfixture".into(),
+        },
+    };
+    let leaked_debug = format!("{leaked:?}");
+    assert!(leaked_debug.contains("aaaaaaa"));
+    assert!(!leaked_debug.contains("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+    assert_eq!(tokenish.short_id(), "abc1234");
+}
+
+#[test]
+fn t6_t7_t8_push_action_pauses_behind_and_never_forces() {
+    let (origin, _parent, dest) = clone_fixture();
+    let even = classify_push_readiness(&dest).expect("even");
+    assert_eq!(push_action(&even), PushAction::SkipEven);
+
+    extra_commit(&dest, "ahead", "ahead\n", 1_800_000_300);
+    let ahead = classify_push_readiness(&dest).expect("ahead");
+    assert_eq!(push_action(&ahead), PushAction::ConfirmPush);
+    assert_ne!(push_action(&ahead), PushAction::PauseForPull);
+
+    extra_commit(origin.path(), "behind", "behind\n", 1_800_000_360);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let diverged = classify_push_readiness(&dest).expect("diverged");
+    assert_eq!(push_action(&diverged), PushAction::PauseForPull);
+
+    let (origin_b, _parent_b, dest_b) = clone_fixture();
+    extra_commit(origin_b.path(), "only behind", "ob\n", 1_800_000_380);
+    fetch_remote(&dest_b, "origin", None).expect("fetch behind");
+    let behind = classify_push_readiness(&dest_b).expect("behind");
+    assert_eq!(push_action(&behind), PushAction::PauseForPull);
+
+    let missing = tempfile::tempdir().expect("missing");
+    drop(build_fixture(missing.path()));
+    let none = classify_push_readiness(missing.path()).expect("none");
+    assert_eq!(push_action(&none), PushAction::ConfirmPush);
+}
+
+#[test]
+fn t9_pull_refuses_dirty_or_conflicted() {
+    let (_origin, _parent, dest) = clone_fixture();
+    std::fs::write(dest.join("note.txt"), "dirty\n").expect("dirty");
+    let err = pull_upstream(&dest).expect_err("dirty");
+    assert!(err.message().contains("dirty"), "{}", err.message());
+
+    let tmp = tempfile::tempdir().expect("conflicted");
+    drop(two_file_merge_conflict(tmp.path()));
+    let err = pull_upstream(tmp.path()).expect_err("conflicted");
+    assert!(
+        err.message().contains("dirty") || err.message().contains("merge"),
+        "{}",
+        err.message()
+    );
+}
+
+#[test]
+fn t10_t11_pull_merges_without_push() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(origin.path(), "origin behind", "behind\n", 1_800_000_460);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let origin_oid = open_repository(origin.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("origin head");
+    assert_eq!(pull_upstream(&dest).expect("ff"), PullResult::FastForward);
+    assert!(!merge_in_progress(&dest).expect("no merge"));
+    let origin_after = open_repository(origin.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("origin head");
+    assert_eq!(origin_oid, origin_after);
+
+    let (origin_d, _parent_d, dest_d) = clone_fixture();
+    extra_commit(&dest_d, "local diverge", "local-d\n", 1_800_000_520);
+    extra_commit(
+        origin_d.path(),
+        "origin diverge",
+        "origin-d\n",
+        1_800_000_580,
+    );
+    fetch_remote(&dest_d, "origin", None).expect("fetch");
+    assert_eq!(
+        pull_upstream(&dest_d).expect("conflicts"),
+        PullResult::Conflicts
+    );
+    assert!(merge_in_progress(&dest_d).expect("MERGE_HEAD"));
+    let origin_d_oid = open_repository(origin_d.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("head");
+    let origin_d_after = open_repository(origin_d.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("head");
+    assert_eq!(origin_d_oid, origin_d_after);
+}
+
+#[test]
+fn fetch_with_https_auth_does_not_write_token_to_config() {
+    let src = tempfile::tempdir().expect("src");
+    let dst = tempfile::tempdir().expect("dst");
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    drop(src_repo);
+    let dst_repo = init_repo(dst.path());
+    dst_repo
+        .remote("origin", &file_url(src.path()))
+        .expect("remote");
+    drop(dst_repo);
+    let auth = HttpsPlaintextAuth::github_oauth("ghu_secretfixture");
+    fetch_remote(dst.path(), "origin", Some(&auth)).expect("fetch");
+    let remotes = list_remotes(dst.path()).expect("remotes");
+    assert!(!remotes[0].url.contains('@'), "{}", remotes[0].url);
+    assert!(!remotes[0].url.contains("ghu_"), "{}", remotes[0].url);
+    let text = fs::read_to_string(dst.path().join(".git/config")).expect("config");
+    assert!(!text.contains("ghu_"));
+    assert!(!text.contains("x-access-token"));
+    assert!(!text.contains("secretfixture"));
+}
+
+#[test]
+fn file_url_push_updates_other_repo() {
+    let dest = tempfile::tempdir().expect("dest");
+    let src = tempfile::tempdir().expect("src");
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.external_template(false)
+        .bare(true)
+        .initial_head("main");
+    drop(git2::Repository::init_opts(dest.path(), &opts).expect("bare"));
+    let src_repo = build_fixture(src.path());
+    set_identity(&src_repo);
+    src_repo
+        .remote("origin", &file_url(dest.path()))
+        .expect("remote");
+    drop(src_repo);
+    let (remote, dst) = push_current_branch(src.path(), None).expect("push");
+    assert_eq!(remote, "origin");
+    assert_eq!(dst, "refs/heads/main");
+    let dest_repo = git2::Repository::open(dest.path()).expect("open dest");
+    let dest_oid = dest_repo
+        .refname_to_id("refs/heads/main")
+        .expect("dest main");
+    let src_oid = open_repository(src.path())
+        .expect("src")
+        .refname_to_id("refs/heads/main")
+        .expect("src main");
+    assert_eq!(dest_oid, src_oid);
+}
+
+#[test]
+fn push_detached_head_refuses() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    repo.remote("origin", "file:///tmp/git-manager-no-push")
+        .expect("remote");
+    let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.set_head_detached(tip.id()).expect("detach");
+    drop(tip);
+    drop(repo);
+    let err = push_current_branch(tmp.path(), None).expect_err("detached");
+    assert!(err.message().contains("detached"));
+}
+
+#[test]
+fn git_identity_ready_requires_name_and_email() {
+    assert!(!git_identity_ready("", "a@b.test"));
+    assert!(!git_identity_ready("Ada", ""));
+    assert!(!git_identity_ready("Ada", "not-an-email"));
+    assert!(!git_identity_ready("Ada", "@b.test"));
+    assert!(!git_identity_ready("Ada", "ada@"));
+    assert!(!git_identity_ready("Ada", "ada@ example.test"));
+    assert!(git_identity_ready(" Ada ", " ada@example.test "));
+    assert_eq!(
+        normalize_git_identity(" Ada ", " ada@example.test "),
+        Some(("Ada".into(), "ada@example.test".into()))
+    );
+}
+
+#[test]
+fn init_repository_sets_local_identity_and_leaves_unborn() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let global_before = git2::Config::find_global()
+        .ok()
+        .and_then(|path| git2::Config::open(&path).ok())
+        .and_then(|cfg| cfg.get_string("user.name").ok());
+    let opened = init_repository(tmp.path(), "S2 Init Tester", "s2@example.test").expect("init");
+    assert_eq!(opened, tmp.path());
+    assert!(tmp.path().join(".git").exists());
+    let repo = git2::Repository::open(tmp.path()).expect("open");
+    assert!(repo.head().is_err());
+    let cfg = repo.config().expect("cfg");
+    let local = cfg.open_level(git2::ConfigLevel::Local).expect("local");
+    assert_eq!(
+        local.get_string("user.name").expect("name"),
+        "S2 Init Tester"
+    );
+    assert_eq!(
+        local.get_string("user.email").expect("email"),
+        "s2@example.test"
+    );
+    let global_after = git2::Config::find_global()
+        .ok()
+        .and_then(|path| git2::Config::open(&path).ok())
+        .and_then(|cfg| cfg.get_string("user.name").ok());
+    assert_eq!(global_before, global_after);
+}
+
+#[test]
+fn init_repository_refuses_existing_and_bad_identity() {
+    let tmp = tempfile::tempdir().expect("temp");
+    init_repository(tmp.path(), "Ada", "ada@example.test").expect("first");
+    let err = init_repository(tmp.path(), "Ada", "ada@example.test").expect_err("exists");
+    assert!(err.message().contains("already"));
+    let empty = tempfile::tempdir().expect("empty");
+    assert!(init_repository(empty.path(), "", "ada@example.test").is_err());
+    let file = tempfile::NamedTempFile::new().expect("file");
+    assert!(init_repository(file.path(), "Ada", "ada@example.test").is_err());
+}

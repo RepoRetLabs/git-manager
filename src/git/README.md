@@ -25,6 +25,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | File | Function |
 |------|----------|
 | `mod.rs` | Worktree resolve, commit walk, status, restore, confirmed commit, conflicts, fetch/push/pull |
+| `tests.rs` | git2 walk/status/restore/commit tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 
