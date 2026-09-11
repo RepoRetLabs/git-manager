@@ -21,12 +21,14 @@ pub fn span_slide_x(progress: f64, span: i32) -> f64 {
 }
 
 /// LTR origin of the remainder pane beside a span column.
+#[cfg(test)]
 #[must_use]
 pub fn span_row_fill_x(progress: f64, span: i32) -> f64 {
     f64::from(span.max(0)) + span_slide_x(progress, span)
 }
 
 /// Remainder width. Live frames keep `host - span`; rest-off is full host.
+#[cfg(test)]
 #[must_use]
 pub fn span_row_fill_width(host: i32, span: i32, column_visible: bool) -> i32 {
     if column_visible {
@@ -42,6 +44,17 @@ pub fn span_row_fill_width(host: i32, span: i32, column_visible: bool) -> i32 {
 #[must_use]
 pub fn span_row_in_flow(progress: f64) -> bool {
     progress.clamp(0.0, 1.0) < 0.999
+}
+
+/// Overlay Index gutter. Only at rest-idle so Viewer/Editor do not share
+/// Index's x translate while Tools is moving.
+#[must_use]
+pub fn index_overlay_gutter(allowed: bool, progress: f64, span: i32) -> i32 {
+    if allowed && progress.abs() < 0.001 {
+        span.max(0)
+    } else {
+        0
+    }
 }
 
 fn slide_transform(x: f64) -> Option<gsk::Transform> {
@@ -67,8 +80,6 @@ mod preview_slide_layout {
         pub layout_progress: Cell<f64>,
         /// When > 0, translate by [`span_slide_x`] instead of half-content cover.
         pub span: Cell<i32>,
-        /// Two children: span column then remainder (Index + Preview).
-        pub row: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -87,9 +98,6 @@ mod preview_slide_layout {
             orientation: gtk::Orientation,
             for_size: i32,
         ) -> (i32, i32, i32, i32) {
-            if self.row.get() {
-                return measure_row(widget, orientation, for_size);
-            }
             widget
                 .first_child()
                 .map(|child| child.measure(orientation, for_size))
@@ -97,10 +105,6 @@ mod preview_slide_layout {
         }
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
-            if self.row.get() {
-                self.allocate_row(widget, width, height, baseline);
-                return;
-            }
             let Some(child) = widget.first_child() else {
                 return;
             };
@@ -132,76 +136,6 @@ mod preview_slide_layout {
             child.allocate(child_w, height, baseline, slide_transform(x));
         }
     }
-
-    fn measure_row(
-        widget: &gtk::Widget,
-        orientation: gtk::Orientation,
-        for_size: i32,
-    ) -> (i32, i32, i32, i32) {
-        let mut min = 0;
-        let mut nat = 0;
-        let mut child = widget.first_child();
-        let horizontal = orientation == gtk::Orientation::Horizontal;
-        while let Some(node) = child {
-            let next = node.next_sibling();
-            if node.should_layout() {
-                let (cmin, cnat, _, _) = node.measure(orientation, for_size);
-                if horizontal {
-                    min += cmin;
-                    nat += cnat;
-                } else {
-                    min = min.max(cmin);
-                    nat = nat.max(cnat);
-                }
-            }
-            child = next;
-        }
-        (min, nat, -1, -1)
-    }
-
-    impl PreviewSlideLayout {
-        fn allocate_row(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
-            let mut col = None;
-            let mut fill = None;
-            let mut child = widget.first_child();
-            while let Some(node) = child {
-                let next = node.next_sibling();
-                if node.should_layout() {
-                    if col.is_none() {
-                        col = Some(node);
-                    } else if fill.is_none() {
-                        fill = Some(node);
-                    }
-                }
-                child = next;
-            }
-            let (col, fill) = match (col, fill) {
-                (Some(col), Some(fill)) => (Some(col), fill),
-                (Some(only), None) | (None, Some(only)) => (None, only),
-                (None, None) => return,
-            };
-            if let Some(col) = col {
-                let span = self.span.get().max(1);
-                let progress = self.layout_progress.get();
-                let in_flow = span_row_in_flow(progress);
-                let mut col_x = span_slide_x(progress, span);
-                let mut fill_x = if in_flow {
-                    span_row_fill_x(progress, span)
-                } else {
-                    0.0
-                };
-                let fill_w = span_row_fill_width(width, span, in_flow);
-                if widget.direction() == gtk::TextDirection::Rtl {
-                    col_x = f64::from(width) - col_x - f64::from(span);
-                    fill_x = f64::from(width) - fill_x - f64::from(fill_w);
-                }
-                col.allocate(span, height, baseline, slide_transform(col_x));
-                fill.allocate(fill_w, height, baseline, slide_transform(fill_x));
-                return;
-            }
-            fill.allocate(width.max(1), height, baseline, None);
-        }
-    }
 }
 
 glib::wrapper! {
@@ -226,13 +160,6 @@ impl PreviewSlideLayout {
     pub(crate) fn span(px: i32) -> Self {
         let layout = Self::new();
         layout.imp().span.set(px.max(1));
-        layout
-    }
-
-    /// Span column plus remainder: both translate; remainder width commits at rest.
-    pub(crate) fn row(px: i32) -> Self {
-        let layout = Self::span(px);
-        layout.imp().row.set(true);
         layout
     }
 
@@ -315,5 +242,9 @@ mod tests {
         assert!(!span_row_in_flow(2.0));
         assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(0.5)), 608);
         assert_eq!(span_row_fill_width(800, 192, span_row_in_flow(1.0)), 800);
+        assert_eq!(index_overlay_gutter(true, 0.0, 192), 192);
+        assert_eq!(index_overlay_gutter(true, 0.5, 192), 0);
+        assert_eq!(index_overlay_gutter(true, 1.0, 192), 0);
+        assert_eq!(index_overlay_gutter(false, 0.0, 192), 0);
     }
 }

@@ -35,7 +35,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
-| `md_index.rs` | Heading Index list (follow, click lock/flash; work-page row via `tools/slide.rs`) |
+| `md_index.rs` | Heading Index list (follow, click lock/flash; overlay slide via `tools/slide.rs`) |
 | `editor_tests.rs` | Editor policy and oracle tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

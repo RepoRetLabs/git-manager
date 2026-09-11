@@ -1371,8 +1371,9 @@ fn t57_split_tools_insets_header_chrome() {
 #[test]
 fn t62_preview_pane_fills_view_paper() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    let rule = css_rule(CSS, ".md-split-preview,");
+    let rule = css_rule(CSS, ".md-work-page,");
     assert!(rule.contains("background-color: @view_bg_color"));
+    assert!(rule.contains(".md-split-preview"));
     assert!(rule.contains(".md-split-preview > viewport"));
     assert!(
         !rule.lines().any(|line| line.trim().starts_with("color:")),

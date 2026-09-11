@@ -503,20 +503,19 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(body.contains("fn snap_index_tools_collapsed"));
     const INDEX: &str = include_str!("md_index.rs");
     assert!(INDEX.contains("index_slide_x"));
-    assert!(INDEX.contains("index_column_visible"));
+    assert!(INDEX.contains("PreviewSlideLayout::span"));
     let apply = INDEX
         .find("fn apply_tools_progress")
         .expect("apply_tools_progress");
     let apply_body = &INDEX[apply..INDEX.find("fn connect_jump").expect("connect_jump")];
     assert!(apply_body.contains("set_visible(allowed)"));
-    assert!(!apply_body.contains("set_visible(allowed &&"));
-    assert!(apply_body.contains("set_can_target"));
-    assert!(EDITOR.contains("self.work_slide"));
-    assert!(EDITOR.contains("PreviewSlideLayout::row"));
+    assert!(apply_body.contains("self.slide"));
+    assert!(EDITOR.contains("gtk::Overlay::new()"));
+    assert!(EDITOR.contains("add_overlay(md_index.widget())"));
+    assert!(EDITOR.contains("index_overlay_gutter"));
+    assert!(!EDITOR.contains("PreviewSlideLayout::row"));
     assert!(include_str!("../tools/slide.rs").contains("fn overlay_spring"));
-    assert!(include_str!("../tools/slide.rs").contains("fn row("));
-    assert!(include_str!("../tools/slide.rs").contains("fn span_row_in_flow"));
-    assert!(include_str!("../tools/slide.rs").contains("fn span_row_fill_x"));
+    assert!(include_str!("../tools/slide.rs").contains("fn index_overlay_gutter"));
     const HOST: &str = include_str!("../app/window/tools_host.rs");
     assert!(HOST.contains("snap_index_tools_collapsed(want_show)"));
     assert!(HOST.contains("tools_preview_slide_animates"));
@@ -525,7 +524,7 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
 #[test]
 fn t53_index_is_on_markdown_work_page() {
     const EDITOR: &str = include_str!("editor.rs");
-    assert!(EDITOR.contains("work_page.append(md_index.widget())"));
+    assert!(EDITOR.contains("work_page.add_overlay(md_index.widget())"));
     assert!(EDITOR.contains("pages.add_named(&work_page, Some(\"work\"))"));
     const TREE: &str = include_str!("../app/window/files_tree.rs");
     assert!(!TREE.contains("md_index"));

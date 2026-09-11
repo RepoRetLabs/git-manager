@@ -102,7 +102,6 @@ pub(crate) struct EditorPane {
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
     index_tools_progress: Rc<Cell<f64>>,
-    work_slide: PreviewSlideLayout,
 }
 
 impl EditorPane {
@@ -518,14 +517,13 @@ impl EditorPane {
         md_split.append(&scroll);
         md_split.append(&md_scroll);
         let md_index = MdIndex::new();
-        let work_slide = PreviewSlideLayout::row(INDEX_WIDTH);
-        let work_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        work_page.set_overflow(gtk::Overflow::Hidden);
+        let work_page = gtk::Overlay::new();
+        work_page.add_css_class("md-work-page");
         work_page.set_hexpand(true);
         work_page.set_vexpand(true);
-        work_page.set_layout_manager(Some(work_slide.clone()));
-        work_page.append(md_index.widget());
-        work_page.append(&md_split);
+        work_page.set_overflow(gtk::Overflow::Hidden);
+        work_page.set_child(Some(&md_split));
+        work_page.add_overlay(md_index.widget());
         let pages = gtk::Stack::new();
         pages.add_named(&empty, Some("none"));
         pages.add_named(&work_page, Some("work"));
@@ -617,7 +615,6 @@ impl EditorPane {
             md_index,
             show_index: Rc::new(Cell::new(settings::show_index(settings))),
             index_tools_progress: Rc::new(Cell::new(0.0)),
-            work_slide,
         };
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -867,8 +864,14 @@ impl EditorPane {
         let allowed = self.index_allowed();
         let progress = self.index_tools_progress.get();
         self.md_index.apply_tools_progress(progress, allowed);
-        self.work_slide
-            .set_progress(if allowed { progress } else { 1.0 });
+        let gutter = crate::slide::index_overlay_gutter(allowed, progress, INDEX_WIDTH);
+        if self.md_split.direction() == gtk::TextDirection::Rtl {
+            self.md_split.set_margin_start(0);
+            self.md_split.set_margin_end(gutter);
+        } else {
+            self.md_split.set_margin_start(gutter);
+            self.md_split.set_margin_end(0);
+        }
     }
 
     pub(crate) fn toggle_index(&self) {
