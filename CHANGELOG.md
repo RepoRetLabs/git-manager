@@ -15,7 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Tools detects a running command from the shell's `/proc/<pid>/stat` tty foreground group (`tpgid` ≠ `pgrp`). That goes idle when the prompt is back; `TIOCGPGRP` is only a fallback. Ctrl+O uses a notched ring that spins like a dial (1.7s/turn) while a foreground command is running. **Switch session** still pulses accent.
+- Tools treats a long-lived foreground CLI (Grok Build) as idle once it is only waiting for input: no recent PTY output, no CPU, and wait is poll/tty-read. `sleep` and compile stay busy. Ctrl+O uses a notched ring that spins like a dial (1.7s/turn) while work is in flight. **Switch session** still pulses accent.
 - Ctrl+O worktree rings turn accent blue when a Tools terminal is active. The hole stays empty (no center dot).
 - The application icon is a single ring (circle with a hole). The symbolic uses `currentColor` so in-app surfaces can recolor it; Ctrl+O worktree rows use that symbolic. About and the desktop still use the full-color Adwaita-blue ring.
 - Ctrl+O worktree app icons use the same 16px ActionRow prefix size as `folder-symbolic` (the color icon sits in a box and did not inherit the row size).

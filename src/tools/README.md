@@ -27,7 +27,7 @@ User-opened Tools pane. The app does not start a PTY until the user opens it.
 | `mod.rs` | Segment mods |
 | `pane.rs` | Overlay vs dock, tab model, spawn helpers (VTE is `terminal.rs`) |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
-| `process.rs` | GTK-free busy check (`/proc/<shell>/stat` tpgid; `TIOCGPGRP` fallback) |
+| `process.rs` | Busy check: job control + TUI idle (output/CPU/wchan; Grok Build prompt) |
 | `terminal.rs` | VTE `$SHELL` in the worktree; records the shell pid |
 | `slide.rs` | Shared clip/translate layout + clamped overlay spring (Preview fill-span, chrome, Index overlay) |
 

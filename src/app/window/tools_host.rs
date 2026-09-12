@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Once;
+use std::time::Instant;
 
 use adw::prelude::*;
 use gtk::glib;
@@ -486,7 +487,19 @@ pub(crate) fn bind_tools_tab_busy(reload: &HistoryReload, page: &adw::TabPage) {
     term.connect_contents_changed(clone!(
         #[strong]
         reload,
-        move |_| schedule_tools_busy_content(&reload)
+        #[weak]
+        page,
+        move |_| {
+            if let Some(id) = page.keyword() {
+                if let Some(serial) = pane::tools_tab_id_serial(&id) {
+                    reload
+                        .tools_output_at
+                        .borrow_mut()
+                        .insert(serial, Instant::now());
+                }
+            }
+            schedule_tools_busy_content(&reload);
+        }
     ));
 }
 
@@ -512,6 +525,8 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_active.borrow_mut().clear();
     reload.tools_shell_pid.borrow_mut().clear();
     reload.tools_busy.borrow_mut().clear();
+    reload.tools_output_at.borrow_mut().clear();
+    reload.tools_cpu_ticks.borrow_mut().clear();
     if let Some(id) = reload.tools_busy_tick.borrow_mut().take() {
         id.remove();
     }
@@ -574,6 +589,8 @@ pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
     reload.tools_active.borrow_mut().remove(&serial);
     reload.tools_shell_pid.borrow_mut().remove(&serial);
     reload.tools_busy.borrow_mut().remove(&serial);
+    reload.tools_output_at.borrow_mut().remove(&serial);
+    reload.tools_cpu_ticks.borrow_mut().remove(&serial);
 }
 
 pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -632,7 +649,10 @@ pub(crate) fn collect_tools_busy_repos(reload: &HistoryReload) -> Vec<PathBuf> {
 
 pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
     let pids = reload.tools_shell_pid.borrow().clone();
+    let output_at = reload.tools_output_at.borrow().clone();
+    let now = Instant::now();
     let mut next = std::collections::HashSet::new();
+    let mut cpu_map = reload.tools_cpu_ticks.borrow_mut();
     for view in [&reload.tools_tabs, &reload.tools_park] {
         for i in 0..view.n_pages() {
             let page = view.nth_page(i);
@@ -648,7 +668,21 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
             let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
                 continue;
             };
-            if terminal::terminal_command_is_running(&term, pid) {
+            let Some(pty) = term.pty() else {
+                continue;
+            };
+            let prev_cpu = cpu_map.get(&serial).copied();
+            let (busy, cpu) = process::tab_command_is_busy(
+                pid,
+                pty.fd(),
+                output_at.get(&serial).copied(),
+                now,
+                prev_cpu,
+            );
+            if let Some(ticks) = cpu {
+                cpu_map.insert(serial, ticks);
+            }
+            if busy {
                 next.insert(serial);
             }
         }

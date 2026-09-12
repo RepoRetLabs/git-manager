@@ -1140,10 +1140,12 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(PROCESS.contains("TIOCGPGRP"));
     assert!(PROCESS.contains("parse_proc_stat"));
     assert!(PROCESS.contains("tpgid"));
+    assert!(PROCESS.contains("fg_program_is_busy"));
+    assert!(PROCESS.contains("TOOLS_OUTPUT_BUSY_MS"));
     assert!(PROCESS.contains("pty_foreground_is_busy"));
     const HOST: &str = crate::window::WINDOW_ORACLE;
     assert!(HOST.contains("fn probe_tools_busy"));
-    assert!(HOST.contains("terminal_command_is_running"));
+    assert!(HOST.contains("tab_command_is_busy"));
     assert!(HOST.contains("tools-session-busy"));
     assert!(HOST.contains("fn collect_tools_busy_repos"));
 }

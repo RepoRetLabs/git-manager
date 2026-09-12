@@ -150,6 +150,8 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_busy: Rc<RefCell<HashSet<u32>>>,
     pub(crate) tools_busy_tick: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) tools_busy_content: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) tools_output_at: Rc<RefCell<HashMap<u32, Instant>>>,
+    pub(crate) tools_cpu_ticks: Rc<RefCell<HashMap<u32, u64>>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,

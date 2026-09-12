@@ -85,15 +85,6 @@ pub fn tools_tab_child(
     term.upcast()
 }
 
-/// Whether this VTE has a foreground command other than `$SHELL`.
-#[must_use]
-pub fn terminal_command_is_running(term: &vte4::Terminal, shell_pid: i32) -> bool {
-    let Some(pty) = vte4::prelude::TerminalExt::pty(term) else {
-        return false;
-    };
-    crate::process::pty_fd_is_busy(pty.fd(), shell_pid)
-}
-
 /// Current xterm window title, if VTE has one.
 #[must_use]
 pub fn xterm_title(term: &vte4::Terminal) -> Option<String> {
