@@ -1024,6 +1024,15 @@ fn library_worktree_row_uses_application_icon() {
         body.contains("library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC))"),
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
+    assert!(WINDOW.contains("const LIBRARY_SESSION_DOT_PX: i32 = 6"));
+    assert!(
+        body.contains("host.add_overlay(&session_dot)"),
+        "Tools session must fill the ring hole, not a separate prefix glyph"
+    );
+    assert!(
+        !body.contains("prefixes.append(&session_dot)"),
+        "session dot must not sit beside the ring"
+    );
     let folder_row = WINDOW
         .find("fn library_folder_row")
         .expect("library_folder_row");

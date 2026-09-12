@@ -15,6 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Ctrl+O worktree rings show an active Tools terminal by filling the hole with the accent session dot. The separate prefix dot is gone.
 - The application icon is a single ring (circle with a hole). The symbolic uses `currentColor` so in-app surfaces can recolor it; Ctrl+O worktree rows use that symbolic. About and the desktop still use the full-color Adwaita-blue ring.
 - Ctrl+O worktree app icons use the same 16px ActionRow prefix size as `folder-symbolic` (the color icon sits in a box and did not inherit the row size).
 - Ctrl+O repository rows use the Git Manager application icon on the left (not `folder-git-symbolic`, which is missing from Adwaita and showed as a landscape paper glyph). Folder and GitHub rows are unchanged.
