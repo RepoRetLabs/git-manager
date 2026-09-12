@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.103"
+version: "2.7.104"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # Repository Maintenance Rules
@@ -162,7 +162,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
-| Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo, hicolor icons) |
+| Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
 | Debian packaging skeleton | [packaging/debian/](../packaging/debian/) — thin vendor `.deb` files; P5 polish; optional `git-manager-nautilus` |
 | Nautilus Files extension | `src/nautilus/` — optional package `git-manager-nautilus`; core `.deb` Suggests only (no Depends `nautilus`) |
 | Debian application packaging map (resource, not L4) | [docs/resources/debian-application-policy.md](../docs/resources/debian-application-policy.md) |
@@ -337,6 +337,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.104 | Map vendored Adwaita symbolics under `data/icons/` (2026-09-12) |
 | 2.7.103 | Overlay slide span-row remainder (Index + Preview) (2026-09-11) |
 | 2.7.102 | Map overlay slide leaf as shared layout (`src/tools/slide.rs`) (2026-09-11) |
 | 2.7.101 | Map markdown Index leaf (`md_index`) (2026-09-11) |

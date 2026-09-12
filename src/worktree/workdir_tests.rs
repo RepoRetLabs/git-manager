@@ -1244,3 +1244,29 @@ fn t10_wire_tree_context_menu_expand_collapse() {
     assert!(collapse.contains("apply_tree_rows"));
     assert!(collapse.contains("expanded.borrow_mut().clear()"));
 }
+
+#[test]
+fn t11_tree_folder_icons_open_and_visiting() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let helper = WINDOW
+        .find("fn tree_folder_icon_name")
+        .expect("tree_folder_icon_name");
+    let helper_body = &WINDOW[helper..helper + 280];
+    assert!(helper_body.contains("\"folder-open-symbolic\""));
+    assert!(helper_body.contains("\"folder-visiting-symbolic\""));
+    let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+    let rest = &WINDOW[start..];
+    let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("tree_folder_icon_name(row.expanded)"));
+    assert!(
+        !body.contains("from_icon_name(\"folder-symbolic\")"),
+        "directory rows must not use the closed folder-symbolic glyph"
+    );
+    let status =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/status");
+    for name in ["folder-open-symbolic.svg", "folder-visiting-symbolic.svg"] {
+        let path = status.join(name);
+        assert!(path.is_file(), "vendored icon missing: {}", path.display());
+    }
+}

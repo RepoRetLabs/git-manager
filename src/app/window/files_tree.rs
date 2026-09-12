@@ -651,6 +651,15 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
     highlight_tree_place(reload);
 }
 
+/// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
+fn tree_folder_icon_name(expanded: bool) -> &'static str {
+    if expanded {
+        "folder-open-symbolic"
+    } else {
+        "folder-visiting-symbolic"
+    }
+}
+
 pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
     let display = &row.node.name;
     let rel = row.node.rel.to_string_lossy().into_owned();
@@ -675,7 +684,7 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
             "pan-end-symbolic"
         };
         box_.append(&gtk::Image::from_icon_name(icon));
-        let folder = gtk::Image::from_icon_name("folder-symbolic");
+        let folder = gtk::Image::from_icon_name(tree_folder_icon_name(row.expanded));
         folder.set_pixel_size(14);
         box_.append(&folder);
     } else {

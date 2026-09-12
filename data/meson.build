@@ -44,4 +44,19 @@ install_data(
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
 
+# Adwaita symbolic copies (CC-BY-SA-3.0 or LGPL-3). hicolor scalable
+# contexts so GTK finds them as fallbacks; *-symbolic names still recolor.
+foreach context : ['actions', 'places', 'status']
+  install_subdir(
+    'icons/hicolor/scalable' / context,
+    install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable',
+  )
+endforeach
+
+install_data(
+  'icons/hicolor/scalable/apps/preferences-desktop-display-symbolic.svg',
+  'icons/hicolor/scalable/apps/web-browser-symbolic.svg',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
+)
+
 install_man('git-mgr.1')

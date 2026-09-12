@@ -1,0 +1,45 @@
+---
+title: "data/icons/"
+description: Hicolor app icons plus vendored Adwaita symbolic copies (Files tree uses status folder-visiting and folder-open). Open when adding a symbolic; not desktop or gschema.
+version: "1.0.0"
+status: current
+audience:
+  - developers
+  - maintainers
+doc_type: other
+related:
+  - ../../kit/rules/files.md
+  - ../meson.build
+  - ../../packaging/debian/copyright
+last_updated: "2026-09-12"
+---
+
+# data/icons/
+
+Installable hicolor icons. App artwork is original. Symbolic copies come from Adwaita (`/usr/share/icons/Adwaita/symbolic`); license [debian/copyright](../../packaging/debian/copyright) (CC-BY-SA-3.0 or LGPL-3; attribute GNOME Project).
+
+**Related:** [files.md](../../kit/rules/files.md) · [data/meson.build](../meson.build)
+
+## Files
+
+| File | Function |
+|------|----------|
+| `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color application icon |
+| `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Application symbolic |
+| `hicolor/scalable/actions/` | Vendored Adwaita action symbolics |
+| `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
+| `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`) |
+| `hicolor/scalable/apps/web-browser-symbolic.svg` | Vendored Adwaita (legacy) browser glyph |
+| `hicolor/scalable/apps/preferences-desktop-display-symbolic.svg` | Vendored Adwaita (legacy) display glyph |
+
+## When to add a sibling
+
+Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicolor `scalable/` context (`ui/` → `actions/`, `legacy/` → `apps/`). Install in [data/meson.build](../meson.build). Record the Adwaita license in [debian/copyright](../../packaging/debian/copyright).
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | Vendored Adwaita symbolics; Files tree folder-visiting / folder-open (2026-09-12) |
