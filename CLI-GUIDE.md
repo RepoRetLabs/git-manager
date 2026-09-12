@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
-description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O app icon and status icons, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.14"
+description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O ring icon and status icons, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
+version: "0.1.15"
 status: current
 audience:
   - developers
@@ -67,7 +67,7 @@ Opening, walking history, and live UI refresh do **not** use the network ([SECUR
 
 | Verb | Behavior |
 |------|----------|
-| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application icon on the left. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
+| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application symbolic (a recolorable ring) on the left. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
 | **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
 | Primary menu **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
 | Primary menu **Close Repository** | Empty canvas; window stays |

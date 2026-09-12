@@ -68,7 +68,7 @@ use gtk::prelude::{Cast, WidgetExt};
 use crate::chrome;
 use crate::editor;
 use crate::git::{self, CommitInfo};
-use crate::identity::{APP_ID, APP_NAME};
+use crate::identity::{APP_ICON_SYMBOLIC, APP_NAME};
 use crate::pane::{self, ToolsPaneMode};
 use crate::settings::{self};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
@@ -201,7 +201,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let empty = adw::StatusPage::builder()
         .title(APP_NAME)
         .description("Use the path button or Ctrl+O to choose a repository.")
-        .icon_name(format!("{APP_ID}-symbolic"))
+        .icon_name(APP_ICON_SYMBOLIC)
         .build();
 
     let list = gtk::ListBox::builder()

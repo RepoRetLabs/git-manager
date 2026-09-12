@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
-description: Hicolor app icons plus vendored Adwaita symbolic copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.2"
+description: Hicolor ring app icon (full-color and currentColor symbolic) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk). Open when adding a symbolic; not desktop or gschema.
+version: "1.0.3"
 status: current
 audience:
   - developers
@@ -24,8 +24,8 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 
 | File | Function |
 |------|----------|
-| `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color application icon (Ctrl+O worktree rows) |
-| `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Application symbolic |
+| `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color ring (About, desktop) |
+| `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Recolorable ring (`currentColor`; Ctrl+O worktree rows, empty page) |
 | `hicolor/scalable/actions/` | Vendored Adwaita action symbolics (Ctrl+O status: `selection-mode-symbolic`, `help-about-symbolic`, `mail-mark-junk-symbolic`) |
 | `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
 | `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`) |
@@ -42,6 +42,7 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | App icon is a ring; symbolic is currentColor for in-app recolor (2026-09-12) |
 | 1.0.2 | Ctrl+O worktree rows use the full-color application icon (2026-09-12) |
 | 1.0.1 | Ctrl+O status symbolics: selection-mode, help-about, mail-mark-junk (2026-09-12) |
 | 1.0.0 | Vendored Adwaita symbolics; Files tree folder-visiting / folder-open (2026-09-12) |

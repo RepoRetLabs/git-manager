@@ -13,7 +13,7 @@ use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
 use super::*;
 use crate::git::{self};
 use crate::github::{self};
-use crate::identity::APP_ID;
+use crate::identity::APP_ICON_SYMBOLIC;
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
@@ -534,7 +534,7 @@ pub(crate) fn library_worktree_row(
         .iter()
         .any(|repo| repo == path);
     session_dot.set_visible(has_session);
-    let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ID));
+    let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
     prefixes.append(&session_dot);

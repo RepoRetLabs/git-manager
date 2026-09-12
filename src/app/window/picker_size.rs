@@ -1016,12 +1016,12 @@ fn library_worktree_row_uses_application_icon() {
         .unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(
-        body.contains("from_icon_name(APP_ID)"),
-        "repository rows must use the application icon"
+        body.contains("from_icon_name(APP_ICON_SYMBOLIC)"),
+        "repository rows must use the recolorable application symbolic"
     );
     assert!(WINDOW.contains("const LIBRARY_PREFIX_ICON_PX: i32 = 16"));
     assert!(
-        body.contains("library_prefix_icon(gtk::Image::from_icon_name(APP_ID))"),
+        body.contains("library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC))"),
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
     let folder_row = WINDOW
@@ -1046,11 +1046,39 @@ fn library_worktree_row_uses_application_icon() {
         "a reserved session-dot slot leaves a gap when the dot is hidden"
     );
     assert!(!body.contains("dot_slot"));
-    let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg");
+    let icons = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor");
+    let color = icons.join("scalable/apps/io.github.gitmanager.GitManager.svg");
+    let symbolic = icons.join("symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg");
     assert!(
-        icon.is_file(),
+        color.is_file(),
         "application icon missing: {}",
-        icon.display()
+        color.display()
+    );
+    assert!(
+        symbolic.is_file(),
+        "application symbolic missing: {}",
+        symbolic.display()
+    );
+    const COLOR: &str = include_str!(
+        "../../../data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg"
+    );
+    const SYMBOLIC: &str = include_str!(
+        "../../../data/icons/hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg"
+    );
+    assert!(
+        COLOR.contains("fill-rule=\"evenodd\""),
+        "full-color icon must be a ring (evenodd hole)"
+    );
+    assert!(
+        !COLOR.contains("clipPath"),
+        "full-color icon must not keep the window plate"
+    );
+    assert!(
+        SYMBOLIC.contains("currentColor"),
+        "symbolic icon must recolor with theme and CSS"
+    );
+    assert!(
+        SYMBOLIC.contains("fill-rule=\"evenodd\""),
+        "symbolic icon must be a ring (evenodd hole)"
     );
 }

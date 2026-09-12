@@ -2,11 +2,15 @@
 //! shown on the About dialog.
 //!
 //! Extracted from markdown-editor crates/md-app/src/identity.rs.
-//! Rename APP_ID, APP_NAME, and BINARY together with desktop, schema, and icon.
+//! Rename APP_ID, APP_ICON_SYMBOLIC, APP_NAME, and BINARY together with
+//! desktop, schema, and icon.
 
 /// Working application ID. Keep in lockstep with the desktop file, GSettings
 /// schema id, and icon name.
 pub const APP_ID: &str = "io.github.gitmanager.GitManager";
+
+/// Symbolic application icon (`{APP_ID}-symbolic`). Recolors with `currentColor`.
+pub const APP_ICON_SYMBOLIC: &str = "io.github.gitmanager.GitManager-symbolic";
 
 /// Product display name (About dialog and window title).
 pub const APP_NAME: &str = "Git Manager";
@@ -24,4 +28,14 @@ pub fn about_comments() -> String {
 #[must_use]
 pub fn about_debug_info() -> String {
     format!("application-id={APP_ID}\nbinary={BINARY}\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn symbolic_icon_name_matches_app_id() {
+        assert_eq!(APP_ICON_SYMBOLIC, format!("{APP_ID}-symbolic"));
+    }
 }
