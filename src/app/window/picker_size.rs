@@ -1053,6 +1053,10 @@ fn library_worktree_row_uses_application_icon() {
         "Ctrl+O busy icon must spin like a dial"
     );
     assert!(
+        busy_block.contains("1.7s"),
+        "busy dial is half the original 0.85s speed"
+    );
+    assert!(
         !busy_block.contains("opacity"),
         "Ctrl+O busy dial must not pulse opacity"
     );

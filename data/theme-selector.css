@@ -350,6 +350,8 @@ image.library-status.error {
 
 image.library-session-active {
   color: @accent_color;
+  animation: none;
+  -gtk-icon-transform: none;
 }
 
 @keyframes tools-busy-pulse {
@@ -373,7 +375,7 @@ image.library-session-active {
 
 image.library-session-busy {
   color: @accent_color;
-  animation: tools-busy-dial 0.85s linear infinite;
+  animation: tools-busy-dial 1.7s linear infinite;
 }
 
 .boxed-list > row.commit-file.selected,
