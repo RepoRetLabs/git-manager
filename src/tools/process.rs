@@ -3,12 +3,13 @@
 //! Layer 1: `/proc/<shell>/stat` `tpgid` vs `pgrp` (job control). The shell
 //! owns the tty → idle. A leftover ioctl group is a fallback only.
 //!
-//! Layer 2: a long-lived foreground program (Grok Build, REPL, editor) is
-//! still the tty owner after it finishes a request. Treat it as idle when it
-//! is only waiting for the user (no recent PTY output, no CPU, wait is poll
-//! or tty-read). `sleep` / compile stay busy via nanosleep or running state.
+//! Layer 2: Grok Build (and similar TUIs) stay the tty owner after a request
+//! finishes. Idle HTTP/epoll threads must not count as work. Busy only when
+//! there is real activity: PTY/process I/O, enough CPU, a timer wait
+//! (`sleep`), disk wait, or `wait(2)` on a child. Keepalive sockets and poll
+//! without I/O are idle.
 //!
-//! Read-only `/proc` (`stat`, `wchan`, `syscall`) and ioctl; no `/proc`
+//! Read-only `/proc` (`stat`, `io`, `wchan`, `syscall`) and ioctl; no `/proc`
 //! execution, no hooks.
 
 use std::os::unix::io::{AsRawFd, RawFd};
@@ -22,6 +23,12 @@ pub const TOOLS_BUSY_CONTENT_MS: u32 = 0;
 
 /// Keep the dial on this long after the last VTE write (streaming / thinking).
 pub const TOOLS_OUTPUT_BUSY_MS: u32 = 800;
+
+/// Ignore a single scheduler tick (idle Tokio/TUI loops).
+pub const TOOLS_CPU_BUSY_TICKS: u64 = 4;
+
+/// `rchar+wchar` delta that means the fg program is still transferring data.
+pub const TOOLS_IO_BUSY_BYTES: u64 = 256;
 
 /// GNOME Terminal: foreground pgrp is busy when it is a positive id other
 /// than the spawned shell (pid or that shell's process group).
@@ -162,11 +169,17 @@ pub fn pty_fd_is_busy(fd: impl AsRawFd, shell_pid: i32) -> bool {
 /// Why a thread is blocked (from `wchan` / syscall).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitKind {
-    /// Timer, network, disk — a command is still doing work (`sleep`, HTTP).
-    Work,
+    /// `nanosleep` / `clock_nanosleep` — `sleep 5` with no output.
+    Timer,
+    /// Blocked in `wait(2)` on a child (Grok running a tool).
+    Child,
+    /// Disk / page wait.
+    Disk,
+    /// Idle HTTP keepalive — not work by itself.
+    Net,
     /// Blocked on the tty — waiting for a key.
     User,
-    /// `poll`/`epoll` — TUI idle or multiplexed I/O; combine with output/CPU.
+    /// `poll`/`epoll`/`futex` — TUI idle unless I/O or CPU says otherwise.
     Poll,
     Unknown,
 }
@@ -176,17 +189,32 @@ pub enum WaitKind {
 pub struct FgActivity {
     pub recent_output: bool,
     pub cpu_ticks_delta: u64,
-    pub thread_running: bool,
+    pub io_bytes_delta: u64,
     pub wait: WaitKind,
 }
 
+/// CPU + I/O snapshot of the foreground process group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct FgSample {
+    pub cpu: u64,
+    pub io: u64,
+}
+
 /// After job control says a fg program exists: is it working or waiting?
+///
+/// Grok Build waiting at a prompt is poll/net with no I/O. `sleep` is Timer.
 #[must_use]
 pub fn fg_program_is_busy(activity: FgActivity) -> bool {
-    if activity.recent_output || activity.thread_running || activity.cpu_ticks_delta > 0 {
+    if activity.recent_output
+        || activity.cpu_ticks_delta >= TOOLS_CPU_BUSY_TICKS
+        || activity.io_bytes_delta >= TOOLS_IO_BUSY_BYTES
+    {
         return true;
     }
-    matches!(activity.wait, WaitKind::Work | WaitKind::Unknown)
+    matches!(
+        activity.wait,
+        WaitKind::Timer | WaitKind::Child | WaitKind::Disk
+    )
 }
 
 #[must_use]
@@ -199,15 +227,17 @@ pub fn classify_wchan(wchan: &str) -> WaitKind {
     if w.contains("n_tty") || w.contains("tty_read") || w.contains("read_chan") {
         return WaitKind::User;
     }
-    if w.contains("nanosleep")
-        || w.contains("hrtimer")
-        || w.contains("sock")
-        || w.contains("tcp_")
-        || w.contains("unix_stream")
-        || w.contains("io_schedule")
-        || w.contains("wait_on_page")
-    {
-        return WaitKind::Work;
+    if w.contains("nanosleep") || w.contains("hrtimer") {
+        return WaitKind::Timer;
+    }
+    if w.contains("do_wait") || w.contains("wait_consider") || w.contains("wait_task_zombie") {
+        return WaitKind::Child;
+    }
+    if w.contains("io_schedule") || w.contains("wait_on_page") {
+        return WaitKind::Disk;
+    }
+    if w.contains("sock") || w.contains("tcp_") || w.contains("unix_stream") {
+        return WaitKind::Net;
     }
     if w.contains("ep_poll")
         || w.contains("epoll")
@@ -231,14 +261,18 @@ pub fn classify_syscall(nr: i64) -> WaitKind {
     let kind = match nr {
         0 | 17 => WaitKind::User,
         7 | 23 | 202 | 232 | 270 | 271 | 281 | 441 => WaitKind::Poll,
-        34 | 35 | 44 | 45 | 46 | 47 | 230 | 299 => WaitKind::Work,
+        34 | 35 | 230 => WaitKind::Timer,
+        61 | 247 => WaitKind::Child,
+        44 | 45 | 46 | 47 | 299 => WaitKind::Net,
         _ => WaitKind::Unknown,
     };
     #[cfg(target_arch = "aarch64")]
     let kind = match nr {
         63 | 67 => WaitKind::User,
         22 | 72 | 73 | 98 | 441 => WaitKind::Poll,
-        101 | 115 | 206 | 207 | 211 | 212 => WaitKind::Work,
+        101 | 115 => WaitKind::Timer,
+        260 => WaitKind::Child,
+        206 | 207 | 211 | 212 => WaitKind::Net,
         _ => WaitKind::Unknown,
     };
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -247,23 +281,35 @@ pub fn classify_syscall(nr: i64) -> WaitKind {
 }
 
 fn fold_wait(kinds: impl IntoIterator<Item = WaitKind>) -> WaitKind {
+    let mut found_timer = false;
+    let mut found_child = false;
+    let mut found_disk = false;
     let mut found_poll = false;
     let mut found_user = false;
-    let mut found_unknown = false;
+    let mut found_net = false;
     for kind in kinds {
         match kind {
-            WaitKind::Work => return WaitKind::Work,
-            WaitKind::Unknown => found_unknown = true,
+            WaitKind::Timer => found_timer = true,
+            WaitKind::Child => found_child = true,
+            WaitKind::Disk => found_disk = true,
             WaitKind::Poll => found_poll = true,
             WaitKind::User => found_user = true,
+            WaitKind::Net => found_net = true,
+            WaitKind::Unknown => {}
         }
     }
-    if found_unknown {
-        WaitKind::Unknown
+    if found_timer {
+        WaitKind::Timer
+    } else if found_child {
+        WaitKind::Child
+    } else if found_disk {
+        WaitKind::Disk
     } else if found_poll {
         WaitKind::Poll
     } else if found_user {
         WaitKind::User
+    } else if found_net {
+        WaitKind::Net
     } else {
         WaitKind::Unknown
     }
@@ -287,30 +333,69 @@ fn read_syscall_nr(pid: i32) -> Option<i64> {
     tok.parse().ok()
 }
 
-fn sample_fg_group(tpgid: i32) -> (u64, WaitKind, bool) {
-    if tpgid <= 0 {
-        return (0, WaitKind::Unknown, false);
-    }
-    let mut cpu = 0;
-    let mut running = false;
-    let mut kinds = Vec::new();
-    let task_dir = format!("/proc/{tpgid}/task");
-    let tids: Vec<i32> = match std::fs::read_dir(&task_dir) {
-        Ok(entries) => entries
-            .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
-            .collect(),
-        Err(_) => vec![tpgid],
-    };
-    for tid in tids {
-        if let Some(st) = read_proc_stat(tid) {
-            cpu += st.utime + st.stime;
-            if st.state == 'R' || st.state == 'D' {
-                running = true;
+fn collect_group_pids(leader: i32) -> Vec<i32> {
+    let mut found = Vec::new();
+    let mut stack = vec![leader];
+    while let Some(pid) = stack.pop() {
+        if found.contains(&pid) {
+            continue;
+        }
+        found.push(pid);
+        let path = format!("/proc/{pid}/task/{pid}/children");
+        if let Ok(body) = std::fs::read_to_string(path) {
+            for tok in body.split_whitespace() {
+                if let Ok(child) = tok.parse::<i32>() {
+                    stack.push(child);
+                }
             }
         }
-        kinds.push(wait_kind_for_pid(tid));
     }
-    (cpu, fold_wait(kinds), running)
+    found
+}
+
+#[must_use]
+pub fn parse_proc_io(body: &str) -> Option<u64> {
+    let mut rchar: Option<u64> = None;
+    let mut wchar: Option<u64> = None;
+    for line in body.lines() {
+        if let Some(rest) = line.strip_prefix("rchar:") {
+            rchar = rest.trim().parse().ok();
+        } else if let Some(rest) = line.strip_prefix("wchar:") {
+            wchar = rest.trim().parse().ok();
+        }
+    }
+    Some(rchar? + wchar?)
+}
+
+fn read_proc_io(pid: i32) -> u64 {
+    std::fs::read_to_string(format!("/proc/{pid}/io"))
+        .ok()
+        .and_then(|body| parse_proc_io(&body))
+        .unwrap_or(0)
+}
+
+fn sample_fg_group(tpgid: i32) -> (FgSample, WaitKind) {
+    if tpgid <= 0 {
+        return (FgSample::default(), WaitKind::Unknown);
+    }
+    let mut cpu: u64 = 0;
+    let mut io: u64 = 0;
+    let mut kinds = Vec::new();
+    for pid in collect_group_pids(tpgid) {
+        if let Some(st) = read_proc_stat(pid) {
+            cpu += st.utime + st.stime;
+        }
+        io = io.saturating_add(read_proc_io(pid));
+        kinds.push(wait_kind_for_pid(pid));
+        if let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) {
+            for tid in tasks.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()) {
+                if tid != pid {
+                    kinds.push(wait_kind_for_pid(tid));
+                }
+            }
+        }
+    }
+    (FgSample { cpu, io }, fold_wait(kinds))
 }
 
 /// Job control plus TUI idle: Grok Build waiting at a prompt is not busy.
@@ -320,10 +405,10 @@ pub fn tab_command_is_busy(
     pty_fd: impl AsRawFd,
     last_output: Option<Instant>,
     now: Instant,
-    prev_cpu: Option<u64>,
-) -> (bool, Option<u64>) {
+    prev: Option<FgSample>,
+) -> (bool, Option<FgSample>) {
     let Some(stat) = read_proc_stat(shell_pid) else {
-        return (pty_fd_is_busy(pty_fd, shell_pid), prev_cpu);
+        return (pty_fd_is_busy(pty_fd, shell_pid), prev);
     };
     if !proc_tty_is_busy(stat) {
         return (false, None);
@@ -332,15 +417,16 @@ pub fn tab_command_is_busy(
         now.saturating_duration_since(stamp)
             < Duration::from_millis(u64::from(TOOLS_OUTPUT_BUSY_MS))
     });
-    let (cpu, wait, running) = sample_fg_group(stat.tpgid);
-    let cpu_ticks_delta = prev_cpu.map_or(0, |prev| cpu.saturating_sub(prev));
+    let (sample, wait) = sample_fg_group(stat.tpgid);
+    let cpu_ticks_delta = prev.map_or(0, |p| sample.cpu.saturating_sub(p.cpu));
+    let io_bytes_delta = prev.map_or(0, |p| sample.io.saturating_sub(p.io));
     let busy = fg_program_is_busy(FgActivity {
         recent_output,
         cpu_ticks_delta,
-        thread_running: running,
+        io_bytes_delta,
         wait,
     });
-    (busy, Some(cpu))
+    (busy, Some(sample))
 }
 
 #[cfg(test)]
@@ -415,47 +501,77 @@ mod tests {
     #[test]
     fn classify_wchan_user_work_and_poll() {
         assert_eq!(classify_wchan("n_tty_read"), WaitKind::User);
-        assert_eq!(classify_wchan("hrtimer_nanosleep"), WaitKind::Work);
-        assert_eq!(classify_wchan("tcp_recvmsg"), WaitKind::Work);
+        assert_eq!(classify_wchan("hrtimer_nanosleep"), WaitKind::Timer);
+        assert_eq!(classify_wchan("tcp_recvmsg"), WaitKind::Net);
+        assert_eq!(classify_wchan("do_wait"), WaitKind::Child);
         assert_eq!(classify_wchan("ep_poll"), WaitKind::Poll);
         assert_eq!(classify_wchan("0"), WaitKind::Unknown);
     }
 
     #[test]
     fn grok_idle_prompt_is_not_busy() {
-        assert!(!fg_program_is_busy(FgActivity {
+        let idle = FgActivity {
             recent_output: false,
             cpu_ticks_delta: 0,
-            thread_running: false,
+            io_bytes_delta: 0,
             wait: WaitKind::Poll,
+        };
+        assert!(!fg_program_is_busy(idle));
+        assert!(!fg_program_is_busy(FgActivity {
+            wait: WaitKind::Net,
+            ..idle
         }));
         assert!(!fg_program_is_busy(FgActivity {
-            recent_output: false,
-            cpu_ticks_delta: 0,
-            thread_running: false,
             wait: WaitKind::User,
+            ..idle
         }));
+        assert!(!fg_program_is_busy(FgActivity {
+            wait: WaitKind::Unknown,
+            ..idle
+        }));
+        assert!(
+            !fg_program_is_busy(FgActivity {
+                cpu_ticks_delta: 1,
+                wait: WaitKind::Poll,
+                ..idle
+            }),
+            "a single scheduler tick is idle TUI noise"
+        );
     }
 
     #[test]
     fn grok_thinking_or_sleep_stays_busy() {
+        let idle = FgActivity {
+            recent_output: false,
+            cpu_ticks_delta: 0,
+            io_bytes_delta: 0,
+            wait: WaitKind::Poll,
+        };
         assert!(fg_program_is_busy(FgActivity {
             recent_output: true,
-            cpu_ticks_delta: 0,
-            thread_running: false,
-            wait: WaitKind::Poll,
+            ..idle
         }));
         assert!(fg_program_is_busy(FgActivity {
-            recent_output: false,
-            cpu_ticks_delta: 0,
-            thread_running: false,
-            wait: WaitKind::Work,
+            wait: WaitKind::Timer,
+            ..idle
         }));
         assert!(fg_program_is_busy(FgActivity {
-            recent_output: false,
-            cpu_ticks_delta: 3,
-            thread_running: false,
-            wait: WaitKind::Poll,
+            wait: WaitKind::Child,
+            ..idle
         }));
+        assert!(fg_program_is_busy(FgActivity {
+            cpu_ticks_delta: TOOLS_CPU_BUSY_TICKS,
+            ..idle
+        }));
+        assert!(fg_program_is_busy(FgActivity {
+            io_bytes_delta: TOOLS_IO_BUSY_BYTES,
+            ..idle
+        }));
+    }
+
+    #[test]
+    fn parse_proc_io_sums_rchar_and_wchar() {
+        let body = "rchar: 100\nwchar: 50\nsyscr: 1\n";
+        assert_eq!(parse_proc_io(body), Some(150));
     }
 }

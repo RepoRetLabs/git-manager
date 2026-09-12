@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.56"
+version: "0.1.57"
 status: current
 audience:
   - security
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.57 | Grok idle: CPU/I/O/timer/child-wait; idle sockets are not work (2026-09-12) |
 | 0.1.56 | Grok-style TUI idle: no PTY output/CPU and poll/tty wait (2026-09-12) |
 | 0.1.55 | Tools busy probe prefers `/proc/<shell>/stat` tpgid (read-only); ioctl fallback (2026-09-12) |
 | 0.1.54 | Tools busy probe is `TIOCGPGRP` on the app PTY; no `/proc` execution (2026-09-12) |

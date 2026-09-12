@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-12T23:40:54Z",
+  "GeneratedAt": "2026-09-12T23:52:11Z",
   "RepoRoot": ".",
-  "GitCommit": "e5f0419423a65c2a063b5aa888d62743c3cf2416",
+  "GitCommit": "d6ed00dd31f0024db895dfccca9982f7cdc6d14d",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 359
+      "DurationMs": 362
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2877
+      "DurationMs": 2912
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 996
+      "DurationMs": 969
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2373
+      "DurationMs": 2368
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 137
+      "DurationMs": 134
     },
     {
       "Name": "elf-gnu-relro",

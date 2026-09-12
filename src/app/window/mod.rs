@@ -645,7 +645,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_busy_tick: Rc::new(RefCell::new(None)),
         tools_busy_content: Rc::new(RefCell::new(None)),
         tools_output_at: Rc::new(RefCell::new(HashMap::new())),
-        tools_cpu_ticks: Rc::new(RefCell::new(HashMap::new())),
+        tools_fg_sample: Rc::new(RefCell::new(HashMap::new())),
         tools_toggle: tools_toggle.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),

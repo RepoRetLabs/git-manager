@@ -526,7 +526,7 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_shell_pid.borrow_mut().clear();
     reload.tools_busy.borrow_mut().clear();
     reload.tools_output_at.borrow_mut().clear();
-    reload.tools_cpu_ticks.borrow_mut().clear();
+    reload.tools_fg_sample.borrow_mut().clear();
     if let Some(id) = reload.tools_busy_tick.borrow_mut().take() {
         id.remove();
     }
@@ -590,7 +590,7 @@ pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
     reload.tools_shell_pid.borrow_mut().remove(&serial);
     reload.tools_busy.borrow_mut().remove(&serial);
     reload.tools_output_at.borrow_mut().remove(&serial);
-    reload.tools_cpu_ticks.borrow_mut().remove(&serial);
+    reload.tools_fg_sample.borrow_mut().remove(&serial);
 }
 
 pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -652,7 +652,7 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
     let output_at = reload.tools_output_at.borrow().clone();
     let now = Instant::now();
     let mut next = std::collections::HashSet::new();
-    let mut cpu_map = reload.tools_cpu_ticks.borrow_mut();
+    let mut samples = reload.tools_fg_sample.borrow_mut();
     for view in [&reload.tools_tabs, &reload.tools_park] {
         for i in 0..view.n_pages() {
             let page = view.nth_page(i);
@@ -671,16 +671,16 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
             let Some(pty) = term.pty() else {
                 continue;
             };
-            let prev_cpu = cpu_map.get(&serial).copied();
-            let (busy, cpu) = process::tab_command_is_busy(
+            let prev = samples.get(&serial).copied();
+            let (busy, sample) = process::tab_command_is_busy(
                 pid,
                 pty.fd(),
                 output_at.get(&serial).copied(),
                 now,
-                prev_cpu,
+                prev,
             );
-            if let Some(ticks) = cpu {
-                cpu_map.insert(serial, ticks);
+            if let Some(sample) = sample {
+                samples.insert(serial, sample);
             }
             if busy {
                 next.insert(serial);
