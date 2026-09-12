@@ -11,7 +11,9 @@ use vte4::prelude::TerminalExt;
 
 use super::*;
 use crate::chrome;
+use crate::identity::APP_ICON_SYMBOLIC;
 use crate::pane::{self, ToolsPaneMode};
+use crate::process;
 use crate::recents;
 use crate::terminal;
 
@@ -216,6 +218,11 @@ const TOOLS_PANE_CSS: &str = "
 .tools-pane-tabs button.tools-maximize image {
   -gtk-icon-size: 20px;
 }
+button.tools-sessions.tools-session-busy image,
+button.tools-sessions-menu.tools-session-busy image {
+  color: @accent_color;
+  animation: tools-busy-pulse 1.2s ease-in-out infinite;
+}
 ";
 
 pub(crate) fn install_tools_pane_css() {
@@ -361,7 +368,12 @@ pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
     reload.tools_tab_serial.set(serial);
     let title = pane::tools_tab_title(serial);
     let repo = reload.opened_repo.borrow().clone();
-    let child = terminal::tools_tab_child(repo.as_deref(), &reload.tools_live_pty);
+    let child = terminal::tools_tab_child(
+        repo.as_deref(),
+        &reload.tools_live_pty,
+        serial,
+        &reload.tools_shell_pid,
+    );
     let page = reload.tools_tabs.append(&child);
     page.set_title(&title);
     if let Some(repo) = repo.as_ref() {
@@ -374,6 +386,8 @@ pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
     bind_tools_tab_title(&page, &title);
     bind_tools_tab_exit(reload, &page);
     bind_tools_tab_session(reload, &page, serial);
+    bind_tools_tab_busy(reload, &page);
+    ensure_tools_busy_poll(reload);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
     grab_tools_terminal_focus(reload);
 }
@@ -465,6 +479,17 @@ pub(crate) fn bind_tools_tab_session(reload: &HistoryReload, page: &adw::TabPage
     ));
 }
 
+pub(crate) fn bind_tools_tab_busy(reload: &HistoryReload, page: &adw::TabPage) {
+    let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+        return;
+    };
+    term.connect_contents_changed(clone!(
+        #[strong]
+        reload,
+        move |_| schedule_tools_busy_content(&reload)
+    ));
+}
+
 pub(crate) fn ensure_tools_terminal_tab(reload: &HistoryReload) {
     if pane::tools_open_creates_first_tab(reload.tools_tabs.n_pages() as u32) {
         add_tools_terminal_tab(reload);
@@ -485,6 +510,14 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_tab_serial.set(0);
     reload.tools_repo_last.borrow_mut().clear();
     reload.tools_active.borrow_mut().clear();
+    reload.tools_shell_pid.borrow_mut().clear();
+    reload.tools_busy.borrow_mut().clear();
+    if let Some(id) = reload.tools_busy_tick.borrow_mut().take() {
+        id.remove();
+    }
+    if let Some(id) = reload.tools_busy_content.borrow_mut().take() {
+        id.remove();
+    }
     sync_tools_session_switcher(reload);
     reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
         reload.tools_live_pty.get(),
@@ -539,6 +572,8 @@ pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
         .borrow_mut()
         .retain(|_, v| *v != serial);
     reload.tools_active.borrow_mut().remove(&serial);
+    reload.tools_shell_pid.borrow_mut().remove(&serial);
+    reload.tools_busy.borrow_mut().remove(&serial);
 }
 
 pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -568,6 +603,116 @@ pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf
     repos
 }
 
+pub(crate) fn collect_tools_busy_repos(reload: &HistoryReload) -> Vec<PathBuf> {
+    let busy = reload.tools_busy.borrow();
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for view in [&reload.tools_tabs, &reload.tools_park] {
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            let Some(id) = page.keyword() else {
+                continue;
+            };
+            let Some(serial) = pane::tools_tab_id_serial(&id) else {
+                continue;
+            };
+            if !busy.contains(&serial) {
+                continue;
+            }
+            let Some(repo) = pane::tools_tab_id_repo(&id) else {
+                continue;
+            };
+            if !repos.iter().any(|path| path.as_path() == repo) {
+                repos.push(repo.to_path_buf());
+            }
+        }
+    }
+    repos.sort();
+    repos
+}
+
+pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
+    let pids = reload.tools_shell_pid.borrow().clone();
+    let mut next = std::collections::HashSet::new();
+    for view in [&reload.tools_tabs, &reload.tools_park] {
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            let Some(id) = page.keyword() else {
+                continue;
+            };
+            let Some(serial) = pane::tools_tab_id_serial(&id) else {
+                continue;
+            };
+            let Some(&pid) = pids.get(&serial) else {
+                continue;
+            };
+            let Ok(term) = page.child().downcast::<vte4::Terminal>() else {
+                continue;
+            };
+            if terminal::terminal_command_is_running(&term, pid) {
+                next.insert(serial);
+            }
+        }
+    }
+    let changed = *reload.tools_busy.borrow() != next;
+    *reload.tools_busy.borrow_mut() = next;
+    if changed {
+        sync_library_session_dots(reload);
+        sync_tools_session_switcher(reload);
+    } else {
+        paint_tools_session_busy(reload);
+    }
+}
+
+pub(crate) fn ensure_tools_busy_poll(reload: &HistoryReload) {
+    if reload.tools_busy_tick.borrow().is_some() {
+        return;
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(
+        std::time::Duration::from_millis(u64::from(process::TOOLS_BUSY_POLL_MS)),
+        move || {
+            if queued.tools_shell_pid.borrow().is_empty() {
+                queued.tools_busy_tick.borrow_mut().take();
+                return glib::ControlFlow::Break;
+            }
+            probe_tools_busy(&queued);
+            glib::ControlFlow::Continue
+        },
+    );
+    *reload.tools_busy_tick.borrow_mut() = Some(id);
+}
+
+pub(crate) fn schedule_tools_busy_content(reload: &HistoryReload) {
+    if reload.tools_busy_content.borrow().is_some() {
+        return;
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(
+        std::time::Duration::from_millis(u64::from(process::TOOLS_BUSY_CONTENT_MS)),
+        move || {
+            queued.tools_busy_content.borrow_mut().take();
+            probe_tools_busy(&queued);
+            glib::ControlFlow::Break
+        },
+    );
+    *reload.tools_busy_content.borrow_mut() = Some(id);
+}
+
+pub(crate) fn paint_tools_session_busy(reload: &HistoryReload) {
+    let on = !reload.tools_busy.borrow().is_empty();
+    if on {
+        reload.tools_sessions.add_css_class("tools-session-busy");
+        reload
+            .tools_sessions_menu
+            .add_css_class("tools-session-busy");
+    } else {
+        reload.tools_sessions.remove_css_class("tools-session-busy");
+        reload
+            .tools_sessions_menu
+            .remove_css_class("tools-session-busy");
+    }
+}
+
 pub(crate) fn sync_tools_session_switcher(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
     fill_tools_session_list(reload, &repos);
@@ -582,6 +727,7 @@ pub(crate) fn sync_tools_session_switcher(reload: &HistoryReload) {
     reload.cycle_tools_session.set_enabled(on);
     reload.tools_sessions.set_sensitive(next.is_some());
     reload.tools_sessions_menu.set_sensitive(on);
+    paint_tools_session_busy(reload);
 }
 
 pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf]) {
@@ -590,18 +736,26 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
         list.remove(&row);
     }
     let current = reload.opened_repo.borrow();
+    let busy = collect_tools_busy_repos(reload);
     for repo in repos {
         let row = gtk::ListBoxRow::new();
+        let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+        let running = busy.iter().any(|path| path == repo);
+        paint_library_session(&icon, true, running);
         let label = gtk::Label::builder()
             .label(recents::basename_label(repo))
             .xalign(0.0)
+            .hexpand(true)
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .margin_start(10)
-            .margin_end(10)
-            .margin_top(6)
-            .margin_bottom(6)
             .build();
-        row.set_child(Some(&label));
+        let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        box_.set_margin_start(10);
+        box_.set_margin_end(10);
+        box_.set_margin_top(6);
+        box_.set_margin_bottom(6);
+        box_.append(&icon);
+        box_.append(&label);
+        row.set_child(Some(&box_));
         list.append(&row);
         if current.as_deref() == Some(repo.as_path()) {
             list.select_row(Some(&row));

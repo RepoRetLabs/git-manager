@@ -144,6 +144,12 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_sessions_list: gtk::ListBox,
     pub(crate) cycle_tools_session: gio::SimpleAction,
     pub(crate) tools_active: Rc<RefCell<HashSet<u32>>>,
+    /// Spawned `$SHELL` pid per Tools tab serial.
+    pub(crate) tools_shell_pid: Rc<RefCell<HashMap<u32, i32>>>,
+    /// Tab serials whose PTY foreground group is not the shell (command running).
+    pub(crate) tools_busy: Rc<RefCell<HashSet<u32>>>,
+    pub(crate) tools_busy_tick: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) tools_busy_content: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) tools_toggle: gtk::ToggleButton,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,

@@ -14,7 +14,7 @@ mod worktree;
 pub(crate) use app::{about, chrome, identity, preferences, settings, theme, window};
 pub(crate) use library::recents;
 pub(crate) use preview::{line_gutter, markdown, preview_view};
-pub(crate) use tools::{pane, slide, terminal};
+pub(crate) use tools::{pane, process, slide, terminal};
 pub(crate) use worktree::{editor, workdir};
 
 use adw::prelude::*;

@@ -352,6 +352,21 @@ image.library-session-active {
   color: @accent_color;
 }
 
+@keyframes tools-busy-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+image.library-session-busy {
+  color: @accent_color;
+  animation: tools-busy-pulse 1.2s ease-in-out infinite;
+}
+
 .boxed-list > row.commit-file.selected,
 .boxed-list > row.expander list > row.commit-file.selected {
   background-color: @accent_bg_color;

@@ -1025,9 +1025,10 @@ fn library_worktree_row_uses_application_icon() {
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
     assert!(
-        body.contains("paint_library_session(&repo_icon, has_session)"),
-        "Tools session must recolor the ring, not overlay a center dot"
+        body.contains("paint_library_session(&repo_icon, has_session, busy)"),
+        "Tools session tints the ring; a running command adds the busy pulse"
     );
+    assert!(WINDOW.contains("library-session-busy"));
     assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
     assert!(
         !body.contains("add_overlay"),
@@ -1039,6 +1040,8 @@ fn library_worktree_row_uses_application_icon() {
     );
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
+    assert!(CSS.contains("image.library-session-busy"));
+    assert!(CSS.contains("@keyframes tools-busy-pulse"));
     assert!(CSS.contains("@accent_color"));
     let folder_row = WINDOW
         .find("fn library_folder_row")
@@ -1097,4 +1100,16 @@ fn library_worktree_row_uses_application_icon() {
         SYMBOLIC.contains("fill-rule=\"evenodd\""),
         "symbolic icon must be a ring (evenodd hole)"
     );
+}
+
+#[test]
+fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
+    const PROCESS: &str = include_str!("../../tools/process.rs");
+    assert!(PROCESS.contains("TIOCGPGRP"));
+    assert!(PROCESS.contains("pty_foreground_is_busy"));
+    const HOST: &str = crate::window::WINDOW_ORACLE;
+    assert!(HOST.contains("fn probe_tools_busy"));
+    assert!(HOST.contains("terminal_command_is_running"));
+    assert!(HOST.contains("tools-session-busy"));
+    assert!(HOST.contains("fn collect_tools_busy_repos"));
 }

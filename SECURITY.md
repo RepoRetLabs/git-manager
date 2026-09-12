@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.53"
+version: "0.1.54"
 status: current
 audience:
   - security
@@ -13,7 +13,7 @@ related:
   - kit/rules/security.md
   - kit/RULES.md
   - certification/README.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # Git Manager — Security & Execution Notes
@@ -57,7 +57,7 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | **Secrets / identity** | Never store tokens in GSettings, XDG, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
 | **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
-| **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. |
+| **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. A running command is detected with `ioctl(TIOCGPGRP)` on that PTY master (same as GNOME Terminal); no `/proc` execution. |
 | **Untrusted content** | Messages, diffs, conflict text, and markdown preview are **data**. GtkSourceView / GTK widgets — **not WebKit**. No `javascript:` / `data:`. gitdir files are path resolve only. |
 | **Projects folder** | GSettings path grant for the in-app library. `stat` of `.git` only. Not a sandbox. Open / CLI / Files can still open a repo outside it. |
 
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.54 | Tools busy probe is `TIOCGPGRP` on the app PTY; no `/proc` execution (2026-09-12) |
 | 0.1.53 | Dropped starter-tree runtime row; wrapper tree is gone (2026-09-11) |
 | 0.1.52 | Package version line 0.2.0 (2026-09-11) |
 | 0.1.51 | Density: trust table cites CLI-GUIDE; unique privilege/network/secrets/writes only (2026-09-11) |

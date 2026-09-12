@@ -335,6 +335,7 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
+ "libc",
  "libgit2-sys",
  "libsecret",
  "pulldown-cmark",

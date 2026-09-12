@@ -1,6 +1,7 @@
 //! Embedded VTE terminal for tools tabs (user-initiated `$SHELL`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Once;
@@ -21,7 +22,12 @@ const MONOSPACE_FONT_KEY: &str = "monospace-font-name";
 const TERMINAL_CSS: &str = "vte-terminal.tools-terminal { padding: 8px; }";
 
 /// Tab child: VTE when `repo` is Some, else a non-PTY empty page.
-pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Widget {
+pub fn tools_tab_child(
+    repo: Option<&Path>,
+    live_pty: &Rc<Cell<u32>>,
+    serial: u32,
+    shell_pids: &Rc<RefCell<HashMap<u32, i32>>>,
+) -> gtk::Widget {
     if !pane::terminal_should_spawn(repo) {
         return empty_page();
     }
@@ -46,7 +52,9 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     live_pty.set(live_pty.get().saturating_add(1));
     let live_pty_exit = live_pty.clone();
     let held_exit = held.clone();
+    let pids_exit = shell_pids.clone();
     term.connect_child_exited(move |_, _| {
+        pids_exit.borrow_mut().remove(&serial);
         release_live_pty(&live_pty_exit, &held_exit);
     });
 
@@ -55,6 +63,7 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
     let colorfgbg = format!("COLORFGBG={}", theme::vte_colorfgbg(dark));
     let envv = [colorfgbg.as_str()];
     let live_pty_spawn = live_pty.clone();
+    let pids_spawn = shell_pids.clone();
     // Extra env is merged with the parent environment (PATH, TERM from VTE).
     term.spawn_async(
         vte4::PtyFlags::DEFAULT,
@@ -65,14 +74,24 @@ pub fn tools_tab_child(repo: Option<&Path>, live_pty: &Rc<Cell<u32>>) -> gtk::Wi
         || {},
         -1,
         None::<&gio::Cancellable>,
-        move |result| {
-            if result.is_err() {
-                release_live_pty(&live_pty_spawn, &held);
+        move |result| match result {
+            Ok(pid) => {
+                pids_spawn.borrow_mut().insert(serial, pid.0);
             }
+            Err(_) => release_live_pty(&live_pty_spawn, &held),
         },
     );
 
     term.upcast()
+}
+
+/// Whether this VTE has a foreground command other than `$SHELL`.
+#[must_use]
+pub fn terminal_command_is_running(term: &vte4::Terminal, shell_pid: i32) -> bool {
+    let Some(pty) = vte4::prelude::TerminalExt::pty(term) else {
+        return false;
+    };
+    crate::process::pty_fd_is_busy(pty.fd(), shell_pid)
 }
 
 /// Current xterm window title, if VTE has one.

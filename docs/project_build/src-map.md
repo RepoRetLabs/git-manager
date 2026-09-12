@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.5"
+version: "1.1.6"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # git-manager — as-built src map
@@ -54,6 +54,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/preview/preview_view.rs` | Before/After view |
 | `src/preview/line_gutter.rs` | Collapsed-row gutter |
 | `src/tools/pane.rs` | Tools overlay model |
+| `src/tools/process.rs` | PTY foreground busy (`TIOCGPGRP`) |
 | `src/tools/terminal.rs` | VTE PTY |
 | `src/tools/slide.rs` | Shared overlay clip/translate layout and spring (Preview, chrome, Index row) |
 | `src/library/mod.rs` | Projects-folder list |

@@ -15,6 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Tools detects a running command the same way GNOME Terminal does (`ioctl(TIOCGPGRP)` on the PTY vs the spawned `$SHELL`). Ctrl+O rings and **Switch session** pulse accent while a foreground command is running; an idle prompt stays a static accent ring.
 - Ctrl+O worktree rings turn accent blue when a Tools terminal is active. The hole stays empty (no center dot).
 - The application icon is a single ring (circle with a hole). The symbolic uses `currentColor` so in-app surfaces can recolor it; Ctrl+O worktree rows use that symbolic. About and the desktop still use the full-color Adwaita-blue ring.
 - Ctrl+O worktree app icons use the same 16px ActionRow prefix size as `folder-symbolic` (the color icon sits in a box and did not inherit the row size).
