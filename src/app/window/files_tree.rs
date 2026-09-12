@@ -653,6 +653,7 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
 const TREE_ICON_PX: i32 = 16;
+const TREE_ROW_Y_PAD: i32 = 2;
 
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
 fn tree_folder_icon_name(expanded: bool) -> &'static str {
@@ -683,8 +684,8 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(indent);
     box_.set_margin_end(8);
-    box_.set_margin_top(6);
-    box_.set_margin_bottom(6);
+    box_.set_margin_top(TREE_ROW_Y_PAD);
+    box_.set_margin_bottom(TREE_ROW_Y_PAD);
     if row.node.is_dir {
         let icon = if row.expanded {
             "pan-down-symbolic"

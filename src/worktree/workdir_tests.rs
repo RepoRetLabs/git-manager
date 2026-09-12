@@ -1295,3 +1295,27 @@ fn t12_tree_icon_and_text_match_nautilus_list_small() {
         "Files tree must not keep the 14px compact icon size"
     );
 }
+
+#[test]
+fn t13_tree_rows_use_tight_vertical_pad() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("const TREE_ROW_Y_PAD: i32 = 2;"));
+    let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+    let rest = &WINDOW[start..];
+    let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("set_margin_top(TREE_ROW_Y_PAD)"));
+    assert!(body.contains("set_margin_bottom(TREE_ROW_Y_PAD)"));
+    assert!(!body.contains("set_margin_top(6)"));
+    assert!(!body.contains("set_margin_bottom(6)"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let row = "list.repo-tree > row.commit-file {";
+    let start = CSS.find(row).expect("repo-tree row pad");
+    let block = &CSS[start..];
+    let end = block
+        .find("list.repo-tree > row.commit-file image")
+        .unwrap_or(120.min(block.len()));
+    let block = &block[..end];
+    assert!(block.contains("min-height: 0"));
+    assert!(block.contains("padding: 0"));
+}
