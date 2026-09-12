@@ -36,7 +36,7 @@ mod md_preview;
 pub(crate) use md_preview::*;
 
 use super::editor_scroll;
-use super::md_index::{self, MdIndex, INDEX_WIDTH};
+use super::md_index::{self, IndexKind, MdIndex, INDEX_WIDTH};
 use super::preview_scroll;
 use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::ScrollAnchor;
@@ -109,6 +109,9 @@ pub(crate) struct EditorPane {
     index_hide_progress: Rc<Cell<f64>>,
     index_slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
     index_slide_gen: Rc<Cell<u32>>,
+    index_kind: Rc<Cell<IndexKind>>,
+    index_pointer_inside: Rc<Cell<bool>>,
+    work_page: gtk::Overlay,
     preview_slide: PreviewSlideLayout,
 }
 
@@ -656,6 +659,9 @@ impl EditorPane {
             index_hide_progress: Rc::new(Cell::new(if show_index { 0.0 } else { 1.0 })),
             index_slide_anim: Rc::new(RefCell::new(None)),
             index_slide_gen: Rc::new(Cell::new(0)),
+            index_kind: Rc::new(Cell::new(IndexKind::Panel)),
+            index_pointer_inside: Rc::new(Cell::new(false)),
+            work_page,
             preview_slide,
         };
         pane.buf.connect_changed(clone!(
@@ -739,6 +745,38 @@ impl EditorPane {
             ));
         }
         pane.sync_index_visible();
+        pane.work_page.connect_notify_local(
+            Some("width"),
+            clone!(
+                #[strong]
+                pane,
+                move |_, _| pane.recompute_index_kind()
+            ),
+        );
+        let index_motion = gtk::EventControllerMotion::new();
+        index_motion.connect_enter(clone!(
+            #[strong]
+            pane,
+            move |_, _, _| pane.index_pointer_inside.set(true)
+        ));
+        index_motion.connect_leave(clone!(
+            #[strong]
+            pane,
+            move |_| {
+                pane.index_pointer_inside.set(false);
+                pane.dismiss_index_overlay();
+            }
+        ));
+        pane.md_index.widget().add_controller(index_motion);
+        if let Some(preview) = pane.work_page.child() {
+            let click = gtk::GestureClick::new();
+            click.connect_pressed(clone!(
+                #[strong]
+                pane,
+                move |_, _, _, _| pane.dismiss_index_overlay()
+            ));
+            preview.add_controller(click);
+        }
         pane
     }
 
@@ -923,16 +961,22 @@ impl EditorPane {
 
     fn sync_index_visible(&self) {
         let allowed = self.index_chrome_allowed();
-        let progress = if allowed {
-            md_index::index_combined_progress(
-                self.index_tools_progress.get(),
-                self.index_hide_progress.get(),
-            )
+        let kind = self.index_kind.get();
+        let tools = self.index_tools_progress.get();
+        let hide = self.index_hide_progress.get();
+        let widget = if allowed {
+            md_index::index_widget_progress(kind, tools, hide)
         } else {
             1.0
         };
-        self.md_index.apply_tools_progress(progress, allowed);
-        self.preview_slide.set_progress(progress);
+        let gutter = if allowed {
+            md_index::index_gutter_progress(kind, tools, hide)
+        } else {
+            1.0
+        };
+        self.md_index.apply_tools_progress(widget, allowed);
+        self.md_index.set_floats(kind == IndexKind::Overlay);
+        self.preview_slide.set_progress(gutter);
         let chrome = self.md_mode.is_visible();
         self.index_btn.set_visible(chrome);
         self.index_sizer.set_visible(chrome);
@@ -942,6 +986,35 @@ impl EditorPane {
             self.md_view_syncing.set(false);
         }
         self.header_row.queue_allocate();
+    }
+
+    fn recompute_index_kind(&self) {
+        let prev = self.index_kind.get();
+        let next = md_index::index_kind(self.work_page.width(), self.tools_overlay.get(), prev);
+        if next == prev {
+            return;
+        }
+        self.index_kind.set(next);
+        if next == IndexKind::Overlay
+            && prev == IndexKind::Panel
+            && self.show_index.get()
+            && !self.index_pointer_inside.get()
+        {
+            self.dismiss_index_overlay();
+        }
+        self.sync_index_visible();
+    }
+
+    fn dismiss_index_overlay(&self) {
+        if self.index_kind.get() != IndexKind::Overlay || !self.show_index.get() {
+            return;
+        }
+        self.show_index.set(false);
+        if let Some(settings) = settings::load() {
+            let _ = settings.set_boolean(KEY_SHOW_INDEX, false);
+            return;
+        }
+        self.play_index_slide(1.0);
     }
 
     fn stop_index_slide(&self) {
@@ -1533,6 +1606,7 @@ impl EditorPane {
         if !open && self.covering_split.get() {
             self.sync_md_view_buttons();
         }
+        self.recompute_index_kind();
         self.sync_index_visible();
     }
 

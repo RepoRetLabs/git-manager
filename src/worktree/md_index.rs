@@ -16,6 +16,56 @@ pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 
 /// Natural Index column width. Tools overlay progress 0→1 slides this away.
 pub const INDEX_WIDTH: i32 = 192;
+/// Work-page width (px) below which Index is a temporary overlay, not a panel.
+/// 640 = [`INDEX_WIDTH`] plus a readable remainder (~448px).
+pub const INDEX_PANEL_MIN_HOST: i32 = 640;
+/// Extra pixels of host width required to return from overlay to panel.
+pub const INDEX_KIND_HYSTERESIS: i32 = 32;
+
+/// How Index is presented over the markdown work page.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IndexKind {
+    /// Takes Preview gutter (current slide-out panel).
+    Panel,
+    /// Floats over Preview; auto-hides when the pointer leaves.
+    Overlay,
+}
+
+/// Overlay when Tools is open or the work page is too narrow for a panel.
+#[must_use]
+pub fn index_kind(host_width: i32, tools_open: bool, current: IndexKind) -> IndexKind {
+    if tools_open {
+        return IndexKind::Overlay;
+    }
+    if host_width <= 0 {
+        return current;
+    }
+    match current {
+        IndexKind::Panel if host_width < INDEX_PANEL_MIN_HOST => IndexKind::Overlay,
+        IndexKind::Overlay if host_width >= INDEX_PANEL_MIN_HOST + INDEX_KIND_HYSTERESIS => {
+            IndexKind::Panel
+        }
+        other => other,
+    }
+}
+
+/// Preview fill progress. Overlay never reserves the Index gutter.
+#[must_use]
+pub fn index_gutter_progress(kind: IndexKind, tools: f64, hide: f64) -> f64 {
+    match kind {
+        IndexKind::Panel => index_combined_progress(tools, hide),
+        IndexKind::Overlay => 1.0,
+    }
+}
+
+/// Index widget slide. Overlay ignores Tools so the user can peek while Tools is open.
+#[must_use]
+pub fn index_widget_progress(kind: IndexKind, tools: f64, hide: f64) -> f64 {
+    match kind {
+        IndexKind::Panel => index_combined_progress(tools, hide),
+        IndexKind::Overlay => hide.clamp(0.0, 1.0),
+    }
+}
 
 /// 0 idle … 1 fully off (Tools overlay half). Extra overlay progress stays 1.
 #[must_use]
@@ -215,6 +265,14 @@ impl MdIndex {
         }
     }
 
+    pub fn set_floats(&self, floats: bool) {
+        if floats {
+            self.host.add_css_class("md-index-float");
+        } else {
+            self.host.remove_css_class("md-index-float");
+        }
+    }
+
     #[must_use]
     pub fn slide_progress(&self) -> f64 {
         self.progress.get()
@@ -349,5 +407,22 @@ mod tests {
         assert!((index_combined_progress(0.0, 1.0) - 1.0).abs() < 1e-9);
         assert!((index_combined_progress(0.3, 0.7) - 0.7).abs() < 1e-9);
         assert!((index_combined_progress(2.0, 0.0) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn t56_index_kind_overlay_when_narrow_or_tools() {
+        assert_eq!(index_kind(800, false, IndexKind::Panel), IndexKind::Panel);
+        assert_eq!(index_kind(639, false, IndexKind::Panel), IndexKind::Overlay);
+        assert_eq!(index_kind(800, true, IndexKind::Panel), IndexKind::Overlay);
+        assert_eq!(index_kind(0, false, IndexKind::Panel), IndexKind::Panel);
+        assert_eq!(
+            index_kind(640, false, IndexKind::Overlay),
+            IndexKind::Overlay
+        );
+        assert_eq!(index_kind(672, false, IndexKind::Overlay), IndexKind::Panel);
+        assert_eq!(index_gutter_progress(IndexKind::Overlay, 0.0, 0.0), 1.0);
+        assert!((index_widget_progress(IndexKind::Overlay, 1.0, 0.0) - 0.0).abs() < 1e-9);
+        assert!((index_widget_progress(IndexKind::Panel, 1.0, 0.0) - 1.0).abs() < 1e-9);
+        assert!((index_gutter_progress(IndexKind::Panel, 0.0, 0.0) - 0.0).abs() < 1e-9);
     }
 }

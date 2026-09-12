@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.8"
+version: "0.1.9"
 status: current
 audience:
   - developers
@@ -81,7 +81,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 
 | Tab | Role |
 |-----|------|
-| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. Tools overlay slides Index and Preview together (Editor still tucks under Viewer). Create/delete/copy/paste/rename/drop are jailed off `.git` |
+| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. When the work page is at least 640px and Tools is closed, Index is a panel (Preview shrinks). When Tools is open or the page is narrower, Index is a temporary overlay over Preview and hides when the pointer leaves it. Create/delete/copy/paste/rename/drop are jailed off `.git` |
 | **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 
@@ -91,7 +91,7 @@ The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or
 
 ## Tools pane
 
-F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. While Tools is open, the markdown **Index** and Preview slide together (Index is off-screen once Tools reaches half width). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session. Trust for the PTY: [SECURITY.md](./SECURITY.md).
+F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session. Trust for the PTY: [SECURITY.md](./SECURITY.md).
 
 ## Primary menu
 
