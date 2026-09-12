@@ -1553,6 +1553,15 @@ impl EditorPane {
         self.recompute_index_kind();
         self.sync_index_visible();
         self.sync_md_view_buttons();
+        self.sync_md_split_pane_rule();
+    }
+
+    fn sync_md_split_pane_rule(&self) {
+        if self.md_nav.md_scroll.is_visible() && self.file_scroll.is_visible() {
+            self.md_nav.md_scroll.add_css_class("pane-rule-start");
+        } else {
+            self.md_nav.md_scroll.remove_css_class("pane-rule-start");
+        }
     }
 
     /// Tools-from-Split: keep the tuck and keep `md_view` as Split. Viewer stays
@@ -1579,6 +1588,7 @@ impl EditorPane {
         }
         self.sync_index_visible();
         self.sync_md_view_buttons();
+        self.sync_md_split_pane_rule();
     }
 
     fn restack_covering_split(&self, editor_on_top: bool) {

@@ -52,8 +52,9 @@ checkbutton.theme-selector radio:checked {
 
 /* Shared pane separators. GTK CSS paints border-left/right, not border-inline-*.
    pane-rule-start = inner edge of a start (left) panel; pane-rule-end = inner
-   edge of an end (right) panel. pane-split hides OverlaySplitView's built-in
-   separator so the pane-rule is the only line. */
+   edge of an end (right) panel. Markdown Split Viewer uses pane-rule-start
+   only while both halves are shown. pane-split hides OverlaySplitView's
+   built-in separator so the pane-rule is the only line. */
 overlay-split-view.pane-split > border {
   min-width: 0;
   min-height: 0;

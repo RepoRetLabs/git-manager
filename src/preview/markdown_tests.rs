@@ -1240,6 +1240,16 @@ fn t59_covering_split_editor_restacks_in_front() {
     assert!(cover_body.contains("restack_covering_split(true)"));
     assert!(cover_body.contains("covering_editor_front.set(true)"));
     assert!(!cover_body.contains("md_view.set"));
+    assert!(set_body.contains("sync_md_split_pane_rule"));
+    assert!(cover_body.contains("sync_md_split_pane_rule"));
+    let rule = EDITOR
+        .find("fn sync_md_split_pane_rule")
+        .expect("sync_md_split_pane_rule");
+    let rule_body = &EDITOR[rule..EDITOR.find("fn set_covering_split_view").expect("cover fn")];
+    assert!(rule_body.contains("add_css_class(\"pane-rule-start\")"));
+    assert!(rule_body.contains("remove_css_class(\"pane-rule-start\")"));
+    assert!(rule_body.contains("md_scroll.is_visible()"));
+    assert!(rule_body.contains("file_scroll.is_visible()"));
     let progress = EDITOR
         .find("pub(crate) fn set_tools_progress")
         .expect("progress");

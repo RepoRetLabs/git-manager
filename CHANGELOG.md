@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Markdown Split puts `pane-rule-start` on Viewer while Editor is beside it (same 1px `@borders` rule as the Files sidebar). Viewer-only and Editor-only drop the class so a full-width pane has no edge line.
 - Left Files sidebar and right Tools pane share reusable 1px `@borders` separators (`pane-rule-start` / `pane-rule-end` in `data/theme-selector.css`). OverlaySplitView's built-in separator is suppressed (`pane-split`) so the pane-rule is the only line.
 - Files tree rows use 3px top/bottom pad (Adwaita list min-height cleared). GitHub and History file rows stay at 6px.
 - Files tree icon and name size match GNOME Files list-view small (16px icons, default body text). GitHub and History file rows stay at 14px / `smaller`.
