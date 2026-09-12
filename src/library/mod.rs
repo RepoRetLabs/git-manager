@@ -427,6 +427,15 @@ impl NeedsWorkHint {
     }
 }
 
+/// Paint and watch when the library **row** is on screen.
+///
+/// Status icons start hidden, so GTK never maps them until after paint.
+/// Gating on `icon_mapped` leaves every row blank.
+#[must_use]
+pub fn library_status_should_update(row_mapped: bool, _icon_mapped: bool) -> bool {
+    row_mapped
+}
+
 /// `load_status` only. Returns `None` if the path is not a readable repo.
 #[must_use]
 pub fn needs_work_hint(path: &Path) -> Option<NeedsWorkHint> {
@@ -697,6 +706,20 @@ mod tests {
         assert_eq!(
             NeedsWorkHint::from_status(&worktree_status(false, false, Vec::new())),
             NeedsWorkHint::Clean
+        );
+    }
+
+    #[test]
+    fn library_status_updates_when_row_mapped_even_if_icon_hidden() {
+        assert!(
+            library_status_should_update(true, false),
+            "hidden suffix icons are not GTK-mapped; a mapped row must still paint"
+        );
+        assert!(library_status_should_update(true, true));
+        assert!(!library_status_should_update(false, false));
+        assert!(
+            !library_status_should_update(false, true),
+            "an unmapped row stays skipped even if a leftover icon is mapped"
         );
     }
 

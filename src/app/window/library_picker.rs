@@ -581,11 +581,19 @@ pub(crate) fn schedule_library_hints(reload: &HistoryReload) {
 pub(crate) fn apply_library_hints(reload: &HistoryReload) {
     reload.library_hint_debounce.borrow_mut().take();
     for (path, icon) in reload.library_hints.borrow().iter() {
-        if !icon.is_mapped() {
+        if !library_hint_row_is_mapped(icon) {
             continue;
         }
         paint_library_status(icon, library::needs_work_hint(path));
     }
+}
+
+/// Hidden suffix icons are not mapped. Use the list row (visible-row gate).
+pub(crate) fn library_hint_row_is_mapped(icon: &gtk::Image) -> bool {
+    let row_mapped = icon
+        .ancestor(gtk::ListBoxRow::static_type())
+        .is_some_and(|row| row.is_mapped());
+    library::library_status_should_update(row_mapped, icon.is_mapped())
 }
 
 pub(crate) fn paint_library_status(icon: &gtk::Image, hint: Option<library::NeedsWorkHint>) {
@@ -614,7 +622,7 @@ pub(crate) fn start_library_watches(reload: &HistoryReload) {
         .library_hints
         .borrow()
         .iter()
-        .filter(|(_, icon)| icon.is_mapped())
+        .filter(|(_, icon)| library_hint_row_is_mapped(icon))
         .map(|(path, _)| path.clone())
         .collect();
     let mut holders = Vec::new();

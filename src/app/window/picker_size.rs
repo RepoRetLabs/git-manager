@@ -973,6 +973,28 @@ fn library_status_paints_colored_icons_not_captions() {
         !body.contains("set_label"),
         "library status must not paint caption text"
     );
+    let apply = WINDOW
+        .find("fn apply_library_hints")
+        .expect("apply_library_hints");
+    let apply_body = &WINDOW[apply..start];
+    assert!(
+        apply_body.contains("library_hint_row_is_mapped(icon)"),
+        "status must gate on the list row, not the hidden suffix"
+    );
+    assert!(
+        !apply_body.contains("if !icon.is_mapped()"),
+        "hidden status icons are never mapped; that skip blanks every row"
+    );
+    let watch = WINDOW
+        .find("pub(crate) fn start_library_watches")
+        .expect("start_library_watches");
+    let watch_rest = &WINDOW[watch..];
+    let watch_end = watch_rest
+        .find("pub(crate) fn attach_library_repo_watch")
+        .unwrap_or(watch_rest.len());
+    let watch_body = &watch_rest[..watch_end];
+    assert!(watch_body.contains("library_hint_row_is_mapped(icon)"));
+    assert!(!watch_body.contains("icon.is_mapped()"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-status.success"));
     assert!(CSS.contains("@success_color"));

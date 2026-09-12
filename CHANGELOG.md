@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.2.0] - 2026-09-11
 
+#### Fixed
+
+- Ctrl+O status icons paint again. The suffix starts hidden (so GTK does not map it); refresh now follows the list row instead of `icon.is_mapped()`, which skipped every repository.
+
 #### Changed
 
 - Ctrl+O repository rows show a colored Adwaita status icon instead of a caption: `selection-mode-symbolic` (green) when clean or a clean detached HEAD, `help-about-symbolic` (yellow) when uncommitted or conflicted, `mail-mark-junk-symbolic` (red) when there are no commits. Tooltips keep the previous captions. Visible rows only; no fetch.
