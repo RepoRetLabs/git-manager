@@ -178,18 +178,35 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
         }
     ));
     reload.changes.files_page.add_controller(right);
-    let left = gtk::GestureClick::new();
-    left.set_button(1);
-    left.connect_pressed(clone!(
+    wire_tree_menu_outside_dismiss(reload);
+}
+
+/// Left-click anywhere except the popover dismisses. Bubble so menu items
+/// still activate. Autohide stays off so a right-click on another row moves
+/// the menu instead of eating the event.
+pub(crate) fn wire_tree_menu_outside_dismiss(reload: &HistoryReload) {
+    let dismiss = gtk::GestureClick::new();
+    dismiss.set_button(1);
+    dismiss.connect_pressed(clone!(
         #[strong]
         reload,
-        move |_, n_press, _, _| {
-            if n_press == 1 {
-                hide_tree_menu(&reload);
+        move |gesture, n_press, x, y| {
+            if n_press != 1 || !reload.changes.tree_menu.is_visible() {
+                return;
             }
+            let Some(origin) = gesture.widget() else {
+                return;
+            };
+            if let Some(picked) = origin.pick(x, y, gtk::PickFlags::DEFAULT) {
+                let menu = reload.changes.tree_menu.upcast_ref::<gtk::Widget>();
+                if &picked == menu || menu.is_ancestor(&picked) {
+                    return;
+                }
+            }
+            hide_tree_menu(&reload);
         }
     ));
-    reload.changes.files.add_controller(left);
+    reload.overlay.add_controller(dismiss);
 }
 
 pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {

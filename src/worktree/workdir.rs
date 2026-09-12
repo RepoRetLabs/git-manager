@@ -209,6 +209,7 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
 }
 
 /// Autohide would swallow the next right-click (dismiss only). Reuse instead.
+/// Left-clicks outside the popover dismiss via `wire_tree_menu_outside_dismiss`.
 #[must_use]
 pub fn tree_menu_autohide() -> bool {
     false
