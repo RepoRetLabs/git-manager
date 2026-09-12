@@ -477,7 +477,7 @@ fn t51_click_flash_is_one_second() {
     assert!(INDEX.contains("from_millis(1000)"));
     assert!(INDEX.contains("flash_row"));
     assert!(INDEX.contains("OVERLAY_HIDE"));
-    assert!(INDEX.contains("from_millis(100)"));
+    assert!(INDEX.contains("from_millis(200)"));
 }
 
 #[test]
