@@ -243,6 +243,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     sidebar_stack.set_visible_child_name("changes");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
+    history_pane.add_css_class("pane-rule-start");
     history_pane.set_content(Some(&sidebar_stack));
 
     let preview_empty = adw::StatusPage::builder()
@@ -294,6 +295,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hexpand(true)
         .build();
     tools_split.add_css_class("tools-split");
+    tools_split.add_css_class("pane-split");
     preview.set_slide_clock(tools_split.clone().upcast());
     preview.set_slide_wrap_hold(Rc::new({
         let editor = editor.clone();
@@ -324,6 +326,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .vexpand(true)
         .hexpand(true)
         .build();
+    split.add_css_class("pane-split");
 
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("empty"));

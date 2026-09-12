@@ -338,6 +338,7 @@ pub(crate) fn build_tools_pane() -> (
     bar.set_end_action_widget(Some(&sessions_stack));
     let pane = adw::ToolbarView::new();
     pane.add_css_class("tools-pane");
+    pane.add_css_class("pane-rule-end");
     pane.upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label("Tools")]);
     pane.add_top_bar(&bar);

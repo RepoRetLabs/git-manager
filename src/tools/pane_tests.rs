@@ -351,6 +351,24 @@ fn t9_tools_split_css_hides_overlay_shadow() {
 }
 
 #[test]
+fn t11_pane_rules_are_shared_start_and_end() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let start = CSS.find(".pane-rule-start {").expect("pane-rule-start");
+    let end = CSS.find(".pane-rule-end {").expect("pane-rule-end");
+    let start_block = &CSS[start..start + 80];
+    let end_block = &CSS[end..end + 80];
+    assert!(start_block.contains("border-right: 1px solid @borders"));
+    assert!(end_block.contains("border-left: 1px solid @borders"));
+    assert!(CSS.contains("overlay-split-view.pane-split > border"));
+    assert!(!start_block.contains('#'));
+    assert!(!end_block.contains('#'));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("add_css_class(\"pane-rule-start\")"));
+    assert!(WINDOW.contains("add_css_class(\"pane-rule-end\")"));
+    assert!(WINDOW.contains("add_css_class(\"pane-split\")"));
+}
+
+#[test]
 fn t10_tools_split_dimming_stays_transparent() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("overlay-split-view.tools-split > dimming"));
