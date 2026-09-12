@@ -24,24 +24,21 @@ use super::session::HistoryReload;
 /// this as a direct prefix; the worktree app icon sits in a box.
 pub(crate) const LIBRARY_PREFIX_ICON_PX: i32 = 16;
 
-/// Inner hole of the 16px ring (`r=3` → 6px). Tools session fills it.
-pub(crate) const LIBRARY_SESSION_DOT_PX: i32 = 6;
-
 fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image.set_pixel_size(LIBRARY_PREFIX_ICON_PX);
     image.set_valign(gtk::Align::Center);
     image
 }
 
-pub(crate) fn paint_library_session(dot: &gtk::Image, on: bool) {
-    dot.set_visible(on);
-    let host = dot.parent().unwrap_or_else(|| dot.clone().upcast());
+pub(crate) fn paint_library_session(icon: &gtk::Image, on: bool) {
     if on {
-        host.set_tooltip_text(Some("Active terminal session"));
-        host.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
+        icon.add_css_class("library-session-active");
+        icon.set_tooltip_text(Some("Active terminal session"));
+        icon.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
     } else {
-        host.set_tooltip_text(None);
-        host.update_property(&[gtk::accessible::Property::Label("")]);
+        icon.remove_css_class("library-session-active");
+        icon.set_tooltip_text(None);
+        icon.update_property(&[gtk::accessible::Property::Label("")]);
     }
 }
 
@@ -539,22 +536,13 @@ pub(crate) fn library_worktree_row(
         .activatable(true)
         .build();
     let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
-    let session_dot = gtk::Image::from_icon_name("media-record-symbolic");
-    session_dot.add_css_class("changes-pending-dot");
-    session_dot.set_pixel_size(LIBRARY_SESSION_DOT_PX);
-    session_dot.set_halign(gtk::Align::Center);
-    session_dot.set_valign(gtk::Align::Center);
-    session_dot.set_can_target(false);
     let has_session = collect_tools_session_repos(reload)
         .iter()
         .any(|repo| repo == path);
-    let host = gtk::Overlay::new();
-    host.set_child(Some(&repo_icon));
-    host.add_overlay(&session_dot);
-    paint_library_session(&session_dot, has_session);
+    paint_library_session(&repo_icon, has_session);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
-    prefixes.append(&host);
+    prefixes.append(&repo_icon);
     let mark = gtk::Image::from_icon_name("web-browser-symbolic");
     mark.set_valign(gtk::Align::Center);
     mark.set_tooltip_text(Some("GitHub repository"));
@@ -565,7 +553,7 @@ pub(crate) fn library_worktree_row(
     reload
         .library_session_dots
         .borrow_mut()
-        .push((path.to_path_buf(), session_dot));
+        .push((path.to_path_buf(), repo_icon));
     reload
         .library_github_marks
         .borrow_mut()

@@ -1024,15 +1024,22 @@ fn library_worktree_row_uses_application_icon() {
         body.contains("library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC))"),
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
-    assert!(WINDOW.contains("const LIBRARY_SESSION_DOT_PX: i32 = 6"));
     assert!(
-        body.contains("host.add_overlay(&session_dot)"),
-        "Tools session must fill the ring hole, not a separate prefix glyph"
+        body.contains("paint_library_session(&repo_icon, has_session)"),
+        "Tools session must recolor the ring, not overlay a center dot"
+    );
+    assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
+    assert!(
+        !body.contains("add_overlay"),
+        "session state must not overlay a dot in the ring hole"
     );
     assert!(
-        !body.contains("prefixes.append(&session_dot)"),
-        "session dot must not sit beside the ring"
+        !body.contains("media-record-symbolic"),
+        "session state must not use a record glyph on the worktree row"
     );
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    assert!(CSS.contains("image.library-session-active"));
+    assert!(CSS.contains("@accent_color"));
     let folder_row = WINDOW
         .find("fn library_folder_row")
         .expect("library_folder_row");

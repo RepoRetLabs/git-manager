@@ -348,6 +348,10 @@ image.library-status.error {
   color: @error_color;
 }
 
+image.library-session-active {
+  color: @accent_color;
+}
+
 .boxed-list > row.commit-file.selected,
 .boxed-list > row.expander list > row.commit-file.selected {
   background-color: @accent_bg_color;
