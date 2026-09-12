@@ -476,6 +476,8 @@ fn t51_click_flash_is_one_second() {
     assert!(INDEX.contains("OUTLINE_FLASH"));
     assert!(INDEX.contains("from_millis(1000)"));
     assert!(INDEX.contains("flash_row"));
+    assert!(INDEX.contains("OVERLAY_HIDE"));
+    assert!(INDEX.contains("from_millis(100)"));
 }
 
 #[test]
@@ -515,6 +517,8 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(body.contains("fn snap_index_tools_collapsed"));
     assert!(body.contains("recompute_index_kind"));
     assert!(EDITOR.contains("fn dismiss_index_overlay"));
+    assert!(EDITOR.contains("fn schedule_index_overlay_hide"));
+    assert!(EDITOR.contains("OVERLAY_HIDE"));
     assert!(EDITOR.contains("EventControllerMotion"));
     assert!(EDITOR.contains("index_gutter_progress"));
     assert!(EDITOR.contains("index_widget_progress"));

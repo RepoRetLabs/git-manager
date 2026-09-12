@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.10"
+version: "0.1.11"
 status: current
 audience:
   - developers
@@ -81,7 +81,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 
 | Tab | Role |
 |-----|------|
-| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. When the markdown Preview is at least 640px wide and Tools is closed, Index is a panel (Preview shrinks). Split uses the Viewer half of the work page. When Tools is open or Preview is narrower, Index is a temporary overlay over Preview and hides when the pointer leaves it. Create/delete/copy/paste/rename/drop are jailed off `.git` |
+| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. When the markdown Preview is at least 640px wide and Tools is closed, Index is a panel (Preview shrinks). Split uses the Viewer half of the work page. When Tools is open or Preview is narrower, Index is a temporary overlay over Preview and hides 100ms after the pointer enters Preview/Editor or leaves Index. Create/delete/copy/paste/rename/drop are jailed off `.git` |
 | **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 

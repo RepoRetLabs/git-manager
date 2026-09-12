@@ -13,6 +13,9 @@ use crate::markdown::{self, MdBlock};
 pub const REVEAL_LOCK: Duration = Duration::from_millis(280);
 /// Index row flash after a click.
 pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
+/// Delay before a temporary Index overlay retracts after the pointer leaves it
+/// or enters Preview/Editor.
+pub const OVERLAY_HIDE: Duration = Duration::from_millis(100);
 
 /// Natural Index column width. Tools overlay progress 0→1 slides this away.
 pub const INDEX_WIDTH: i32 = 192;
