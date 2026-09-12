@@ -651,6 +651,9 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
     highlight_tree_place(reload);
 }
 
+/// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
+const TREE_ICON_PX: i32 = 16;
+
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
 fn tree_folder_icon_name(expanded: bool) -> &'static str {
     if expanded {
@@ -658,6 +661,11 @@ fn tree_folder_icon_name(expanded: bool) -> &'static str {
     } else {
         "folder-visiting-symbolic"
     }
+}
+
+fn tree_sized_icon(image: gtk::Image) -> gtk::Image {
+    image.set_pixel_size(TREE_ICON_PX);
+    image
 }
 
 pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
@@ -683,15 +691,15 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
         } else {
             "pan-end-symbolic"
         };
-        box_.append(&gtk::Image::from_icon_name(icon));
-        let folder = gtk::Image::from_icon_name(tree_folder_icon_name(row.expanded));
-        folder.set_pixel_size(14);
-        box_.append(&folder);
+        box_.append(&tree_sized_icon(gtk::Image::from_icon_name(icon)));
+        box_.append(&tree_sized_icon(gtk::Image::from_icon_name(
+            tree_folder_icon_name(row.expanded),
+        )));
     } else {
-        let spacer = gtk::Image::from_icon_name("pan-end-symbolic");
+        let spacer = tree_sized_icon(gtk::Image::from_icon_name("pan-end-symbolic"));
         spacer.set_opacity(0.0);
         box_.append(&spacer);
-        box_.append(&file_mime_icon(&rel));
+        box_.append(&tree_sized_icon(file_mime_icon(&rel)));
     }
     box_.append(&name);
     let widget = gtk::ListBoxRow::builder()

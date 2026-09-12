@@ -1270,3 +1270,28 @@ fn t11_tree_folder_icons_open_and_visiting() {
         assert!(path.is_file(), "vendored icon missing: {}", path.display());
     }
 }
+
+#[test]
+fn t12_tree_icon_and_text_match_nautilus_list_small() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("const TREE_ICON_PX: i32 = 16;"));
+    let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+    let rest = &WINDOW[start..];
+    let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("tree_sized_icon"));
+    assert!(!body.contains("set_pixel_size(14)"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let icon = "list.repo-tree > row.commit-file image {";
+    let name = "list.repo-tree > row.commit-file .commit-file-name {";
+    let icon_at = CSS.find(icon).expect("repo-tree icon size");
+    let name_at = CSS.find(name).expect("repo-tree name size");
+    let icon_block = &CSS[icon_at..icon_at + 80];
+    let name_block = &CSS[name_at..name_at + 80];
+    assert!(icon_block.contains("-gtk-icon-size: 16px"));
+    assert!(name_block.contains("font-size: inherit"));
+    assert!(
+        !icon_block.contains("14px"),
+        "Files tree must not keep the 14px compact icon size"
+    );
+}

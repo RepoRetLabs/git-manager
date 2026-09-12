@@ -324,6 +324,12 @@ list.boxed-list.history-list > row.expander.nav-cursor:not(.commit-open) > box {
 }
 
 /* Repository tree is history-list only (not boxed-list); scope > so History expanders stay. */
+list.repo-tree > row.commit-file image {
+  -gtk-icon-size: 16px;
+}
+list.repo-tree > row.commit-file .commit-file-name {
+  font-size: inherit;
+}
 list.repo-tree > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
