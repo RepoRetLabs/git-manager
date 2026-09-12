@@ -1023,6 +1023,11 @@ fn library_worktree_row_uses_application_icon() {
         !body.contains("folder-git-symbolic"),
         "folder-git-symbolic is not in Adwaita and fell back to a paper glyph"
     );
+    assert!(
+        !body.contains("set_width_request(8)"),
+        "a reserved session-dot slot leaves a gap when the dot is hidden"
+    );
+    assert!(!body.contains("dot_slot"));
     let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg");
     assert!(

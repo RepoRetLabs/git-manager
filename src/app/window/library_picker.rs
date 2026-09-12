@@ -526,11 +526,7 @@ pub(crate) fn library_worktree_row(
     repo_icon.set_valign(gtk::Align::Center);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
-    let dot_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    dot_slot.set_halign(gtk::Align::Start);
-    dot_slot.set_width_request(8);
-    dot_slot.append(&session_dot);
-    prefixes.append(&dot_slot);
+    prefixes.append(&session_dot);
     prefixes.append(&repo_icon);
     let mark = gtk::Image::from_icon_name("web-browser-symbolic");
     mark.set_valign(gtk::Align::Center);

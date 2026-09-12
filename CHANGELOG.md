@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Ctrl+O repository rows no longer reserve an 8px session-dot slot on the left. The dot still appears when a Tools session is active.
 - Ctrl+O status icons paint again. The suffix starts hidden (so GTK does not map it); refresh now follows the list row instead of `icon.is_mapped()`, which skipped every repository.
 
 #### Changed
