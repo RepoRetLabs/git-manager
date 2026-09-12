@@ -1026,8 +1026,9 @@ fn library_worktree_row_uses_application_icon() {
     );
     assert!(
         body.contains("paint_library_session(&repo_icon, has_session, busy)"),
-        "Tools session tints the ring; a running command adds the busy pulse"
+        "Tools session tints the ring; a running command spins the notched dial"
     );
+    assert!(WINDOW.contains("APP_ICON_BUSY_SYMBOLIC"));
     assert!(WINDOW.contains("library-session-busy"));
     assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
     assert!(
@@ -1041,7 +1042,20 @@ fn library_worktree_row_uses_application_icon() {
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));
-    assert!(CSS.contains("@keyframes tools-busy-pulse"));
+    assert!(CSS.contains("@keyframes tools-busy-dial"));
+    assert!(CSS.contains("-gtk-icon-transform"));
+    let busy_at = CSS
+        .find("image.library-session-busy {")
+        .expect("library-session-busy rule");
+    let busy_block = &CSS[busy_at..busy_at + 160];
+    assert!(
+        busy_block.contains("tools-busy-dial"),
+        "Ctrl+O busy icon must spin like a dial"
+    );
+    assert!(
+        !busy_block.contains("opacity"),
+        "Ctrl+O busy dial must not pulse opacity"
+    );
     assert!(CSS.contains("@accent_color"));
     let folder_row = WINDOW
         .find("fn library_folder_row")
@@ -1068,6 +1082,7 @@ fn library_worktree_row_uses_application_icon() {
     let icons = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor");
     let color = icons.join("scalable/apps/io.github.gitmanager.GitManager.svg");
     let symbolic = icons.join("symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg");
+    let busy_icon = icons.join("symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg");
     assert!(
         color.is_file(),
         "application icon missing: {}",
@@ -1078,11 +1093,19 @@ fn library_worktree_row_uses_application_icon() {
         "application symbolic missing: {}",
         symbolic.display()
     );
+    assert!(
+        busy_icon.is_file(),
+        "busy dial symbolic missing: {}",
+        busy_icon.display()
+    );
     const COLOR: &str = include_str!(
         "../../../data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg"
     );
     const SYMBOLIC: &str = include_str!(
         "../../../data/icons/hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg"
+    );
+    const BUSY: &str = include_str!(
+        "../../../data/icons/hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg"
     );
     assert!(
         COLOR.contains("fill-rule=\"evenodd\""),
@@ -1099,6 +1122,11 @@ fn library_worktree_row_uses_application_icon() {
     assert!(
         SYMBOLIC.contains("fill-rule=\"evenodd\""),
         "symbolic icon must be a ring (evenodd hole)"
+    );
+    assert!(BUSY.contains("currentColor"));
+    assert!(
+        !BUSY.contains("fill-rule=\"evenodd\""),
+        "busy dial is an open ring (notch), not a closed evenodd hole"
     );
 }
 

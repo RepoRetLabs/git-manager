@@ -41,6 +41,7 @@ install_data(
 
 install_data(
   'icons/hicolor/symbolic/apps' / (application_id + '-symbolic.svg'),
+  'icons/hicolor/symbolic/apps' / (application_id + '-busy-symbolic.svg'),
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
 

@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O busy-pulse ring, Tools Switch session, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.18"
+version: "0.1.19"
 status: current
 audience:
   - developers
@@ -67,7 +67,7 @@ Opening, walking history, and live UI refresh do **not** use the network ([SECUR
 
 | Verb | Behavior |
 |------|----------|
-| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) pulses the ring. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
+| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) spins a notched ring like a dial. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
 | **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
 | Primary menu **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
 | Primary menu **Close Repository** | Empty canvas; window stays |
@@ -91,7 +91,7 @@ The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or
 
 ## Tools pane
 
-F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). A foreground command (not the idle `$SHELL`) pulses that control and the Ctrl+O ring. Trust for the PTY: [SECURITY.md](./SECURITY.md).
+F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Ctrl+O ring like a dial. Trust for the PTY: [SECURITY.md](./SECURITY.md).
 
 ## Primary menu
 

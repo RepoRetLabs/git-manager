@@ -13,7 +13,7 @@ use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
 use super::*;
 use crate::git::{self};
 use crate::github::{self};
-use crate::identity::APP_ICON_SYMBOLIC;
+use crate::identity::{APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
@@ -37,10 +37,12 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
         icon.remove_css_class("library-session-active");
     }
     if busy {
+        icon.set_icon_name(Some(APP_ICON_BUSY_SYMBOLIC));
         icon.add_css_class("library-session-busy");
         icon.set_tooltip_text(Some("Command running"));
         icon.update_property(&[gtk::accessible::Property::Label("Command running")]);
     } else {
+        icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
         icon.remove_css_class("library-session-busy");
         if session {
             icon.set_tooltip_text(Some("Active terminal session"));

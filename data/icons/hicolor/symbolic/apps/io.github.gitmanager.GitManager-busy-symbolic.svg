@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Same ring as the app symbolic, with a top notch for the busy dial. -->
+  <path fill="currentColor" d="M4.714 1.819A7 7 0 1 0 11.286 1.819L9.408 5.351A3 3 0 1 1 6.592 5.351Z"/>
+</svg>

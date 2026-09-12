@@ -1,7 +1,7 @@
 ---
 title: "src/app/"
 description: Catalog of the GTK application shell (identity, chrome, settings, theme, window/). Open when adding a shell module; not the Git or GitHub protocol.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -25,7 +25,7 @@ GTK 4 + libadwaita application shell. Window noun leaves: [window/](./window/REA
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods; not spawn |
-| `identity.rs` | Lockstep `APP_ID` / `APP_ICON_SYMBOLIC` / `APP_NAME` / `BINARY` |
+| `identity.rs` | Lockstep `APP_ID` / `APP_ICON_SYMBOLIC` / `APP_ICON_BUSY_SYMBOLIC` / `APP_NAME` / `BINARY` |
 | `about.rs` | `AdwAboutDialog` (no markdown credits) |
 | `chrome.rs` | Header tooltips, menu accels, shortcuts overlay |
 | `settings.rs` | GSettings keys + uninstalled schema compile |
