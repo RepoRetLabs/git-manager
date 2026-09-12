@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Ctrl+O repository rows use the Git Manager application icon on the left (not `folder-git-symbolic`, which is missing from Adwaita and showed as a landscape paper glyph). Folder and GitHub rows are unchanged.
 - Ctrl+O repository rows show a colored Adwaita status icon instead of a caption: `selection-mode-symbolic` (green) when clean or a clean detached HEAD, `help-about-symbolic` (yellow) when uncommitted or conflicted, `mail-mark-junk-symbolic` (red) when there are no commits. Tooltips keep the previous captions. Visible rows only; no fetch.
 - Files tree context menu closes on a left-click outside the popover, including markdown Preview (capture, so Preview's click gesture cannot swallow dismiss). It also closes when the window is deactivated (click outside the app). Right-click another row still moves the menu.
 - Markdown Split puts `pane-rule-start` on Viewer while Editor is beside it (same 1px `@borders` rule as the Files sidebar). Viewer-only and Editor-only drop the class so a full-width pane has no edge line.

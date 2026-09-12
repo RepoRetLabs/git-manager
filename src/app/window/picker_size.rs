@@ -1003,3 +1003,31 @@ fn library_status_paints_colored_icons_not_captions() {
     assert!(CSS.contains("image.library-status.error"));
     assert!(CSS.contains("@error_color"));
 }
+
+#[test]
+fn library_worktree_row_uses_application_icon() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("fn library_worktree_row")
+        .expect("library_worktree_row");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("pub(crate) fn schedule_library_hints")
+        .unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(
+        body.contains("from_icon_name(APP_ID)"),
+        "repository rows must use the application icon"
+    );
+    assert!(
+        !body.contains("folder-git-symbolic"),
+        "folder-git-symbolic is not in Adwaita and fell back to a paper glyph"
+    );
+    let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("data/icons/hicolor/scalable/apps/io.github.gitmanager.GitManager.svg");
+    assert!(
+        icon.is_file(),
+        "application icon missing: {}",
+        icon.display()
+    );
+}

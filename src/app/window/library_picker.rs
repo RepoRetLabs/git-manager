@@ -13,6 +13,7 @@ use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
 use super::*;
 use crate::git::{self};
 use crate::github::{self};
+use crate::identity::APP_ID;
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
@@ -521,8 +522,8 @@ pub(crate) fn library_worktree_row(
         .iter()
         .any(|repo| repo == path);
     session_dot.set_visible(has_session);
-    let folder = gtk::Image::from_icon_name("folder-git-symbolic");
-    folder.set_valign(gtk::Align::Center);
+    let repo_icon = gtk::Image::from_icon_name(APP_ID);
+    repo_icon.set_valign(gtk::Align::Center);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
     let dot_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -530,7 +531,7 @@ pub(crate) fn library_worktree_row(
     dot_slot.set_width_request(8);
     dot_slot.append(&session_dot);
     prefixes.append(&dot_slot);
-    prefixes.append(&folder);
+    prefixes.append(&repo_icon);
     let mark = gtk::Image::from_icon_name("web-browser-symbolic");
     mark.set_valign(gtk::Align::Center);
     mark.set_tooltip_text(Some("GitHub repository"));
