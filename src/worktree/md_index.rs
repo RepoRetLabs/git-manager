@@ -19,8 +19,6 @@ pub const INDEX_WIDTH: i32 = 192;
 /// Markdown Preview width (px) below which Index is a temporary overlay, not a panel.
 /// Split uses the Viewer half of the work page so a typical window can go overlay.
 pub const INDEX_PANEL_MIN_HOST: i32 = 640;
-/// Extra pixels of host width required to return from overlay to panel.
-pub const INDEX_KIND_HYSTERESIS: i32 = 32;
 
 /// How Index is presented over the markdown work page.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,12 +50,10 @@ pub fn index_kind(host_width: i32, tools_open: bool, current: IndexKind) -> Inde
     if host_width <= 0 {
         return current;
     }
-    match current {
-        IndexKind::Panel if host_width < INDEX_PANEL_MIN_HOST => IndexKind::Overlay,
-        IndexKind::Overlay if host_width >= INDEX_PANEL_MIN_HOST + INDEX_KIND_HYSTERESIS => {
-            IndexKind::Panel
-        }
-        other => other,
+    if host_width < INDEX_PANEL_MIN_HOST {
+        IndexKind::Overlay
+    } else {
+        IndexKind::Panel
     }
 }
 
@@ -277,15 +273,6 @@ impl MdIndex {
         }
     }
 
-    /// Shadow only while the overlay is on-screen (off-screen shadow still paints).
-    pub fn set_floats(&self, floats: bool) {
-        if floats {
-            self.host.add_css_class("md-index-float");
-        } else {
-            self.host.remove_css_class("md-index-float");
-        }
-    }
-
     #[must_use]
     pub fn slide_progress(&self) -> f64 {
         self.progress.get()
@@ -428,14 +415,14 @@ mod tests {
         assert_eq!(index_preview_width(639, false), 639);
         assert_eq!(index_preview_width(0, true), 0);
         assert_eq!(index_kind(800, false, IndexKind::Panel), IndexKind::Panel);
+        assert_eq!(index_kind(640, false, IndexKind::Overlay), IndexKind::Panel);
         assert_eq!(index_kind(639, false, IndexKind::Panel), IndexKind::Overlay);
         assert_eq!(index_kind(800, true, IndexKind::Panel), IndexKind::Overlay);
         assert_eq!(index_kind(0, false, IndexKind::Panel), IndexKind::Panel);
         assert_eq!(
-            index_kind(640, false, IndexKind::Overlay),
+            index_kind(639, false, IndexKind::Overlay),
             IndexKind::Overlay
         );
-        assert_eq!(index_kind(672, false, IndexKind::Overlay), IndexKind::Panel);
         assert_eq!(index_gutter_progress(IndexKind::Overlay, 0.0, 0.0), 1.0);
         assert!((index_widget_progress(IndexKind::Overlay, 1.0, 0.0) - 0.0).abs() < 1e-9);
         assert!((index_widget_progress(IndexKind::Panel, 1.0, 0.0) - 1.0).abs() < 1e-9);

@@ -111,6 +111,8 @@ pub(crate) struct EditorPane {
     index_slide_gen: Rc<Cell<u32>>,
     index_kind: Rc<Cell<IndexKind>>,
     index_pointer_inside: Rc<Cell<bool>>,
+    index_width_tick: Rc<Cell<bool>>,
+    index_last_preview_width: Rc<Cell<i32>>,
     work_page: gtk::Overlay,
     preview_slide: PreviewSlideLayout,
 }
@@ -661,6 +663,8 @@ impl EditorPane {
             index_slide_gen: Rc::new(Cell::new(0)),
             index_kind: Rc::new(Cell::new(IndexKind::Panel)),
             index_pointer_inside: Rc::new(Cell::new(false)),
+            index_width_tick: Rc::new(Cell::new(false)),
+            index_last_preview_width: Rc::new(Cell::new(0)),
             work_page,
             preview_slide,
         };
@@ -745,35 +749,12 @@ impl EditorPane {
             ));
         }
         pane.sync_index_visible();
-        pane.work_page.connect_notify_local(
-            Some("width"),
-            clone!(
-                #[strong]
-                pane,
-                move |_, _| pane.recompute_index_kind()
-            ),
-        );
-        pane.md_nav.md_scroll.connect_notify_local(
-            Some("width"),
-            clone!(
-                #[strong]
-                pane,
-                move |_, _| pane.recompute_index_kind()
-            ),
-        );
         pane.work_page.connect_map(clone!(
             #[strong]
             pane,
-            move |_| pane.recompute_index_kind()
+            move |_| pane.start_index_width_watch()
         ));
-        pane.pages.connect_notify_local(
-            Some("width"),
-            clone!(
-                #[strong]
-                pane,
-                move |_, _| pane.recompute_index_kind()
-            ),
-        );
+        pane.start_index_width_watch();
         let index_motion = gtk::EventControllerMotion::new();
         index_motion.connect_enter(clone!(
             #[strong]
@@ -996,9 +977,6 @@ impl EditorPane {
             1.0
         };
         self.md_index.apply_tools_progress(widget, allowed);
-        self.md_index.set_floats(
-            kind == IndexKind::Overlay && allowed && md_index::index_column_visible(widget),
-        );
         self.preview_slide.set_progress(gutter);
         let chrome = self.md_mode.is_visible();
         self.index_btn.set_visible(chrome);
@@ -1019,6 +997,27 @@ impl EditorPane {
                 && self.md_nav.md_scroll.is_visible()
                 && self.file_scroll.is_visible(),
         )
+    }
+
+    fn start_index_width_watch(&self) {
+        if self.index_width_tick.get() {
+            self.recompute_index_kind();
+            return;
+        }
+        self.index_width_tick.set(true);
+        let pane = self.clone();
+        self.work_page.add_tick_callback(move |_, _| {
+            if !pane.work_page.is_mapped() {
+                pane.index_width_tick.set(false);
+                return glib::ControlFlow::Break;
+            }
+            let w = pane.index_measure_preview_width();
+            if w != pane.index_last_preview_width.replace(w) {
+                pane.recompute_index_kind();
+            }
+            glib::ControlFlow::Continue
+        });
+        self.recompute_index_kind();
     }
 
     fn recompute_index_kind(&self) {
