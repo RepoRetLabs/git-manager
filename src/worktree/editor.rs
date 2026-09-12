@@ -18,10 +18,11 @@ use sourceview5::prelude::*;
 
 use crate::chrome;
 use crate::markdown::{self, MdInline};
+use crate::pane;
 use crate::settings::{
     self, KEY_SCROLL_SYNC, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
 };
-use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
+use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
 #[path = "policy.rs"]
@@ -105,6 +106,9 @@ pub(crate) struct EditorPane {
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
     index_tools_progress: Rc<Cell<f64>>,
+    index_hide_progress: Rc<Cell<f64>>,
+    index_slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,
+    index_slide_gen: Rc<Cell<u32>>,
     preview_slide: PreviewSlideLayout,
 }
 
@@ -592,6 +596,7 @@ impl EditorPane {
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
         };
+        let show_index = settings::show_index(settings);
         let pane = Self {
             stack,
             pages,
@@ -646,8 +651,11 @@ impl EditorPane {
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
             md_index,
-            show_index: Rc::new(Cell::new(settings::show_index(settings))),
+            show_index: Rc::new(Cell::new(show_index)),
             index_tools_progress: Rc::new(Cell::new(0.0)),
+            index_hide_progress: Rc::new(Cell::new(if show_index { 0.0 } else { 1.0 })),
+            index_slide_anim: Rc::new(RefCell::new(None)),
+            index_slide_gen: Rc::new(Cell::new(0)),
             preview_slide,
         };
         pane.buf.connect_changed(clone!(
@@ -726,7 +734,7 @@ impl EditorPane {
                         return;
                     }
                     pane.show_index.set(next);
-                    pane.sync_index_visible();
+                    pane.play_index_slide(if next { 0.0 } else { 1.0 });
                 }
             ));
         }
@@ -763,7 +771,7 @@ impl EditorPane {
             let pane = self.clone();
             move |settings, _| {
                 pane.show_index.set(settings.boolean(KEY_SHOW_INDEX));
-                pane.sync_index_visible();
+                pane.play_index_slide(if pane.show_index.get() { 0.0 } else { 1.0 });
             }
         });
     }
@@ -909,18 +917,22 @@ impl EditorPane {
         self.sync_index_visible();
     }
 
-    fn index_allowed(&self) -> bool {
-        self.show_index.get()
-            && self.md_mode.is_visible()
-            && self.md_view.get() != MdViewMode::Editor
+    fn index_chrome_allowed(&self) -> bool {
+        self.md_mode.is_visible() && self.md_view.get() != MdViewMode::Editor
     }
 
     fn sync_index_visible(&self) {
-        let allowed = self.index_allowed();
-        let progress = self.index_tools_progress.get();
+        let allowed = self.index_chrome_allowed();
+        let progress = if allowed {
+            md_index::index_combined_progress(
+                self.index_tools_progress.get(),
+                self.index_hide_progress.get(),
+            )
+        } else {
+            1.0
+        };
         self.md_index.apply_tools_progress(progress, allowed);
-        self.preview_slide
-            .set_progress(if allowed { progress } else { 1.0 });
+        self.preview_slide.set_progress(progress);
         let chrome = self.md_mode.is_visible();
         self.index_btn.set_visible(chrome);
         self.index_sizer.set_visible(chrome);
@@ -932,6 +944,56 @@ impl EditorPane {
         self.header_row.queue_allocate();
     }
 
+    fn stop_index_slide(&self) {
+        self.index_slide_gen
+            .set(self.index_slide_gen.get().wrapping_add(1));
+        if let Some(anim) = self.index_slide_anim.borrow_mut().take() {
+            anim.pause();
+        }
+    }
+
+    fn play_index_slide(&self, to: f64) {
+        let to = to.clamp(0.0, 1.0);
+        let from = self.index_hide_progress.get();
+        if pane::tools_preview_slide_settled(from, to) {
+            self.index_hide_progress.set(to);
+            self.sync_index_visible();
+            return;
+        }
+        self.stop_index_slide();
+        let clock = self.stack.clone();
+        if !clock.is_mapped() {
+            self.index_hide_progress.set(to);
+            self.sync_index_visible();
+            return;
+        }
+        let pane = self.clone();
+        let target = adw::CallbackAnimationTarget::new(clone!(
+            #[strong]
+            pane,
+            move |value| {
+                pane.index_hide_progress.set(value);
+                pane.sync_index_visible();
+            }
+        ));
+        let anim = slide::overlay_spring(&clock, from, to, target);
+        let gen = self.index_slide_gen.get();
+        anim.connect_done(clone!(
+            #[strong]
+            pane,
+            move |_| {
+                if pane.index_slide_gen.get() != gen {
+                    return;
+                }
+                pane.index_slide_anim.borrow_mut().take();
+                pane.index_hide_progress.set(to);
+                pane.sync_index_visible();
+            }
+        ));
+        *self.index_slide_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
     pub(crate) fn toggle_index(&self) {
         if !self.md_mode.is_visible() {
             return;
@@ -940,8 +1002,9 @@ impl EditorPane {
         self.show_index.set(next);
         if let Some(settings) = settings::load() {
             let _ = settings.set_boolean(KEY_SHOW_INDEX, next);
+            return;
         }
-        self.sync_index_visible();
+        self.play_index_slide(if next { 0.0 } else { 1.0 });
     }
 
     fn reveal_heading(&self, line: u32) {

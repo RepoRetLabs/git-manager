@@ -18,10 +18,15 @@ pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 pub const INDEX_WIDTH: i32 = 192;
 
 /// 0 idle … 1 fully off (Tools overlay half). Extra overlay progress stays 1.
-#[cfg(test)]
 #[must_use]
 pub fn index_slide_t(progress: f64) -> f64 {
     progress.clamp(0.0, 1.0)
+}
+
+/// Index gutter progress: Tools overlay and the user hide spring, whichever is further off.
+#[must_use]
+pub fn index_combined_progress(tools: f64, hide: f64) -> f64 {
+    index_slide_t(tools).max(hide.clamp(0.0, 1.0))
 }
 
 /// Translate Index content left with the Tools spring. Layout width stays
@@ -339,5 +344,10 @@ mod tests {
         assert!((index_slide_x(1.0) + f64::from(INDEX_WIDTH)).abs() < 1e-9);
         assert!(index_column_visible(0.5));
         assert!(!index_column_visible(1.0));
+        assert!((index_combined_progress(0.0, 0.0) - 0.0).abs() < 1e-9);
+        assert!((index_combined_progress(0.5, 0.0) - 0.5).abs() < 1e-9);
+        assert!((index_combined_progress(0.0, 1.0) - 1.0).abs() < 1e-9);
+        assert!((index_combined_progress(0.3, 0.7) - 0.7).abs() < 1e-9);
+        assert!((index_combined_progress(2.0, 0.0) - 1.0).abs() < 1e-9);
     }
 }

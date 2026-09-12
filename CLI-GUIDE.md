@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.7"
+version: "0.1.8"
 status: current
 audience:
   - developers
@@ -81,7 +81,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 
 | Tab | Role |
 |-----|------|
-| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split; clicking a row places it at 20% in both visible panes. Tools overlay slides Index and Preview together (Editor still tucks under Viewer). Create/delete/copy/paste/rename/drop are jailed off `.git` |
+| **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. Tools overlay slides Index and Preview together (Editor still tucks under Viewer). Create/delete/copy/paste/rename/drop are jailed off `.git` |
 | **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 

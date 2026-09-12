@@ -489,6 +489,9 @@ fn t52_show_index_schema_and_ctrl_i() {
     assert!(key.contains("<default>false</default>"));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("fn toggle_index"));
+    assert!(EDITOR.contains("fn play_index_slide"));
+    assert!(EDITOR.contains("overlay_spring"));
+    assert!(EDITOR.contains("index_hide_progress"));
     assert!(EDITOR.contains("KEY_SHOW_INDEX"));
     assert!(EDITOR.contains("MdViewMode::Editor"));
     assert!(EDITOR.contains("md-index-toggle"));
