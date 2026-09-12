@@ -1138,6 +1138,8 @@ fn library_worktree_row_uses_application_icon() {
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     const PROCESS: &str = include_str!("../../tools/process.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));
+    assert!(PROCESS.contains("parse_proc_stat"));
+    assert!(PROCESS.contains("tpgid"));
     assert!(PROCESS.contains("pty_foreground_is_busy"));
     const HOST: &str = crate::window::WINDOW_ORACLE;
     assert!(HOST.contains("fn probe_tools_busy"));

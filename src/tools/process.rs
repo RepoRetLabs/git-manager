@@ -1,9 +1,13 @@
 //! Foreground-process busy detection for a Tools PTY.
 //!
-//! Same method as GNOME Terminal / Console: `TIOCGPGRP` on the PTY master.
-//! Busy when the foreground process group is a live group other than the
-//! spawned `$SHELL`. Idle prompt, `exit`, and background jobs (`&`) are not
-//! busy. Read-only ioctl on the app-owned PTY; no `/proc` execution, no hooks.
+//! Primary: read `/proc/<shell>/stat` `tpgid` vs `pgrp` (the kernel's view of
+//! which process group owns the shell's tty). Idle when they match, when
+//! `tpgid` is ≤ 0, or when the shell is a zombie. That is the reliable
+//! "command finished, prompt is back" signal.
+//!
+//! Fallback: `TIOCGPGRP` on the PTY master vs the shell pid/pgrp, same as
+//! GNOME Terminal. A dead fg group is idle. Read-only `/proc` and ioctl; no
+//! `/proc` execution, no hooks.
 
 use std::os::unix::io::{AsRawFd, RawFd};
 
@@ -74,9 +78,57 @@ pub fn process_group(pid: i32) -> Option<i32> {
     (pg > 0).then_some(pg)
 }
 
-/// Busy when the PTY master has a live foreground group other than `$SHELL`.
+/// Kernel tty fields from `/proc/<pid>/stat` (after the `comm` field).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcTty {
+    pub state: char,
+    pub pgrp: i32,
+    pub tpgid: i32,
+}
+
+/// Parse `/proc/<pid>/stat`. `comm` may contain spaces and `)`; split after
+/// the last `)`.
+#[must_use]
+pub fn parse_proc_stat(body: &str) -> Option<ProcTty> {
+    let rest = body.rsplit_once(')')?.1;
+    let mut fields = rest.split_whitespace();
+    let state = fields.next()?.chars().next()?;
+    let _ppid = fields.next()?;
+    let pgrp: i32 = fields.next()?.parse().ok()?;
+    let _session = fields.next()?;
+    let _tty_nr = fields.next()?;
+    let tpgid: i32 = fields.next()?.parse().ok()?;
+    Some(ProcTty { state, pgrp, tpgid })
+}
+
+/// Busy when the tty's foreground group is a live group other than the shell.
+#[must_use]
+pub fn proc_tty_is_busy(stat: ProcTty) -> bool {
+    if stat.state == 'Z' || stat.state == 'X' {
+        return false;
+    }
+    stat.tpgid > 0 && stat.tpgid != stat.pgrp
+}
+
+/// Read `/proc/<pid>/stat`. `None` if the process is gone or unreadable.
+#[must_use]
+pub fn read_proc_stat(pid: i32) -> Option<ProcTty> {
+    if pid <= 0 {
+        return None;
+    }
+    let body = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    parse_proc_stat(&body)
+}
+
+/// Busy when the shell's tty foreground group is not the shell itself.
+///
+/// `/proc/<shell>/stat` is preferred. Ioctl is only a fallback when that
+/// file cannot be read.
 #[must_use]
 pub fn pty_fd_is_busy(fd: impl AsRawFd, shell_pid: i32) -> bool {
+    if let Some(stat) = read_proc_stat(shell_pid) {
+        return proc_tty_is_busy(stat);
+    }
     let Some(fg) = pty_foreground_pgrp(fd.as_raw_fd()) else {
         return false;
     };
@@ -118,5 +170,40 @@ mod tests {
     fn poll_is_slower_than_content_probe() {
         const { assert!(TOOLS_BUSY_POLL_MS >= 100) };
         const { assert!(TOOLS_BUSY_CONTENT_MS < TOOLS_BUSY_POLL_MS) };
+    }
+
+    #[test]
+    fn parse_proc_stat_idle_when_tpgid_matches_pgrp() {
+        let body = "10 (bash) S 1 10 10 34817 10 0 0 0 0 0 0 0 0 20 0 1 0";
+        let stat = parse_proc_stat(body).expect("idle stat");
+        assert_eq!(stat.state, 'S');
+        assert_eq!(stat.pgrp, 10);
+        assert_eq!(stat.tpgid, 10);
+        assert!(!proc_tty_is_busy(stat));
+    }
+
+    #[test]
+    fn parse_proc_stat_busy_when_tpgid_is_another_group() {
+        let body = "10 (bash) S 1 10 10 34817 99 0 0 0 0 0 0 0 0 20 0 1 0";
+        let stat = parse_proc_stat(body).expect("busy stat");
+        assert_eq!(stat.tpgid, 99);
+        assert!(proc_tty_is_busy(stat));
+    }
+
+    #[test]
+    fn parse_proc_stat_idle_when_no_tty_or_zombie() {
+        let no_tty = "10 (bash) S 1 10 10 0 -1 0 0";
+        assert!(!proc_tty_is_busy(parse_proc_stat(no_tty).expect("no tty")));
+        let zombie = "10 (bash) Z 1 10 10 34817 99 0 0";
+        assert!(!proc_tty_is_busy(parse_proc_stat(zombie).expect("zombie")));
+    }
+
+    #[test]
+    fn parse_proc_stat_comm_may_contain_spaces_and_parens() {
+        let body = "10 (bash (extra)) S 1 22 22 34817 22 0 0";
+        let stat = parse_proc_stat(body).expect("comm");
+        assert_eq!(stat.pgrp, 22);
+        assert_eq!(stat.tpgid, 22);
+        assert!(!proc_tty_is_busy(stat));
     }
 }
