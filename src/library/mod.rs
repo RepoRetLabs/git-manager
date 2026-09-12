@@ -378,17 +378,18 @@ pub enum NeedsWorkHint {
 }
 
 impl NeedsWorkHint {
-    /// Conflicted wins over dirty. Unborn wins over detached.
+    /// Unborn wins over all. Conflicted wins over dirty. Dirty wins over
+    /// detached. Clean detached stays [`Self::Detached`].
     #[must_use]
     pub fn from_status(status: &git::WorktreeStatus) -> Self {
         if status.unborn {
             Self::Unborn
         } else if status.has_conflicts() {
             Self::Conflicted
-        } else if status.detached {
-            Self::Detached
         } else if !status.is_clean() {
             Self::Dirty
+        } else if status.detached {
+            Self::Detached
         } else {
             Self::Clean
         }
@@ -402,6 +403,26 @@ impl NeedsWorkHint {
             Self::Conflicted => "Conflicts",
             Self::Detached => "Detached HEAD",
             Self::Unborn => "No commits yet",
+        }
+    }
+
+    /// Adwaita symbolic for the Ctrl+O row suffix.
+    #[must_use]
+    pub fn icon_name(self) -> &'static str {
+        match self {
+            Self::Clean | Self::Detached => "selection-mode-symbolic",
+            Self::Dirty | Self::Conflicted => "help-about-symbolic",
+            Self::Unborn => "mail-mark-junk-symbolic",
+        }
+    }
+
+    /// Adwaita color class: green clean, yellow uncommitted, red no commits.
+    #[must_use]
+    pub fn color_class(self) -> &'static str {
+        match self {
+            Self::Clean | Self::Detached => "success",
+            Self::Dirty | Self::Conflicted => "warning",
+            Self::Unborn => "error",
         }
     }
 }
@@ -579,8 +600,118 @@ mod tests {
         std::fs::write(dir.join("note.txt"), "two\n").expect("dirty");
         assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Dirty));
         repo.set_head_detached(oid).expect("detach");
+        assert_eq!(
+            needs_work_hint(&dir),
+            Some(NeedsWorkHint::Dirty),
+            "uncommitted work wins over detached HEAD"
+        );
+        std::fs::write(dir.join("note.txt"), "one\n").expect("restore");
         assert_eq!(needs_work_hint(&dir), Some(NeedsWorkHint::Detached));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn worktree_status(
+        unborn: bool,
+        detached: bool,
+        entries: Vec<git::StatusEntry>,
+    ) -> git::WorktreeStatus {
+        git::WorktreeStatus {
+            entries,
+            branch: None,
+            detached,
+            unborn,
+        }
+    }
+
+    fn dirty_entry() -> git::StatusEntry {
+        git::StatusEntry {
+            path: "a.txt".into(),
+            staged: None,
+            unstaged: Some(git::StatusKind::Modified),
+        }
+    }
+
+    fn conflict_entry() -> git::StatusEntry {
+        git::StatusEntry {
+            path: "a.txt".into(),
+            staged: Some(git::StatusKind::Conflicted),
+            unstaged: Some(git::StatusKind::Conflicted),
+        }
+    }
+
+    #[test]
+    fn needs_work_hint_icons_and_colors() {
+        let cases = [
+            (
+                NeedsWorkHint::Clean,
+                "selection-mode-symbolic",
+                "success",
+                "Clean",
+            ),
+            (
+                NeedsWorkHint::Detached,
+                "selection-mode-symbolic",
+                "success",
+                "Detached HEAD",
+            ),
+            (
+                NeedsWorkHint::Dirty,
+                "help-about-symbolic",
+                "warning",
+                "Uncommitted changes",
+            ),
+            (
+                NeedsWorkHint::Conflicted,
+                "help-about-symbolic",
+                "warning",
+                "Conflicts",
+            ),
+            (
+                NeedsWorkHint::Unborn,
+                "mail-mark-junk-symbolic",
+                "error",
+                "No commits yet",
+            ),
+        ];
+        for (hint, icon, color, caption) in cases {
+            assert_eq!(hint.icon_name(), icon);
+            assert_eq!(hint.color_class(), color);
+            assert_eq!(hint.caption(), caption);
+        }
+        assert_eq!(
+            NeedsWorkHint::from_status(&worktree_status(true, false, vec![dirty_entry()])),
+            NeedsWorkHint::Unborn
+        );
+        assert_eq!(
+            NeedsWorkHint::from_status(&worktree_status(false, true, vec![conflict_entry()])),
+            NeedsWorkHint::Conflicted
+        );
+        assert_eq!(
+            NeedsWorkHint::from_status(&worktree_status(false, true, vec![dirty_entry()])),
+            NeedsWorkHint::Dirty
+        );
+        assert_eq!(
+            NeedsWorkHint::from_status(&worktree_status(false, true, Vec::new())),
+            NeedsWorkHint::Detached
+        );
+        assert_eq!(
+            NeedsWorkHint::from_status(&worktree_status(false, false, Vec::new())),
+            NeedsWorkHint::Clean
+        );
+    }
+
+    #[test]
+    fn library_status_icons_are_vendored() {
+        let actions =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
+        for name in [
+            "selection-mode-symbolic.svg",
+            "help-about-symbolic.svg",
+            "mail-mark-junk-symbolic.svg",
+        ] {
+            let path = actions.join(name);
+            assert!(path.is_file(), "vendored icon missing: {}", path.display());
+        }
     }
 
     #[test]

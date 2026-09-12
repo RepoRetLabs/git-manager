@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
-description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.12"
+description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O status icons, Tools, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
+version: "0.1.13"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - SECURITY.md
   - data/git-mgr.1
   - kit/RULES.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # Git Manager — CLI and in-app verbs
@@ -67,7 +67,7 @@ Opening, walking history, and live UI refresh do **not** use the network ([SECUR
 
 | Verb | Behavior |
 |------|----------|
-| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
+| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Repository rows show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** / PR and issue lists stay on that expander |
 | **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
 | Primary menu **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
 | Primary menu **Close Repository** | Empty canvas; window stays |

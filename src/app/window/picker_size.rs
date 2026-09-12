@@ -953,3 +953,31 @@ fn picker_typeahead_step_prefix_and_same_letter_cycle() {
     );
     assert_eq!(buffer, "apr");
 }
+
+#[test]
+fn library_status_paints_colored_icons_not_captions() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>"));
+    let start = WINDOW
+        .find("fn paint_library_status")
+        .expect("paint_library_status");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("pub(crate) fn start_library_watches")
+        .unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("hint.icon_name()"));
+    assert!(body.contains("hint.color_class()"));
+    assert!(body.contains("hint.caption()"));
+    assert!(
+        !body.contains("set_label"),
+        "library status must not paint caption text"
+    );
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    assert!(CSS.contains("image.library-status.success"));
+    assert!(CSS.contains("@success_color"));
+    assert!(CSS.contains("image.library-status.warning"));
+    assert!(CSS.contains("@warning_color"));
+    assert!(CSS.contains("image.library-status.error"));
+    assert!(CSS.contains("@error_color"));
+}

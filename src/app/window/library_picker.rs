@@ -546,12 +546,10 @@ pub(crate) fn library_worktree_row(
         .library_github_marks
         .borrow_mut()
         .push((path.to_path_buf(), mark));
-    let hint = gtk::Label::builder()
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(12)
-        .xalign(1.0)
-        .css_classes(["dim-label", "caption"])
-        .build();
+    let hint = gtk::Image::from_icon_name("selection-mode-symbolic");
+    hint.add_css_class("library-status");
+    hint.set_valign(gtk::Align::Center);
+    hint.set_visible(false);
     row.add_suffix(&hint);
     let path = path.to_path_buf();
     reload.library_hints.borrow_mut().push((path.clone(), hint));
@@ -582,13 +580,27 @@ pub(crate) fn schedule_library_hints(reload: &HistoryReload) {
 
 pub(crate) fn apply_library_hints(reload: &HistoryReload) {
     reload.library_hint_debounce.borrow_mut().take();
-    for (path, label) in reload.library_hints.borrow().iter() {
-        if !label.is_mapped() {
+    for (path, icon) in reload.library_hints.borrow().iter() {
+        if !icon.is_mapped() {
             continue;
         }
-        match library::needs_work_hint(path) {
-            Some(hint) => label.set_label(hint.caption()),
-            None => label.set_label(""),
+        paint_library_status(icon, library::needs_work_hint(path));
+    }
+}
+
+pub(crate) fn paint_library_status(icon: &gtk::Image, hint: Option<library::NeedsWorkHint>) {
+    match hint {
+        Some(hint) => {
+            icon.set_icon_name(Some(hint.icon_name()));
+            icon.set_css_classes(&["library-status", hint.color_class()]);
+            icon.set_tooltip_text(Some(hint.caption()));
+            icon.update_property(&[gtk::accessible::Property::Label(hint.caption())]);
+            icon.set_visible(true);
+        }
+        None => {
+            icon.set_css_classes(&["library-status"]);
+            icon.set_tooltip_text(None);
+            icon.set_visible(false);
         }
     }
 }
@@ -602,7 +614,7 @@ pub(crate) fn start_library_watches(reload: &HistoryReload) {
         .library_hints
         .borrow()
         .iter()
-        .filter(|(_, label)| label.is_mapped())
+        .filter(|(_, icon)| icon.is_mapped())
         .map(|(path, _)| path.clone())
         .collect();
     let mut holders = Vec::new();

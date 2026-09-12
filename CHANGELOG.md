@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Ctrl+O repository rows show a colored Adwaita status icon instead of a caption: `selection-mode-symbolic` (green) when clean or a clean detached HEAD, `help-about-symbolic` (yellow) when uncommitted or conflicted, `mail-mark-junk-symbolic` (red) when there are no commits. Tooltips keep the previous captions. Visible rows only; no fetch.
 - Files tree context menu closes on a left-click outside the popover, including markdown Preview (capture, so Preview's click gesture cannot swallow dismiss). It also closes when the window is deactivated (click outside the app). Right-click another row still moves the menu.
 - Markdown Split puts `pane-rule-start` on Viewer while Editor is beside it (same 1px `@borders` rule as the Files sidebar). Viewer-only and Editor-only drop the class so a full-width pane has no edge line.
 - Left Files sidebar and right Tools pane share reusable 1px `@borders` separators (`pane-rule-start` / `pane-rule-end` in `data/theme-selector.css`). OverlaySplitView's built-in separator is suppressed (`pane-split`) so the pane-rule is the only line.

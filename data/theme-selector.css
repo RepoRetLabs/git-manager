@@ -335,6 +335,19 @@ button.change-stage-all {
   color: @error_color;
 }
 
+/* Ctrl+O repository rows: local status (clean / uncommitted / no commits). */
+image.library-status.success {
+  color: @success_color;
+}
+
+image.library-status.warning {
+  color: @warning_color;
+}
+
+image.library-status.error {
+  color: @error_color;
+}
+
 .boxed-list > row.commit-file.selected,
 .boxed-list > row.expander list > row.commit-file.selected {
   background-color: @accent_bg_color;
