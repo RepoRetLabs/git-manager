@@ -8,7 +8,9 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::{StaticType, ToValue};
-use gtk::prelude::{ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, WidgetExt};
+use gtk::prelude::{
+    ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, GtkWindowExt, WidgetExt,
+};
 
 use super::*;
 use crate::editor;
@@ -181,12 +183,14 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     wire_tree_menu_outside_dismiss(reload);
 }
 
-/// Left-click anywhere except the popover dismisses. Bubble so menu items
-/// still activate. Autohide stays off so a right-click on another row moves
-/// the menu instead of eating the event.
+/// Left-click anywhere except the popover dismisses. Capture so widgets that
+/// claim the click (markdown Preview) still close the menu. Autohide stays
+/// off so a right-click on another row moves the menu instead of eating the
+/// event.
 pub(crate) fn wire_tree_menu_outside_dismiss(reload: &HistoryReload) {
     let dismiss = gtk::GestureClick::new();
     dismiss.set_button(1);
+    dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
     dismiss.connect_pressed(clone!(
         #[strong]
         reload,
@@ -207,6 +211,19 @@ pub(crate) fn wire_tree_menu_outside_dismiss(reload: &HistoryReload) {
         }
     ));
     reload.overlay.add_controller(dismiss);
+}
+
+/// Clicking another window or the desktop deactivates this window; close the menu.
+pub(crate) fn wire_tree_menu_app_inactive(reload: &HistoryReload, window: &adw::ApplicationWindow) {
+    window.connect_is_active_notify(clone!(
+        #[strong]
+        reload,
+        move |window| {
+            if !window.is_active() {
+                hide_tree_menu(&reload);
+            }
+        }
+    ));
 }
 
 pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuItem) {

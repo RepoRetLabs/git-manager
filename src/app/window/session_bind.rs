@@ -558,6 +558,7 @@ pub(crate) fn wire_window(
     restore: &gtk::Button,
     files: &[gio::File],
 ) {
+    wire_tree_menu_app_inactive(reload, window);
     let picker_keys = gtk::EventControllerKey::new();
     picker_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     picker_keys.connect_key_pressed(clone!(

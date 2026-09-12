@@ -804,6 +804,17 @@ fn t3_show_tree_context_parents_outside_scroll() {
     assert!(WINDOW.contains("fn wire_tree_menu_outside_dismiss"));
     assert!(WINDOW.contains("overlay.add_controller(dismiss)"));
     assert!(WINDOW.contains("is_ancestor(&picked)"));
+    let dismiss = WINDOW
+        .find("fn wire_tree_menu_outside_dismiss")
+        .expect("outside dismiss");
+    let dismiss_body = &WINDOW[dismiss
+        ..WINDOW
+            .find("fn wire_tree_menu_app_inactive")
+            .expect("app inactive")];
+    assert!(dismiss_body.contains("PropagationPhase::Capture"));
+    assert!(WINDOW.contains("fn wire_tree_menu_app_inactive"));
+    assert!(WINDOW.contains("connect_is_active_notify"));
+    assert!(WINDOW.contains("wire_tree_menu_app_inactive(reload, window)"));
     assert_eq!(tree_menu_action_name(TreeMenuItem::Copy), "tree.copy");
     assert!(tree_menu_action_name(TreeMenuItem::NewFile).starts_with("tree."));
 }
