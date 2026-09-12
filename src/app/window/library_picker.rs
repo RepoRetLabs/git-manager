@@ -19,6 +19,17 @@ use crate::recents;
 use crate::settings::{self};
 
 use super::session::HistoryReload;
+
+/// Adwaita ActionRow prefix size (`.normal-icons`). Folder-symbolic gets
+/// this as a direct prefix; the worktree app icon sits in a box.
+pub(crate) const LIBRARY_PREFIX_ICON_PX: i32 = 16;
+
+fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
+    image.set_pixel_size(LIBRARY_PREFIX_ICON_PX);
+    image.set_valign(gtk::Align::Center);
+    image
+}
+
 pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
     for (path, dot) in reload.library_session_dots.borrow().iter() {
@@ -170,7 +181,9 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
                 .title_lines(1)
                 .subtitle_lines(1)
                 .build();
-            expander.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
+            expander.add_prefix(&library_prefix_icon(gtk::Image::from_icon_name(
+                "folder-symbolic",
+            )));
             expander.add_suffix(&init_git_button(&grant, &dir, reload));
             for path in &nested.paths {
                 expander.add_row(&library_worktree_row(path, &grant, reload));
@@ -233,8 +246,7 @@ pub(crate) fn library_folder_row(
         .subtitle_lines(1)
         .activatable(true)
         .build();
-    let folder = gtk::Image::from_icon_name("folder-symbolic");
-    folder.set_valign(gtk::Align::Center);
+    let folder = library_prefix_icon(gtk::Image::from_icon_name("folder-symbolic"));
     row.add_prefix(&folder);
     let button = init_git_button(grant, path, reload);
     row.add_suffix(&button);
@@ -522,8 +534,7 @@ pub(crate) fn library_worktree_row(
         .iter()
         .any(|repo| repo == path);
     session_dot.set_visible(has_session);
-    let repo_icon = gtk::Image::from_icon_name(APP_ID);
-    repo_icon.set_valign(gtk::Align::Center);
+    let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ID));
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
     prefixes.append(&session_dot);

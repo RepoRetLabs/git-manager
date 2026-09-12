@@ -1019,6 +1019,24 @@ fn library_worktree_row_uses_application_icon() {
         body.contains("from_icon_name(APP_ID)"),
         "repository rows must use the application icon"
     );
+    assert!(WINDOW.contains("const LIBRARY_PREFIX_ICON_PX: i32 = 16"));
+    assert!(
+        body.contains("library_prefix_icon(gtk::Image::from_icon_name(APP_ID))"),
+        "worktree app icon must use the same prefix size as folder-symbolic"
+    );
+    let folder_row = WINDOW
+        .find("fn library_folder_row")
+        .expect("library_folder_row");
+    let folder_rest = &WINDOW[folder_row..];
+    let folder_end = folder_rest
+        .find("pub(crate) fn init_git_button")
+        .unwrap_or(folder_rest.len());
+    let folder_body = &folder_rest[..folder_end];
+    assert!(
+        folder_body
+            .contains("library_prefix_icon(gtk::Image::from_icon_name(\"folder-symbolic\"))"),
+        "folder rows must share LIBRARY_PREFIX_ICON_PX with worktree rows"
+    );
     assert!(
         !body.contains("folder-git-symbolic"),
         "folder-git-symbolic is not in Adwaita and fell back to a paper glyph"
