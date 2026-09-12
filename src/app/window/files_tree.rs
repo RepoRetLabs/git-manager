@@ -653,7 +653,7 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
 const TREE_ICON_PX: i32 = 16;
-const TREE_ROW_Y_PAD: i32 = 2;
+const TREE_ROW_Y_PAD: i32 = 3;
 
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
 fn tree_folder_icon_name(expanded: bool) -> &'static str {

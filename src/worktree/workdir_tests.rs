@@ -1299,7 +1299,7 @@ fn t12_tree_icon_and_text_match_nautilus_list_small() {
 #[test]
 fn t13_tree_rows_use_tight_vertical_pad() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    assert!(WINDOW.contains("const TREE_ROW_Y_PAD: i32 = 2;"));
+    assert!(WINDOW.contains("const TREE_ROW_Y_PAD: i32 = 3;"));
     let start = WINDOW.find("fn append_tree_row").expect("append_tree_row");
     let rest = &WINDOW[start..];
     let end = rest.find("fn highlight_tree_place").unwrap_or(rest.len());
