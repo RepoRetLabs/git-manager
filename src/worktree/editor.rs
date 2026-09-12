@@ -753,6 +753,27 @@ impl EditorPane {
                 move |_, _| pane.recompute_index_kind()
             ),
         );
+        pane.md_nav.md_scroll.connect_notify_local(
+            Some("width"),
+            clone!(
+                #[strong]
+                pane,
+                move |_, _| pane.recompute_index_kind()
+            ),
+        );
+        pane.work_page.connect_map(clone!(
+            #[strong]
+            pane,
+            move |_| pane.recompute_index_kind()
+        ));
+        pane.pages.connect_notify_local(
+            Some("width"),
+            clone!(
+                #[strong]
+                pane,
+                move |_, _| pane.recompute_index_kind()
+            ),
+        );
         let index_motion = gtk::EventControllerMotion::new();
         index_motion.connect_enter(clone!(
             #[strong]
@@ -975,7 +996,9 @@ impl EditorPane {
             1.0
         };
         self.md_index.apply_tools_progress(widget, allowed);
-        self.md_index.set_floats(kind == IndexKind::Overlay);
+        self.md_index.set_floats(
+            kind == IndexKind::Overlay && allowed && md_index::index_column_visible(widget),
+        );
         self.preview_slide.set_progress(gutter);
         let chrome = self.md_mode.is_visible();
         self.index_btn.set_visible(chrome);
@@ -988,9 +1011,23 @@ impl EditorPane {
         self.header_row.queue_allocate();
     }
 
+    fn index_measure_preview_width(&self) -> i32 {
+        let host = self.work_page.width().max(self.pages.width());
+        md_index::index_preview_width(
+            host,
+            self.md_view.get() == MdViewMode::Split
+                && self.md_nav.md_scroll.is_visible()
+                && self.file_scroll.is_visible(),
+        )
+    }
+
     fn recompute_index_kind(&self) {
         let prev = self.index_kind.get();
-        let next = md_index::index_kind(self.work_page.width(), self.tools_overlay.get(), prev);
+        let next = md_index::index_kind(
+            self.index_measure_preview_width(),
+            self.tools_overlay.get(),
+            prev,
+        );
         if next == prev {
             return;
         }
@@ -1474,6 +1511,7 @@ impl EditorPane {
         if mode == MdViewMode::Editor {
             self.view.grab_focus();
         }
+        self.recompute_index_kind();
         self.sync_index_visible();
         self.sync_md_view_buttons();
     }

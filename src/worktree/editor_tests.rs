@@ -518,6 +518,11 @@ fn t54_index_hides_completely_when_tools_overlay_open() {
     assert!(EDITOR.contains("EventControllerMotion"));
     assert!(EDITOR.contains("index_gutter_progress"));
     assert!(EDITOR.contains("index_widget_progress"));
+    assert!(EDITOR.contains("index_preview_width"));
+    assert!(EDITOR.contains("index_column_visible(widget)"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert!(CSS.contains(".md-index {"));
+    assert!(CSS.contains("background-color: @theme_bg_color"));
     const INDEX: &str = include_str!("md_index.rs");
     assert!(INDEX.contains("index_slide_x"));
     assert!(!INDEX.contains("wrap_preview_idle"));

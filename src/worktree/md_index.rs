@@ -16,8 +16,8 @@ pub const OUTLINE_FLASH: Duration = Duration::from_millis(1000);
 
 /// Natural Index column width. Tools overlay progress 0→1 slides this away.
 pub const INDEX_WIDTH: i32 = 192;
-/// Work-page width (px) below which Index is a temporary overlay, not a panel.
-/// 640 = [`INDEX_WIDTH`] plus a readable remainder (~448px).
+/// Markdown Preview width (px) below which Index is a temporary overlay, not a panel.
+/// Split uses the Viewer half of the work page so a typical window can go overlay.
 pub const INDEX_PANEL_MIN_HOST: i32 = 640;
 /// Extra pixels of host width required to return from overlay to panel.
 pub const INDEX_KIND_HYSTERESIS: i32 = 32;
@@ -31,7 +31,19 @@ pub enum IndexKind {
     Overlay,
 }
 
-/// Overlay when Tools is open or the work page is too narrow for a panel.
+/// Viewer-only: full work-page width. Split: Viewer half. Independent of Index gutter.
+#[must_use]
+pub fn index_preview_width(work_page: i32, split: bool) -> i32 {
+    if work_page <= 0 {
+        0
+    } else if split {
+        work_page / 2
+    } else {
+        work_page
+    }
+}
+
+/// Overlay when Tools is open or the markdown Preview is too narrow for a panel.
 #[must_use]
 pub fn index_kind(host_width: i32, tools_open: bool, current: IndexKind) -> IndexKind {
     if tools_open {
@@ -265,6 +277,7 @@ impl MdIndex {
         }
     }
 
+    /// Shadow only while the overlay is on-screen (off-screen shadow still paints).
     pub fn set_floats(&self, floats: bool) {
         if floats {
             self.host.add_css_class("md-index-float");
@@ -411,6 +424,9 @@ mod tests {
 
     #[test]
     fn t56_index_kind_overlay_when_narrow_or_tools() {
+        assert_eq!(index_preview_width(1280, true), 640);
+        assert_eq!(index_preview_width(639, false), 639);
+        assert_eq!(index_preview_width(0, true), 0);
         assert_eq!(index_kind(800, false, IndexKind::Panel), IndexKind::Panel);
         assert_eq!(index_kind(639, false, IndexKind::Panel), IndexKind::Overlay);
         assert_eq!(index_kind(800, true, IndexKind::Panel), IndexKind::Overlay);
