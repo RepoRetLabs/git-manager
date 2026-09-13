@@ -12,7 +12,8 @@ use gtk::gio::prelude::SettingsExtManual;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, Cast, EditableExt, LayoutManagerExt, TextBufferExt, TextViewExt, WidgetExt,
+    AdjustmentExt, Cast, EditableExt, LayoutManagerExt, PopoverExt, TextBufferExt, TextViewExt,
+    WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -64,6 +65,11 @@ pub(crate) struct EditorPane {
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     pub(crate) save: gtk::Button,
     pub(crate) discard: gtk::Button,
+    pub(crate) versions: gtk::Button,
+    pub(crate) versions_popover: gtk::Popover,
+    pub(crate) versions_list: gtk::ListBox,
+    pub(crate) versions_empty: gtk::Label,
+    versions_sizer: gtk::Box,
     current_rel: Rc<RefCell<Option<PathBuf>>>,
     search_bar: gtk::SearchBar,
     find_entry: gtk::SearchEntry,
@@ -216,7 +222,44 @@ impl EditorPane {
         index_sizer.add_css_class("md-index-toggle-sizer");
         index_sizer.set_valign(gtk::Align::Center);
         index_sizer.set_visible(false);
+        let versions = header_versions_button();
+        let versions_list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .css_classes(["file-versions-list"])
+            .build();
+        let versions_empty = gtk::Label::builder()
+            .label("No other versions of this file.")
+            .wrap(true)
+            .xalign(0.0)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(8)
+            .margin_bottom(8)
+            .css_classes(["dim-label"])
+            .build();
+        let versions_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        versions_box.append(&versions_empty);
+        versions_box.append(&versions_list);
+        let versions_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .max_content_height(280)
+            .min_content_width(260)
+            .child(&versions_box)
+            .build();
+        let versions_popover = gtk::Popover::builder()
+            .autohide(true)
+            .has_arrow(true)
+            .child(&versions_scroll)
+            .build();
+        versions_popover.set_parent(&versions);
+        let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        versions_sizer.add_css_class("file-versions-sizer");
+        versions_sizer.set_valign(gtk::Align::Center);
+        versions_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
+        header_bar.prepend(&versions_sizer);
         header_bar.prepend(&index_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);
@@ -231,6 +274,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&file_actions, false);
         header_row.add_overlay(&index_btn);
         header_row.set_clip_overlay(&index_btn, false);
+        header_row.add_overlay(&versions);
+        header_row.set_clip_overlay(&versions, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
         header_row.connect_get_child_position(clone!(
@@ -240,11 +285,15 @@ impl EditorPane {
             file_actions_sizer,
             #[strong]
             index_sizer,
+            #[strong]
+            versions_sizer,
             move |overlay, child| {
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-versions") {
+                    (versions_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-actions") {
                     (file_actions_sizer.compute_bounds(overlay)?, false)
                 } else {
@@ -618,6 +667,11 @@ impl EditorPane {
             on_dirty,
             save,
             discard,
+            versions,
+            versions_popover,
+            versions_list,
+            versions_empty,
+            versions_sizer,
             current_rel,
             search_bar,
             find_entry,
@@ -1000,6 +1054,16 @@ impl EditorPane {
             self.index_btn.set_active(self.show_index.get());
             self.md_view_syncing.set(false);
         }
+        self.header_row.queue_allocate();
+    }
+
+    fn sync_file_versions(&self, has_file: bool, is_dir: bool) {
+        let on = file_versions_sensitive(has_file, is_dir);
+        self.versions.set_sensitive(on);
+        let chrome = !self.header_path.borrow().is_empty();
+        self.versions.set_visible(chrome);
+        self.versions_sizer.set_visible(chrome);
+        self.versions_popover.popdown();
         self.header_row.queue_allocate();
     }
 
@@ -1404,6 +1468,7 @@ impl EditorPane {
         clear_box(&self.md_box);
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
+        self.sync_file_versions(false, false);
     }
 
     pub(crate) fn show_binary(
@@ -1426,6 +1491,7 @@ impl EditorPane {
         self.sync_index_visible();
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
+        self.sync_file_versions(false, false);
     }
 
     pub(crate) fn show_file(
@@ -1497,6 +1563,7 @@ impl EditorPane {
             }
         }
         self.sync_dirty();
+        self.sync_file_versions(true, false);
     }
 
     fn rebuild_markdown_preview(&self) {
@@ -1895,6 +1962,22 @@ fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
         .visible(false)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    btn
+}
+
+fn header_versions_button() -> gtk::Button {
+    let image = gtk::Image::from_icon_name("document-open-recent-symbolic");
+    image.set_pixel_size(16);
+    let btn = gtk::Button::builder()
+        .child(&image)
+        .has_frame(false)
+        .tooltip_text("Versions")
+        .css_classes(["flat", "circular", "file-versions"])
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .visible(false)
+        .build();
+    btn.update_property(&[gtk::accessible::Property::Label("Versions".into())]);
     btn
 }
 

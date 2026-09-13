@@ -32,6 +32,7 @@ Working identity (never `org.gnome.*`):
 | Run uninstalled | Adw window | `./src/build/run-dev.sh` |
 | Browse history | Accordion commits, Before/After | Open a repo → **History** |
 | Edit worktree files | Jailed Files tab editor | Open a repo → **Files** ([CLI-GUIDE.md](./CLI-GUIDE.md)) |
+| Compare a file’s past | Files header **Versions** vs the worktree | Open a repo → **Files** |
 | Stage and commit | GitHub tab + confirmed commit | Open a repo → **GitHub** |
 | Undo last commit | Confirmed; unpublished tip only; files stay staged | **GitHub** tab |
 | Discard unstaged | File back to the index, or delete untracked | **GitHub** tab (confirmed) |

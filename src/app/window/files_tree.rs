@@ -9,7 +9,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::{StaticType, ToValue};
 use gtk::prelude::{
-    ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, GtkWindowExt, WidgetExt,
+    ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, GtkWindowExt, PopoverExt,
+    WidgetExt,
 };
 
 use super::*;
@@ -1034,6 +1035,94 @@ pub(crate) fn present_worktree_file(
     reload
         .editor
         .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+}
+
+pub(crate) fn open_file_versions(reload: &HistoryReload) {
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::list_commits_touching_path(&repo, &rel) {
+        Ok(commits) => fill_file_versions_list(reload, &commits),
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list versions: {err}")));
+            return;
+        }
+    }
+    reload.editor.versions_popover.popup();
+}
+
+fn fill_file_versions_list(reload: &HistoryReload, commits: &[git::CommitInfo]) {
+    let list = &reload.editor.versions_list;
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+    let empty = commits.is_empty();
+    reload.editor.versions_empty.set_visible(empty);
+    list.set_visible(!empty);
+    for commit in commits {
+        let label = gtk::Label::builder()
+            .label(format!("{}  {}", commit.short_id, commit.subject))
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(42)
+            .build();
+        let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        box_.set_margin_start(10);
+        box_.set_margin_end(10);
+        box_.set_margin_top(6);
+        box_.set_margin_bottom(6);
+        box_.append(&label);
+        let row = gtk::ListBoxRow::builder()
+            .child(&box_)
+            .activatable(true)
+            .selectable(true)
+            .css_classes(["file-versions"])
+            .build();
+        let commit_id = commit.id.clone();
+        row.connect_activate(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            commit_id,
+            move |_| show_file_version(&reload, &commit_id)
+        ));
+        let click = gtk::GestureClick::new();
+        click.connect_released(clone!(
+            #[strong]
+            reload,
+            #[strong]
+            commit_id,
+            move |_, _, _, _| show_file_version(&reload, &commit_id)
+        ));
+        row.add_controller(click);
+        list.append(&row);
+    }
+}
+
+pub(crate) fn show_file_version(reload: &HistoryReload, commit_id: &str) {
+    reload.editor.versions_popover.popdown();
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::load_path_version_sides(&repo, &rel, commit_id) {
+        Ok(sides) => {
+            reload.preview.clear_hunk_chrome();
+            reload.preview.show_sides(&sides);
+            reload.content_host.set_visible_child_name("preview");
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not load version: {err}"))),
+    }
 }
 
 pub(crate) fn show_repository_editor(reload: &HistoryReload) {

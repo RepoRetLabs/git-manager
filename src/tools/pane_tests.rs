@@ -999,6 +999,37 @@ fn github_tab_stash_is_confirmed() {
 }
 
 #[test]
+fn files_tab_versions_lists_path_commits() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("git::list_commits_touching_path"));
+    assert!(WINDOW.contains("git::load_path_version_sides"));
+    assert!(WINDOW.contains("file-versions"));
+    assert!(WINDOW.contains("fn open_file_versions"));
+    assert!(WINDOW.contains("fn show_file_version"));
+    assert!(WINDOW.contains("fn fill_file_versions_list"));
+    let open = WINDOW
+        .find("pub(crate) fn open_file_versions")
+        .expect("open_file_versions");
+    let open_body = &WINDOW[open..open + 900];
+    assert!(open_body.contains("git::list_commits_touching_path"));
+    assert!(!open_body.contains("file_restore"));
+    assert!(!open_body.contains("soft_undo"));
+    assert!(!open_body.contains("request_leave_editor"));
+    let show = WINDOW
+        .find("pub(crate) fn show_file_version")
+        .expect("show_file_version");
+    let show_body = &WINDOW[show..show + 900];
+    assert!(show_body.contains("git::load_path_version_sides"));
+    assert!(show_body.contains("clear_hunk_chrome"));
+    assert!(show_body.contains("show_sides"));
+    assert!(show_body.contains("content_host.set_visible_child_name(\"preview\")"));
+    assert!(!show_body.contains("file_restore"));
+    assert!(!show_body.contains("soft_undo"));
+    assert!(!show_body.contains("request_leave_editor"));
+    assert!(WINDOW.contains("open_file_versions(&reload)"));
+}
+
+#[test]
 fn github_tab_undo_last_commit_is_confirmed() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("git::soft_undo_last_commit"));

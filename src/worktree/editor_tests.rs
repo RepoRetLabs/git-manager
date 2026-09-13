@@ -212,6 +212,25 @@ fn t15_leave_editor_stays_if_dirty_unconfirmed() {
 }
 
 #[test]
+fn file_versions_sensitive_only_for_real_files() {
+    assert!(file_versions_sensitive(true, false));
+    assert!(!file_versions_sensitive(false, false));
+    assert!(!file_versions_sensitive(true, true));
+    assert!(!file_versions_sensitive(false, true));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("file-versions"));
+    assert!(EDITOR.contains("document-open-recent-symbolic"));
+    assert!(EDITOR.contains("fn header_versions_button"));
+    assert!(EDITOR.contains("fn sync_file_versions"));
+    assert!(EDITOR.contains("No other versions of this file."));
+    assert!(!EDITOR.contains("file_restore"));
+    assert!(!EDITOR.contains("soft_undo"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert!(CSS.contains(".file-versions-sizer {"));
+    assert!(CSS.contains("button.flat.circular.file-versions {"));
+}
+
+#[test]
 fn t16_editor_undo_enabled_preview_stays_false() {
     assert!(editor_undo_enabled());
     const EDITOR: &str = concat!(

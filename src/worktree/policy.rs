@@ -39,6 +39,12 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
     }
 }
 
+/// Versions is live only for a real file, not a folder or empty/binary page.
+#[must_use]
+pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
+    has_file && !is_dir
+}
+
 #[must_use]
 #[allow(dead_code)]
 pub fn editor_undo_enabled() -> bool {

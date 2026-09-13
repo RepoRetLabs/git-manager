@@ -499,6 +499,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             reload.editor.discard_edits();
         }
     ));
+    reload.editor.versions.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            open_file_versions(&reload);
+        }
+    ));
     {
         let save_file = reload.save_file.clone();
         reload.editor.connect_dirty_changed(move |dirty| {
