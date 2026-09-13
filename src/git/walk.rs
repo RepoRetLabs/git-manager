@@ -342,6 +342,16 @@ pub fn file_sides(
     })
 }
 
+/// Newest date first, then commit id. Used by the Files Versions dropdown.
+pub fn sort_path_commits_by_date(commits: &mut [CommitInfo]) {
+    commits.sort_by(|left, right| {
+        right
+            .time_seconds
+            .cmp(&left.time_seconds)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+}
+
 // PATH_LOG_BEGIN
 /// HEAD first-parent commits that change `file` (newest first). Exact path only.
 pub fn list_commits_touching_path(

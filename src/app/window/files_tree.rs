@@ -1086,7 +1086,9 @@ fn enter_file_versions(reload: &HistoryReload) {
                 .add_toast(adw::Toast::new("No other versions of this file."));
             reload.editor.set_versions_active(false);
         }
-        Ok(commits) => {
+        Ok(mut commits) => {
+            git::sort_path_commits_by_date(&mut commits);
+            fill_version_dropdown(reload, &commits);
             reload.editor.versions_commits.replace(commits);
             reload.editor.versions_index.set(0);
             show_file_version_at(reload, 0);
@@ -1191,6 +1193,26 @@ fn apply_restore_file_version(reload: &HistoryReload, rel: &Path, commit_id: &st
     }
 }
 
+fn fill_version_dropdown(reload: &HistoryReload, commits: &[git::CommitInfo]) {
+    reload.preview.version_drop_syncing.set(true);
+    let labels: Vec<String> = commits
+        .iter()
+        .map(|commit| {
+            editor::version_dropdown_label(
+                &format_commit_time(commit.time_seconds),
+                &commit.short_id,
+                &commit.subject,
+            )
+        })
+        .collect();
+    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    reload
+        .preview
+        .version_dropdown
+        .set_model(Some(&gtk::StringList::new(&refs)));
+    reload.preview.version_drop_syncing.set(false);
+}
+
 pub(crate) fn step_file_version(reload: &HistoryReload, delta: i32) {
     let n = reload.editor.versions_commits.borrow().len();
     if n == 0 {
@@ -1203,7 +1225,7 @@ pub(crate) fn step_file_version(reload: &HistoryReload, delta: i32) {
     show_file_version_at(reload, next as usize);
 }
 
-fn show_file_version_at(reload: &HistoryReload, index: usize) {
+pub(crate) fn show_file_version_at(reload: &HistoryReload, index: usize) {
     let commit = reload.editor.versions_commits.borrow().get(index).cloned();
     let Some(commit) = commit else {
         return;
@@ -1223,14 +1245,9 @@ fn show_file_version_at(reload: &HistoryReload, index: usize) {
             let message = git::load_commit_preview(&repo, &commit.id)
                 .map(|preview| preview.message)
                 .unwrap_or_else(|_| commit.subject.clone());
-            reload.preview.set_time_machine_chrome(
-                &commit.short_id,
-                &when,
-                &commit.subject,
-                &message,
-                index,
-                count,
-            );
+            reload
+                .preview
+                .set_time_machine_chrome(&commit.id, &when, &message, index, count);
             reload.content_host.set_visible_child_name("preview");
         }
         Err(err) => reload

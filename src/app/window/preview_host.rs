@@ -289,27 +289,26 @@ impl PreviewPane {
 
     pub(crate) fn set_time_machine_chrome(
         &self,
-        short_id: &str,
+        id: &str,
         when: &str,
-        subject: &str,
         message: &str,
         index: usize,
         count: usize,
     ) {
         self.before_title
-            .set_label(&editor::time_machine_then_label(short_id, when, subject));
+            .set_label(editor::time_machine_then_label());
         self.after_title.set_label("Now");
-        self.version_label.set_label(&format!(
-            "{}  {} of {}",
-            short_id,
-            index.saturating_add(1),
-            count.max(1)
-        ));
-        self.version_message_body.set_label(message);
-        self.version_message.set_sensitive(!message.is_empty());
+        self.version_message_body
+            .set_label(&editor::time_machine_message_text(id, when, message));
+        self.version_message.set_sensitive(!id.is_empty());
         self.version_prev.set_sensitive(index + 1 < count);
         self.version_next.set_sensitive(index > 0);
         self.version_bar.set_visible(count > 0);
+        self.version_drop_syncing.set(true);
+        if (index as u32) != self.version_dropdown.selected() {
+            self.version_dropdown.set_selected(index as u32);
+        }
+        self.version_drop_syncing.set(false);
         self.clear_hunk_chrome();
     }
 
@@ -327,6 +326,23 @@ impl PreviewPane {
             #[strong]
             reload,
             move |_| step_file_version(&reload, -1)
+        ));
+        self.version_dropdown.connect_selected_notify(clone!(
+            #[strong]
+            reload,
+            move |dropdown| {
+                if reload.preview.version_drop_syncing.get() {
+                    return;
+                }
+                let index = dropdown.selected() as usize;
+                if index == u32::MAX as usize {
+                    return;
+                }
+                if index == reload.editor.versions_index.get() {
+                    return;
+                }
+                show_file_version_at(&reload, index);
+            }
         ));
         self.version_close.connect_clicked(clone!(
             #[strong]
@@ -663,10 +679,12 @@ pub(crate) fn build_preview_pane(
     hunk_bar.append(&hunk_stage);
     hunk_bar.append(&hunk_unstage);
     hunk_bar.append(&hunk_discard);
-    let version_label = gtk::Label::builder()
-        .label("1 of 1")
-        .css_classes(["caption", "dim-label"])
+    let version_dropdown = gtk::DropDown::builder()
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .tooltip_text("Jump to a version")
         .build();
+    version_dropdown.add_css_class("file-versions-dropdown");
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
@@ -703,7 +721,7 @@ pub(crate) fn build_preview_pane(
     version_bar.set_valign(gtk::Align::Center);
     version_bar.set_visible(false);
     version_bar.append(&version_prev);
-    version_bar.append(&version_label);
+    version_bar.append(&version_dropdown);
     version_bar.append(&version_next);
     version_bar.append(&version_message);
     version_bar.append(&version_restore);
@@ -788,7 +806,8 @@ pub(crate) fn build_preview_pane(
         version_bar,
         version_prev,
         version_next,
-        version_label,
+        version_dropdown,
+        version_drop_syncing: Rc::new(Cell::new(false)),
         version_message,
         version_message_body,
         version_restore,

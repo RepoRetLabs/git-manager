@@ -646,6 +646,16 @@ fn t23_list_commits_touching_path_newest_first() {
     assert!(empty.is_empty());
 
     assert!(list_commits_touching_path(tmp.path(), Path::new(".git/config")).is_err());
+    let mut shuffled = note.clone();
+    shuffled.reverse();
+    sort_path_commits_by_date(&mut shuffled);
+    assert_eq!(
+        shuffled
+            .iter()
+            .map(|commit| commit.subject.as_str())
+            .collect::<Vec<_>>(),
+        FIXTURE_SUBJECTS_NEWEST_FIRST
+    );
 }
 
 #[test]

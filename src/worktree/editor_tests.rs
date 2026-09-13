@@ -225,9 +225,17 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(EDITOR.contains("ToggleButton"));
     assert!(!EDITOR.contains("file_restore"));
     assert!(!EDITOR.contains("soft_undo"));
+    assert_eq!(time_machine_then_label(), "Then");
     assert_eq!(
-        time_machine_then_label("abc1234", "2026-09-13 14:02", "add extra"),
-        "Then · abc1234 · 2026-09-13 14:02 — add extra",
+        version_dropdown_label("2026-09-13 14:02", "abc1234", "add extra"),
+        "2026-09-13 14:02  abc1234  add extra",
+    );
+    assert!(
+        time_machine_message_text("deadbeef", "2026-09-13 14:02", "add extra").contains("deadbeef")
+    );
+    assert!(
+        time_machine_message_text("deadbeef", "2026-09-13 14:02", "add extra")
+            .contains("2026-09-13 14:02")
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains(".file-versions-sizer {"));

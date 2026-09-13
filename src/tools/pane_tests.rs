@@ -1010,6 +1010,9 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("fn step_file_version"));
     assert!(WINDOW.contains("set_time_machine_chrome"));
     assert!(WINDOW.contains("\"Now\""));
+    assert!(WINDOW.contains("file-versions-dropdown"));
+    assert!(WINDOW.contains("fn fill_version_dropdown"));
+    assert!(WINDOW.contains("sort_path_commits_by_date"));
     assert!(WINDOW.contains("window-close-symbolic"));
     assert!(WINDOW.contains("dialog-information-symbolic"));
     assert!(WINDOW.contains("load_commit_preview"));

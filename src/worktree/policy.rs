@@ -47,17 +47,39 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
 
 /// Before-pane title for the Files time-machine view.
 #[must_use]
-pub fn time_machine_then_label(short_id: &str, when: &str, subject: &str) -> String {
-    let mut label = format!("Then · {short_id}");
+pub fn time_machine_then_label() -> &'static str {
+    "Then"
+}
+
+/// One Versions dropdown row: date, then commit id, then subject.
+#[must_use]
+pub fn version_dropdown_label(when: &str, short_id: &str, subject: &str) -> String {
+    let mut label = String::new();
     if !when.is_empty() {
-        label.push_str(" · ");
         label.push_str(when);
+        label.push_str("  ");
     }
+    label.push_str(short_id);
     if !subject.is_empty() {
-        label.push_str(" — ");
+        label.push_str("  ");
         label.push_str(subject);
     }
     label
+}
+
+/// Commit-message popover: copyable id, date, then the message.
+#[must_use]
+pub fn time_machine_message_text(id: &str, when: &str, message: &str) -> String {
+    let mut text = id.to_string();
+    if !when.is_empty() {
+        text.push('\n');
+        text.push_str(when);
+    }
+    if !message.is_empty() {
+        text.push_str("\n\n");
+        text.push_str(message);
+    }
+    text
 }
 
 #[must_use]
