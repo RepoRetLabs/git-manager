@@ -940,6 +940,60 @@ fn github_tab_row_click_still_shows_change_sides() {
 }
 
 #[test]
+fn github_tab_stash_is_confirmed() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("git::stash_save"));
+    assert!(WINDOW.contains("git::stash_pop"));
+    assert!(WINDOW.contains("git::stash_drop"));
+    assert!(WINDOW.contains("git::list_stashes"));
+    assert!(WINDOW.contains("fn confirm_stash_save"));
+    assert!(WINDOW.contains("fn confirm_stash_pop"));
+    assert!(WINDOW.contains("fn confirm_stash_drop"));
+    assert!(WINDOW.contains("fn fill_stashes"));
+    assert!(WINDOW.contains("if response != \"stash\""));
+    assert!(WINDOW.contains("if response != \"pop\""));
+    assert!(WINDOW.contains("if response != \"drop\""));
+    assert!(WINDOW.contains("change-stash"));
+    assert!(WINDOW.contains("change-stash-row"));
+    let save = WINDOW
+        .find("fn confirm_stash_save")
+        .expect("confirm_stash_save");
+    let save_dialog = &WINDOW[save..save + 900];
+    assert!(save_dialog.contains("if response != \"stash\""));
+    assert!(save_dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(save_dialog.contains("ResponseAppearance::Suggested"));
+    let pop = WINDOW
+        .find("fn confirm_stash_pop")
+        .expect("confirm_stash_pop");
+    let pop_dialog = &WINDOW[pop..pop + 900];
+    assert!(pop_dialog.contains("if response != \"pop\""));
+    assert!(pop_dialog.contains("set_default_response(Some(\"cancel\"))"));
+    let drop = WINDOW
+        .find("fn confirm_stash_drop")
+        .expect("confirm_stash_drop");
+    let drop_dialog = &WINDOW[drop..drop + 900];
+    assert!(drop_dialog.contains("if response != \"drop\""));
+    assert!(drop_dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(drop_dialog.contains("ResponseAppearance::Destructive"));
+    let fill = WINDOW
+        .find("pub(crate) fn fill_changes")
+        .expect("fill_changes");
+    let body = &WINDOW[fill..fill + 1600];
+    assert!(body.contains("fill_stashes"));
+    let stack = WINDOW
+        .find("fn show_changes_stack")
+        .expect("show_changes_stack");
+    let stack_body = &WINDOW[stack..stack + 420];
+    assert!(stack_body.contains("status.is_clean() && stash_n == 0"));
+    assert!(stack_body.contains("\"clean\""));
+    assert!(stack_body.contains("\"work\""));
+    let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
+    let wrap_body = &WINDOW[wrap..wrap + 1400];
+    assert!(wrap_body.contains("stash_wrap"));
+    assert!(wrap_body.contains("set_visible(!entries.is_empty() || can_stash)"));
+}
+
+#[test]
 fn tools_session_shows_dropdown_after_two_sessions() {
     assert!(!tools_session_shows_dropdown(0));
     assert!(!tools_session_shows_dropdown(1));

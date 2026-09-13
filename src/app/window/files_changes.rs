@@ -68,6 +68,18 @@ pub(crate) fn build_changes_pane(
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
+    let stashes = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let stash_save = gtk::Button::builder()
+        .label("Stash")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text("Stash these changes")
+        .css_classes(["flat", "heading", "change-stash"])
+        .build();
+    stash_save.update_property(&[gtk::accessible::Property::Label("Stash")]);
     let stage_all = gtk::Button::builder()
         .label("Stage all")
         .valign(gtk::Align::Center)
@@ -105,12 +117,15 @@ pub(crate) fn build_changes_pane(
         Some("changes-staged"),
     );
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, None);
+    let stash_wrap = changes_section("Stash", &stashes, Some(stash_save.upcast_ref()), None);
+    stash_wrap.set_visible(false);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
     lists.set_margin_start(12);
     lists.set_margin_end(12);
     lists.set_margin_top(12);
     lists.set_margin_bottom(12);
+    lists.append(&stash_wrap);
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
     lists.append(&staged_wrap);
@@ -347,9 +362,13 @@ pub(crate) fn build_changes_pane(
         unstaged,
         staged,
         conflicts,
+        stashes,
         unstaged_wrap,
         staged_wrap,
         conflicts_wrap,
+        stash_wrap,
+        stash_save,
+        stash_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
         body,
@@ -625,6 +644,8 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.expanded.borrow_mut().clear();
         reload.changes.composer.set_visible(false);
         clear_listbox(&reload.changes.files);
+        clear_listbox(&reload.changes.stashes);
+        reload.changes.stash_wrap.set_visible(false);
         sync_changes_pending_dot(reload, false);
         return;
     };
@@ -645,17 +666,22 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.current.replace(None);
             reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
+            clear_listbox(&reload.changes.stashes);
+            reload.changes.stash_wrap.set_visible(false);
             sync_changes_pending_dot(reload, false);
         }
     }
 }
 
 pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    let stash_n = fill_stashes(reload, status);
+    bind_stash_save(reload);
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     let first = reload.changes.last.borrow().is_none();
     if reload.changes.last.borrow().as_ref() == Some(status) {
         update_commit_sensitive(reload, status);
         sync_changes_pending_dot(reload, !status.is_clean());
+        show_changes_stack(reload, status, stash_n);
         if in_changes {
             sync_changes_layout(reload, status, false);
             if reload.changes.tab.get() == workdir::RepoTab::Repository {
@@ -699,11 +725,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     reload.changes.conflicts_wrap.set_visible(false);
     reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
     reload.changes.staged_wrap.set_visible(staged_n > 0);
-    if status.is_clean() {
-        reload.changes.stack.set_visible_child_name("clean");
-    } else {
-        reload.changes.stack.set_visible_child_name("work");
-    }
+    show_changes_stack(reload, status, stash_n);
     update_commit_sensitive(reload, status);
     sync_changes_pending_dot(reload, !status.is_clean());
     if !in_changes {
@@ -716,6 +738,14 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     reload.changes.last.replace(Some(status.clone()));
     sync_changes_layout(reload, status, true);
     maybe_live_sidebar_switch(reload);
+}
+
+fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
+    if status.is_clean() && stash_n == 0 {
+        reload.changes.stack.set_visible_child_name("clean");
+    } else {
+        reload.changes.stack.set_visible_child_name("work");
+    }
 }
 
 pub(crate) fn stage_all_unstaged(reload: &HistoryReload) {
@@ -814,6 +844,245 @@ pub(crate) fn confirm_discard_unstaged(
                     Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
                         "Could not discard unstaged changes: {err}"
                     ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+#[must_use]
+pub(crate) fn stash_save_heading() -> &'static str {
+    "Stash these changes?"
+}
+
+#[must_use]
+pub(crate) fn stash_pop_heading() -> &'static str {
+    "Restore this stash?"
+}
+
+#[must_use]
+pub(crate) fn stash_drop_heading() -> &'static str {
+    "Delete this stash?"
+}
+
+#[must_use]
+pub(crate) fn stash_save_body() -> &'static str {
+    "These changes leave the working tree. You can restore them later from this list."
+}
+
+#[must_use]
+pub(crate) fn stash_pop_body() -> &'static str {
+    "This restores the stash onto the working tree."
+}
+
+#[must_use]
+pub(crate) fn stash_drop_body() -> &'static str {
+    "This cannot be undone from Git Manager."
+}
+
+fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
+    let repo = reload.opened_repo.borrow().clone();
+    let entries = match repo.as_deref() {
+        Some(path) => match git::list_stashes(path) {
+            Ok(entries) => entries,
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+                Vec::new()
+            }
+        },
+        None => Vec::new(),
+    };
+    clear_listbox(&reload.changes.stashes);
+    for entry in &entries {
+        append_stash_row(&reload.changes.stashes, entry, reload);
+    }
+    let can_stash = !status.is_clean() && !status.has_conflicts();
+    reload.changes.stash_save.set_visible(can_stash);
+    reload
+        .changes
+        .stash_wrap
+        .set_visible(!entries.is_empty() || can_stash);
+    entries.len()
+}
+
+fn bind_stash_save(reload: &HistoryReload) {
+    if reload.changes.stash_bound.get() {
+        return;
+    }
+    reload.changes.stash_bound.set(true);
+    reload.changes.stash_save.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_stash_save(&reload, button);
+        }
+    ));
+}
+
+fn append_stash_row(list: &gtk::ListBox, entry: &git::StashEntry, reload: &HistoryReload) {
+    let message = gtk::Label::builder()
+        .label(&entry.message)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(&entry.message)
+        .css_classes(["commit-file-name"])
+        .build();
+    let restore = gtk::Button::builder()
+        .label("Restore")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text("Restore this stash onto the working tree")
+        .css_classes(["flat"])
+        .build();
+    restore.update_property(&[gtk::accessible::Property::Label("Restore")]);
+    let delete = gtk::Button::builder()
+        .label("Delete")
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text("Delete this stash")
+        .css_classes(["flat"])
+        .build();
+    delete.update_property(&[gtk::accessible::Property::Label("Delete")]);
+    let index = entry.index;
+    restore.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_stash_pop(&reload, index, button);
+        }
+    ));
+    delete.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_stash_drop(&reload, index, button);
+        }
+    ));
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    box_.set_margin_start(4);
+    box_.set_margin_end(8);
+    box_.set_margin_top(6);
+    box_.set_margin_bottom(6);
+    box_.append(&message);
+    box_.append(&restore);
+    box_.append(&delete);
+    let row = gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(false)
+        .selectable(false)
+        .tooltip_text(&entry.message)
+        .css_classes(["change-stash-row"])
+        .build();
+    row.update_property(&[gtk::accessible::Property::Label(&entry.message)]);
+    list.append(&row);
+}
+
+pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_save_heading())
+        .body(stash_save_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("stash", "Stash");
+    dialog.set_response_appearance("stash", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "stash" {
+                    return;
+                }
+                match git::stash_save(&repo, "") {
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+pub(crate) fn confirm_stash_pop(
+    reload: &HistoryReload,
+    index: usize,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_pop_heading())
+        .body(stash_pop_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("pop", "Restore");
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "pop" {
+                    return;
+                }
+                match git::stash_pop(&repo, index) {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+pub(crate) fn confirm_stash_drop(
+    reload: &HistoryReload,
+    index: usize,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_drop_heading())
+        .body(stash_drop_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("drop", "Delete");
+    dialog.set_response_appearance("drop", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "drop" {
+                    return;
+                }
+                match git::stash_drop(&repo, index) {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not delete stash: {err}"))),
                 }
             }
         ),
@@ -1389,5 +1658,16 @@ mod discard_copy_tests {
         assert!(untracked.contains("extra.txt"));
         assert!(untracked.contains("permanently deletes"));
         assert!(!untracked.contains("index"));
+    }
+
+    #[test]
+    fn stash_copy_headings_and_bodies() {
+        assert_eq!(stash_save_heading(), "Stash these changes?");
+        assert_eq!(stash_pop_heading(), "Restore this stash?");
+        assert_eq!(stash_drop_heading(), "Delete this stash?");
+        assert!(!stash_save_body().contains("index"));
+        assert!(stash_save_body().contains("working tree"));
+        assert!(stash_pop_body().contains("working tree"));
+        assert!(stash_drop_body().contains("cannot be undone"));
     }
 }
