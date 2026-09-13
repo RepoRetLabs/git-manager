@@ -3,6 +3,9 @@
 //!
 //! Open paths go through [`resolve_git_worktree`] (gitdir files are data).
 //! Product code then opens with [`git2::Repository::open`] and walks commits.
+//! [`list_commits_touching_path`] lists HEAD first-parent commits that change
+//! one jailed path; [`load_path_version_sides`] compares that commit’s blob to
+//! the current worktree without checkout.
 //! Restore moves one local branch to a commit; it hard-resets the worktree
 //! only when that branch is HEAD. Changes mode stages worktree bytes as data
 //! and commits the index after UI confirm. [`load_worktree_sides`] reads

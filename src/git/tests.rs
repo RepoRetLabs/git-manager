@@ -616,6 +616,93 @@ fn root_commit_file_is_added_note_txt() {
 }
 
 #[test]
+fn t23_list_commits_touching_path_newest_first() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+
+    let note = list_commits_touching_path(tmp.path(), Path::new("note.txt")).expect("note");
+    let subjects: Vec<&str> = note.iter().map(|commit| commit.subject.as_str()).collect();
+    assert_eq!(subjects, FIXTURE_SUBJECTS_NEWEST_FIRST);
+
+    let missing =
+        list_commits_touching_path(tmp.path(), Path::new("missing/path.txt")).expect("missing");
+    assert!(missing.is_empty());
+
+    std::fs::write(tmp.path().join("late.txt"), "late\n").expect("late file");
+    stage_path(tmp.path(), Path::new("late.txt")).expect("stage late");
+    commit_index(tmp.path(), "fourth: late file").expect("commit late");
+    let late = list_commits_touching_path(tmp.path(), Path::new("late.txt")).expect("late path");
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].subject, "fourth: late file");
+    let note_after =
+        list_commits_touching_path(tmp.path(), Path::new("note.txt")).expect("note after late");
+    assert_eq!(note_after.len(), 3);
+
+    let unborn = tempfile::tempdir().expect("unborn");
+    drop(init_repo(unborn.path()));
+    let empty = list_commits_touching_path(unborn.path(), Path::new("note.txt")).expect("unborn");
+    assert!(empty.is_empty());
+
+    assert!(list_commits_touching_path(tmp.path(), Path::new(".git/config")).is_err());
+}
+
+#[test]
+fn t24_load_path_version_sides_without_checkout() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let older = commits[2].id.clone();
+    let head_before = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    drop(repo);
+
+    std::fs::write(tmp.path().join("note.txt"), "worktree\n").expect("dirty worktree");
+    let sides = load_path_version_sides(tmp.path(), Path::new("note.txt"), &older).expect("sides");
+    assert_eq!(sides.path, "note.txt");
+    assert_eq!(sides.old_text.as_deref(), Some("one\n"));
+    assert_eq!(sides.new_text.as_deref(), Some("worktree\n"));
+    assert!(!sides.binary);
+
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let head_after = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    assert_eq!(head_before, head_after);
+
+    let missing = "0123456789abcdef0123456789abcdef01234567";
+    assert!(load_path_version_sides(tmp.path(), Path::new("note.txt"), missing).is_err());
+
+    std::fs::remove_file(tmp.path().join("note.txt")).expect("unlink");
+    let deleted = load_path_version_sides(tmp.path(), Path::new("note.txt"), &older)
+        .expect("missing on disk");
+    assert_eq!(deleted.old_text.as_deref(), Some("one\n"));
+    assert!(deleted.new_text.is_none());
+    assert!(!deleted.binary);
+}
+
+#[test]
+fn path_log_functions_have_no_remote_fetch_or_commit_index() {
+    const SRC: &str = include_str!("walk.rs");
+    let start = SRC.find("// PATH_LOG_BEGIN").expect("PATH_LOG_BEGIN fence");
+    let end = SRC.find("// PATH_LOG_END").expect("PATH_LOG_END fence");
+    let body = &SRC[start..end];
+    assert!(!body.contains("Remote"));
+    assert!(!body.contains("fetch"));
+    assert!(!body.contains("commit_index"));
+    assert!(!body.contains("set_head"));
+    assert!(!body.contains("ResetType"));
+}
+
+#[test]
 fn align_sides_pads_unique_lines() {
     let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
     assert_eq!(aligned.left, "keep\ngone\n");

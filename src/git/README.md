@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.3"
+version: "1.2.4"
 status: current
 audience:
   - developers
@@ -27,7 +27,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `mod.rs` | Crate docs, consts, re-exports |
 | `align.rs` | Before/after line align and hunk marks |
 | `resolve.rs` | Worktree resolve, open, init, identity |
-| `walk.rs` | Commit/branch list, preview, file sides |
+| `walk.rs` | Commit/branch list, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default |
 | `commit.rs` | Message wrap and confirmed `commit_index` |
 | `conflict.rs` | Conflict list, sides, write resolution |

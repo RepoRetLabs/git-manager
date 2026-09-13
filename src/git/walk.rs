@@ -3,7 +3,7 @@
 use super::*;
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchInfo {
@@ -341,6 +341,96 @@ pub fn file_sides(
         binary: old_binary || new_binary,
     })
 }
+
+// PATH_LOG_BEGIN
+/// HEAD first-parent commits that change `file` (newest first). Exact path only.
+pub fn list_commits_touching_path(
+    repo_path: &Path,
+    file: &Path,
+) -> Result<Vec<CommitInfo>, git2::Error> {
+    let repo = open_repository(repo_path)?;
+    let rel = jailed_worktree_rel(&repo, file)?;
+    let mut oid = match repo.head() {
+        Ok(head) => match head.peel_to_commit() {
+            Ok(commit) => commit.id(),
+            Err(err) if is_unborn_or_missing_head(&err) => return Ok(Vec::new()),
+            Err(err) => return Err(err),
+        },
+        Err(err) if is_unborn_or_missing_head(&err) => return Ok(Vec::new()),
+        Err(err) => return Err(err),
+    };
+    let mut commits = Vec::new();
+    loop {
+        let commit = repo.find_commit(oid)?;
+        let tree = commit.tree()?;
+        let parent_oid = if commit.parent_count() == 0 {
+            None
+        } else {
+            Some(commit.parent_id(0)?)
+        };
+        let parent_tree = match parent_oid {
+            Some(parent) => Some(repo.find_commit(parent)?.tree()?),
+            None => None,
+        };
+        let new_id = tree_entry_id_at(&tree, &rel)?;
+        let old_id = match parent_tree.as_ref() {
+            Some(parent_tree) => tree_entry_id_at(parent_tree, &rel)?,
+            None => None,
+        };
+        if new_id != old_id {
+            commits.push(commit_info(&commit));
+        }
+        match parent_oid {
+            Some(parent) => oid = parent,
+            None => break,
+        }
+    }
+    Ok(commits)
+}
+
+/// Blob at `commit_id` versus current worktree bytes. Does not checkout.
+pub fn load_path_version_sides(
+    repo_path: &Path,
+    file: &Path,
+    commit_id: &str,
+) -> Result<FileSides, git2::Error> {
+    let repo = open_repository(repo_path)?;
+    let rel = jailed_worktree_rel(&repo, file)?;
+    let commit = repo.find_commit(parse_object_id(commit_id)?)?;
+    let tree = commit.tree()?;
+    let rel_str = rel.to_string_lossy();
+    let (old_binary, old_text) = blob_text_at(&repo, Some(&tree), rel_str.as_ref())?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let (new_binary, new_text) = worktree_text(workdir, &rel)?;
+    Ok(FileSides {
+        path: rel_str.into_owned(),
+        old_text,
+        new_text,
+        binary: old_binary || new_binary,
+    })
+}
+
+fn jailed_worktree_rel(repo: &git2::Repository, file: &Path) -> Result<PathBuf, git2::Error> {
+    let rel = worktree_rel(repo, file)?;
+    if rel
+        .components()
+        .any(|component| matches!(component, Component::Normal(name) if name == ".git"))
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    Ok(rel)
+}
+
+fn tree_entry_id_at(tree: &git2::Tree<'_>, rel: &Path) -> Result<Option<git2::Oid>, git2::Error> {
+    match tree.get_path(rel) {
+        Ok(entry) => Ok(Some(entry.id())),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+// PATH_LOG_END
 
 /// Tip object id of a local branch.
 pub fn branch_tip_id(path: &Path, branch: &str) -> Result<String, git2::Error> {
