@@ -1016,6 +1016,8 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("version_bar.set_overflow(gtk::Overflow::Hidden)"));
     assert!(WINDOW.contains("fn fill_version_dropdown"));
     assert!(WINDOW.contains("sort_path_commits_by_date"));
+    assert!(WINDOW.contains("first_changed_file_version"));
+    assert!(WINDOW.contains("EllipsizeMode::None"));
     assert!(WINDOW.contains("window-close-symbolic"));
     assert!(WINDOW.contains("dialog-information-symbolic"));
     assert!(WINDOW.contains("load_commit_preview"));

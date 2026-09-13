@@ -1089,9 +1089,10 @@ fn enter_file_versions(reload: &HistoryReload) {
         Ok(mut commits) => {
             git::sort_path_commits_by_date(&mut commits);
             fill_version_dropdown(reload, &commits);
+            let start = first_changed_file_version(&repo, &rel, &commits);
             reload.editor.versions_commits.replace(commits);
-            reload.editor.versions_index.set(0);
-            show_file_version_at(reload, 0);
+            reload.editor.versions_index.set(start);
+            show_file_version_at(reload, start);
         }
         Err(err) => {
             reload
@@ -1191,6 +1192,18 @@ fn apply_restore_file_version(reload: &HistoryReload, rel: &Path, commit_id: &st
             "Could not restore this version: {err}"
         ))),
     }
+}
+
+fn first_changed_file_version(repo: &Path, rel: &Path, commits: &[git::CommitInfo]) -> usize {
+    let same: Vec<bool> = commits
+        .iter()
+        .map(|commit| {
+            git::load_path_version_sides(repo, rel, &commit.id)
+                .map(|sides| git::file_sides_match_worktree(&sides))
+                .unwrap_or(true)
+        })
+        .collect();
+    git::first_changed_version_index(&same)
 }
 
 fn fill_version_dropdown(reload: &HistoryReload, commits: &[git::CommitInfo]) {

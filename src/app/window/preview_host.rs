@@ -285,6 +285,8 @@ impl PreviewPane {
     pub(crate) fn reset_diff_titles(&self) {
         self.before_title.set_label("Before");
         self.before_title.set_hexpand(true);
+        self.before_title
+            .set_ellipsize(gtk::pango::EllipsizeMode::End);
         self.after_title.set_label("After");
     }
 
@@ -299,6 +301,8 @@ impl PreviewPane {
         self.before_title
             .set_label(editor::time_machine_then_label());
         self.before_title.set_hexpand(false);
+        self.before_title
+            .set_ellipsize(gtk::pango::EllipsizeMode::None);
         self.after_title.set_label("Now");
         self.version_message_body
             .set_label(&editor::time_machine_message_text(id, when, message));

@@ -656,6 +656,10 @@ fn t23_list_commits_touching_path_newest_first() {
             .collect::<Vec<_>>(),
         FIXTURE_SUBJECTS_NEWEST_FIRST
     );
+    assert_eq!(first_changed_version_index(&[true, false, false]), 1);
+    assert_eq!(first_changed_version_index(&[false, false]), 0);
+    assert_eq!(first_changed_version_index(&[true, true]), 0);
+    assert_eq!(first_changed_version_index(&[]), 0);
 }
 
 #[test]
@@ -664,6 +668,7 @@ fn t24_load_path_version_sides_without_checkout() {
     let repo = build_fixture(tmp.path());
     let commits = list_commits(&repo).expect("walk fixture");
     let older = commits[2].id.clone();
+    let head_id = commits[0].id.clone();
     let head_before = repo
         .head()
         .expect("head")
@@ -678,6 +683,16 @@ fn t24_load_path_version_sides_without_checkout() {
     assert_eq!(sides.old_text.as_deref(), Some("one\n"));
     assert_eq!(sides.new_text.as_deref(), Some("worktree\n"));
     assert!(!sides.binary);
+    assert!(!file_sides_match_worktree(&sides));
+    let at_head =
+        load_path_version_sides(tmp.path(), Path::new("note.txt"), &head_id).expect("head sides");
+    assert!(!file_sides_match_worktree(&at_head));
+    let head_blob = at_head.old_text.clone().expect("head blob");
+    std::fs::write(tmp.path().join("note.txt"), &head_blob).expect("match head");
+    let at_head =
+        load_path_version_sides(tmp.path(), Path::new("note.txt"), &head_id).expect("same as now");
+    assert!(file_sides_match_worktree(&at_head));
+    std::fs::write(tmp.path().join("note.txt"), "worktree\n").expect("dirty again");
 
     let repo = open_repository(tmp.path()).expect("reopen");
     let head_after = repo
