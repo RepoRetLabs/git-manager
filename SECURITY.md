@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.57"
+version: "0.1.58"
 status: current
 audience:
   - security
@@ -57,7 +57,7 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | **Secrets / identity** | Never store tokens in GSettings, XDG, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
 | **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
-| **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. Busy vs idle uses `/proc/<shell>/stat` tpgid, plus `/proc/<fg>/wchan`/`syscall`/CPU ticks so a long-lived CLI (Grok Build) waiting at a prompt is idle. Kernel table reads only. |
+| **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. A Grok CLI turn is the `systemd-inhibit --why=agent turn in progress` child (`/proc` cmdline read). Other busy checks are `/proc` stat/io/wchan. |
 | **Untrusted content** | Messages, diffs, conflict text, and markdown preview are **data**. GtkSourceView / GTK widgets — **not WebKit**. No `javascript:` / `data:`. gitdir files are path resolve only. |
 | **Projects folder** | GSettings path grant for the in-app library. `stat` of `.git` only. Not a sandbox. Open / CLI / Files can still open a repo outside it. |
 
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.58 | Grok turn = `systemd-inhibit --why=agent turn in progress` cmdline (2026-09-12) |
 | 0.1.57 | Grok idle: CPU/I/O/timer/child-wait; idle sockets are not work (2026-09-12) |
 | 0.1.56 | Grok-style TUI idle: no PTY output/CPU and poll/tty wait (2026-09-12) |
 | 0.1.55 | Tools busy probe prefers `/proc/<shell>/stat` tpgid (read-only); ioctl fallback (2026-09-12) |

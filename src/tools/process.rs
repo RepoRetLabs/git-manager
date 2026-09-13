@@ -3,11 +3,11 @@
 //! Layer 1: `/proc/<shell>/stat` `tpgid` vs `pgrp` (job control). The shell
 //! owns the tty → idle. A leftover ioctl group is a fallback only.
 //!
-//! Layer 2: Grok Build (and similar TUIs) stay the tty owner after a request
-//! finishes. Idle HTTP/epoll threads must not count as work. Busy only when
-//! there is real activity: PTY/process I/O, enough CPU, a timer wait
-//! (`sleep`), disk wait, or `wait(2)` on a child. Keepalive sockets and poll
-//! without I/O are idle.
+//! Layer 2: Grok CLI (`comm=grok`) never gives the tty back. While a turn is
+//! running it holds `systemd-inhibit --why=agent turn in progress`. That child
+//! is the turn flag — not TUI redraws, keepalive sockets, or VTE
+//! contents-changed (the idle pager still writes). Other programs still use
+//! timer/child/CPU/I/O.
 //!
 //! Read-only `/proc` (`stat`, `io`, `wchan`, `syscall`) and ioctl; no `/proc`
 //! execution, no hooks.
@@ -29,6 +29,9 @@ pub const TOOLS_CPU_BUSY_TICKS: u64 = 4;
 
 /// `rchar+wchar` delta that means the fg program is still transferring data.
 pub const TOOLS_IO_BUSY_BYTES: u64 = 256;
+
+/// Grok CLI inhibit child: `--why=agent turn in progress`.
+pub const GROK_TURN_INHIBIT_WHY: &str = "agent turn in progress";
 
 /// GNOME Terminal: foreground pgrp is busy when it is a positive id other
 /// than the spawned shell (pid or that shell's process group).
@@ -198,6 +201,46 @@ pub struct FgActivity {
 pub struct FgSample {
     pub cpu: u64,
     pub io: u64,
+}
+
+/// Join `/proc/<pid>/cmdline` (NUL fields) into one line.
+#[must_use]
+pub fn parse_cmdline(raw: &[u8]) -> String {
+    raw.split(|b| *b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[must_use]
+pub fn comm_is_grok(comm: &str) -> bool {
+    comm.trim() == "grok"
+}
+
+/// Grok holds this inhibit child for the whole agent turn.
+#[must_use]
+pub fn cmdline_is_grok_turn_inhibit(cmdline: &str) -> bool {
+    let c = cmdline.to_ascii_lowercase();
+    c.contains("systemd-inhibit") && c.contains(GROK_TURN_INHIBIT_WHY)
+}
+
+fn read_comm(pid: i32) -> Option<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .ok()
+        .map(|s| s.trim().to_string())
+}
+
+fn read_cmdline(pid: i32) -> Option<String> {
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    Some(parse_cmdline(&raw))
+}
+
+fn grok_turn_active(leader: i32) -> bool {
+    collect_group_pids(leader)
+        .into_iter()
+        .filter_map(read_cmdline)
+        .any(|cmd| cmdline_is_grok_turn_inhibit(&cmd))
 }
 
 /// After job control says a fg program exists: is it working or waiting?
@@ -413,13 +456,18 @@ pub fn tab_command_is_busy(
     if !proc_tty_is_busy(stat) {
         return (false, None);
     }
+    let (sample, wait) = sample_fg_group(stat.tpgid);
+    let cpu_ticks_delta = prev.map_or(0, |p| sample.cpu.saturating_sub(p.cpu));
+    let io_bytes_delta = prev.map_or(0, |p| sample.io.saturating_sub(p.io));
+    let comm = read_comm(stat.tpgid).unwrap_or_default();
+    if comm_is_grok(&comm) {
+        let busy = grok_turn_active(stat.tpgid) || cpu_ticks_delta >= TOOLS_CPU_BUSY_TICKS;
+        return (busy, Some(sample));
+    }
     let recent_output = last_output.is_some_and(|stamp| {
         now.saturating_duration_since(stamp)
             < Duration::from_millis(u64::from(TOOLS_OUTPUT_BUSY_MS))
     });
-    let (sample, wait) = sample_fg_group(stat.tpgid);
-    let cpu_ticks_delta = prev.map_or(0, |p| sample.cpu.saturating_sub(p.cpu));
-    let io_bytes_delta = prev.map_or(0, |p| sample.io.saturating_sub(p.io));
     let busy = fg_program_is_busy(FgActivity {
         recent_output,
         cpu_ticks_delta,
@@ -573,5 +621,18 @@ mod tests {
     fn parse_proc_io_sums_rchar_and_wchar() {
         let body = "rchar: 100\nwchar: 50\nsyscr: 1\n";
         assert_eq!(parse_proc_io(body), Some(150));
+    }
+
+    #[test]
+    fn grok_turn_inhibit_matches_live_cli_child() {
+        let cmd = parse_cmdline(
+            b"systemd-inhibit\0--what=idle\0--who=grok\0--why=agent turn in progress\0sleep\0infinity\0",
+        );
+        assert!(cmdline_is_grok_turn_inhibit(&cmd));
+        assert!(comm_is_grok("grok"));
+        assert!(!comm_is_grok("bash"));
+        assert!(!cmdline_is_grok_turn_inhibit(
+            "systemd-inhibit --what=idle --who=other sleep 1"
+        ));
     }
 }
