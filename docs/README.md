@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
-description: Index of the Git Manager AI docs workspace (concept, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.46"
+description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
+version: "1.0.47"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../kit/RULES.md
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
-last_updated: "2026-09-12"
+last_updated: "2026-09-13"
 ---
 
 # docs/ — AI resource workspace
@@ -26,7 +26,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 
 | Module | Path | Enabled? | Purpose |
 |--------|------|----------|---------|
-| Concept | `docs/concept/` | yes | Shipped stack/layout (architecture concept) |
+| Concept | `docs/concept/` | yes | Shipped stack ([PLAN-CONCEPT](./concept/PLAN-CONCEPT.md)); parked [branch-sessions](./concept/branch-sessions.md) |
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | no | Scaffold when research work starts |
@@ -50,7 +50,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Maintenance hub | `kit/RULES.md` |
 | Trust boundary | `SECURITY.md` |
 | Certification | `certification/README.md` |
-| Architecture concept | `docs/concept/PLAN-CONCEPT.md` |
+| Architecture concept | `docs/concept/` — [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (shipped); [branch-sessions.md](./concept/branch-sessions.md) (deferred) |
 | GNOME wrapper | `docs/gnome-app-wrapper/README.md` |
 | Debian maps | `docs/resources/` |
 | Workboard | `docs/WORKBOARD.md` |

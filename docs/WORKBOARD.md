@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.197.0"
+version: "1.198.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-12"
+last_updated: "2026-09-13"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-12  
+**Updated:** 2026-09-13  
 **Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -40,6 +40,7 @@ None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
 - 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
 - 2026-09-12 **runtime-v1 P3** `b422bdb` halo + `-gtk-icon-shadow` done-glow.
 - 2026-09-12 **runtime-v1 P2** `bc47724` picker + Tools pane CSS GTK-legal.
@@ -59,6 +60,7 @@ None. Register a program here before starting multi-phase work.
 
 | ID | Note |
 |----|------|
+| branch-sessions | Parked 2026-09-13. Worktree-as-branch-session + Grok continuity. Concept [branch-sessions.md](./concept/branch-sessions.md). Do not start code until a program is registered |
 | fetch-push | Absorbed by modes-v2 **M3** (`3741190`) |
 | files-git-open | Absorbed by modes-v2 **F1** (`166751b`). Do not default-handle `inode/directory` |
 | official-NEW | Debian NEW / mentors — after a honest `.deb` |
