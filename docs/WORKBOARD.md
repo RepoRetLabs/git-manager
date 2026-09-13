@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.201.0"
+version: "1.202.0"
 status: current
 audience:
   - ai-agents
@@ -49,7 +49,7 @@ last_updated: "2026-09-13"
 |----|------|--------|--------|-------|
 | P0 | Open annex | `done` | `d31c05e` | Board + OOO; no product `.rs` |
 | P1 | Discard unstaged | `done` | `9b995d9` | Leaf `12f54ab`; confirm UI; T1–T7 |
-| P2 | Open change row in Files | `open` | — | Jump helper; still Before/After on click |
+| P2 | Open change row in Files | `active` | — | Jump helper; still Before/After on click |
 | P3 | Hunk stage / unstage / discard | `open` | — | git2 hunks; T11–T15 |
 | P4 | Stash save / list / pop / drop | `open` | — | Include untracked; T16–T18 |
 | P5 | Soft undo last commit | `open` | — | Soft reset; Ahead/NoUpstream only |
@@ -58,6 +58,7 @@ last_updated: "2026-09-13"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-13 **local-v1 P2** active (open change row in Files).
 - 2026-09-13 **local-v1 P1** done `9b995d9` (leaf `12f54ab`). T1–T7.
 - 2026-09-13 Registered **local-v1**. P0 annex open. Annex [plan/local-v1](./plan/local-v1/).
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
@@ -71,7 +72,7 @@ last_updated: "2026-09-13"
 - 2026-09-11 **md-v3 S3** `569a8fd` Split `scroll-sync` wiring (T28–T40).
 - 2026-09-11 **md-v3 S2** `9ab1605` heading `line` on IR (T21–T27).
 - 2026-09-11 **md-v3 S1** `00a72c1` GTK-free `ScrollAnchor` + `ScrollGate` (T1–T20).
-- 2026-09-11 **md-v3** opened. S0 `667f3a0`.
+
 
 ---
 
