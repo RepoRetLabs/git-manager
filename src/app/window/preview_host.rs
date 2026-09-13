@@ -23,9 +23,10 @@ use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
-use super::session::{PreviewAlign, PreviewPane};
+use super::session::{HistoryReload, PreviewAlign, PreviewPane};
 impl PreviewPane {
     pub(crate) fn show_none(&self) {
+        self.clear_hunk_chrome();
         if self.last_sides.borrow().is_none()
             && self.current_path.borrow().is_none()
             && self.stack.visible_child_name().as_deref() == Some("none")
@@ -45,6 +46,7 @@ impl PreviewPane {
     }
 
     pub(crate) fn show_binary(&self, path: &str) {
+        self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
         self.binary
@@ -53,6 +55,7 @@ impl PreviewPane {
     }
 
     pub(crate) fn show_sides(&self, sides: &FileSides) {
+        self.clear_hunk_chrome();
         *self.last_sides.borrow_mut() = Some(sides.clone());
         *self.current_path.borrow_mut() = Some(sides.path.clone());
         self.refresh_open_button();
@@ -247,6 +250,220 @@ impl PreviewPane {
         };
         self.open_button.set_sensitive(ok);
     }
+
+    pub(crate) fn clear_hunk_chrome(&self) {
+        self.hunk_bar.set_visible(false);
+        self.hunk_index.set(0);
+        self.hunk_count.set(0);
+        self.hunk_side.set(None);
+        self.hunk_label.set_label("Hunk 1 of 1");
+        self.hunk_prev.set_sensitive(false);
+        self.hunk_next.set_sensitive(false);
+        self.hunk_stage.set_visible(false);
+        self.hunk_unstage.set_visible(false);
+        self.hunk_discard.set_visible(false);
+    }
+
+    pub(crate) fn set_hunk_chrome(&self, side: git::StatusSide, listed: &git::HunkList) {
+        if !hunk_bar_visible(true, listed.binary, listed.hunks.len()) {
+            self.clear_hunk_chrome();
+            return;
+        }
+        self.hunk_side.set(Some(side));
+        self.hunk_index.set(0);
+        self.hunk_count.set(listed.hunks.len());
+        self.sync_hunk_chrome();
+        self.hunk_bar.set_visible(true);
+    }
+
+    pub(crate) fn bind_hunk_actions(&self, reload: &HistoryReload) {
+        if self.hunk_bound.get() {
+            return;
+        }
+        self.hunk_bound.set(true);
+        let pane = self.clone();
+        self.hunk_prev.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| pane.step_hunk(-1)
+        ));
+        self.hunk_next.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| pane.step_hunk(1)
+        ));
+        self.hunk_stage.connect_clicked(clone!(
+            #[strong]
+            pane,
+            #[strong]
+            reload,
+            move |_| apply_preview_hunk(&pane, &reload, PreviewHunkVerb::Stage)
+        ));
+        self.hunk_unstage.connect_clicked(clone!(
+            #[strong]
+            pane,
+            #[strong]
+            reload,
+            move |_| apply_preview_hunk(&pane, &reload, PreviewHunkVerb::Unstage)
+        ));
+        self.hunk_discard.connect_clicked(clone!(
+            #[strong]
+            pane,
+            #[strong]
+            reload,
+            move |button| confirm_discard_hunk(&pane, &reload, button)
+        ));
+    }
+
+    fn step_hunk(&self, delta: i32) {
+        let n = self.hunk_count.get();
+        if n == 0 {
+            return;
+        }
+        let next = self.hunk_index.get() as i32 + delta;
+        if next < 0 || (next as usize) >= n {
+            return;
+        }
+        self.hunk_index.set(next as usize);
+        self.sync_hunk_chrome();
+    }
+
+    fn sync_hunk_chrome(&self) {
+        let n = self.hunk_count.get();
+        let i = self.hunk_index.get();
+        self.hunk_label.set_label(&format!("Hunk {} of {n}", i + 1));
+        self.hunk_prev.set_sensitive(i > 0);
+        self.hunk_next.set_sensitive(n > 0 && i + 1 < n);
+        match self.hunk_side.get() {
+            Some(git::StatusSide::Unstaged) => {
+                self.hunk_stage.set_visible(true);
+                self.hunk_unstage.set_visible(false);
+                self.hunk_discard.set_visible(true);
+            }
+            Some(git::StatusSide::Staged) => {
+                self.hunk_stage.set_visible(false);
+                self.hunk_unstage.set_visible(true);
+                self.hunk_discard.set_visible(false);
+            }
+            None => {
+                self.hunk_stage.set_visible(false);
+                self.hunk_unstage.set_visible(false);
+                self.hunk_discard.set_visible(false);
+            }
+        }
+    }
+}
+
+/// GitHub-tab After header only. History, binary, and empty diffs stay hidden.
+#[must_use]
+pub(crate) fn hunk_bar_visible(github_tab: bool, binary: bool, hunk_count: usize) -> bool {
+    github_tab && !binary && hunk_count > 0
+}
+
+#[must_use]
+pub(crate) fn discard_hunk_heading() -> &'static str {
+    "Discard this hunk?"
+}
+
+#[must_use]
+pub(crate) fn discard_hunk_body(path: &str) -> String {
+    format!(
+        "This restores this part of {path} to its last saved state. Other unsaved edits in the file are kept."
+    )
+}
+
+#[derive(Clone, Copy)]
+enum PreviewHunkVerb {
+    Stage,
+    Unstage,
+    Discard,
+}
+
+fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name(icon)
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text(tooltip)
+        .css_classes(["flat"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+    button
+}
+
+fn confirm_discard_hunk(
+    pane: &PreviewPane,
+    reload: &HistoryReload,
+    trigger: &impl gtk::glib::prelude::IsA<gtk::Widget>,
+) {
+    let Some(path) = pane.current_path.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(discard_hunk_heading())
+        .body(discard_hunk_body(&path))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            pane,
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "discard" {
+                    return;
+                }
+                apply_preview_hunk(&pane, &reload, PreviewHunkVerb::Discard);
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+fn apply_preview_hunk(pane: &PreviewPane, reload: &HistoryReload, verb: PreviewHunkVerb) {
+    let Some(repo) = pane.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = pane.current_path.borrow().clone() else {
+        return;
+    };
+    let Some(side) = pane.hunk_side.get() else {
+        return;
+    };
+    let allowed = match verb {
+        PreviewHunkVerb::Stage | PreviewHunkVerb::Discard => side == git::StatusSide::Unstaged,
+        PreviewHunkVerb::Unstage => side == git::StatusSide::Staged,
+    };
+    if !allowed {
+        return;
+    }
+    let index = pane.hunk_index.get();
+    let result = match verb {
+        PreviewHunkVerb::Stage => git::stage_hunk(&repo, Path::new(&rel), index),
+        PreviewHunkVerb::Unstage => git::unstage_hunk(&repo, Path::new(&rel), index),
+        PreviewHunkVerb::Discard => git::discard_hunk(&repo, Path::new(&rel), index),
+    };
+    match result {
+        Ok(()) => {
+            refresh_changes(reload);
+            reselect_change_preview(reload);
+        }
+        Err(err) => {
+            let message = match verb {
+                PreviewHunkVerb::Discard => format!("Could not discard hunk: {err}"),
+                PreviewHunkVerb::Stage | PreviewHunkVerb::Unstage => {
+                    format!("Could not update index: {err}")
+                }
+            };
+            reload.overlay.add_toast(adw::Toast::new(&message));
+        }
+    }
 }
 
 pub(crate) fn apply_guessed_language(
@@ -318,9 +535,37 @@ pub(crate) fn build_preview_pane(
         current_path,
         move |button| open_worktree_file(button, &opened_repo, &current_path)
     ));
+    let hunk_label = gtk::Label::builder()
+        .label("Hunk 1 of 1")
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let hunk_prev = hunk_icon_button("go-up-symbolic", "Previous hunk");
+    let hunk_next = hunk_icon_button("go-down-symbolic", "Next hunk");
+    let hunk_stage = hunk_icon_button("list-add-symbolic", "Stage hunk");
+    let hunk_unstage = hunk_icon_button("list-remove-symbolic", "Unstage hunk");
+    let hunk_discard = hunk_icon_button("edit-undo-symbolic", "Discard hunk");
+    hunk_prev.set_sensitive(false);
+    hunk_next.set_sensitive(false);
+    hunk_stage.set_visible(false);
+    hunk_unstage.set_visible(false);
+    hunk_discard.set_visible(false);
+    let hunk_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    hunk_bar.add_css_class("preview-hunk-bar");
+    hunk_bar.set_valign(gtk::Align::Center);
+    hunk_bar.set_visible(false);
+    hunk_bar.append(&hunk_label);
+    hunk_bar.append(&hunk_prev);
+    hunk_bar.append(&hunk_next);
+    hunk_bar.append(&hunk_stage);
+    hunk_bar.append(&hunk_unstage);
+    hunk_bar.append(&hunk_discard);
+    let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    after_trailing.set_valign(gtk::Align::Center);
+    after_trailing.append(&hunk_bar);
+    after_trailing.append(&open_button);
     let (before_col, before_header) = labeled_pane("Before", &before_scroll, None);
     let (after_col, after_header) =
-        labeled_pane("After", &after_scroll, Some(open_button.upcast_ref()));
+        labeled_pane("After", &after_scroll, Some(after_trailing.upcast_ref()));
     let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     header_heights.add_widget(&before_header);
     header_heights.add_widget(&after_header);
@@ -376,6 +621,17 @@ pub(crate) fn build_preview_pane(
         align,
         opened_repo,
         open_button,
+        hunk_bar,
+        hunk_label,
+        hunk_prev,
+        hunk_next,
+        hunk_stage,
+        hunk_unstage,
+        hunk_discard,
+        hunk_index: Rc::new(Cell::new(0)),
+        hunk_count: Rc::new(Cell::new(0)),
+        hunk_side: Rc::new(Cell::new(None)),
+        hunk_bound: Rc::new(Cell::new(false)),
         current_path,
         last_sides: Rc::new(RefCell::new(None)),
         line_change_only: Rc::new(Cell::new(
@@ -978,4 +1234,29 @@ pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
         }
     };
     buffer.apply_tag(&tag, &start, &end);
+}
+
+#[cfg(test)]
+mod hunk_chrome_tests {
+    use super::{discard_hunk_body, discard_hunk_heading, hunk_bar_visible};
+
+    #[test]
+    fn hunk_bar_visible_only_github_text_with_hunks() {
+        assert!(hunk_bar_visible(true, false, 1));
+        assert!(hunk_bar_visible(true, false, 3));
+        assert!(!hunk_bar_visible(false, false, 2));
+        assert!(!hunk_bar_visible(true, true, 2));
+        assert!(!hunk_bar_visible(true, false, 0));
+        assert!(!hunk_bar_visible(false, true, 0));
+    }
+
+    #[test]
+    fn discard_hunk_copy_names_path_not_index() {
+        assert_eq!(discard_hunk_heading(), "Discard this hunk?");
+        let body = discard_hunk_body("src/main.rs");
+        assert!(body.contains("src/main.rs"));
+        assert!(body.contains("last saved state"));
+        assert!(body.contains("Other unsaved edits"));
+        assert!(!body.contains("index"));
+    }
 }

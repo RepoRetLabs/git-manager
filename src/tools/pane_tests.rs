@@ -884,6 +884,40 @@ fn github_tab_edit_in_files_reuses_leave_prompt() {
     assert!(body.contains("PendingLeave::OpenInFiles"));
 }
 
+#[test]
+fn github_tab_preview_hunk_actions_from_after_header() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("git::stage_hunk"));
+    assert!(WINDOW.contains("git::unstage_hunk"));
+    assert!(WINDOW.contains("git::discard_hunk"));
+    assert!(WINDOW.contains("preview-hunk-bar"));
+    assert!(WINDOW.contains("fn confirm_discard_hunk"));
+    assert!(WINDOW.contains("fn set_hunk_chrome"));
+    assert!(WINDOW.contains("fn clear_hunk_chrome"));
+    let chrome = WINDOW
+        .find("pub(crate) fn show_change_sides")
+        .expect("show_change_sides");
+    let github = &WINDOW[chrome..chrome + 1200];
+    assert!(github.contains("git::list_hunks"));
+    assert!(github.contains("set_hunk_chrome"));
+    assert!(github.contains("bind_hunk_actions"));
+    let history = WINDOW
+        .find("Ok(sides) => reload.preview.show_sides(&sides)")
+        .expect("history show_sides");
+    let around = &WINDOW[history.saturating_sub(80)..history + 120];
+    assert!(!around.contains("set_hunk_chrome"));
+    let discard = WINDOW
+        .find("fn confirm_discard_hunk")
+        .expect("confirm_discard_hunk");
+    let dialog = &WINDOW[discard..discard + 900];
+    assert!(dialog.contains("if response != \"discard\""));
+    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("ResponseAppearance::Destructive"));
+    assert!(WINDOW.contains("Discard this hunk?"));
+    assert!(WINDOW.contains("change-stage"));
+    assert!(WINDOW.contains("fn confirm_discard_unstaged"));
+}
+
 /// T10: Change-row primary click still loads Before/After; Edit is a separate button.
 #[test]
 fn github_tab_row_click_still_shows_change_sides() {

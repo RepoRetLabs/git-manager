@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
-description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Files landing, GitHub-tab discard unstaged, GitHub-tab Edit in Files, per-repo view isolation and file scroll, markdown Split scroll-sync, Ctrl+O ring, Tools VTE context menu, Ctrl+Shift+W close tab, Switch session Ctrl+= MRU hold-to-cycle, task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.37"
+description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Files landing, GitHub-tab discard unstaged, GitHub-tab hunk Stage/Unstage/Discard on After, GitHub-tab Edit in Files, per-repo view isolation and file scroll, markdown Split scroll-sync, Ctrl+O ring, Tools VTE context menu, Ctrl+Shift+W close tab, Switch session Ctrl+= MRU hold-to-cycle, task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
+version: "0.1.38"
 status: current
 audience:
   - developers
@@ -82,7 +82,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 | Tab | Role |
 |-----|------|
 | **Files** | Worktree tree (not `.git`). Click a file for the single-pane editor (`./<rel>`). Markdown defaults to Split (Viewer + Editor); **Preferences → Synchronize scrolling** (GSettings `scroll-sync`, default on) keeps both panes on the same heading span. **Index** (header button left of Save, Ctrl+I, GSettings `show-index`, default off) lists headings beside Viewer/Split and slides with the same overlay spring as Tools; clicking a row places it at 20% in both visible panes. When the markdown Preview is at least 640px wide and Tools is closed, Index is a panel (Preview shrinks). Split uses the Viewer half of the work page. When Tools is open or Preview is narrower, Index is a temporary overlay over Preview and hides 200ms after the pointer enters Preview/Editor or leaves Index. Create/delete/copy/paste/rename/drop are jailed off `.git` |
-| **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Unstaged rows: confirmed **Discard unstaged** (worktree ← index; untracked file is deleted). Click a path for Before/After. **Edit in Files** on unstaged and staged rows switches to Files, expands folders to that path, selects the file, and opens it (not After-bar Open). Merge helper: ours/theirs/result, confirmed write |
+| **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Unstaged rows: confirmed **Discard unstaged** (worktree ← index; untracked file is deleted). Click a path for Before/After. After header (not History): **Stage hunk** / **Unstage hunk** (no confirm) and confirmed **Discard hunk** when that file has git hunks. Whole-file + / − / Discard unstaged stay on the row. **Edit in Files** on unstaged and staged rows switches to Files, expands folders to that path, selects the file, and opens it (not After-bar Open). Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 
 A repository opens on **Files**. Live refresh does not change the tab. Switching repository or Tools session restores that worktree's last tab, file, and that file's vertical scroll; they do not carry over from the previous repo. History commits load when that tab is shown (not on every session switch). A pending dot on the GitHub tab means uncommitted work while another tab is showing. Conflicts still open the merge helper.

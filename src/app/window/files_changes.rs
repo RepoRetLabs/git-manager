@@ -1065,10 +1065,40 @@ pub(crate) fn show_change_sides(
         .cursor
         .replace(Some((path.to_string(), side)));
     match git::load_worktree_sides(&repo, Path::new(path), side) {
-        Ok(sides) => reload.preview.show_sides(&sides),
+        Ok(sides) => {
+            reload.preview.show_sides(&sides);
+            match git::list_hunks(&repo, Path::new(path), side) {
+                Ok(listed) => reload.preview.set_hunk_chrome(side, &listed),
+                Err(err) => {
+                    reload.preview.clear_hunk_chrome();
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not list hunks: {err}")));
+                }
+            }
+            reload.preview.bind_hunk_actions(reload);
+        }
         Err(err) => reload
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
+    }
+}
+
+pub(crate) fn reselect_change_preview(reload: &HistoryReload) {
+    let Some((path, side)) = reload.changes.current.borrow().clone() else {
+        return;
+    };
+    let list = match side {
+        git::StatusSide::Unstaged => &reload.changes.unstaged,
+        git::StatusSide::Staged => &reload.changes.staged,
+    };
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if change_row_path(&row).as_deref() == Some(path.as_str()) {
+            show_change_sides(reload, &path, side, &row);
+            return;
+        }
+        i += 1;
     }
 }
 
