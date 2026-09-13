@@ -231,16 +231,16 @@ Defer per-phase implementation trackers until that phase is `active`. Ordered co
 
 Fill **only** the phase that is `active` on the board.
 
-### P0
+### P1
 
 | Field | Value |
 |-------|--------|
-| **Current state** | GitHub tab is whole-file stage/commit (M1). No discard, stash, hunk apply, soft undo, or Files path log. |
-| **Issue** | No registered program; implementation would start only in chat. |
-| **Fix** | This annex + workboard primary `local-v1`; P0 `active`; P1–P7 `open`. |
-| **Allow** | `docs/plan/local-v1/`, `docs/WORKBOARD.md`, `docs/plan/README.md`, `docs/README.md`, `kit/RULES.md` map row, PLAN-CONCEPT Next pointer |
-| **Deny** | Product `.rs`, SECURITY/CLI-GUIDE verb tables (those ship with P1+) |
-| **Exit** | Board Optional annex points here; Next phase **P0**; author checklist; no Domain A/B |
+| **Current state** | Whole-file stage/unstage/commit. No discard. Editor Discard is buffer-only. |
+| **Issue** | User cannot put an unstaged file back to the index (or delete untracked) from the GitHub tab. |
+| **Fix** | `discard_unstaged`: worktree ← index (`CheckoutBuilder` force + `disable_filters`); untracked unlink; refuse `.git` and conflicts. Confirm `AlertDialog` on the unstaged row. Two commits: git+tests, then window+L4. |
+| **Allow** | `src/git/discard.rs`, `src/git/mod.rs`, `src/git/tests.rs`, `src/git/README.md`, src-map, RULES leaf; then `files_changes.rs` (+ WINDOW_ORACLE); SECURITY, CLI-GUIDE, CHANGELOG, README, `data/git-mgr.1` |
+| **Deny** | Hunks, stash, reset, Files jump, `src/github/`, `restore.rs` Hard, Remote/fetch/commit |
+| **Exit** | T1–T7, T29–T30; Domain A/B + `cargo test --all-targets` |
 
 ---
 

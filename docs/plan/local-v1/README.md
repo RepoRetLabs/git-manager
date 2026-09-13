@@ -27,7 +27,7 @@ last_updated: "2026-09-13"
 |-------|--------|
 | **Program id** | `local-v1` |
 | **Status** | `active` |
-| **Next phase** | **P0** — must match the board `active` row (same change set) |
+| **Next phase** | **P1** — must match the board `active` row (same change set) |
 | **L4 owners to update on ship** | `SECURITY.md` · `CLI-GUIDE.md` · `CHANGELOG.md` · `README.md` · `data/git-mgr.1` · `kit/RULES.md` (new git leaves) · `src/git/README.md` · src-map |
 
 ## Contents of this annex
