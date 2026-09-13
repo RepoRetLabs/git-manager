@@ -9,14 +9,45 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::git::FileSides;
+use crate::git::{FileSides, StatusSide};
 
 /// Inner tab on the left pane. Labels are Files / GitHub / History.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum RepoTab {
+    #[default]
     Repository,
     Commits,
     History,
+}
+
+/// Per-worktree Files | GitHub | History place. Isolated across repo switches.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoView {
+    pub tab: RepoTab,
+    pub tree_file: Option<PathBuf>,
+    pub tree_cursor: Option<PathBuf>,
+    pub expanded: Vec<PathBuf>,
+    pub github_file: Option<(String, StatusSide)>,
+    pub history_commit: Option<usize>,
+    pub history_file: Option<usize>,
+    pub clipboard: Vec<PathBuf>,
+}
+
+#[must_use]
+pub fn repo_view_default() -> RepoView {
+    RepoView::default()
+}
+
+/// Snapshot/restore when leaving one worktree for a different one.
+#[must_use]
+pub fn repo_view_should_isolate(previous: Option<&Path>, next: &Path) -> bool {
+    previous.is_some_and(|prev| prev != next)
+}
+
+/// Stored tab for a returning visit; Files when this worktree has no snapshot.
+#[must_use]
+pub fn repo_view_tab(stored: Option<&RepoView>) -> RepoTab {
+    stored.map_or(RepoTab::Repository, |view| view.tab)
 }
 
 /// Files tab (worktree tree). Internal variant stays `RepoTab::Repository`.

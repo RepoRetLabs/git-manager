@@ -629,6 +629,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_picker_loaded: Rc::new(Cell::new(false)),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
+        repo_views: Rc::new(RefCell::new(HashMap::new())),
         stored: commits.clone(),
         expanders: expanders.clone(),
         preview: preview.clone(),

@@ -47,6 +47,51 @@ fn t2_live_repo_tab_keeps_current() {
 }
 
 #[test]
+fn repo_view_isolates_other_worktree_only() {
+    let a = PathBuf::from("/a");
+    let b = PathBuf::from("/b");
+    assert!(!repo_view_should_isolate(None, &a));
+    assert!(!repo_view_should_isolate(Some(&a), &a));
+    assert!(repo_view_should_isolate(Some(&a), &b));
+    assert_eq!(repo_view_tab(None), RepoTab::Repository);
+    assert_eq!(repo_view_default().tab, RepoTab::Repository);
+    let stored = RepoView {
+        tab: RepoTab::History,
+        tree_file: Some(PathBuf::from("README.md")),
+        ..RepoView::default()
+    };
+    assert_eq!(repo_view_tab(Some(&stored)), RepoTab::History);
+    assert_eq!(stored.tree_file, Some(PathBuf::from("README.md")));
+}
+
+#[test]
+fn repo_switch_captures_and_restores_view() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("pub(crate) fn load_history")
+        .expect("load_history");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("pub(crate) fn reload_history_scope")
+        .unwrap_or(3500);
+    let body = &rest[..end];
+    assert!(body.contains("repo_view_should_isolate"));
+    assert!(body.contains("capture_repo_view"));
+    assert!(body.contains("reset_repo_view"));
+    assert!(body.contains("restore_repo_view"));
+    assert!(WINDOW.contains("fn capture_repo_view"));
+    assert!(WINDOW.contains("fn reset_repo_view"));
+    assert!(WINDOW.contains("fn restore_repo_view"));
+    assert!(WINDOW.contains("repo_views"));
+    let reset = WINDOW.find("fn reset_repo_view").expect("reset_repo_view");
+    let reset_body = &WINDOW[reset..reset + 900];
+    assert!(
+        reset_body.contains("editor") && reset_body.contains("show_none"),
+        "repo switch must drop the previous worktree buffer"
+    );
+}
+
+#[test]
 fn t3_tab_labels_are_files_github_history() {
     assert_eq!(TAB_FILES, "Files");
     assert_eq!(TAB_GITHUB, "GitHub");

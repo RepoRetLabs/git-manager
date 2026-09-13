@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
-description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Files landing, markdown Split scroll-sync, Ctrl+O ring, Tools VTE context menu, Ctrl+Shift+W close tab, Switch session complete-first, task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.28"
+description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Files landing, per-repo view isolation, markdown Split scroll-sync, Ctrl+O ring, Tools VTE context menu, Ctrl+Shift+W close tab, Switch session complete-first, task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
+version: "0.1.29"
 status: current
 audience:
   - developers
@@ -85,7 +85,7 @@ After a repository is open: **Files \| GitHub \| History** (F9 / Ctrl+[ shows or
 | **GitHub** | Unstaged / staged / conflicts, composer, confirmed commit. Click a path for Before/After. Merge helper: ours/theirs/result, confirmed write |
 | **History** | Commit expander list, Before/After, Restore (confirmed, one local branch) |
 
-A repository opens on **Files**. Live refresh does not change the tab: it keeps the last active tab and, on Files, the last selected file. A pending dot on the GitHub tab means uncommitted work while another tab is showing. Conflicts still open the merge helper.
+A repository opens on **Files**. Live refresh does not change the tab. Switching repository or Tools session restores that worktree's last tab and file; they do not carry over from the previous repo. A pending dot on the GitHub tab means uncommitted work while another tab is showing. Conflicts still open the merge helper.
 
 The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or fetch).
 

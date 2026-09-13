@@ -13,6 +13,7 @@ use super::*;
 use crate::git::{self};
 use crate::github::{self};
 use crate::recents;
+use crate::workdir;
 
 use super::session::HistoryReload;
 pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
@@ -380,9 +381,18 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     };
     match commits {
         Ok(commits) => {
-            reload.preview.show_none();
             let previous = reload.opened_repo.borrow().clone();
+            let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
+            if isolate {
+                if let Some(prev) = previous.as_ref() {
+                    capture_repo_view(reload, prev);
+                }
+            }
             *reload.opened_repo.borrow_mut() = Some(path.clone());
+            if isolate {
+                reset_repo_view(reload);
+            }
+            reload.preview.show_none();
             recents::remember(reload.settings.as_ref(), &path);
             reload.path_button.set_active(false);
             update_path_button(reload);
@@ -396,8 +406,11 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
             let mode = status
                 .as_ref()
                 .map(git::WorktreeStatus::default_sidebar_mode)
-                .unwrap_or(git::SidebarMode::History);
+                .unwrap_or(git::SidebarMode::Changes);
             apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
+            if isolate || previous.is_none() {
+                restore_repo_view(reload, &path);
+            }
             sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
         }
         Err(err) => {

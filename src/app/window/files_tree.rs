@@ -19,10 +19,88 @@ use crate::pane::{self, ToolsPaneMode};
 use crate::workdir;
 
 use super::session::HistoryReload;
+pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
+    let mut expanded: Vec<PathBuf> = reload.changes.expanded.borrow().iter().cloned().collect();
+    expanded.sort();
+    let history = reload.history_cursor.get();
+    let view = workdir::RepoView {
+        tab: reload.changes.tab.get(),
+        tree_file: reload.changes.tree_current.borrow().clone(),
+        tree_cursor: reload.changes.tree_cursor.borrow().clone(),
+        expanded,
+        github_file: reload.changes.current.borrow().clone(),
+        history_commit: history.map(|cursor| cursor.commit),
+        history_file: history.and_then(|cursor| cursor.file),
+        clipboard: reload.changes.clipboard.borrow().clone(),
+    };
+    reload
+        .repo_views
+        .borrow_mut()
+        .insert(repo.to_path_buf(), view);
+}
+
+pub(crate) fn reset_repo_view(reload: &HistoryReload) {
+    reload.changes.last.replace(None);
+    reload.changes.current.replace(None);
+    reload.changes.cursor.replace(None);
+    reload.changes.tab.set(workdir::RepoTab::Repository);
+    reload.changes.tab_user.set(false);
+    reload.changes.expanded.borrow_mut().clear();
+    reload.changes.tree_current.replace(None);
+    reload.changes.tree_cursor.replace(None);
+    reload.changes.tree_rows.replace(Vec::new());
+    reload.changes.tree_index.replace(Vec::new());
+    reload.changes.clipboard.replace(Vec::new());
+    if !reload.changes.tree_filter.text().is_empty() {
+        reload.changes.tree_filter.set_text("");
+    }
+    reload.history_cursor.set(None);
+    if let Some(row) = reload.selected_file.borrow_mut().take() {
+        row.remove_css_class("selected");
+    }
+    reload.preview.show_none();
+    reload
+        .editor
+        .show_none("Select a file", "Choose a path in the repository tree.");
+}
+
+pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
+    let Some(view) = reload.repo_views.borrow().get(repo).cloned() else {
+        return;
+    };
+    *reload.changes.expanded.borrow_mut() = view.expanded.iter().cloned().collect();
+    reload.changes.tree_current.replace(view.tree_file.clone());
+    reload.changes.tree_cursor.replace(view.tree_cursor.clone());
+    reload.changes.clipboard.replace(view.clipboard.clone());
+    reload.changes.current.replace(view.github_file.clone());
+    reload.changes.cursor.replace(view.github_file.clone());
+    show_repo_tab(reload, workdir::repo_view_tab(Some(&view)), false);
+    if view.tab == workdir::RepoTab::History {
+        if let Some(commit) = view.history_commit {
+            if view.history_file.is_some() {
+                if let Some(expander) = reload.expanders.borrow().get(commit) {
+                    expander.set_expanded(true);
+                }
+            }
+            apply_history_cursor(
+                reload,
+                HistoryCursor {
+                    commit,
+                    file: view.history_file,
+                },
+                view.history_file.is_some(),
+            );
+        }
+    }
+}
+
 /// Return to the empty canvas. The window and path button stay.
 pub(crate) fn unload_repository(reload: &HistoryReload) {
     if reload.opened_repo.borrow().is_none() {
         return;
+    }
+    if let Some(repo) = reload.opened_repo.borrow().clone() {
+        capture_repo_view(reload, &repo);
     }
     reload.monitors.borrow_mut().clear();
     if let Some(id) = reload.debounce.borrow_mut().take() {

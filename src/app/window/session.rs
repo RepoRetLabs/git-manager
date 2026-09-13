@@ -116,6 +116,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_picker_loaded: Rc<Cell<bool>>,
     pub(crate) settings: Option<gio::Settings>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
+    /// Last Files | GitHub | History place per worktree (this window).
+    pub(crate) repo_views: Rc<RefCell<HashMap<PathBuf, workdir::RepoView>>>,
     pub(crate) stored: Rc<RefCell<Vec<CommitInfo>>>,
     pub(crate) expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     pub(crate) preview: PreviewPane,
