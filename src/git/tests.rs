@@ -2372,3 +2372,157 @@ fn stash_leaf_has_no_remote_fetch_or_commit_index() {
     assert!(!SRC.contains("commit_index"));
     assert!(!SRC.contains("set_head"));
 }
+
+#[test]
+fn t19_soft_undo_keeps_index_and_worktree() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    stage_path(tmp.path(), Path::new("extra.txt")).expect("stage");
+    let repo = open_repository(tmp.path()).expect("open");
+    let parent = repo.head().expect("head").peel_to_commit().expect("commit");
+    let parent_id = parent.id();
+    let grandparent = parent.parent(0).expect("grandparent").id();
+    drop(parent);
+    drop(repo);
+    commit_index(tmp.path(), "add extra").expect("commit");
+    let readiness = classify_push_readiness(tmp.path()).expect("readiness");
+    assert!(
+        matches!(readiness, PushReadiness::NoUpstream { .. }),
+        "{readiness:?}"
+    );
+
+    soft_undo_last_commit(tmp.path()).expect("undo");
+
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let head = repo.head().expect("head").peel_to_commit().expect("head");
+    assert_eq!(head.id(), parent_id);
+    assert_eq!(head.parent(0).expect("parent").id(), grandparent);
+    let reflog = repo.reflog("HEAD").expect("reflog");
+    let last = reflog.get(0).expect("reflog entry");
+    assert!(last.message().filter(|msg| !msg.is_empty()).is_some());
+    drop(head);
+    drop(repo);
+
+    let status = load_status(tmp.path()).expect("status");
+    let extra = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "extra.txt")
+        .expect("extra staged");
+    assert_eq!(extra.staged, Some(StatusKind::Added));
+    assert_eq!(extra.unstaged, None);
+    assert_eq!(
+        fs::read(tmp.path().join("extra.txt")).expect("worktree"),
+        b"new\n"
+    );
+}
+
+#[test]
+fn t20_soft_undo_refuses_published_and_invalid_head() {
+    let unborn = tempfile::tempdir().expect("unborn");
+    drop(init_repo(unborn.path()));
+    let err = soft_undo_last_commit(unborn.path()).expect_err("unborn");
+    assert!(err.message().contains("unborn"), "{}", err.message());
+
+    let detached = tempfile::tempdir().expect("detached");
+    let repo = build_fixture(detached.path());
+    let tip = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.set_head_detached(tip.id()).expect("detach");
+    drop(tip);
+    drop(repo);
+    let err = soft_undo_last_commit(detached.path()).expect_err("detached");
+    assert!(err.message().contains("detached"), "{}", err.message());
+
+    let root = tempfile::tempdir().expect("root");
+    let repo = init_repo(root.path());
+    set_identity(&repo);
+    write_commit(&repo, &FIXTURE_OLDEST_FIRST[0], None);
+    drop(repo);
+    let err = soft_undo_last_commit(root.path()).expect_err("root");
+    assert!(err.message().contains("parent"), "{}", err.message());
+
+    let (_origin, _parent, dest) = clone_fixture();
+    let even = classify_push_readiness(&dest).expect("even");
+    assert!(matches!(even, PushReadiness::Even { .. }), "{even:?}");
+    let err = soft_undo_last_commit(&dest).expect_err("even");
+    assert!(
+        err.message().contains("published") || err.message().contains("upstream"),
+        "{}",
+        err.message()
+    );
+
+    let (origin_b, _parent_b, dest_b) = clone_fixture();
+    extra_commit(origin_b.path(), "origin behind", "behind\n", 1_800_001_000);
+    fetch_remote(&dest_b, "origin", None).expect("fetch behind");
+    let behind = classify_push_readiness(&dest_b).expect("behind");
+    assert!(matches!(behind, PushReadiness::Behind { .. }), "{behind:?}");
+    let err = soft_undo_last_commit(&dest_b).expect_err("behind");
+    assert!(
+        err.message().contains("published") || err.message().contains("upstream"),
+        "{}",
+        err.message()
+    );
+
+    let (origin_d, _parent_d, dest_d) = clone_fixture();
+    extra_commit(&dest_d, "local diverge", "diverge-local\n", 1_800_001_060);
+    extra_commit(
+        origin_d.path(),
+        "origin diverge",
+        "diverge-origin\n",
+        1_800_001_120,
+    );
+    fetch_remote(&dest_d, "origin", None).expect("fetch diverge");
+    let diverged = classify_push_readiness(&dest_d).expect("diverged");
+    assert!(
+        matches!(diverged, PushReadiness::Diverged { .. }),
+        "{diverged:?}"
+    );
+    let err = soft_undo_last_commit(&dest_d).expect_err("diverged");
+    assert!(
+        err.message().contains("published") || err.message().contains("upstream"),
+        "{}",
+        err.message()
+    );
+
+    let merge = tempfile::tempdir().expect("merge");
+    drop(two_file_merge_conflict(merge.path()));
+    let err = soft_undo_last_commit(merge.path()).expect_err("merge");
+    assert!(err.message().contains("merge"), "{}", err.message());
+}
+
+#[test]
+fn t21_soft_undo_allows_ahead() {
+    let (_origin, _parent, dest) = clone_fixture();
+    let parent_id = open_repository(&dest)
+        .expect("open")
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    extra_commit(&dest, "local ahead", "ahead\n", 1_800_001_180);
+    let ahead = classify_push_readiness(&dest).expect("ahead");
+    assert!(matches!(ahead, PushReadiness::Ahead { .. }), "{ahead:?}");
+
+    soft_undo_last_commit(&dest).expect("undo ahead");
+
+    let repo = open_repository(&dest).expect("reopen");
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    assert_eq!(head.id(), parent_id);
+}
+
+#[test]
+fn t22_reset_leaf_is_not_restore_hard() {
+    const RESET: &str = include_str!("reset.rs");
+    const RESTORE: &str = include_str!("restore.rs");
+    assert!(!RESET.contains("Hard"));
+    assert!(!RESET.contains("restore_branch"));
+    assert!(!RESET.contains("Remote"));
+    assert!(!RESET.contains("fetch"));
+    assert!(!RESET.contains("commit_index"));
+    assert!(!RESET.contains("set_head"));
+    assert!(RESTORE.contains("ResetType::Hard"));
+}

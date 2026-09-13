@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.109"
+version: "2.7.110"
 status: current
 audience:
   - developers
@@ -165,6 +165,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree discard leaf | `src/git/discard.rs` — unstaged worktree restore from the index (no index write) |
 | Hunk leaf | `src/git/hunk.rs` — git2 hunk list; stage, unstage, and discard one hunk |
 | Stash leaf | `src/git/stash.rs` — git2 stash save (include untracked), list, pop, and drop |
+| Reset leaf | `src/git/reset.rs` — soft undo last unpublished commit |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
@@ -342,6 +343,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.110 | Map reset leaf (`src/git/reset.rs`) (2026-09-13) |
 | 2.7.109 | Map stash leaf (`src/git/stash.rs`) (2026-09-13) |
 | 2.7.108 | Map hunk leaf (`src/git/hunk.rs`) (2026-09-13) |
 | 2.7.107 | Map worktree discard leaf (`src/git/discard.rs`) (2026-09-13) |

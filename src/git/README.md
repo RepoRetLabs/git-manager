@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
-description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, hunk, stash, remote, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.2"
+description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
+version: "1.2.3"
 status: current
 audience:
   - developers
@@ -35,8 +35,9 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |
 | `stash.rs` | git2 stash save (staged paths only), list with files, pop, and drop |
 | `remote.rs` | Remotes, fetch, push, pull, clone, origin |
+| `reset.rs` | Soft undo last unpublished commit |
 | `restore.rs` | Restore local branch to a commit |
-| `tests.rs` | git2 walk/status/restore/commit/discard/hunk/stash tests (`#[cfg(test)]`) |
+| `tests.rs` | git2 walk/status/restore/commit/discard/hunk/stash/reset tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 

@@ -25,6 +25,8 @@
 //! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
 //! paths only; [`load_stash_file_sides`] previews a stash path;
 //! [`stash_pop`] and [`stash_drop`] apply or remove one stash.
+//! [`soft_undo_last_commit`] moves HEAD to the first parent and keeps the
+//! undone tree staged (unpublished tips only).
 
 mod align;
 mod commit;
@@ -32,6 +34,7 @@ mod conflict;
 mod discard;
 mod hunk;
 mod remote;
+mod reset;
 mod resolve;
 mod restore;
 mod stash;
@@ -44,6 +47,8 @@ pub use conflict::*;
 pub use discard::*;
 pub use hunk::*;
 pub use remote::*;
+#[allow(unused_imports)] // GitHub-tab confirm is the later P5 commit.
+pub use reset::*;
 pub use resolve::*;
 pub use restore::*;
 pub use stash::*;

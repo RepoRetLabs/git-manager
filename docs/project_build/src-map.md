@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.9"
+version: "1.1.10"
 status: current
 audience:
   - ai-agents
@@ -38,7 +38,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/app/preferences.rs` | Preferences dialog |
 | `src/app/theme.rs` | Light / follow / dark |
 | `src/app/window/` | Noun leaves: spawn in `mod.rs` (≲ 800); picker, sidebar, composer, files_*, github_*, history, tools, session_bind |
-| `src/git/` | align, resolve, walk, status, commit, conflict, discard, hunk, stash, remote, restore |
+| `src/git/` | align, resolve, walk, status, commit, conflict, discard, hunk, stash, remote, reset, restore |
 | `src/github/` | OAuth, secret, repo list, pull, issue, clone, chrome leaves |
 | `src/worktree/workdir.rs` | Jailed tree writes |
 | `src/worktree/editor.rs` | Files-tab EditorPane, jailed Save/Discard |
@@ -85,6 +85,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.10 | `src/git/reset.rs` soft undo last unpublished commit (2026-09-13) |
 | 1.1.9 | `src/git/stash.rs` git2 stash save/list/pop/drop (2026-09-13) |
 | 1.1.8 | `src/git/hunk.rs` git2 hunk stage/unstage/discard (2026-09-13) |
 | 1.1.7 | `src/git/discard.rs` unstaged worktree restore (2026-09-13) |
