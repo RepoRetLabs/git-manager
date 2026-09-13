@@ -108,6 +108,13 @@ pub fn tools_escape_hides(mode: ToolsPaneMode, in_tools: bool) -> bool {
     in_tools && mode == ToolsPaneMode::Temporary
 }
 
+/// Adwaita expands a lone tab across the bar and drops its pill (`.single-tab`).
+/// Keep the tab sized to its title so one open tab still looks like a tab.
+#[must_use]
+pub fn tools_tab_bar_expand_tabs() -> bool {
+    false
+}
+
 /// Focus is inside the Tools pane (VTE, tab bar, or the pane chrome).
 #[must_use]
 pub fn tools_input_owns_keys(css_name: &str, css_classes: &[&str]) -> bool {

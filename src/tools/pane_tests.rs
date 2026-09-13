@@ -303,6 +303,14 @@ fn tools_maximize_uses_focus_legacy_systray() {
             .expect("install")];
     assert!(css.contains("button.tools-maximize:not(:checked) image"));
     assert!(css.contains("-gtk-icon-transform: scaleX(-1)"));
+    assert!(
+        css.contains("tabbox.single-tab tab"),
+        "Adwaita drops the tab pill for one page; Tools must paint it"
+    );
+    assert!(
+        !css.contains("background: none"),
+        "single-tab override must restore the selected-tab fill"
+    );
     let actions =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
     let path = actions.join("focus-legacy-systray-symbolic.svg");
@@ -439,6 +447,14 @@ fn tools_escape_hides_only_temporary_when_focused() {
     assert!(!tools_escape_hides(ToolsPaneMode::Temporary, false));
     assert!(!tools_escape_hides(ToolsPaneMode::Persistent, true));
     assert!(!tools_escape_hides(ToolsPaneMode::Hidden, true));
+}
+
+#[test]
+fn tools_tab_bar_keeps_a_pill_for_one_tab() {
+    assert!(!tools_tab_bar_expand_tabs());
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("set_expand_tabs(pane::tools_tab_bar_expand_tabs())"));
+    assert!(WINDOW.contains("tabbox.single-tab tab"));
 }
 
 #[test]

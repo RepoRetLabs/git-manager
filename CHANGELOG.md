@@ -17,6 +17,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Tools tab bar keeps a title-sized tab pill when only one tab is open. Adwaita `.single-tab` had dropped the fill, so one tab looked like a bare title.
 - History commit subjects with `&` (and `<`) no longer fail Pango markup. `use-markup` is off on the expander, and the subtitle is set **after** `build()` (gtk-rs construct properties still parse markup). The warning no longer clears the caption.
 - GTK 4.18 now parses Tools pulse and done-glow `@keyframes` (separate `0%` / `50%` / `100%` blocks). Theme CSS uses physical margin/padding/border; ignored `max-width` and `overflow` declarations are gone. Preview measure stays on `AdwClamp`.
 - Unviewed-complete Ctrl+O rings pulse an accent glow: `-gtk-icon-shadow` on the symbolic plus `box-shadow` on a 16px halo box. `GtkImage` does not paint `box-shadow`.

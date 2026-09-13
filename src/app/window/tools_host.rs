@@ -228,6 +228,15 @@ button.tools-sessions-menu.tools-session-busy image {
   color: @accent_color;
   animation: tools-busy-pulse 1.2s ease-in-out infinite;
 }
+.tools-pane-tabs tabbox.single-tab tab {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+.tools-pane-tabs tabbox.single-tab tab:hover {
+  background-color: color-mix(in srgb, currentColor 13%, transparent);
+}
+.tools-pane-tabs tabbox.single-tab tab:active {
+  background-color: color-mix(in srgb, currentColor 19%, transparent);
+}
 ";
 
 pub(crate) fn install_tools_pane_css() {
@@ -345,6 +354,7 @@ pub(crate) fn build_tools_pane() -> (
     bar.add_css_class("tools-pane-tabs");
     bar.set_view(Some(&tabs));
     bar.set_autohide(false);
+    bar.set_expand_tabs(pane::tools_tab_bar_expand_tabs());
     bar.set_hexpand(true);
     bar.set_start_action_widget(Some(&start));
     bar.set_end_action_widget(Some(&sessions_stack));

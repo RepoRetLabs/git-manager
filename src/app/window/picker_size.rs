@@ -1247,6 +1247,11 @@ fn picker_and_tools_css_is_gtk_legal() {
     );
     assert!(pane_css.contains("min-width: 34px"));
     assert!(pane_css.contains("min-height: 34px"));
+    assert!(
+        pane_css.contains("tabbox.single-tab tab"),
+        "one Tools tab must keep the selected-tab fill"
+    );
+    assert!(!pane_css.contains("background: none"));
 }
 
 #[test]
