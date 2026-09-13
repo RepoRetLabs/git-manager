@@ -5,9 +5,11 @@ use std::sync::Once;
 use std::time::Instant;
 
 use adw::prelude::*;
+use gtk::gio;
+use gtk::gio::prelude::ApplicationExt;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, GtkWindowExt, MediaStreamExt, WidgetExt};
 use vte4::prelude::TerminalExt;
 
 use super::*;
@@ -527,6 +529,7 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     reload.tools_busy.borrow_mut().clear();
     reload.tools_output_at.borrow_mut().clear();
     reload.tools_fg_sample.borrow_mut().clear();
+    reload.tools_busy_since.borrow_mut().clear();
     if let Some(id) = reload.tools_busy_tick.borrow_mut().take() {
         id.remove();
     }
@@ -591,6 +594,7 @@ pub(crate) fn forget_tools_tab_serial(reload: &HistoryReload, serial: u32) {
     reload.tools_busy.borrow_mut().remove(&serial);
     reload.tools_output_at.borrow_mut().remove(&serial);
     reload.tools_fg_sample.borrow_mut().remove(&serial);
+    reload.tools_busy_since.borrow_mut().remove(&serial);
 }
 
 pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf> {
@@ -687,7 +691,25 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
             }
         }
     }
-    let changed = *reload.tools_busy.borrow() != next;
+    drop(samples);
+    let prev_busy = reload.tools_busy.borrow().clone();
+    let mut since = reload.tools_busy_since.borrow_mut();
+    for serial in &next {
+        since.entry(*serial).or_insert(now);
+    }
+    let mut completed = Vec::new();
+    for serial in prev_busy.difference(&next) {
+        let live = pids.contains_key(serial);
+        let busy_ms = since
+            .remove(serial)
+            .map(|start| now.saturating_duration_since(start).as_millis())
+            .unwrap_or(0);
+        if process::should_notify_task_complete(true, false, live, busy_ms) {
+            completed.push(*serial);
+        }
+    }
+    drop(since);
+    let changed = prev_busy != next;
     *reload.tools_busy.borrow_mut() = next;
     if changed {
         sync_library_session_dots(reload);
@@ -695,6 +717,63 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
     } else {
         paint_tools_session_busy(reload);
     }
+    if !completed.is_empty() {
+        notify_tools_tasks_complete(reload, &completed);
+    }
+}
+
+fn tools_serial_repo_label(reload: &HistoryReload, serial: u32) -> String {
+    for view in [&reload.tools_tabs, &reload.tools_park] {
+        for i in 0..view.n_pages() {
+            let page = view.nth_page(i);
+            let Some(id) = page.keyword() else {
+                continue;
+            };
+            if pane::tools_tab_id_serial(&id) != Some(serial) {
+                continue;
+            }
+            if let Some(repo) = pane::tools_tab_id_repo(&id) {
+                return recents::basename_label(repo);
+            }
+        }
+    }
+    String::new()
+}
+
+pub(crate) fn notify_tools_tasks_complete(reload: &HistoryReload, serials: &[u32]) {
+    let mut play_sound = false;
+    for serial in serials {
+        let (title, body) =
+            process::task_complete_notice(&tools_serial_repo_label(reload, *serial));
+        let toast = adw::Toast::new(&format!("{title}: {body}"));
+        toast.set_timeout(4);
+        reload.overlay.add_toast(toast);
+        if let Some(app) = reload
+            .overlay
+            .root()
+            .and_then(|root| root.downcast::<gtk::Window>().ok())
+            .and_then(|win| win.application())
+        {
+            let notice = gio::Notification::new(title);
+            notice.set_body(Some(&body));
+            notice.set_icon(&gio::ThemedIcon::new(APP_ICON_SYMBOLIC));
+            app.send_notification(Some(&format!("tools-task-{serial}")), &notice);
+        }
+        play_sound = true;
+    }
+    if play_sound {
+        play_task_complete_sound(reload);
+    }
+}
+
+fn play_task_complete_sound(reload: &HistoryReload) {
+    let path = std::path::Path::new(process::TASK_COMPLETE_SOUND);
+    if !path.is_file() {
+        return;
+    }
+    let media = gtk::MediaFile::for_filename(path);
+    media.play();
+    *reload.tools_complete_media.borrow_mut() = Some(media);
 }
 
 pub(crate) fn ensure_tools_busy_poll(reload: &HistoryReload) {

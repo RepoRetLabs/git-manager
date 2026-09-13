@@ -1150,4 +1150,7 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("tab_command_is_busy"));
     assert!(HOST.contains("tools-session-busy"));
     assert!(HOST.contains("fn collect_tools_busy_repos"));
+    assert!(HOST.contains("fn notify_tools_tasks_complete"));
+    assert!(HOST.contains("TASK_COMPLETE_SOUND"));
+    assert!(PROCESS.contains("should_notify_task_complete"));
 }

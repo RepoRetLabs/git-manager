@@ -39,6 +39,12 @@ pub const TOOLS_IO_BUSY_BYTES: u64 = 256;
 /// Grok CLI inhibit child: `--why=agent turn in progress`.
 pub const GROK_TURN_INHIBIT_WHY: &str = "agent turn in progress";
 
+/// Ignore busy flicker shorter than this before notifying.
+pub const TOOLS_NOTIFY_MIN_BUSY_MS: u32 = 500;
+
+/// Freedesktop task-complete sound (system dir only; never a user path).
+pub const TASK_COMPLETE_SOUND: &str = "/usr/share/sounds/freedesktop/stereo/complete.oga";
+
 /// Never inspect pid 0/1. Linux `PID_MAX_LIMIT` is 2^22.
 pub const PROC_PID_MIN: i32 = 2;
 pub const PROC_PID_MAX: i32 = 4_194_304;
@@ -561,6 +567,31 @@ pub fn tab_command_is_busy(
     (busy, Some(sample))
 }
 
+/// Notify when a task ends and the Tools PTY is still there (not tab close).
+#[must_use]
+pub fn should_notify_task_complete(
+    was_busy: bool,
+    now_busy: bool,
+    pty_live: bool,
+    busy_ms: u128,
+) -> bool {
+    was_busy && !now_busy && pty_live && busy_ms >= u128::from(TOOLS_NOTIFY_MIN_BUSY_MS)
+}
+
+/// Desktop notice: title + body. `repo_label` is a basename only.
+#[must_use]
+pub fn task_complete_notice(repo_label: &str) -> (&'static str, String) {
+    let body = repo_label.trim();
+    (
+        "Task complete",
+        if body.is_empty() {
+            "Tools session".into()
+        } else {
+            body.to_string()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -727,6 +758,19 @@ mod tests {
         assert!(!argv_is_grok_turn_inhibit(&parse_argv(
             b"not-systemd-inhibit\0--who=grok\0--why=agent turn in progress\0"
         )));
+    }
+
+    #[test]
+    fn notifies_only_after_real_busy_with_live_pty() {
+        assert!(should_notify_task_complete(true, false, true, 500));
+        assert!(!should_notify_task_complete(true, false, true, 100));
+        assert!(!should_notify_task_complete(true, false, false, 5000));
+        assert!(!should_notify_task_complete(false, false, true, 5000));
+        assert!(!should_notify_task_complete(true, true, true, 5000));
+        let (title, body) = task_complete_notice(" git-manager ");
+        assert_eq!(title, "Task complete");
+        assert_eq!(body, "git-manager");
+        assert!(TASK_COMPLETE_SOUND.starts_with("/usr/share/sounds/"));
     }
 
     #[test]

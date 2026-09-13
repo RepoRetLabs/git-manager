@@ -13,6 +13,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Ctrl+O repository rows no longer reserve an 8px session-dot slot on the left. The dot still appears when a Tools session is active.
 - Ctrl+O status icons paint again. The suffix starts hidden (so GTK does not map it); refresh now follows the list row instead of `icon.is_mapped()`, which skipped every repository.
 
+#### Added
+
+- When a Tools task finishes (busy→idle, PTY still open), Git Manager shows a desktop notification and toast (repo basename only) and plays the freedesktop `complete` sound so you can hop sessions with Ctrl+= / Ctrl+O.
+
 #### Changed
 
 - Tools busy probe is UI-only and scoped: descendant pids of the app PTY shell, size-capped `/proc` reads, argv-exact Grok inhibit match (`systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`). No `kill`, no `/proc` execution.
