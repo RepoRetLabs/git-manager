@@ -2218,3 +2218,108 @@ fn hunk_leaf_has_no_remote_fetch_or_commit_index() {
     assert!(!SRC.contains("fetch"));
     assert!(!SRC.contains("commit_index"));
 }
+
+fn dirty_tracked_and_untracked(dir: &Path) {
+    std::fs::write(dir.join("note.txt"), "changed\n").expect("modify");
+    std::fs::write(dir.join("extra.txt"), "untracked\n").expect("untracked");
+}
+
+fn head_shorthand(dir: &Path) -> String {
+    open_repository(dir)
+        .expect("open")
+        .head()
+        .expect("head")
+        .shorthand()
+        .expect("branch")
+        .to_string()
+}
+
+#[test]
+fn stash_save_include_untracked_clears_paths() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    let before_branch = head_shorthand(tmp.path());
+    assert!(list_stashes(tmp.path()).expect("list").is_empty());
+    dirty_tracked_and_untracked(tmp.path());
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let oid = stash_save(tmp.path(), "shelf work").expect("save");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+    assert!(!status.entries.iter().any(|entry| entry.path == "extra.txt"));
+    let listed = list_stashes(tmp.path()).expect("list after");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].index, 0);
+    assert_eq!(listed[0].id, oid);
+    assert!(listed[0].message.contains("shelf work"));
+    assert_eq!(head_shorthand(tmp.path()), before_branch);
+    assert_eq!(before_branch, "main");
+}
+
+#[test]
+fn stash_pop_restores_and_drop_shortens() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    dirty_tracked_and_untracked(tmp.path());
+    stash_save(tmp.path(), "first").expect("save");
+    assert!(!tmp.path().join("extra.txt").exists());
+    stash_pop(tmp.path(), 0).expect("pop");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
+        "changed\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("extra.txt")).expect("extra"),
+        "untracked\n"
+    );
+    stash_save(tmp.path(), "again").expect("save again");
+    dirty_tracked_and_untracked(tmp.path());
+    std::fs::write(tmp.path().join("note.txt"), "second\n").expect("second edit");
+    stash_save(tmp.path(), "second").expect("save second");
+    assert_eq!(list_stashes(tmp.path()).expect("two").len(), 2);
+    stash_drop(tmp.path(), 0).expect("drop latest");
+    assert_eq!(list_stashes(tmp.path()).expect("one").len(), 1);
+    stash_drop(tmp.path(), 0).expect("drop last");
+    assert!(list_stashes(tmp.path()).expect("empty").is_empty());
+    let err = stash_pop(tmp.path(), 0).expect_err("empty pop");
+    assert!(err.message().contains("stash"));
+}
+
+#[test]
+fn stash_save_refuses_conflicted_index() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let err = stash_save(tmp.path(), "nope").expect_err("conflicted");
+    assert!(err.message().contains("conflict"));
+    assert!(list_stashes(tmp.path()).expect("no stash").is_empty());
+}
+
+#[test]
+fn stash_leaf_has_no_remote_fetch_or_commit_index() {
+    const SRC: &str = include_str!("stash.rs");
+    assert!(!SRC.contains("Remote"));
+    assert!(!SRC.contains("fetch"));
+    assert!(!SRC.contains("commit_index"));
+    assert!(!SRC.contains("set_head"));
+}
