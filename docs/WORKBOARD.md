@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.191.0"
+version: "1.192.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-11  
-**Primary program:** none  
+**Updated:** 2026-09-12  
+**Primary program:** runtime-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,28 @@ last_updated: "2026-09-11"
 
 ---
 
-## Active program
+## Active program — runtime-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Clear GTK CSS parser errors that drop Tools pulse/glow; stop History Pango markup warnings on `&` |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) on product phases |
+| **Optional annex** | [docs/plan/runtime-v1/](./plan/runtime-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`; certify pair on compile; run-dev without owned `Theme parser error` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Annex + log classification | `done` | — | Exit: OOO linked; no product code |
+| P1 | GTK-legal `theme-selector.css` + keyframe split | `open` | — | Activate before code. T1–T4 |
+| P2 | picker.rs + TOOLS_PANE_CSS illegal properties | `open` | — | T5–T6 |
+| P3 | Done-glow paint target if P1 does not pulse | `open` | — | Skip if P1 already paints |
+| P4 | History expander markup order + escape | `open` | — | T8–T9 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-12 Registered **runtime-v1**. P0 annex. P1 next (activate to execute).
 - 2026-09-11 **md-v3 complete.** Annex [archive/md-v3](./plan/archive/md-v3/). S5 `e269657`.
 - 2026-09-11 **md-v3 S4** `43802e8` magnet ends + 200ms caret (T41–T45).
 - 2026-09-11 **md-v3 S3** `569a8fd` Split `scroll-sync` wiring (T28–T40).
