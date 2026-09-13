@@ -573,6 +573,10 @@ button.flat.circular.md-index-toggle:checked {
   min-height: 38px;
 }
 
+.file-versions-bar {
+  min-width: 0;
+}
+
 button.flat.circular.file-versions {
   min-width: 34px;
   min-height: 34px;

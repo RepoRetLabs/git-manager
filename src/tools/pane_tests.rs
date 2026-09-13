@@ -1011,6 +1011,9 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("set_time_machine_chrome"));
     assert!(WINDOW.contains("\"Now\""));
     assert!(WINDOW.contains("file-versions-dropdown"));
+    assert!(WINDOW.contains("width_request(220)"));
+    assert!(WINDOW.contains("fn version_dropdown_factory"));
+    assert!(WINDOW.contains("version_bar.set_overflow(gtk::Overflow::Hidden)"));
     assert!(WINDOW.contains("fn fill_version_dropdown"));
     assert!(WINDOW.contains("sort_path_commits_by_date"));
     assert!(WINDOW.contains("window-close-symbolic"));

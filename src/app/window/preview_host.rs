@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, ObjectExt, PopoverExt, SettingsExt, TextBufferExt, TextTagExt,
-    TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
+    TextTagExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -284,6 +284,7 @@ impl PreviewPane {
 
     pub(crate) fn reset_diff_titles(&self) {
         self.before_title.set_label("Before");
+        self.before_title.set_hexpand(true);
         self.after_title.set_label("After");
     }
 
@@ -297,6 +298,7 @@ impl PreviewPane {
     ) {
         self.before_title
             .set_label(editor::time_machine_then_label());
+        self.before_title.set_hexpand(false);
         self.after_title.set_label("Now");
         self.version_message_body
             .set_label(&editor::time_machine_message_text(id, when, message));
@@ -499,6 +501,37 @@ enum PreviewHunkVerb {
     Discard,
 }
 
+fn version_dropdown_factory(compact: bool) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let label = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .hexpand(true)
+            .build();
+        if compact {
+            label.set_max_width_chars(28);
+        }
+        item.set_child(Some(&label));
+    });
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let Some(label) = item.child().and_downcast::<gtk::Label>() else {
+            return;
+        };
+        let Some(value) = item.item().and_downcast::<gtk::StringObject>() else {
+            return;
+        };
+        label.set_label(&value.string());
+    });
+    factory
+}
+
 fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name(icon)
@@ -681,10 +714,14 @@ pub(crate) fn build_preview_pane(
     hunk_bar.append(&hunk_discard);
     let version_dropdown = gtk::DropDown::builder()
         .hexpand(true)
+        .halign(gtk::Align::Fill)
         .valign(gtk::Align::Center)
+        .width_request(220)
         .tooltip_text("Jump to a version")
         .build();
     version_dropdown.add_css_class("file-versions-dropdown");
+    version_dropdown.set_factory(Some(&version_dropdown_factory(true)));
+    version_dropdown.set_list_factory(Some(&version_dropdown_factory(false)));
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
@@ -718,7 +755,10 @@ pub(crate) fn build_preview_pane(
     ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");
+    version_bar.set_hexpand(true);
+    version_bar.set_halign(gtk::Align::Fill);
     version_bar.set_valign(gtk::Align::Center);
+    version_bar.set_overflow(gtk::Overflow::Hidden);
     version_bar.set_visible(false);
     version_bar.append(&version_prev);
     version_bar.append(&version_dropdown);
@@ -884,6 +924,7 @@ pub(crate) fn labeled_pane(
         .css_classes(["heading"])
         .build();
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.set_hexpand(true);
     header.set_margin_start(8);
     header.set_margin_end(8);
     header.set_margin_top(8);

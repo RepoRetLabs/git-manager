@@ -240,6 +240,7 @@ fn file_versions_sensitive_only_for_real_files() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
+    assert!(CSS.contains(".file-versions-bar"));
 }
 
 #[test]
