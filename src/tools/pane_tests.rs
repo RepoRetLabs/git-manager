@@ -793,12 +793,18 @@ fn tools_session_hold_start_and_advance_wrap() {
     assert!(tools_session_hold_is_ctrl("Control_R"));
     assert!(!tools_session_hold_is_ctrl("equal"));
     assert!(!tools_session_hold_is_ctrl("Escape"));
+    assert!(tools_session_hold_is_equal("equal"));
+    assert!(tools_session_hold_is_equal("KP_Equal"));
+    assert!(!tools_session_hold_is_equal("plus"));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("fn start_tools_session_hold"));
     assert!(WINDOW.contains("fn advance_tools_session_hold"));
     assert!(WINDOW.contains("fn commit_tools_session_hold"));
     assert!(WINDOW.contains("fn wire_tools_session_hold"));
     assert!(WINDOW.contains("tools_session_hold_is_ctrl"));
+    assert!(WINDOW.contains("tools_session_hold_is_equal"));
+    assert!(WINDOW.contains("cycle_tools_session.set_enabled(false)"));
+    assert!(WINDOW.contains("tools_session_hold_equal_pressed"));
 }
 
 #[test]

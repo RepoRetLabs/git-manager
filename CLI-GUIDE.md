@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, Files landing, per-repo view isolation and file scroll, markdown Split scroll-sync, Ctrl+O ring, Tools VTE context menu, Ctrl+Shift+W close tab, Switch session Ctrl+= hold-to-cycle, task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.31"
+version: "0.1.32"
 status: current
 audience:
   - developers

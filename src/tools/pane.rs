@@ -605,6 +605,12 @@ pub fn tools_session_hold_is_ctrl(name: &str) -> bool {
     name == "Control_L" || name == "Control_R"
 }
 
+/// Further presses of `=` while Ctrl is held (GDK key names).
+#[must_use]
+pub fn tools_session_hold_is_equal(name: &str) -> bool {
+    name == "equal" || name == "KP_Equal"
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.

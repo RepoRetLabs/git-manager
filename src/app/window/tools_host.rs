@@ -1067,6 +1067,7 @@ pub(crate) fn start_tools_session_hold(reload: &HistoryReload) {
     let current = list.selected_row().map(|row| row.index() as usize);
     let index = pane::tools_session_hold_start(current, n);
     reload.tools_session_hold.set(true);
+    reload.cycle_tools_session.set_enabled(false);
     reload.tools_sessions_menu.popup();
     select_tools_session_row(list, index);
 }
@@ -1084,32 +1085,50 @@ pub(crate) fn advance_tools_session_hold(reload: &HistoryReload) {
     select_tools_session_row(list, pane::tools_session_hold_advance(selected, n));
 }
 
+fn finish_tools_session_hold(reload: &HistoryReload) {
+    reload.tools_session_hold.set(false);
+    let repos = collect_tools_session_repos(reload);
+    let complete = tools_unseen_complete_paths(reload);
+    let next =
+        pane::tools_next_session_repo(reload.opened_repo.borrow().as_deref(), &repos, &complete);
+    let dropdown = pane::tools_session_shows_dropdown(repos.len() as u32);
+    reload
+        .cycle_tools_session
+        .set_enabled(dropdown || next.is_some());
+}
+
 pub(crate) fn commit_tools_session_hold(reload: &HistoryReload) {
     if !reload.tools_session_hold.get() {
         return;
     }
-    reload.tools_session_hold.set(false);
     let list = &reload.tools_sessions_list;
     let Some(row) = list.selected_row() else {
+        finish_tools_session_hold(reload);
         reload.tools_sessions_menu.popdown();
         return;
     };
     let index = row.index();
     if index < 0 {
+        finish_tools_session_hold(reload);
         reload.tools_sessions_menu.popdown();
         return;
     }
     let repos = collect_tools_session_repos(reload);
     let Some(path) = repos.get(index as usize).cloned() else {
+        finish_tools_session_hold(reload);
         reload.tools_sessions_menu.popdown();
         return;
     };
+    finish_tools_session_hold(reload);
     reload.tools_sessions_menu.popdown();
     switch_tools_session(reload, &path);
 }
 
 pub(crate) fn cancel_tools_session_hold(reload: &HistoryReload) {
-    reload.tools_session_hold.set(false);
+    if !reload.tools_session_hold.get() {
+        return;
+    }
+    finish_tools_session_hold(reload);
 }
 
 fn tools_session_hold_ctrl_released(key: gtk::gdk::Key) -> bool {
@@ -1117,10 +1136,27 @@ fn tools_session_hold_ctrl_released(key: gtk::gdk::Key) -> bool {
         .is_some_and(|name| pane::tools_session_hold_is_ctrl(name.as_str()))
 }
 
+fn tools_session_hold_equal_pressed(key: gtk::gdk::Key) -> bool {
+    key.name()
+        .is_some_and(|name| pane::tools_session_hold_is_equal(name.as_str()))
+}
+
 pub(crate) fn wire_tools_session_hold(reload: &HistoryReload, window: &adw::ApplicationWindow) {
     let attach = |widget: &gtk::Widget| {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(clone!(
+            #[strong]
+            reload,
+            move |_, key, _, _| {
+                if reload.tools_session_hold.get() && tools_session_hold_equal_pressed(key) {
+                    advance_tools_session_hold(&reload);
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
         keys.connect_key_released(clone!(
             #[strong]
             reload,
@@ -1133,6 +1169,7 @@ pub(crate) fn wire_tools_session_hold(reload: &HistoryReload, window: &adw::Appl
         widget.add_controller(keys);
     };
     attach(window.upcast_ref());
+    attach(reload.tools_sessions_list.upcast_ref());
     if let Some(pop) = reload.tools_sessions_menu.popover() {
         pop.connect_closed(clone!(
             #[strong]
