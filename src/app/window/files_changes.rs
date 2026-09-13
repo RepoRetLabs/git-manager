@@ -50,10 +50,17 @@ pub(crate) fn build_changes_pane(
         .icon_name("document-edit-symbolic")
         .child(&none_open)
         .build();
+    let undo_commit_clean = gtk::Button::builder()
+        .label("Undo last commit")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill", "change-undo-commit"])
+        .build();
+    undo_commit_clean.update_property(&[gtk::accessible::Property::Label("Undo last commit")]);
     let clean = adw::StatusPage::builder()
         .title("No local changes")
         .description("The working tree matches the current commit.")
         .icon_name("emblem-ok-symbolic")
+        .child(&undo_commit_clean)
         .build();
 
     let unstaged = gtk::ListBox::builder()
@@ -309,6 +316,21 @@ pub(crate) fn build_changes_pane(
     composer.set_margin_bottom(8);
     composer.append(&card);
 
+    let undo_commit = gtk::Button::builder()
+        .label("Undo last commit")
+        .halign(gtk::Align::End)
+        .has_frame(false)
+        .tooltip_text("Undo the last unpublished commit")
+        .css_classes(["flat", "heading", "change-undo-commit"])
+        .build();
+    undo_commit.update_property(&[gtk::accessible::Property::Label("Undo last commit")]);
+    let undo_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    undo_bar.set_margin_start(12);
+    undo_bar.set_margin_end(12);
+    undo_bar.set_margin_top(4);
+    undo_bar.set_hexpand(true);
+    undo_bar.append(&undo_commit);
+
     let files_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     files_page.set_vexpand(true);
     files_page.set_hexpand(true);
@@ -326,6 +348,7 @@ pub(crate) fn build_changes_pane(
     commits_page.set_vexpand(true);
     commits_page.set_hexpand(true);
     commits_page.append(&lists_scroll);
+    commits_page.append(&undo_bar);
     commits_page.append(&composer);
 
     let history_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -372,6 +395,9 @@ pub(crate) fn build_changes_pane(
         stash_wrap,
         stash_save,
         stash_bound: Rc::new(Cell::new(false)),
+        undo_commit,
+        undo_commit_clean,
+        undo_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
         body,
@@ -646,6 +672,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.tree_rows.replace(Vec::new());
         reload.changes.expanded.borrow_mut().clear();
         reload.changes.composer.set_visible(false);
+        reload.changes.undo_commit.set_visible(false);
         clear_listbox(&reload.changes.files);
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_wrap.set_visible(false);
@@ -669,6 +696,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.current.replace(None);
             reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
+            reload.changes.undo_commit.set_visible(false);
             clear_listbox(&reload.changes.stashes);
             reload.changes.stash_wrap.set_visible(false);
             sync_changes_pending_dot(reload, false);
@@ -679,6 +707,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
 pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
     let stash_n = fill_stashes(reload, status);
     bind_stash_save(reload);
+    bind_undo_last_commit(reload);
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     let first = reload.changes.last.borrow().is_none();
     if reload.changes.last.borrow().as_ref() == Some(status) {
@@ -744,6 +773,10 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
 }
 
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
+    reload
+        .changes
+        .undo_commit
+        .set_visible(!status.has_conflicts());
     if status.is_clean() && stash_n == 0 {
         reload.changes.stack.set_visible_child_name("clean");
     } else {
@@ -920,6 +953,71 @@ fn bind_stash_save(reload: &HistoryReload) {
             confirm_stash_save(&reload, button);
         }
     ));
+}
+
+fn bind_undo_last_commit(reload: &HistoryReload) {
+    if reload.changes.undo_bound.get() {
+        return;
+    }
+    reload.changes.undo_bound.set(true);
+    reload.changes.undo_commit.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_undo_last_commit(&reload, button);
+        }
+    ));
+    reload.changes.undo_commit_clean.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_undo_last_commit(&reload, button);
+        }
+    ));
+}
+
+#[must_use]
+pub(crate) fn undo_last_commit_heading() -> &'static str {
+    "Undo the last commit?"
+}
+
+#[must_use]
+pub(crate) fn undo_last_commit_body() -> &'static str {
+    "The commit is removed from the branch tip. The files stay staged so you can edit and commit again. This only works if that commit has not been pushed."
+}
+
+pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(undo_last_commit_heading())
+        .body(undo_last_commit_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("undo", "Undo");
+    dialog.set_response_appearance("undo", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "undo" {
+                    return;
+                }
+                match git::soft_undo_last_commit(&repo) {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not undo last commit: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
 }
 
 fn append_stash_row(list: &gtk::ListBox, entry: &git::StashEntry, reload: &HistoryReload) {
@@ -1727,5 +1825,14 @@ mod discard_copy_tests {
         assert!(stash_save_body().contains("Only staged files"));
         assert!(stash_pop_body().contains("working tree"));
         assert!(stash_drop_body().contains("cannot be undone"));
+    }
+
+    #[test]
+    fn undo_last_commit_copy() {
+        assert_eq!(undo_last_commit_heading(), "Undo the last commit?");
+        let body = undo_last_commit_body();
+        assert!(body.contains("staged"));
+        assert!(body.contains("not been pushed"));
+        assert!(!body.contains("index"));
     }
 }

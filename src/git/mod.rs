@@ -47,7 +47,6 @@ pub use conflict::*;
 pub use discard::*;
 pub use hunk::*;
 pub use remote::*;
-#[allow(unused_imports)] // GitHub-tab confirm is the later P5 commit.
 pub use reset::*;
 pub use resolve::*;
 pub use restore::*;

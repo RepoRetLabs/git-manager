@@ -6,7 +6,6 @@ use std::path::Path;
 /// Move HEAD to its first parent and keep the undone tree in the index and
 /// worktree. Allowed only when the tip is unpublished (`Ahead` or
 /// `NoUpstream`).
-#[allow(dead_code)] // GitHub-tab confirm is the later P5 commit.
 pub fn soft_undo_last_commit(repo_path: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     if repo.is_bare() {

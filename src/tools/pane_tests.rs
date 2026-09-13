@@ -999,6 +999,31 @@ fn github_tab_stash_is_confirmed() {
 }
 
 #[test]
+fn github_tab_undo_last_commit_is_confirmed() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("git::soft_undo_last_commit"));
+    assert!(WINDOW.contains("fn confirm_undo_last_commit"));
+    assert!(WINDOW.contains("if response != \"undo\""));
+    assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(WINDOW.contains("change-undo-commit"));
+    assert!(WINDOW.contains("Restore this commit?"));
+    let undo = WINDOW
+        .find("fn confirm_undo_last_commit")
+        .expect("confirm_undo_last_commit");
+    let dialog = &WINDOW[undo..undo + 1200];
+    assert!(dialog.contains("if response != \"undo\""));
+    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("git::soft_undo_last_commit"));
+    assert!(!dialog.contains("Restore this commit?"));
+    assert!(!dialog.contains("git::restore_branch_to_commit"));
+    let history = WINDOW
+        .find("pub(crate) fn confirm_restore")
+        .expect("confirm_restore");
+    let restore = &WINDOW[history..history + 1800];
+    assert!(restore.contains("Restore this commit?"));
+}
+
+#[test]
 fn tools_session_shows_dropdown_after_two_sessions() {
     assert!(!tools_session_shows_dropdown(0));
     assert!(!tools_session_shows_dropdown(1));

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
-description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes (including GitHub-tab stash save/pop/drop). Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.66"
+description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes (including GitHub-tab confirmed soft undo of the last unpublished commit, and stash save/pop/drop). Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
+version: "0.1.67"
 status: current
 audience:
   - security
@@ -55,7 +55,7 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
 | **Network** | Open, tab enter, Ctrl+O **open**, timers, and FileMonitor **must not** open sockets. GitHub HTTP is explicit (Sign in, first **expand** of the Ctrl+O GitHub group, Refresh, clone, create, PR/issue list). Fetch/Push/Pull are explicit menu actions. No JWT / App private key. Allowlisted browser URLs only (`https://github.com/settings/apps`, `/pull/{n}`, `/issues/{n}`). |
 | **Secrets / identity** | Never store tokens in GSettings, XDG, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
-| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, GitHub-tab discard unstaged (worktree ← index, or unlink untracked), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab stash save (staged paths only), stash pop, and stash drop, Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
+| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, GitHub-tab discard unstaged (worktree ← index, or unlink untracked), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab stash save (staged paths only), stash pop, and stash drop, GitHub-tab confirmed soft undo of the last unpublished commit (files stay staged; not History Restore), Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
 | **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. Closing a tab ends that PTY (confirmed if a command is running; not `kill`). Busy/idle is **UI-only**. Probe is read-only on the app PTY master (`TIOCGPGRP`) and `/proc/<pid>/` for that shell’s descendant tree (numeric pids 2..=PID_MAX, size-capped reads). No `kill`, no `/proc` exec, no cmdline execution. Grok turn = argv basename `systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`. Task-complete notice is the repo basename only (no cmdline); sound is `/usr/share/sounds/freedesktop/stereo/complete.oga` if present. |
 | **Untrusted content** | Messages, diffs, conflict text, and markdown preview are **data**. GtkSourceView / GTK widgets — **not WebKit**. No `javascript:` / `data:`. gitdir files are path resolve only. |
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.67 | Writes: confirmed GitHub-tab soft undo of the last unpublished commit (not Hard Restore) (2026-09-13) |
 | 0.1.66 | Stash save is staged paths only (2026-09-13) |
 | 0.1.65 | Stash save requires staged paths; untracked files stay (2026-09-13) |
 | 0.1.64 | GitHub-tab stash save, pop, and drop are confirmed (2026-09-13) |
