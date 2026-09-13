@@ -1037,6 +1037,36 @@ fn files_tab_versions_lists_path_commits() {
 }
 
 #[test]
+fn files_tab_restore_version_is_confirmed() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("git::restore_path_from_commit"));
+    assert!(WINDOW.contains("fn confirm_restore_file_version"));
+    assert!(WINDOW.contains("file-versions-restore"));
+    assert!(WINDOW.contains("PendingLeave::RestoreVersion"));
+    assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(WINDOW.contains("if response != \"restore\""));
+    let confirm = WINDOW
+        .find("fn confirm_restore_file_version")
+        .expect("confirm_restore_file_version");
+    let dialog = &WINDOW[confirm..confirm + 1800];
+    assert!(dialog.contains("if response != \"restore\""));
+    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("PendingLeave::RestoreVersion"));
+    assert!(dialog.contains("request_leave_editor"));
+    assert!(!dialog.contains("commit_index"));
+    assert!(!dialog.contains("restore_branch_to_commit"));
+    let apply = WINDOW
+        .find("fn apply_restore_file_version")
+        .expect("apply_restore_file_version");
+    let helper = &WINDOW[apply..apply + 900];
+    assert!(helper.contains("git::restore_path_from_commit"));
+    assert!(helper.contains("set_versions_active(false)"));
+    assert!(helper.contains("paint_worktree_file"));
+    assert!(!helper.contains("commit_index"));
+    assert!(!helper.contains("restore_branch_to_commit"));
+}
+
+#[test]
 fn github_tab_undo_last_commit_is_confirmed() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("git::soft_undo_last_commit"));
@@ -1056,7 +1086,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(!dialog.contains("Restore this commit?"));
     assert!(!dialog.contains("git::restore_branch_to_commit"));
     let history = WINDOW
-        .find("pub(crate) fn confirm_restore")
+        .find("pub(crate) fn confirm_restore(")
         .expect("confirm_restore");
     let restore = &WINDOW[history..history + 1800];
     assert!(restore.contains("Restore this commit?"));

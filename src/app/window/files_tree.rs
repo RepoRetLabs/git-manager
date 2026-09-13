@@ -7,7 +7,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::glib::prelude::{StaticType, ToValue};
+use gtk::glib::prelude::{IsA, StaticType, ToValue};
 use gtk::prelude::{
     ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, GtkWindowExt, PopoverExt,
     WidgetExt,
@@ -509,6 +509,10 @@ pub(crate) enum PendingLeave {
     OpenInFiles {
         rel: PathBuf,
     },
+    RestoreVersion {
+        rel: PathBuf,
+        commit_id: String,
+    },
 }
 
 pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
@@ -590,6 +594,9 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::OpenInFiles { rel } => {
             show_repo_tab_apply(reload, workdir::RepoTab::Repository, true);
             reveal_tree_path(reload, &rel);
+        }
+        PendingLeave::RestoreVersion { rel, commit_id } => {
+            apply_restore_file_version(reload, &rel, &commit_id);
         }
     }
 }
@@ -1020,6 +1027,10 @@ pub(crate) fn present_worktree_file(
         reload.editor.jump_pending_fragment();
         return;
     }
+    paint_worktree_file(reload, repo, file);
+}
+
+fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
     reload.content_host.set_visible_child_name("editor");
     let display = workdir::file_display_path(repo, &file.rel)
         .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
@@ -1095,6 +1106,89 @@ pub(crate) fn leave_file_versions(reload: &HistoryReload) {
     reload.preview.version_bar.set_visible(false);
     reload.preview.reset_diff_titles();
     reload.content_host.set_visible_child_name("editor");
+}
+
+#[must_use]
+pub(crate) fn restore_file_version_heading() -> &'static str {
+    "Restore this version?"
+}
+
+#[must_use]
+pub(crate) fn restore_file_version_body(short_id: Option<&str>) -> String {
+    let mut body = String::new();
+    if let Some(short_id) = short_id.filter(|id| !id.is_empty()) {
+        body.push_str(short_id);
+        body.push_str("\n\n");
+    }
+    body.push_str(
+        "This replaces the file on disk with the Then version. It is not a new commit. You can edit and commit it from the GitHub tab.",
+    );
+    body
+}
+
+pub(crate) fn confirm_restore_file_version(
+    reload: &HistoryReload,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    let index = reload.editor.versions_index.get();
+    let commit = reload.editor.versions_commits.borrow().get(index).cloned();
+    let Some(commit) = commit else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(restore_file_version_heading())
+        .body(restore_file_version_body(Some(&commit.short_id)))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("restore", "Restore");
+    dialog.set_response_appearance("restore", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "restore" {
+                    return;
+                }
+                request_leave_editor(
+                    &reload,
+                    PendingLeave::RestoreVersion {
+                        rel: rel.clone(),
+                        commit_id: commit.id.clone(),
+                    },
+                );
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+fn apply_restore_file_version(reload: &HistoryReload, rel: &Path, commit_id: &str) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match git::restore_path_from_commit(&repo, rel, commit_id) {
+        Ok(()) => {
+            reload.editor.set_versions_active(false);
+            leave_file_versions(reload);
+            match workdir::load_file(&repo, rel) {
+                Ok(file) => paint_worktree_file(reload, &repo, &file),
+                Err(err) => reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
+            }
+            refresh_changes(reload);
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not restore this version: {err}"
+        ))),
+    }
 }
 
 pub(crate) fn step_file_version(reload: &HistoryReload, delta: i32) {
@@ -1672,5 +1766,21 @@ mod open_in_files_tests {
         ));
         assert!(open_in_files_needs_leave(true, None, Path::new("a.rs")));
         assert!(!open_in_files_needs_leave(false, None, Path::new("a.rs")));
+    }
+
+    #[test]
+    fn restore_file_version_copy() {
+        assert_eq!(restore_file_version_heading(), "Restore this version?");
+        let named = restore_file_version_body(Some("abc1234"));
+        assert!(named.contains("abc1234"));
+        assert!(named.contains("Then version"));
+        assert!(named.contains("not a new commit"));
+        assert!(named.contains("GitHub tab"));
+        assert!(!named.contains("index"));
+        let generic = restore_file_version_body(None);
+        assert!(!generic.contains("abc1234"));
+        assert!(generic.contains("Then version"));
+        assert!(!generic.contains("index"));
+        assert_eq!(restore_file_version_body(Some("")), generic);
     }
 }

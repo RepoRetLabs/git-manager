@@ -335,6 +335,11 @@ impl PreviewPane {
                 reload.editor.set_versions_active(false);
             }
         ));
+        self.version_restore.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |button| confirm_restore_file_version(&reload, button)
+        ));
     }
 
     pub(crate) fn bind_hunk_actions(&self, reload: &HistoryReload) {
@@ -666,6 +671,8 @@ pub(crate) fn build_preview_pane(
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
     let version_close = hunk_icon_button("window-close-symbolic", "Close versions");
+    let version_restore = hunk_icon_button("edit-undo-symbolic", "Restore this version");
+    version_restore.add_css_class("file-versions-restore");
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);
     let version_message_body = gtk::Label::builder()
@@ -699,6 +706,7 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_label);
     version_bar.append(&version_next);
     version_bar.append(&version_message);
+    version_bar.append(&version_restore);
     version_bar.append(&version_close);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
@@ -783,6 +791,7 @@ pub(crate) fn build_preview_pane(
         version_label,
         version_message,
         version_message_body,
+        version_restore,
         version_close,
         version_bound: Rc::new(Cell::new(false)),
         current_path,

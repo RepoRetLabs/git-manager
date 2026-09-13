@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- Files editor header **Versions** toggles a Then/Now Before/After view of the open file. Older/Newer walks that path’s commits (short id, date, subject, commit message). Close or Escape exits. History stays the whole-repo log. Read-only (no restore).
+- Files editor header **Versions** toggles a Then/Now Before/After view of the open file. Older/Newer walks that path’s commits (short id, date, subject, commit message). Confirmed **Restore this version** copies the Then blob onto disk as an unstaged change (not a commit) and returns to the editor. Close or Escape exits. History stays the whole-repo log.
 - GitHub tab confirmed **Undo last commit** names the short id, subject, and files, then removes the unpublished tip; files stay staged. Shown on the clean page and above the composer (hidden while conflicted). Distinct from History Restore.
 - GitHub tab **Stash** sits on the Staged heading (Commit is the other path) and stashes **only staged files**. Each stash expands to the files inside (Before/After). Confirmed **Unstash** (pop) and **Delete** (drop).
 - GitHub tab Before/After **Stage hunk** / **Unstage hunk** / confirmed **Discard hunk** on the After header when a change file is selected. Prev/Next scrolls both panes to that hunk and highlights it. History preview does not show hunk verbs. Whole-file + / − / Discard unstaged stay on the change row.

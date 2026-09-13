@@ -50,6 +50,7 @@ pub(crate) struct PreviewPane {
     pub(crate) version_label: gtk::Label,
     pub(crate) version_message: gtk::Button,
     pub(crate) version_message_body: gtk::Label,
+    pub(crate) version_restore: gtk::Button,
     pub(crate) version_close: gtk::Button,
     pub(crate) version_bound: Rc<Cell<bool>>,
     pub(crate) current_path: Rc<RefCell<Option<String>>>,
