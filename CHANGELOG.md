@@ -33,6 +33,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Returning to a worktree restores the Files editor (and markdown Viewer) vertical scroll for the last file, instead of jumping to the top.
 - **Ctrl+=** with three or more Tools sessions keeps the list open while Ctrl is held. Each **=** moves the highlight; releasing Ctrl switches to that session. Extra `=` taps are read on the list so GTK does not swallow them.
 - The Switch session list is last-access order (current session first), like Alt+Tab. The first `=` highlights the previous session.
+- Switching session no longer walks Git history or rebuilds the Ctrl+O library before the new worktree is shown. History expanders load when the History tab is opened.
 - Tools pane maximize uses Adwaita `focus-legacy-systray-symbolic` (vendored under `data/icons/hicolor/scalable/actions/`) instead of window-chrome glyphs. At rest the glyph is mirrored (`-gtk-icon-transform: scaleX(-1)`); maximized keeps the original orientation. The control still covers the content region.
 - Tools busy probe is UI-only and scoped: descendant pids of the app PTY shell, size-capped `/proc` reads, argv-exact Grok inhibit match (`systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`). No `kill`, no `/proc` execution.
 - Ctrl+O worktree rings turn accent blue when a Tools terminal is active. The hole stays empty (no center dot).

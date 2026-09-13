@@ -75,6 +75,18 @@ pub fn repo_view_tab(stored: Option<&RepoView>) -> RepoTab {
     stored.map_or(RepoTab::Repository, |view| view.tab)
 }
 
+/// Walk commits and build History expanders only when opening onto History.
+#[must_use]
+pub fn history_rows_needed(tab: Option<RepoTab>) -> bool {
+    tab == Some(RepoTab::History)
+}
+
+/// Ctrl+O library rebuild is not required to switch sessions unless the picker is open.
+#[must_use]
+pub fn session_switch_rebuilds_library(isolate: bool, picker_open: bool) -> bool {
+    !isolate || picker_open
+}
+
 /// Files tab (worktree tree). Internal variant stays `RepoTab::Repository`.
 pub const TAB_FILES: &str = "Files";
 /// GitHub tab (status/stage/commit). Internal variant stays `RepoTab::Commits`.

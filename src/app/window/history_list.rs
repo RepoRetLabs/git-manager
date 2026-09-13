@@ -70,6 +70,7 @@ pub(crate) fn apply_branch_filter(reload: &HistoryReload, name: &str) {
         Ok(commits) => {
             *reload.selected_branch.borrow_mut() = Some(name.to_string());
             replace_rows(&commits, reload);
+            reload.history_ready.set(true);
         }
         Err(err) => reload
             .overlay
@@ -134,6 +135,30 @@ pub(crate) fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
         .selected_item()
         .and_then(|item| item.downcast::<gtk::StringObject>().ok())
         .map(|item| item.string().as_str().to_string())
+}
+
+pub(crate) fn ensure_history_rows(reload: &HistoryReload) {
+    if reload.history_ready.get() {
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let name = reload.selected_branch.borrow().clone();
+    let commits = match name.as_deref() {
+        Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(&path),
+        Some(branch) => git::load_commits_for_branch(&path, branch),
+        None => git::load_commits(&path),
+    };
+    match commits {
+        Ok(commits) => {
+            replace_rows(&commits, reload);
+            reload.history_ready.set(true);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not list history: {err}"))),
+    }
 }
 
 pub(crate) fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {

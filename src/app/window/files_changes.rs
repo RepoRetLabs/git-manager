@@ -628,6 +628,10 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         sync_changes_pending_dot(reload, false);
         return;
     };
+    if let Some(status) = reload.pending_status.borrow_mut().take() {
+        fill_changes(&status, reload);
+        return;
+    }
     match git::load_status(&path) {
         Ok(status) => fill_changes(&status, reload),
         Err(err) => {

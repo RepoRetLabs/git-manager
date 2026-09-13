@@ -63,6 +63,12 @@ fn repo_view_isolates_other_worktree_only() {
     assert_eq!(repo_view_tab(Some(&stored)), RepoTab::History);
     assert_eq!(stored.tree_file, Some(PathBuf::from("README.md")));
     assert_eq!(stored.editor_scroll, 0);
+    assert!(!history_rows_needed(None));
+    assert!(!history_rows_needed(Some(RepoTab::Repository)));
+    assert!(history_rows_needed(Some(RepoTab::History)));
+    assert!(!session_switch_rebuilds_library(true, false));
+    assert!(session_switch_rebuilds_library(true, true));
+    assert!(session_switch_rebuilds_library(false, false));
 }
 
 #[test]
@@ -98,6 +104,10 @@ fn repo_switch_captures_and_restores_view() {
     assert!(WINDOW.contains("queue_scroll_place"));
     assert!(WINDOW.contains("capture_scroll_place"));
     assert!(WINDOW.contains("repo_views"));
+    assert!(WINDOW.contains("fn ensure_history_rows"));
+    assert!(WINDOW.contains("session_switch_rebuilds_library"));
+    assert!(WINDOW.contains("history_rows_needed"));
+    assert!(WINDOW.contains("pending_status"));
     let reset = WINDOW.find("fn reset_repo_view").expect("reset_repo_view");
     let reset_body = &WINDOW[reset..reset + 900];
     assert!(

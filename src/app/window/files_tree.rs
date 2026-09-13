@@ -664,6 +664,7 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
         }
         workdir::RepoTab::History => {
             hide_tree_menu(reload);
+            ensure_history_rows(reload);
             reload.sidebar_mode.set(git::SidebarMode::History);
             reload.changes.inner.set_visible_child_name("history");
             reload.changes.tab_history.set_active(true);

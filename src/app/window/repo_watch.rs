@@ -376,14 +376,20 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     };
     let status = git::load_status(&path).ok();
     let selected = git::open_branch_name(status.as_ref(), &branches).map(str::to_owned);
-    let commits = match selected.as_deref() {
-        Some(name) => git::load_commits_for_branch(&path, name),
-        None => git::load_commits(&path),
+    let previous = reload.opened_repo.borrow().clone();
+    let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
+    let need_history =
+        workdir::history_rows_needed(reload.repo_views.borrow().get(&path).map(|view| view.tab));
+    let commits = if need_history {
+        match selected.as_deref() {
+            Some(name) => git::load_commits_for_branch(&path, name),
+            None => git::load_commits(&path),
+        }
+    } else {
+        Ok(Vec::new())
     };
     match commits {
         Ok(commits) => {
-            let previous = reload.opened_repo.borrow().clone();
-            let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
             if isolate {
                 if let Some(prev) = previous.as_ref() {
                     capture_repo_view(reload, prev);
@@ -398,13 +404,24 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
             recents::remember(reload.settings.as_ref(), &path);
             reload.path_button.set_active(false);
             update_path_button(reload);
-            refresh_recent_ui(reload);
-            replace_rows(&commits, reload);
+            if workdir::session_switch_rebuilds_library(isolate, reload.picker_open.get()) {
+                reload.library_monitors.borrow_mut().clear();
+                refresh_recent_ui(reload);
+            } else {
+                fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
+            }
+            if need_history {
+                replace_rows(&commits, reload);
+                reload.history_ready.set(true);
+            } else {
+                replace_rows(&[], reload);
+                reload.history_ready.set(false);
+            }
             fill_branch_dropdown(&branches, selected.as_deref(), reload);
             reload.stack.set_visible_child_name("open");
-            reload.library_monitors.borrow_mut().clear();
             sync_repo_chrome(reload);
             start_repo_watch(reload, &path);
+            reload.pending_status.replace(status.clone());
             let mode = status
                 .as_ref()
                 .map(git::WorktreeStatus::default_sidebar_mode)
@@ -424,23 +441,31 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
-    let name = reload.selected_branch.borrow().clone();
-    let commits = match name.as_deref() {
-        Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(path),
-        Some(branch) => git::load_commits_for_branch(path, branch),
-        None => git::load_commits(path),
-    };
-    match commits {
-        Ok(commits) => {
-            reload.preview.show_none();
-            replace_rows(&commits, reload);
-            refresh_changes(reload);
-            refresh_conflicts(reload);
+    if reload.history_ready.get() {
+        let name = reload.selected_branch.borrow().clone();
+        let commits = match name.as_deref() {
+            Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(path),
+            Some(branch) => git::load_commits_for_branch(path, branch),
+            None => git::load_commits(path),
+        };
+        match commits {
+            Ok(commits) => {
+                reload.preview.show_none();
+                replace_rows(&commits, reload);
+                reload.history_ready.set(true);
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not reload history: {err}")));
+                refresh_changes(reload);
+                refresh_conflicts(reload);
+                return;
+            }
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not reload history: {err}"))),
     }
+    refresh_changes(reload);
+    refresh_conflicts(reload);
 }
 
 pub(crate) fn confirm_commit(reload: &HistoryReload) {

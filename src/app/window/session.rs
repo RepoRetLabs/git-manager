@@ -119,6 +119,10 @@ pub(crate) struct HistoryReload {
     /// Last Files | GitHub | History place per worktree (this window).
     pub(crate) repo_views: Rc<RefCell<HashMap<PathBuf, workdir::RepoView>>>,
     pub(crate) stored: Rc<RefCell<Vec<CommitInfo>>>,
+    /// History expanders match `stored` for this worktree.
+    pub(crate) history_ready: Rc<Cell<bool>>,
+    /// Status already loaded by `load_history`; consumed by `refresh_changes`.
+    pub(crate) pending_status: Rc<RefCell<Option<git::WorktreeStatus>>>,
     pub(crate) expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
     pub(crate) preview: PreviewPane,
     pub(crate) editor: editor::EditorPane,

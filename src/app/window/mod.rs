@@ -631,6 +631,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         opened_repo: opened_repo.clone(),
         repo_views: Rc::new(RefCell::new(HashMap::new())),
         stored: commits.clone(),
+        history_ready: Rc::new(Cell::new(false)),
+        pending_status: Rc::new(RefCell::new(None)),
         expanders: expanders.clone(),
         preview: preview.clone(),
         editor: editor.clone(),
