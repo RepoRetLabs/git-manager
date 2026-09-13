@@ -287,21 +287,26 @@ fn tools_maximize_uses_focus_legacy_systray() {
     let end = rest.find("const TOOLS_PANE_CSS").unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(body.contains("\"focus-legacy-systray-symbolic\""));
-    assert!(body.contains("\"window-restore-symbolic\""));
+    assert!(
+        !body.contains("\"window-restore-symbolic\""),
+        "maximize and restore share the stacked-panel glyph"
+    );
     assert!(
         !body.contains("\"window-maximize-symbolic\""),
         "maximize must use the stacked-panel glyph, not the window chrome"
     );
     assert!(WINDOW.contains(".icon_name(\"focus-legacy-systray-symbolic\")"));
+    let css_start = WINDOW.find("const TOOLS_PANE_CSS").expect("TOOLS_PANE_CSS");
+    let css = &WINDOW[css_start
+        ..WINDOW
+            .find("pub(crate) fn install_tools_pane_css")
+            .expect("install")];
+    assert!(css.contains("button.tools-maximize:not(:checked) image"));
+    assert!(css.contains("-gtk-icon-transform: scaleX(-1)"));
     let actions =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
-    for name in [
-        "focus-legacy-systray-symbolic.svg",
-        "window-restore-symbolic.svg",
-    ] {
-        let path = actions.join(name);
-        assert!(path.is_file(), "vendored icon missing: {}", path.display());
-    }
+    let path = actions.join("focus-legacy-systray-symbolic.svg");
+    assert!(path.is_file(), "vendored icon missing: {}", path.display());
 }
 
 #[test]

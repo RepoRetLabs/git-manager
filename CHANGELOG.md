@@ -23,7 +23,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Tools pane maximize uses Adwaita `focus-legacy-systray-symbolic` (vendored under `data/icons/hicolor/scalable/actions/`) instead of `window-maximize-symbolic`. Restore still uses `window-restore-symbolic`. The control still covers the content region.
+- Tools pane maximize uses Adwaita `focus-legacy-systray-symbolic` (vendored under `data/icons/hicolor/scalable/actions/`) instead of window-chrome glyphs. At rest the glyph is mirrored (`-gtk-icon-transform: scaleX(-1)`); maximized keeps the original orientation. The control still covers the content region.
 - Tools busy probe is UI-only and scoped: descendant pids of the app PTY shell, size-capped `/proc` reads, argv-exact Grok inhibit match (`systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`). No `kill`, no `/proc` execution.
 - Ctrl+O worktree rings turn accent blue when a Tools terminal is active. The hole stays empty (no center dot).
 - The application icon is a single ring (circle with a hole). The symbolic uses `currentColor` so in-app surfaces can recolor it; Ctrl+O worktree rows use that symbolic. About and the desktop still use the full-color Adwaita-blue ring.

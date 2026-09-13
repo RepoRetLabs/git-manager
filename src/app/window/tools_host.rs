@@ -187,8 +187,10 @@ pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
         reload.tools_full.set_active(expanded);
         reload.ignore_tools.set(held);
     }
+    reload
+        .tools_full
+        .set_icon_name("focus-legacy-systray-symbolic");
     if expanded {
-        reload.tools_full.set_icon_name("window-restore-symbolic");
         reload
             .tools_full
             .set_tooltip_text(Some("Restore pane width"));
@@ -196,9 +198,6 @@ pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
             .tools_full
             .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
     } else {
-        reload
-            .tools_full
-            .set_icon_name("focus-legacy-systray-symbolic");
         reload.tools_full.set_tooltip_text(Some("Maximize pane"));
         reload
             .tools_full
@@ -220,6 +219,9 @@ const TOOLS_PANE_CSS: &str = "
 }
 .tools-pane-tabs button.tools-maximize image {
   -gtk-icon-size: 20px;
+}
+.tools-pane-tabs button.tools-maximize:not(:checked) image {
+  -gtk-icon-transform: scaleX(-1);
 }
 button.tools-sessions.tools-session-busy image,
 button.tools-sessions-menu.tools-session-busy image {
