@@ -9,10 +9,16 @@
 //! contents-changed (the idle pager still writes). Other programs still use
 //! timer/child/CPU/I/O.
 //!
-//! Read-only `/proc` (`stat`, `io`, `wchan`, `syscall`) and ioctl; no `/proc`
-//! execution, no hooks.
+//! Trust: UI-only (the dial). Never executes `/proc` files or cmdlines, never
+//! signals a process (no `kill`), never walks `/proc` except the shell's
+//! descendant tree from the app-owned PTY. PIDs are numeric and bounded;
+//! `/proc` reads are size-capped. Cmdline is untrusted bytes matched as argv
+//! tokens (`systemd-inhibit` basename + `--who=grok` + `--why=…`), not a
+//! substring of a joined line.
 
+use std::io::Read;
 use std::os::unix::io::{AsRawFd, RawFd};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Poll while any Tools shell PID is known (covers `sleep` with no output).
@@ -32,6 +38,15 @@ pub const TOOLS_IO_BUSY_BYTES: u64 = 256;
 
 /// Grok CLI inhibit child: `--why=agent turn in progress`.
 pub const GROK_TURN_INHIBIT_WHY: &str = "agent turn in progress";
+
+/// Never inspect pid 0/1. Linux `PID_MAX_LIMIT` is 2^22.
+pub const PROC_PID_MIN: i32 = 2;
+pub const PROC_PID_MAX: i32 = 4_194_304;
+const PROC_READ_STAT: usize = 4096;
+const PROC_READ_CMDLINE: usize = 4096;
+const PROC_READ_SMALL: usize = 512;
+const PROC_WALK_MAX: usize = 64;
+const PROC_TASK_MAX: usize = 128;
 
 /// GNOME Terminal: foreground pgrp is busy when it is a positive id other
 /// than the spawned shell (pid or that shell's process group).
@@ -62,36 +77,41 @@ pub fn pty_foreground_pgrp(fd: RawFd) -> Option<i32> {
     let mut pgrp: libc::pid_t = 0;
     // SAFETY: `fd` is the app-owned PTY master. `TIOCGPGRP` writes one pid_t.
     let rc = unsafe { libc::ioctl(fd, libc::TIOCGPGRP, &mut pgrp) };
-    if rc == 0 && pgrp > 0 {
+    if rc == 0 && valid_proc_pid(pgrp) {
         Some(pgrp)
     } else {
         None
     }
 }
 
-/// Whether process group `pgrp` still has members (`kill(-pgrp, 0)`).
+/// Numeric pid we will open under `/proc`. Never 0/1.
 #[must_use]
-pub fn pgrp_is_alive(pgrp: i32) -> bool {
-    if pgrp <= 0 {
-        return false;
-    }
-    // SAFETY: signal 0 never delivers; it only tests whether the group exists.
-    let rc = unsafe { libc::kill(-pgrp, 0) };
-    if rc == 0 {
-        return true;
-    }
-    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+pub fn valid_proc_pid(pid: i32) -> bool {
+    (PROC_PID_MIN..=PROC_PID_MAX).contains(&pid)
 }
 
-/// Process group for `pid`, if it still exists.
+fn proc_read_capped(path: &Path, max: usize) -> Option<Vec<u8>> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut buf = vec![0_u8; max];
+    let n = file.read(&mut buf).ok()?;
+    buf.truncate(n);
+    Some(buf)
+}
+
+fn proc_read_string(path: &Path, max: usize) -> Option<String> {
+    let bytes = proc_read_capped(path, max)?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Process group for `pid`, if it still exists. Read-only; no signals.
 #[must_use]
 pub fn process_group(pid: i32) -> Option<i32> {
-    if pid <= 0 {
+    if !valid_proc_pid(pid) {
         return None;
     }
-    // SAFETY: getpgid is a read of the kernel process table for `pid`.
+    // SAFETY: getpgid is a kernel table read for a validated pid.
     let pg = unsafe { libc::getpgid(pid) };
-    (pg > 0).then_some(pg)
+    valid_proc_pid(pg).then_some(pg)
 }
 
 /// Kernel tty fields from `/proc/<pid>/stat` (after the `comm` field).
@@ -144,10 +164,10 @@ pub fn proc_tty_is_busy(stat: ProcTty) -> bool {
 /// Read `/proc/<pid>/stat`. `None` if the process is gone or unreadable.
 #[must_use]
 pub fn read_proc_stat(pid: i32) -> Option<ProcTty> {
-    if pid <= 0 {
+    if !valid_proc_pid(pid) {
         return None;
     }
-    let body = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let body = proc_read_string(Path::new(&format!("/proc/{pid}/stat")), PROC_READ_STAT)?;
     parse_proc_stat(&body)
 }
 
@@ -163,7 +183,7 @@ pub fn pty_fd_is_busy(fd: impl AsRawFd, shell_pid: i32) -> bool {
     let Some(fg) = pty_foreground_pgrp(fd.as_raw_fd()) else {
         return false;
     };
-    if !pgrp_is_alive(fg) {
+    if !valid_proc_pid(fg) {
         return false;
     }
     pty_foreground_is_busy_with_shell_pgrp(fg, shell_pid, process_group(shell_pid))
@@ -203,14 +223,13 @@ pub struct FgSample {
     pub io: u64,
 }
 
-/// Join `/proc/<pid>/cmdline` (NUL fields) into one line.
+/// Split `/proc/<pid>/cmdline` NULs into argv (lossy UTF-8, no shell).
 #[must_use]
-pub fn parse_cmdline(raw: &[u8]) -> String {
+pub fn parse_argv(raw: &[u8]) -> Vec<String> {
     raw.split(|b| *b == 0)
         .filter(|s| !s.is_empty())
         .map(|s| String::from_utf8_lossy(s).into_owned())
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 #[must_use]
@@ -218,29 +237,64 @@ pub fn comm_is_grok(comm: &str) -> bool {
     comm.trim() == "grok"
 }
 
-/// Grok holds this inhibit child for the whole agent turn.
+fn argv0_basename(argv0: &str) -> &str {
+    argv0.rsplit('/').next().unwrap_or(argv0)
+}
+
+/// Exact argv: basename `systemd-inhibit`, `--who=grok`, `--why=agent turn in progress`.
 #[must_use]
-pub fn cmdline_is_grok_turn_inhibit(cmdline: &str) -> bool {
-    let c = cmdline.to_ascii_lowercase();
-    c.contains("systemd-inhibit") && c.contains(GROK_TURN_INHIBIT_WHY)
+pub fn argv_is_grok_turn_inhibit(argv: &[String]) -> bool {
+    let Some(bin) = argv.first() else {
+        return false;
+    };
+    if argv0_basename(bin) != "systemd-inhibit" {
+        return false;
+    }
+    let mut who_ok = false;
+    let mut why_ok = false;
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = argv[i].as_str();
+        if let Some(v) = arg.strip_prefix("--who=") {
+            who_ok = v == "grok";
+        } else if arg == "--who" {
+            i += 1;
+            who_ok = argv.get(i).is_some_and(|v| v == "grok");
+        } else if let Some(v) = arg.strip_prefix("--why=") {
+            why_ok = v == GROK_TURN_INHIBIT_WHY;
+        } else if arg == "--why" {
+            i += 1;
+            why_ok = argv.get(i).is_some_and(|v| v == GROK_TURN_INHIBIT_WHY);
+        }
+        i += 1;
+    }
+    who_ok && why_ok
 }
 
 fn read_comm(pid: i32) -> Option<String> {
-    std::fs::read_to_string(format!("/proc/{pid}/comm"))
-        .ok()
+    if !valid_proc_pid(pid) {
+        return None;
+    }
+    proc_read_string(Path::new(&format!("/proc/{pid}/comm")), PROC_READ_SMALL)
         .map(|s| s.trim().to_string())
 }
 
-fn read_cmdline(pid: i32) -> Option<String> {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    Some(parse_cmdline(&raw))
+fn read_argv(pid: i32) -> Option<Vec<String>> {
+    if !valid_proc_pid(pid) {
+        return None;
+    }
+    let raw = proc_read_capped(
+        Path::new(&format!("/proc/{pid}/cmdline")),
+        PROC_READ_CMDLINE,
+    )?;
+    Some(parse_argv(&raw))
 }
 
 fn grok_turn_active(leader: i32) -> bool {
     collect_group_pids(leader)
         .into_iter()
-        .filter_map(read_cmdline)
-        .any(|cmd| cmdline_is_grok_turn_inhibit(&cmd))
+        .filter_map(read_argv)
+        .any(|argv| argv_is_grok_turn_inhibit(&argv))
 }
 
 /// After job control says a fg program exists: is it working or waiting?
@@ -359,7 +413,11 @@ fn fold_wait(kinds: impl IntoIterator<Item = WaitKind>) -> WaitKind {
 }
 
 fn wait_kind_for_pid(pid: i32) -> WaitKind {
-    let wchan = std::fs::read_to_string(format!("/proc/{pid}/wchan")).unwrap_or_default();
+    if !valid_proc_pid(pid) {
+        return WaitKind::Unknown;
+    }
+    let wchan = proc_read_string(Path::new(&format!("/proc/{pid}/wchan")), PROC_READ_SMALL)
+        .unwrap_or_default();
     let from_wchan = classify_wchan(&wchan);
     if from_wchan != WaitKind::Unknown {
         return from_wchan;
@@ -371,23 +429,35 @@ fn wait_kind_for_pid(pid: i32) -> WaitKind {
 }
 
 fn read_syscall_nr(pid: i32) -> Option<i64> {
-    let body = std::fs::read_to_string(format!("/proc/{pid}/syscall")).ok()?;
+    if !valid_proc_pid(pid) {
+        return None;
+    }
+    let body = proc_read_string(Path::new(&format!("/proc/{pid}/syscall")), PROC_READ_SMALL)?;
     let tok = body.split_whitespace().next()?;
     tok.parse().ok()
 }
 
 fn collect_group_pids(leader: i32) -> Vec<i32> {
+    if !valid_proc_pid(leader) {
+        return Vec::new();
+    }
     let mut found = Vec::new();
     let mut stack = vec![leader];
     while let Some(pid) = stack.pop() {
-        if found.contains(&pid) {
+        if !valid_proc_pid(pid) || found.contains(&pid) {
             continue;
         }
         found.push(pid);
+        if found.len() >= PROC_WALK_MAX {
+            break;
+        }
         let path = format!("/proc/{pid}/task/{pid}/children");
-        if let Ok(body) = std::fs::read_to_string(path) {
-            for tok in body.split_whitespace() {
-                if let Ok(child) = tok.parse::<i32>() {
+        let Some(body) = proc_read_string(Path::new(&path), PROC_READ_SMALL) else {
+            continue;
+        };
+        for tok in body.split_whitespace() {
+            if let Ok(child) = tok.parse::<i32>() {
+                if valid_proc_pid(child) {
                     stack.push(child);
                 }
             }
@@ -411,8 +481,10 @@ pub fn parse_proc_io(body: &str) -> Option<u64> {
 }
 
 fn read_proc_io(pid: i32) -> u64 {
-    std::fs::read_to_string(format!("/proc/{pid}/io"))
-        .ok()
+    if !valid_proc_pid(pid) {
+        return 0;
+    }
+    proc_read_string(Path::new(&format!("/proc/{pid}/io")), PROC_READ_SMALL)
         .and_then(|body| parse_proc_io(&body))
         .unwrap_or(0)
 }
@@ -431,7 +503,16 @@ fn sample_fg_group(tpgid: i32) -> (FgSample, WaitKind) {
         io = io.saturating_add(read_proc_io(pid));
         kinds.push(wait_kind_for_pid(pid));
         if let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) {
-            for tid in tasks.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()) {
+            let mut n_tasks = 0_usize;
+            for tid in tasks.filter_map(|e| {
+                let name = e.ok()?.file_name();
+                let tid: i32 = name.to_str()?.parse().ok()?;
+                valid_proc_pid(tid).then_some(tid)
+            }) {
+                n_tasks += 1;
+                if n_tasks > PROC_TASK_MAX {
+                    break;
+                }
                 if tid != pid {
                     kinds.push(wait_kind_for_pid(tid));
                 }
@@ -450,6 +531,9 @@ pub fn tab_command_is_busy(
     now: Instant,
     prev: Option<FgSample>,
 ) -> (bool, Option<FgSample>) {
+    if !valid_proc_pid(shell_pid) {
+        return (false, None);
+    }
     let Some(stat) = read_proc_stat(shell_pid) else {
         return (pty_fd_is_busy(pty_fd, shell_pid), prev);
     };
@@ -625,14 +709,32 @@ mod tests {
 
     #[test]
     fn grok_turn_inhibit_matches_live_cli_child() {
-        let cmd = parse_cmdline(
+        let argv = parse_argv(
             b"systemd-inhibit\0--what=idle\0--who=grok\0--why=agent turn in progress\0sleep\0infinity\0",
         );
-        assert!(cmdline_is_grok_turn_inhibit(&cmd));
+        assert!(argv_is_grok_turn_inhibit(&argv));
         assert!(comm_is_grok("grok"));
         assert!(!comm_is_grok("bash"));
-        assert!(!cmdline_is_grok_turn_inhibit(
-            "systemd-inhibit --what=idle --who=other sleep 1"
-        ));
+        assert!(!argv_is_grok_turn_inhibit(&parse_argv(
+            b"systemd-inhibit\0--what=idle\0--who=other\0sleep\0infinity\0"
+        )));
+        assert!(
+            !argv_is_grok_turn_inhibit(&parse_argv(
+                b"echo\0systemd-inhibit\0--who=grok\0--why=agent turn in progress\0"
+            )),
+            "argv0 must be systemd-inhibit, not a substring in later args"
+        );
+        assert!(!argv_is_grok_turn_inhibit(&parse_argv(
+            b"not-systemd-inhibit\0--who=grok\0--why=agent turn in progress\0"
+        )));
+    }
+
+    #[test]
+    fn proc_pid_rejects_init_and_non_numeric_range() {
+        assert!(!valid_proc_pid(0));
+        assert!(!valid_proc_pid(1));
+        assert!(!valid_proc_pid(-1));
+        assert!(valid_proc_pid(2));
+        assert!(!valid_proc_pid(PROC_PID_MAX + 1));
     }
 }

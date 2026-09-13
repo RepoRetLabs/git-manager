@@ -15,7 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Tools detects a Grok CLI turn from the `systemd-inhibit --why=agent turn in progress` child, not TUI redraws or idle sockets. When that child exits, the Ctrl+O dial stops. Other commands still use timer/CPU/I/O.
+- Tools busy probe is UI-only and scoped: descendant pids of the app PTY shell, size-capped `/proc` reads, argv-exact Grok inhibit match (`systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`). No `kill`, no `/proc` execution.
 - Ctrl+O worktree rings turn accent blue when a Tools terminal is active. The hole stays empty (no center dot).
 - The application icon is a single ring (circle with a hole). The symbolic uses `currentColor` so in-app surfaces can recolor it; Ctrl+O worktree rows use that symbolic. About and the desktop still use the full-color Adwaita-blue ring.
 - Ctrl+O worktree app icons use the same 16px ActionRow prefix size as `folder-symbolic` (the color icon sits in a box and did not inherit the row size).

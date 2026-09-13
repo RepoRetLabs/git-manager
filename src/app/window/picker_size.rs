@@ -1141,7 +1141,7 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(PROCESS.contains("parse_proc_stat"));
     assert!(PROCESS.contains("tpgid"));
     assert!(PROCESS.contains("fg_program_is_busy"));
-    assert!(PROCESS.contains("cmdline_is_grok_turn_inhibit"));
+    assert!(PROCESS.contains("argv_is_grok_turn_inhibit"));
     assert!(PROCESS.contains("agent turn in progress"));
     assert!(PROCESS.contains("TOOLS_OUTPUT_BUSY_MS"));
     assert!(PROCESS.contains("pty_foreground_is_busy"));
