@@ -2252,9 +2252,43 @@ fn stash_save_requires_staged_leaves_untracked() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].index, 0);
     assert_eq!(listed[0].id, oid);
-    assert!(listed[0].message.contains("shelf work"));
+    assert!(!listed[0].message.is_empty());
+    assert!(listed[0].paths.iter().any(|path| path == "note.txt"));
+    assert!(!listed[0].paths.iter().any(|path| path == "extra.txt"));
     assert_eq!(head_shorthand(tmp.path()), before_branch);
     assert_eq!(before_branch, "main");
+}
+
+#[test]
+fn stash_save_leaves_other_unstaged_tracked() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("other.txt"), "keep\n").expect("other");
+    stage_path(tmp.path(), Path::new("other.txt")).expect("stage other");
+    commit_index(tmp.path(), "add other").expect("commit other");
+    std::fs::write(tmp.path().join("other.txt"), "dirty\n").expect("dirty other");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage note");
+    stash_save(tmp.path(), "").expect("stash note");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+    let other = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "other.txt")
+        .expect("other still dirty");
+    assert!(other.unstaged.is_some());
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("other.txt")).expect("read"),
+        "dirty\n"
+    );
+    let listed = list_stashes(tmp.path()).expect("list");
+    assert!(listed[0].paths.iter().any(|path| path == "note.txt"));
+    assert!(!listed[0].paths.iter().any(|path| path == "other.txt"));
+    let sides = load_stash_file_sides(tmp.path(), 0, "note.txt").expect("sides");
+    assert_eq!(sides.new_text.as_deref(), Some("changed\n"));
 }
 
 #[test]

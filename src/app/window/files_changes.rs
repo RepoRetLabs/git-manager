@@ -856,12 +856,12 @@ pub(crate) fn confirm_discard_unstaged(
 
 #[must_use]
 pub(crate) fn stash_save_heading() -> &'static str {
-    "Stash staged changes?"
+    "Stash staged files?"
 }
 
 #[must_use]
 pub(crate) fn stash_pop_heading() -> &'static str {
-    "Restore this stash?"
+    "Unstash these files?"
 }
 
 #[must_use]
@@ -871,12 +871,12 @@ pub(crate) fn stash_drop_heading() -> &'static str {
 
 #[must_use]
 pub(crate) fn stash_save_body() -> &'static str {
-    "Staged files (and other unsaved edits to tracked files) are set aside. New files that were never staged stay. You can restore this later from Stash."
+    "Only staged files are set aside. Unstaged files stay. You can open this stash later to review, unstash, or delete it."
 }
 
 #[must_use]
 pub(crate) fn stash_pop_body() -> &'static str {
-    "This restores the stash onto the working tree."
+    "This puts the stashed files back in the working tree."
 }
 
 #[must_use]
@@ -923,22 +923,25 @@ fn bind_stash_save(reload: &HistoryReload) {
 }
 
 fn append_stash_row(list: &gtk::ListBox, entry: &git::StashEntry, reload: &HistoryReload) {
-    let message = gtk::Label::builder()
-        .label(&entry.message)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .xalign(0.0)
-        .hexpand(true)
-        .tooltip_text(&entry.message)
-        .css_classes(["commit-file-name"])
+    let n = entry.paths.len();
+    let subtitle = if n == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{n} files")
+    };
+    let row = adw::ExpanderRow::builder()
+        .title(&entry.message)
+        .subtitle(&subtitle)
+        .css_classes(["change-stash-row"])
         .build();
     let restore = gtk::Button::builder()
-        .label("Restore")
+        .label("Unstash")
         .valign(gtk::Align::Center)
         .has_frame(false)
-        .tooltip_text("Restore this stash onto the working tree")
+        .tooltip_text("Put these files back in the working tree")
         .css_classes(["flat"])
         .build();
-    restore.update_property(&[gtk::accessible::Property::Label("Restore")]);
+    restore.update_property(&[gtk::accessible::Property::Label("Unstash")]);
     let delete = gtk::Button::builder()
         .label("Delete")
         .valign(gtk::Align::Center)
@@ -962,23 +965,77 @@ fn append_stash_row(list: &gtk::ListBox, entry: &git::StashEntry, reload: &Histo
             confirm_stash_drop(&reload, index, button);
         }
     ));
+    row.add_suffix(&restore);
+    row.add_suffix(&delete);
+    for path in &entry.paths {
+        row.add_row(&stash_file_row(index, path, reload));
+    }
+    list.append(&row);
+}
+
+fn stash_file_row(index: usize, path: &str, reload: &HistoryReload) -> gtk::ListBoxRow {
+    let display = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    let name = gtk::Label::builder()
+        .label(display)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file-name"])
+        .build();
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     box_.set_margin_start(4);
     box_.set_margin_end(8);
     box_.set_margin_top(6);
     box_.set_margin_bottom(6);
-    box_.append(&message);
-    box_.append(&restore);
-    box_.append(&delete);
+    box_.append(&file_mime_icon(path));
+    box_.append(&name);
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
-        .activatable(false)
-        .selectable(false)
-        .tooltip_text(&entry.message)
-        .css_classes(["change-stash-row"])
+        .activatable(true)
+        .selectable(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file", "change-stash-file"])
         .build();
-    row.update_property(&[gtk::accessible::Property::Label(&entry.message)]);
-    list.append(&row);
+    let file = path.to_string();
+    let select = Rc::new(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        row,
+        move || show_stash_file_sides(&reload, index, &file, &row)
+    ));
+    row.connect_activate(clone!(
+        #[strong]
+        select,
+        move |_| select()
+    ));
+    let click = gtk::GestureClick::new();
+    click.connect_released(clone!(
+        #[strong]
+        select,
+        move |_, _, _, _| select()
+    ));
+    row.add_controller(click);
+    row
+}
+
+fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: &gtk::ListBoxRow) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    clear_change_row_highlights(reload);
+    row.add_css_class("selected");
+    reload.preview.clear_hunk_chrome();
+    match git::load_stash_file_sides(&repo, index, path) {
+        Ok(sides) => reload.preview.show_sides(&sides),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not load stash file: {err}"
+        ))),
+    }
 }
 
 pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
@@ -1285,6 +1342,7 @@ pub(crate) fn clear_change_row_highlights(reload: &HistoryReload) {
         &reload.changes.unstaged,
         &reload.changes.staged,
         &reload.changes.conflicts,
+        &reload.changes.stashes,
     ] {
         let mut i = 0;
         while let Some(row) = list.row_at_index(i) {
@@ -1662,11 +1720,11 @@ mod discard_copy_tests {
 
     #[test]
     fn stash_copy_headings_and_bodies() {
-        assert_eq!(stash_save_heading(), "Stash staged changes?");
-        assert_eq!(stash_pop_heading(), "Restore this stash?");
+        assert_eq!(stash_save_heading(), "Stash staged files?");
+        assert_eq!(stash_pop_heading(), "Unstash these files?");
         assert_eq!(stash_drop_heading(), "Delete this stash?");
         assert!(!stash_save_body().contains("index"));
-        assert!(stash_save_body().contains("Staged files"));
+        assert!(stash_save_body().contains("Only staged files"));
         assert!(stash_pop_body().contains("working tree"));
         assert!(stash_drop_body().contains("cannot be undone"));
     }

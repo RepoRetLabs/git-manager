@@ -1,10 +1,7 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
 use super::*;
-use std::path::Path;
-
-/// Default stash message when the caller passes only whitespace.
-const DEFAULT_STASH_MESSAGE: &str = "WIP";
+use std::path::{Path, PathBuf};
 
 /// One git2 stash. Index `0` is the latest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +9,8 @@ pub struct StashEntry {
     pub index: usize,
     pub message: String,
     pub id: String,
+    /// Paths in the stash versus its first parent.
+    pub paths: Vec<String>,
 }
 
 /// List stashes, newest first. An empty stash list is an empty vec.
@@ -23,15 +22,22 @@ pub fn list_stashes(repo_path: &Path) -> Result<Vec<StashEntry>, git2::Error> {
             index,
             message: message.to_string(),
             id: id.to_string(),
+            paths: Vec::new(),
         });
         true
     })?;
+    for entry in &mut entries {
+        if let Ok(oid) = git2::Oid::from_str(&entry.id) {
+            if let Ok(files) = commit_files(&repo, oid) {
+                entry.paths = files.into_iter().map(|file| file.path).collect();
+            }
+        }
+    }
     Ok(entries)
 }
 
-/// Save staged files (and other unsaved edits to tracked files). Untracked
-/// files stay in the worktree. Empty trimmed `message` uses
-/// [`DEFAULT_STASH_MESSAGE`]. Requires at least one staged path.
+/// Save **staged** paths only. Unstaged tracked files are parked, then
+/// restored. Untracked files stay. Requires at least one staged path.
 pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     if repo.index()?.has_conflicts() {
@@ -41,15 +47,25 @@ pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error
     if status.staged_count() == 0 {
         return Err(git2::Error::from_str("nothing staged"));
     }
+    let parked = park_unstaged_only(&repo, &status)?;
     let sig = repo.signature()?;
     let trimmed = message.trim();
-    let message = if trimmed.is_empty() {
-        DEFAULT_STASH_MESSAGE
-    } else {
-        trimmed
-    };
-    let oid = repo.stash_save(&sig, message, None)?;
+    let message = if trimmed.is_empty() { "WIP" } else { trimmed };
+    let saved = repo.stash_save(&sig, message, None);
+    restore_parked(&repo, &parked)?;
+    let oid = saved?;
     Ok(oid.to_string())
+}
+
+/// Before/after text for one path in a stash (first parent vs stash tree).
+pub fn load_stash_file_sides(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+) -> Result<FileSides, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    file_sides(&repo, oid, file)
 }
 
 /// Apply one stash onto the worktree and drop it. Checkout filters stay off.
@@ -70,6 +86,68 @@ pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
     repo.stash_drop(index)
 }
 
+struct ParkedFile {
+    rel: PathBuf,
+    bytes: Option<Vec<u8>>,
+}
+
+fn park_unstaged_only(
+    repo: &git2::Repository,
+    status: &WorktreeStatus,
+) -> Result<Vec<ParkedFile>, git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let mut parked = Vec::new();
+    for entry in &status.entries {
+        if entry.staged.is_some() {
+            continue;
+        }
+        match entry.unstaged {
+            Some(StatusKind::Untracked) | None => continue,
+            Some(_) => {}
+        }
+        let rel = PathBuf::from(&entry.path);
+        let abs = workdir.join(&rel);
+        let bytes = if abs.is_file() {
+            Some(std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?)
+        } else {
+            None
+        };
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force().disable_filters(true).path(&rel);
+        repo.checkout_head(Some(&mut checkout))?;
+        parked.push(ParkedFile { rel, bytes });
+    }
+    Ok(parked)
+}
+
+fn restore_parked(repo: &git2::Repository, parked: &[ParkedFile]) -> Result<(), git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    for file in parked {
+        let abs = workdir.join(&file.rel);
+        match &file.bytes {
+            Some(bytes) => {
+                if let Some(parent) = abs.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+                }
+                std::fs::write(&abs, bytes)
+                    .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+            }
+            None => {
+                if abs.is_file() {
+                    std::fs::remove_file(&abs)
+                        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn open_worktree(repo_path: &Path) -> Result<git2::Repository, git2::Error> {
     let repo = open_repository(repo_path)?;
     if repo.is_bare() {
@@ -78,14 +156,18 @@ fn open_worktree(repo_path: &Path) -> Result<git2::Repository, git2::Error> {
     Ok(repo)
 }
 
-fn refuse_missing_stash(repo: &mut git2::Repository, index: usize) -> Result<(), git2::Error> {
-    let mut n = 0;
-    repo.stash_foreach(|_, _, _| {
-        n += 1;
+fn stash_oid(repo: &mut git2::Repository, index: usize) -> Result<git2::Oid, git2::Error> {
+    let mut found = None;
+    repo.stash_foreach(|i, _, id| {
+        if i == index {
+            found = Some(*id);
+            return false;
+        }
         true
     })?;
-    if index >= n {
-        return Err(git2::Error::from_str("stash index out of range"));
-    }
-    Ok(())
+    found.ok_or_else(|| git2::Error::from_str("stash index out of range"))
+}
+
+fn refuse_missing_stash(repo: &mut git2::Repository, index: usize) -> Result<(), git2::Error> {
+    stash_oid(repo, index).map(|_| ())
 }

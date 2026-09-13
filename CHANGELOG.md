@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- GitHub tab **Stash** sits on the Staged heading after you stage files (Commit is the other path). Stash sets aside staged files and other unsaved tracked edits; untracked files stay. Confirmed **Restore** (pop) and **Delete** (drop). A clean tree with saved stashes still shows the stash list.
+- GitHub tab **Stash** sits on the Staged heading (Commit is the other path) and stashes **only staged files**. Each stash expands to the files inside (Before/After). Confirmed **Unstash** (pop) and **Delete** (drop).
 - GitHub tab Before/After **Stage hunk** / **Unstage hunk** / confirmed **Discard hunk** on the After header when a change file is selected. Prev/Next scrolls both panes to that hunk and highlights it. History preview does not show hunk verbs. Whole-file + / − / Discard unstaged stay on the change row.
 - GitHub tab **Edit in Files** on unstaged and staged change rows switches to Files, expands folders to that path, selects the file, and opens it. Click still shows Before/After. After-bar Open still uses the desktop handler.
 - GitHub tab **Discard unstaged** (confirmed): restores a file from the index, or deletes an untracked file. The index is not changed. This is not the Files editor buffer Discard.

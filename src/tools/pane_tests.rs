@@ -955,6 +955,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("if response != \"drop\""));
     assert!(WINDOW.contains("change-stash"));
     assert!(WINDOW.contains("change-stash-row"));
+    assert!(WINDOW.contains("ExpanderRow"));
+    assert!(WINDOW.contains("git::load_stash_file_sides"));
+    assert!(WINDOW.contains("change-stash-file"));
+    assert!(WINDOW.contains("Unstash"));
     let save = WINDOW
         .find("fn confirm_stash_save")
         .expect("confirm_stash_save");

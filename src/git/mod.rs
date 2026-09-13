@@ -22,9 +22,9 @@
 //! (untracked files are unlinked) and does not write the index.
 //! [`list_hunks`] lists git2 working-copy hunks; [`stage_hunk`],
 //! [`unstage_hunk`], and [`discard_hunk`] apply one hunk as data.
-//! [`list_stashes`] lists git2 stashes; [`stash_save`] requires staged
-//! paths and leaves untracked files; [`stash_pop`] and [`stash_drop`]
-//! apply or remove one stash.
+//! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
+//! paths only; [`load_stash_file_sides`] previews a stash path;
+//! [`stash_pop`] and [`stash_drop`] apply or remove one stash.
 
 mod align;
 mod commit;
