@@ -1,7 +1,7 @@
 ---
 title: "local-v1 — program annex"
 description: Open annex for local working-copy verbs (discard, open-in-Files, hunks, stash, soft undo, per-file history). Live only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -27,7 +27,7 @@ last_updated: "2026-09-13"
 |-------|--------|
 | **Program id** | `local-v1` |
 | **Status** | `active` |
-| **Next phase** | **P2** — must match the board `active` row (same change set) |
+| **Next phase** | **P3** — next `open` row (P2 shipped) |
 | **L4 owners to update on ship** | `SECURITY.md` · `CLI-GUIDE.md` · `CHANGELOG.md` · `README.md` · `data/git-mgr.1` · `kit/RULES.md` (new git leaves) · `src/git/README.md` · src-map |
 
 ## Contents of this annex
@@ -49,5 +49,6 @@ last_updated: "2026-09-13"
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P2 shipped; next P3 (2026-09-13) |
 | 1.0.1 | P1 shipped; next P2 (2026-09-13) |
 | 1.0.0 | Annex opened; P0 active (2026-09-13) |

@@ -1,7 +1,7 @@
 ---
 title: "local-v1 — order of operations"
 description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Open while local-v1 is active on the workboard.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -235,16 +235,20 @@ Fill **only** the phase that is `active` on the board.
 
 Discard unstaged: worktree ← index; untracked unlink; GitHub-tab confirm.
 
-### P2
+### P2 *(shipped `7b185eb`)*
+
+Edit in Files from GitHub-tab change rows; click still Before/After.
+
+### P3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | GitHub-tab row click opens Before/After. After-bar Open is the desktop handler. |
-| **Issue** | No jump from a change row into the Files editor. |
-| **Fix** | Named helper wrapping `select_tree_path`; GitHub-tab control; reuse dirty-buffer leave prompt. Click still `show_change_sides`. |
-| **Allow** | `files_changes.rs`, `files_tree.rs`; CLI-GUIDE |
-| **Deny** | git2 writes, hunks, stash, discard leaf |
-| **Exit** | T8–T10; CLI-GUIDE verb |
+| **Current state** | Whole-file + / − and discard. Before/After paints hunks; no hunk verbs. |
+| **Issue** | Cannot stage, unstage, or discard one changed block. |
+| **Fix** | `src/git/hunk.rs` git2 hunks; then Changes preview hunk actions. Binary/conflicts stay whole-file / wizard. |
+| **Allow** | `src/git/hunk.rs` + tests; then preview/changes hunk UI; CLI-GUIDE |
+| **Deny** | Stash, reset, file log, github.com |
+| **Exit** | T11–T15; whole-file + / − unchanged |
 
 ---
 
@@ -299,5 +303,6 @@ Rollback: revert the phase commit(s). Do not leave half-wired hunk buttons on wh
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P2 shipped (`7b185eb`) (2026-09-13) |
 | 1.0.1 | P1 shipped (`12f54ab` + `9b995d9`) (2026-09-13) |
 | 1.0.0 | Program opened; P0 active (2026-09-13) |
