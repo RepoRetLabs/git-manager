@@ -1,7 +1,7 @@
 ---
 title: "runtime-v1 — order of operations"
 description: Owns the classified `./src/build/run-dev.sh` GTK log, GTK-legal CSS/keyframes that restore Tools pulse and done-glow, and History expander markup escaping. Open while runtime-v1 is on the workboard.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -254,6 +254,17 @@ Defer per-phase implementation detail until that phase is `active`.
 | **Deny** | Busy probe; notify/sound; History markup |
 | **Exit** | T7; Domain A/B + `cargo test --all-targets` |
 
+### P4
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `commit_expander` sets `.subtitle(subject)` then `.use_markup(false)`. Adw 1.7.6 default `use-markup` is true, so `&` in the subject warns and the subtitle is stored empty. |
+| **Issue** | L9 History markup Gtk-WARNING; captions with `&` vanish. |
+| **Fix** | `.use_markup(false)` first; `history_expander_subtitle` is the raw subject. Do **not** `markup_escape_text` while markup is off (Adw 1.7.6 then shows `&amp;`). T8 order oracle; T9 `&` stays `&`. |
+| **Allow** | `history_list.rs`; `picker_size.rs` T8 oracle |
+| **Deny** | CSS; library ring |
+| **Exit** | T8–T9; Domain A/B + `cargo test --all-targets` |
+
 ---
 
 ## 7. Verification
@@ -301,6 +312,7 @@ Rollback: revert the phase commit; CSS and markup are independent.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | P4 brief filled (History markup; no escape with markup off) (2026-09-12) |
 | 1.0.2 | P3 brief filled (done-glow paint target) (2026-09-12) |
 | 1.0.1 | P2 brief filled (picker + Tools pane CSS) (2026-09-12) |
 | 1.0.0 | Opened from `run-dev.sh` pid 164112 log; GTK 4.18.6 CssProvider probe (2026-09-12) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.195.0"
+version: "1.196.0"
 status: current
 audience:
   - ai-agents
@@ -50,12 +50,13 @@ last_updated: "2026-09-12"
 | P0 | Annex + log classification | `done` | `fb98b08` | Exit: OOO linked; no product code |
 | P1 | GTK-legal `theme-selector.css` + keyframe split | `done` | `1b5533a` | T1–T4; GTK 4.18 parses theme CSS |
 | P2 | picker.rs + TOOLS_PANE_CSS illegal properties | `done` | `bc47724` | T5–T6 |
-| P3 | Done-glow paint target if P1 does not pulse | `done` | — | T7: icon-shadow + 16px halo |
-| P4 | History expander markup order + escape | `open` | — | T8–T9 |
+| P3 | Done-glow paint target if P1 does not pulse | `done` | `b422bdb` | T7: icon-shadow + 16px halo |
+| P4 | History expander markup order + escape | `done` | — | T8–T9; markup off before subtitle |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-12 **runtime-v1 P3** halo + `-gtk-icon-shadow` done-glow. P4 next.
+- 2026-09-12 **runtime-v1 P4** History expander plain-text subtitle. Program complete; archive next.
+- 2026-09-12 **runtime-v1 P3** `b422bdb` halo + `-gtk-icon-shadow` done-glow.
 - 2026-09-12 **runtime-v1 P2** `bc47724` picker + Tools pane CSS GTK-legal.
 - 2026-09-12 **runtime-v1 P1** `1b5533a` theme CSS GTK-legal; split pulse/glow keyframes.
 - 2026-09-12 Registered **runtime-v1**. P0 annex `fb98b08`.

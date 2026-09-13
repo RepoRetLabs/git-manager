@@ -1266,3 +1266,23 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("TASK_COMPLETE_SOUND"));
     assert!(PROCESS.contains("should_notify_task_complete"));
 }
+
+#[test]
+fn history_expander_disables_markup_before_subtitle() {
+    const SRC: &str = include_str!("history_list.rs");
+    let start = SRC.find("fn commit_expander").expect("commit_expander");
+    let rest = &SRC[start..];
+    let end = rest.find("\n    let commit_id").unwrap_or(rest.len());
+    let body = &rest[..end];
+    let markup = body.find(".use_markup(false)").expect("use_markup(false)");
+    let subtitle = body.find(".subtitle(").expect("subtitle");
+    assert!(
+        markup < subtitle,
+        "Adw 1.7 parses subtitle as markup at set time; disable first: {body}"
+    );
+    assert!(body.contains("history_expander_subtitle(commit.subject.as_str())"));
+    assert!(
+        !body.contains("markup_escape_text"),
+        "escape + use-markup false shows &amp;: {body}"
+    );
+}

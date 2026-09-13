@@ -157,19 +157,25 @@ pub(crate) fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
     }
 }
 
+/// History expander copy is plain text (`use-markup` off). Do not Pango-escape:
+/// with markup off, `&amp;` shows as a literal.
+pub(crate) fn history_expander_subtitle(subject: &str) -> &str {
+    subject
+}
+
 pub(crate) fn commit_expander(
     commit: &CommitInfo,
     filled: &Rc<RefCell<HashSet<String>>>,
     reload: &HistoryReload,
 ) -> adw::ExpanderRow {
     let row = adw::ExpanderRow::builder()
+        .use_markup(false)
         .title(format!(
             "{}  {}",
             format_commit_time(commit.time_seconds),
             commit.short_id
         ))
-        .subtitle(commit.subject.as_str())
-        .use_markup(false)
+        .subtitle(history_expander_subtitle(commit.subject.as_str()))
         .title_lines(1)
         .subtitle_lines(1)
         .expanded(false)
@@ -612,4 +618,20 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
         .and_then(|dt| dt.format("%Y-%m-%d %H:%M").ok())
         .map(|s| s.to_string())
         .unwrap_or_else(|| seconds.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::history_expander_subtitle;
+
+    #[test]
+    fn t9_ampersand_subject_stays_plain() {
+        assert_eq!(history_expander_subtitle("APIs & AI"), "APIs & AI");
+        assert_eq!(
+            history_expander_subtitle("Roles & Responsibilities"),
+            "Roles & Responsibilities"
+        );
+        assert_eq!(history_expander_subtitle("a < b"), "a < b");
+        assert!(!history_expander_subtitle("APIs & AI").contains("&amp;"));
+    }
 }
