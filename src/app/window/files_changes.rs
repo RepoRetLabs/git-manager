@@ -821,6 +821,28 @@ pub(crate) fn confirm_discard_unstaged(
     dialog.present(Some(trigger));
 }
 
+pub(crate) fn open_change_path_in_files(reload: &HistoryReload, rel: &Path) {
+    if open_in_files_needs_leave(
+        editor_needs_leave(reload),
+        reload.changes.tree_current.borrow().as_deref(),
+        rel,
+    ) {
+        request_leave_editor(
+            reload,
+            PendingLeave::OpenInFiles {
+                rel: rel.to_path_buf(),
+            },
+        );
+        return;
+    }
+    run_pending_leave(
+        reload,
+        PendingLeave::OpenInFiles {
+            rel: rel.to_path_buf(),
+        },
+    );
+}
+
 pub(crate) fn append_change_row(
     list: &gtk::ListBox,
     path: &str,
@@ -848,6 +870,23 @@ pub(crate) fn append_change_row(
     box_.append(&file_mime_icon(path));
     box_.append(&name);
     if let Some(stage) = stage {
+        let edit = gtk::Button::builder()
+            .icon_name("document-edit-symbolic")
+            .valign(gtk::Align::Center)
+            .has_frame(false)
+            .tooltip_text("Edit in Files")
+            .css_classes(["flat", "change-edit-files"])
+            .build();
+        edit.update_property(&[gtk::accessible::Property::Label("Edit in Files")]);
+        let file = path.to_string();
+        edit.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                open_change_path_in_files(&reload, Path::new(&file));
+            }
+        ));
+        box_.append(&edit);
         let button = if stage {
             let button = gtk::Button::builder()
                 .icon_name("list-add-symbolic")

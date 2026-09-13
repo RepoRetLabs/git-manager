@@ -850,6 +850,55 @@ fn github_tab_discard_unstaged_is_confirmed() {
     assert!(WINDOW.contains("if response != \"discard\""));
 }
 
+/// T8: GitHub-tab Edit in Files jumps via the named helper.
+#[test]
+fn github_tab_edit_in_files_jumps_via_helper() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn open_change_path_in_files"));
+    assert!(WINDOW.contains("PendingLeave::OpenInFiles"));
+    assert!(WINDOW.contains("Edit in Files"));
+    assert!(WINDOW.contains("change-edit-files"));
+    let jump = WINDOW
+        .find("PendingLeave::OpenInFiles { rel } =>")
+        .expect("OpenInFiles leave arm");
+    let arm = &WINDOW[jump..jump + 420];
+    assert!(arm.contains("show_repo_tab_apply"));
+    assert!(arm.contains("select_tree_path_apply"));
+}
+
+/// T9: Dirty other-path leave prompt; same-path dirty skips it.
+#[test]
+fn github_tab_edit_in_files_reuses_leave_prompt() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("request_leave_editor"));
+    assert!(WINDOW.contains("OpenInFiles"));
+    assert!(WINDOW.contains("fn open_in_files_needs_leave"));
+    let open = WINDOW
+        .find("pub(crate) fn open_change_path_in_files")
+        .expect("open_change_path_in_files");
+    let body = &WINDOW[open..open + 520];
+    assert!(body.contains("request_leave_editor"));
+    assert!(body.contains("PendingLeave::OpenInFiles"));
+}
+
+/// T10: Change-row primary click still loads Before/After; Edit is a separate button.
+#[test]
+fn github_tab_row_click_still_shows_change_sides() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("move || show_change_sides(&reload, &file, side, &row)"));
+    let sides = WINDOW
+        .find("move || show_change_sides(&reload, &file, side, &row)")
+        .expect("row show_change_sides");
+    let row = &WINDOW[sides..sides + 420];
+    assert!(row.contains("row.connect_activate"));
+    assert!(row.contains("click.connect_released"));
+    let edit = WINDOW.find("change-edit-files").expect("edit css");
+    let button = &WINDOW[edit..edit + 420];
+    assert!(button.contains("edit.connect_clicked"));
+    assert!(button.contains("open_change_path_in_files"));
+    assert!(!button.contains("show_change_sides"));
+}
+
 #[test]
 fn tools_session_shows_dropdown_after_two_sessions() {
     assert!(!tools_session_shows_dropdown(0));

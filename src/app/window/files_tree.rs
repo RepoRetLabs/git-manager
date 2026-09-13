@@ -504,6 +504,9 @@ pub(crate) enum PendingLeave {
     OpenRepo {
         path: PathBuf,
     },
+    OpenInFiles {
+        rel: PathBuf,
+    },
 }
 
 pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
@@ -511,6 +514,12 @@ pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
         editor::leave_editor(reload.editor.is_dirty(), false),
         editor::LeaveEditor::Stay
     )
+}
+
+/// Jump into Files without prompting when the buffer is clean or already `rel`.
+#[must_use]
+pub(crate) fn open_in_files_needs_leave(dirty: bool, current: Option<&Path>, rel: &Path) -> bool {
+    dirty && current != Some(rel)
 }
 
 pub(crate) fn request_leave_editor(reload: &HistoryReload, pending: PendingLeave) {
@@ -576,6 +585,15 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
         PendingLeave::CloseRepo => unload_repository(reload),
         PendingLeave::OpenRepo { path } => load_history(&path, reload),
+        PendingLeave::OpenInFiles { rel } => {
+            let already = reload.changes.tree_current.borrow().as_deref() == Some(rel.as_path())
+                && reload.editor.shows(&rel);
+            show_repo_tab_apply(reload, workdir::RepoTab::Repository, true);
+            if already {
+                return;
+            }
+            select_tree_path_apply(reload, &rel, true);
+        }
     }
 }
 
@@ -1488,4 +1506,30 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
         ),
     );
     dialog.present(Some(&reload.changes.files));
+}
+
+#[cfg(test)]
+mod open_in_files_tests {
+    use super::*;
+
+    #[test]
+    fn open_in_files_needs_leave_dirty_other_path() {
+        assert!(open_in_files_needs_leave(
+            true,
+            Some(Path::new("a.rs")),
+            Path::new("b.rs")
+        ));
+        assert!(!open_in_files_needs_leave(
+            false,
+            Some(Path::new("a.rs")),
+            Path::new("b.rs")
+        ));
+        assert!(!open_in_files_needs_leave(
+            true,
+            Some(Path::new("a.rs")),
+            Path::new("a.rs")
+        ));
+        assert!(open_in_files_needs_leave(true, None, Path::new("a.rs")));
+        assert!(!open_in_files_needs_leave(false, None, Path::new("a.rs")));
+    }
 }
