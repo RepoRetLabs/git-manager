@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.193.0"
+version: "1.194.0"
 status: current
 audience:
   - ai-agents
@@ -48,14 +48,15 @@ last_updated: "2026-09-12"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Annex + log classification | `done` | `fb98b08` | Exit: OOO linked; no product code |
-| P1 | GTK-legal `theme-selector.css` + keyframe split | `done` | — | T1–T4; GTK 4.18 parses theme CSS |
-| P2 | picker.rs + TOOLS_PANE_CSS illegal properties | `open` | — | Next. T5–T6 |
+| P1 | GTK-legal `theme-selector.css` + keyframe split | `done` | `1b5533a` | T1–T4; GTK 4.18 parses theme CSS |
+| P2 | picker.rs + TOOLS_PANE_CSS illegal properties | `done` | — | T5–T6 |
 | P3 | Done-glow paint target if P1 does not pulse | `open` | — | Skip if P1 already paints |
 | P4 | History expander markup order + escape | `open` | — | T8–T9 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-12 **runtime-v1 P1** theme CSS GTK-legal; split pulse/glow keyframes. P2 next.
+- 2026-09-12 **runtime-v1 P2** picker + Tools pane CSS GTK-legal. P3 next.
+- 2026-09-12 **runtime-v1 P1** `1b5533a` theme CSS GTK-legal; split pulse/glow keyframes.
 - 2026-09-12 Registered **runtime-v1**. P0 annex `fb98b08`.
 - 2026-09-11 **md-v3 complete.** Annex [archive/md-v3](./plan/archive/md-v3/). S5 `e269657`.
 - 2026-09-11 **md-v3 S4** `43802e8` magnet ends + 200ms caret (T41–T45).

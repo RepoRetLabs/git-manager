@@ -1,7 +1,7 @@
 ---
 title: "runtime-v1 — order of operations"
 description: Owns the classified `./src/build/run-dev.sh` GTK log, GTK-legal CSS/keyframes that restore Tools pulse and done-glow, and History expander markup escaping. Open while runtime-v1 is on the workboard.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -232,6 +232,17 @@ Defer per-phase implementation detail until that phase is `active`.
 | **Deny** | `picker.rs` / `tools_host.rs` inline CSS (P2); widget wrappers (P3) |
 | **Exit** | T1–T4; Domain A/B + `cargo test --all-targets`; run-dev no longer prints L1–L6 |
 
+### P2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `install_picker_css` sets `max-width`/`width` on the path button and dropdown; `TOOLS_PANE_CSS` sets `max-width`/`max-height` 34px. GTK 4.18 logs L7–L8 and drops those declarations. Path button already has `width_request(PATH_BUTTON_WIDTH_PX)`. |
+| **Issue** | Second and third `<data>` CssProvider blobs still warn after P1. |
+| **Fix** | Keep `min-width`/`min-height`; drop `max-width`/`width`/`max-height`. T5–T6 in `picker_size.rs`. |
+| **Allow** | `src/app/window/picker.rs` CSS string; `TOOLS_PANE_CSS`; `picker_size.rs` oracles |
+| **Deny** | `theme-selector.css`; `paint_library_session`; History markup |
+| **Exit** | T5–T6; Domain A/B + `cargo test --all-targets`; those blobs parse without `Theme parser error` |
+
 ---
 
 ## 7. Verification
@@ -279,4 +290,5 @@ Rollback: revert the phase commit; CSS and markup are independent.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | P2 brief filled (picker + Tools pane CSS) (2026-09-12) |
 | 1.0.0 | Opened from `run-dev.sh` pid 164112 log; GTK 4.18.6 CssProvider probe (2026-09-12) |

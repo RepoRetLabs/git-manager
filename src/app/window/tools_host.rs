@@ -210,8 +210,6 @@ const TOOLS_PANE_CSS: &str = "
 .tools-pane-tabs button.tools-sessions {
   min-width: 34px;
   min-height: 34px;
-  max-width: 34px;
-  max-height: 34px;
   padding: 0;
 }
 .tools-pane-tabs button.tools-sessions-menu {

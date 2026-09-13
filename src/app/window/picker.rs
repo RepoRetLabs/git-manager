@@ -36,8 +36,6 @@ pub(crate) fn install_picker_css() {
         provider.load_from_string(
             "button.header-repo-path {
                min-width: 240px;
-               max-width: 240px;
-               width: 240px;
                outline: none;
              }
              button.header-repo-path:focus,
@@ -63,7 +61,6 @@ pub(crate) fn install_picker_css() {
              }
              .picker-dropdown {
                min-width: 400px;
-               max-width: 400px;
                background-color: @headerbar_bg_color;
                border-top-left-radius: 12px;
                border-top-right-radius: 12px;

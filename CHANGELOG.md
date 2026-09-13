@@ -11,6 +11,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - GTK 4.18 now parses Tools pulse and done-glow `@keyframes` (separate `0%` / `50%` / `100%` blocks). Theme CSS uses physical margin/padding/border; ignored `max-width` and `overflow` declarations are gone. Preview measure stays on `AdwClamp`.
+- Path-button and Tools tab CSS no longer set GTK-unknown `max-width` / `width` / `max-height`. Size stays on `min-width` / `min-height` and the path button `width_request`.
 - Ctrl+O repository rows no longer reserve an 8px session-dot slot on the left. The dot still appears when a Tools session is active.
 - Ctrl+O status icons paint again. The suffix starts hidden (so GTK does not map it); refresh now follows the list row instead of `icon.is_mapped()`, which skipped every repository.
 

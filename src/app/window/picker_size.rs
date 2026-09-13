@@ -1179,6 +1179,45 @@ fn theme_css_is_gtk_legal() {
 }
 
 #[test]
+fn picker_and_tools_css_is_gtk_legal() {
+    const PICKER: &str = include_str!("picker.rs");
+    let start = PICKER
+        .find("button.header-repo-path {")
+        .expect("path-button CSS");
+    let end = PICKER
+        .find("overlay-split-view.tools-split > widget.background")
+        .expect("picker CSS end");
+    let css = &PICKER[start..end];
+    assert!(
+        !css.contains("max-width"),
+        "GTK 4.18 CssProvider rejects max-width: {css}"
+    );
+    assert!(
+        !css.lines().any(|line| line.trim().starts_with("width:")),
+        "GTK 4.18 CssProvider rejects width: {css}"
+    );
+    assert!(css.contains("min-width: 240px"));
+    assert!(css.contains("min-width: 400px"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("width_request(PATH_BUTTON_WIDTH_PX)"));
+    const HOST: &str = include_str!("tools_host.rs");
+    let pane = HOST.find("const TOOLS_PANE_CSS").expect("TOOLS_PANE_CSS");
+    let pane_css = &HOST[pane..HOST
+        .find("pub(crate) fn install_tools_pane_css")
+        .expect("install")];
+    assert!(
+        !pane_css.contains("max-width"),
+        "GTK 4.18 CssProvider rejects max-width: {pane_css}"
+    );
+    assert!(
+        !pane_css.contains("max-height"),
+        "GTK 4.18 CssProvider rejects max-height: {pane_css}"
+    );
+    assert!(pane_css.contains("min-width: 34px"));
+    assert!(pane_css.contains("min-height: 34px"));
+}
+
+#[test]
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     const PROCESS: &str = include_str!("../../tools/process.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));
