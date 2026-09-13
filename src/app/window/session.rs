@@ -111,6 +111,7 @@ pub(crate) struct HistoryReload {
     pub(crate) library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
+    pub(crate) library_complete_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_github_marks: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) github_picker_loaded: Rc<Cell<bool>>,
     pub(crate) settings: Option<gio::Settings>,

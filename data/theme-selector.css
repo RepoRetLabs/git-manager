@@ -423,7 +423,8 @@ image.library-session-done {
   animation: tools-done-halo 1.5s ease-in-out infinite;
 }
 
-image.path-done-dot {
+image.path-done-dot,
+image.session-complete-dot {
   color: @accent_color;
 }
 

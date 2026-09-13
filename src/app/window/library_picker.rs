@@ -15,6 +15,7 @@ use crate::git::{self};
 use crate::github::{self};
 use crate::identity::{APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
 use crate::library;
+use crate::process;
 use crate::recents;
 use crate::settings::{self};
 
@@ -28,6 +29,34 @@ pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image.set_pixel_size(LIBRARY_PREFIX_ICON_PX);
     image.set_valign(gtk::Align::Center);
     image
+}
+
+/// Accent record-dot left of a session icon (not in the ring hole).
+pub(crate) const SESSION_COMPLETE_DOT_PX: i32 = 8;
+
+pub(crate) fn session_complete_dot() -> gtk::Image {
+    let dot = gtk::Image::from_icon_name("media-record-symbolic");
+    dot.add_css_class("changes-pending-dot");
+    dot.add_css_class("session-complete-dot");
+    dot.set_pixel_size(SESSION_COMPLETE_DOT_PX);
+    dot.set_valign(gtk::Align::Center);
+    dot.set_can_target(false);
+    dot.set_visible(false);
+    dot
+}
+
+pub(crate) fn paint_session_complete_dot(dot: &gtk::Image, done: bool, busy: bool) {
+    let on = process::session_complete_dot_visible(done, busy);
+    dot.set_visible(on);
+    if on {
+        dot.set_tooltip_text(Some("Task complete, not viewed"));
+        dot.update_property(&[gtk::accessible::Property::Label(
+            "Task complete, not viewed",
+        )]);
+    } else {
+        dot.set_tooltip_text(None);
+        dot.update_property(&[gtk::accessible::Property::Label("")]);
+    }
 }
 
 /// 16px host so done-glow can paint a CSS box. `GtkImage` has no box-shadow.
@@ -103,6 +132,11 @@ pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
         let done = reload.tools_unseen_complete.borrow().contains(path);
         paint_library_session(icon, session, running, done);
     }
+    for (path, dot) in reload.library_complete_dots.borrow().iter() {
+        let running = busy.iter().any(|repo| repo == path);
+        let done = reload.tools_unseen_complete.borrow().contains(path);
+        paint_session_complete_dot(dot, done, running);
+    }
 }
 
 pub(crate) fn point_in_rect(x: f64, y: f64, rx: f32, ry: f32, rw: f32, rh: f32) -> bool {
@@ -175,6 +209,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     }
     reload.library_hints.borrow_mut().clear();
     reload.library_session_dots.borrow_mut().clear();
+    reload.library_complete_dots.borrow_mut().clear();
     reload.library_github_marks.borrow_mut().clear();
     reload.github_picker_loaded.set(false);
     reload.library_monitors.borrow_mut().clear();
@@ -592,6 +627,7 @@ pub(crate) fn library_worktree_row(
         .build();
     let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     let halo = library_session_halo(&repo_icon);
+    let complete_dot = session_complete_dot();
     let has_session = collect_tools_session_repos(reload)
         .iter()
         .any(|repo| repo == path);
@@ -600,9 +636,11 @@ pub(crate) fn library_worktree_row(
         .any(|repo| repo == path);
     let done = reload.tools_unseen_complete.borrow().contains(path);
     paint_library_session(&repo_icon, has_session, busy, done);
+    paint_session_complete_dot(&complete_dot, done, busy);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
     prefixes.set_overflow(gtk::Overflow::Visible);
+    prefixes.append(&complete_dot);
     prefixes.append(&halo);
     let mark = gtk::Image::from_icon_name("web-browser-symbolic");
     mark.set_valign(gtk::Align::Center);
@@ -615,6 +653,10 @@ pub(crate) fn library_worktree_row(
         .library_session_dots
         .borrow_mut()
         .push((path.to_path_buf(), repo_icon));
+    reload
+        .library_complete_dots
+        .borrow_mut()
+        .push((path.to_path_buf(), complete_dot));
     reload
         .library_github_marks
         .borrow_mut()

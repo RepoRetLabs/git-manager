@@ -47,6 +47,9 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "New Tools tab", "<Ctrl><Shift>t");
     add_shortcut(&general, "Switch session", "<Ctrl>equal");
+    add_shortcut(&general, "Tools copy", "<Ctrl><Shift>c");
+    add_shortcut(&general, "Tools paste", "<Ctrl><Shift>v");
+    add_shortcut(&general, "Tools select all", "<Ctrl><Shift>a");
     add_shortcut(&general, "Commit", "<Ctrl>Return");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
     add_shortcut(&general, "Keyboard shortcuts", "<Ctrl>question");

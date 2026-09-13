@@ -8,6 +8,13 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.2.0] - 2026-09-11
 
+#### Added
+
+- Tools VTE tabs use the GNOME Terminal right-click menu (Copy, Copy as HTML, Paste, Select All) with **Ctrl+Shift+C** / **V** / **A** and **Shift+Insert** paste. VTE owns the popover (Shift+right-click when a TUI captures the mouse).
+- **Switch session** (Ctrl+=) jumps to a worktree with an unviewed completed Tools task before cycling or opening the session list. Completed sessions sort to the top of the list.
+- An accent record-dot sits to the left of the session icon on Ctrl+O worktree rows and Switch session rows when that tree has an unviewed completed task (hidden while a command is running).
+- When a Tools task finishes on a worktree you are not viewing, the Ctrl+O path button shows an accent dot, and that repo's ring pulses a glow until you open it. A desktop notification, toast, and the freedesktop `complete` sound still fire.
+
 #### Fixed
 
 - History commit subjects with `&` (and `<`) no longer fail Pango markup. `use-markup` is off on the expander, and the subtitle is set **after** `build()` (gtk-rs construct properties still parse markup). The warning no longer clears the caption.
@@ -16,10 +23,6 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Path-button and Tools tab CSS no longer set GTK-unknown `max-width` / `width` / `max-height`. Size stays on `min-width` / `min-height` and the path button `width_request`.
 - Ctrl+O repository rows no longer reserve an 8px session-dot slot on the left. The dot still appears when a Tools session is active.
 - Ctrl+O status icons paint again. The suffix starts hidden (so GTK does not map it); refresh now follows the list row instead of `icon.is_mapped()`, which skipped every repository.
-
-#### Added
-
-- When a Tools task finishes on a worktree you are not viewing, the Ctrl+O path button shows an accent dot, and that repo's ring pulses a glow until you open it. A desktop notification, toast, and the freedesktop `complete` sound still fire.
 
 #### Changed
 

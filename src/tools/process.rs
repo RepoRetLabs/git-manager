@@ -589,6 +589,12 @@ pub fn path_done_dot_visible(unseen: usize) -> bool {
     unseen > 0
 }
 
+/// Accent dot left of a session icon: unviewed complete, not currently running.
+#[must_use]
+pub fn session_complete_dot_visible(done: bool, busy: bool) -> bool {
+    done && !busy
+}
+
 /// Desktop notice: title + body. `repo_label` is a basename only.
 #[must_use]
 pub fn task_complete_notice(repo_label: &str) -> (&'static str, String) {
@@ -792,6 +798,9 @@ mod tests {
         ));
         assert!(path_done_dot_visible(1));
         assert!(!path_done_dot_visible(0));
+        assert!(session_complete_dot_visible(true, false));
+        assert!(!session_complete_dot_visible(true, true));
+        assert!(!session_complete_dot_visible(false, false));
     }
 
     #[test]

@@ -1038,13 +1038,18 @@ fn library_worktree_row_uses_application_icon() {
     assert!(WINDOW.contains("APP_ICON_BUSY_SYMBOLIC"));
     assert!(WINDOW.contains("library-session-busy"));
     assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
+    assert!(WINDOW.contains("const SESSION_COMPLETE_DOT_PX"));
     assert!(
         !body.contains("add_overlay"),
         "session state must not overlay a dot in the ring hole"
     );
     assert!(
-        !body.contains("media-record-symbolic"),
-        "session state must not use a record glyph on the worktree row"
+        body.contains("session_complete_dot()"),
+        "unviewed-complete gets a record dot left of the icon"
+    );
+    assert!(
+        body.contains("prefixes.append(&complete_dot)"),
+        "complete dot sits left of the ring, not in the hole"
     );
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
@@ -1067,6 +1072,7 @@ fn library_worktree_row_uses_application_icon() {
         "GtkImage box-shadow does not paint: {done_block}"
     );
     assert!(CSS.contains("image.path-done-dot"));
+    assert!(CSS.contains("image.session-complete-dot"));
     assert!(CSS.contains("@keyframes tools-busy-dial"));
     assert!(CSS.contains("-gtk-icon-transform"));
     let busy_at = CSS
@@ -1263,8 +1269,11 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("fn mark_tools_task_viewed"));
     assert!(HOST.contains("path-done-dot"));
     assert!(HOST.contains("library_session_halo(&icon)"));
+    assert!(HOST.contains("session_complete_dot()"));
+    assert!(HOST.contains("tools_session_activate"));
     assert!(HOST.contains("TASK_COMPLETE_SOUND"));
     assert!(PROCESS.contains("should_notify_task_complete"));
+    assert!(PROCESS.contains("session_complete_dot_visible"));
 }
 
 #[test]

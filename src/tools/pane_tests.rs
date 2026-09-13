@@ -609,21 +609,113 @@ fn tools_next_session_repo_cycles_and_skips_when_alone() {
     let a = PathBuf::from("/a");
     let b = PathBuf::from("/b");
     let c = PathBuf::from("/c");
-    assert_eq!(tools_next_session_repo(Some(&a), &[]), None);
+    let none: [PathBuf; 0] = [];
+    assert_eq!(tools_next_session_repo(Some(&a), &[], &none), None);
     let only_a = [a.clone()];
-    assert_eq!(tools_next_session_repo(Some(&a), &only_a), None);
+    assert_eq!(tools_next_session_repo(Some(&a), &only_a, &none), None);
     let only_b = [b.clone()];
     assert_eq!(
-        tools_next_session_repo(Some(&a), &only_b),
+        tools_next_session_repo(Some(&a), &only_b, &none),
         Some(b.as_path())
     );
-    assert_eq!(tools_next_session_repo(None, &only_a), Some(a.as_path()));
+    assert_eq!(
+        tools_next_session_repo(None, &only_a, &none),
+        Some(a.as_path())
+    );
     let two = [a.clone(), b.clone()];
-    assert_eq!(tools_next_session_repo(Some(&a), &two), Some(b.as_path()));
-    assert_eq!(tools_next_session_repo(Some(&b), &two), Some(a.as_path()));
+    assert_eq!(
+        tools_next_session_repo(Some(&a), &two, &none),
+        Some(b.as_path())
+    );
+    assert_eq!(
+        tools_next_session_repo(Some(&b), &two, &none),
+        Some(a.as_path())
+    );
     let three = [a.clone(), b.clone(), c.clone()];
-    assert_eq!(tools_next_session_repo(Some(&b), &three), Some(c.as_path()));
-    assert_eq!(tools_next_session_repo(Some(&c), &three), Some(a.as_path()));
+    assert_eq!(
+        tools_next_session_repo(Some(&b), &three, &none),
+        Some(c.as_path())
+    );
+    assert_eq!(
+        tools_next_session_repo(Some(&c), &three, &none),
+        Some(a.as_path())
+    );
+}
+
+#[test]
+fn tools_session_repo_cmp_puts_complete_first() {
+    let a = PathBuf::from("/a");
+    let z = PathBuf::from("/z");
+    assert_eq!(
+        tools_session_repo_cmp(&z, true, &a, false),
+        std::cmp::Ordering::Less
+    );
+    assert_eq!(
+        tools_session_repo_cmp(&a, false, &z, true),
+        std::cmp::Ordering::Greater
+    );
+    assert_eq!(
+        tools_session_repo_cmp(&a, true, &z, true),
+        std::cmp::Ordering::Less
+    );
+}
+
+#[test]
+fn tools_next_session_repo_prefers_unviewed_complete() {
+    let a = PathBuf::from("/a");
+    let b = PathBuf::from("/b");
+    let c = PathBuf::from("/c");
+    let three = [a.clone(), b.clone(), c.clone()];
+    let complete = [c.clone()];
+    assert_eq!(
+        tools_next_session_repo(Some(&a), &three, &complete),
+        Some(c.as_path()),
+        "complete outranks wrap-to-next"
+    );
+    assert_eq!(
+        tools_preferred_complete_session(Some(&c), &three, &complete),
+        None
+    );
+    assert_eq!(
+        tools_next_session_repo(Some(&c), &three, &complete),
+        Some(a.as_path()),
+        "already on the only complete: wrap"
+    );
+    let two_done = [c.clone(), a.clone()];
+    assert_eq!(
+        tools_next_session_repo(Some(&c), &three, &two_done),
+        Some(a.as_path())
+    );
+}
+
+#[test]
+fn tools_session_activate_jumps_complete_instead_of_dropdown() {
+    let a = PathBuf::from("/a");
+    let b = PathBuf::from("/b");
+    let c = PathBuf::from("/c");
+    let three = [a.clone(), b.clone(), c.clone()];
+    let none: [PathBuf; 0] = [];
+    assert_eq!(
+        tools_session_activate(Some(&a), &three, &none),
+        ToolsSessionActivate::Dropdown
+    );
+    assert_eq!(
+        tools_session_activate(Some(&a), &three, std::slice::from_ref(&c)),
+        ToolsSessionActivate::Switch
+    );
+    let two = [a.clone(), b.clone()];
+    assert_eq!(
+        tools_session_activate(Some(&a), &two, &none),
+        ToolsSessionActivate::Cycle
+    );
+    assert_eq!(
+        tools_session_activate(Some(&a), &two, std::slice::from_ref(&b)),
+        ToolsSessionActivate::Switch
+    );
+    assert_eq!(
+        tools_session_activate(Some(&a), std::slice::from_ref(&a), &none),
+        ToolsSessionActivate::None
+    );
 }
 
 #[test]
