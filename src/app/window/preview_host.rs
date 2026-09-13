@@ -16,6 +16,7 @@ use gtk::prelude::{
 use sourceview5::prelude::BufferExt;
 
 use super::*;
+use crate::editor;
 use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
@@ -80,6 +81,8 @@ impl PreviewPane {
         });
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
+        self.reset_diff_titles();
+        self.version_bar.set_visible(false);
         self.stack.set_visible_child_name("preview");
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
@@ -277,6 +280,46 @@ impl PreviewPane {
         self.hunks.replace(listed.hunks.clone());
         self.hunk_bar.set_visible(true);
         self.select_hunk(0);
+    }
+
+    pub(crate) fn reset_diff_titles(&self) {
+        self.before_title.set_label("Before");
+        self.after_title.set_label("After");
+    }
+
+    pub(crate) fn set_time_machine_chrome(
+        &self,
+        short_id: &str,
+        subject: &str,
+        index: usize,
+        count: usize,
+    ) {
+        self.before_title
+            .set_label(&editor::time_machine_then_label(short_id, subject));
+        self.after_title.set_label("Now");
+        self.version_label
+            .set_label(&format!("{} of {}", index.saturating_add(1), count.max(1)));
+        self.version_prev.set_sensitive(index + 1 < count);
+        self.version_next.set_sensitive(index > 0);
+        self.version_bar.set_visible(count > 0);
+        self.clear_hunk_chrome();
+    }
+
+    pub(crate) fn bind_version_nav(&self, reload: &HistoryReload) {
+        if self.version_bound.get() {
+            return;
+        }
+        self.version_bound.set(true);
+        self.version_prev.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| step_file_version(&reload, 1)
+        ));
+        self.version_next.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| step_file_version(&reload, -1)
+        ));
     }
 
     pub(crate) fn bind_hunk_actions(&self, reload: &HistoryReload) {
@@ -600,12 +643,28 @@ pub(crate) fn build_preview_pane(
     hunk_bar.append(&hunk_stage);
     hunk_bar.append(&hunk_unstage);
     hunk_bar.append(&hunk_discard);
+    let version_label = gtk::Label::builder()
+        .label("1 of 1")
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
+    let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
+    version_prev.set_sensitive(false);
+    version_next.set_sensitive(false);
+    let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    version_bar.add_css_class("file-versions-bar");
+    version_bar.set_valign(gtk::Align::Center);
+    version_bar.set_visible(false);
+    version_bar.append(&version_prev);
+    version_bar.append(&version_label);
+    version_bar.append(&version_next);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
     after_trailing.append(&hunk_bar);
     after_trailing.append(&open_button);
-    let (before_col, before_header) = labeled_pane("Before", &before_scroll, None);
-    let (after_col, after_header) =
+    let (before_col, before_header, before_title) =
+        labeled_pane("Before", &before_scroll, Some(version_bar.upcast_ref()));
+    let (after_col, after_header, after_title) =
         labeled_pane("After", &after_scroll, Some(after_trailing.upcast_ref()));
     let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     header_heights.add_widget(&before_header);
@@ -674,6 +733,13 @@ pub(crate) fn build_preview_pane(
         hunks: Rc::new(RefCell::new(Vec::new())),
         hunk_side: Rc::new(Cell::new(None)),
         hunk_bound: Rc::new(Cell::new(false)),
+        before_title,
+        after_title,
+        version_bar,
+        version_prev,
+        version_next,
+        version_label,
+        version_bound: Rc::new(Cell::new(false)),
         current_path,
         last_sides: Rc::new(RefCell::new(None)),
         line_change_only: Rc::new(Cell::new(
@@ -736,11 +802,12 @@ pub(crate) fn labeled_pane(
     title: &str,
     child: &impl glib::object::IsA<gtk::Widget>,
     trailing: Option<&gtk::Widget>,
-) -> (gtk::Box, gtk::Box) {
+) -> (gtk::Box, gtk::Box, gtk::Label) {
     let label = gtk::Label::builder()
         .label(title)
         .xalign(0.0)
         .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -757,7 +824,7 @@ pub(crate) fn labeled_pane(
     box_.append(child);
     box_.set_hexpand(true);
     box_.set_vexpand(true);
-    (box_, header)
+    (box_, header, label)
 }
 
 pub(crate) fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {

@@ -1005,22 +1005,25 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("git::load_path_version_sides"));
     assert!(WINDOW.contains("file-versions"));
     assert!(WINDOW.contains("fn open_file_versions"));
-    assert!(WINDOW.contains("fn show_file_version"));
-    assert!(WINDOW.contains("fn fill_file_versions_list"));
+    assert!(WINDOW.contains("fn enter_file_versions"));
+    assert!(WINDOW.contains("fn show_file_version_at"));
+    assert!(WINDOW.contains("fn step_file_version"));
+    assert!(WINDOW.contains("set_time_machine_chrome"));
+    assert!(WINDOW.contains("\"Now\""));
     let open = WINDOW
         .find("pub(crate) fn open_file_versions")
         .expect("open_file_versions");
     let open_body = &WINDOW[open..open + 900];
-    assert!(open_body.contains("git::list_commits_touching_path"));
+    assert!(open_body.contains("enter_file_versions"));
     assert!(!open_body.contains("file_restore"));
     assert!(!open_body.contains("soft_undo"));
     assert!(!open_body.contains("request_leave_editor"));
     let show = WINDOW
-        .find("pub(crate) fn show_file_version")
-        .expect("show_file_version");
-    let show_body = &WINDOW[show..show + 900];
+        .find("fn show_file_version_at")
+        .expect("show_file_version_at");
+    let show_body = &WINDOW[show..show + 1100];
     assert!(show_body.contains("git::load_path_version_sides"));
-    assert!(show_body.contains("clear_hunk_chrome"));
+    assert!(show_body.contains("set_time_machine_chrome"));
     assert!(show_body.contains("show_sides"));
     assert!(show_body.contains("content_host.set_visible_child_name(\"preview\")"));
     assert!(!show_body.contains("file_restore"));

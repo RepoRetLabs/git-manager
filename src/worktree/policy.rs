@@ -45,6 +45,16 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
     has_file && !is_dir
 }
 
+/// Before-pane title for the Files time-machine view.
+#[must_use]
+pub fn time_machine_then_label(short_id: &str, subject: &str) -> String {
+    if subject.is_empty() {
+        format!("Then · {short_id}")
+    } else {
+        format!("Then · {short_id} — {subject}")
+    }
+}
+
 #[must_use]
 #[allow(dead_code)]
 pub fn editor_undo_enabled() -> bool {

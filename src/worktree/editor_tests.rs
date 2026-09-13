@@ -222,9 +222,13 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(EDITOR.contains("document-open-recent-symbolic"));
     assert!(EDITOR.contains("fn header_versions_button"));
     assert!(EDITOR.contains("fn sync_file_versions"));
-    assert!(EDITOR.contains("No other versions of this file."));
+    assert!(EDITOR.contains("ToggleButton"));
     assert!(!EDITOR.contains("file_restore"));
     assert!(!EDITOR.contains("soft_undo"));
+    assert_eq!(
+        time_machine_then_label("abc1234", "add extra"),
+        "Then · abc1234 — add extra"
+    );
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));

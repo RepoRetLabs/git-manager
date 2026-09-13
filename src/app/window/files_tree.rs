@@ -651,6 +651,9 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             show_repository_editor(reload);
         }
         workdir::RepoTab::Commits => {
+            reload.editor.set_versions_active(false);
+            reload.preview.version_bar.set_visible(false);
+            reload.preview.reset_diff_titles();
             reload.sidebar_mode.set(git::SidebarMode::Changes);
             hide_tree_menu(reload);
             reload.changes.inner.set_visible_child_name("commits");
@@ -677,6 +680,9 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             }
         }
         workdir::RepoTab::History => {
+            reload.editor.set_versions_active(false);
+            reload.preview.version_bar.set_visible(false);
+            reload.preview.reset_diff_titles();
             hide_tree_menu(reload);
             ensure_history_rows(reload);
             reload.sidebar_mode.set(git::SidebarMode::History);
@@ -979,6 +985,9 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
     }
+    if reload.editor.versions.is_active() {
+        enter_file_versions(reload);
+    }
 }
 
 pub(crate) fn toggle_tree_dir(reload: &HistoryReload, rel: &Path) {
@@ -1038,85 +1047,86 @@ pub(crate) fn present_worktree_file(
 }
 
 pub(crate) fn open_file_versions(reload: &HistoryReload) {
+    if reload.editor.versions_syncing() {
+        return;
+    }
+    if reload.editor.versions.is_active() {
+        enter_file_versions(reload);
+    } else {
+        leave_file_versions(reload);
+    }
+}
+
+fn enter_file_versions(reload: &HistoryReload) {
     let Some(rel) = reload.editor.current_rel() else {
+        reload.editor.set_versions_active(false);
         return;
     };
     let Some(repo) = reload.opened_repo.borrow().clone() else {
+        reload.editor.set_versions_active(false);
         return;
     };
+    reload.preview.bind_version_nav(reload);
     match git::list_commits_touching_path(&repo, &rel) {
-        Ok(commits) => fill_file_versions_list(reload, &commits),
+        Ok(commits) if commits.is_empty() => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("No other versions of this file."));
+            reload.editor.set_versions_active(false);
+        }
+        Ok(commits) => {
+            reload.editor.versions_commits.replace(commits);
+            reload.editor.versions_index.set(0);
+            show_file_version_at(reload, 0);
+        }
         Err(err) => {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&format!("Could not list versions: {err}")));
-            return;
+            reload.editor.set_versions_active(false);
         }
     }
-    reload.editor.versions_popover.popup();
 }
 
-fn fill_file_versions_list(reload: &HistoryReload, commits: &[git::CommitInfo]) {
-    let list = &reload.editor.versions_list;
-    while let Some(row) = list.row_at_index(0) {
-        list.remove(&row);
-    }
-    let empty = commits.is_empty();
-    reload.editor.versions_empty.set_visible(empty);
-    list.set_visible(!empty);
-    for commit in commits {
-        let label = gtk::Label::builder()
-            .label(format!("{}  {}", commit.short_id, commit.subject))
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(42)
-            .build();
-        let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        box_.set_margin_start(10);
-        box_.set_margin_end(10);
-        box_.set_margin_top(6);
-        box_.set_margin_bottom(6);
-        box_.append(&label);
-        let row = gtk::ListBoxRow::builder()
-            .child(&box_)
-            .activatable(true)
-            .selectable(true)
-            .css_classes(["file-versions"])
-            .build();
-        let commit_id = commit.id.clone();
-        row.connect_activate(clone!(
-            #[strong]
-            reload,
-            #[strong]
-            commit_id,
-            move |_| show_file_version(&reload, &commit_id)
-        ));
-        let click = gtk::GestureClick::new();
-        click.connect_released(clone!(
-            #[strong]
-            reload,
-            #[strong]
-            commit_id,
-            move |_, _, _, _| show_file_version(&reload, &commit_id)
-        ));
-        row.add_controller(click);
-        list.append(&row);
-    }
+fn leave_file_versions(reload: &HistoryReload) {
+    reload.editor.versions_commits.borrow_mut().clear();
+    reload.editor.versions_index.set(0);
+    reload.preview.version_bar.set_visible(false);
+    reload.preview.reset_diff_titles();
+    reload.content_host.set_visible_child_name("editor");
 }
 
-pub(crate) fn show_file_version(reload: &HistoryReload, commit_id: &str) {
-    reload.editor.versions_popover.popdown();
+pub(crate) fn step_file_version(reload: &HistoryReload, delta: i32) {
+    let n = reload.editor.versions_commits.borrow().len();
+    if n == 0 {
+        return;
+    }
+    let next = reload.editor.versions_index.get() as i32 + delta;
+    if next < 0 || (next as usize) >= n {
+        return;
+    }
+    show_file_version_at(reload, next as usize);
+}
+
+fn show_file_version_at(reload: &HistoryReload, index: usize) {
+    let commit = reload.editor.versions_commits.borrow().get(index).cloned();
+    let Some(commit) = commit else {
+        return;
+    };
+    reload.editor.versions_index.set(index);
     let Some(rel) = reload.editor.current_rel() else {
         return;
     };
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    match git::load_path_version_sides(&repo, &rel, commit_id) {
+    match git::load_path_version_sides(&repo, &rel, &commit.id) {
         Ok(sides) => {
-            reload.preview.clear_hunk_chrome();
             reload.preview.show_sides(&sides);
+            let count = reload.editor.versions_commits.borrow().len();
+            reload
+                .preview
+                .set_time_machine_chrome(&commit.short_id, &commit.subject, index, count);
             reload.content_host.set_visible_child_name("preview");
         }
         Err(err) => reload
@@ -1126,6 +1136,10 @@ pub(crate) fn show_file_version(reload: &HistoryReload, commit_id: &str) {
 }
 
 pub(crate) fn show_repository_editor(reload: &HistoryReload) {
+    if reload.editor.versions.is_active() {
+        enter_file_versions(reload);
+        return;
+    }
     reload.content_host.set_visible_child_name("editor");
     if !editor::reload_allowed(reload.editor.is_dirty()) {
         return;

@@ -499,7 +499,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             reload.editor.discard_edits();
         }
     ));
-    reload.editor.versions.connect_clicked(clone!(
+    reload.editor.versions.connect_toggled(clone!(
         #[strong]
         reload,
         move |_| {
