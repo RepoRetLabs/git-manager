@@ -154,6 +154,9 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_fg_sample: Rc<RefCell<HashMap<u32, crate::process::FgSample>>>,
     pub(crate) tools_busy_since: Rc<RefCell<HashMap<u32, Instant>>>,
     pub(crate) tools_complete_media: Rc<RefCell<Option<gtk::MediaFile>>>,
+    /// Worktrees with a completed Tools task not yet opened.
+    pub(crate) tools_unseen_complete: Rc<RefCell<HashSet<PathBuf>>>,
+    pub(crate) path_done_dot: gtk::Image,
     pub(crate) tools_toggle: gtk::ToggleButton,
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,

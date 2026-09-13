@@ -371,6 +371,18 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_host.set_halign(gtk::Align::Center);
     path_host.set_child(Some(&path_button));
     path_host.add_overlay(&path_hint);
+    let path_done_dot = gtk::Image::from_icon_name("media-record-symbolic");
+    path_done_dot.add_css_class("changes-pending-dot");
+    path_done_dot.add_css_class("path-done-dot");
+    path_done_dot.set_pixel_size(8);
+    path_done_dot.set_halign(gtk::Align::Center);
+    path_done_dot.set_valign(gtk::Align::Start);
+    path_done_dot.set_margin_top(2);
+    path_done_dot.set_can_target(false);
+    path_done_dot.set_visible(false);
+    path_done_dot.set_tooltip_text(Some("Unviewed completed task"));
+    path_done_dot.update_property(&[gtk::accessible::Property::Label("Unviewed completed task")]);
+    path_host.add_overlay(&path_done_dot);
     let path_hint_anim = {
         let ring = path_hint.clone();
         let target = adw::CallbackAnimationTarget::new(move |value| {
@@ -583,6 +595,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         path_button: path_button.clone(),
         path_hint: path_hint.clone(),
         path_hint_anim: path_hint_anim.clone(),
+        path_done_dot: path_done_dot.clone(),
         picker_host: picker_host.clone(),
         picker_panel: picker_panel.clone(),
         picker_scroll: picker_scroll.clone(),
@@ -648,6 +661,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_fg_sample: Rc::new(RefCell::new(HashMap::new())),
         tools_busy_since: Rc::new(RefCell::new(HashMap::new())),
         tools_complete_media: Rc::new(RefCell::new(None)),
+        tools_unseen_complete: Rc::new(RefCell::new(HashSet::new())),
         tools_toggle: tools_toggle.clone(),
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),

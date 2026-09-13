@@ -722,7 +722,7 @@ pub(crate) fn probe_tools_busy(reload: &HistoryReload) {
     }
 }
 
-fn tools_serial_repo_label(reload: &HistoryReload, serial: u32) -> String {
+fn tools_serial_repo(reload: &HistoryReload, serial: u32) -> Option<PathBuf> {
     for view in [&reload.tools_tabs, &reload.tools_park] {
         for i in 0..view.n_pages() {
             let page = view.nth_page(i);
@@ -732,17 +732,45 @@ fn tools_serial_repo_label(reload: &HistoryReload, serial: u32) -> String {
             if pane::tools_tab_id_serial(&id) != Some(serial) {
                 continue;
             }
-            if let Some(repo) = pane::tools_tab_id_repo(&id) {
-                return recents::basename_label(repo);
-            }
+            return pane::tools_tab_id_repo(&id).map(Path::to_path_buf);
         }
     }
-    String::new()
+    None
+}
+
+fn tools_serial_repo_label(reload: &HistoryReload, serial: u32) -> String {
+    tools_serial_repo(reload, serial)
+        .as_deref()
+        .map(recents::basename_label)
+        .unwrap_or_default()
+}
+
+pub(crate) fn mark_tools_task_viewed(reload: &HistoryReload, path: &Path) {
+    if reload.tools_unseen_complete.borrow_mut().remove(path) {
+        sync_path_done_dot(reload);
+        sync_library_session_dots(reload);
+        sync_tools_session_switcher(reload);
+    }
+}
+
+pub(crate) fn record_unseen_complete(reload: &HistoryReload, path: &Path) {
+    if !process::unseen_complete_should_record(reload.opened_repo.borrow().as_deref(), path) {
+        return;
+    }
+    reload
+        .tools_unseen_complete
+        .borrow_mut()
+        .insert(path.to_path_buf());
+    sync_path_done_dot(reload);
+    sync_library_session_dots(reload);
 }
 
 pub(crate) fn notify_tools_tasks_complete(reload: &HistoryReload, serials: &[u32]) {
     let mut play_sound = false;
     for serial in serials {
+        if let Some(repo) = tools_serial_repo(reload, *serial) {
+            record_unseen_complete(reload, &repo);
+        }
         let (title, body) =
             process::task_complete_notice(&tools_serial_repo_label(reload, *serial));
         let toast = adw::Toast::new(&format!("{title}: {body}"));
@@ -854,7 +882,8 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
         let row = gtk::ListBoxRow::new();
         let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
         let running = busy.iter().any(|path| path == repo);
-        paint_library_session(&icon, true, running);
+        let done = reload.tools_unseen_complete.borrow().contains(repo);
+        paint_library_session(&icon, true, running, done);
         let label = gtk::Label::builder()
             .label(recents::basename_label(repo))
             .xalign(0.0)

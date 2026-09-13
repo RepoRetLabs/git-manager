@@ -375,7 +375,28 @@ image.library-session-active {
 
 image.library-session-busy {
   color: @accent_color;
+  box-shadow: none;
   animation: tools-busy-dial 1.7s linear infinite;
+}
+
+@keyframes tools-done-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 alpha(@accent_color, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 5px alpha(@accent_color, 0);
+  }
+}
+
+image.library-session-done {
+  color: @accent_color;
+  border-radius: 99px;
+  animation: tools-done-glow 1.5s ease-in-out infinite;
+}
+
+image.path-done-dot {
+  color: @accent_color;
 }
 
 .boxed-list > row.commit-file.selected,

@@ -12,6 +12,7 @@ use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
 use super::*;
 use crate::library;
+use crate::process;
 use crate::recents;
 use crate::settings::{self};
 
@@ -498,8 +499,14 @@ pub(crate) fn picker_anim_playing(reload: &HistoryReload) -> bool {
 }
 
 /// Header path button: open worktree, else grant, else a prompt.
+pub(crate) fn sync_path_done_dot(reload: &HistoryReload) {
+    let on = process::path_done_dot_visible(reload.tools_unseen_complete.borrow().len());
+    reload.path_done_dot.set_visible(on);
+}
+
 pub(crate) fn update_path_button(reload: &HistoryReload) {
     sync_path_button_hint(reload);
+    sync_path_done_dot(reload);
     if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
         reload
             .path_label

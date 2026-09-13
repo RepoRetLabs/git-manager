@@ -30,7 +30,7 @@ pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
-pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool) {
+pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool, done: bool) {
     if session {
         icon.add_css_class("library-session-active");
     } else {
@@ -39,17 +39,29 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
     if busy {
         icon.set_icon_name(Some(APP_ICON_BUSY_SYMBOLIC));
         icon.add_css_class("library-session-busy");
+        icon.remove_css_class("library-session-done");
         icon.set_tooltip_text(Some("Command running"));
         icon.update_property(&[gtk::accessible::Property::Label("Command running")]);
     } else {
         icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
         icon.remove_css_class("library-session-busy");
-        if session {
-            icon.set_tooltip_text(Some("Active terminal session"));
-            icon.update_property(&[gtk::accessible::Property::Label("Active terminal session")]);
+        if done {
+            icon.add_css_class("library-session-done");
+            icon.set_tooltip_text(Some("Task complete, not viewed"));
+            icon.update_property(&[gtk::accessible::Property::Label(
+                "Task complete, not viewed",
+            )]);
         } else {
-            icon.set_tooltip_text(None);
-            icon.update_property(&[gtk::accessible::Property::Label("")]);
+            icon.remove_css_class("library-session-done");
+            if session {
+                icon.set_tooltip_text(Some("Active terminal session"));
+                icon.update_property(&[gtk::accessible::Property::Label(
+                    "Active terminal session",
+                )]);
+            } else {
+                icon.set_tooltip_text(None);
+                icon.update_property(&[gtk::accessible::Property::Label("")]);
+            }
         }
     }
 }
@@ -60,7 +72,8 @@ pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
     for (path, icon) in reload.library_session_dots.borrow().iter() {
         let session = repos.iter().any(|repo| repo == path);
         let running = busy.iter().any(|repo| repo == path);
-        paint_library_session(icon, session, running);
+        let done = reload.tools_unseen_complete.borrow().contains(path);
+        paint_library_session(icon, session, running, done);
     }
 }
 
@@ -556,7 +569,8 @@ pub(crate) fn library_worktree_row(
     let busy = collect_tools_busy_repos(reload)
         .iter()
         .any(|repo| repo == path);
-    paint_library_session(&repo_icon, has_session, busy);
+    let done = reload.tools_unseen_complete.borrow().contains(path);
+    paint_library_session(&repo_icon, has_session, busy, done);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
     prefixes.append(&repo_icon);

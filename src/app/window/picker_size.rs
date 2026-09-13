@@ -1025,7 +1025,7 @@ fn library_worktree_row_uses_application_icon() {
         "worktree app icon must use the same prefix size as folder-symbolic"
     );
     assert!(
-        body.contains("paint_library_session(&repo_icon, has_session, busy)"),
+        body.contains("paint_library_session(&repo_icon, has_session, busy, done)"),
         "Tools session tints the ring; a running command spins the notched dial"
     );
     assert!(WINDOW.contains("APP_ICON_BUSY_SYMBOLIC"));
@@ -1042,6 +1042,9 @@ fn library_worktree_row_uses_application_icon() {
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));
+    assert!(CSS.contains("image.library-session-done"));
+    assert!(CSS.contains("@keyframes tools-done-glow"));
+    assert!(CSS.contains("image.path-done-dot"));
     assert!(CSS.contains("@keyframes tools-busy-dial"));
     assert!(CSS.contains("-gtk-icon-transform"));
     let busy_at = CSS
@@ -1151,6 +1154,8 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("tools-session-busy"));
     assert!(HOST.contains("fn collect_tools_busy_repos"));
     assert!(HOST.contains("fn notify_tools_tasks_complete"));
+    assert!(HOST.contains("fn mark_tools_task_viewed"));
+    assert!(HOST.contains("path-done-dot"));
     assert!(HOST.contains("TASK_COMPLETE_SOUND"));
     assert!(PROCESS.contains("should_notify_task_complete"));
 }

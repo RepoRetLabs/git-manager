@@ -15,7 +15,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- When a Tools task finishes (busy→idle, PTY still open), Git Manager shows a desktop notification and toast (repo basename only) and plays the freedesktop `complete` sound so you can hop sessions with Ctrl+= / Ctrl+O.
+- When a Tools task finishes on a worktree you are not viewing, the Ctrl+O path button shows an accent dot, and that repo's ring pulses a glow until you open it. A desktop notification, toast, and the freedesktop `complete` sound still fire.
 
 #### Changed
 

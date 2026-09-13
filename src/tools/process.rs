@@ -578,6 +578,17 @@ pub fn should_notify_task_complete(
     was_busy && !now_busy && pty_live && busy_ms >= u128::from(TOOLS_NOTIFY_MIN_BUSY_MS)
 }
 
+/// Unseen-complete badge: skip if the user is already on that worktree.
+#[must_use]
+pub fn unseen_complete_should_record(opened: Option<&Path>, completed: &Path) -> bool {
+    opened != Some(completed)
+}
+
+#[must_use]
+pub fn path_done_dot_visible(unseen: usize) -> bool {
+    unseen > 0
+}
+
 /// Desktop notice: title + body. `repo_label` is a basename only.
 #[must_use]
 pub fn task_complete_notice(repo_label: &str) -> (&'static str, String) {
@@ -771,6 +782,16 @@ mod tests {
         assert_eq!(title, "Task complete");
         assert_eq!(body, "git-manager");
         assert!(TASK_COMPLETE_SOUND.starts_with("/usr/share/sounds/"));
+        assert!(unseen_complete_should_record(
+            Some(Path::new("/a")),
+            Path::new("/b")
+        ));
+        assert!(!unseen_complete_should_record(
+            Some(Path::new("/a")),
+            Path::new("/a")
+        ));
+        assert!(path_done_dot_visible(1));
+        assert!(!path_done_dot_visible(0));
     }
 
     #[test]

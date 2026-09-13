@@ -352,7 +352,10 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
         return;
     }
     let path = match git::resolve_git_worktree(path) {
-        Ok(path) => path,
+        Ok(path) => {
+            mark_tools_task_viewed(reload, &path);
+            path
+        }
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Could not open repository: {err}"
