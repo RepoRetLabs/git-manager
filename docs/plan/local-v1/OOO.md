@@ -1,7 +1,7 @@
 ---
 title: "local-v1 — order of operations"
 description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Open while local-v1 is active on the workboard.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -231,16 +231,20 @@ Defer per-phase implementation trackers until that phase is `active`. Ordered co
 
 Fill **only** the phase that is `active` on the board.
 
-### P1
+### P1 *(shipped `12f54ab` + `9b995d9`)*
+
+Discard unstaged: worktree ← index; untracked unlink; GitHub-tab confirm.
+
+### P2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Whole-file stage/unstage/commit. No discard. Editor Discard is buffer-only. |
-| **Issue** | User cannot put an unstaged file back to the index (or delete untracked) from the GitHub tab. |
-| **Fix** | `discard_unstaged`: worktree ← index (`CheckoutBuilder` force + `disable_filters`); untracked unlink; refuse `.git` and conflicts. Confirm `AlertDialog` on the unstaged row. Two commits: git+tests, then window+L4. |
-| **Allow** | `src/git/discard.rs`, `src/git/mod.rs`, `src/git/tests.rs`, `src/git/README.md`, src-map, RULES leaf; then `files_changes.rs` (+ WINDOW_ORACLE); SECURITY, CLI-GUIDE, CHANGELOG, README, `data/git-mgr.1` |
-| **Deny** | Hunks, stash, reset, Files jump, `src/github/`, `restore.rs` Hard, Remote/fetch/commit |
-| **Exit** | T1–T7, T29–T30; Domain A/B + `cargo test --all-targets` |
+| **Current state** | GitHub-tab row click opens Before/After. After-bar Open is the desktop handler. |
+| **Issue** | No jump from a change row into the Files editor. |
+| **Fix** | Named helper wrapping `select_tree_path`; GitHub-tab control; reuse dirty-buffer leave prompt. Click still `show_change_sides`. |
+| **Allow** | `files_changes.rs`, `files_tree.rs`; CLI-GUIDE |
+| **Deny** | git2 writes, hunks, stash, discard leaf |
+| **Exit** | T8–T10; CLI-GUIDE verb |
 
 ---
 
@@ -295,4 +299,5 @@ Rollback: revert the phase commit(s). Do not leave half-wired hunk buttons on wh
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | P1 shipped (`12f54ab` + `9b995d9`) (2026-09-13) |
 | 1.0.0 | Program opened; P0 active (2026-09-13) |
