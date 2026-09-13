@@ -175,12 +175,14 @@ pub(crate) fn commit_expander(
             format_commit_time(commit.time_seconds),
             commit.short_id
         ))
-        .subtitle(history_expander_subtitle(commit.subject.as_str()))
         .title_lines(1)
         .subtitle_lines(1)
         .expanded(false)
         .enable_expansion(true)
         .build();
+    // Builder construct properties apply together; subtitle at construct still
+    // hits Pango while use-markup is default true. Set it after build.
+    row.set_subtitle(history_expander_subtitle(commit.subject.as_str()));
     if let Some(lane) = &commit.lane {
         row.add_css_class("commit-lane");
         row.add_css_class(&format!("commit-lane-{}", lane.index));

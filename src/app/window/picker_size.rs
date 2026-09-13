@@ -1274,13 +1274,12 @@ fn history_expander_disables_markup_before_subtitle() {
     let rest = &SRC[start..];
     let end = rest.find("\n    let commit_id").unwrap_or(rest.len());
     let body = &rest[..end];
-    let markup = body.find(".use_markup(false)").expect("use_markup(false)");
-    let subtitle = body.find(".subtitle(").expect("subtitle");
+    assert!(body.contains(".use_markup(false)"));
     assert!(
-        markup < subtitle,
-        "Adw 1.7 parses subtitle as markup at set time; disable first: {body}"
+        !body.contains(".subtitle("),
+        "gtk-rs builder applies subtitle at construct while use-markup is still true: {body}"
     );
-    assert!(body.contains("history_expander_subtitle(commit.subject.as_str())"));
+    assert!(body.contains("set_subtitle(history_expander_subtitle"));
     assert!(
         !body.contains("markup_escape_text"),
         "escape + use-markup false shows &amp;: {body}"
