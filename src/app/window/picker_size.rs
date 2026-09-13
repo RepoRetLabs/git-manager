@@ -611,7 +611,7 @@ fn sidebar_mode_animates_only_user_click() {
 }
 
 #[test]
-fn sidebar_live_target_clean_goes_to_history() {
+fn sidebar_live_target_never_auto_switches() {
     assert_eq!(
         sidebar_live_target(SidebarMode::History, false, false),
         None
@@ -619,22 +619,16 @@ fn sidebar_live_target_clean_goes_to_history() {
     assert_eq!(sidebar_live_target(SidebarMode::History, false, true), None);
     assert_eq!(
         sidebar_live_target(SidebarMode::Changes, false, false),
-        Some(SidebarMode::History)
+        None
     );
-    assert_eq!(
-        sidebar_live_target(SidebarMode::Changes, false, true),
-        Some(SidebarMode::History)
-    );
+    assert_eq!(sidebar_live_target(SidebarMode::Changes, false, true), None);
 }
 
 #[test]
-fn sidebar_live_target_work_switches_history_only_when_idle() {
+fn sidebar_live_target_work_does_not_leave_history() {
     assert_eq!(sidebar_live_target(SidebarMode::Changes, true, false), None);
     assert_eq!(sidebar_live_target(SidebarMode::Changes, true, true), None);
-    assert_eq!(
-        sidebar_live_target(SidebarMode::History, true, false),
-        Some(SidebarMode::Changes)
-    );
+    assert_eq!(sidebar_live_target(SidebarMode::History, true, false), None);
     assert_eq!(sidebar_live_target(SidebarMode::History, true, true), None);
 }
 
@@ -650,7 +644,7 @@ fn sidebar_live_target_github_stays() {
     );
     assert_ne!(
         sidebar_live_target(SidebarMode::Changes, false, false),
-        Some(SidebarMode::GitHub)
+        Some(SidebarMode::History)
     );
 }
 

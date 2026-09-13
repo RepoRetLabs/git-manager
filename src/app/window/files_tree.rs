@@ -391,16 +391,12 @@ pub(crate) fn sync_repo_tab(reload: &HistoryReload, status: &git::WorktreeStatus
         reload.changes.tab_user.set(false);
         workdir::open_repo_tab(status.has_conflicts(), !status.is_clean())
     } else {
-        let next = workdir::live_repo_tab(
+        workdir::live_repo_tab(
             reload.changes.tab.get(),
             reload.changes.tab_user.get(),
             was_clean,
             status.is_clean(),
-        );
-        if status.is_clean() && !was_clean {
-            reload.changes.tab_user.set(false);
-        }
-        next
+        )
     };
     show_repo_tab(reload, tab, false);
 }

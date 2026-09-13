@@ -26,35 +26,21 @@ pub const TAB_GITHUB: &str = "GitHub";
 /// History tab (commit expander list).
 pub const TAB_HISTORY: &str = "History";
 
-/// Sidebar landing tab after a successful open.
+/// Sidebar landing tab after a successful open. Always Files (not History).
 #[must_use]
-pub fn open_repo_tab(has_conflicts: bool, has_changes: bool) -> RepoTab {
-    if has_conflicts || has_changes {
-        RepoTab::Commits
-    } else {
-        RepoTab::History
-    }
+pub fn open_repo_tab(_has_conflicts: bool, _has_changes: bool) -> RepoTab {
+    RepoTab::Repository
 }
 
-/// Tab after a status refresh. Files stays when the user chose it.
-/// Becoming clean selects History. Becoming dirty from History selects Commits.
+/// Tab after a status refresh. Keep the current tab (last active in this session).
 #[must_use]
 pub fn live_repo_tab(
     current: RepoTab,
-    user_chose: bool,
+    _user_chose: bool,
     _was_clean: bool,
-    is_clean: bool,
+    _is_clean: bool,
 ) -> RepoTab {
-    if current == RepoTab::Repository && user_chose {
-        return RepoTab::Repository;
-    }
-    if is_clean {
-        return RepoTab::History;
-    }
-    if current == RepoTab::Commits {
-        return RepoTab::Commits;
-    }
-    RepoTab::Commits
+    current
 }
 
 /// File rows only. Section switchers are gone.

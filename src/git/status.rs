@@ -20,7 +20,8 @@ pub enum StatusSide {
 }
 
 /// Sidebar landing after a successful repository open. Not a Conflicts mode.
-/// `GitHub` is never the open default (`default_sidebar_mode`).
+/// `GitHub` (the old home) is never the open default. Inner Files | GitHub |
+/// History tabs are `open_repo_tab` (Files).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarMode {
     GitHub,
@@ -28,14 +29,11 @@ pub enum SidebarMode {
     History,
 }
 
-/// Conflicts and dirty files land on Changes. A clean tree lands on History.
+/// Open lands on Changes so the Files | GitHub | History row can show Files.
+/// Never History (no auto-jump) and never `GitHub`.
 #[must_use]
-pub fn default_sidebar_mode(has_conflicts: bool, has_changes: bool) -> SidebarMode {
-    if has_conflicts || has_changes {
-        SidebarMode::Changes
-    } else {
-        SidebarMode::History
-    }
+pub fn default_sidebar_mode(_has_conflicts: bool, _has_changes: bool) -> SidebarMode {
+    SidebarMode::Changes
 }
 
 /// One worktree path as shown in Changes. `path` is relative to the worktree.

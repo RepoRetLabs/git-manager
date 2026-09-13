@@ -11,18 +11,18 @@ fn tree() -> tempfile::TempDir {
 }
 
 #[test]
-fn t1_open_repo_tab_clean_is_history() {
-    assert_eq!(open_repo_tab(false, false), RepoTab::History);
-    assert_eq!(open_repo_tab(false, true), RepoTab::Commits);
-    assert_eq!(open_repo_tab(true, false), RepoTab::Commits);
-    assert_eq!(open_repo_tab(true, true), RepoTab::Commits);
+fn t1_open_repo_tab_is_files() {
+    assert_eq!(open_repo_tab(false, false), RepoTab::Repository);
+    assert_eq!(open_repo_tab(false, true), RepoTab::Repository);
+    assert_eq!(open_repo_tab(true, false), RepoTab::Repository);
+    assert_eq!(open_repo_tab(true, true), RepoTab::Repository);
 }
 
 #[test]
-fn t2_live_repo_tab_files_stays_and_clean_goes_history() {
+fn t2_live_repo_tab_keeps_current() {
     assert_eq!(
         live_repo_tab(RepoTab::Commits, false, false, true),
-        RepoTab::History
+        RepoTab::Commits
     );
     assert_eq!(
         live_repo_tab(RepoTab::Repository, true, false, false),
@@ -30,11 +30,11 @@ fn t2_live_repo_tab_files_stays_and_clean_goes_history() {
     );
     assert_eq!(
         live_repo_tab(RepoTab::Commits, true, true, true),
-        RepoTab::History
+        RepoTab::Commits
     );
     assert_eq!(
         live_repo_tab(RepoTab::History, false, true, false),
-        RepoTab::Commits
+        RepoTab::History
     );
     assert_eq!(
         live_repo_tab(RepoTab::History, false, false, true),
@@ -42,7 +42,7 @@ fn t2_live_repo_tab_files_stays_and_clean_goes_history() {
     );
     assert_eq!(
         live_repo_tab(RepoTab::Repository, false, true, false),
-        RepoTab::Commits
+        RepoTab::Repository
     );
 }
 

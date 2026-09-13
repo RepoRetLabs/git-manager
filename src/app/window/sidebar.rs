@@ -105,26 +105,15 @@ pub(crate) fn sidebar_mode_animates(reason: SidebarModeReason) -> bool {
     matches!(reason, SidebarModeReason::UserClick)
 }
 
-/// Live refresh may switch History ↔ Changes only when the tree is idle.
-/// Clean trees go to History. New work goes to Changes unless History has
-/// activity (a file, an expanded commit, or a History cursor).
+/// Live refresh does not change the left tab. Keep Files / GitHub / History
+/// as the user left them (or Files on first open).
 #[must_use]
 pub(crate) fn sidebar_live_target(
-    current: git::SidebarMode,
-    has_work: bool,
-    inspecting: bool,
+    _current: git::SidebarMode,
+    _has_work: bool,
+    _inspecting: bool,
 ) -> Option<git::SidebarMode> {
-    if current == git::SidebarMode::GitHub {
-        return None;
-    }
-    if !has_work {
-        return (current != git::SidebarMode::History).then_some(git::SidebarMode::History);
-    }
-    if current == git::SidebarMode::Changes || inspecting {
-        None
-    } else {
-        Some(git::SidebarMode::Changes)
-    }
+    None
 }
 
 #[must_use]

@@ -1160,13 +1160,14 @@ fn conflicted_index_refuses_commit() {
 }
 
 #[test]
-fn default_sidebar_mode_clean_is_history() {
-    assert_eq!(default_sidebar_mode(false, false), SidebarMode::History);
+fn default_sidebar_mode_is_changes_not_history() {
+    assert_eq!(default_sidebar_mode(false, false), SidebarMode::Changes);
+    assert_ne!(default_sidebar_mode(false, false), SidebarMode::History);
     assert_ne!(default_sidebar_mode(false, false), SidebarMode::GitHub);
     let tmp = tempfile::tempdir().expect("temp dir");
     drop(build_fixture(tmp.path()));
     let status = load_status(tmp.path()).expect("status");
-    assert_eq!(status.default_sidebar_mode(), SidebarMode::History);
+    assert_eq!(status.default_sidebar_mode(), SidebarMode::Changes);
 }
 
 #[test]
@@ -1177,6 +1178,7 @@ fn default_sidebar_mode_dirty_or_conflicts_is_changes() {
     assert_ne!(default_sidebar_mode(false, true), SidebarMode::GitHub);
     assert_ne!(default_sidebar_mode(true, false), SidebarMode::GitHub);
     assert_ne!(default_sidebar_mode(true, true), SidebarMode::GitHub);
+    assert_ne!(default_sidebar_mode(false, true), SidebarMode::History);
 }
 
 fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) -> WorktreeStatus {
