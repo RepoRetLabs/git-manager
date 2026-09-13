@@ -34,7 +34,7 @@ Working identity (never `org.gnome.*`):
 | Edit worktree files | Jailed Files tab editor | Open a repo → **Files** ([CLI-GUIDE.md](./CLI-GUIDE.md)) |
 | Stage and commit | GitHub tab + confirmed commit | Open a repo → **GitHub** |
 | Discard unstaged | File back to the index, or delete untracked | **GitHub** tab (confirmed) |
-| Stash work | Confirmed Stash, Restore (pop), and Delete (drop) | **GitHub** tab |
+| Stash work | Stage files, then Stash (or Commit). Restore / Delete saved stashes | **GitHub** tab |
 | Stage or discard a hunk | After header on the GitHub-tab preview | **GitHub** tab Before/After |
 | Edit a change in Files | GitHub-tab row opens the Files editor | **GitHub** tab **Edit in Files** |
 | Fetch or push | Explicit menu actions | Primary menu ([SECURITY.md](./SECURITY.md)) |

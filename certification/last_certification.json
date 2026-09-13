@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-13T18:56:21Z",
+  "GeneratedAt": "2026-09-13T19:19:05Z",
   "RepoRoot": ".",
-  "GitCommit": "d9331890af9c288134e2917391b74984374c33ad",
+  "GitCommit": "31b48da8cbe6ce82b28ea8db6b0b116a045c2dae",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 375
+      "DurationMs": 378
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2061
+      "DurationMs": 2491
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 1002
+      "DurationMs": 1082
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2220
+      "DurationMs": 2176
     },
     {
       "Name": "bandit",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 0
+      "DurationMs": 1
     },
     {
       "Name": "elf-pie",

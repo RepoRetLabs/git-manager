@@ -76,7 +76,7 @@ pub(crate) fn build_changes_pane(
         .label("Stash")
         .valign(gtk::Align::Center)
         .has_frame(false)
-        .tooltip_text("Stash these changes")
+        .tooltip_text("Stash staged files")
         .css_classes(["flat", "heading", "change-stash"])
         .build();
     stash_save.update_property(&[gtk::accessible::Property::Label("Stash")]);
@@ -104,6 +104,9 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
+    let staged_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    staged_actions.append(&unstage_all);
+    staged_actions.append(&stash_save);
     let unstaged_wrap = changes_section(
         "Unstaged",
         &unstaged,
@@ -113,11 +116,11 @@ pub(crate) fn build_changes_pane(
     let staged_wrap = changes_section(
         "Staged",
         &staged,
-        Some(unstage_all.upcast_ref()),
+        Some(staged_actions.upcast_ref()),
         Some("changes-staged"),
     );
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, None);
-    let stash_wrap = changes_section("Stash", &stashes, Some(stash_save.upcast_ref()), None);
+    let stash_wrap = changes_section("Stash", &stashes, None, None);
     stash_wrap.set_visible(false);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -853,7 +856,7 @@ pub(crate) fn confirm_discard_unstaged(
 
 #[must_use]
 pub(crate) fn stash_save_heading() -> &'static str {
-    "Stash these changes?"
+    "Stash staged changes?"
 }
 
 #[must_use]
@@ -868,7 +871,7 @@ pub(crate) fn stash_drop_heading() -> &'static str {
 
 #[must_use]
 pub(crate) fn stash_save_body() -> &'static str {
-    "These changes leave the working tree. You can restore them later from this list."
+    "Staged files (and other unsaved edits to tracked files) are set aside. New files that were never staged stay. You can restore this later from Stash."
 }
 
 #[must_use]
@@ -899,12 +902,9 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
     for entry in &entries {
         append_stash_row(&reload.changes.stashes, entry, reload);
     }
-    let can_stash = !status.is_clean() && !status.has_conflicts();
+    let can_stash = status.staged_count() > 0 && !status.has_conflicts();
     reload.changes.stash_save.set_visible(can_stash);
-    reload
-        .changes
-        .stash_wrap
-        .set_visible(!entries.is_empty() || can_stash);
+    reload.changes.stash_wrap.set_visible(!entries.is_empty());
     entries.len()
 }
 
@@ -1407,7 +1407,7 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
     } else if status.has_conflicts() {
         "Resolve merge conflicts before committing.".to_string()
     } else if status.staged_count() == 0 {
-        "Stage files to commit.".to_string()
+        "Stage files to commit or stash.".to_string()
     } else if subject.trim().is_empty() {
         "Enter a commit subject.".to_string()
     } else {
@@ -1662,11 +1662,11 @@ mod discard_copy_tests {
 
     #[test]
     fn stash_copy_headings_and_bodies() {
-        assert_eq!(stash_save_heading(), "Stash these changes?");
+        assert_eq!(stash_save_heading(), "Stash staged changes?");
         assert_eq!(stash_pop_heading(), "Restore this stash?");
         assert_eq!(stash_drop_heading(), "Delete this stash?");
         assert!(!stash_save_body().contains("index"));
-        assert!(stash_save_body().contains("working tree"));
+        assert!(stash_save_body().contains("Staged files"));
         assert!(stash_pop_body().contains("working tree"));
         assert!(stash_drop_body().contains("cannot be undone"));
     }

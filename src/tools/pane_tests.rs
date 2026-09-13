@@ -990,7 +990,8 @@ fn github_tab_stash_is_confirmed() {
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
     let wrap_body = &WINDOW[wrap..wrap + 1400];
     assert!(wrap_body.contains("stash_wrap"));
-    assert!(wrap_body.contains("set_visible(!entries.is_empty() || can_stash)"));
+    assert!(wrap_body.contains("staged_count() > 0"));
+    assert!(wrap_body.contains("set_visible(!entries.is_empty())"));
 }
 
 #[test]

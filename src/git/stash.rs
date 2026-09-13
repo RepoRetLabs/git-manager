@@ -29,12 +29,17 @@ pub fn list_stashes(repo_path: &Path) -> Result<Vec<StashEntry>, git2::Error> {
     Ok(entries)
 }
 
-/// Save the index and worktree, including untracked files. Ignored files are
-/// not included. Empty trimmed `message` uses [`DEFAULT_STASH_MESSAGE`].
+/// Save staged files (and other unsaved edits to tracked files). Untracked
+/// files stay in the worktree. Empty trimmed `message` uses
+/// [`DEFAULT_STASH_MESSAGE`]. Requires at least one staged path.
 pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     if repo.index()?.has_conflicts() {
         return Err(git2::Error::from_str("index has conflicts"));
+    }
+    let status = load_status(repo_path)?;
+    if status.staged_count() == 0 {
+        return Err(git2::Error::from_str("nothing staged"));
     }
     let sig = repo.signature()?;
     let trimmed = message.trim();
@@ -43,7 +48,7 @@ pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error
     } else {
         trimmed
     };
-    let oid = repo.stash_save(&sig, message, Some(git2::StashFlags::INCLUDE_UNTRACKED))?;
+    let oid = repo.stash_save(&sig, message, None)?;
     Ok(oid.to_string())
 }
 

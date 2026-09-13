@@ -33,7 +33,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `conflict.rs` | Conflict list, sides, write resolution |
 | `discard.rs` | Unstaged worktree restore from the index |
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |
-| `stash.rs` | git2 stash save (include untracked), list, pop, and drop |
+| `stash.rs` | git2 stash save (staged required), list, pop, and drop |
 | `remote.rs` | Remotes, fetch, push, pull, clone, origin |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/hunk/stash tests (`#[cfg(test)]`) |

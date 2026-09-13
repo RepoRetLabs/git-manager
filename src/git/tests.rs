@@ -2235,7 +2235,7 @@ fn head_shorthand(dir: &Path) -> String {
 }
 
 #[test]
-fn stash_save_include_untracked_clears_paths() {
+fn stash_save_requires_staged_leaves_untracked() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
     set_identity(&repo);
@@ -2247,7 +2247,7 @@ fn stash_save_include_untracked_clears_paths() {
     let oid = stash_save(tmp.path(), "shelf work").expect("save");
     let status = load_status(tmp.path()).expect("status");
     assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
-    assert!(!status.entries.iter().any(|entry| entry.path == "extra.txt"));
+    assert!(tmp.path().join("extra.txt").is_file());
     let listed = list_stashes(tmp.path()).expect("list after");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].index, 0);
@@ -2264,8 +2264,9 @@ fn stash_pop_restores_and_drop_shortens() {
     set_identity(&repo);
     drop(repo);
     dirty_tracked_and_untracked(tmp.path());
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
     stash_save(tmp.path(), "first").expect("save");
-    assert!(!tmp.path().join("extra.txt").exists());
+    assert!(tmp.path().join("extra.txt").is_file());
     stash_pop(tmp.path(), 0).expect("pop");
     assert_eq!(
         std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
@@ -2275,9 +2276,11 @@ fn stash_pop_restores_and_drop_shortens() {
         std::fs::read_to_string(tmp.path().join("extra.txt")).expect("extra"),
         "untracked\n"
     );
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage again");
     stash_save(tmp.path(), "again").expect("save again");
     dirty_tracked_and_untracked(tmp.path());
     std::fs::write(tmp.path().join("note.txt"), "second\n").expect("second edit");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage second");
     stash_save(tmp.path(), "second").expect("save second");
     assert_eq!(list_stashes(tmp.path()).expect("two").len(), 2);
     stash_drop(tmp.path(), 0).expect("drop latest");
@@ -2312,6 +2315,18 @@ fn stash_save_refuses_conflicted_index() {
     drop(repo);
     let err = stash_save(tmp.path(), "nope").expect_err("conflicted");
     assert!(err.message().contains("conflict"));
+    assert!(list_stashes(tmp.path()).expect("no stash").is_empty());
+}
+
+#[test]
+fn stash_save_refuses_nothing_staged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    dirty_tracked_and_untracked(tmp.path());
+    let err = stash_save(tmp.path(), "nope").expect_err("unstaged");
+    assert!(err.message().contains("staged"));
     assert!(list_stashes(tmp.path()).expect("no stash").is_empty());
 }
 
