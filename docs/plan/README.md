@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.59"
+version: "1.0.60"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [local-v1](./local-v1/) (board Optional annex).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [local-v1](./local-v1/) | active | Local discard, open-in-Files, hunks, stash, soft undo, per-file history. |
+| [archive/local-v1](./archive/local-v1/) | done | Local discard, hunks, stash, soft undo, Files Versions restore. Archaeology. |
 | [archive/runtime-v1](./archive/runtime-v1/) | done | GTK-legal pulse/glow CSS, done-glow halo, History `&` subtitles. Archaeology. |
 | [archive/md-v3](./archive/md-v3/) | done | Native GTK Split scroll-sync (heading span, magnet, caret, Index). Archaeology. |
 | [archive/quality-v1](./archive/quality-v1/) | done | `src/` directory indexes; extract residue; remaining ≳1500 splits. Archaeology. |

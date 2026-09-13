@@ -1,28 +1,28 @@
 ---
 title: "local-v1 — order of operations"
-description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Open while local-v1 is active on the workboard.
-version: "1.0.6"
-status: active
+description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Archived; not the live workboard.
+version: "1.0.7"
+status: deprecated
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../CLI-GUIDE.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-13"
 ---
 
 # local-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — confirmed writes; bytes as data; no hooks; no silent checkout/fetch; no github.com in this program.  
-**Verbs:** [CLI-GUIDE.md](../../../CLI-GUIDE.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — confirmed writes; bytes as data; no hooks; no silent checkout/fetch; no github.com in this program.  
+**Verbs:** [CLI-GUIDE.md](../../../../CLI-GUIDE.md)  
 **Continuity:** [docs/project_build/continuity.md](../../project_build/continuity.md)
 
 ## Contents
@@ -255,16 +255,9 @@ Soft undo last unpublished commit; files stay staged.
 
 Files Versions: path log + compare to worktree (read-only).
 
-### P7
+### P7 *(shipped `73136f2` + `6a3b811`)*
 
-| Field | Value |
-|-------|--------|
-| **Current state** | Versions compare is read-only. |
-| **Issue** | Cannot copy an old version onto disk as a new change. |
-| **Fix** | Confirmed write of that blob to the jailed worktree path; no commit; HEAD unmoved. |
-| **Allow** | `src/git/file_restore.rs` (or discard source-from-oid); window confirm; SECURITY |
-| **Deny** | `commit_index`, branch Restore, auto-commit |
-| **Exit** | T25–T28, T30 |
+Restore a Versions blob onto the worktree as an unstaged change.
 
 ---
 
@@ -319,6 +312,7 @@ Rollback: revert the phase commit(s). Do not leave half-wired hunk buttons on wh
 
 | Version | Notes |
 |---------|--------|
+| 1.0.7 | P7 shipped (`73136f2` + `6a3b811`); program archived (2026-09-13) |
 | 1.0.6 | P6 shipped (`52de7a1` + `8db5661`) (2026-09-13) |
 | 1.0.5 | P5 shipped (`7af2bbe` + `6e279d3`) (2026-09-13) |
 | 1.0.4 | P4 shipped (`3896ee2` + `dd8c5f3`) (2026-09-13) |

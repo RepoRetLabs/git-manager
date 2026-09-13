@@ -1,33 +1,33 @@
 ---
 title: "local-v1 — program annex"
-description: Open annex for local working-copy verbs (discard, open-in-Files, hunks, stash, soft undo, per-file history). Live only while the workboard Optional annex field points here.
-version: "1.0.6"
-status: active
+description: Archived annex for local working-copy verbs (discard, open-in-Files, hunks, stash, soft undo, per-file history). Not live; L4 owns shipped verbs.
+version: "1.0.7"
+status: deprecated
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../../SECURITY.md
-  - ../../../CLI-GUIDE.md
-  - ../../../kit/rules/workboard.md
+  - ../../../../SECURITY.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-13"
 ---
 
 # local-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
-**Predecessor:** [modes-v2 M1](../archive/modes-v2/m1.md) (whole-file stage/commit) · [work-v1](../archive/work-v1/) (Conflicts helper)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archived.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
+**Predecessor:** [modes-v2 M1](../modes-v2/m1.md) (whole-file stage/commit) · [work-v1](../work-v1/) (Conflicts helper)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `local-v1` |
-| **Status** | `active` |
-| **Next phase** | **P7** — must match the board `active` row (same change set) |
+| **Status** | `done` |
+| **Next phase** | none (program complete) |
 | **L4 owners to update on ship** | `SECURITY.md` · `CLI-GUIDE.md` · `CHANGELOG.md` · `README.md` · `data/git-mgr.1` · `kit/RULES.md` (new git leaves) · `src/git/README.md` · src-map |
 
 ## Contents of this annex
@@ -49,6 +49,7 @@ last_updated: "2026-09-13"
 
 | Version | Notes |
 |---------|--------|
+| 1.0.7 | Program complete; archived. P7 `6a3b811` (2026-09-13) |
 | 1.0.6 | P6 shipped; next P7 (2026-09-13) |
 | 1.0.5 | P5 shipped; next P6 (2026-09-13) |
 | 1.0.4 | P4 shipped; next P5 (2026-09-13) |
