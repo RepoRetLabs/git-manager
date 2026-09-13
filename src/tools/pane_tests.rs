@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::*;
 
 #[test]
@@ -273,6 +275,33 @@ fn t3_editor_github_wizard_clips_live_inset() {
     assert!(WINDOW.contains("hold_slide_wrap(true)"));
     assert!(WINDOW.contains("let empty_slide = PreviewSlideLayout::inset();"));
     assert!(WINDOW.contains("let binary_slide = PreviewSlideLayout::inset();"));
+}
+
+#[test]
+fn tools_maximize_uses_focus_legacy_systray() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("fn sync_tools_full_button")
+        .expect("sync_tools_full_button");
+    let rest = &WINDOW[start..];
+    let end = rest.find("const TOOLS_PANE_CSS").unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("\"focus-legacy-systray-symbolic\""));
+    assert!(body.contains("\"window-restore-symbolic\""));
+    assert!(
+        !body.contains("\"window-maximize-symbolic\""),
+        "maximize must use the stacked-panel glyph, not the window chrome"
+    );
+    assert!(WINDOW.contains(".icon_name(\"focus-legacy-systray-symbolic\")"));
+    let actions =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons/hicolor/scalable/actions");
+    for name in [
+        "focus-legacy-systray-symbolic.svg",
+        "window-restore-symbolic.svg",
+    ] {
+        let path = actions.join(name);
+        assert!(path.is_file(), "vendored icon missing: {}", path.display());
+    }
 }
 
 #[test]

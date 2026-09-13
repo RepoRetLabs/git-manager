@@ -196,7 +196,9 @@ pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
             .tools_full
             .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
     } else {
-        reload.tools_full.set_icon_name("window-maximize-symbolic");
+        reload
+            .tools_full
+            .set_icon_name("focus-legacy-systray-symbolic");
         reload.tools_full.set_tooltip_text(Some("Maximize pane"));
         reload
             .tools_full
@@ -253,7 +255,7 @@ pub(crate) fn build_tools_pane() -> (
 ) {
     install_tools_pane_css();
     let full = gtk::ToggleButton::builder()
-        .icon_name("window-maximize-symbolic")
+        .icon_name("focus-legacy-systray-symbolic")
         .tooltip_text("Maximize pane")
         .has_frame(false)
         .valign(gtk::Align::Center)

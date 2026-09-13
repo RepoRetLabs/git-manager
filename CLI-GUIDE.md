@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs (Files | GitHub | History, markdown Split scroll-sync, Ctrl+O ring, Tools task-complete notify, Sign in, Fetch/Push). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.22"
+version: "0.1.23"
 status: current
 audience:
   - developers
@@ -91,7 +91,7 @@ The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or
 
 ## Tools pane
 
-F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Ctrl+O ring like a dial. When that task finishes (PTY still open), a desktop notification, in-app toast, and the system `complete` sound fire so you can switch session. An accent dot on the path button (Ctrl+O) and a pulsing accent glow on that repo's ring stay until you open it. Trust for the PTY: [SECURITY.md](./SECURITY.md).
+F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. The pane chrome starts with a maximize control (`focus-legacy-systray-symbolic`; restore is `window-restore-symbolic`) then New tab, then tabs. Maximize covers the content region. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Ctrl+O ring like a dial. When that task finishes (PTY still open), a desktop notification, in-app toast, and the system `complete` sound fire so you can switch session. An accent dot on the path button (Ctrl+O) and a pulsing accent glow on that repo's ring stay until you open it. Trust for the PTY: [SECURITY.md](./SECURITY.md).
 
 ## Primary menu
 
