@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.105"
+version: "2.7.106"
 status: current
 audience:
   - developers
@@ -150,6 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Deferred branch sessions | [docs/concept/branch-sessions.md](../docs/concept/branch-sessions.md) — parked worktree-as-session design; not shipped |
+| local-v1 annex | [docs/plan/local-v1/](../docs/plan/local-v1/) — open; discard, hunks, stash, soft undo, per-file history |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (retired) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — pointer; `tree/` removed; **not** live product code |
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
@@ -338,6 +339,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.106 | Map open local-v1 annex (2026-09-13) |
 | 2.7.105 | Map deferred branch-sessions concept (parked; not shipped) (2026-09-13) |
 | 2.7.104 | Map vendored Adwaita symbolics under `data/icons/` (2026-09-12) |
 | 2.7.103 | Overlay slide span-row remainder (Index + Preview) (2026-09-11) |
