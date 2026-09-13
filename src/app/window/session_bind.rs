@@ -133,6 +133,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                 return;
             };
             let path = path.clone();
+            cancel_tools_session_hold(&reload);
             reload.tools_sessions_menu.popdown();
             switch_tools_session(&reload, &path);
         }
@@ -798,6 +799,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.new_tools_tab);
     window.add_action(&reload.close_tools_tab);
     window.add_action(&reload.cycle_tools_session);
+    wire_tools_session_hold(reload, window);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.show_github);

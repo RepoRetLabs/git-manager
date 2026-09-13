@@ -781,6 +781,27 @@ fn tools_session_activate_jumps_complete_instead_of_dropdown() {
 }
 
 #[test]
+fn tools_session_hold_start_and_advance_wrap() {
+    assert_eq!(tools_session_hold_start(Some(0), 3), 1);
+    assert_eq!(tools_session_hold_start(Some(2), 3), 0);
+    assert_eq!(tools_session_hold_start(None, 3), 0);
+    assert_eq!(tools_session_hold_start(Some(0), 0), 0);
+    assert_eq!(tools_session_hold_advance(1, 3), 2);
+    assert_eq!(tools_session_hold_advance(2, 3), 0);
+    assert_eq!(tools_session_hold_advance(0, 0), 0);
+    assert!(tools_session_hold_is_ctrl("Control_L"));
+    assert!(tools_session_hold_is_ctrl("Control_R"));
+    assert!(!tools_session_hold_is_ctrl("equal"));
+    assert!(!tools_session_hold_is_ctrl("Escape"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn start_tools_session_hold"));
+    assert!(WINDOW.contains("fn advance_tools_session_hold"));
+    assert!(WINDOW.contains("fn commit_tools_session_hold"));
+    assert!(WINDOW.contains("fn wire_tools_session_hold"));
+    assert!(WINDOW.contains("tools_session_hold_is_ctrl"));
+}
+
+#[test]
 fn tools_session_shows_dropdown_after_two_sessions() {
     assert!(!tools_session_shows_dropdown(0));
     assert!(!tools_session_shows_dropdown(1));

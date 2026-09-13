@@ -9,7 +9,7 @@ use gtk::gio;
 use gtk::gio::prelude::ApplicationExt;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, GtkWindowExt, MediaStreamExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, EventControllerExt, GtkWindowExt, MediaStreamExt, WidgetExt};
 use vte4::prelude::TerminalExt;
 
 use super::*;
@@ -1038,19 +1038,123 @@ pub(crate) fn switch_tools_session(reload: &HistoryReload, path: &Path) {
     }
 }
 
+fn tools_session_list_len(list: &gtk::ListBox) -> usize {
+    let mut n = 0;
+    while list.row_at_index(n as i32).is_some() {
+        n += 1;
+    }
+    n
+}
+
+fn select_tools_session_row(list: &gtk::ListBox, index: usize) {
+    let Some(row) = list.row_at_index(index as i32) else {
+        return;
+    };
+    list.select_row(Some(&row));
+    let _ = row.grab_focus();
+}
+
+pub(crate) fn start_tools_session_hold(reload: &HistoryReload) {
+    sync_tools_session_switcher(reload);
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+    }
+    let list = &reload.tools_sessions_list;
+    let n = tools_session_list_len(list);
+    if n == 0 {
+        return;
+    }
+    let current = list.selected_row().map(|row| row.index() as usize);
+    let index = pane::tools_session_hold_start(current, n);
+    reload.tools_session_hold.set(true);
+    reload.tools_sessions_menu.popup();
+    select_tools_session_row(list, index);
+}
+
+pub(crate) fn advance_tools_session_hold(reload: &HistoryReload) {
+    let list = &reload.tools_sessions_list;
+    let n = tools_session_list_len(list);
+    if n == 0 {
+        return;
+    }
+    let selected = list
+        .selected_row()
+        .map(|row| row.index() as usize)
+        .unwrap_or(0);
+    select_tools_session_row(list, pane::tools_session_hold_advance(selected, n));
+}
+
+pub(crate) fn commit_tools_session_hold(reload: &HistoryReload) {
+    if !reload.tools_session_hold.get() {
+        return;
+    }
+    reload.tools_session_hold.set(false);
+    let list = &reload.tools_sessions_list;
+    let Some(row) = list.selected_row() else {
+        reload.tools_sessions_menu.popdown();
+        return;
+    };
+    let index = row.index();
+    if index < 0 {
+        reload.tools_sessions_menu.popdown();
+        return;
+    }
+    let repos = collect_tools_session_repos(reload);
+    let Some(path) = repos.get(index as usize).cloned() else {
+        reload.tools_sessions_menu.popdown();
+        return;
+    };
+    reload.tools_sessions_menu.popdown();
+    switch_tools_session(reload, &path);
+}
+
+pub(crate) fn cancel_tools_session_hold(reload: &HistoryReload) {
+    reload.tools_session_hold.set(false);
+}
+
+fn tools_session_hold_ctrl_released(key: gtk::gdk::Key) -> bool {
+    key.name()
+        .is_some_and(|name| pane::tools_session_hold_is_ctrl(name.as_str()))
+}
+
+pub(crate) fn wire_tools_session_hold(reload: &HistoryReload, window: &adw::ApplicationWindow) {
+    let attach = |widget: &gtk::Widget| {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_released(clone!(
+            #[strong]
+            reload,
+            move |_, key, _, _| {
+                if tools_session_hold_ctrl_released(key) {
+                    commit_tools_session_hold(&reload);
+                }
+            }
+        ));
+        widget.add_controller(keys);
+    };
+    attach(window.upcast_ref());
+    if let Some(pop) = reload.tools_sessions_menu.popover() {
+        pop.connect_closed(clone!(
+            #[strong]
+            reload,
+            move |_| cancel_tools_session_hold(&reload)
+        ));
+        attach(pop.upcast_ref());
+    }
+}
+
 pub(crate) fn activate_cycle_tools_session(reload: &HistoryReload) {
     let repos = collect_tools_session_repos(reload);
     let complete = tools_unseen_complete_paths(reload);
+    if reload.tools_session_hold.get() {
+        advance_tools_session_hold(reload);
+        return;
+    }
     let kind =
         pane::tools_session_activate(reload.opened_repo.borrow().as_deref(), &repos, &complete);
     match kind {
         pane::ToolsSessionActivate::None => {}
-        pane::ToolsSessionActivate::Dropdown => {
-            if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
-                apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
-            }
-            reload.tools_sessions_menu.popup();
-        }
+        pane::ToolsSessionActivate::Dropdown => start_tools_session_hold(reload),
         pane::ToolsSessionActivate::Switch | pane::ToolsSessionActivate::Cycle => {
             let next = {
                 let current = reload.opened_repo.borrow();

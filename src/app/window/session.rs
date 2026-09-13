@@ -147,6 +147,8 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_sessions_stack: gtk::Stack,
     pub(crate) tools_sessions_list: gtk::ListBox,
     pub(crate) cycle_tools_session: gio::SimpleAction,
+    /// Ctrl+= list is open; release Control to switch to the highlighted row.
+    pub(crate) tools_session_hold: Rc<Cell<bool>>,
     pub(crate) tools_active: Rc<RefCell<HashSet<u32>>>,
     /// Spawned `$SHELL` pid per Tools tab serial.
     pub(crate) tools_shell_pid: Rc<RefCell<HashMap<u32, i32>>>,

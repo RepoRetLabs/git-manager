@@ -579,6 +579,32 @@ pub fn tools_session_shows_dropdown(active_count: u32) -> bool {
     active_count > 2
 }
 
+/// First Ctrl+= highlight: the session after `current`, wrapping.
+#[must_use]
+pub fn tools_session_hold_start(current_index: Option<usize>, count: usize) -> usize {
+    match (count, current_index) {
+        (0, _) => 0,
+        (_, Some(index)) => (index + 1) % count,
+        (_, None) => 0,
+    }
+}
+
+/// Later Ctrl+= while Ctrl is held: next row, wrapping.
+#[must_use]
+pub fn tools_session_hold_advance(selected: usize, count: usize) -> usize {
+    if count == 0 {
+        0
+    } else {
+        (selected + 1) % count
+    }
+}
+
+/// Ctrl release confirms the hold-to-cycle picker (left or right Control).
+#[must_use]
+pub fn tools_session_hold_is_ctrl(name: &str) -> bool {
+    name == "Control_L" || name == "Control_R"
+}
+
 const DEFAULT_SHELL: &str = "/bin/bash";
 
 /// Worktree path used as the terminal cwd. None when no repository is open.

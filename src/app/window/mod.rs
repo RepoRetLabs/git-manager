@@ -657,6 +657,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_sessions_stack: tools_sessions_stack.clone(),
         tools_sessions_list: tools_sessions_list.clone(),
         cycle_tools_session: cycle_tools_session.clone(),
+        tools_session_hold: Rc::new(Cell::new(false)),
         tools_active: Rc::new(RefCell::new(HashSet::new())),
         tools_shell_pid: Rc::new(RefCell::new(HashMap::new())),
         tools_busy: Rc::new(RefCell::new(HashSet::new())),
