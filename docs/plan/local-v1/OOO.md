@@ -1,7 +1,7 @@
 ---
 title: "local-v1 — order of operations"
 description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Open while local-v1 is active on the workboard.
-version: "1.0.3"
+version: "1.0.4"
 status: active
 audience:
   - ai-agents
@@ -243,16 +243,20 @@ Edit in Files from GitHub-tab change rows; click still Before/After.
 
 Hunk stage / unstage / discard on GitHub-tab After header.
 
-### P4
+### P4 *(shipped `3896ee2` + `dd8c5f3`)*
+
+Stash save / Restore (pop) / Delete (drop) on the GitHub tab.
+
+### P5
 
 | Field | Value |
 |-------|--------|
-| **Current state** | No stash UI or API. |
-| **Issue** | Cannot shelf uncommitted work without a branch switch. |
-| **Fix** | `src/git/stash.rs` save (include untracked), list, pop, drop; then GitHub-tab chrome. Confirmed. |
-| **Allow** | `src/git/stash.rs` + tests; then GitHub-tab stash list; SECURITY/CLI-GUIDE |
-| **Deny** | Soft undo, file history, branch switch |
-| **Exit** | T16–T18 |
+| **Current state** | History Restore hard-resets HEAD. No soft undo of the last commit. |
+| **Issue** | “Committed too soon” has no way to keep the file changes staged. |
+| **Fix** | `src/git/reset.rs` `soft_undo_last_commit`; Ahead/NoUpstream only; confirm chrome. |
+| **Allow** | `src/git/reset.rs` + tests; then GitHub-tab confirm; SECURITY/CLI-GUIDE |
+| **Deny** | `restore.rs` Hard; Even/Behind/Diverged success; amend |
+| **Exit** | T19–T22 |
 
 ---
 
@@ -307,6 +311,7 @@ Rollback: revert the phase commit(s). Do not leave half-wired hunk buttons on wh
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | P4 shipped (`3896ee2` + `dd8c5f3`) (2026-09-13) |
 | 1.0.3 | P3 shipped (`0e5eaef` + `45a3572`) (2026-09-13) |
 | 1.0.2 | P2 shipped (`7b185eb`) (2026-09-13) |
 | 1.0.1 | P1 shipped (`12f54ab` + `9b995d9`) (2026-09-13) |
