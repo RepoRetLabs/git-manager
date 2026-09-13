@@ -703,6 +703,153 @@ fn path_log_functions_have_no_remote_fetch_or_commit_index() {
 }
 
 #[test]
+fn t25_restore_oldest_note_keeps_head() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let oldest = commits[2].id.clone();
+    let expected = blob_at_commit(&repo, &oldest, "note.txt");
+    let head_before = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    drop(repo);
+
+    restore_path_from_commit(tmp.path(), Path::new("note.txt"), &oldest).expect("restore");
+    let restored = std::fs::read(tmp.path().join("note.txt")).expect("read");
+    assert_eq!(restored, expected);
+
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let head_after = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    assert_eq!(head_before, head_after);
+    assert_eq!(repo.head().expect("head").shorthand(), Some("main"));
+}
+
+#[test]
+fn t26_restore_deleted_path_and_refuses_git_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+
+    std::fs::write(tmp.path().join("gone.txt"), "gone\n").expect("write gone");
+    stage_path(tmp.path(), Path::new("gone.txt")).expect("stage gone");
+    let with_gone = commit_index(tmp.path(), "add gone").expect("commit gone");
+    std::fs::remove_file(tmp.path().join("gone.txt")).expect("delete gone");
+    stage_path(tmp.path(), Path::new("gone.txt")).expect("stage delete");
+    let after_delete = commit_index(tmp.path(), "drop gone").expect("commit drop");
+    assert!(!tmp.path().join("gone.txt").exists());
+
+    let missing = restore_path_from_commit(tmp.path(), Path::new("gone.txt"), &after_delete)
+        .expect_err("missing in tree");
+    assert!(
+        missing.message().contains("not found"),
+        "{}",
+        missing.message()
+    );
+
+    restore_path_from_commit(tmp.path(), Path::new("gone.txt"), &with_gone).expect("recreate");
+    assert_eq!(
+        std::fs::read(tmp.path().join("gone.txt")).expect("read gone"),
+        b"gone\n"
+    );
+
+    let config = tmp.path().join(".git").join("config");
+    assert!(config.is_file());
+    assert!(restore_path_from_commit(tmp.path(), Path::new(".git/config"), &with_gone).is_err());
+    assert!(config.is_file());
+}
+
+#[test]
+fn t27_restore_is_unstaged_no_commit() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let commits = list_commits(&repo).expect("walk fixture");
+    let oldest = commits[2].id.clone();
+    let index_before = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    drop(repo);
+    let count_before = load_commits(tmp.path()).expect("commits").len();
+
+    restore_path_from_commit(tmp.path(), Path::new("note.txt"), &oldest).expect("restore");
+
+    let status = load_status(tmp.path()).expect("status");
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "note.txt")
+        .expect("note.txt");
+    assert_eq!(entry.unstaged, Some(StatusKind::Modified));
+    assert!(entry.staged.is_none());
+    assert_eq!(
+        load_commits(tmp.path()).expect("commits").len(),
+        count_before
+    );
+
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let index_after = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    assert_eq!(index_before, index_after);
+}
+
+#[test]
+fn restore_path_from_commit_refuses_conflicted_path() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let oldest = list_commits(&repo).expect("walk")[2].id.clone();
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let before = std::fs::read(tmp.path().join("note.txt")).expect("before");
+    let err = restore_path_from_commit(tmp.path(), Path::new("note.txt"), &oldest)
+        .expect_err("conflicted");
+    assert!(err.message().contains("conflict"));
+    let after = std::fs::read(tmp.path().join("note.txt")).expect("after");
+    assert_eq!(before, after);
+}
+
+#[test]
+fn file_restore_leaf_has_no_remote_fetch_or_commit_index() {
+    const SRC: &str = include_str!("file_restore.rs");
+    assert!(!SRC.contains("Remote"));
+    assert!(!SRC.contains("fetch"));
+    assert!(!SRC.contains("commit_index"));
+    assert!(!SRC.contains("set_head"));
+    assert!(!SRC.contains("ResetType"));
+    assert!(!SRC.contains("Hard"));
+}
+
+#[test]
 fn align_sides_pads_unique_lines() {
     let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
     assert_eq!(aligned.left, "keep\ngone\n");
@@ -979,6 +1126,18 @@ fn blob_at_head(repo: &git2::Repository, path: &str) -> Vec<u8> {
         .tree()
         .expect("tree");
     let entry = tree.get_path(Path::new(path)).expect("path in tree");
+    repo.find_blob(entry.id()).expect("blob").content().to_vec()
+}
+
+fn blob_at_commit(repo: &git2::Repository, commit_id: &str, path: &str) -> Vec<u8> {
+    let commit = repo
+        .find_commit(git2::Oid::from_str(commit_id).expect("oid"))
+        .expect("commit");
+    let entry = commit
+        .tree()
+        .expect("tree")
+        .get_path(Path::new(path))
+        .expect("path in tree");
     repo.find_blob(entry.id()).expect("blob").content().to_vec()
 }
 
