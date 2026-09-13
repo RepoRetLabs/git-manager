@@ -558,7 +558,11 @@ fn t43_strikethrough_is_not_plain_text() {
 fn t44_prose_block_type_matches_document() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let page = css_rule(CSS, ".repo-md {");
-    assert!(page.contains("max-width: 46rem"));
+    assert!(page.contains("min-width: 0"));
+    assert!(
+        !page.contains("max-width"),
+        "GTK CSS has no max-width; AdwClamp owns the measure: {page}"
+    );
     assert!(page.contains("padding: 12px"));
     assert!(
         !page.lines().any(|line| line.trim().starts_with("color:")),
@@ -573,8 +577,23 @@ fn t44_prose_block_type_matches_document() {
     assert!(first.contains("margin-top: 0"));
     let quote = css_rule(CSS, ".repo-md-quote {");
     assert!(quote.contains("alpha(@theme_fg_color, 0.18)"));
-    assert!(quote.contains("padding-inline-start: 1rem"));
+    assert!(
+        quote.contains("border-left:"),
+        "GTK CSS ignores logical quote borders: {quote}"
+    );
+    assert!(quote.contains("padding-left: 1rem"));
+    assert!(
+        !quote.contains("border-inline"),
+        "logical quote border does not paint: {quote}"
+    );
+    assert!(
+        !quote.contains("padding-inline"),
+        "logical quote pad does not paint: {quote}"
+    );
     assert!(!quote.contains('#'));
+    let quote_rtl = css_rule(CSS, ".repo-md-quote:dir(rtl) {");
+    assert!(quote_rtl.contains("border-right:"));
+    assert!(quote_rtl.contains("padding-right: 1rem"));
     let quote_ink = css_rule(CSS, ".repo-md .repo-md-quote label {");
     assert!(quote_ink.contains("alpha(@theme_fg_color, 0.55)"));
     let mark = css_rule(CSS, ".repo-md-list-mark {");

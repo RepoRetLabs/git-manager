@@ -50,7 +50,7 @@ checkbutton.theme-selector radio:checked {
   color: @theme_selected_fg_color;
 }
 
-/* Shared pane separators. GTK CSS paints border-left/right, not border-inline-*.
+/* Shared pane separators. GTK CSS paints physical border-left/right only.
    pane-rule-start = inner edge of a start (left) panel; pane-rule-end = inner
    edge of an end (right) panel. Markdown Split Viewer uses pane-rule-start
    only while both halves are shown. pane-split hides OverlaySplitView's
@@ -83,8 +83,13 @@ overlay-split-view.pane-split > border {
 }
 
 .history-branch {
-  margin-end: 6px;
+  margin-right: 6px;
   min-width: 72px;
+}
+
+.history-branch:dir(rtl) {
+  margin-right: 0;
+  margin-left: 6px;
 }
 
 /* Shrink the label only; the path button keeps a 240px CSS cap. */
@@ -98,7 +103,7 @@ label.header-repo-path {
 
 /* Canvas matches the Git History panel. Commit rows sit on a quiet
    sidebar mix so they do not read as selected; open commits keep the
-   accent border. padding-end is the overlay slider gutter. */
+   accent border. End pad is the overlay slider gutter. */
 scrolledwindow.history-scroll {
   background-color: var(--sidebar-bg-color);
 }
@@ -108,18 +113,22 @@ list.boxed-list.history-list {
   --history-row-hover-bg: color-mix(in srgb, var(--sidebar-bg-color) 48%, var(--card-bg-color) 52%);
   margin: 0;
   padding: 0;
-  padding-end: 8px;
+  padding-right: 8px;
   border: none;
   border-radius: 0;
   box-shadow: none;
   background-color: var(--sidebar-bg-color);
 }
 
+list.boxed-list.history-list:dir(rtl) {
+  padding-right: 0;
+  padding-left: 8px;
+}
+
 list.boxed-list.history-list > row.expander,
 list.boxed-list.history-list > row.expander:hover,
 list.boxed-list.history-list > row.expander:active,
 list.boxed-list.history-list > row.expander:selected {
-  overflow: visible;
   background-color: transparent;
 }
 
@@ -170,7 +179,6 @@ list.boxed-list.history-list > row.expander.commit-open > box,
 list.boxed-list.history-list > row.expander.commit-open:hover > box {
   border-color: @accent_bg_color;
   border-radius: 0;
-  overflow: hidden;
 }
 
 list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
@@ -184,7 +192,7 @@ list.boxed-list.history-list > row.expander.commit-open list > row:last-child {
   font-weight: 400;
   padding: 1px 6px;
   border-radius: 6px;
-  margin-end: 0;
+  margin-right: 0;
 }
 
 .commit-lane-subtitle {
@@ -355,12 +363,14 @@ image.library-session-active {
 }
 
 @keyframes tools-busy-pulse {
-  0%,
-  100% {
+  0% {
     opacity: 1;
   }
   50% {
     opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
   }
 }
 
@@ -380,12 +390,14 @@ image.library-session-busy {
 }
 
 @keyframes tools-done-glow {
-  0%,
-  100% {
+  0% {
     box-shadow: 0 0 0 0 alpha(@accent_color, 0.65);
   }
   50% {
     box-shadow: 0 0 0 5px alpha(@accent_color, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 alpha(@accent_color, 0.65);
   }
 }
 
@@ -635,7 +647,6 @@ button.flat.circular.md-index-toggle:checked {
 
 .repo-md {
   min-width: 0;
-  max-width: 46rem;
   padding: 12px;
 }
 
@@ -714,8 +725,15 @@ button.flat.circular.md-index-toggle:checked {
 }
 
 .repo-md-quote {
-  border-inline-start: 3px solid alpha(@theme_fg_color, 0.18);
-  padding-inline-start: 1rem;
+  border-left: 3px solid alpha(@theme_fg_color, 0.18);
+  padding-left: 1rem;
+}
+
+.repo-md-quote:dir(rtl) {
+  border-left: none;
+  border-right: 3px solid alpha(@theme_fg_color, 0.18);
+  padding-left: 0;
+  padding-right: 1rem;
 }
 
 .repo-md-quote > * {

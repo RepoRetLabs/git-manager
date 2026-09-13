@@ -1138,6 +1138,47 @@ fn library_worktree_row_uses_application_icon() {
 }
 
 #[test]
+fn theme_css_is_gtk_legal() {
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    for token in [
+        "margin-end",
+        "padding-end",
+        "overflow:",
+        "max-width",
+        "border-inline-",
+        "padding-inline-",
+        "0%,",
+    ] {
+        assert!(!CSS.contains(token), "GTK 4.18 CssProvider rejects {token}");
+    }
+    let pulse = CSS
+        .find("@keyframes tools-busy-pulse")
+        .expect("tools-busy-pulse");
+    let dial = CSS
+        .find("@keyframes tools-busy-dial")
+        .expect("tools-busy-dial");
+    let glow = CSS
+        .find("@keyframes tools-done-glow")
+        .expect("tools-done-glow");
+    assert!(pulse < dial && dial < glow);
+    let pulse_block = &CSS[pulse..dial];
+    assert!(pulse_block.contains("0% {"));
+    assert!(pulse_block.contains("50% {"));
+    assert!(pulse_block.contains("100% {"));
+    let glow_block = &CSS[glow..];
+    let glow_end = glow_block.find("image.library-session-done").unwrap_or(280);
+    let glow_block = &glow_block[..glow_end];
+    assert!(glow_block.contains("0% {"));
+    assert!(glow_block.contains("50% {"));
+    assert!(glow_block.contains("100% {"));
+    assert!(glow_block.contains("box-shadow"));
+    let dial_block = &CSS[dial..glow];
+    assert!(dial_block.contains("from {"));
+    assert!(dial_block.contains("to {"));
+    assert!(dial_block.contains("-gtk-icon-transform"));
+}
+
+#[test]
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     const PROCESS: &str = include_str!("../../tools/process.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));
