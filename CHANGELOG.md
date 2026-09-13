@@ -14,6 +14,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Switch session** (Ctrl+=) jumps to a worktree with an unviewed completed Tools task before cycling or opening the session list. Completed sessions sort to the top of the list.
 - An accent record-dot sits to the left of the session icon on Ctrl+O worktree rows and Switch session rows when that tree has an unviewed completed task (hidden while a command is running).
 - When a Tools task finishes on a worktree you are not viewing, the Ctrl+O path button shows an accent dot, and that repo's ring pulses a glow until you open it. A desktop notification, toast, and the freedesktop `complete` sound still fire.
+- **Ctrl+Shift+W** closes the selected Tools tab. If a foreground command is still running, a **Close tab?** alert asks first (Cancel by default). Shell `exit` and Close Repository do not confirm.
 
 #### Fixed
 

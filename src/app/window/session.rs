@@ -139,6 +139,7 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_ignore_tabs: Rc<Cell<bool>>,
     pub(crate) tools_live_pty: Rc<Cell<u32>>,
     pub(crate) new_tools_tab: gio::SimpleAction,
+    pub(crate) close_tools_tab: gio::SimpleAction,
     pub(crate) tools_sessions: gtk::Button,
     pub(crate) tools_sessions_menu: gtk::MenuButton,
     pub(crate) tools_sessions_stack: gtk::Stack,

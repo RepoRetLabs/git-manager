@@ -458,6 +458,27 @@ fn tools_tab_bar_keeps_a_pill_for_one_tab() {
 }
 
 #[test]
+fn tools_close_tab_wires_ctrl_shift_w_and_busy_confirm() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("close-tools-tab"));
+    assert!(WINDOW.contains("fn activate_close_tools_tab"));
+    assert!(WINDOW.contains("fn confirm_close_busy_tools_tab"));
+    assert!(WINDOW.contains("tools_close_tab_needs_confirm"));
+    assert!(
+        WINDOW.contains("tools_ignore_tabs.get()"),
+        "Close Repository must not confirm each busy tab"
+    );
+    assert!(WINDOW.contains("AlertDialog"));
+    assert!(WINDOW.contains("Close tab"));
+    const MAIN: &str = include_str!("../../src/main.rs");
+    assert!(MAIN.contains("win.close-tools-tab"));
+    assert!(MAIN.contains("<Control><Shift>w"));
+    const CHROME: &str = include_str!("../../src/app/chrome.rs");
+    assert!(CHROME.contains("Close Tools tab"));
+    assert!(CHROME.contains("<Ctrl><Shift>w"));
+}
+
+#[test]
 fn tools_input_owns_keys_terminal_and_pane() {
     assert!(tools_input_owns_keys("vte-terminal", &[]));
     assert!(tools_input_owns_keys("widget", &["tools-pane"]));
@@ -497,6 +518,31 @@ fn t9_tools_tab_count_after_new_increments() {
     assert!(!tools_open_creates_first_tab(1));
     assert_eq!(tools_tab_count_after_new(0), 1);
     assert_eq!(tools_tab_count_after_new(3), 4);
+}
+
+#[test]
+fn tools_close_tab_enabled_when_pane_has_pages() {
+    assert!(!tools_close_tab_enabled(false, 1));
+    assert!(!tools_close_tab_enabled(true, 0));
+    assert!(tools_close_tab_enabled(true, 1));
+}
+
+#[test]
+fn tools_close_tab_confirms_only_busy_live_pty() {
+    assert!(tools_close_tab_needs_confirm(true, true));
+    assert!(
+        !tools_close_tab_needs_confirm(true, false),
+        "shell exit drops the pid before close_page"
+    );
+    assert!(!tools_close_tab_needs_confirm(false, true));
+    assert!(!tools_close_tab_needs_confirm(false, false));
+    assert_eq!(tools_close_busy_tab_heading(), "Close tab?");
+    let body = tools_close_busy_tab_body();
+    assert!(body.contains("command is still running"));
+    assert!(
+        !body.contains('/'),
+        "no cmdline or path in the confirm body"
+    );
 }
 
 /// T10: Close last tab → count 0 and mode Hidden.

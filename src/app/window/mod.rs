@@ -569,6 +569,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     toggle_tools.set_enabled(false);
     let new_tools_tab = gio::SimpleAction::new("new-tools-tab", None);
     new_tools_tab.set_enabled(false);
+    let close_tools_tab = gio::SimpleAction::new("close-tools-tab", None);
+    close_tools_tab.set_enabled(false);
     let cycle_tools_session = gio::SimpleAction::new("cycle-tools-session", None);
     cycle_tools_session.set_enabled(false);
     header.pack_end(&tools_toggle);
@@ -648,6 +650,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_ignore_tabs: Rc::new(Cell::new(false)),
         tools_live_pty: Rc::new(Cell::new(0)),
         new_tools_tab: new_tools_tab.clone(),
+        close_tools_tab: close_tools_tab.clone(),
         tools_sessions: tools_sessions.clone(),
         tools_sessions_menu: tools_sessions_menu.clone(),
         tools_sessions_stack: tools_sessions_stack.clone(),

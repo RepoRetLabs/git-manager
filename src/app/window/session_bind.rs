@@ -105,6 +105,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| activate_new_tools_tab(&reload)
     ));
+    reload.close_tools_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_close_tools_tab(&reload)
+    ));
     reload.cycle_tools_session.connect_activate(clone!(
         #[strong]
         reload,
@@ -146,28 +151,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.tools_tabs.connect_close_page(clone!(
         #[strong]
         reload,
-        move |view, page| {
-            let remaining = pane::tools_tab_count_after_close(view.n_pages() as u32);
-            let serial = page
-                .keyword()
-                .as_deref()
-                .and_then(pane::tools_tab_id_serial);
-            view.close_page_finish(page, true);
-            if let Some(serial) = serial {
-                forget_tools_tab_serial(&reload, serial);
-                sync_tools_session_switcher(&reload);
-                sync_library_session_dots(&reload);
+        move |_, page| {
+            let (busy, live) = tools_page_close_busy(&reload, page);
+            if !reload.tools_ignore_tabs.get() && pane::tools_close_tab_needs_confirm(busy, live) {
+                confirm_close_busy_tools_tab(&reload, page.clone());
+                return glib::Propagation::Stop;
             }
-            if pane::tools_close_last_hides(remaining) {
-                if pane::tools_reset_serial_on_last_close(
-                    remaining,
-                    reload.tools_park.n_pages() as u32,
-                ) {
-                    reload.tools_tab_serial.set(0);
-                    reload.tools_repo_last.borrow_mut().clear();
-                }
-                apply_tools_pane_mode(&reload, pane::tools_hide(reload.tools_mode.get()));
-            }
+            finish_tools_page_close(&reload, page, true);
             glib::Propagation::Stop
         }
     ));
@@ -806,6 +796,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
     window.add_action(&reload.new_tools_tab);
+    window.add_action(&reload.close_tools_tab);
     window.add_action(&reload.cycle_tools_session);
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);

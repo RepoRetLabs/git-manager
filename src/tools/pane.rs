@@ -371,6 +371,30 @@ pub fn tools_close_last_hides(remaining: u32) -> bool {
     remaining == 0
 }
 
+/// Close tab (Ctrl+Shift+W) is live when Tools is showing at least one tab.
+#[must_use]
+pub fn tools_close_tab_enabled(pane_shown: bool, n_pages: u32) -> bool {
+    pane_shown && n_pages > 0
+}
+
+/// Confirm close when a foreground command is still using a live PTY.
+/// Shell `exit` drops the pid first, so it does not confirm.
+#[must_use]
+pub fn tools_close_tab_needs_confirm(busy: bool, pty_live: bool) -> bool {
+    busy && pty_live
+}
+
+#[must_use]
+pub fn tools_close_busy_tab_heading() -> &'static str {
+    "Close tab?"
+}
+
+/// No cmdline: basename-only notices elsewhere; this is a generic warning.
+#[must_use]
+pub fn tools_close_busy_tab_body() -> &'static str {
+    "A command is still running in this terminal. Closing the tab will end it."
+}
+
 /// Monotonic serial so titles stay unique after a close (not `n_pages`).
 #[must_use]
 pub fn tools_next_tab_serial(last_serial: u32) -> u32 {

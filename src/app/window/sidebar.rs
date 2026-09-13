@@ -1106,6 +1106,7 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.toggle_history.set_enabled(visible);
     reload.toggle_tools.set_enabled(visible);
     reload.new_tools_tab.set_enabled(visible);
+    sync_close_tools_tab(reload);
     reload.show_changes.set_enabled(visible);
     reload.show_history.set_enabled(visible);
     reload.show_github.set_enabled(false);

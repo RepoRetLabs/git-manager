@@ -83,6 +83,7 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
         reload.tools_extent_sig.set(0);
     }
     reload.ignore_tools.set(false);
+    sync_close_tools_tab(reload);
 }
 
 pub(crate) fn sync_tools_pane_width(reload: &HistoryReload) {
@@ -404,6 +405,7 @@ pub(crate) fn add_tools_terminal_tab(reload: &HistoryReload) {
     bind_tools_tab_busy(reload, &page);
     ensure_tools_busy_poll(reload);
     debug_assert_eq!(reload.tools_tabs.n_pages() as u32, expected);
+    sync_close_tools_tab(reload);
     grab_tools_terminal_focus(reload);
 }
 
@@ -419,6 +421,90 @@ pub(crate) fn activate_new_tools_tab(reload: &HistoryReload) {
     if !(hidden && was_empty) {
         add_tools_terminal_tab(reload);
     }
+}
+
+pub(crate) fn sync_close_tools_tab(reload: &HistoryReload) {
+    let on = pane::tools_close_tab_enabled(
+        pane::tools_pane_show_sidebar(reload.tools_mode.get()),
+        reload.tools_tabs.n_pages() as u32,
+    );
+    reload.close_tools_tab.set_enabled(on);
+}
+
+pub(crate) fn activate_close_tools_tab(reload: &HistoryReload) {
+    if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        return;
+    }
+    let Some(page) = reload.tools_tabs.selected_page() else {
+        return;
+    };
+    reload.tools_tabs.close_page(&page);
+}
+
+pub(crate) fn tools_page_close_busy(reload: &HistoryReload, page: &adw::TabPage) -> (bool, bool) {
+    let Some(serial) = page
+        .keyword()
+        .as_deref()
+        .and_then(pane::tools_tab_id_serial)
+    else {
+        return (false, false);
+    };
+    let busy = reload.tools_busy.borrow().contains(&serial);
+    let live = reload.tools_shell_pid.borrow().contains_key(&serial);
+    (busy, live)
+}
+
+pub(crate) fn finish_tools_page_close(reload: &HistoryReload, page: &adw::TabPage, closing: bool) {
+    let view = &reload.tools_tabs;
+    if view.page_position(page) < 0 {
+        return;
+    }
+    if !closing {
+        view.close_page_finish(page, false);
+        return;
+    }
+    let remaining = pane::tools_tab_count_after_close(view.n_pages() as u32);
+    let serial = page
+        .keyword()
+        .as_deref()
+        .and_then(pane::tools_tab_id_serial);
+    view.close_page_finish(page, true);
+    if let Some(serial) = serial {
+        forget_tools_tab_serial(reload, serial);
+        sync_tools_session_switcher(reload);
+        sync_library_session_dots(reload);
+    }
+    if pane::tools_close_last_hides(remaining) {
+        if pane::tools_reset_serial_on_last_close(remaining, reload.tools_park.n_pages() as u32) {
+            reload.tools_tab_serial.set(0);
+            reload.tools_repo_last.borrow_mut().clear();
+        }
+        apply_tools_pane_mode(reload, pane::tools_hide(reload.tools_mode.get()));
+    }
+    sync_close_tools_tab(reload);
+}
+
+pub(crate) fn confirm_close_busy_tools_tab(reload: &HistoryReload, page: adw::TabPage) {
+    let dialog = adw::AlertDialog::builder()
+        .heading(pane::tools_close_busy_tab_heading())
+        .body(pane::tools_close_busy_tab_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("close", "Close tab");
+    dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                finish_tools_page_close(&reload, &page, response == "close");
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
 }
 
 pub(crate) fn bind_tools_tab_title(page: &adw::TabPage, fallback: &str) {
@@ -549,6 +635,7 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
         id.remove();
     }
     sync_tools_session_switcher(reload);
+    sync_close_tools_tab(reload);
     reload.tools_live_pty.set(pane::tools_live_pty_after_unload(
         reload.tools_live_pty.get(),
     ));
