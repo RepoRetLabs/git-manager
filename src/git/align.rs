@@ -72,6 +72,94 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     }
 }
 
+/// Inclusive aligned row span for a git2 hunk (1-based starts; `0` lines = empty).
+#[must_use]
+pub fn aligned_rows_for_hunk(
+    old: Option<&str>,
+    new: Option<&str>,
+    old_start: u32,
+    old_lines: u32,
+    new_start: u32,
+    new_lines: u32,
+) -> Option<(usize, usize)> {
+    let old_lines_src = split_display_lines(old.unwrap_or(""));
+    let new_lines_src = split_display_lines(new.unwrap_or(""));
+    let ops = line_diff(&old_lines_src, &new_lines_src);
+    let mut aligned = 0usize;
+    let mut lo: Option<usize> = None;
+    let mut hi: Option<usize> = None;
+    let mut hit = |row: usize, covers: bool| {
+        if !covers {
+            return;
+        }
+        lo = Some(lo.map_or(row, |start| start.min(row)));
+        hi = Some(hi.map_or(row, |end| end.max(row)));
+    };
+    let mut i = 0;
+    while i < ops.len() {
+        match ops[i] {
+            DiffOp::Equal(ai, bi) => {
+                hit(
+                    aligned,
+                    hunk_covers(old_start, old_lines, ai) || hunk_covers(new_start, new_lines, bi),
+                );
+                aligned += 1;
+                i += 1;
+            }
+            DiffOp::Delete(_) | DiffOp::Insert(_) => {
+                let mut dels = Vec::new();
+                let mut ins = Vec::new();
+                while i < ops.len() {
+                    match ops[i] {
+                        DiffOp::Delete(ai) => dels.push(ai),
+                        DiffOp::Insert(bi) => ins.push(bi),
+                        DiffOp::Equal(_, _) => break,
+                    }
+                    i += 1;
+                }
+                let rows = dels.len().max(ins.len());
+                for row in 0..rows {
+                    let covers_old = dels
+                        .get(row)
+                        .copied()
+                        .is_some_and(|ai| hunk_covers(old_start, old_lines, ai));
+                    let covers_new = ins
+                        .get(row)
+                        .copied()
+                        .is_some_and(|bi| hunk_covers(new_start, new_lines, bi));
+                    hit(aligned, covers_old || covers_new);
+                    aligned += 1;
+                }
+            }
+        }
+    }
+    Some((lo?, hi?))
+}
+
+fn hunk_covers(start: u32, lines: u32, idx0: usize) -> bool {
+    if lines == 0 {
+        return false;
+    }
+    let start0 = start.saturating_sub(1) as usize;
+    idx0 >= start0 && idx0 < start0 + lines as usize
+}
+
+/// First aligned row to scroll to. In line-change-only, skip hidden context.
+#[must_use]
+pub fn aligned_hunk_scroll_line(
+    span: (usize, usize),
+    changed: &[bool],
+    change_only: bool,
+) -> usize {
+    if change_only {
+        (span.0..=span.1)
+            .find(|&line| changed.get(line) == Some(&true))
+            .unwrap_or(span.0)
+    } else {
+        span.0
+    }
+}
+
 /// Inclusive `[start, end]` runs of consecutive changed rows.
 #[must_use]
 pub fn changed_hunks(changed: &[bool]) -> Vec<(usize, usize)> {

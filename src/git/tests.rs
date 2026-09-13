@@ -687,6 +687,18 @@ fn changed_line_flags_marks_only_change_rows() {
 }
 
 #[test]
+fn aligned_rows_for_hunk_maps_git_line_span() {
+    let old = Some("a\nb\nc\nd\ne\nf\n");
+    let new = Some("a\nB\nc\nd\nE\nf\n");
+    assert_eq!(aligned_rows_for_hunk(old, new, 2, 1, 2, 1), Some((1, 1)));
+    assert_eq!(aligned_rows_for_hunk(old, new, 5, 1, 5, 1), Some((4, 4)));
+    assert_eq!(aligned_rows_for_hunk(old, new, 1, 3, 1, 3), Some((0, 2)));
+    let flags = changed_line_flags(&align_sides(old, new));
+    assert_eq!(aligned_hunk_scroll_line((0, 2), &flags, true), 1);
+    assert_eq!(aligned_hunk_scroll_line((0, 2), &flags, false), 0);
+}
+
+#[test]
 fn changed_hunks_groups_consecutive_change_rows() {
     assert!(changed_hunks(&[]).is_empty());
     assert_eq!(changed_hunks(&[true, true, true]), vec![(0, 2)]);

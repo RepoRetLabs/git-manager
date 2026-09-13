@@ -255,6 +255,7 @@ impl PreviewPane {
         self.hunk_bar.set_visible(false);
         self.hunk_index.set(0);
         self.hunk_count.set(0);
+        self.hunks.borrow_mut().clear();
         self.hunk_side.set(None);
         self.hunk_label.set_label("Hunk 1 of 1");
         self.hunk_prev.set_sensitive(false);
@@ -262,6 +263,7 @@ impl PreviewPane {
         self.hunk_stage.set_visible(false);
         self.hunk_unstage.set_visible(false);
         self.hunk_discard.set_visible(false);
+        clear_hunk_current_tags(&self.before_buf, &self.after_buf);
     }
 
     pub(crate) fn set_hunk_chrome(&self, side: git::StatusSide, listed: &git::HunkList) {
@@ -272,8 +274,9 @@ impl PreviewPane {
         self.hunk_side.set(Some(side));
         self.hunk_index.set(0);
         self.hunk_count.set(listed.hunks.len());
-        self.sync_hunk_chrome();
+        self.hunks.replace(listed.hunks.clone());
         self.hunk_bar.set_visible(true);
+        self.select_hunk(0);
     }
 
     pub(crate) fn bind_hunk_actions(&self, reload: &HistoryReload) {
@@ -324,8 +327,46 @@ impl PreviewPane {
         if next < 0 || (next as usize) >= n {
             return;
         }
-        self.hunk_index.set(next as usize);
+        self.select_hunk(next as usize);
+    }
+
+    fn select_hunk(&self, index: usize) {
+        let n = self.hunk_count.get();
+        if n == 0 {
+            return;
+        }
+        self.hunk_index.set(index.min(n - 1));
         self.sync_hunk_chrome();
+        self.focus_current_hunk();
+    }
+
+    fn focus_current_hunk(&self) {
+        let Some(sides) = self.last_sides.borrow().clone() else {
+            return;
+        };
+        let Some(hunk) = self.hunks.borrow().get(self.hunk_index.get()).copied() else {
+            return;
+        };
+        let Some(span) = git::aligned_rows_for_hunk(
+            sides.old_text.as_deref(),
+            sides.new_text.as_deref(),
+            hunk.old_start,
+            hunk.old_lines,
+            hunk.new_start,
+            hunk.new_lines,
+        ) else {
+            return;
+        };
+        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        let flags = git::changed_line_flags(&aligned);
+        let line = git::aligned_hunk_scroll_line(span, &flags, self.line_change_only.get());
+        apply_hunk_current_tags(&self.before_buf, &self.after_buf, span);
+        let before = self.before_view.clone();
+        let after = self.after_view.clone();
+        glib::idle_add_local_once(move || {
+            scroll_preview_to_line(&before, line as i32);
+            scroll_preview_to_line(&after, line as i32);
+        });
     }
 
     fn sync_hunk_chrome(&self) {
@@ -630,6 +671,7 @@ pub(crate) fn build_preview_pane(
         hunk_discard,
         hunk_index: Rc::new(Cell::new(0)),
         hunk_count: Rc::new(Cell::new(0)),
+        hunks: Rc::new(RefCell::new(Vec::new())),
         hunk_side: Rc::new(Cell::new(None)),
         hunk_bound: Rc::new(Cell::new(false)),
         current_path,
@@ -665,8 +707,23 @@ pub(crate) fn build_preview_pane(
                     pane.line_change_only
                         .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
                     let sides = pane.last_sides.borrow().clone();
+                    let side = pane.hunk_side.get();
+                    let hunks = pane.hunks.borrow().clone();
+                    let index = pane.hunk_index.get();
                     if let Some(sides) = sides {
                         pane.show_sides(&sides);
+                    }
+                    if let Some(side) = side {
+                        if !hunks.is_empty() {
+                            pane.set_hunk_chrome(
+                                side,
+                                &git::HunkList {
+                                    hunks,
+                                    binary: false,
+                                },
+                            );
+                            pane.select_hunk(index);
+                        }
                     }
                 }
             ),
@@ -839,6 +896,55 @@ pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
             .build();
         table.add(&tag);
     }
+    if table.lookup("hunk-current").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("hunk-current")
+            .paragraph_background_rgba(&gtk::gdk::RGBA::new(0.2, 0.45, 0.95, 0.16))
+            .build();
+        table.add(&tag);
+    }
+}
+
+fn clear_hunk_current_tags(before: &sourceview5::Buffer, after: &sourceview5::Buffer) {
+    let tag = "hunk-current";
+    before.remove_tag_by_name(tag, &before.start_iter(), &before.end_iter());
+    after.remove_tag_by_name(tag, &after.start_iter(), &after.end_iter());
+}
+
+fn apply_hunk_current_tags(
+    before: &sourceview5::Buffer,
+    after: &sourceview5::Buffer,
+    span: (usize, usize),
+) {
+    clear_hunk_current_tags(before, after);
+    for line in span.0..=span.1 {
+        mark_hunk_current_line(before, line as i32);
+        mark_hunk_current_line(after, line as i32);
+    }
+}
+
+fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32) {
+    let Some(start) = buffer.iter_at_line(line) else {
+        return;
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    if !end.is_end() {
+        end.forward_char();
+    }
+    if start != end {
+        buffer.apply_tag_by_name("hunk-current", &start, &end);
+    }
+}
+
+fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
+    let buffer = view.buffer();
+    let Some(mut iter) = buffer.iter_at_line(line) else {
+        return;
+    };
+    view.scroll_to_iter(&mut iter, 0.15, true, 0.0, 0.2);
 }
 
 pub(crate) fn apply_change_only_visibility(

@@ -39,6 +39,7 @@ pub(crate) struct PreviewPane {
     pub(crate) hunk_discard: gtk::Button,
     pub(crate) hunk_index: Rc<Cell<usize>>,
     pub(crate) hunk_count: Rc<Cell<usize>>,
+    pub(crate) hunks: Rc<RefCell<Vec<git::DiffHunk>>>,
     pub(crate) hunk_side: Rc<Cell<Option<git::StatusSide>>>,
     pub(crate) hunk_bound: Rc<Cell<bool>>,
     pub(crate) current_path: Rc<RefCell<Option<String>>>,

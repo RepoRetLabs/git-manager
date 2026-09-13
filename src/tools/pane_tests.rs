@@ -894,6 +894,9 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("fn confirm_discard_hunk"));
     assert!(WINDOW.contains("fn set_hunk_chrome"));
     assert!(WINDOW.contains("fn clear_hunk_chrome"));
+    assert!(WINDOW.contains("fn focus_current_hunk"));
+    assert!(WINDOW.contains("scroll_preview_to_line"));
+    assert!(WINDOW.contains("hunk-current"));
     let chrome = WINDOW
         .find("pub(crate) fn show_change_sides")
         .expect("show_change_sides");
