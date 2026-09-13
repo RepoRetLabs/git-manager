@@ -31,6 +31,31 @@ pub struct RepoView {
     pub history_commit: Option<usize>,
     pub history_file: Option<usize>,
     pub clipboard: Vec<PathBuf>,
+    /// Files editor vertical place (`0` = top, [`SCROLL_PLACE_MAX`] = bottom).
+    pub editor_scroll: u32,
+    /// Markdown Viewer vertical place, same scale.
+    pub viewer_scroll: u32,
+}
+
+/// Denominator for [`scroll_place`]: `0` is top, this value is the bottom.
+pub const SCROLL_PLACE_MAX: u32 = 1_000_000;
+
+/// Map an adjustment (`value` / (`upper` − `page`)) onto `0..=SCROLL_PLACE_MAX`.
+#[must_use]
+pub fn scroll_place(value: f64, upper: f64, page: f64) -> u32 {
+    let span = (upper - page).max(0.0);
+    if !(span > 0.0) || !value.is_finite() {
+        return 0;
+    }
+    let t = (value / span).clamp(0.0, 1.0);
+    (t * f64::from(SCROLL_PLACE_MAX)).round() as u32
+}
+
+/// Inverse of [`scroll_place`].
+#[must_use]
+pub fn scroll_value(place: u32, upper: f64, page: f64) -> f64 {
+    let span = (upper - page).max(0.0);
+    span * (f64::from(place.min(SCROLL_PLACE_MAX)) / f64::from(SCROLL_PLACE_MAX))
 }
 
 #[must_use]

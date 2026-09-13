@@ -100,6 +100,7 @@ pub(crate) struct EditorPane {
     scroll_lock: Rc<Cell<bool>>,
     scroll_gate: Rc<RefCell<ScrollGate>>,
     last_anchor: Rc<Cell<ScrollAnchor>>,
+    pending_scroll: Rc<Cell<Option<(u32, u32)>>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
@@ -653,6 +654,7 @@ impl EditorPane {
             scroll_lock: Rc::new(Cell::new(false)),
             scroll_gate: Rc::new(RefCell::new(ScrollGate::default())),
             last_anchor: Rc::new(Cell::new(ScrollAnchor::ratio(0.0))),
+            pending_scroll: Rc::new(Cell::new(None)),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
@@ -1211,6 +1213,18 @@ impl EditorPane {
     }
 
     #[must_use]
+    pub(crate) fn capture_scroll_place(&self) -> (u32, u32) {
+        (
+            scrolled_place(&self.file_scroll),
+            scrolled_place(&self.md_nav.md_scroll),
+        )
+    }
+
+    pub(crate) fn queue_scroll_place(&self, editor: u32, viewer: u32) {
+        self.pending_scroll.set(Some((editor, viewer)));
+    }
+
+    #[must_use]
     pub(crate) fn current_rel(&self) -> Option<PathBuf> {
         self.current_rel.borrow().clone()
     }
@@ -1388,6 +1402,7 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         clear_box(&self.md_box);
+        self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
     }
 
@@ -1430,7 +1445,11 @@ impl EditorPane {
         self.buf.set_text(text);
         self.buf.end_irreversible_action();
         editor_place_insert_start(&self.buf);
-        editor_scroll_ancestor_to_top(&self.view);
+        let restore = self.pending_scroll.take();
+        let keep_scroll = restore.is_some_and(|(editor, viewer)| editor > 0 || viewer > 0);
+        if !keep_scroll {
+            editor_scroll_ancestor_to_top(&self.view);
+        }
         self.set_editable_view(true);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
@@ -1447,7 +1466,15 @@ impl EditorPane {
                 MdViewMode::Split
             };
             self.set_md_view(mode);
-            if !keep_fragment {
+            if keep_fragment {
+            } else if let Some((editor, viewer)) = restore.filter(|_| keep_scroll) {
+                self.viewer_ignore.set(2);
+                self.last_anchor.set(ScrollAnchor::ratio(
+                    f64::from(editor) / f64::from(crate::workdir::SCROLL_PLACE_MAX),
+                ));
+                schedule_scrolled_place(self.file_scroll.clone(), editor);
+                schedule_scrolled_place(self.md_nav.md_scroll.clone(), viewer);
+            } else {
                 self.viewer_ignore.set(2);
                 self.last_anchor.set(ScrollAnchor::ratio(0.0));
                 editor_scroll_to_top(&self.md_nav.md_scroll);
@@ -1462,8 +1489,12 @@ impl EditorPane {
             self.file_scroll.set_visible(true);
             self.md_index.set_headings(Vec::new());
             self.sync_index_visible();
-            let view = self.view.clone();
-            glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
+            if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
+                schedule_scrolled_place(self.file_scroll.clone(), editor);
+            } else {
+                let view = self.view.clone();
+                glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
+            }
         }
         self.sync_dirty();
     }
@@ -1788,6 +1819,38 @@ pub(crate) fn editor_place_insert_start(buf: &sourceview5::Buffer) {
 fn editor_scroll_to_top(scroll: &gtk::ScrolledWindow) {
     scroll.hadjustment().set_value(0.0);
     scroll.vadjustment().set_value(0.0);
+}
+
+fn scrolled_place(scroll: &gtk::ScrolledWindow) -> u32 {
+    let adj = scroll.vadjustment();
+    crate::workdir::scroll_place(adj.value(), adj.upper(), adj.page_size())
+}
+
+fn apply_scrolled_place(scroll: &gtk::ScrolledWindow, place: u32) {
+    let adj = scroll.vadjustment();
+    adj.set_value(crate::workdir::scroll_value(
+        place,
+        adj.upper(),
+        adj.page_size(),
+    ));
+}
+
+const SCROLL_PLACE_TRIES: u8 = 8;
+
+fn schedule_scrolled_place(scroll: gtk::ScrolledWindow, place: u32) {
+    schedule_scrolled_place_try(scroll, place, SCROLL_PLACE_TRIES);
+}
+
+fn schedule_scrolled_place_try(scroll: gtk::ScrolledWindow, place: u32, tries: u8) {
+    glib::idle_add_local_once(move || {
+        let adj = scroll.vadjustment();
+        let ready = adj.upper() > adj.page_size();
+        if ready || tries == 0 {
+            apply_scrolled_place(&scroll, place);
+            return;
+        }
+        schedule_scrolled_place_try(scroll, place, tries.saturating_sub(1));
+    });
 }
 
 pub(crate) fn editor_scroll_ancestor_to_top(widget: &impl gtk::prelude::IsA<gtk::Widget>) {

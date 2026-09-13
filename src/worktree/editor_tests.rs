@@ -418,6 +418,9 @@ fn t40_fragment_jump_and_open_file_top_remain() {
     assert!(EDITOR.contains("fn md_jump_fragment"));
     assert!(EDITOR.contains("editor_scroll_to_top"));
     assert!(EDITOR.contains("editor_place_insert_start"));
+    assert!(EDITOR.contains("pending_scroll"));
+    assert!(EDITOR.contains("fn schedule_scrolled_place"));
+    assert!(EDITOR.contains("fn queue_scroll_place"));
     let _ = SCROLL_ORACLE.len();
 }
 

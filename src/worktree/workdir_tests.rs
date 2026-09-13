@@ -62,6 +62,19 @@ fn repo_view_isolates_other_worktree_only() {
     };
     assert_eq!(repo_view_tab(Some(&stored)), RepoTab::History);
     assert_eq!(stored.tree_file, Some(PathBuf::from("README.md")));
+    assert_eq!(stored.editor_scroll, 0);
+}
+
+#[test]
+fn scroll_place_roundtrips_top_mid_bottom() {
+    assert_eq!(scroll_place(0.0, 100.0, 20.0), 0);
+    assert_eq!(scroll_place(80.0, 100.0, 20.0), SCROLL_PLACE_MAX);
+    assert_eq!(scroll_place(40.0, 100.0, 20.0), SCROLL_PLACE_MAX / 2);
+    assert_eq!(scroll_value(0, 100.0, 20.0), 0.0);
+    assert_eq!(scroll_value(SCROLL_PLACE_MAX, 100.0, 20.0), 80.0);
+    assert!((scroll_value(SCROLL_PLACE_MAX / 2, 100.0, 20.0) - 40.0).abs() < 1e-9);
+    assert_eq!(scroll_place(0.0, 10.0, 20.0), 0);
+    assert_eq!(scroll_value(SCROLL_PLACE_MAX, 10.0, 20.0), 0.0);
 }
 
 #[test]
@@ -82,6 +95,8 @@ fn repo_switch_captures_and_restores_view() {
     assert!(WINDOW.contains("fn capture_repo_view"));
     assert!(WINDOW.contains("fn reset_repo_view"));
     assert!(WINDOW.contains("fn restore_repo_view"));
+    assert!(WINDOW.contains("queue_scroll_place"));
+    assert!(WINDOW.contains("capture_scroll_place"));
     assert!(WINDOW.contains("repo_views"));
     let reset = WINDOW.find("fn reset_repo_view").expect("reset_repo_view");
     let reset_body = &WINDOW[reset..reset + 900];

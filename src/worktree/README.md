@@ -25,7 +25,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); per-worktree `RepoView` |
+| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); per-worktree `RepoView` (tab, file, scroll) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers |

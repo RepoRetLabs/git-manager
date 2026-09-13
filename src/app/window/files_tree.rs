@@ -23,6 +23,7 @@ pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
     let mut expanded: Vec<PathBuf> = reload.changes.expanded.borrow().iter().cloned().collect();
     expanded.sort();
     let history = reload.history_cursor.get();
+    let (editor_scroll, viewer_scroll) = reload.editor.capture_scroll_place();
     let view = workdir::RepoView {
         tab: reload.changes.tab.get(),
         tree_file: reload.changes.tree_current.borrow().clone(),
@@ -32,6 +33,8 @@ pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
         history_commit: history.map(|cursor| cursor.commit),
         history_file: history.and_then(|cursor| cursor.file),
         clipboard: reload.changes.clipboard.borrow().clone(),
+        editor_scroll,
+        viewer_scroll,
     };
     reload
         .repo_views
@@ -74,6 +77,9 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     reload.changes.clipboard.replace(view.clipboard.clone());
     reload.changes.current.replace(view.github_file.clone());
     reload.changes.cursor.replace(view.github_file.clone());
+    reload
+        .editor
+        .queue_scroll_place(view.editor_scroll, view.viewer_scroll);
     show_repo_tab(reload, workdir::repo_view_tab(Some(&view)), false);
     if view.tab == workdir::RepoTab::History {
         if let Some(commit) = view.history_commit {
