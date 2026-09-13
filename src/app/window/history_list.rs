@@ -17,6 +17,9 @@ use crate::git::{self, BranchInfo, CommitFile, CommitInfo};
 
 use super::session::{HistoryCursor, HistoryReload};
 pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    if reload.editor.versions.is_active() {
+        return;
+    }
     let Some((path, last)) = reload.changes.current.borrow().clone() else {
         clamp_changes_cursor(reload);
         park_changes_cursor(reload);

@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, ObjectExt, SettingsExt, TextBufferExt, TextTagExt, TextViewExt,
-    WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, ObjectExt, PopoverExt, SettingsExt, TextBufferExt, TextTagExt,
+    TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -290,15 +290,23 @@ impl PreviewPane {
     pub(crate) fn set_time_machine_chrome(
         &self,
         short_id: &str,
+        when: &str,
         subject: &str,
+        message: &str,
         index: usize,
         count: usize,
     ) {
         self.before_title
-            .set_label(&editor::time_machine_then_label(short_id, subject));
+            .set_label(&editor::time_machine_then_label(short_id, when, subject));
         self.after_title.set_label("Now");
-        self.version_label
-            .set_label(&format!("{} of {}", index.saturating_add(1), count.max(1)));
+        self.version_label.set_label(&format!(
+            "{}  {} of {}",
+            short_id,
+            index.saturating_add(1),
+            count.max(1)
+        ));
+        self.version_message_body.set_label(message);
+        self.version_message.set_sensitive(!message.is_empty());
         self.version_prev.set_sensitive(index + 1 < count);
         self.version_next.set_sensitive(index > 0);
         self.version_bar.set_visible(count > 0);
@@ -319,6 +327,13 @@ impl PreviewPane {
             #[strong]
             reload,
             move |_| step_file_version(&reload, -1)
+        ));
+        self.version_close.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                reload.editor.set_versions_active(false);
+            }
         ));
     }
 
@@ -649,8 +664,33 @@ pub(crate) fn build_preview_pane(
         .build();
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
+    let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
+    let version_close = hunk_icon_button("window-close-symbolic", "Close versions");
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);
+    let version_message_body = gtk::Label::builder()
+        .wrap(true)
+        .xalign(0.0)
+        .max_width_chars(48)
+        .selectable(true)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(8)
+        .margin_bottom(8)
+        .build();
+    let version_message_popover = gtk::Popover::builder()
+        .autohide(true)
+        .has_arrow(true)
+        .child(&version_message_body)
+        .build();
+    version_message_popover.set_parent(&version_message);
+    version_message.connect_clicked(clone!(
+        #[strong]
+        version_message_popover,
+        move |_| {
+            version_message_popover.popup();
+        }
+    ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");
     version_bar.set_valign(gtk::Align::Center);
@@ -658,6 +698,8 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_prev);
     version_bar.append(&version_label);
     version_bar.append(&version_next);
+    version_bar.append(&version_message);
+    version_bar.append(&version_close);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
     after_trailing.append(&hunk_bar);
@@ -739,6 +781,9 @@ pub(crate) fn build_preview_pane(
         version_prev,
         version_next,
         version_label,
+        version_message,
+        version_message_body,
+        version_close,
         version_bound: Rc::new(Cell::new(false)),
         current_path,
         last_sides: Rc::new(RefCell::new(None)),

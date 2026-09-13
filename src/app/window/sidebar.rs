@@ -1135,6 +1135,10 @@ pub(crate) fn handle_tree_sidebar_key(
                 hide_tree_menu(reload);
                 return glib::Propagation::Stop;
             }
+            if reload.editor.versions.is_active() {
+                reload.editor.set_versions_active(false);
+                return glib::Propagation::Stop;
+            }
             request_leave_editor(reload, PendingLeave::EscapeDeselect);
         }
         SidebarKey::Stage | SidebarKey::Unstage => return glib::Propagation::Stop,

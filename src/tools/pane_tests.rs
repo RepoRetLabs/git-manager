@@ -1010,6 +1010,10 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("fn step_file_version"));
     assert!(WINDOW.contains("set_time_machine_chrome"));
     assert!(WINDOW.contains("\"Now\""));
+    assert!(WINDOW.contains("window-close-symbolic"));
+    assert!(WINDOW.contains("dialog-information-symbolic"));
+    assert!(WINDOW.contains("load_commit_preview"));
+    assert!(WINDOW.contains("if reload.editor.versions.is_active()"));
     let open = WINDOW
         .find("pub(crate) fn open_file_versions")
         .expect("open_file_versions");
@@ -1021,7 +1025,7 @@ fn files_tab_versions_lists_path_commits() {
     let show = WINDOW
         .find("fn show_file_version_at")
         .expect("show_file_version_at");
-    let show_body = &WINDOW[show..show + 1100];
+    let show_body = &WINDOW[show..show + 1800];
     assert!(show_body.contains("git::load_path_version_sides"));
     assert!(show_body.contains("set_time_machine_chrome"));
     assert!(show_body.contains("show_sides"));

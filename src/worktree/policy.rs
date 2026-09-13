@@ -47,12 +47,17 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
 
 /// Before-pane title for the Files time-machine view.
 #[must_use]
-pub fn time_machine_then_label(short_id: &str, subject: &str) -> String {
-    if subject.is_empty() {
-        format!("Then · {short_id}")
-    } else {
-        format!("Then · {short_id} — {subject}")
+pub fn time_machine_then_label(short_id: &str, when: &str, subject: &str) -> String {
+    let mut label = format!("Then · {short_id}");
+    if !when.is_empty() {
+        label.push_str(" · ");
+        label.push_str(when);
     }
+    if !subject.is_empty() {
+        label.push_str(" — ");
+        label.push_str(subject);
+    }
+    label
 }
 
 #[must_use]

@@ -13,6 +13,7 @@ use gtk::prelude::{
     WidgetExt,
 };
 
+use super::history_list::format_commit_time;
 use super::*;
 use crate::editor;
 use crate::git::{self};
@@ -1088,7 +1089,7 @@ fn enter_file_versions(reload: &HistoryReload) {
     }
 }
 
-fn leave_file_versions(reload: &HistoryReload) {
+pub(crate) fn leave_file_versions(reload: &HistoryReload) {
     reload.editor.versions_commits.borrow_mut().clear();
     reload.editor.versions_index.set(0);
     reload.preview.version_bar.set_visible(false);
@@ -1124,9 +1125,18 @@ fn show_file_version_at(reload: &HistoryReload, index: usize) {
         Ok(sides) => {
             reload.preview.show_sides(&sides);
             let count = reload.editor.versions_commits.borrow().len();
-            reload
-                .preview
-                .set_time_machine_chrome(&commit.short_id, &commit.subject, index, count);
+            let when = format_commit_time(commit.time_seconds);
+            let message = git::load_commit_preview(&repo, &commit.id)
+                .map(|preview| preview.message)
+                .unwrap_or_else(|_| commit.subject.clone());
+            reload.preview.set_time_machine_chrome(
+                &commit.short_id,
+                &when,
+                &commit.subject,
+                &message,
+                index,
+                count,
+            );
             reload.content_host.set_visible_child_name("preview");
         }
         Err(err) => reload
@@ -1137,7 +1147,6 @@ fn show_file_version_at(reload: &HistoryReload, index: usize) {
 
 pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     if reload.editor.versions.is_active() {
-        enter_file_versions(reload);
         return;
     }
     reload.content_host.set_visible_child_name("editor");
