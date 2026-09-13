@@ -421,6 +421,26 @@ pub fn parent_rel(rel: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Ancestor directories of `rel`, root-first. A file at the worktree root
+/// yields an empty list.
+#[must_use]
+pub fn tree_ancestor_dirs(rel: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut parent = parent_rel(rel);
+    while let Some(dir) = parent {
+        dirs.push(dir.clone());
+        parent = parent_rel(&dir);
+    }
+    dirs.reverse();
+    dirs
+}
+
+/// True when a Files-tab filter would hide `rel` (so reveal should clear it).
+#[must_use]
+pub fn tree_reveal_clears_filter(query: &str, rel: &Path) -> bool {
+    tree_filter_active(query) && !tree_path_matches(rel, query)
+}
+
 /// Folder → itself; file → parent; none → root.
 #[must_use]
 pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {

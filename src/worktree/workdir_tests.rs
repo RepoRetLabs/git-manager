@@ -177,6 +177,15 @@ fn t6_flatten_respects_expanded_and_drills() {
         Some(PathBuf::from("src"))
     );
     assert_eq!(parent_rel(Path::new("README.md")), None);
+    assert_eq!(
+        tree_ancestor_dirs(Path::new("src/app/window.rs")),
+        vec![PathBuf::from("src"), PathBuf::from("src/app")]
+    );
+    assert!(tree_ancestor_dirs(Path::new("README.md")).is_empty());
+    assert!(tree_ancestor_dirs(Path::new("")).is_empty());
+    assert!(tree_reveal_clears_filter("*.md", Path::new("src/main.rs")));
+    assert!(!tree_reveal_clears_filter("main", Path::new("src/main.rs")));
+    assert!(!tree_reveal_clears_filter("", Path::new("src/main.rs")));
 }
 
 #[test]

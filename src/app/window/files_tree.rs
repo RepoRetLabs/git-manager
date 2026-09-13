@@ -586,13 +586,8 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::CloseRepo => unload_repository(reload),
         PendingLeave::OpenRepo { path } => load_history(&path, reload),
         PendingLeave::OpenInFiles { rel } => {
-            let already = reload.changes.tree_current.borrow().as_deref() == Some(rel.as_path())
-                && reload.editor.shows(&rel);
             show_repo_tab_apply(reload, workdir::RepoTab::Repository, true);
-            if already {
-                return;
-            }
-            select_tree_path_apply(reload, &rel, true);
+            reveal_tree_path(reload, &rel);
         }
     }
 }
@@ -896,6 +891,40 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
                 workdir::TreeHighlight::None => {}
             }
+        }
+        i += 1;
+    }
+}
+
+/// Expand ancestor folders, show `rel` as selected, and open it.
+pub(crate) fn reveal_tree_path(reload: &HistoryReload, rel: &Path) {
+    let already =
+        reload.changes.tree_current.borrow().as_deref() == Some(rel) && reload.editor.shows(rel);
+    {
+        let mut expanded = reload.changes.expanded.borrow_mut();
+        for dir in workdir::tree_ancestor_dirs(rel) {
+            expanded.insert(dir);
+        }
+    }
+    let query = reload.changes.tree_filter.text().to_string();
+    if workdir::tree_reveal_clears_filter(&query, rel) {
+        reload.changes.tree_filter.set_text("");
+    }
+    apply_tree_rows(reload);
+    if already {
+        highlight_tree_place(reload);
+    } else {
+        select_tree_path_apply(reload, rel, false);
+    }
+    scroll_tree_path_into_view(reload, rel);
+}
+
+fn scroll_tree_path_into_view(reload: &HistoryReload, rel: &Path) {
+    let mut i = 0;
+    while let Some(row) = reload.changes.files.row_at_index(i) {
+        if change_row_path(&row).is_some_and(|path| Path::new(&path) == rel) {
+            row.grab_focus();
+            return;
         }
         i += 1;
     }

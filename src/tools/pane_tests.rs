@@ -861,9 +861,12 @@ fn github_tab_edit_in_files_jumps_via_helper() {
     let jump = WINDOW
         .find("PendingLeave::OpenInFiles { rel } =>")
         .expect("OpenInFiles leave arm");
-    let arm = &WINDOW[jump..jump + 420];
+    let arm = &WINDOW[jump..jump + 280];
     assert!(arm.contains("show_repo_tab_apply"));
-    assert!(arm.contains("select_tree_path_apply"));
+    assert!(arm.contains("reveal_tree_path"));
+    assert!(WINDOW.contains("fn reveal_tree_path"));
+    assert!(WINDOW.contains("tree_ancestor_dirs"));
+    assert!(WINDOW.contains("scroll_tree_path_into_view"));
 }
 
 /// T9: Dirty other-path leave prompt; same-path dirty skips it.

@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- GitHub tab **Edit in Files** on unstaged and staged change rows opens that path on the Files tab. Click still shows Before/After. After-bar Open still uses the desktop handler.
+- GitHub tab **Edit in Files** on unstaged and staged change rows switches to Files, expands folders to that path, selects the file, and opens it. Click still shows Before/After. After-bar Open still uses the desktop handler.
 - GitHub tab **Discard unstaged** (confirmed): restores a file from the index, or deletes an untracked file. The index is not changed. This is not the Files editor buffer Discard.
 - Tools VTE tabs use the GNOME Terminal right-click menu (Copy, Copy as HTML, Paste, Select All) with **Ctrl+Shift+C** / **V** / **A** and **Shift+Insert** paste. VTE owns the popover (Shift+right-click when a TUI captures the mouse).
 - **Switch session** (Ctrl+=) jumps to a worktree with an unviewed completed Tools task before cycling or opening the session list. Completed sessions sort to the top of the list.
