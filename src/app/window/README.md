@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.14"
+version: "1.0.15"
 status: current
 audience:
   - developers
@@ -39,7 +39,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `preview_host.rs` | Before/After host, hunk gap, line-height |
 | `repo_watch.rs` | FileMonitor live refresh and confirm-commit |
-| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (complete-first, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
+| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
 | `session_bind.rs` | Signal connect after `HistoryReload` is built |
 
 ## When to add a sibling

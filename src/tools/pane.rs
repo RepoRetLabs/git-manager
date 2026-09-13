@@ -480,6 +480,25 @@ pub fn tools_tab_is_session(user_input: bool) -> bool {
     user_input
 }
 
+/// Move `path` to the front of last-access order (Alt+Tab). No duplicates.
+pub fn tools_session_touch(mru: &mut Vec<PathBuf>, path: &Path) {
+    mru.retain(|item| item.as_path() != path);
+    mru.insert(0, path.to_path_buf());
+}
+
+/// Lower MRU index is more recent. Unknown paths sort last, then by path.
+#[must_use]
+pub fn tools_session_mru_cmp(left: &Path, right: &Path, mru: &[PathBuf]) -> Ordering {
+    let left_rank = mru.iter().position(|item| item.as_path() == left);
+    let right_rank = mru.iter().position(|item| item.as_path() == right);
+    match (left_rank, right_rank) {
+        (Some(left_i), Some(right_i)) => left_i.cmp(&right_i),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => left.cmp(right),
+    }
+}
+
 /// Completed (unviewed) sessions sort before idle ones; ties use path order.
 #[must_use]
 pub fn tools_session_repo_cmp(

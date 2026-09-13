@@ -705,6 +705,33 @@ fn tools_next_session_repo_cycles_and_skips_when_alone() {
 }
 
 #[test]
+fn tools_session_touch_is_mru_front() {
+    let a = PathBuf::from("/a");
+    let b = PathBuf::from("/b");
+    let c = PathBuf::from("/c");
+    let mut mru = Vec::new();
+    tools_session_touch(&mut mru, &a);
+    tools_session_touch(&mut mru, &b);
+    tools_session_touch(&mut mru, &c);
+    assert_eq!(mru, vec![c.clone(), b.clone(), a.clone()]);
+    tools_session_touch(&mut mru, &a);
+    assert_eq!(mru, vec![a.clone(), c.clone(), b.clone()]);
+    assert_eq!(
+        tools_session_mru_cmp(&c, &b, &mru),
+        std::cmp::Ordering::Less
+    );
+    assert_eq!(
+        tools_session_mru_cmp(&b, &a, &mru),
+        std::cmp::Ordering::Greater
+    );
+    let unknown = PathBuf::from("/z");
+    assert_eq!(
+        tools_session_mru_cmp(&a, &unknown, &mru),
+        std::cmp::Ordering::Less
+    );
+}
+
+#[test]
 fn tools_session_repo_cmp_puts_complete_first() {
     let a = PathBuf::from("/a");
     let z = PathBuf::from("/z");
@@ -805,6 +832,8 @@ fn tools_session_hold_start_and_advance_wrap() {
     assert!(WINDOW.contains("tools_session_hold_is_equal"));
     assert!(WINDOW.contains("cycle_tools_session.set_enabled(false)"));
     assert!(WINDOW.contains("tools_session_hold_equal_pressed"));
+    assert!(WINDOW.contains("tools_session_mru_cmp"));
+    assert!(WINDOW.contains("tools_session_touch"));
 }
 
 #[test]

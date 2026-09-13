@@ -149,6 +149,8 @@ pub(crate) struct HistoryReload {
     pub(crate) cycle_tools_session: gio::SimpleAction,
     /// Ctrl+= list is open; release Control to switch to the highlighted row.
     pub(crate) tools_session_hold: Rc<Cell<bool>>,
+    /// Last-access order of worktrees (index 0 = current), for Switch session.
+    pub(crate) tools_session_mru: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) tools_active: Rc<RefCell<HashSet<u32>>>,
     /// Spawned `$SHELL` pid per Tools tab serial.
     pub(crate) tools_shell_pid: Rc<RefCell<HashMap<u32, i32>>>,

@@ -12,6 +12,7 @@ use gtk::prelude::{TextBufferExt, TextViewExt};
 use super::*;
 use crate::git::{self};
 use crate::github::{self};
+use crate::pane;
 use crate::recents;
 use crate::workdir;
 
@@ -389,6 +390,7 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
                 }
             }
             *reload.opened_repo.borrow_mut() = Some(path.clone());
+            pane::tools_session_touch(&mut reload.tools_session_mru.borrow_mut(), &path);
             if isolate {
                 reset_repo_view(reload);
             }

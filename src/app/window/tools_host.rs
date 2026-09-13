@@ -719,15 +719,8 @@ pub(crate) fn collect_tools_session_repos(reload: &HistoryReload) -> Vec<PathBuf
             }
         }
     }
-    let complete = reload.tools_unseen_complete.borrow();
-    repos.sort_by(|left, right| {
-        pane::tools_session_repo_cmp(
-            left,
-            complete.contains(left),
-            right,
-            complete.contains(right),
-        )
-    });
+    let mru = reload.tools_session_mru.borrow();
+    repos.sort_by(|left, right| pane::tools_session_mru_cmp(left, right, &mru));
     repos
 }
 
