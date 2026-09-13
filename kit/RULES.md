@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.107"
+version: "2.7.108"
 status: current
 audience:
   - developers
@@ -163,6 +163,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Overlay slide | `src/tools/slide.rs` — shared clip/translate layout, span-row remainder, clamped spring |
 | Commit-walk fixture | `src/git/mod.rs` (`#[cfg(test)]`) — temp git2 repo; phase smoke, not Domain A/B |
 | Worktree discard leaf | `src/git/discard.rs` — unstaged worktree restore from the index (no index write) |
+| Hunk leaf | `src/git/hunk.rs` — git2 hunk list; stage, unstage, and discard one hunk |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
@@ -340,6 +341,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.108 | Map hunk leaf (`src/git/hunk.rs`) (2026-09-13) |
 | 2.7.107 | Map worktree discard leaf (`src/git/discard.rs`) (2026-09-13) |
 | 2.7.106 | Map open local-v1 annex (2026-09-13) |
 | 2.7.105 | Map deferred branch-sessions concept (parked; not shipped) (2026-09-13) |

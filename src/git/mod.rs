@@ -20,11 +20,14 @@
 //! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
+//! [`list_hunks`] lists git2 working-copy hunks; [`stage_hunk`],
+//! [`unstage_hunk`], and [`discard_hunk`] apply one hunk as data.
 
 mod align;
 mod commit;
 mod conflict;
 mod discard;
+mod hunk;
 mod remote;
 mod resolve;
 mod restore;
@@ -35,6 +38,7 @@ pub use align::*;
 pub use commit::*;
 pub use conflict::*;
 pub use discard::*;
+pub use hunk::*;
 pub use remote::*;
 pub use resolve::*;
 pub use restore::*;

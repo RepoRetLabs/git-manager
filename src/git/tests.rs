@@ -2037,3 +2037,172 @@ fn discard_leaf_has_no_remote_fetch_or_commit_index() {
     assert!(!SRC.contains("fetch"));
     assert!(!SRC.contains("commit_index"));
 }
+
+fn twenty_five_lines() -> String {
+    (1..=25).map(|i| format!("line{i}\n")).collect()
+}
+
+fn two_hunk_worktree() -> String {
+    let mut lines: Vec<String> = (1..=25).map(|i| format!("line{i}")).collect();
+    lines[1] = "edit-a".into();
+    lines[19] = "edit-b".into();
+    lines.join("\n") + "\n"
+}
+
+fn setup_two_hunk_unstaged(dir: &Path) {
+    let repo = build_fixture(dir);
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(dir.join("note.txt"), twenty_five_lines()).expect("write");
+    stage_path(dir, Path::new("note.txt")).expect("stage");
+    commit_index(dir, "twenty-five").expect("commit");
+    std::fs::write(dir.join("note.txt"), two_hunk_worktree()).expect("edit");
+}
+
+fn index_blob_text(dir: &Path, path: &str) -> String {
+    let repo = open_repository(dir).expect("open");
+    let id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new(path), 0)
+        .expect("entry")
+        .id;
+    let bytes = repo.find_blob(id).expect("blob").content().to_vec();
+    String::from_utf8(bytes).expect("utf-8")
+}
+
+fn index_oid(dir: &Path, path: &str) -> git2::Oid {
+    open_repository(dir)
+        .expect("open")
+        .index()
+        .expect("index")
+        .get_path(Path::new(path), 0)
+        .expect("entry")
+        .id
+}
+
+#[test]
+fn list_hunks_two_text_and_binary() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_two_hunk_unstaged(tmp.path());
+    let listed = list_hunks(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged).expect("list");
+    assert!(!listed.binary);
+    assert_eq!(listed.hunks.len(), 2);
+    assert!(listed.hunks[0].old_start < listed.hunks[1].old_start);
+    std::fs::write(tmp.path().join("nul.bin"), NUL_BIN_BYTES).expect("nul");
+    let binary =
+        list_hunks(tmp.path(), Path::new("nul.bin"), StatusSide::Unstaged).expect("binary list");
+    assert!(binary.binary);
+    assert!(binary.hunks.is_empty());
+    assert!(stage_hunk(tmp.path(), Path::new("nul.bin"), 0).is_err());
+    assert!(unstage_hunk(tmp.path(), Path::new("nul.bin"), 0).is_err());
+    assert!(discard_hunk(tmp.path(), Path::new("nul.bin"), 0).is_err());
+}
+
+#[test]
+fn stage_hunk_first_leaves_second_unstaged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_two_hunk_unstaged(tmp.path());
+    stage_hunk(tmp.path(), Path::new("note.txt"), 0).expect("stage hunk 0");
+    let index = index_blob_text(tmp.path(), "note.txt");
+    assert!(index.contains("edit-a"));
+    assert!(!index.contains("edit-b"));
+    assert!(index.contains("line20"));
+    let worktree = std::fs::read_to_string(tmp.path().join("note.txt")).expect("worktree");
+    assert!(worktree.contains("edit-a"));
+    assert!(worktree.contains("edit-b"));
+    let status = load_status(tmp.path()).expect("status");
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "note.txt")
+        .expect("note.txt");
+    assert!(entry.unstaged.is_some());
+}
+
+#[test]
+fn unstage_hunk_returns_one_keeps_other_staged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_two_hunk_unstaged(tmp.path());
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage file");
+    unstage_hunk(tmp.path(), Path::new("note.txt"), 0).expect("unstage hunk 0");
+    let index = index_blob_text(tmp.path(), "note.txt");
+    assert!(!index.contains("edit-a"));
+    assert!(index.contains("edit-b"));
+    let worktree = std::fs::read_to_string(tmp.path().join("note.txt")).expect("worktree");
+    assert!(worktree.contains("edit-a"));
+    assert!(worktree.contains("edit-b"));
+    let staged = list_hunks(tmp.path(), Path::new("note.txt"), StatusSide::Staged).expect("staged");
+    let unstaged =
+        list_hunks(tmp.path(), Path::new("note.txt"), StatusSide::Unstaged).expect("unstaged");
+    assert_eq!(staged.hunks.len(), 1);
+    assert_eq!(unstaged.hunks.len(), 1);
+}
+
+#[test]
+fn discard_hunk_first_keeps_second_and_index() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_two_hunk_unstaged(tmp.path());
+    let before = index_oid(tmp.path(), "note.txt");
+    discard_hunk(tmp.path(), Path::new("note.txt"), 0).expect("discard hunk 0");
+    let worktree = std::fs::read_to_string(tmp.path().join("note.txt")).expect("worktree");
+    assert!(!worktree.contains("edit-a"));
+    assert!(worktree.contains("line2\n"));
+    assert!(worktree.contains("edit-b"));
+    assert_eq!(index_oid(tmp.path(), "note.txt"), before);
+}
+
+#[test]
+fn hunk_verbs_refuse_conflicted_and_missing() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let before = std::fs::read(tmp.path().join("note.txt")).expect("before");
+    let file = Path::new("note.txt");
+    let list_err = list_hunks(tmp.path(), file, StatusSide::Unstaged).expect_err("list");
+    assert!(list_err.message().contains("conflict"));
+    let stage_err = stage_hunk(tmp.path(), file, 0).expect_err("stage");
+    assert!(stage_err.message().contains("conflict"));
+    let unstage_err = unstage_hunk(tmp.path(), file, 0).expect_err("unstage");
+    assert!(unstage_err.message().contains("conflict"));
+    let discard_err = discard_hunk(tmp.path(), file, 0).expect_err("discard");
+    assert!(discard_err.message().contains("conflict"));
+    let after = std::fs::read(tmp.path().join("note.txt")).expect("after");
+    assert_eq!(before, after);
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let index = repo.index().expect("index");
+    assert!(index.has_conflicts());
+    assert!(index.conflict_get(Path::new("note.txt")).is_ok());
+    drop(index);
+    drop(repo);
+    let missing = Path::new("missing.txt");
+    assert!(list_hunks(tmp.path(), missing, StatusSide::Unstaged).is_err());
+    assert!(stage_hunk(tmp.path(), missing, 0).is_err());
+    assert!(unstage_hunk(tmp.path(), missing, 0).is_err());
+    assert!(discard_hunk(tmp.path(), missing, 0).is_err());
+}
+
+#[test]
+fn hunk_leaf_has_no_remote_fetch_or_commit_index() {
+    const SRC: &str = include_str!("hunk.rs");
+    assert!(!SRC.contains("Remote"));
+    assert!(!SRC.contains("fetch"));
+    assert!(!SRC.contains("commit_index"));
+}
