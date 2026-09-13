@@ -391,20 +391,36 @@ image.library-session-busy {
 
 @keyframes tools-done-glow {
   0% {
-    box-shadow: 0 0 0 0 alpha(@accent_color, 0.65);
+    -gtk-icon-shadow: 0 0 0 alpha(@accent_color, 0);
   }
   50% {
-    box-shadow: 0 0 0 5px alpha(@accent_color, 0);
+    -gtk-icon-shadow: 0 0 5px alpha(@accent_color, 0.9);
   }
   100% {
-    box-shadow: 0 0 0 0 alpha(@accent_color, 0.65);
+    -gtk-icon-shadow: 0 0 0 alpha(@accent_color, 0);
+  }
+}
+
+@keyframes tools-done-halo {
+  0% {
+    box-shadow: 0 0 0 1px alpha(@accent_color, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 0 4px alpha(@accent_color, 0.2);
+  }
+  100% {
+    box-shadow: 0 0 0 1px alpha(@accent_color, 0.85);
   }
 }
 
 image.library-session-done {
   color: @accent_color;
-  border-radius: 99px;
   animation: tools-done-glow 1.5s ease-in-out infinite;
+}
+
+.library-session-halo.library-session-done {
+  border-radius: 99px;
+  animation: tools-done-halo 1.5s ease-in-out infinite;
 }
 
 image.path-done-dot {

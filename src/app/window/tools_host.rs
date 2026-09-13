@@ -879,6 +879,7 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
     for repo in repos {
         let row = gtk::ListBoxRow::new();
         let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+        let halo = library_session_halo(&icon);
         let running = busy.iter().any(|path| path == repo);
         let done = reload.tools_unseen_complete.borrow().contains(repo);
         paint_library_session(&icon, true, running, done);
@@ -893,7 +894,8 @@ pub(crate) fn fill_tools_session_list(reload: &HistoryReload, repos: &[PathBuf])
         box_.set_margin_end(10);
         box_.set_margin_top(6);
         box_.set_margin_bottom(6);
-        box_.append(&icon);
+        box_.set_overflow(gtk::Overflow::Visible);
+        box_.append(&halo);
         box_.append(&label);
         row.set_child(Some(&box_));
         list.append(&row);

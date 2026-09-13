@@ -1,7 +1,7 @@
 ---
 title: "runtime-v1 — order of operations"
 description: Owns the classified `./src/build/run-dev.sh` GTK log, GTK-legal CSS/keyframes that restore Tools pulse and done-glow, and History expander markup escaping. Open while runtime-v1 is on the workboard.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -243,6 +243,17 @@ Defer per-phase implementation detail until that phase is `active`.
 | **Deny** | `theme-selector.css`; `paint_library_session`; History markup |
 | **Exit** | T5–T6; Domain A/B + `cargo test --all-targets`; those blobs parse without `Theme parser error` |
 
+### P3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `image.library-session-done` animates `box-shadow`. GTK 4.18 parses that after P1, but `GtkImage` has no CSS box so the glow does not paint. |
+| **Issue** | Combined keyframes were the parse bug; the paint target is still wrong. |
+| **Fix** | Wrap the 16px ring in `library_session_halo` (`Overflow::Visible`). Animate `-gtk-icon-shadow` on the image and `box-shadow` on `.library-session-halo.library-session-done`. Paint halo class from `paint_library_session`. Same wrap on Switch session rows. |
+| **Allow** | `library_picker.rs`; `theme-selector.css` done-glow rules; `tools_host.rs` session-list wrap only; `picker_size.rs` T7 |
+| **Deny** | Busy probe; notify/sound; History markup |
+| **Exit** | T7; Domain A/B + `cargo test --all-targets` |
+
 ---
 
 ## 7. Verification
@@ -290,5 +301,6 @@ Rollback: revert the phase commit; CSS and markup are independent.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P3 brief filled (done-glow paint target) (2026-09-12) |
 | 1.0.1 | P2 brief filled (picker + Tools pane CSS) (2026-09-12) |
 | 1.0.0 | Opened from `run-dev.sh` pid 164112 log; GTK 4.18.6 CssProvider probe (2026-09-12) |

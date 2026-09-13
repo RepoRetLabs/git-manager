@@ -1028,6 +1028,13 @@ fn library_worktree_row_uses_application_icon() {
         body.contains("paint_library_session(&repo_icon, has_session, busy, done)"),
         "Tools session tints the ring; a running command spins the notched dial"
     );
+    assert!(
+        body.contains("library_session_halo(&repo_icon)"),
+        "done-glow needs a CSS box; GtkImage does not paint box-shadow"
+    );
+    assert!(WINDOW.contains("fn library_session_halo"));
+    assert!(WINDOW.contains("Overflow::Visible"));
+    assert!(WINDOW.contains("paint_session_halo"));
     assert!(WINDOW.contains("APP_ICON_BUSY_SYMBOLIC"));
     assert!(WINDOW.contains("library-session-busy"));
     assert!(!WINDOW.contains("const LIBRARY_SESSION_DOT_PX"));
@@ -1044,6 +1051,21 @@ fn library_worktree_row_uses_application_icon() {
     assert!(CSS.contains("image.library-session-busy"));
     assert!(CSS.contains("image.library-session-done"));
     assert!(CSS.contains("@keyframes tools-done-glow"));
+    assert!(CSS.contains("@keyframes tools-done-halo"));
+    assert!(CSS.contains(".library-session-halo.library-session-done"));
+    assert!(CSS.contains("-gtk-icon-shadow"));
+    let done_at = CSS
+        .find("image.library-session-done {")
+        .expect("library-session-done rule");
+    let done_block = &CSS[done_at..done_at + 160];
+    assert!(
+        done_block.contains("tools-done-glow"),
+        "unviewed ring must pulse icon-shadow, not GtkImage box-shadow"
+    );
+    assert!(
+        !done_block.contains("box-shadow"),
+        "GtkImage box-shadow does not paint: {done_block}"
+    );
     assert!(CSS.contains("image.path-done-dot"));
     assert!(CSS.contains("@keyframes tools-busy-dial"));
     assert!(CSS.contains("-gtk-icon-transform"));
@@ -1166,12 +1188,16 @@ fn theme_css_is_gtk_legal() {
     assert!(pulse_block.contains("50% {"));
     assert!(pulse_block.contains("100% {"));
     let glow_block = &CSS[glow..];
-    let glow_end = glow_block.find("image.library-session-done").unwrap_or(280);
+    let glow_end = glow_block
+        .find("@keyframes tools-done-halo")
+        .or_else(|| glow_block.find("image.library-session-done"))
+        .unwrap_or(280);
     let glow_block = &glow_block[..glow_end];
     assert!(glow_block.contains("0% {"));
     assert!(glow_block.contains("50% {"));
     assert!(glow_block.contains("100% {"));
-    assert!(glow_block.contains("box-shadow"));
+    assert!(glow_block.contains("-gtk-icon-shadow"));
+    assert!(!glow_block.contains("box-shadow"));
     let dial_block = &CSS[dial..glow];
     assert!(dial_block.contains("from {"));
     assert!(dial_block.contains("to {"));
@@ -1236,6 +1262,7 @@ fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     assert!(HOST.contains("fn notify_tools_tasks_complete"));
     assert!(HOST.contains("fn mark_tools_task_viewed"));
     assert!(HOST.contains("path-done-dot"));
+    assert!(HOST.contains("library_session_halo(&icon)"));
     assert!(HOST.contains("TASK_COMPLETE_SOUND"));
     assert!(PROCESS.contains("should_notify_task_complete"));
 }

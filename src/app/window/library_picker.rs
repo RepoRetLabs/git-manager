@@ -30,6 +30,31 @@ pub(crate) fn library_prefix_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
+/// 16px host so done-glow can paint a CSS box. `GtkImage` has no box-shadow.
+pub(crate) fn library_session_halo(icon: &gtk::Image) -> gtk::Box {
+    let halo = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    halo.add_css_class("library-session-halo");
+    halo.set_overflow(gtk::Overflow::Visible);
+    halo.set_valign(gtk::Align::Center);
+    halo.set_halign(gtk::Align::Center);
+    halo.append(icon);
+    halo
+}
+
+fn paint_session_halo(icon: &gtk::Image, done: bool) {
+    let Some(parent) = icon.parent() else {
+        return;
+    };
+    if !parent.has_css_class("library-session-halo") {
+        return;
+    }
+    if done {
+        parent.add_css_class("library-session-done");
+    } else {
+        parent.remove_css_class("library-session-done");
+    }
+}
+
 pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool, done: bool) {
     if session {
         icon.add_css_class("library-session-active");
@@ -40,6 +65,7 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
         icon.set_icon_name(Some(APP_ICON_BUSY_SYMBOLIC));
         icon.add_css_class("library-session-busy");
         icon.remove_css_class("library-session-done");
+        paint_session_halo(icon, false);
         icon.set_tooltip_text(Some("Command running"));
         icon.update_property(&[gtk::accessible::Property::Label("Command running")]);
     } else {
@@ -47,12 +73,14 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
         icon.remove_css_class("library-session-busy");
         if done {
             icon.add_css_class("library-session-done");
+            paint_session_halo(icon, true);
             icon.set_tooltip_text(Some("Task complete, not viewed"));
             icon.update_property(&[gtk::accessible::Property::Label(
                 "Task complete, not viewed",
             )]);
         } else {
             icon.remove_css_class("library-session-done");
+            paint_session_halo(icon, false);
             if session {
                 icon.set_tooltip_text(Some("Active terminal session"));
                 icon.update_property(&[gtk::accessible::Property::Label(
@@ -563,6 +591,7 @@ pub(crate) fn library_worktree_row(
         .activatable(true)
         .build();
     let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+    let halo = library_session_halo(&repo_icon);
     let has_session = collect_tools_session_repos(reload)
         .iter()
         .any(|repo| repo == path);
@@ -573,7 +602,8 @@ pub(crate) fn library_worktree_row(
     paint_library_session(&repo_icon, has_session, busy, done);
     let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     prefixes.set_valign(gtk::Align::Center);
-    prefixes.append(&repo_icon);
+    prefixes.set_overflow(gtk::Overflow::Visible);
+    prefixes.append(&halo);
     let mark = gtk::Image::from_icon_name("web-browser-symbolic");
     mark.set_valign(gtk::Align::Center);
     mark.set_tooltip_text(Some("GitHub repository"));

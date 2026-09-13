@@ -27,7 +27,7 @@ last_updated: "2026-09-12"
 |-------|--------|
 | **Program id** | `runtime-v1` |
 | **Status** | `active` |
-| **Next phase** | **P3** — done-glow paint target if P1 does not pulse |
+| **Next phase** | **P4** — History expander markup order + escape |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) (Tools pulse/glow still true); [CHANGELOG.md](../../../CHANGELOG.md); `src/preview/markdown_tests.rs` CSS contracts; window leaves that own inline CSS / History markup |
 
 ## Contents of this annex
