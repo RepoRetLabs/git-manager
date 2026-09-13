@@ -18,11 +18,13 @@
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
 //! fetch, push, or merge. [`pull_upstream`] merges the tracking tip into
 //! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
-//! userinfo.
+//! userinfo. [`discard_unstaged`] copies index bytes onto one worktree path
+//! (untracked files are unlinked) and does not write the index.
 
 mod align;
 mod commit;
 mod conflict;
+mod discard;
 mod remote;
 mod resolve;
 mod restore;
@@ -32,6 +34,7 @@ mod walk;
 pub use align::*;
 pub use commit::*;
 pub use conflict::*;
+pub use discard::*;
 pub use remote::*;
 pub use resolve::*;
 pub use restore::*;

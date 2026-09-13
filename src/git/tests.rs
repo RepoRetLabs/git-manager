@@ -1909,3 +1909,131 @@ fn init_repository_refuses_existing_and_bad_identity() {
     let file = tempfile::NamedTempFile::new().expect("file");
     assert!(init_repository(file.path(), "Ada", "ada@example.test").is_err());
 }
+
+#[test]
+fn discard_unstaged_restores_modified_tracked() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head_bytes = blob_at_head(&repo, "note.txt");
+    let index_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    discard_unstaged(tmp.path(), Path::new("note.txt")).expect("discard");
+    let restored = std::fs::read(tmp.path().join("note.txt")).expect("read");
+    assert_eq!(restored, head_bytes);
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let after_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    assert_eq!(after_id, index_id);
+    drop(repo);
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+}
+
+#[test]
+fn discard_unstaged_keeps_staged_blob() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "staged\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let repo = open_repository(tmp.path()).expect("open");
+    let staged_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    let staged_bytes = repo.find_blob(staged_id).expect("blob").content().to_vec();
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "extra\n").expect("unstaged edit");
+    discard_unstaged(tmp.path(), Path::new("note.txt")).expect("discard");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let after_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    assert_eq!(after_id, staged_id);
+    drop(repo);
+    let worktree = std::fs::read(tmp.path().join("note.txt")).expect("read");
+    assert_eq!(worktree, staged_bytes);
+}
+
+#[test]
+fn discard_unstaged_restores_deleted() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head_bytes = blob_at_head(&repo, "note.txt");
+    drop(repo);
+    std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+    discard_unstaged(tmp.path(), Path::new("note.txt")).expect("discard");
+    let restored = std::fs::read(tmp.path().join("note.txt")).expect("read");
+    assert_eq!(restored, head_bytes);
+}
+
+#[test]
+fn discard_unstaged_untracked_and_refuses_git_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    let extra = tmp.path().join("extra.txt");
+    std::fs::write(&extra, "new\n").expect("untracked");
+    discard_unstaged(tmp.path(), Path::new("extra.txt")).expect("delete untracked");
+    assert!(!extra.exists());
+    discard_unstaged(tmp.path(), Path::new("extra.txt")).expect("missing ok");
+    assert!(discard_unstaged(tmp.path(), Path::new(".git")).is_err());
+    let config = tmp.path().join(".git").join("config");
+    assert!(config.is_file());
+    assert!(discard_unstaged(tmp.path(), Path::new(".git/config")).is_err());
+    assert!(config.is_file());
+}
+
+#[test]
+fn discard_unstaged_refuses_conflicted_path() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let before = std::fs::read(tmp.path().join("note.txt")).expect("before");
+    let err = discard_unstaged(tmp.path(), Path::new("note.txt")).expect_err("conflicted");
+    assert!(err.message().contains("conflict"));
+    let after = std::fs::read(tmp.path().join("note.txt")).expect("after");
+    assert_eq!(before, after);
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let index = repo.index().expect("index");
+    assert!(index.has_conflicts());
+    assert!(index.conflict_get(Path::new("note.txt")).is_ok());
+}
+
+#[test]
+fn discard_leaf_has_no_remote_fetch_or_commit_index() {
+    const SRC: &str = include_str!("discard.rs");
+    assert!(!SRC.contains("Remote"));
+    assert!(!SRC.contains("fetch"));
+    assert!(!SRC.contains("commit_index"));
+}

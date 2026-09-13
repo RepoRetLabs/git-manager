@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
-description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, remote, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.1.0"
+description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, remote, restore). Open when changing Git contracts; not GitHub HTTP.
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-13"
 ---
 
 # src/git/
@@ -31,9 +31,10 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `status.rs` | Worktree status, stage/unstage, sidebar default |
 | `commit.rs` | Message wrap and confirmed `commit_index` |
 | `conflict.rs` | Conflict list, sides, write resolution |
+| `discard.rs` | Unstaged worktree restore from the index |
 | `remote.rs` | Remotes, fetch, push, pull, clone, origin |
 | `restore.rs` | Restore local branch to a commit |
-| `tests.rs` | git2 walk/status/restore/commit tests (`#[cfg(test)]`) |
+| `tests.rs` | git2 walk/status/restore/commit/discard tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 
