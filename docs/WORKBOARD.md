@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.210.0"
+version: "1.211.0"
 status: current
 audience:
   - ai-agents
@@ -53,12 +53,12 @@ last_updated: "2026-09-13"
 | P3 | Hunk stage / unstage / discard | `done` | `45a3572` | Leaf `0e5eaef`; T11–T15 |
 | P4 | Stash save / list / pop / drop | `done` | `dd8c5f3` | Leaf `3896ee2`; T16–T18 |
 | P5 | Soft undo last commit | `done` | `6e279d3` | Leaf `7af2bbe`; T19–T22 |
-| P6 | Per-file history list + compare | `active` | — | Files Versions; read-only |
+| P6 | Per-file history list + compare | `done` | `8db5661` | Leaf `52de7a1`; T23–T24 |
 | P7 | Restore file version as new change | `open` | — | Blob → disk; no commit; T25–T28 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-13 **local-v1 P6** active (per-file history list + compare).
+- 2026-09-13 **local-v1 P6** done `8db5661` (leaf `52de7a1`). T23–T24.
 - 2026-09-13 **local-v1 P5** done `6e279d3` (leaf `7af2bbe`). T19–T22.
 - 2026-09-13 **local-v1 P4** done `dd8c5f3` (leaf `3896ee2`). T16–T18.
 - 2026-09-13 **local-v1 P3** done `45a3572` (leaf `0e5eaef`). T11–T15.

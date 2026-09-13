@@ -1,7 +1,7 @@
 ---
 title: "local-v1 — order of operations"
 description: Owns goals, QA contracts, phased OOO, verification, and risks for local discard, open-in-Files, hunks, stash, soft undo, and per-file history. Open while local-v1 is active on the workboard.
-version: "1.0.5"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -251,16 +251,20 @@ Stash save / Restore (pop) / Delete (drop) on the GitHub tab.
 
 Soft undo last unpublished commit; files stay staged.
 
-### P6
+### P6 *(shipped `52de7a1` + `8db5661`)*
+
+Files Versions: path log + compare to worktree (read-only).
+
+### P7
 
 | Field | Value |
 |-------|--------|
-| **Current state** | History is whole-repo log. Files tab has no per-path versions. |
-| **Issue** | Reviewing one file’s past means leaving Files for History. |
-| **Fix** | `walk.rs` path log + blob compare; Files Versions list (read-only). |
-| **Allow** | `walk.rs` + tests; Files Versions chrome; CLI-GUIDE |
-| **Deny** | Worktree write, commit, branch Restore |
-| **Exit** | T23–T24 |
+| **Current state** | Versions compare is read-only. |
+| **Issue** | Cannot copy an old version onto disk as a new change. |
+| **Fix** | Confirmed write of that blob to the jailed worktree path; no commit; HEAD unmoved. |
+| **Allow** | `src/git/file_restore.rs` (or discard source-from-oid); window confirm; SECURITY |
+| **Deny** | `commit_index`, branch Restore, auto-commit |
+| **Exit** | T25–T28, T30 |
 
 ---
 
@@ -315,6 +319,7 @@ Rollback: revert the phase commit(s). Do not leave half-wired hunk buttons on wh
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | P6 shipped (`52de7a1` + `8db5661`) (2026-09-13) |
 | 1.0.5 | P5 shipped (`7af2bbe` + `6e279d3`) (2026-09-13) |
 | 1.0.4 | P4 shipped (`3896ee2` + `dd8c5f3`) (2026-09-13) |
 | 1.0.3 | P3 shipped (`0e5eaef` + `45a3572`) (2026-09-13) |
