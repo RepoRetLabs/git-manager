@@ -837,6 +837,20 @@ fn tools_session_hold_start_and_advance_wrap() {
 }
 
 #[test]
+fn github_tab_discard_unstaged_is_confirmed() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn confirm_discard_unstaged"));
+    assert!(WINDOW.contains("git::discard_unstaged"));
+    assert!(WINDOW.contains("Discard unstaged changes?"));
+    assert!(WINDOW.contains("Delete untracked file?"));
+    assert!(WINDOW.contains("change-discard"));
+    assert!(WINDOW.contains("add_response(\"discard\", \"Discard\")"));
+    assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(WINDOW.contains("ResponseAppearance::Destructive"));
+    assert!(WINDOW.contains("if response != \"discard\""));
+}
+
+#[test]
 fn tools_session_shows_dropdown_after_two_sessions() {
     assert!(!tools_session_shows_dropdown(0));
     assert!(!tools_session_shows_dropdown(1));

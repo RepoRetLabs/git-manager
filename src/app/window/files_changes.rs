@@ -750,6 +750,79 @@ pub(crate) fn clear_listbox(list: &gtk::ListBox) {
     }
 }
 
+/// GitHub-tab discard is not the Files editor buffer Discard.
+#[must_use]
+pub(crate) fn discard_unstaged_heading(untracked: bool) -> &'static str {
+    if untracked {
+        "Delete untracked file?"
+    } else {
+        "Discard unstaged changes?"
+    }
+}
+
+#[must_use]
+pub(crate) fn discard_unstaged_tooltip(kind: git::StatusKind) -> &'static str {
+    if kind == git::StatusKind::Untracked {
+        "Delete untracked file"
+    } else {
+        "Discard unstaged changes"
+    }
+}
+
+#[must_use]
+pub(crate) fn discard_unstaged_body(path: &str, untracked: bool) -> String {
+    if untracked {
+        format!(
+            "Delete {path} from the working tree. The index is not changed. This cannot be undone from Git Manager."
+        )
+    } else {
+        format!(
+            "Replace {path} in the working tree with the staged (index) copy. The index is not changed. This cannot be undone from Git Manager."
+        )
+    }
+}
+
+pub(crate) fn confirm_discard_unstaged(
+    reload: &HistoryReload,
+    path: &str,
+    kind: git::StatusKind,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let untracked = kind == git::StatusKind::Untracked;
+    let file = path.to_string();
+    let dialog = adw::AlertDialog::builder()
+        .heading(discard_unstaged_heading(untracked))
+        .body(discard_unstaged_body(path, untracked))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "discard" {
+                    return;
+                }
+                match git::discard_unstaged(&repo, Path::new(&file)) {
+                    Ok(()) => refresh_changes(&reload),
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not discard unstaged changes: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
 pub(crate) fn append_change_row(
     list: &gtk::ListBox,
     path: &str,
@@ -820,6 +893,27 @@ pub(crate) fn append_change_row(
             }
         ));
         box_.append(&button);
+        if stage {
+            let discard = gtk::Button::builder()
+                .icon_name("edit-undo-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text(discard_unstaged_tooltip(kind))
+                .css_classes(["flat", "change-discard"])
+                .build();
+            discard.update_property(&[gtk::accessible::Property::Label(discard_unstaged_tooltip(
+                kind,
+            ))]);
+            let file = path.to_string();
+            discard.connect_clicked(clone!(
+                #[strong]
+                reload,
+                move |button| {
+                    confirm_discard_unstaged(&reload, &file, kind, button);
+                }
+            ));
+            box_.append(&discard);
+        }
     }
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
@@ -1202,4 +1296,29 @@ pub(crate) fn github_https_auth_for_fetch_push(
         Ok(None) | Err(_) => return None,
     };
     github::github_https_git_auth(url, Some(tokens.access_token.as_str()))
+}
+
+#[cfg(test)]
+mod discard_copy_tests {
+    use super::*;
+
+    #[test]
+    fn discard_unstaged_copy_tracked_vs_untracked() {
+        assert_eq!(discard_unstaged_heading(false), "Discard unstaged changes?");
+        assert_eq!(discard_unstaged_heading(true), "Delete untracked file?");
+        assert_eq!(
+            discard_unstaged_tooltip(git::StatusKind::Modified),
+            "Discard unstaged changes"
+        );
+        assert_eq!(
+            discard_unstaged_tooltip(git::StatusKind::Untracked),
+            "Delete untracked file"
+        );
+        let tracked = discard_unstaged_body("note.txt", false);
+        assert!(tracked.contains("note.txt"));
+        assert!(tracked.contains("index"));
+        let untracked = discard_unstaged_body("extra.txt", true);
+        assert!(untracked.contains("extra.txt"));
+        assert!(untracked.contains("Delete"));
+    }
 }

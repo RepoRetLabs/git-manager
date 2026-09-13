@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub tab **Discard unstaged** (confirmed): restores a file from the index, or deletes an untracked file. The index is not changed. This is not the Files editor buffer Discard.
 - Tools VTE tabs use the GNOME Terminal right-click menu (Copy, Copy as HTML, Paste, Select All) with **Ctrl+Shift+C** / **V** / **A** and **Shift+Insert** paste. VTE owns the popover (Shift+right-click when a TUI captures the mouse).
 - **Switch session** (Ctrl+=) jumps to a worktree with an unviewed completed Tools task before cycling or opening the session list. Completed sessions sort to the top of the list.
 - An accent record-dot sits to the left of the session icon on Ctrl+O worktree rows and Switch session rows when that tree has an unviewed completed task (hidden while a command is running).
