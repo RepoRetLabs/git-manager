@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.22"
+version: "1.0.23"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-12"
 ---
 
 # docs/plan/archive/
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [runtime-v1](./runtime-v1/) | 2026-09-12 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) |
 | [md-v3](./md-v3/) | 2026-09-11 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · `data/git-mgr.1` |
 | [quality-v1](./quality-v1/) | 2026-09-11 | [src/README.md](../../../src/README.md) · [src-map](../../project_build/src-map.md) |
 | [org-v1](./org-v1/) | 2026-09-11 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [files.md](../../../kit/rules/files.md) · [gnome-app-wrapper](../../gnome-app-wrapper/README.md) |

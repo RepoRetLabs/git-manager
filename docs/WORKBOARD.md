@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.196.0"
+version: "1.197.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-12"
 # Workboard
 
 **Updated:** 2026-09-12  
-**Primary program:** runtime-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,28 +34,13 @@ last_updated: "2026-09-12"
 
 ---
 
-## Active program — runtime-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Clear GTK CSS parser errors that drop Tools pulse/glow; stop History Pango markup warnings on `&` |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) on product phases |
-| **Optional annex** | [docs/plan/runtime-v1/](./plan/runtime-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets`; certify pair on compile; run-dev without owned `Theme parser error` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| P0 | Annex + log classification | `done` | `fb98b08` | Exit: OOO linked; no product code |
-| P1 | GTK-legal `theme-selector.css` + keyframe split | `done` | `1b5533a` | T1–T4; GTK 4.18 parses theme CSS |
-| P2 | picker.rs + TOOLS_PANE_CSS illegal properties | `done` | `bc47724` | T5–T6 |
-| P3 | Done-glow paint target if P1 does not pulse | `done` | `b422bdb` | T7: icon-shadow + 16px halo |
-| P4 | History expander markup order + escape | `done` | — | T8–T9; markup off before subtitle |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-12 **runtime-v1 P4** History expander plain-text subtitle. Program complete; archive next.
+- 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
 - 2026-09-12 **runtime-v1 P3** `b422bdb` halo + `-gtk-icon-shadow` done-glow.
 - 2026-09-12 **runtime-v1 P2** `bc47724` picker + Tools pane CSS GTK-legal.
 - 2026-09-12 **runtime-v1 P1** `1b5533a` theme CSS GTK-legal; split pulse/glow keyframes.
@@ -67,14 +52,6 @@ last_updated: "2026-09-12"
 - 2026-09-11 **md-v3 S1** `00a72c1` GTK-free `ScrollAnchor` + `ScrollGate` (T1–T20).
 - 2026-09-11 **md-v3** opened. S0 `667f3a0`.
 - 2026-09-11 **quality-v1 complete.** Annex [archive/quality-v1](./plan/archive/quality-v1/). P8 `d1fecb9`.
-- 2026-09-11 **P8** Git split into align/resolve/walk/status/commit/conflict/remote/restore.
-- 2026-09-11 **P7** Editor split: policy, md_split, md_preview. P8 git leaves next.
-- 2026-09-11 **P6** GitHub protocol split into oauth/secret/repo/pull/issue/clone/chrome. P7 editor next.
-- 2026-09-11 **P5** Picker open/close/size moved to picker.rs. P6 github leaves next.
-- 2026-09-11 **P4** Tests extracted from markdown/workdir/git/pane. P5 picker tail next.
-- 2026-09-11 **P3** GTK flake dropped; overlay/path fixtures current. P4 test extract next.
-- 2026-09-11 **P2** Window imports trimmed; `wire.rs` → `session_bind.rs`. P3 test honesty next.
-- 2026-09-11 **P1** Directory-index README in every `src/` dir; src-map as-built. P2 imports next.
 
 ---
 
@@ -92,11 +69,11 @@ last_updated: "2026-09-12"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| runtime-v1 | 2026-09-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/runtime-v1](./plan/archive/runtime-v1/) |
 | md-v3 | 2026-09-11 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · annex [archive/md-v3](./plan/archive/md-v3/) |
 | quality-v1 | 2026-09-11 | [src/README.md](../src/README.md) · [src-map](./project_build/src-map.md) · annex [archive/quality-v1](./plan/archive/quality-v1/) |
 | org-v1 | 2026-09-11 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [files.md](../kit/rules/files.md) · [docs/gnome-app-wrapper/README.md](./gnome-app-wrapper/README.md) · annex [archive/org-v1](./plan/archive/org-v1/) |
 | nav-v1 | 2026-09-08 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · annex [archive/nav-v1](./plan/archive/nav-v1/) |
-| md-v2 | 2026-09-08 | [CHANGELOG.md](../CHANGELOG.md) · [README.md](../README.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` |
 
 ---
 

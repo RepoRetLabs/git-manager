@@ -1,7 +1,7 @@
 ---
 title: "runtime-v1 — order of operations"
-description: Owns the classified `./src/build/run-dev.sh` GTK log, GTK-legal CSS/keyframes that restore Tools pulse and done-glow, and History expander markup escaping. Open while runtime-v1 is on the workboard.
-version: "1.0.3"
+description: Archived runtime-v1 OOO: GTK-legal pulse/glow CSS, done-glow halo, History expander plain-text `&` subtitles. Archaeology only.
+version: "1.1.0"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-12"
 ---
 
 # runtime-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; runtime-v1 is complete.  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — no new `/proc`, network, or hook execution.  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — no new `/proc`, network, or hook execution.  
 **Trigger:** `./src/build/run-dev.sh` log (pid 164112, 2026-09-12) plus the user report that the completed-task **pulsating** ring does not paint.
 
 ## Contents
@@ -312,6 +312,7 @@ Rollback: revert the phase commit; CSS and markup are independent.
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | Archived after P4 (2026-09-12) |
 | 1.0.3 | P4 brief filled (History markup; no escape with markup off) (2026-09-12) |
 | 1.0.2 | P3 brief filled (done-glow paint target) (2026-09-12) |
 | 1.0.1 | P2 brief filled (picker + Tools pane CSS) (2026-09-12) |
