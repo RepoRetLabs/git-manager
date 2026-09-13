@@ -1003,6 +1003,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("git::soft_undo_last_commit"));
     assert!(WINDOW.contains("fn confirm_undo_last_commit"));
+    assert!(WINDOW.contains("load_soft_undo_preview"));
     assert!(WINDOW.contains("if response != \"undo\""));
     assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
     assert!(WINDOW.contains("change-undo-commit"));

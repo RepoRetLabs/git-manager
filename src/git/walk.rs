@@ -439,7 +439,7 @@ fn format_unified_patch(diff: &git2::Diff<'_>) -> Result<String, git2::Error> {
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
-fn commit_info(commit: &git2::Commit<'_>) -> CommitInfo {
+pub(crate) fn commit_info(commit: &git2::Commit<'_>) -> CommitInfo {
     let id = commit.id().to_string();
     let short_id = id.chars().take(7).collect();
     let message = commit.message().map_or_else(

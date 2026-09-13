@@ -35,7 +35,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |
 | `stash.rs` | git2 stash save (staged paths only), list with files, pop, and drop |
 | `remote.rs` | Remotes, fetch, push, pull, clone, origin |
-| `reset.rs` | Soft undo last unpublished commit |
+| `reset.rs` | Soft undo last unpublished commit; preview of tip + paths |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/hunk/stash/reset tests (`#[cfg(test)]`) |
 

@@ -981,18 +981,50 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
     "Undo the last commit?"
 }
 
+const UNDO_FILE_LIST_CAP: usize = 8;
+
 #[must_use]
-pub(crate) fn undo_last_commit_body() -> &'static str {
-    "The commit is removed from the branch tip. The files stay staged so you can edit and commit again. This only works if that commit has not been pushed."
+pub(crate) fn undo_last_commit_body(preview: Option<&git::SoftUndoPreview>) -> String {
+    let mut body = String::new();
+    if let Some(preview) = preview {
+        body.push_str(&preview.short_id);
+        if !preview.subject.is_empty() {
+            body.push_str(" — ");
+            body.push_str(&preview.subject);
+        }
+        body.push_str("\n\nThis commit changed:\n");
+        if preview.paths.is_empty() {
+            body.push_str("• (no file list)\n");
+        } else {
+            for path in preview.paths.iter().take(UNDO_FILE_LIST_CAP) {
+                body.push_str("• ");
+                body.push_str(path);
+                body.push('\n');
+            }
+            if preview.paths.len() > UNDO_FILE_LIST_CAP {
+                let more = preview.paths.len() - UNDO_FILE_LIST_CAP;
+                body.push_str(&format!("• and {more} more\n"));
+            }
+        }
+        body.push('\n');
+    }
+    body.push_str(
+        "After Undo:\n\
+         • That commit is no longer the latest on this branch\n\
+         • These files stay staged so you can edit and commit again\n\
+         • This only works if that commit has not been pushed",
+    );
+    body
 }
 
 pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let preview = git::load_soft_undo_preview(&repo).ok();
     let dialog = adw::AlertDialog::builder()
         .heading(undo_last_commit_heading())
-        .body(undo_last_commit_body())
+        .body(undo_last_commit_body(preview.as_ref()))
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("undo", "Undo");
@@ -1830,9 +1862,22 @@ mod discard_copy_tests {
     #[test]
     fn undo_last_commit_copy() {
         assert_eq!(undo_last_commit_heading(), "Undo the last commit?");
-        let body = undo_last_commit_body();
-        assert!(body.contains("staged"));
-        assert!(body.contains("not been pushed"));
-        assert!(!body.contains("index"));
+        let generic = undo_last_commit_body(None);
+        assert!(generic.contains("staged"));
+        assert!(generic.contains("not been pushed"));
+        assert!(generic.contains("After Undo"));
+        assert!(!generic.contains("index"));
+        let preview = git::SoftUndoPreview {
+            short_id: "abc1234".into(),
+            subject: "add extra".into(),
+            paths: vec!["extra.txt".into(), "src/main.rs".into()],
+        };
+        let named = undo_last_commit_body(Some(&preview));
+        assert!(named.contains("abc1234"));
+        assert!(named.contains("add extra"));
+        assert!(named.contains("extra.txt"));
+        assert!(named.contains("src/main.rs"));
+        assert!(named.contains("After Undo"));
+        assert!(!named.contains("index"));
     }
 }

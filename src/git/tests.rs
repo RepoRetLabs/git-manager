@@ -2394,6 +2394,11 @@ fn t19_soft_undo_keeps_index_and_worktree() {
         "{readiness:?}"
     );
 
+    let preview = load_soft_undo_preview(tmp.path()).expect("preview");
+    assert_eq!(preview.subject, "add extra");
+    assert!(preview.paths.iter().any(|path| path == "extra.txt"));
+    assert!(!preview.short_id.is_empty());
+
     soft_undo_last_commit(tmp.path()).expect("undo");
 
     let repo = open_repository(tmp.path()).expect("reopen");

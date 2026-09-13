@@ -3,6 +3,30 @@
 use super::*;
 use std::path::Path;
 
+/// Read-only view of the tip a soft undo would move off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoftUndoPreview {
+    pub short_id: String,
+    pub subject: String,
+    pub paths: Vec<String>,
+}
+
+/// Name the current HEAD commit and the paths it changed versus its parent.
+pub fn load_soft_undo_preview(repo_path: &Path) -> Result<SoftUndoPreview, git2::Error> {
+    let repo = open_repository(repo_path)?;
+    let commit = repo.head()?.peel_to_commit()?;
+    let info = commit_info(&commit);
+    let paths = commit_files(&repo, commit.id())?
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    Ok(SoftUndoPreview {
+        short_id: info.short_id,
+        subject: info.subject,
+        paths,
+    })
+}
+
 /// Move HEAD to its first parent and keep the undone tree in the index and
 /// worktree. Allowed only when the tip is unpublished (`Ahead` or
 /// `NoUpstream`).
