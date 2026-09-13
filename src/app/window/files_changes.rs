@@ -772,12 +772,10 @@ pub(crate) fn discard_unstaged_tooltip(kind: git::StatusKind) -> &'static str {
 #[must_use]
 pub(crate) fn discard_unstaged_body(path: &str, untracked: bool) -> String {
     if untracked {
-        format!(
-            "Delete {path} from the working tree. The index is not changed. This cannot be undone from Git Manager."
-        )
+        format!("This permanently deletes {path}. It has never been saved in a commit.")
     } else {
         format!(
-            "Replace {path} in the working tree with the staged (index) copy. The index is not changed. This cannot be undone from Git Manager."
+            "This restores {path} to its last saved state. Unsaved edits in this file will be lost."
         )
     }
 }
@@ -1316,9 +1314,11 @@ mod discard_copy_tests {
         );
         let tracked = discard_unstaged_body("note.txt", false);
         assert!(tracked.contains("note.txt"));
-        assert!(tracked.contains("index"));
+        assert!(tracked.contains("last saved state"));
+        assert!(!tracked.contains("index"));
         let untracked = discard_unstaged_body("extra.txt", true);
         assert!(untracked.contains("extra.txt"));
-        assert!(untracked.contains("Delete"));
+        assert!(untracked.contains("permanently deletes"));
+        assert!(!untracked.contains("index"));
     }
 }
