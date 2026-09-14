@@ -786,6 +786,13 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(folder.contains(&TreeMenuItem::Properties));
     assert!(!empty.contains(&TreeMenuItem::Versions));
     assert!(!empty.contains(&TreeMenuItem::Properties));
+    assert_eq!(file.last(), Some(&TreeMenuItem::Properties));
+    assert_eq!(folder.last(), Some(&TreeMenuItem::Properties));
+    assert_eq!(
+        file[file.len() - 2],
+        TreeMenuItem::Versions,
+        "Versions sits above Properties"
+    );
     assert_eq!(tree_menu_target(false, true), TreeMenuTarget::Empty);
     assert_eq!(tree_menu_target(true, true), TreeMenuTarget::Folder);
     assert_eq!(tree_menu_target(true, false), TreeMenuTarget::File);

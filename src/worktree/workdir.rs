@@ -206,10 +206,10 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
-            TreeMenuItem::Versions,
-            TreeMenuItem::Properties,
             TreeMenuItem::ExpandAll,
             TreeMenuItem::CollapseAll,
+            TreeMenuItem::Versions,
+            TreeMenuItem::Properties,
         ],
         TreeMenuTarget::Folder => &[
             TreeMenuItem::NewFile,
@@ -218,9 +218,9 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
-            TreeMenuItem::Properties,
             TreeMenuItem::ExpandAll,
             TreeMenuItem::CollapseAll,
+            TreeMenuItem::Properties,
         ],
         TreeMenuTarget::Empty => &[
             TreeMenuItem::NewFile,

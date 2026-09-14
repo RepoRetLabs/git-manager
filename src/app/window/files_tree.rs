@@ -543,8 +543,9 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             | workdir::TreeMenuItem::Paste
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
-            workdir::TreeMenuItem::Versions | workdir::TreeMenuItem::Properties => 3,
-            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 4,
+            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
+            workdir::TreeMenuItem::Versions => 4,
+            workdir::TreeMenuItem::Properties => 5,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
