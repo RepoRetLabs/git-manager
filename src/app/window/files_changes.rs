@@ -1124,11 +1124,7 @@ fn stash_file_row(index: usize, path: &str, reload: &HistoryReload) -> gtk::List
         .tooltip_text(path)
         .css_classes(["commit-file-name"])
         .build();
-    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    box_.set_margin_start(4);
-    box_.set_margin_end(8);
-    box_.set_margin_top(CHANGE_ROW_Y_PAD);
-    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    let box_ = change_row_box();
     box_.append(&change_file_icon(path));
     box_.append(&name);
     let row = gtk::ListBoxRow::builder()
@@ -1308,13 +1304,29 @@ pub(crate) fn open_change_path_in_files(reload: &HistoryReload, rel: &Path) {
 }
 
 /// Match Files-tree list-view small (16px icons, 3px row pad).
+/// Start/end match `append_tree_row` at depth 0 (4px + expander column, 8px).
 const CHANGE_ICON_PX: i32 = 16;
 const CHANGE_ROW_Y_PAD: i32 = 3;
+const CHANGE_ROW_X_START: i32 = 4;
+const CHANGE_ROW_X_END: i32 = 8;
 
 fn change_file_icon(path: &str) -> gtk::Image {
     let icon = file_mime_icon(path);
     icon.set_pixel_size(CHANGE_ICON_PX);
     icon
+}
+
+fn change_row_box() -> gtk::Box {
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    box_.set_margin_start(CHANGE_ROW_X_START);
+    box_.set_margin_end(CHANGE_ROW_X_END);
+    box_.set_margin_top(CHANGE_ROW_Y_PAD);
+    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    let spacer = gtk::Image::from_icon_name("pan-end-symbolic");
+    spacer.set_pixel_size(CHANGE_ICON_PX);
+    spacer.set_opacity(0.0);
+    box_.append(&spacer);
+    box_
 }
 
 fn compact_change_button(button: gtk::Button) -> gtk::Button {
@@ -1346,11 +1358,7 @@ pub(crate) fn append_change_row(
         .tooltip_text(path)
         .css_classes(["commit-file-name"])
         .build();
-    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    box_.set_margin_start(4);
-    box_.set_margin_end(8);
-    box_.set_margin_top(CHANGE_ROW_Y_PAD);
-    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    let box_ = change_row_box();
     box_.append(&change_file_icon(path));
     box_.append(&name);
     if let Some(stage) = stage {

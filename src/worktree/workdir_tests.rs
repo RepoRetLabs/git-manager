@@ -1491,6 +1491,10 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("const CHANGE_ICON_PX: i32 = 16;"));
     assert!(WINDOW.contains("const CHANGE_ROW_Y_PAD: i32 = 3;"));
+    assert!(WINDOW.contains("const CHANGE_ROW_X_START: i32 = 4;"));
+    assert!(WINDOW.contains("const CHANGE_ROW_X_END: i32 = 8;"));
+    assert!(WINDOW.contains("fn change_row_box"));
+    assert!(WINDOW.contains("pan-end-symbolic"));
     assert!(WINDOW.contains("css_classes([\"history-list\", \"repo-tree\", \"changes-files\"])"));
     assert!(WINDOW.contains("changes-lists"));
     assert!(WINDOW.contains("lists.set_vexpand(true)"));
@@ -1504,7 +1508,11 @@ fn github_change_rows_match_files_tree_icon_and_text() {
         .unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(body.contains("fn change_file_icon"));
+    assert!(body.contains("fn change_row_box"));
     assert!(body.contains("fn compact_change_button"));
+    assert!(body.contains("set_margin_start(CHANGE_ROW_X_START)"));
+    assert!(body.contains("set_margin_end(CHANGE_ROW_X_END)"));
+    assert!(body.contains("pan-end-symbolic"));
     assert!(body.contains("set_margin_top(CHANGE_ROW_Y_PAD)"));
     assert!(body.contains("set_pixel_size(CHANGE_ICON_PX)"));
     let row = WINDOW
