@@ -17,6 +17,8 @@ use crate::preview_view::PreviewDiffView;
 use crate::slide::PreviewSlideLayout;
 use crate::workdir;
 
+use super::hunk_nav::HunkNav;
+
 /// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
 #[derive(Clone)]
 pub(crate) struct PreviewPane {
@@ -30,18 +32,7 @@ pub(crate) struct PreviewPane {
     pub(crate) align: Rc<PreviewAlign>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) open_button: gtk::Button,
-    pub(crate) hunk_bar: gtk::Box,
-    pub(crate) hunk_label: gtk::Label,
-    pub(crate) hunk_prev: gtk::Button,
-    pub(crate) hunk_next: gtk::Button,
-    pub(crate) hunk_stage: gtk::Button,
-    pub(crate) hunk_unstage: gtk::Button,
-    pub(crate) hunk_discard: gtk::Button,
-    pub(crate) hunk_index: Rc<Cell<usize>>,
-    pub(crate) hunk_count: Rc<Cell<usize>>,
-    pub(crate) hunks: Rc<RefCell<Vec<git::DiffHunk>>>,
-    pub(crate) hunk_side: Rc<Cell<Option<git::StatusSide>>>,
-    pub(crate) hunk_bound: Rc<Cell<bool>>,
+    pub(crate) hunk: HunkNav,
     pub(crate) before_title: gtk::Label,
     pub(crate) after_title: gtk::Label,
     pub(crate) version_bar: gtk::Box,

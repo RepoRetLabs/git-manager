@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.223.0"
+version: "1.224.0"
 status: current
 audience:
   - ai-agents
@@ -14,12 +14,12 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-13"
+last_updated: "2026-09-14"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-13  
+**Updated:** 2026-09-14  
 **Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
@@ -40,6 +40,7 @@ None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-14 GitHub hunk staging is opt-in; floating preview nav (`hunk_nav.rs`).
 - 2026-09-13 GitHub Stash under Staged (reversed return); hunks use U0.
 - 2026-09-13 GitHub file rows use `@sidebar_bg_color` (GTK list view fill).
 - 2026-09-13 GitHub Unstaged/Staged share Files repo-tree sidebar canvas (`.view`).

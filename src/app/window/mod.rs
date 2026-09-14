@@ -7,6 +7,7 @@ mod files_tree;
 mod github_auth;
 mod github_home;
 mod history_list;
+mod hunk_nav;
 mod library_picker;
 mod picker;
 #[cfg(test)]
@@ -23,6 +24,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("mod.rs"),
     include_str!("session.rs"),
     include_str!("preview_host.rs"),
+    include_str!("hunk_nav.rs"),
     include_str!("picker.rs"),
     include_str!("library_picker.rs"),
     include_str!("composer.rs"),
@@ -45,6 +47,7 @@ use files_tree::*;
 use github_auth::*;
 use github_home::*;
 use history_list::*;
+use hunk_nav::*;
 use library_picker::*;
 use picker::*;
 use preview_host::*;

@@ -890,9 +890,13 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("git::stage_hunk"));
     assert!(WINDOW.contains("git::unstage_hunk"));
     assert!(WINDOW.contains("git::discard_hunk"));
-    assert!(WINDOW.contains("preview-hunk-bar"));
+    assert!(WINDOW.contains("preview-hunk-nav"));
+    assert!(WINDOW.contains("preview-hunk-toggle"));
+    assert!(WINDOW.contains("fn build_hunk_nav"));
+    assert!(WINDOW.contains("fn enter_hunk_mode"));
+    assert!(WINDOW.contains("fn present_hunk_toggle"));
+    assert!(!WINDOW.contains("preview-hunk-bar"));
     assert!(WINDOW.contains("fn confirm_discard_hunk"));
-    assert!(WINDOW.contains("fn set_hunk_chrome"));
     assert!(WINDOW.contains("fn clear_hunk_chrome"));
     assert!(WINDOW.contains("fn focus_current_hunk"));
     assert!(WINDOW.contains("scroll_preview_to_line"));
@@ -903,9 +907,10 @@ fn github_tab_preview_hunk_actions_from_after_header() {
         .find("pub(crate) fn show_change_sides")
         .expect("show_change_sides");
     let github = &WINDOW[chrome..chrome + 1200];
-    assert!(github.contains("git::list_hunks"));
-    assert!(github.contains("set_hunk_chrome"));
+    assert!(github.contains("present_hunk_toggle"));
     assert!(github.contains("bind_hunk_actions"));
+    assert!(github.contains("enter_hunk_mode"));
+    assert!(!github.contains("list_hunks"));
     let history = WINDOW
         .find("Ok(sides) => reload.preview.show_sides(&sides)")
         .expect("history show_sides");

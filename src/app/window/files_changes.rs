@@ -1575,16 +1575,12 @@ pub(crate) fn show_change_sides(
     match git::load_worktree_sides(&repo, Path::new(path), side) {
         Ok(sides) => {
             reload.preview.show_sides(&sides);
-            match git::list_hunks(&repo, Path::new(path), side) {
-                Ok(listed) => reload.preview.set_hunk_chrome(side, &listed),
-                Err(err) => {
-                    reload.preview.clear_hunk_chrome();
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not list hunks: {err}")));
-                }
-            }
+            reload.preview.hunk.side.set(Some(side));
             reload.preview.bind_hunk_actions(reload);
+            reload.preview.present_hunk_toggle(true, sides.binary);
+            if reload.preview.hunk.mode.get() {
+                reload.preview.enter_hunk_mode(reload, side);
+            }
         }
         Err(err) => reload
             .overlay
