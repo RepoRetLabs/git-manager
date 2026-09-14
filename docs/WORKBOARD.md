@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.221.0"
+version: "1.222.0"
 status: current
 audience:
   - ai-agents
@@ -40,6 +40,7 @@ None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-13 GitHub file rows use `@sidebar_bg_color` (GTK list view fill).
 - 2026-09-13 GitHub Unstaged/Staged share Files repo-tree sidebar canvas (`.view`).
 - 2026-09-13 GitHub Unstaged/Staged lists match Files dark canvas; headers split.
 - 2026-09-13 GitHub change rows match Files icon/text/button size.

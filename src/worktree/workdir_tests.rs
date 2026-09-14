@@ -1531,7 +1531,9 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     assert!(CSS.contains(".changes-unstaged + .changes-staged"));
     assert!(CSS.contains("list.changes-files > row.commit-file.selected"));
     assert!(CSS.contains("list.changes-files.view"));
-    assert!(CSS.contains("background-color: var(--sidebar-bg-color)"));
+    assert!(CSS.contains("background-color: @sidebar_bg_color"));
+    assert!(CSS.contains("list.changes-files > row.commit-file"));
+    assert!(CSS.contains("list.repo-tree > row.commit-file"));
     let header = CSS
         .find(".changes-section-header {")
         .expect("section header");

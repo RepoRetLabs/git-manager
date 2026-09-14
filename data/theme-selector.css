@@ -321,25 +321,27 @@ button.change-stage-all {
   padding: 0;
 }
 
-/* GitHub lists sit on the Files sidebar canvas, not boxed-list cards.
-   `.view` is GTK's ListBox class and would otherwise paint @view_bg_color. */
+/* File rows: GTK `list { background-color: @view_bg_color }` is the
+   pending-file fill. `--sidebar-bg-color` is often unset on ListBox
+   (declaration dropped). `@sidebar_bg_color` is the Adwaita named color. */
 .changes-lists,
 .changes-unstaged,
 .changes-staged,
 .changes-conflicts,
 .changes-stash,
+list.repo-tree,
 list.changes-files,
 list.changes-files.view {
   margin: 0;
   padding: 0;
   border: none;
   border-radius: 0;
-  box-shadow: none;
-  background-color: var(--sidebar-bg-color);
+  background-color: @sidebar_bg_color;
 }
 
+list.repo-tree > row.commit-file,
 list.changes-files > row.commit-file {
-  background-color: transparent;
+  background-color: @sidebar_bg_color;
 }
 
 list.changes-files > row.commit-file.selected {
@@ -360,7 +362,7 @@ list.changes-files > row.commit-file.selected .commit-file-name {
   border-radius: 0;
   padding: 0 8px 4px 8px;
   min-height: 0;
-  background-color: var(--sidebar-bg-color);
+  background-color: @sidebar_bg_color;
 }
 
 .changes-unstaged + .changes-staged {
