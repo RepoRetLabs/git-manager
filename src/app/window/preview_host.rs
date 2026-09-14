@@ -288,11 +288,12 @@ impl PreviewPane {
         self.time_machine.set(false);
         self.before_title.set_visible(true);
         self.before_title.set_label("Before");
-        self.before_title.set_hexpand(true);
+        self.before_title.set_hexpand(false);
         self.before_title
             .set_ellipsize(gtk::pango::EllipsizeMode::End);
         self.after_title.set_label("After");
-        self.change_only.set_visible(false);
+        self.sync_change_only_check();
+        self.change_only.set_visible(true);
     }
 
     pub(crate) fn set_time_machine_chrome(
@@ -310,6 +311,7 @@ impl PreviewPane {
             .set_label(editor::time_machine_current_label());
         self.sync_change_only_check();
         self.change_only.set_visible(true);
+        self.after_title.set_hexpand(false);
         self.version_message_body
             .set_label(&editor::time_machine_message_text(id, when, message));
         self.version_message.set_sensitive(!id.is_empty());
@@ -841,7 +843,7 @@ pub(crate) fn build_preview_pane(
         .child(&change_only_icon)
         .tooltip_text(editor::line_change_only_check_tooltip())
         .valign(gtk::Align::Center)
-        .visible(false)
+        .visible(true)
         .build();
     change_only.add_css_class("file-versions-changes");
     change_only.update_property(&[gtk::accessible::Property::Label(
@@ -849,13 +851,20 @@ pub(crate) fn build_preview_pane(
     )]);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
-    after_trailing.append(&change_only);
     after_trailing.append(&hunk_bar);
     after_trailing.append(&open_button);
-    let (before_col, before_header, before_title) =
-        labeled_pane("Before", &before_scroll, Some(version_bar.upcast_ref()));
-    let (after_col, after_header, after_title) =
-        labeled_pane("After", &after_scroll, Some(after_trailing.upcast_ref()));
+    let (before_col, before_header, before_title) = labeled_pane(
+        "Before",
+        &before_scroll,
+        None,
+        Some(version_bar.upcast_ref()),
+    );
+    let (after_col, after_header, after_title) = labeled_pane(
+        "After",
+        &after_scroll,
+        Some(change_only.upcast_ref()),
+        Some(after_trailing.upcast_ref()),
+    );
     let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     header_heights.add_widget(&before_header);
     header_heights.add_widget(&after_header);
@@ -1022,12 +1031,13 @@ pub(crate) fn build_preview_pane(
 pub(crate) fn labeled_pane(
     title: &str,
     child: &impl glib::object::IsA<gtk::Widget>,
+    adjacent: Option<&gtk::Widget>,
     trailing: Option<&gtk::Widget>,
 ) -> (gtk::Box, gtk::Box, gtk::Label) {
     let label = gtk::Label::builder()
         .label(title)
         .xalign(0.0)
-        .hexpand(true)
+        .hexpand(false)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
@@ -1038,6 +1048,12 @@ pub(crate) fn labeled_pane(
     header.set_margin_top(8);
     header.set_margin_bottom(4);
     header.append(&label);
+    if let Some(adjacent) = adjacent {
+        header.append(adjacent);
+    }
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    header.append(&spacer);
     if let Some(trailing) = trailing {
         header.append(trailing);
     }

@@ -229,7 +229,7 @@ fn file_versions_sensitive_only_for_real_files() {
     assert_eq!(time_machine_current_label(), "Current");
     assert_eq!(line_change_only_check_label(), "Changes");
     assert_eq!(line_change_only_check_icon(), "delta-symbolic");
-    assert!(!line_change_only_check_tooltip().is_empty());
+    assert_eq!(line_change_only_check_tooltip(), "Show line changes");
     let delta = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("data/icons/hicolor/scalable/actions/delta-symbolic.svg");
     assert!(

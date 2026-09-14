@@ -72,7 +72,7 @@ pub fn line_change_only_check_icon() -> &'static str {
 /// Tooltip for [`line_change_only_check_label`].
 #[must_use]
 pub fn line_change_only_check_tooltip() -> &'static str {
-    "Show only changed lines"
+    "Show line changes"
 }
 
 /// One Versions dropdown row: date, then commit id, then subject.

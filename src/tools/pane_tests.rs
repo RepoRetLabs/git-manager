@@ -1016,6 +1016,19 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("file-versions-changes"));
     assert!(WINDOW.contains("from_icon_name(editor::line_change_only_check_icon())"));
     assert!(WINDOW.contains("fn sync_change_only_check"));
+    assert!(WINDOW.contains("Some(change_only.upcast_ref())"));
+    let reset = WINDOW
+        .find("pub(crate) fn reset_diff_titles")
+        .expect("reset_diff_titles");
+    let reset_body = &WINDOW[reset..reset + 500];
+    assert!(reset_body.contains("change_only.set_visible(true)"));
+    assert!(!reset_body.contains("change_only.set_visible(false)"));
+    let labeled = WINDOW
+        .find("pub(crate) fn labeled_pane")
+        .expect("labeled_pane");
+    let labeled_body = &WINDOW[labeled..labeled + 900];
+    assert!(labeled_body.contains("adjacent"));
+    assert!(labeled_body.contains("header.append(adjacent)"));
     assert!(!WINDOW.contains("\"Now\""));
     assert!(WINDOW.contains("file-versions-dropdown"));
     assert!(WINDOW.contains("VERSION_DROPDOWN_WIDTH"));
