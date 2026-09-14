@@ -1521,8 +1521,8 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     assert!(name_block.contains("font-size: inherit"));
     assert!(CSS.contains(btns) || CSS.contains("button.change-discard"));
     assert!(CSS.contains("-gtk-icon-size: 16px"));
-    assert!(CSS.contains(
-        ".boxed-list > row.expander list > row.commit-file image.commit-file-icon"
-    ));
+    assert!(
+        CSS.contains(".boxed-list > row.expander list > row.commit-file image.commit-file-icon")
+    );
     assert!(CSS.contains("-gtk-icon-size: 14px"));
 }
