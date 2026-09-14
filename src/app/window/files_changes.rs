@@ -87,7 +87,7 @@ pub(crate) fn build_changes_pane(
         .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
     stashes.set_hexpand(true);
-    let stash_icon = gtk::Image::from_icon_name("mail-reply-sender-symbolic");
+    let stash_icon = gtk::Image::from_icon_name("document-revert-rtl-symbolic");
     stash_icon.set_pixel_size(16);
     stash_icon.add_css_class("change-stash-icon");
     let stash_label = gtk::Label::new(Some("Stash"));
@@ -1438,7 +1438,7 @@ pub(crate) fn append_change_row(
         if stage {
             let discard = compact_change_button(
                 gtk::Button::builder()
-                    .icon_name("edit-undo-symbolic")
+                    .icon_name("edit-clear-all-symbolic")
                     .valign(gtk::Align::Center)
                     .has_frame(false)
                     .tooltip_text(discard_unstaged_tooltip(kind))

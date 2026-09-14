@@ -382,9 +382,7 @@ list.changes-files > row.commit-file.selected .commit-file-name {
   background-color: @sidebar_bg_color;
 }
 
-button.change-stash image.change-stash-icon {
-  -gtk-icon-transform: scaleX(-1);
-}
+
 
 .preview-hunk-nav {
   border-radius: 14px;

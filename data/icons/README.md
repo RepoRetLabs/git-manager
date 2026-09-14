@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.11"
+version: "1.0.12"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-09-13"
+last_updated: "2026-09-14"
 ---
 
 # data/icons/
@@ -27,7 +27,7 @@ Installable hicolor icons. App artwork is original. Symbolic copies come from Ad
 | `hicolor/scalable/apps/io.github.gitmanager.GitManager.svg` | Full-color ring (About, desktop) |
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-symbolic.svg` | Recolorable ring (`currentColor`; Ctrl+O worktree rows, empty page). Tools session tints the ring accent |
 | `hicolor/symbolic/apps/io.github.gitmanager.GitManager-busy-symbolic.svg` | Same ring with a notch; CSS-rotated while a Tools command runs |
-| `hicolor/scalable/actions/` | Vendored Adwaita action symbolics (Ctrl+O status: `selection-mode-symbolic`, `help-about-symbolic`, `mail-mark-junk-symbolic`; Tools maximize/restore: `focus-legacy-systray-symbolic`, CSS-mirrored at rest; GitHub Stash: `mail-reply-sender-symbolic`, CSS-mirrored as a reversed return; GitHub Hunks: `edit-select-symbolic`) plus original `delta-symbolic` (Versions Changes) |
+| `hicolor/scalable/actions/` | Vendored Adwaita action symbolics (Ctrl+O status: `selection-mode-symbolic`, `help-about-symbolic`, `mail-mark-junk-symbolic`; Tools maximize/restore: `focus-legacy-systray-symbolic`, CSS-mirrored at rest; GitHub Stash: `document-revert-rtl-symbolic`; Discard unstaged: `edit-clear-all-symbolic`; GitHub Hunks: `edit-select-symbolic`) plus original `delta-symbolic` (Versions Changes) |
 | `hicolor/scalable/places/` | Vendored Adwaita place symbolics |
 | `hicolor/scalable/status/` | Vendored Adwaita status symbolics (`folder-visiting-symbolic`, `folder-open-symbolic`) |
 | `hicolor/scalable/apps/web-browser-symbolic.svg` | Vendored Adwaita (legacy) browser glyph |
@@ -43,6 +43,7 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.0.12 | GitHub Discard unstaged `edit-clear-all-symbolic`; Stash `document-revert-rtl-symbolic` (2026-09-14) |
 | 1.0.11 | GitHub Hunks `edit-select-symbolic` (2026-09-14) |
 | 1.0.10 | GitHub Stash `mail-reply-sender-symbolic` (reversed return) (2026-09-13) |
 | 1.0.9 | Original `delta-symbolic` for Files Versions Changes (2026-09-13) |

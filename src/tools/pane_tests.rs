@@ -844,6 +844,7 @@ fn github_tab_discard_unstaged_is_confirmed() {
     assert!(WINDOW.contains("Discard unstaged changes?"));
     assert!(WINDOW.contains("Delete untracked file?"));
     assert!(WINDOW.contains("change-discard"));
+    assert!(WINDOW.contains("edit-clear-all-symbolic"));
     assert!(WINDOW.contains("add_response(\"discard\", \"Discard\")"));
     assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
     assert!(WINDOW.contains("ResponseAppearance::Destructive"));
@@ -969,7 +970,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("if response != \"drop\""));
     assert!(WINDOW.contains("change-stash"));
     assert!(WINDOW.contains("change-stash-bar"));
-    assert!(WINDOW.contains("mail-reply-sender-symbolic"));
+    assert!(WINDOW.contains("document-revert-rtl-symbolic"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-row"));
     assert!(WINDOW.contains("ExpanderRow"));
