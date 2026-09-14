@@ -892,6 +892,8 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("git::discard_hunk"));
     assert!(WINDOW.contains("preview-hunk-nav"));
     assert!(WINDOW.contains("preview-hunk-toggle"));
+    assert!(WINDOW.contains("preview-diff-tools"));
+    assert!(WINDOW.contains("preview_diff_tools.add_css_class(\"linked\")"));
     assert!(WINDOW.contains("has_frame(false)"));
     assert!(WINDOW.contains("hunk_toggle_icon"));
     assert!(WINDOW.contains("hunk_toggle_tooltip"));
@@ -1025,12 +1027,13 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("set_time_machine_chrome"));
     assert!(WINDOW.contains("time_machine_current_label"));
     assert!(WINDOW.contains("time_machine_shows_then_title"));
-    assert!(WINDOW.contains("line_change_only_check_label"));
+    assert!(WINDOW.contains("line_change_only_check_tooltip"));
     assert!(WINDOW.contains("line_change_only_check_icon"));
     assert!(WINDOW.contains("file-versions-changes"));
     assert!(WINDOW.contains("from_icon_name(editor::line_change_only_check_icon())"));
     assert!(WINDOW.contains("fn sync_change_only_check"));
-    assert!(WINDOW.contains("Some(change_only.upcast_ref())"));
+    assert!(WINDOW.contains("preview-diff-tools"));
+    assert!(WINDOW.contains("Some(preview_diff_tools.upcast_ref())"));
     let reset = WINDOW
         .find("pub(crate) fn reset_diff_titles")
         .expect("reset_diff_titles");

@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, CheckButtonExt, ListItemExt, ObjectExt, PopoverExt,
-    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
+    TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -576,19 +576,25 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_close);
     let change_only_icon = gtk::Image::from_icon_name(editor::line_change_only_check_icon());
     change_only_icon.set_pixel_size(16);
-    let change_only = gtk::CheckButton::builder()
+    let change_only = gtk::ToggleButton::builder()
         .child(&change_only_icon)
+        .has_frame(false)
         .tooltip_text(editor::line_change_only_check_tooltip())
         .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular", "file-versions-changes"])
         .visible(true)
         .build();
-    change_only.add_css_class("file-versions-changes");
     change_only.update_property(&[gtk::accessible::Property::Label(
-        editor::line_change_only_check_label(),
+        editor::line_change_only_check_tooltip(),
     )]);
+    let preview_diff_tools = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    preview_diff_tools.add_css_class("linked");
+    preview_diff_tools.add_css_class("preview-diff-tools");
+    preview_diff_tools.set_valign(gtk::Align::Center);
+    preview_diff_tools.append(&change_only);
+    preview_diff_tools.append(&hunk.toggle);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
-    after_trailing.append(&hunk.toggle);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
@@ -599,7 +605,7 @@ pub(crate) fn build_preview_pane(
     let (after_col, after_header, after_title) = labeled_pane(
         "After",
         &after_scroll,
-        Some(change_only.upcast_ref()),
+        Some(preview_diff_tools.upcast_ref()),
         Some(after_trailing.upcast_ref()),
     );
     let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);

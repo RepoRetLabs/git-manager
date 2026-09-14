@@ -393,7 +393,21 @@ button.change-stash image.change-stash-icon {
   border: 1px solid @borders;
 }
 
-button.preview-hunk-toggle:checked {
+.preview-diff-tools {
+  margin: 0;
+}
+
+button.flat.circular.file-versions-changes,
+button.flat.circular.preview-hunk-toggle {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+button.flat.circular.file-versions-changes:checked,
+button.flat.circular.preview-hunk-toggle:checked {
+  background-color: alpha(@theme_fg_color, 0.12);
   color: @accent_color;
 }
 

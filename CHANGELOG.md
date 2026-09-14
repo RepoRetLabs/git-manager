@@ -24,7 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- GitHub After header hunk review is an icon toggle (`edit-select-symbolic`) with tooltip **Manual hunk stage selection** (no “Hunks” label).
+- GitHub After header **Show line changes** and **Manual hunk stage selection** are a linked pair of circular header toggles (same chrome as Versions / Index).
 - Files Versions opens the prior commit when the selected blob would match Current.
 - Files Versions dropdown no longer grows the window to the longest commit label. The closed control is 220px with ellipsized text; the popup is 480px so date, id, and subject fit.
 - Tools tab bar keeps a title-sized tab pill when only one tab is open. Adwaita `.single-tab` had dropped the fill, so one tab looked like a bare title.

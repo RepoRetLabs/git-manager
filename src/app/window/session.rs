@@ -46,7 +46,7 @@ pub(crate) struct PreviewPane {
     pub(crate) version_close: gtk::Button,
     pub(crate) version_bound: Rc<Cell<bool>>,
     pub(crate) time_machine: Rc<Cell<bool>>,
-    pub(crate) change_only: gtk::CheckButton,
+    pub(crate) change_only: gtk::ToggleButton,
     pub(crate) change_only_syncing: Rc<Cell<bool>>,
     pub(crate) current_path: Rc<RefCell<Option<String>>>,
     pub(crate) last_sides: Rc<RefCell<Option<FileSides>>>,
