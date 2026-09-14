@@ -4,9 +4,11 @@
 //! Listing is local filesystem only.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::CStr;
 use std::fmt;
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::git::{FileSides, StatusSide};
@@ -188,6 +190,8 @@ pub enum TreeMenuItem {
     Paste,
     Rename,
     Delete,
+    Versions,
+    Properties,
     ExpandAll,
     CollapseAll,
 }
@@ -195,13 +199,26 @@ pub enum TreeMenuItem {
 #[must_use]
 pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
     match target {
-        TreeMenuTarget::File | TreeMenuTarget::Folder => &[
+        TreeMenuTarget::File => &[
             TreeMenuItem::NewFile,
             TreeMenuItem::NewFolder,
             TreeMenuItem::Copy,
             TreeMenuItem::Paste,
             TreeMenuItem::Rename,
             TreeMenuItem::Delete,
+            TreeMenuItem::Versions,
+            TreeMenuItem::Properties,
+            TreeMenuItem::ExpandAll,
+            TreeMenuItem::CollapseAll,
+        ],
+        TreeMenuTarget::Folder => &[
+            TreeMenuItem::NewFile,
+            TreeMenuItem::NewFolder,
+            TreeMenuItem::Copy,
+            TreeMenuItem::Paste,
+            TreeMenuItem::Rename,
+            TreeMenuItem::Delete,
+            TreeMenuItem::Properties,
             TreeMenuItem::ExpandAll,
             TreeMenuItem::CollapseAll,
         ],
@@ -221,6 +238,7 @@ pub fn tree_menu_paste_sensitive(has_clipboard: bool) -> bool {
 }
 
 /// Existing jailed helpers — the menu does not add a write path.
+/// Versions reuses the Files Then/Now view. Properties is read-only metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeMenuAction {
     CreateFile,
@@ -229,6 +247,8 @@ pub enum TreeMenuAction {
     Paste,
     Rename,
     Delete,
+    Versions,
+    Properties,
     ExpandAll,
     CollapseAll,
 }
@@ -242,6 +262,8 @@ pub fn tree_menu_action(item: TreeMenuItem) -> TreeMenuAction {
         TreeMenuItem::Paste => TreeMenuAction::Paste,
         TreeMenuItem::Rename => TreeMenuAction::Rename,
         TreeMenuItem::Delete => TreeMenuAction::Delete,
+        TreeMenuItem::Versions => TreeMenuAction::Versions,
+        TreeMenuItem::Properties => TreeMenuAction::Properties,
         TreeMenuItem::ExpandAll => TreeMenuAction::ExpandAll,
         TreeMenuItem::CollapseAll => TreeMenuAction::CollapseAll,
     }
@@ -257,6 +279,8 @@ pub fn tree_menu_action_name(item: TreeMenuItem) -> &'static str {
         TreeMenuItem::Paste => "tree.paste",
         TreeMenuItem::Rename => "tree.rename",
         TreeMenuItem::Delete => "tree.delete",
+        TreeMenuItem::Versions => "tree.versions",
+        TreeMenuItem::Properties => "tree.properties",
         TreeMenuItem::ExpandAll => "tree.expand-all",
         TreeMenuItem::CollapseAll => "tree.collapse-all",
     }
@@ -1256,6 +1280,153 @@ pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirEr
         Ok("./".to_string())
     } else {
         Ok(format!("./{rel_disp}"))
+    }
+}
+
+/// Kind shown on the Files Properties sheet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PathKind {
+    File,
+    Folder,
+    Symlink,
+}
+
+/// Read-only metadata for a jailed worktree path. Not a write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathProperties {
+    pub name: String,
+    pub kind: PathKind,
+    pub size: u64,
+    pub child_count: Option<usize>,
+    pub location: String,
+    pub modified: i64,
+    pub accessed: i64,
+    pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+}
+
+/// Stat a jailed path. Refuses `.git` and paths outside the worktree.
+pub fn load_path_properties(workdir: &Path, rel: &Path) -> Result<PathProperties, WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
+    let name = rel
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(".")
+        .to_string();
+    let kind = if meta.file_type().is_symlink() {
+        PathKind::Symlink
+    } else if meta.is_dir() {
+        PathKind::Folder
+    } else {
+        PathKind::File
+    };
+    let child_count = if kind == PathKind::Folder {
+        Some(list_children(workdir, rel)?.len())
+    } else {
+        None
+    };
+    let parent = rel.parent().unwrap_or_else(|| Path::new(""));
+    let location = file_display_path(workdir, parent)?;
+    Ok(PathProperties {
+        name,
+        kind,
+        size: meta.len(),
+        child_count,
+        location,
+        modified: meta.mtime(),
+        accessed: meta.atime(),
+        mode: meta.mode(),
+        uid: meta.uid(),
+        gid: meta.gid(),
+    })
+}
+
+/// SI size for a regular file (`1 kB` = 1000 bytes).
+#[must_use]
+pub fn format_byte_size(n: u64) -> String {
+    const K: f64 = 1000.0;
+    if n < 1000 {
+        if n == 1 {
+            "1 byte".to_string()
+        } else {
+            format!("{n} bytes")
+        }
+    } else if (n as f64) < K * K {
+        format!("{:.1} kB", n as f64 / K)
+    } else if (n as f64) < K * K * K {
+        format!("{:.1} MB", n as f64 / (K * K))
+    } else {
+        format!("{:.1} GB", n as f64 / (K * K * K))
+    }
+}
+
+/// Folder item count, or byte size for a file or link.
+#[must_use]
+pub fn format_properties_size(kind: PathKind, size: u64, child_count: Option<usize>) -> String {
+    match kind {
+        PathKind::Folder => {
+            let n = child_count.unwrap_or(0);
+            if n == 1 {
+                "1 item".to_string()
+            } else {
+                format!("{n} items")
+            }
+        }
+        PathKind::File | PathKind::Symlink => format_byte_size(size),
+    }
+}
+
+/// `rw-r--r-- (644)` from the permission bits.
+#[must_use]
+pub fn format_unix_mode(mode: u32) -> String {
+    let perm = mode & 0o777;
+    let bit = |mask: u32, ch: char| if perm & mask != 0 { ch } else { '-' };
+    format!(
+        "{}{}{}{}{}{}{}{}{} ({perm:o})",
+        bit(0o400, 'r'),
+        bit(0o200, 'w'),
+        bit(0o100, 'x'),
+        bit(0o040, 'r'),
+        bit(0o020, 'w'),
+        bit(0o010, 'x'),
+        bit(0o004, 'r'),
+        bit(0o002, 'w'),
+        bit(0o001, 'x'),
+    )
+}
+
+/// Login name for `uid`, or the numeric id when `/etc/passwd` has no row.
+#[must_use]
+pub fn unix_user_name(uid: u32) -> String {
+    // SAFETY: getpwuid returns a pointer into a libc buffer; the name is
+    // copied into an owned String before any later libc call.
+    unsafe {
+        let ptr = libc::getpwuid(uid);
+        if ptr.is_null() {
+            return uid.to_string();
+        }
+        CStr::from_ptr((*ptr).pw_name)
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
+/// Group name for `gid`, or the numeric id when `/etc/group` has no row.
+#[must_use]
+pub fn unix_group_name(gid: u32) -> String {
+    // SAFETY: getgrgid returns a pointer into a libc buffer; the name is
+    // copied into an owned String before any later libc call.
+    unsafe {
+        let ptr = libc::getgrgid(gid);
+        if ptr.is_null() {
+            return gid.to_string();
+        }
+        CStr::from_ptr((*ptr).gr_name)
+            .to_string_lossy()
+            .into_owned()
     }
 }
 

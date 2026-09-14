@@ -780,6 +780,12 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(!empty.contains(&TreeMenuItem::Rename));
     assert!(empty.contains(&TreeMenuItem::NewFile));
     assert!(empty.contains(&TreeMenuItem::Paste));
+    assert!(file.contains(&TreeMenuItem::Versions));
+    assert!(file.contains(&TreeMenuItem::Properties));
+    assert!(!folder.contains(&TreeMenuItem::Versions));
+    assert!(folder.contains(&TreeMenuItem::Properties));
+    assert!(!empty.contains(&TreeMenuItem::Versions));
+    assert!(!empty.contains(&TreeMenuItem::Properties));
     assert_eq!(tree_menu_target(false, true), TreeMenuTarget::Empty);
     assert_eq!(tree_menu_target(true, true), TreeMenuTarget::Folder);
     assert_eq!(tree_menu_target(true, false), TreeMenuTarget::File);
@@ -811,6 +817,14 @@ fn t9_tree_menu_maps_to_existing_actions() {
         tree_menu_action(TreeMenuItem::Delete),
         TreeMenuAction::Delete
     );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::Versions),
+        TreeMenuAction::Versions
+    );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::Properties),
+        TreeMenuAction::Properties
+    );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW
         .find("fn handle_tree_menu")
@@ -825,6 +839,9 @@ fn t9_tree_menu_maps_to_existing_actions() {
     assert!(body.contains("tree_paste"));
     assert!(body.contains("prompt_tree_rename"));
     assert!(body.contains("confirm_tree_delete"));
+    assert!(body.contains("open_tree_file_versions"));
+    assert!(body.contains("show_tree_properties"));
+    assert!(body.contains("enter_file_versions"));
     assert!(!body.contains("write_file"));
     assert!(!body.contains("git2"));
 }
@@ -1302,6 +1319,55 @@ fn t8_tree_menu_expand_collapse_action_names() {
         tree_menu_action(TreeMenuItem::CollapseAll),
         TreeMenuAction::CollapseAll
     );
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::Versions),
+        "tree.versions"
+    );
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::Properties),
+        "tree.properties"
+    );
+}
+
+#[test]
+fn tree_properties_reads_jailed_metadata() {
+    let tmp = tree();
+    let file = load_path_properties(tmp.path(), Path::new("README.md")).expect("file");
+    assert_eq!(file.name, "README.md");
+    assert_eq!(file.kind, PathKind::File);
+    assert_eq!(file.size, 3);
+    assert_eq!(file.child_count, None);
+    assert_eq!(file.location, "./");
+    assert_eq!(
+        format_properties_size(file.kind, file.size, file.child_count),
+        "3 bytes"
+    );
+    let folder = load_path_properties(tmp.path(), Path::new("src")).expect("folder");
+    assert_eq!(folder.kind, PathKind::Folder);
+    assert_eq!(folder.child_count, Some(1));
+    assert_eq!(
+        format_properties_size(folder.kind, folder.size, folder.child_count),
+        "1 item"
+    );
+    assert!(matches!(
+        load_path_properties(tmp.path(), Path::new(".git")),
+        Err(WorkdirError::GitDir)
+    ));
+    assert!(matches!(
+        load_path_properties(tmp.path(), Path::new("..")),
+        Err(WorkdirError::Outside | WorkdirError::InvalidName)
+    ));
+}
+
+#[test]
+fn tree_properties_format_mode_and_size() {
+    assert_eq!(format_unix_mode(0o100644), "rw-r--r-- (644)");
+    assert_eq!(format_unix_mode(0o755), "rwxr-xr-x (755)");
+    assert_eq!(format_byte_size(1), "1 byte");
+    assert_eq!(format_byte_size(0), "0 bytes");
+    assert_eq!(format_byte_size(1500), "1.5 kB");
+    assert!(!unix_user_name(0).is_empty());
+    assert!(!unix_group_name(0).is_empty());
 }
 
 #[test]

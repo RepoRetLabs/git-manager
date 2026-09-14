@@ -240,6 +240,8 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     ));
     group.add_action(&reload.changes.tree_paste);
     add("delete", workdir::TreeMenuItem::Delete);
+    add("versions", workdir::TreeMenuItem::Versions);
+    add("properties", workdir::TreeMenuItem::Properties);
     add("expand-all", workdir::TreeMenuItem::ExpandAll);
     add("collapse-all", workdir::TreeMenuItem::CollapseAll);
     reload
@@ -321,8 +323,111 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::Paste => tree_paste(reload),
         workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
         workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
+        workdir::TreeMenuAction::Versions => open_tree_file_versions(reload),
+        workdir::TreeMenuAction::Properties => show_tree_properties(reload),
         workdir::TreeMenuAction::ExpandAll => tree_expand_all(reload),
         workdir::TreeMenuAction::CollapseAll => tree_collapse_all(reload),
+    }
+}
+
+pub(crate) fn open_tree_file_versions(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let is_dir = current_tree_is_dir(reload, &rel);
+    if !editor::file_versions_sensitive(true, is_dir) {
+        return;
+    }
+    if editor_needs_leave(reload) && reload.editor.current_rel().as_deref() != Some(rel.as_path()) {
+        request_leave_editor(reload, PendingLeave::FileVersions { rel });
+        return;
+    }
+    apply_tree_file_versions(reload, &rel);
+}
+
+pub(crate) fn apply_tree_file_versions(reload: &HistoryReload, rel: &Path) {
+    select_tree_path_apply(reload, rel, false);
+    if reload.editor.current_rel().as_deref() != Some(rel) {
+        return;
+    }
+    reload.editor.set_versions_active(true);
+    enter_file_versions(reload);
+}
+
+pub(crate) fn show_tree_properties(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    match workdir::load_path_properties(&repo, &rel) {
+        Ok(info) => present_path_properties(reload, &info),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not read properties: {err}"
+        ))),
+    }
+}
+
+fn present_path_properties(reload: &HistoryReload, info: &workdir::PathProperties) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let add = |title: &str, value: &str| {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(value)
+            .subtitle_selectable(true)
+            .activatable(false)
+            .build();
+        list.append(&row);
+    };
+    add("Name", &info.name);
+    add("Type", &properties_type_label(info));
+    add(
+        "Size",
+        &workdir::format_properties_size(info.kind, info.size, info.child_count),
+    );
+    add("Location", &info.location);
+    add("Modified", &format_commit_time(info.modified));
+    add("Accessed", &format_commit_time(info.accessed));
+    add("Permissions", &workdir::format_unix_mode(info.mode));
+    add("Owner", &workdir::unix_user_name(info.uid));
+    add("Group", &workdir::unix_group_name(info.gid));
+    let clamp = adw::Clamp::builder()
+        .maximum_size(400)
+        .tightening_threshold(280)
+        .child(&list)
+        .build();
+    clamp.set_margin_top(12);
+    clamp.set_margin_bottom(12);
+    clamp.set_margin_start(12);
+    clamp.set_margin_end(12);
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(true);
+    header.set_title_widget(Some(&adw::WindowTitle::new("Properties", &info.name)));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&clamp));
+    let dialog = adw::Dialog::builder()
+        .title("Properties")
+        .content_width(420)
+        .follows_content_size(true)
+        .child(&view)
+        .build();
+    dialog.present(Some(&reload.overlay));
+}
+
+fn properties_type_label(info: &workdir::PathProperties) -> String {
+    match info.kind {
+        workdir::PathKind::Folder => "Folder".to_string(),
+        workdir::PathKind::Symlink => "Link".to_string(),
+        workdir::PathKind::File => {
+            let (content_type, _) =
+                gio::content_type_guess(Some(Path::new(&info.name)), None::<&[u8]>);
+            gio::content_type_get_description(&content_type).to_string()
+        }
     }
 }
 
@@ -438,7 +543,8 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             | workdir::TreeMenuItem::Paste
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
-            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
+            workdir::TreeMenuItem::Versions | workdir::TreeMenuItem::Properties => 3,
+            workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 4,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
@@ -452,6 +558,8 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             workdir::TreeMenuItem::Paste => "Paste",
             workdir::TreeMenuItem::Rename => "Rename",
             workdir::TreeMenuItem::Delete => "Delete",
+            workdir::TreeMenuItem::Versions => "Versions",
+            workdir::TreeMenuItem::Properties => "Properties",
             workdir::TreeMenuItem::ExpandAll => "Expand All",
             workdir::TreeMenuItem::CollapseAll => "Collapse All",
         };
@@ -512,6 +620,9 @@ pub(crate) enum PendingLeave {
     RestoreVersion {
         rel: PathBuf,
         commit_id: String,
+    },
+    FileVersions {
+        rel: PathBuf,
     },
 }
 
@@ -598,6 +709,7 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::RestoreVersion { rel, commit_id } => {
             apply_restore_file_version(reload, &rel, &commit_id);
         }
+        PendingLeave::FileVersions { rel } => apply_tree_file_versions(reload, &rel),
     }
 }
 

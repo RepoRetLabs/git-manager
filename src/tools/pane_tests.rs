@@ -1045,6 +1045,40 @@ fn files_tab_versions_lists_path_commits() {
     assert!(!show_body.contains("soft_undo"));
     assert!(!show_body.contains("request_leave_editor"));
     assert!(WINDOW.contains("open_file_versions(&reload)"));
+    assert!(WINDOW.contains("fn open_tree_file_versions"));
+    assert!(WINDOW.contains("fn apply_tree_file_versions"));
+    assert!(WINDOW.contains("PendingLeave::FileVersions"));
+    assert!(WINDOW.contains("set_versions_active(true)"));
+    assert!(WINDOW.contains("\"Versions\""));
+    assert!(WINDOW.contains("add(\"versions\""));
+}
+
+#[test]
+fn files_tree_properties_is_read_only_dialog() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn show_tree_properties"));
+    assert!(WINDOW.contains("fn present_path_properties"));
+    assert!(WINDOW.contains("workdir::load_path_properties"));
+    assert!(WINDOW.contains("\"Properties\""));
+    assert!(WINDOW.contains("add(\"properties\""));
+    assert!(WINDOW.contains("\"Name\""));
+    assert!(WINDOW.contains("\"Type\""));
+    assert!(WINDOW.contains("\"Size\""));
+    assert!(WINDOW.contains("\"Location\""));
+    assert!(WINDOW.contains("\"Modified\""));
+    assert!(WINDOW.contains("\"Accessed\""));
+    assert!(WINDOW.contains("\"Permissions\""));
+    assert!(WINDOW.contains("\"Owner\""));
+    assert!(WINDOW.contains("\"Group\""));
+    let show = WINDOW
+        .find("pub(crate) fn show_tree_properties")
+        .expect("show_tree_properties");
+    let body = &WINDOW[show..show + 2800];
+    assert!(body.contains("load_path_properties"));
+    assert!(body.contains("adw::Dialog"));
+    assert!(!body.contains("write_file"));
+    assert!(!body.contains("fs::write"));
+    assert!(!body.contains("git2"));
 }
 
 #[test]
