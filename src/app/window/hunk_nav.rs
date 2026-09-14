@@ -170,6 +170,11 @@ impl PreviewPane {
         }
     }
 
+    /// `show_sides` hides the floating nav; keep the header toggle if GitHub.
+    pub(crate) fn restore_hunk_header_after_repaint(&self, binary: bool) {
+        self.present_hunk_toggle(self.hunk.side.get().is_some(), binary);
+    }
+
     pub(crate) fn hide_hunk_nav(&self) {
         self.hunk.bar.set_visible(false);
         self.hunk.prev.set_sensitive(false);

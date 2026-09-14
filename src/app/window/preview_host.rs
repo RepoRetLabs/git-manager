@@ -57,7 +57,6 @@ impl PreviewPane {
 
     pub(crate) fn show_sides(&self, sides: &FileSides) {
         self.hide_hunk_nav();
-        self.hunk.toggle.set_visible(false);
         *self.last_sides.borrow_mut() = Some(sides.clone());
         *self.current_path.borrow_mut() = Some(sides.path.clone());
         self.refresh_open_button();
@@ -722,6 +721,7 @@ pub(crate) fn build_preview_pane(
                     let index = pane.hunk.index.get();
                     if let Some(sides) = sides {
                         pane.show_sides(&sides);
+                        pane.restore_hunk_header_after_repaint(sides.binary);
                     }
                     if mode && !pane.hunk.hunks.borrow().is_empty() {
                         pane.hunk.bar.set_visible(true);
@@ -749,7 +749,14 @@ pub(crate) fn build_preview_pane(
             }
             pane.line_change_only.set(on);
             if let Some(sides) = pane.last_sides.borrow().clone() {
+                let mode = pane.hunk.mode.get();
+                let index = pane.hunk.index.get();
                 pane.show_sides(&sides);
+                pane.restore_hunk_header_after_repaint(sides.binary);
+                if mode && !pane.hunk.hunks.borrow().is_empty() {
+                    pane.hunk.bar.set_visible(true);
+                    pane.select_hunk(index);
+                }
             }
         }
     ));

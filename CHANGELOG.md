@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Toggling GitHub **Show line changes** no longer hides **Manual hunk stage selection**.
 - GitHub After header **Show line changes** and **Manual hunk stage selection** are a linked pair of circular header toggles (same chrome as Versions / Index).
 - Files Versions opens the prior commit when the selected blob would match Current.
 - Files Versions dropdown no longer grows the window to the longest commit label. The closed control is 220px with ellipsized text; the popup is 480px so date, id, and subject fit.

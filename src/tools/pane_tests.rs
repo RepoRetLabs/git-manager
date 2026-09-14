@@ -901,6 +901,7 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("fn build_hunk_nav"));
     assert!(WINDOW.contains("fn enter_hunk_mode"));
     assert!(WINDOW.contains("fn present_hunk_toggle"));
+    assert!(WINDOW.contains("fn restore_hunk_header_after_repaint"));
     assert!(!WINDOW.contains("preview-hunk-bar"));
     assert!(WINDOW.contains("fn confirm_discard_hunk"));
     assert!(WINDOW.contains("fn clear_hunk_chrome"));

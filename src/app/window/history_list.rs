@@ -430,7 +430,10 @@ pub(crate) fn file_row(
                 row.add_css_class("nav-cursor");
             }
             match git::load_file_sides(&repo_path, &commit_id, &path) {
-                Ok(sides) => reload.preview.show_sides(&sides),
+                Ok(sides) => {
+                    reload.preview.show_sides(&sides);
+                    reload.preview.present_hunk_toggle(false, sides.binary);
+                }
                 Err(err) => reload
                     .overlay
                     .add_toast(adw::Toast::new(&format!("Could not load file: {err}"))),
