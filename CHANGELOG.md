@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- GitHub Discard unstaged uses `edit-clear-all-symbolic` in theme destructive red. Each change row has a confirmed **Stash this file** control. **Stash all** stays under Staged, right-aligned.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic`; Stash uses `document-revert-rtl-symbolic`.
 - Toggling GitHub **Show line changes** no longer hides **Manual hunk stage selection**.
 - GitHub After header **Show line changes** and **Manual hunk stage selection** are a linked pair of circular header toggles (same chrome as Versions / Index).

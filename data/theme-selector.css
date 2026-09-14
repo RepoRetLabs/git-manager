@@ -308,11 +308,19 @@ list.changes-files > row.commit-file .commit-file-name {
 }
 list.changes-files > row.commit-file button.change-stage,
 list.changes-files > row.commit-file button.change-edit-files,
-list.changes-files > row.commit-file button.change-discard {
+list.changes-files > row.commit-file button.change-discard,
+list.changes-files > row.commit-file button.change-stash-path {
   min-height: 0;
   min-width: 0;
   padding: 0;
   -gtk-icon-size: 16px;
+}
+
+list.changes-files > row.commit-file button.change-discard,
+list.changes-files > row.commit-file button.change-discard:hover,
+list.changes-files > row.commit-file button.change-discard:active,
+list.changes-files > row.commit-file button.change-discard > image {
+  color: @destructive_color;
 }
 
 button.change-stage-all {

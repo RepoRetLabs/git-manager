@@ -36,6 +36,54 @@ pub fn list_stashes(repo_path: &Path) -> Result<Vec<StashEntry>, git2::Error> {
     Ok(entries)
 }
 
+/// Save **one** status path. Other staged files stay staged. Other unstaged
+/// tracked files stay. Untracked files other than `file` stay.
+pub fn stash_save_path(
+    repo_path: &Path,
+    file: &Path,
+    message: &str,
+) -> Result<String, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    if repo.index()?.has_conflicts() {
+        return Err(git2::Error::from_str("index has conflicts"));
+    }
+    let rel = worktree_rel(&repo, file)?;
+    if rel
+        .components()
+        .any(|component| component.as_os_str() == ".git")
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    let status = load_status(repo_path)?;
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| Path::new(&entry.path) == rel.as_path())
+        .ok_or_else(|| git2::Error::from_str("nothing to stash"))?;
+    if entry.staged == Some(StatusKind::Conflicted)
+        || entry.unstaged == Some(StatusKind::Conflicted)
+    {
+        return Err(git2::Error::from_str("path is conflicted"));
+    }
+    let parked = park_unstaged_except(&repo, &status, Some(rel.as_path()))?;
+    let others = snapshot_other_staged(&repo, &status, rel.as_path())?;
+    for other in &others {
+        unstage_path(repo_path, &other.rel)?;
+        checkout_head_path(&repo, &other.rel)?;
+    }
+    if entry.staged.is_none() {
+        stage_path(repo_path, &rel)?;
+    }
+    let sig = repo.signature()?;
+    let trimmed = message.trim();
+    let message = if trimmed.is_empty() { "WIP" } else { trimmed };
+    let saved = repo.stash_save(&sig, message, None);
+    restore_parked(&repo, &parked)?;
+    restore_other_staged(&repo, &others)?;
+    let oid = saved?;
+    Ok(oid.to_string())
+}
+
 /// Save **staged** paths only. Unstaged tracked files are parked, then
 /// restored. Untracked files stay. Requires at least one staged path.
 pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error> {
@@ -95,6 +143,14 @@ fn park_unstaged_only(
     repo: &git2::Repository,
     status: &WorktreeStatus,
 ) -> Result<Vec<ParkedFile>, git2::Error> {
+    park_unstaged_except(repo, status, None)
+}
+
+fn park_unstaged_except(
+    repo: &git2::Repository,
+    status: &WorktreeStatus,
+    skip: Option<&Path>,
+) -> Result<Vec<ParkedFile>, git2::Error> {
     let workdir = repo
         .workdir()
         .ok_or_else(|| git2::Error::from_str("bare repository"))?;
@@ -108,6 +164,9 @@ fn park_unstaged_only(
             Some(_) => {}
         }
         let rel = PathBuf::from(&entry.path);
+        if skip == Some(rel.as_path()) {
+            continue;
+        }
         let abs = workdir.join(&rel);
         let bytes = if abs.is_file() {
             Some(std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?)
@@ -120,6 +179,94 @@ fn park_unstaged_only(
         parked.push(ParkedFile { rel, bytes });
     }
     Ok(parked)
+}
+
+struct OtherStaged {
+    rel: PathBuf,
+    index_bytes: Vec<u8>,
+    worktree_bytes: Option<Vec<u8>>,
+}
+
+fn snapshot_other_staged(
+    repo: &git2::Repository,
+    status: &WorktreeStatus,
+    skip: &Path,
+) -> Result<Vec<OtherStaged>, git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let index = repo.index()?;
+    let mut others = Vec::new();
+    for entry in &status.entries {
+        if entry.staged.is_none() {
+            continue;
+        }
+        let rel = PathBuf::from(&entry.path);
+        if rel.as_path() == skip {
+            continue;
+        }
+        let Some(slot) = index.get_path(&rel, 0) else {
+            continue;
+        };
+        let blob = repo.find_blob(slot.id)?;
+        let abs = workdir.join(&rel);
+        let worktree_bytes = if abs.is_file() {
+            Some(std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?)
+        } else {
+            None
+        };
+        others.push(OtherStaged {
+            rel,
+            index_bytes: blob.content().to_vec(),
+            worktree_bytes,
+        });
+    }
+    Ok(others)
+}
+
+fn checkout_head_path(repo: &git2::Repository, rel: &Path) -> Result<(), git2::Error> {
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().disable_filters(true).path(rel);
+    repo.checkout_head(Some(&mut checkout))?;
+    Ok(())
+}
+
+fn restore_other_staged(
+    repo: &git2::Repository,
+    others: &[OtherStaged],
+) -> Result<(), git2::Error> {
+    if others.is_empty() {
+        return Ok(());
+    }
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let mut index = repo.index()?;
+    for other in others {
+        let mode = index.get_path(&other.rel, 0).map(|entry| entry.mode);
+        let mode = mode.unwrap_or(0o100644);
+        let entry = buffer_index_entry(&other.rel, mode)?;
+        index.add_frombuffer(&entry, &other.index_bytes)?;
+        let abs = workdir.join(&other.rel);
+        if let Some(parent) = abs.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        }
+        match &other.worktree_bytes {
+            Some(bytes) => {
+                std::fs::write(&abs, bytes)
+                    .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+            }
+            None => {
+                if abs.is_file() {
+                    std::fs::remove_file(&abs)
+                        .map_err(|err| git2::Error::from_str(&err.to_string()))?;
+                }
+            }
+        }
+    }
+    index.write()?;
+    Ok(())
 }
 
 fn restore_parked(repo: &git2::Repository, parked: &[ParkedFile]) -> Result<(), git2::Error> {

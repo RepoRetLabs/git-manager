@@ -2631,6 +2631,50 @@ fn stash_save_leaves_other_unstaged_tracked() {
 }
 
 #[test]
+fn stash_save_path_leaves_other_staged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("keep.txt"), "keep-staged\n").expect("keep");
+    stage_path(tmp.path(), Path::new("keep.txt")).expect("stage keep");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage note");
+    stash_save_path(tmp.path(), Path::new("note.txt"), "one file").expect("stash path");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+    let keep = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "keep.txt")
+        .expect("keep still staged");
+    assert!(keep.staged.is_some());
+    let listed = list_stashes(tmp.path()).expect("list");
+    assert!(listed[0].paths.iter().any(|path| path == "note.txt"));
+    assert!(!listed[0].paths.iter().any(|path| path == "keep.txt"));
+}
+
+#[test]
+fn stash_save_path_unstaged_leaves_other_staged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("keep.txt"), "keep-staged\n").expect("keep");
+    stage_path(tmp.path(), Path::new("keep.txt")).expect("stage keep");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stash_save_path(tmp.path(), Path::new("note.txt"), "").expect("stash unstaged");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+    let keep = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "keep.txt")
+        .expect("keep still staged");
+    assert!(keep.staged.is_some());
+}
+
+#[test]
 fn stash_pop_restores_and_drop_shortens() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

@@ -90,20 +90,20 @@ pub(crate) fn build_changes_pane(
     let stash_icon = gtk::Image::from_icon_name("document-revert-rtl-symbolic");
     stash_icon.set_pixel_size(16);
     stash_icon.add_css_class("change-stash-icon");
-    let stash_label = gtk::Label::new(Some("Stash"));
+    let stash_label = gtk::Label::new(Some("Stash all"));
     let stash_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    stash_inner.set_halign(gtk::Align::Start);
+    stash_inner.set_halign(gtk::Align::End);
     stash_inner.append(&stash_icon);
     stash_inner.append(&stash_label);
     let stash_save = gtk::Button::builder()
         .child(&stash_inner)
         .valign(gtk::Align::Center)
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::End)
         .has_frame(false)
-        .tooltip_text("Stash staged files")
+        .tooltip_text("Stash all staged files")
         .css_classes(["flat", "heading", "change-stash"])
         .build();
-    stash_save.update_property(&[gtk::accessible::Property::Label("Stash staged files")]);
+    stash_save.update_property(&[gtk::accessible::Property::Label("Stash all staged files")]);
     let stage_all = gtk::Button::builder()
         .label("Stage all")
         .valign(gtk::Align::Center)
@@ -143,6 +143,9 @@ pub(crate) fn build_changes_pane(
     let stash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     stash_bar.add_css_class("change-stash-bar");
     stash_bar.set_hexpand(true);
+    let stash_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    stash_spacer.set_hexpand(true);
+    stash_bar.append(&stash_spacer);
     stash_bar.append(&stash_save);
     staged_wrap.append(&stash_bar);
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
@@ -908,7 +911,17 @@ pub(crate) fn confirm_discard_unstaged(
 
 #[must_use]
 pub(crate) fn stash_save_heading() -> &'static str {
-    "Stash staged files?"
+    "Stash all staged files?"
+}
+
+#[must_use]
+pub(crate) fn stash_save_path_heading() -> &'static str {
+    "Stash this file?"
+}
+
+#[must_use]
+pub(crate) fn stash_save_path_body() -> &'static str {
+    "This sets aside this file. Other files stay."
 }
 
 #[must_use]
@@ -923,7 +936,7 @@ pub(crate) fn stash_drop_heading() -> &'static str {
 
 #[must_use]
 pub(crate) fn stash_save_body() -> &'static str {
-    "Only staged files are set aside. Unstaged files stay. You can open this stash later to review, unstash, or delete it."
+    "All staged files are set aside. Unstaged files stay. You can open this stash later to review, unstash, or delete it."
 }
 
 #[must_use]
@@ -1217,6 +1230,45 @@ pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk:
     dialog.present(Some(trigger));
 }
 
+pub(crate) fn confirm_stash_save_path(
+    reload: &HistoryReload,
+    path: &str,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let file = path.to_string();
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_save_path_heading())
+        .body(stash_save_path_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("stash", "Stash");
+    dialog.set_response_appearance("stash", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "stash" {
+                    return;
+                }
+                match git::stash_save_path(&repo, Path::new(&file), "") {
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
 pub(crate) fn confirm_stash_pop(
     reload: &HistoryReload,
     index: usize,
@@ -1458,6 +1510,25 @@ pub(crate) fn append_change_row(
             ));
             box_.append(&discard);
         }
+        let stash = compact_change_button(
+            gtk::Button::builder()
+                .icon_name("document-revert-rtl-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text("Stash this file")
+                .css_classes(["flat", "change-stash-path"])
+                .build(),
+        );
+        stash.update_property(&[gtk::accessible::Property::Label("Stash this file")]);
+        let file = path.to_string();
+        stash.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |button| {
+                confirm_stash_save_path(&reload, &file, button);
+            }
+        ));
+        box_.append(&stash);
     }
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
@@ -1897,11 +1968,13 @@ mod discard_copy_tests {
 
     #[test]
     fn stash_copy_headings_and_bodies() {
-        assert_eq!(stash_save_heading(), "Stash staged files?");
+        assert_eq!(stash_save_heading(), "Stash all staged files?");
+        assert_eq!(stash_save_path_heading(), "Stash this file?");
         assert_eq!(stash_pop_heading(), "Unstash these files?");
         assert_eq!(stash_drop_heading(), "Delete this stash?");
         assert!(!stash_save_body().contains("index"));
-        assert!(stash_save_body().contains("Only staged files"));
+        assert!(stash_save_body().contains("All staged files"));
+        assert!(stash_save_path_body().contains("this file"));
         assert!(stash_pop_body().contains("working tree"));
         assert!(stash_drop_body().contains("cannot be undone"));
     }

@@ -971,6 +971,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("change-stash"));
     assert!(WINDOW.contains("change-stash-bar"));
     assert!(WINDOW.contains("document-revert-rtl-symbolic"));
+    assert!(WINDOW.contains("Stash all"));
+    assert!(WINDOW.contains("fn confirm_stash_save_path"));
+    assert!(WINDOW.contains("change-stash-path"));
+    assert!(WINDOW.contains("git::stash_save_path"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-row"));
     assert!(WINDOW.contains("ExpanderRow"));
