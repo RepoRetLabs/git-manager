@@ -9,7 +9,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
-use gtk::prelude::{ButtonExt, Cast, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt};
 
 use super::*;
 use crate::chrome;
@@ -20,6 +20,28 @@ use crate::theme;
 use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload};
+
+fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
+    let count = gtk::Label::builder()
+        .label("0")
+        .css_classes(["stash-files-count"])
+        .visible(false)
+        .build();
+    let title = gtk::Label::new(Some("Stashed files"));
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    inner.set_valign(gtk::Align::Center);
+    inner.append(&title);
+    inner.append(&count);
+    let button = gtk::ToggleButton::builder()
+        .child(&inner)
+        .has_frame(false)
+        .tooltip_text("Review stashed files")
+        .css_classes(["flat", "heading", "change-stash-files"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Stashed files")]);
+    (button, count)
+}
+
 pub(crate) fn collect_change_rows(
     list: &gtk::ListBox,
     side: git::StatusSide,
@@ -56,11 +78,17 @@ pub(crate) fn build_changes_pane(
         .css_classes(["pill", "change-undo-commit"])
         .build();
     undo_commit_clean.update_property(&[gtk::accessible::Property::Label("Undo last commit")]);
+    let (stash_files_clean, stash_files_count_clean) = stash_files_toggle();
+    stash_files_clean.set_halign(gtk::Align::Center);
+    let clean_actions = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    clean_actions.set_halign(gtk::Align::Center);
+    clean_actions.append(&undo_commit_clean);
+    clean_actions.append(&stash_files_clean);
     let clean = adw::StatusPage::builder()
         .title("No local changes")
         .description("The working tree matches the current commit.")
         .icon_name("emblem-ok-symbolic")
-        .child(&undo_commit_clean)
+        .child(&clean_actions)
         .build();
 
     let unstaged = gtk::ListBox::builder()
@@ -149,8 +177,7 @@ pub(crate) fn build_changes_pane(
     stash_bar.append(&stash_save);
     staged_wrap.append(&stash_bar);
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
-    let stash_wrap = changes_section("Stash", &stashes, None, Some("changes-stash"));
-    stash_wrap.set_visible(false);
+    let stash_wrap = changes_section("Stashed files", &stashes, None, Some("changes-stash"));
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 0);
     lists.add_css_class("changes-lists");
@@ -159,7 +186,6 @@ pub(crate) fn build_changes_pane(
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
     lists.append(&staged_wrap);
-    lists.append(&stash_wrap);
     let lists_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
@@ -339,18 +365,24 @@ pub(crate) fn build_changes_pane(
 
     let undo_commit = gtk::Button::builder()
         .label("Undo last commit")
-        .halign(gtk::Align::End)
+        .halign(gtk::Align::Start)
         .has_frame(false)
         .tooltip_text("Undo the last unpublished commit")
         .css_classes(["flat", "heading", "change-undo-commit"])
         .build();
     undo_commit.update_property(&[gtk::accessible::Property::Label("Undo last commit")]);
-    let undo_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let (stash_files, stash_files_count) = stash_files_toggle();
+    stash_files.set_halign(gtk::Align::End);
+    let undo_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     undo_bar.set_margin_start(12);
     undo_bar.set_margin_end(12);
     undo_bar.set_margin_top(4);
     undo_bar.set_hexpand(true);
     undo_bar.append(&undo_commit);
+    let undo_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    undo_spacer.set_hexpand(true);
+    undo_bar.append(&undo_spacer);
+    undo_bar.append(&stash_files);
 
     let files_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     files_page.set_vexpand(true);
@@ -365,10 +397,23 @@ pub(crate) fn build_changes_pane(
     }
     tree_menu.set_parent(&files_page);
 
+    let stash_files_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .css_classes(["history-scroll"])
+        .child(&stash_wrap)
+        .build();
+    let stash_files_stack = gtk::Stack::new();
+    stash_files_stack.set_vexpand(true);
+    stash_files_stack.set_hexpand(true);
+    stash_files_stack.add_named(&lists_scroll, Some("changes"));
+    stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
+    stash_files_stack.set_visible_child_name("changes");
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
     commits_page.set_hexpand(true);
-    commits_page.append(&lists_scroll);
+    commits_page.append(&stash_files_stack);
     commits_page.append(&undo_bar);
     commits_page.append(&composer);
 
@@ -416,6 +461,14 @@ pub(crate) fn build_changes_pane(
         stash_wrap,
         stash_save,
         stash_bound: Rc::new(Cell::new(false)),
+        stash_files,
+        stash_files_clean,
+        stash_files_count,
+        stash_files_count_clean,
+        stash_files_stack,
+        stash_files_open: Rc::new(Cell::new(false)),
+        stash_files_bound: Rc::new(Cell::new(false)),
+        stash_files_syncing: Rc::new(Cell::new(false)),
         undo_commit,
         undo_commit_clean,
         undo_bound: Rc::new(Cell::new(false)),
@@ -697,7 +750,8 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.undo_commit.set_visible(false);
         clear_listbox(&reload.changes.files);
         clear_listbox(&reload.changes.stashes);
-        reload.changes.stash_wrap.set_visible(false);
+        set_stash_files_open(reload, false);
+        update_stash_files_count(reload, 0);
         sync_changes_pending_dot(reload, false);
         return;
     };
@@ -720,7 +774,8 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.composer.set_visible(false);
             reload.changes.undo_commit.set_visible(false);
             clear_listbox(&reload.changes.stashes);
-            reload.changes.stash_wrap.set_visible(false);
+            set_stash_files_open(reload, false);
+            update_stash_files_count(reload, 0);
             sync_changes_pending_dot(reload, false);
         }
     }
@@ -730,6 +785,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     let stash_n = fill_stashes(reload, status);
     bind_stash_save(reload);
     bind_undo_last_commit(reload);
+    bind_stash_files(reload);
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     let first = reload.changes.last.borrow().is_none();
     if reload.changes.last.borrow().as_ref() == Some(status) {
@@ -964,13 +1020,93 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         None => Vec::new(),
     };
     clear_listbox(&reload.changes.stashes);
+    let mut files = 0usize;
     for entry in &entries {
-        append_stash_row(&reload.changes.stashes, entry, reload);
+        for path in &entry.paths {
+            append_stash_file_listing_row(
+                &reload.changes.stashes,
+                entry.index,
+                path,
+                &entry.message,
+                reload,
+            );
+            files += 1;
+        }
     }
     let can_stash = status.staged_count() > 0 && !status.has_conflicts();
     reload.changes.stash_save.set_visible(can_stash);
-    reload.changes.stash_wrap.set_visible(!entries.is_empty());
-    entries.len()
+    update_stash_files_count(reload, files);
+    if files == 0 {
+        set_stash_files_open(reload, false);
+    }
+    files
+}
+
+fn update_stash_files_count(reload: &HistoryReload, n: usize) {
+    let label = if n == 0 {
+        "0".to_string()
+    } else {
+        n.to_string()
+    };
+    reload.changes.stash_files_count.set_label(&label);
+    reload.changes.stash_files_count_clean.set_label(&label);
+    let show = n > 0;
+    reload.changes.stash_files_count.set_visible(show);
+    reload.changes.stash_files_count_clean.set_visible(show);
+    reload.changes.stash_files.set_sensitive(show);
+    reload.changes.stash_files_clean.set_sensitive(show);
+}
+
+fn set_stash_files_open(reload: &HistoryReload, on: bool) {
+    if reload.changes.stash_files_syncing.get() {
+        return;
+    }
+    reload.changes.stash_files_open.set(on);
+    reload.changes.stash_files_syncing.set(true);
+    reload.changes.stash_files.set_active(on);
+    reload.changes.stash_files_clean.set_active(on);
+    reload.changes.stash_files_syncing.set(false);
+    reload
+        .changes
+        .stash_files_stack
+        .set_visible_child_name(if on { "stashed" } else { "changes" });
+    if on {
+        reload.changes.composer.set_visible(false);
+        reload.preview.clear_hunk_chrome();
+    }
+}
+
+fn bind_stash_files(reload: &HistoryReload) {
+    if reload.changes.stash_files_bound.get() {
+        return;
+    }
+    reload.changes.stash_files_bound.set(true);
+    let toggle = clone!(
+        #[strong]
+        reload,
+        move |button: &gtk::ToggleButton| {
+            if reload.changes.stash_files_syncing.get() {
+                return;
+            }
+            let on = button.is_active();
+            set_stash_files_open(&reload, on);
+            if !on {
+                if let Some(status) = reload.changes.last.borrow().as_ref() {
+                    sync_changes_layout(&reload, status, false);
+                }
+            }
+        }
+    );
+    reload.changes.stash_files.connect_toggled(clone!(
+        #[strong]
+        toggle,
+        move |button| toggle(button)
+    ));
+    reload.changes.stash_files_clean.connect_toggled(clone!(
+        #[strong]
+        toggle,
+        move |button| toggle(button)
+    ));
 }
 
 fn bind_stash_save(reload: &HistoryReload) {
@@ -1084,53 +1220,50 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
     dialog.present(Some(trigger));
 }
 
-fn append_stash_row(list: &gtk::ListBox, entry: &git::StashEntry, reload: &HistoryReload) {
-    let n = entry.paths.len();
-    let subtitle = if n == 1 {
-        "1 file".to_string()
-    } else {
-        format!("{n} files")
-    };
-    let row = adw::ExpanderRow::builder()
-        .title(&entry.message)
-        .subtitle(&subtitle)
-        .css_classes(["change-stash-row"])
-        .build();
-    let restore = gtk::Button::builder()
-        .label("Unstash")
-        .valign(gtk::Align::Center)
-        .has_frame(false)
-        .tooltip_text("Put these files back in the working tree")
-        .css_classes(["flat"])
-        .build();
-    restore.update_property(&[gtk::accessible::Property::Label("Unstash")]);
-    let delete = gtk::Button::builder()
-        .label("Delete")
-        .valign(gtk::Align::Center)
-        .has_frame(false)
-        .tooltip_text("Delete this stash")
-        .css_classes(["flat"])
-        .build();
-    delete.update_property(&[gtk::accessible::Property::Label("Delete")]);
-    let index = entry.index;
-    restore.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |button| {
-            confirm_stash_pop(&reload, index, button);
-        }
-    ));
-    delete.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |button| {
-            confirm_stash_drop(&reload, index, button);
-        }
-    ));
-    row.add_suffix(&restore);
-    row.add_suffix(&delete);
-    for path in &entry.paths {
-        row.add_row(&stash_file_row(index, path, reload));
+fn append_stash_file_listing_row(
+    list: &gtk::ListBox,
+    index: usize,
+    path: &str,
+    message: &str,
+    reload: &HistoryReload,
+) {
+    let row = stash_file_row(index, path, reload);
+    if !message.is_empty() {
+        row.set_tooltip_text(Some(&format!("{path}\n{message}")));
+    }
+    if let Some(box_) = row.child().and_downcast::<gtk::Box>() {
+        let restore = gtk::Button::builder()
+            .label("Unstash")
+            .valign(gtk::Align::Center)
+            .has_frame(false)
+            .tooltip_text("Put these files back in the working tree")
+            .css_classes(["flat"])
+            .build();
+        restore.update_property(&[gtk::accessible::Property::Label("Unstash")]);
+        let delete = gtk::Button::builder()
+            .label("Delete")
+            .valign(gtk::Align::Center)
+            .has_frame(false)
+            .tooltip_text("Delete this stash")
+            .css_classes(["flat"])
+            .build();
+        delete.update_property(&[gtk::accessible::Property::Label("Delete")]);
+        restore.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |button| {
+                confirm_stash_pop(&reload, index, button);
+            }
+        ));
+        delete.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |button| {
+                confirm_stash_drop(&reload, index, button);
+            }
+        ));
+        box_.append(&restore);
+        box_.append(&delete);
     }
     list.append(&row);
 }

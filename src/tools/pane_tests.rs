@@ -982,7 +982,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("confirm_stash_save_path"));
     assert!(WINDOW.contains("git::stash_save_path"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
-    assert!(WINDOW.contains("change-stash-row"));
+    assert!(WINDOW.contains("change-stash-file"));
     assert!(WINDOW.contains("ExpanderRow"));
     assert!(WINDOW.contains("git::load_stash_file_sides"));
     assert!(WINDOW.contains("change-stash-file"));
@@ -1020,10 +1020,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(stack_body.contains("\"clean\""));
     assert!(stack_body.contains("\"work\""));
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
-    let wrap_body = &WINDOW[wrap..wrap + 1400];
-    assert!(wrap_body.contains("stash_wrap"));
+    let wrap_body = &WINDOW[wrap..wrap + 1800];
+    assert!(wrap_body.contains("update_stash_files_count"));
     assert!(wrap_body.contains("staged_count() > 0"));
-    assert!(wrap_body.contains("set_visible(!entries.is_empty())"));
+    assert!(WINDOW.contains("Stashed files"));
+    assert!(WINDOW.contains("fn set_stash_files_open"));
+    assert!(WINDOW.contains("stash_files_stack"));
 }
 
 #[test]

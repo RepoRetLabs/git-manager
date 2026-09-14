@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- GitHub **Stashed files** sits to the right of **Undo last commit**, with a count of stashed paths. Clicking it swaps the GitHub pane to a file listing (click again to return). Each **staged** row has **Stash this file**; **Stash all** stays under Staged.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic` in theme destructive red. Each **staged** row has a confirmed **Stash this file** control. **Stash all** stays under Staged, right-aligned.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic`; Stash uses `document-revert-rtl-symbolic`.
 - Toggling GitHub **Show line changes** no longer hides **Manual hunk stage selection**.
