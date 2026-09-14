@@ -462,8 +462,9 @@ impl PreviewPane {
         };
         let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         let flags = git::changed_line_flags(&aligned);
-        let line = git::aligned_hunk_scroll_line(span, &flags, self.line_change_only.get());
-        apply_hunk_current_tags(&self.before_buf, &self.after_buf, span);
+        let change_only = self.line_change_only.get();
+        let line = git::aligned_hunk_scroll_line(span, &flags, change_only);
+        apply_hunk_current_tags(&self.before_buf, &self.after_buf, span, &flags, change_only);
         let before = self.before_view.clone();
         let after = self.after_view.clone();
         glib::idle_add_local_once(move || {
@@ -1208,27 +1209,42 @@ pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
             .build();
         table.add(&tag);
     }
+    if table.lookup("hunk-current-inline").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("hunk-current-inline")
+            .background_rgba(&gtk::gdk::RGBA::new(0.2, 0.45, 0.95, 0.16))
+            .build();
+        table.add(&tag);
+    }
 }
 
 fn clear_hunk_current_tags(before: &sourceview5::Buffer, after: &sourceview5::Buffer) {
-    let tag = "hunk-current";
-    before.remove_tag_by_name(tag, &before.start_iter(), &before.end_iter());
-    after.remove_tag_by_name(tag, &after.start_iter(), &after.end_iter());
+    for tag in ["hunk-current", "hunk-current-inline"] {
+        before.remove_tag_by_name(tag, &before.start_iter(), &before.end_iter());
+        after.remove_tag_by_name(tag, &after.start_iter(), &after.end_iter());
+    }
 }
 
 fn apply_hunk_current_tags(
     before: &sourceview5::Buffer,
     after: &sourceview5::Buffer,
     span: (usize, usize),
+    changed: &[bool],
+    change_only: bool,
 ) {
     clear_hunk_current_tags(before, after);
-    for line in span.0..=span.1 {
-        mark_hunk_current_line(before, line as i32);
-        mark_hunk_current_line(after, line as i32);
+    let tag = if change_only {
+        "hunk-current-inline"
+    } else {
+        "hunk-current"
+    };
+    for line in git::hunk_current_paint_lines(span, changed, change_only) {
+        mark_hunk_current_line(before, line as i32, tag);
+        mark_hunk_current_line(after, line as i32, tag);
     }
 }
 
-fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32) {
+fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32, tag: &str) {
     let Some(start) = buffer.iter_at_line(line) else {
         return;
     };
@@ -1236,11 +1252,11 @@ fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32) 
     if !end.ends_line() {
         end.forward_to_line_end();
     }
-    if !end.is_end() {
+    if tag == "hunk-current" && !end.is_end() {
         end.forward_char();
     }
     if start != end {
-        buffer.apply_tag_by_name("hunk-current", &start, &end);
+        buffer.apply_tag_by_name(tag, &start, &end);
     }
 }
 

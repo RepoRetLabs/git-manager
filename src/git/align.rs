@@ -151,13 +151,22 @@ pub fn aligned_hunk_scroll_line(
     changed: &[bool],
     change_only: bool,
 ) -> usize {
-    if change_only {
-        (span.0..=span.1)
-            .find(|&line| changed.get(line) == Some(&true))
-            .unwrap_or(span.0)
-    } else {
-        span.0
-    }
+    hunk_current_paint_lines(span, changed, change_only)
+        .into_iter()
+        .next()
+        .unwrap_or(span.0)
+}
+
+/// Buffer lines to paint as the current hunk. Line-change-only skips hidden context.
+#[must_use]
+pub fn hunk_current_paint_lines(
+    span: (usize, usize),
+    changed: &[bool],
+    change_only: bool,
+) -> Vec<usize> {
+    (span.0..=span.1)
+        .filter(|&line| !change_only || changed.get(line) == Some(&true))
+        .collect()
 }
 
 /// Inclusive `[start, end]` runs of consecutive changed rows.

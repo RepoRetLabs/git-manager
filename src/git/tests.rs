@@ -955,6 +955,11 @@ fn aligned_rows_for_hunk_maps_git_line_span() {
     let flags = changed_line_flags(&align_sides(old, new));
     assert_eq!(aligned_hunk_scroll_line((0, 2), &flags, true), 1);
     assert_eq!(aligned_hunk_scroll_line((0, 2), &flags, false), 0);
+    assert_eq!(
+        hunk_current_paint_lines((0, 2), &flags, false),
+        vec![0, 1, 2]
+    );
+    assert_eq!(hunk_current_paint_lines((0, 2), &flags, true), vec![1]);
 }
 
 #[test]

@@ -897,6 +897,8 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("fn focus_current_hunk"));
     assert!(WINDOW.contains("scroll_preview_to_line"));
     assert!(WINDOW.contains("hunk-current"));
+    assert!(WINDOW.contains("hunk-current-inline"));
+    assert!(WINDOW.contains("hunk_current_paint_lines"));
     let chrome = WINDOW
         .find("pub(crate) fn show_change_sides")
         .expect("show_change_sides");
