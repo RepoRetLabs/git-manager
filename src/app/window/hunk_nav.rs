@@ -34,10 +34,10 @@ pub(crate) struct HunkNav {
     pub(crate) syncing: Rc<Cell<bool>>,
 }
 
-/// Header toggle: GitHub text diffs only, never Versions.
+/// Header toggle: GitHub text diffs only.
 #[must_use]
-pub(crate) fn hunk_toggle_visible(github_tab: bool, time_machine: bool, binary: bool) -> bool {
-    github_tab && !time_machine && !binary
+pub(crate) fn hunk_toggle_visible(github_tab: bool, binary: bool) -> bool {
+    github_tab && !binary
 }
 
 /// Floating nav: only after the user turns hunk staging on.
@@ -79,14 +79,22 @@ enum HunkVerb {
 }
 
 pub(crate) fn build_hunk_nav() -> HunkNav {
+    let toggle_icon = gtk::Image::from_icon_name("view-paged-symbolic");
+    toggle_icon.set_pixel_size(16);
+    let toggle_label = gtk::Label::new(Some("Hunks"));
+    let toggle_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    toggle_inner.set_valign(gtk::Align::Center);
+    toggle_inner.append(&toggle_icon);
+    toggle_inner.append(&toggle_label);
     let toggle = gtk::ToggleButton::builder()
-        .icon_name("view-paged-symbolic")
+        .child(&toggle_inner)
+        .has_frame(false)
         .valign(gtk::Align::Center)
         .tooltip_text(hunk_toggle_tooltip())
         .css_classes(["flat", "preview-hunk-toggle"])
         .visible(false)
         .build();
-    toggle.update_property(&[gtk::accessible::Property::Label(hunk_toggle_tooltip())]);
+    toggle.update_property(&[gtk::accessible::Property::Label("Hunks")]);
     let label = gtk::Label::builder()
         .label("Hunk 1 of 1")
         .css_classes(["caption"])
@@ -154,7 +162,7 @@ fn icon_button(icon: &str, tooltip: &str) -> gtk::Button {
 
 impl PreviewPane {
     pub(crate) fn present_hunk_toggle(&self, github_tab: bool, binary: bool) {
-        let show = hunk_toggle_visible(github_tab, self.time_machine.get(), binary);
+        let show = hunk_toggle_visible(github_tab, binary);
         self.hunk.toggle.set_visible(show);
         self.hunk.toggle.set_sensitive(show);
         if !show {
@@ -488,10 +496,9 @@ mod tests {
 
     #[test]
     fn hunk_toggle_only_github_text() {
-        assert!(hunk_toggle_visible(true, false, false));
-        assert!(!hunk_toggle_visible(false, false, false));
-        assert!(!hunk_toggle_visible(true, true, false));
-        assert!(!hunk_toggle_visible(true, false, true));
+        assert!(hunk_toggle_visible(true, false));
+        assert!(!hunk_toggle_visible(false, false));
+        assert!(!hunk_toggle_visible(true, true));
     }
 
     #[test]

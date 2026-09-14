@@ -285,7 +285,8 @@ impl PreviewPane {
         self.sync_change_only_check();
         self.change_only.set_visible(true);
         self.after_title.set_hexpand(false);
-        self.present_hunk_toggle(false, true);
+        self.hunk.toggle.set_visible(false);
+        self.hide_hunk_nav();
         self.version_message_body
             .set_label(&editor::time_machine_message_text(id, when, message));
         self.version_message.set_sensitive(!id.is_empty());
