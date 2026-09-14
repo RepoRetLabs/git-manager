@@ -505,19 +505,21 @@ enum PreviewHunkVerb {
     Discard,
 }
 
+const VERSION_DROPDOWN_WIDTH: i32 = 220;
+const VERSION_DROPDOWN_POPUP_WIDTH: i32 = 480;
+
 fn version_dropdown_factory(compact: bool) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let label = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .hexpand(true)
-            .build();
+        let label = gtk::Label::builder().xalign(0.0).hexpand(true).build();
         if compact {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
             label.set_max_width_chars(28);
+        } else {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::None);
         }
         item.set_child(Some(&label));
     });
@@ -534,6 +536,52 @@ fn version_dropdown_factory(compact: bool) -> gtk::SignalListItemFactory {
         label.set_label(&value.string());
     });
     factory
+}
+
+fn drop_down_popover(dropdown: &gtk::DropDown) -> Option<gtk::Popover> {
+    let mut child = dropdown.first_child();
+    while let Some(node) = child {
+        if let Ok(popover) = node.clone().downcast::<gtk::Popover>() {
+            return Some(popover);
+        }
+        child = node.next_sibling();
+    }
+    None
+}
+
+fn widen_version_dropdown_popup(dropdown: &gtk::DropDown) {
+    let Some(popover) = drop_down_popover(dropdown) else {
+        return;
+    };
+    if popover.width_request() != VERSION_DROPDOWN_POPUP_WIDTH {
+        popover.set_width_request(VERSION_DROPDOWN_POPUP_WIDTH);
+    }
+}
+
+fn bind_wide_version_popup(dropdown: &gtk::DropDown) {
+    dropdown.connect_realize(|dropdown| {
+        let Some(popover) = drop_down_popover(dropdown) else {
+            return;
+        };
+        widen_version_dropdown_popup(dropdown);
+        popover.connect_map(clone!(
+            #[weak]
+            dropdown,
+            move |_| {
+                widen_version_dropdown_popup(&dropdown);
+            }
+        ));
+        popover.connect_notify_local(
+            Some("width-request"),
+            clone!(
+                #[weak]
+                dropdown,
+                move |_, _| {
+                    widen_version_dropdown_popup(&dropdown);
+                }
+            ),
+        );
+    });
 }
 
 fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
@@ -720,12 +768,13 @@ pub(crate) fn build_preview_pane(
         .hexpand(true)
         .halign(gtk::Align::Fill)
         .valign(gtk::Align::Center)
-        .width_request(220)
+        .width_request(VERSION_DROPDOWN_WIDTH)
         .tooltip_text("Jump to a version")
         .build();
     version_dropdown.add_css_class("file-versions-dropdown");
     version_dropdown.set_factory(Some(&version_dropdown_factory(true)));
     version_dropdown.set_list_factory(Some(&version_dropdown_factory(false)));
+    bind_wide_version_popup(&version_dropdown);
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
