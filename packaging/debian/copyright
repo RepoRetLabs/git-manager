@@ -23,6 +23,11 @@ License: CC-BY-SA-3.0 or LGPL-3
 Comment: Copied from adwaita-icon-theme symbolic SVGs.
  Attribution: GNOME Project, https://www.gnome.org
 
+Files: data/icons/hicolor/scalable/actions/delta-symbolic.svg
+Copyright: 2026 Git Manager contributors
+License: GPL-3+
+Comment: Original Files Versions Changes glyph. Not Adwaita.
+
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by

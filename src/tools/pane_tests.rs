@@ -1012,7 +1012,9 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("time_machine_current_label"));
     assert!(WINDOW.contains("time_machine_shows_then_title"));
     assert!(WINDOW.contains("line_change_only_check_label"));
+    assert!(WINDOW.contains("line_change_only_check_icon"));
     assert!(WINDOW.contains("file-versions-changes"));
+    assert!(WINDOW.contains("from_icon_name(editor::line_change_only_check_icon())"));
     assert!(WINDOW.contains("fn sync_change_only_check"));
     assert!(!WINDOW.contains("\"Now\""));
     assert!(WINDOW.contains("file-versions-dropdown"));

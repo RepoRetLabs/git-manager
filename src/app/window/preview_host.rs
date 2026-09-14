@@ -835,13 +835,18 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_message);
     version_bar.append(&version_restore);
     version_bar.append(&version_close);
+    let change_only_icon = gtk::Image::from_icon_name(editor::line_change_only_check_icon());
+    change_only_icon.set_pixel_size(16);
     let change_only = gtk::CheckButton::builder()
-        .label(editor::line_change_only_check_label())
+        .child(&change_only_icon)
         .tooltip_text(editor::line_change_only_check_tooltip())
         .valign(gtk::Align::Center)
         .visible(false)
         .build();
     change_only.add_css_class("file-versions-changes");
+    change_only.update_property(&[gtk::accessible::Property::Label(
+        editor::line_change_only_check_label(),
+    )]);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
     after_trailing.append(&change_only);

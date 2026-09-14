@@ -57,10 +57,16 @@ pub fn time_machine_current_label() -> &'static str {
     "Current"
 }
 
-/// Short Versions checkbox for [`crate::settings::KEY_LINE_CHANGE_ONLY`].
+/// Accessible name for the Versions line-change-only control.
 #[must_use]
 pub fn line_change_only_check_label() -> &'static str {
     "Changes"
+}
+
+/// Hicolor symbolic for that control (`data/icons/hicolor/scalable/actions/`).
+#[must_use]
+pub fn line_change_only_check_icon() -> &'static str {
+    "delta-symbolic"
 }
 
 /// Tooltip for [`line_change_only_check_label`].
