@@ -2365,6 +2365,14 @@ fn index_oid(dir: &Path, path: &str) -> git2::Oid {
 }
 
 #[test]
+fn hunk_diff_uses_zero_context() {
+    const SRC: &str = include_str!("hunk.rs");
+    assert!(SRC.contains("context_lines(0)"));
+    assert!(SRC.contains("interhunk_lines(0)"));
+    assert!(!SRC.contains("context_lines(3)"));
+}
+
+#[test]
 fn list_hunks_two_text_and_binary() {
     let tmp = tempfile::tempdir().expect("temp dir");
     setup_two_hunk_unstaged(tmp.path());
@@ -2433,6 +2441,61 @@ fn discard_hunk_first_keeps_second_and_index() {
     assert!(worktree.contains("line2\n"));
     assert!(worktree.contains("edit-b"));
     assert_eq!(index_oid(tmp.path(), "note.txt"), before);
+}
+
+fn setup_nearby_hunk_unstaged(dir: &Path) {
+    let repo = build_fixture(dir);
+    set_identity(&repo);
+    drop(repo);
+    let path = dir.join("near.txt");
+    std::fs::write(&path, "keep-a\norig-a\nkeep-mid\norig-b\nkeep-z\n").expect("base");
+    stage_path(dir, Path::new("near.txt")).expect("stage");
+    commit_index(dir, "nearby").expect("commit");
+    std::fs::write(&path, "keep-a\nedit-a\nkeep-mid\nedit-b\nkeep-z\n").expect("edit");
+}
+
+#[test]
+fn nearby_edits_are_separate_hunks() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_nearby_hunk_unstaged(tmp.path());
+    let listed = list_hunks(tmp.path(), Path::new("near.txt"), StatusSide::Unstaged).expect("list");
+    assert_eq!(
+        listed.hunks.len(),
+        2,
+        "U0 must not merge edits across keep-mid"
+    );
+}
+
+#[test]
+fn stage_nearby_first_hunk_does_not_stage_file() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_nearby_hunk_unstaged(tmp.path());
+    stage_hunk(tmp.path(), Path::new("near.txt"), 0).expect("stage hunk 0");
+    let index = index_blob_text(tmp.path(), "near.txt");
+    assert!(index.contains("edit-a"));
+    assert!(!index.contains("edit-b"));
+    assert!(index.contains("orig-b"));
+    let worktree = std::fs::read_to_string(tmp.path().join("near.txt")).expect("worktree");
+    assert!(worktree.contains("edit-b"));
+    let status = load_status(tmp.path()).expect("status");
+    let entry = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "near.txt")
+        .expect("near.txt");
+    assert!(entry.unstaged.is_some());
+    assert!(entry.staged.is_some());
+}
+
+#[test]
+fn discard_nearby_first_hunk_keeps_second() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    setup_nearby_hunk_unstaged(tmp.path());
+    discard_hunk(tmp.path(), Path::new("near.txt"), 0).expect("discard hunk 0");
+    let worktree = std::fs::read_to_string(tmp.path().join("near.txt")).expect("worktree");
+    assert!(!worktree.contains("edit-a"));
+    assert!(worktree.contains("orig-a"));
+    assert!(worktree.contains("edit-b"));
 }
 
 #[test]

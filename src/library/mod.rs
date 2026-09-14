@@ -731,6 +731,7 @@ mod tests {
             "selection-mode-symbolic.svg",
             "help-about-symbolic.svg",
             "mail-mark-junk-symbolic.svg",
+            "mail-reply-sender-symbolic.svg",
         ] {
             let path = actions.join(name);
             assert!(path.is_file(), "vendored icon missing: {}", path.display());

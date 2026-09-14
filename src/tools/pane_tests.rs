@@ -954,6 +954,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("if response != \"pop\""));
     assert!(WINDOW.contains("if response != \"drop\""));
     assert!(WINDOW.contains("change-stash"));
+    assert!(WINDOW.contains("change-stash-bar"));
+    assert!(WINDOW.contains("mail-reply-sender-symbolic"));
+    assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-row"));
     assert!(WINDOW.contains("ExpanderRow"));
     assert!(WINDOW.contains("git::load_stash_file_sides"));

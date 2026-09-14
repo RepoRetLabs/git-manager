@@ -87,14 +87,23 @@ pub(crate) fn build_changes_pane(
         .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
     stashes.set_hexpand(true);
+    let stash_icon = gtk::Image::from_icon_name("mail-reply-sender-symbolic");
+    stash_icon.set_pixel_size(16);
+    stash_icon.add_css_class("change-stash-icon");
+    let stash_label = gtk::Label::new(Some("Stash"));
+    let stash_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    stash_inner.set_halign(gtk::Align::Start);
+    stash_inner.append(&stash_icon);
+    stash_inner.append(&stash_label);
     let stash_save = gtk::Button::builder()
-        .label("Stash")
+        .child(&stash_inner)
         .valign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
         .has_frame(false)
         .tooltip_text("Stash staged files")
         .css_classes(["flat", "heading", "change-stash"])
         .build();
-    stash_save.update_property(&[gtk::accessible::Property::Label("Stash")]);
+    stash_save.update_property(&[gtk::accessible::Property::Label("Stash staged files")]);
     let stage_all = gtk::Button::builder()
         .label("Stage all")
         .valign(gtk::Align::Center)
@@ -119,9 +128,6 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat", "heading", "change-stage-all"])
         .build();
     unstage_all.update_property(&[gtk::accessible::Property::Label("Unstage all")]);
-    let staged_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    staged_actions.append(&unstage_all);
-    staged_actions.append(&stash_save);
     let unstaged_wrap = changes_section(
         "Unstaged",
         &unstaged,
@@ -131,9 +137,14 @@ pub(crate) fn build_changes_pane(
     let staged_wrap = changes_section(
         "Staged",
         &staged,
-        Some(staged_actions.upcast_ref()),
+        Some(unstage_all.upcast_ref()),
         Some("changes-staged"),
     );
+    let stash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    stash_bar.add_css_class("change-stash-bar");
+    stash_bar.set_hexpand(true);
+    stash_bar.append(&stash_save);
+    staged_wrap.append(&stash_bar);
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
     let stash_wrap = changes_section("Stash", &stashes, None, Some("changes-stash"));
     stash_wrap.set_visible(false);
@@ -142,10 +153,10 @@ pub(crate) fn build_changes_pane(
     lists.add_css_class("changes-lists");
     lists.set_hexpand(true);
     lists.set_vexpand(true);
-    lists.append(&stash_wrap);
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
     lists.append(&staged_wrap);
+    lists.append(&stash_wrap);
     let lists_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)

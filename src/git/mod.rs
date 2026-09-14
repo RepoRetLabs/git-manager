@@ -25,7 +25,8 @@
 //! (untracked files are unlinked) and does not write the index.
 //! [`restore_path_from_commit`] pastes a blob at a commit over the current
 //! jailed worktree file (unstaged) and does not write the index.
-//! [`list_hunks`] lists git2 working-copy hunks; [`stage_hunk`],
+//! [`list_hunks`] lists git2 working-copy hunks with zero context so nearby
+//! edits stay separate; [`stage_hunk`],
 //! [`unstage_hunk`], and [`discard_hunk`] apply one hunk as data.
 //! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
 //! paths only; [`load_stash_file_sides`] previews a stash path;

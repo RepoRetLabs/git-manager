@@ -371,6 +371,21 @@ list.changes-files > row.commit-file.selected .commit-file-name {
   padding-top: 4px;
 }
 
+.changes-staged + .changes-stash {
+  margin-top: 8px;
+  border-top: 1px solid @borders;
+  padding-top: 4px;
+}
+
+.change-stash-bar {
+  padding: 4px 8px;
+  background-color: @sidebar_bg_color;
+}
+
+button.change-stash image.change-stash-icon {
+  -gtk-icon-transform: scaleX(-1);
+}
+
 .changes-unstaged > box.changes-section-header {
   background-color: transparent;
   border-bottom: 1px solid alpha(@error_color, 0.4);

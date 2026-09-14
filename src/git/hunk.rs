@@ -189,7 +189,10 @@ fn diff_for_side<'repo>(
     side: StatusSide,
 ) -> Result<git2::Diff<'repo>, git2::Error> {
     let mut opts = git2::DiffOptions::new();
-    opts.context_lines(3)
+    // Zero context so nearby edits stay separate hunks. Default U3 merges
+    // them, and Stage/Discard then rewrites the whole file.
+    opts.context_lines(0)
+        .interhunk_lines(0)
         .pathspec(rel)
         .include_untracked(true)
         .recurse_untracked_dirs(true)
