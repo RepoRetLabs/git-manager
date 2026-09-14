@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- Files editor header **Versions** toggles a Then/Now Before/After view. The Then title is only “Then”. Older/Newer plus a date-sorted dropdown jump commits. The info button shows date, copyable commit id, and the message. Confirmed **Restore this version** copies the Then blob onto disk as an unstaged change. Close or Escape exits. Right-click a file in the Files tree for the same **Versions** view, or **Properties** (name, type, size, location, dates, permissions, owner, group). Versions sits above Properties at the bottom of the menu. Folders have Properties last.
+- Files editor header **Versions** toggles a Before/After view versus **Current** (no Then heading). Older/Newer plus a date-sorted dropdown jump commits. The info button shows date, copyable commit id, and the message. **Changes** on Current hides unchanged lines (GSettings `line-change-only`). Confirmed **Restore this version** copies the selected blob onto disk as an unstaged change. Close or Escape exits. Right-click a file in the Files tree for the same **Versions** view, or **Properties** (name, type, size, location, dates, permissions, owner, group). Versions sits above Properties at the bottom of the menu. Folders have Properties last.
 - GitHub tab confirmed **Undo last commit** names the short id, subject, and files, then removes the unpublished tip; files stay staged. Shown on the clean page and above the composer (hidden while conflicted). Distinct from History Restore.
 - GitHub tab **Stash** sits on the Staged heading (Commit is the other path) and stashes **only staged files**. Each stash expands to the files inside (Before/After). Confirmed **Unstash** (pop) and **Delete** (drop).
 - GitHub tab Before/After **Stage hunk** / **Unstage hunk** / confirmed **Discard hunk** on the After header when a change file is selected. Prev/Next scrolls both panes to that hunk and highlights it. History preview does not show hunk verbs. Whole-file + / − / Discard unstaged stay on the change row.
@@ -24,7 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Files Versions opens the prior commit when Then would match Now. The Then heading is not ellipsized.
+- Files Versions opens the prior commit when the selected blob would match Current.
 - Files Versions dropdown no longer grows the window to the longest commit label. The closed control is 220px with ellipsized text; the popup is 480px so date, id, and subject fit.
 - Tools tab bar keeps a title-sized tab pill when only one tab is open. Adwaita `.single-tab` had dropped the fill, so one tab looked like a bare title.
 - History commit subjects with `&` (and `<`) no longer fail Pango markup. `use-markup` is off on the expander, and the subtitle is set **after** `build()` (gtk-rs construct properties still parse markup). The warning no longer clears the caption.

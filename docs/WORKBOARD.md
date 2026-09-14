@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.214.0"
+version: "1.215.0"
 status: current
 audience:
   - ai-agents
@@ -40,6 +40,7 @@ None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-13 Files Versions: Current + **Changes** (no Then).
 - 2026-09-13 Files tree right-click **Versions** + **Properties**.
 - 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/). P7 `6a3b811`.
 - 2026-09-13 **local-v1 P6** done `8db5661` (leaf `52de7a1`). T23–T24.

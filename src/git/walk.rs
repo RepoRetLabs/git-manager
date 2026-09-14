@@ -342,13 +342,13 @@ pub fn file_sides(
     })
 }
 
-/// True when Then (commit blob) matches Now (worktree).
+/// True when the selected commit blob matches Current (worktree).
 #[must_use]
 pub fn file_sides_match_worktree(sides: &FileSides) -> bool {
     !sides.binary && sides.old_text == sides.new_text
 }
 
-/// First version that differs from Now. `same[i]` is true when commit `i` matches the worktree.
+/// First version that differs from Current. `same[i]` is true when commit `i` matches the worktree.
 #[must_use]
 pub fn first_changed_version_index(same: &[bool]) -> usize {
     same.iter().position(|is_same| !*is_same).unwrap_or(0)

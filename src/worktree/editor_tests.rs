@@ -225,7 +225,10 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(EDITOR.contains("ToggleButton"));
     assert!(!EDITOR.contains("file_restore"));
     assert!(!EDITOR.contains("soft_undo"));
-    assert_eq!(time_machine_then_label(), "Then");
+    assert!(!time_machine_shows_then_title());
+    assert_eq!(time_machine_current_label(), "Current");
+    assert_eq!(line_change_only_check_label(), "Changes");
+    assert!(!line_change_only_check_tooltip().is_empty());
     assert_eq!(
         version_dropdown_label("2026-09-13 14:02", "abc1234", "add extra"),
         "2026-09-13 14:02  abc1234  add extra",

@@ -238,7 +238,7 @@ pub fn tree_menu_paste_sensitive(has_clipboard: bool) -> bool {
 }
 
 /// Existing jailed helpers — the menu does not add a write path.
-/// Versions reuses the Files Then/Now view. Properties is read-only metadata.
+/// Versions reuses the Files Current view. Properties is read-only metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeMenuAction {
     CreateFile,

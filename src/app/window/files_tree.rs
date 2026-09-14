@@ -1237,7 +1237,7 @@ pub(crate) fn restore_file_version_body(short_id: Option<&str>) -> String {
         body.push_str("\n\n");
     }
     body.push_str(
-        "This replaces the file on disk with the Then version. It is not a new commit. You can edit and commit it from the GitHub tab.",
+        "This replaces the file on disk with this version. It is not a new commit. You can edit and commit it from the GitHub tab.",
     );
     body
 }
@@ -1916,13 +1916,13 @@ mod open_in_files_tests {
         assert_eq!(restore_file_version_heading(), "Restore this version?");
         let named = restore_file_version_body(Some("abc1234"));
         assert!(named.contains("abc1234"));
-        assert!(named.contains("Then version"));
+        assert!(named.contains("this version"));
         assert!(named.contains("not a new commit"));
         assert!(named.contains("GitHub tab"));
         assert!(!named.contains("index"));
         let generic = restore_file_version_body(None);
         assert!(!generic.contains("abc1234"));
-        assert!(generic.contains("Then version"));
+        assert!(generic.contains("this version"));
         assert!(!generic.contains("index"));
         assert_eq!(restore_file_version_body(Some("")), generic);
     }

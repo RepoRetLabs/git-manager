@@ -45,10 +45,28 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
     has_file && !is_dir
 }
 
-/// Before-pane title for the Files time-machine view.
+/// Versions left pane has no Then heading; the commit list is the place.
 #[must_use]
-pub fn time_machine_then_label() -> &'static str {
-    "Then"
+pub fn time_machine_shows_then_title() -> bool {
+    false
+}
+
+/// After-pane title for the Files time-machine view (worktree side).
+#[must_use]
+pub fn time_machine_current_label() -> &'static str {
+    "Current"
+}
+
+/// Short Versions checkbox for [`crate::settings::KEY_LINE_CHANGE_ONLY`].
+#[must_use]
+pub fn line_change_only_check_label() -> &'static str {
+    "Changes"
+}
+
+/// Tooltip for [`line_change_only_check_label`].
+#[must_use]
+pub fn line_change_only_check_tooltip() -> &'static str {
+    "Show only changed lines"
 }
 
 /// One Versions dropdown row: date, then commit id, then subject.

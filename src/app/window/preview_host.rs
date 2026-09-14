@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
-    TextTagExt, TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, CheckButtonExt, ListItemExt, ObjectExt, PopoverExt,
+    SettingsExt, TextBufferExt, TextTagExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -81,8 +81,10 @@ impl PreviewPane {
         });
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
-        self.reset_diff_titles();
-        self.version_bar.set_visible(false);
+        if !self.time_machine.get() {
+            self.reset_diff_titles();
+            self.version_bar.set_visible(false);
+        }
         self.stack.set_visible_child_name("preview");
         self.align.extras.borrow_mut().clear();
         self.align.settling.set(false);
@@ -283,11 +285,14 @@ impl PreviewPane {
     }
 
     pub(crate) fn reset_diff_titles(&self) {
+        self.time_machine.set(false);
+        self.before_title.set_visible(true);
         self.before_title.set_label("Before");
         self.before_title.set_hexpand(true);
         self.before_title
             .set_ellipsize(gtk::pango::EllipsizeMode::End);
         self.after_title.set_label("After");
+        self.change_only.set_visible(false);
     }
 
     pub(crate) fn set_time_machine_chrome(
@@ -298,12 +303,13 @@ impl PreviewPane {
         index: usize,
         count: usize,
     ) {
+        self.time_machine.set(true);
         self.before_title
-            .set_label(editor::time_machine_then_label());
-        self.before_title.set_hexpand(false);
-        self.before_title
-            .set_ellipsize(gtk::pango::EllipsizeMode::None);
-        self.after_title.set_label("Now");
+            .set_visible(editor::time_machine_shows_then_title());
+        self.after_title
+            .set_label(editor::time_machine_current_label());
+        self.sync_change_only_check();
+        self.change_only.set_visible(true);
         self.version_message_body
             .set_label(&editor::time_machine_message_text(id, when, message));
         self.version_message.set_sensitive(!id.is_empty());
@@ -316,6 +322,16 @@ impl PreviewPane {
         }
         self.version_drop_syncing.set(false);
         self.clear_hunk_chrome();
+    }
+
+    fn sync_change_only_check(&self) {
+        let on = self.line_change_only.get();
+        if self.change_only.is_active() == on {
+            return;
+        }
+        self.change_only_syncing.set(true);
+        self.change_only.set_active(on);
+        self.change_only_syncing.set(false);
     }
 
     pub(crate) fn bind_version_nav(&self, reload: &HistoryReload) {
@@ -819,8 +835,16 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_message);
     version_bar.append(&version_restore);
     version_bar.append(&version_close);
+    let change_only = gtk::CheckButton::builder()
+        .label(editor::line_change_only_check_label())
+        .tooltip_text(editor::line_change_only_check_tooltip())
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .build();
+    change_only.add_css_class("file-versions-changes");
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
+    after_trailing.append(&change_only);
     after_trailing.append(&hunk_bar);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) =
@@ -906,6 +930,9 @@ pub(crate) fn build_preview_pane(
         version_restore,
         version_close,
         version_bound: Rc::new(Cell::new(false)),
+        time_machine: Rc::new(Cell::new(false)),
+        change_only,
+        change_only_syncing: Rc::new(Cell::new(false)),
         current_path,
         last_sides: Rc::new(RefCell::new(None)),
         line_change_only: Rc::new(Cell::new(
@@ -938,6 +965,7 @@ pub(crate) fn build_preview_pane(
                 move |settings, _| {
                     pane.line_change_only
                         .set(settings.boolean(KEY_LINE_CHANGE_ONLY));
+                    pane.sync_change_only_check();
                     let sides = pane.last_sides.borrow().clone();
                     let side = pane.hunk_side.get();
                     let hunks = pane.hunks.borrow().clone();
@@ -961,6 +989,28 @@ pub(crate) fn build_preview_pane(
             ),
         );
     }
+    pane.sync_change_only_check();
+    pane.change_only.connect_toggled(clone!(
+        #[strong]
+        pane,
+        move |check| {
+            if pane.change_only_syncing.get() {
+                return;
+            }
+            let on = check.is_active();
+            if let Some(settings) = crate::settings::load() {
+                if settings.boolean(KEY_LINE_CHANGE_ONLY) != on
+                    && settings.set_boolean(KEY_LINE_CHANGE_ONLY, on).is_ok()
+                {
+                    return;
+                }
+            }
+            pane.line_change_only.set(on);
+            if let Some(sides) = pane.last_sides.borrow().clone() {
+                pane.show_sides(&sides);
+            }
+        }
+    ));
     pane
 }
 

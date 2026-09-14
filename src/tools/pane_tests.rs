@@ -1009,7 +1009,12 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("fn show_file_version_at"));
     assert!(WINDOW.contains("fn step_file_version"));
     assert!(WINDOW.contains("set_time_machine_chrome"));
-    assert!(WINDOW.contains("\"Now\""));
+    assert!(WINDOW.contains("time_machine_current_label"));
+    assert!(WINDOW.contains("time_machine_shows_then_title"));
+    assert!(WINDOW.contains("line_change_only_check_label"));
+    assert!(WINDOW.contains("file-versions-changes"));
+    assert!(WINDOW.contains("fn sync_change_only_check"));
+    assert!(!WINDOW.contains("\"Now\""));
     assert!(WINDOW.contains("file-versions-dropdown"));
     assert!(WINDOW.contains("VERSION_DROPDOWN_WIDTH"));
     assert!(WINDOW.contains("VERSION_DROPDOWN_POPUP_WIDTH"));
