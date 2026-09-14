@@ -797,7 +797,7 @@ pub(crate) fn build_preview_pane(
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
     let version_close = hunk_icon_button("window-close-symbolic", "Close versions");
-    let version_restore = hunk_icon_button("edit-undo-symbolic", "Restore this version");
+    let version_restore = hunk_icon_button("edit-copy-symbolic", "Copy into current file");
     version_restore.add_css_class("file-versions-restore");
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);

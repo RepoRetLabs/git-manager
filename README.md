@@ -34,7 +34,7 @@ Working identity (never `org.gnome.*`):
 | Edit worktree files | Jailed Files tab editor | Open a repo → **Files** ([CLI-GUIDE.md](./CLI-GUIDE.md)) |
 | Compare a file’s past | Files **Versions** versus **Current** | Open a repo → **Files** (header or right-click) |
 | File properties | Name, type, size, location, dates, permissions | Files tree right-click **Properties** |
-| Restore an old file version | Confirmed copy onto disk as an uncommitted change | Files **Versions** |
+| Copy an old file version into the current file | Confirmed paste over the worktree file; GitHub lists it to commit | Files **Versions** |
 | Stage and commit | GitHub tab + confirmed commit | Open a repo → **GitHub** |
 | Undo last commit | Confirmed; unpublished tip only; files stay staged | **GitHub** tab |
 | Discard unstaged | File back to the index, or delete untracked | **GitHub** tab (confirmed) |

@@ -3,8 +3,9 @@
 use super::*;
 use std::path::{Component, Path};
 
-/// Copy the blob at `file` in `commit_id` onto the jailed worktree.
-/// Does not write the index or create a commit.
+/// Paste the blob at `file` in `commit_id` over the current jailed worktree
+/// file. Does not write the index or create a commit. Git status then shows
+/// an unstaged change of that path.
 pub fn restore_path_from_commit(
     repo_path: &Path,
     file: &Path,

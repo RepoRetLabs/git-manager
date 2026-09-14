@@ -618,10 +618,6 @@ pub(crate) enum PendingLeave {
     OpenInFiles {
         rel: PathBuf,
     },
-    RestoreVersion {
-        rel: PathBuf,
-        commit_id: String,
-    },
     FileVersions {
         rel: PathBuf,
     },
@@ -706,9 +702,6 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
         PendingLeave::OpenInFiles { rel } => {
             show_repo_tab_apply(reload, workdir::RepoTab::Repository, true);
             reveal_tree_path(reload, &rel);
-        }
-        PendingLeave::RestoreVersion { rel, commit_id } => {
-            apply_restore_file_version(reload, &rel, &commit_id);
         }
         PendingLeave::FileVersions { rel } => apply_tree_file_versions(reload, &rel),
     }
@@ -1226,7 +1219,7 @@ pub(crate) fn leave_file_versions(reload: &HistoryReload) {
 
 #[must_use]
 pub(crate) fn restore_file_version_heading() -> &'static str {
-    "Restore this version?"
+    "Copy into the current file?"
 }
 
 #[must_use]
@@ -1237,7 +1230,7 @@ pub(crate) fn restore_file_version_body(short_id: Option<&str>) -> String {
         body.push_str("\n\n");
     }
     body.push_str(
-        "This replaces the file on disk with this version. It is not a new commit. You can edit and commit it from the GitHub tab.",
+        "This pastes the selected version over the current file. GitHub will list it as a change to commit. It is not a new commit.",
     );
     body
 }
@@ -1259,8 +1252,8 @@ pub(crate) fn confirm_restore_file_version(
         .body(restore_file_version_body(Some(&commit.short_id)))
         .build();
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("restore", "Restore");
-    dialog.set_response_appearance("restore", adw::ResponseAppearance::Suggested);
+    dialog.add_response("copy", "Copy");
+    dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
@@ -1269,16 +1262,10 @@ pub(crate) fn confirm_restore_file_version(
             #[strong]
             reload,
             move |_, response| {
-                if response != "restore" {
+                if response != "copy" {
                     return;
                 }
-                request_leave_editor(
-                    &reload,
-                    PendingLeave::RestoreVersion {
-                        rel: rel.clone(),
-                        commit_id: commit.id.clone(),
-                    },
-                );
+                apply_restore_file_version(&reload, &rel, &commit.id);
             }
         ),
     );
@@ -1300,9 +1287,12 @@ fn apply_restore_file_version(reload: &HistoryReload, rel: &Path, commit_id: &st
                     .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
             }
             refresh_changes(reload);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Copied into the current file."));
         }
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-            "Could not restore this version: {err}"
+            "Could not copy this version: {err}"
         ))),
     }
 }
@@ -1913,16 +1903,21 @@ mod open_in_files_tests {
 
     #[test]
     fn restore_file_version_copy() {
-        assert_eq!(restore_file_version_heading(), "Restore this version?");
+        assert_eq!(
+            restore_file_version_heading(),
+            "Copy into the current file?"
+        );
         let named = restore_file_version_body(Some("abc1234"));
         assert!(named.contains("abc1234"));
-        assert!(named.contains("this version"));
+        assert!(named.contains("pastes the selected version"));
+        assert!(named.contains("current file"));
+        assert!(named.contains("GitHub will list it"));
         assert!(named.contains("not a new commit"));
-        assert!(named.contains("GitHub tab"));
         assert!(!named.contains("index"));
+        assert!(!named.contains("Restore this version"));
         let generic = restore_file_version_body(None);
         assert!(!generic.contains("abc1234"));
-        assert!(generic.contains("this version"));
+        assert!(generic.contains("current file"));
         assert!(!generic.contains("index"));
         assert_eq!(restore_file_version_body(Some("")), generic);
     }

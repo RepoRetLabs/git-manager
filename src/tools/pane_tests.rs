@@ -1107,26 +1107,30 @@ fn files_tab_restore_version_is_confirmed() {
     assert!(WINDOW.contains("git::restore_path_from_commit"));
     assert!(WINDOW.contains("fn confirm_restore_file_version"));
     assert!(WINDOW.contains("file-versions-restore"));
-    assert!(WINDOW.contains("PendingLeave::RestoreVersion"));
+    assert!(WINDOW.contains("edit-copy-symbolic"));
+    assert!(WINDOW.contains("Copy into current file"));
     assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
-    assert!(WINDOW.contains("if response != \"restore\""));
+    assert!(WINDOW.contains("if response != \"copy\""));
+    assert!(!WINDOW.contains("PendingLeave::RestoreVersion"));
     let confirm = WINDOW
         .find("fn confirm_restore_file_version")
         .expect("confirm_restore_file_version");
     let dialog = &WINDOW[confirm..confirm + 1800];
-    assert!(dialog.contains("if response != \"restore\""));
+    assert!(dialog.contains("if response != \"copy\""));
     assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
-    assert!(dialog.contains("PendingLeave::RestoreVersion"));
-    assert!(dialog.contains("request_leave_editor"));
+    assert!(dialog.contains("apply_restore_file_version"));
+    assert!(!dialog.contains("request_leave_editor"));
     assert!(!dialog.contains("commit_index"));
     assert!(!dialog.contains("restore_branch_to_commit"));
     let apply = WINDOW
         .find("fn apply_restore_file_version")
         .expect("apply_restore_file_version");
-    let helper = &WINDOW[apply..apply + 900];
+    let helper = &WINDOW[apply..apply + 1100];
     assert!(helper.contains("git::restore_path_from_commit"));
     assert!(helper.contains("set_versions_active(false)"));
     assert!(helper.contains("paint_worktree_file"));
+    assert!(helper.contains("refresh_changes"));
+    assert!(helper.contains("Copied into the current file."));
     assert!(!helper.contains("commit_index"));
     assert!(!helper.contains("restore_branch_to_commit"));
 }
