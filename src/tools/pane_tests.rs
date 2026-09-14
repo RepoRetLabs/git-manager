@@ -983,10 +983,18 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("git::stash_save_path"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-file"));
-    assert!(WINDOW.contains("ExpanderRow"));
+    assert!(WINDOW.contains("change-stash-unstash"));
+    assert!(WINDOW.contains("change-stash-drop"));
+    assert!(WINDOW.contains("stash_current"));
     assert!(WINDOW.contains("git::load_stash_file_sides"));
-    assert!(WINDOW.contains("change-stash-file"));
     assert!(WINDOW.contains("Unstash"));
+    let stash_row = WINDOW.find("fn stash_file_row").expect("stash_file_row");
+    let stash_body = &WINDOW[stash_row..stash_row + 2800];
+    assert!(stash_body.contains("change_file_icon"));
+    assert!(stash_body.contains("change_row_box"));
+    assert!(stash_body.contains("selectable(false)"));
+    assert!(!stash_body.contains("GestureClick"));
+    assert!(stash_body.contains("connect_activate"));
     let save = WINDOW
         .find("fn confirm_stash_save")
         .expect("confirm_stash_save");

@@ -308,6 +308,7 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_files_open: Rc<Cell<bool>>,
     pub(crate) stash_files_bound: Rc<Cell<bool>>,
     pub(crate) stash_files_syncing: Rc<Cell<bool>>,
+    pub(crate) stash_current: Rc<RefCell<Option<(usize, String)>>>,
     pub(crate) undo_commit: gtk::Button,
     pub(crate) undo_commit_clean: gtk::Button,
     pub(crate) undo_bound: Rc<Cell<bool>>,
