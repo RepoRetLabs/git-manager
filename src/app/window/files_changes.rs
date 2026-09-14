@@ -65,19 +65,19 @@ pub(crate) fn build_changes_pane(
 
     let unstaged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .css_classes(["boxed-list", "changes-files"])
         .build();
     let staged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .css_classes(["boxed-list", "changes-files"])
         .build();
     let conflicts = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .css_classes(["boxed-list", "changes-files"])
         .build();
     let stashes = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .css_classes(["boxed-list", "changes-files"])
         .build();
     let stash_save = gtk::Button::builder()
         .label("Stash")
@@ -1116,12 +1116,12 @@ fn stash_file_row(index: usize, path: &str, reload: &HistoryReload) -> gtk::List
         .tooltip_text(path)
         .css_classes(["commit-file-name"])
         .build();
-    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(4);
     box_.set_margin_end(8);
-    box_.set_margin_top(6);
-    box_.set_margin_bottom(6);
-    box_.append(&file_mime_icon(path));
+    box_.set_margin_top(CHANGE_ROW_Y_PAD);
+    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    box_.append(&change_file_icon(path));
     box_.append(&name);
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
@@ -1299,6 +1299,26 @@ pub(crate) fn open_change_path_in_files(reload: &HistoryReload, rel: &Path) {
     );
 }
 
+/// Match Files-tree list-view small (16px icons, 3px row pad).
+const CHANGE_ICON_PX: i32 = 16;
+const CHANGE_ROW_Y_PAD: i32 = 3;
+
+fn change_file_icon(path: &str) -> gtk::Image {
+    let icon = file_mime_icon(path);
+    icon.set_pixel_size(CHANGE_ICON_PX);
+    icon
+}
+
+fn compact_change_button(button: gtk::Button) -> gtk::Button {
+    if let Some(image) = button
+        .first_child()
+        .and_then(|child| child.downcast::<gtk::Image>().ok())
+    {
+        image.set_pixel_size(CHANGE_ICON_PX);
+    }
+    button
+}
+
 pub(crate) fn append_change_row(
     list: &gtk::ListBox,
     path: &str,
@@ -1318,21 +1338,23 @@ pub(crate) fn append_change_row(
         .tooltip_text(path)
         .css_classes(["commit-file-name"])
         .build();
-    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(4);
     box_.set_margin_end(8);
-    box_.set_margin_top(6);
-    box_.set_margin_bottom(6);
-    box_.append(&file_mime_icon(path));
+    box_.set_margin_top(CHANGE_ROW_Y_PAD);
+    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    box_.append(&change_file_icon(path));
     box_.append(&name);
     if let Some(stage) = stage {
-        let edit = gtk::Button::builder()
-            .icon_name("document-edit-symbolic")
-            .valign(gtk::Align::Center)
-            .has_frame(false)
-            .tooltip_text("Edit in Files")
-            .css_classes(["flat", "change-edit-files"])
-            .build();
+        let edit = compact_change_button(
+            gtk::Button::builder()
+                .icon_name("document-edit-symbolic")
+                .valign(gtk::Align::Center)
+                .has_frame(false)
+                .tooltip_text("Edit in Files")
+                .css_classes(["flat", "change-edit-files"])
+                .build(),
+        );
         edit.update_property(&[gtk::accessible::Property::Label("Edit in Files")]);
         let file = path.to_string();
         edit.connect_clicked(clone!(
@@ -1343,7 +1365,7 @@ pub(crate) fn append_change_row(
             }
         ));
         box_.append(&edit);
-        let button = if stage {
+        let button = compact_change_button(if stage {
             let button = gtk::Button::builder()
                 .icon_name("list-add-symbolic")
                 .valign(gtk::Align::Center)
@@ -1363,7 +1385,7 @@ pub(crate) fn append_change_row(
                 .build();
             button.update_property(&[gtk::accessible::Property::Label("Remove from stage")]);
             button
-        };
+        });
         let file = path.to_string();
         button.connect_clicked(clone!(
             #[strong]
@@ -1387,13 +1409,15 @@ pub(crate) fn append_change_row(
         ));
         box_.append(&button);
         if stage {
-            let discard = gtk::Button::builder()
-                .icon_name("edit-undo-symbolic")
-                .valign(gtk::Align::Center)
-                .has_frame(false)
-                .tooltip_text(discard_unstaged_tooltip(kind))
-                .css_classes(["flat", "change-discard"])
-                .build();
+            let discard = compact_change_button(
+                gtk::Button::builder()
+                    .icon_name("edit-undo-symbolic")
+                    .valign(gtk::Align::Center)
+                    .has_frame(false)
+                    .tooltip_text(discard_unstaged_tooltip(kind))
+                    .css_classes(["flat", "change-discard"])
+                    .build(),
+            );
             discard.update_property(&[gtk::accessible::Property::Label(discard_unstaged_tooltip(
                 kind,
             ))]);

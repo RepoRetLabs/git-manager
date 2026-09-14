@@ -295,6 +295,26 @@ list.boxed-list.history-list > row.expander.commit-lane-7 {
   font-size: smaller;
 }
 
+/* GitHub tab file rows: same icon/text size as Files; tight action buttons. */
+list.changes-files > row.commit-file {
+  min-height: 0;
+  padding: 0;
+}
+list.changes-files > row.commit-file image.commit-file-icon {
+  -gtk-icon-size: 16px;
+}
+list.changes-files > row.commit-file .commit-file-name {
+  font-size: inherit;
+}
+list.changes-files > row.commit-file button.change-stage,
+list.changes-files > row.commit-file button.change-edit-files,
+list.changes-files > row.commit-file button.change-discard {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  -gtk-icon-size: 16px;
+}
+
 button.change-stage-all {
   min-height: 0;
   min-width: 0;

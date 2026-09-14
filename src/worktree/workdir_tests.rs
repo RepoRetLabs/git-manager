@@ -1485,3 +1485,44 @@ fn t13_tree_rows_use_tight_vertical_pad() {
     assert!(block.contains("min-height: 0"));
     assert!(block.contains("padding: 0"));
 }
+
+#[test]
+fn github_change_rows_match_files_tree_icon_and_text() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("const CHANGE_ICON_PX: i32 = 16;"));
+    assert!(WINDOW.contains("const CHANGE_ROW_Y_PAD: i32 = 3;"));
+    assert!(WINDOW.contains("css_classes([\"boxed-list\", \"changes-files\"])"));
+    let start = WINDOW
+        .find("const CHANGE_ICON_PX: i32 = 16;")
+        .expect("CHANGE_ICON_PX");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("pub(crate) fn clear_change_row_highlights")
+        .unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(body.contains("fn change_file_icon"));
+    assert!(body.contains("fn compact_change_button"));
+    assert!(body.contains("set_margin_top(CHANGE_ROW_Y_PAD)"));
+    assert!(body.contains("set_pixel_size(CHANGE_ICON_PX)"));
+    let row = WINDOW
+        .find("pub(crate) fn append_change_row")
+        .expect("append_change_row");
+    let row_body = &WINDOW[row..row + 900];
+    assert!(!row_body.contains("set_margin_top(6)"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let icon = "list.changes-files > row.commit-file image.commit-file-icon {";
+    let name = "list.changes-files > row.commit-file .commit-file-name {";
+    let btns = "list.changes-files > row.commit-file button.change-discard {";
+    let icon_at = CSS.find(icon).expect("github icon size");
+    let name_at = CSS.find(name).expect("github name size");
+    let icon_block = &CSS[icon_at..icon_at + 120];
+    let name_block = &CSS[name_at..name_at + 120];
+    assert!(icon_block.contains("-gtk-icon-size: 16px"));
+    assert!(name_block.contains("font-size: inherit"));
+    assert!(CSS.contains(btns) || CSS.contains("button.change-discard"));
+    assert!(CSS.contains("-gtk-icon-size: 16px"));
+    assert!(CSS.contains(
+        ".boxed-list > row.expander list > row.commit-file image.commit-file-icon"
+    ));
+    assert!(CSS.contains("-gtk-icon-size: 14px"));
+}

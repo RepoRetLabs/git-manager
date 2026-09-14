@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- GitHub tab unstaged, staged, conflict, and stash file rows match Files (16px icons, default body text, 3px pad). Per-file Edit / stage / discard buttons match that row height. History file rows stay compact.
 - Opening a repository lands on **Files**. Live refresh no longer jumps to History when the tree is clean, or to GitHub when it becomes dirty. The last tab (and last Files selection) stay until you change them.
 - Switching repository or Tools session isolates Files | GitHub | History place per worktree. The previous repo's file and tab are restored when you return; they no longer appear in the newly opened repo.
 - Returning to a worktree restores the Files editor (and markdown Viewer) vertical scroll for the last file, instead of jumping to the top.
