@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.219.0"
+version: "1.220.0"
 status: current
 audience:
   - ai-agents
@@ -40,6 +40,7 @@ None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-13 GitHub Unstaged/Staged lists match Files dark canvas; headers split.
 - 2026-09-13 GitHub change rows match Files icon/text/button size.
 - 2026-09-13 Versions **Copy into the current file** (unstaged; GitHub lists it).
 - 2026-09-13 Delta **Changes** right of Current/After (Files, GitHub, History).

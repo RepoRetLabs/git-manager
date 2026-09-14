@@ -65,19 +65,23 @@ pub(crate) fn build_changes_pane(
 
     let unstaged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "changes-files"])
+        .show_separators(false)
+        .css_classes(["history-list", "changes-files"])
         .build();
     let staged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "changes-files"])
+        .show_separators(false)
+        .css_classes(["history-list", "changes-files"])
         .build();
     let conflicts = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "changes-files"])
+        .show_separators(false)
+        .css_classes(["history-list", "changes-files"])
         .build();
     let stashes = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "changes-files"])
+        .show_separators(false)
+        .css_classes(["history-list", "changes-files"])
         .build();
     let stash_save = gtk::Button::builder()
         .label("Stash")
@@ -126,15 +130,13 @@ pub(crate) fn build_changes_pane(
         Some(staged_actions.upcast_ref()),
         Some("changes-staged"),
     );
-    let conflicts_wrap = changes_section("Conflicts", &conflicts, None, None);
-    let stash_wrap = changes_section("Stash", &stashes, None, None);
+    let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
+    let stash_wrap = changes_section("Stash", &stashes, None, Some("changes-stash"));
     stash_wrap.set_visible(false);
 
-    let lists = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    lists.set_margin_start(12);
-    lists.set_margin_end(12);
-    lists.set_margin_top(12);
-    lists.set_margin_bottom(12);
+    let lists = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    lists.add_css_class("changes-lists");
+    lists.set_hexpand(true);
     lists.append(&stash_wrap);
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
@@ -451,7 +453,7 @@ pub(crate) fn changes_section(
     if let Some(trailing) = trailing {
         header.append(trailing);
     }
-    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
     if let Some(class) = css_class {
         wrap.add_css_class(class);
     }

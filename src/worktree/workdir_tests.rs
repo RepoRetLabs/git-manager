@@ -1491,7 +1491,9 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("const CHANGE_ICON_PX: i32 = 16;"));
     assert!(WINDOW.contains("const CHANGE_ROW_Y_PAD: i32 = 3;"));
-    assert!(WINDOW.contains("css_classes([\"boxed-list\", \"changes-files\"])"));
+    assert!(WINDOW.contains("css_classes([\"history-list\", \"changes-files\"])"));
+    assert!(WINDOW.contains("changes-lists"));
+    assert!(!WINDOW.contains("css_classes([\"boxed-list\", \"changes-files\"])"));
     let start = WINDOW
         .find("const CHANGE_ICON_PX: i32 = 16;")
         .expect("CHANGE_ICON_PX");
@@ -1525,4 +1527,12 @@ fn github_change_rows_match_files_tree_icon_and_text() {
         CSS.contains(".boxed-list > row.expander list > row.commit-file image.commit-file-icon")
     );
     assert!(CSS.contains("-gtk-icon-size: 14px"));
+    assert!(CSS.contains(".changes-unstaged + .changes-staged"));
+    assert!(CSS.contains("list.changes-files > row.commit-file.selected"));
+    let header = CSS
+        .find(".changes-section-header {")
+        .expect("section header");
+    let header_block = &CSS[header..header + 120];
+    assert!(header_block.contains("border-radius: 0"));
+    assert!(!header_block.contains("border-radius: 8px"));
 }
