@@ -1509,26 +1509,27 @@ pub(crate) fn append_change_row(
                 }
             ));
             box_.append(&discard);
+        } else {
+            let stash = compact_change_button(
+                gtk::Button::builder()
+                    .icon_name("document-revert-rtl-symbolic")
+                    .valign(gtk::Align::Center)
+                    .has_frame(false)
+                    .tooltip_text("Stash this file")
+                    .css_classes(["flat", "change-stash-path"])
+                    .build(),
+            );
+            stash.update_property(&[gtk::accessible::Property::Label("Stash this file")]);
+            let file = path.to_string();
+            stash.connect_clicked(clone!(
+                #[strong]
+                reload,
+                move |button| {
+                    confirm_stash_save_path(&reload, &file, button);
+                }
+            ));
+            box_.append(&stash);
         }
-        let stash = compact_change_button(
-            gtk::Button::builder()
-                .icon_name("document-revert-rtl-symbolic")
-                .valign(gtk::Align::Center)
-                .has_frame(false)
-                .tooltip_text("Stash this file")
-                .css_classes(["flat", "change-stash-path"])
-                .build(),
-        );
-        stash.update_property(&[gtk::accessible::Property::Label("Stash this file")]);
-        let file = path.to_string();
-        stash.connect_clicked(clone!(
-            #[strong]
-            reload,
-            move |button| {
-                confirm_stash_save_path(&reload, &file, button);
-            }
-        ));
-        box_.append(&stash);
     }
     let row = gtk::ListBoxRow::builder()
         .child(&box_)

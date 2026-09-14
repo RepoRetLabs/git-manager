@@ -974,6 +974,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Stash all"));
     assert!(WINDOW.contains("fn confirm_stash_save_path"));
     assert!(WINDOW.contains("change-stash-path"));
+    let stash_btn = WINDOW
+        .find("css_classes([\"flat\", \"change-stash-path\"])")
+        .expect("per-file stash");
+    let around = &WINDOW[stash_btn.saturating_sub(400)..stash_btn];
+    assert!(around.contains("} else {"));
+    assert!(WINDOW.contains("confirm_stash_save_path"));
     assert!(WINDOW.contains("git::stash_save_path"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-row"));
