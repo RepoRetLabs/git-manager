@@ -66,23 +66,27 @@ pub(crate) fn build_changes_pane(
     let unstaged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(false)
-        .css_classes(["history-list", "changes-files"])
+        .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
+    unstaged.set_hexpand(true);
     let staged = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(false)
-        .css_classes(["history-list", "changes-files"])
+        .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
+    staged.set_hexpand(true);
     let conflicts = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(false)
-        .css_classes(["history-list", "changes-files"])
+        .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
+    conflicts.set_hexpand(true);
     let stashes = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .show_separators(false)
-        .css_classes(["history-list", "changes-files"])
+        .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
+    stashes.set_hexpand(true);
     let stash_save = gtk::Button::builder()
         .label("Stash")
         .valign(gtk::Align::Center)
@@ -137,6 +141,7 @@ pub(crate) fn build_changes_pane(
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 0);
     lists.add_css_class("changes-lists");
     lists.set_hexpand(true);
+    lists.set_vexpand(true);
     lists.append(&stash_wrap);
     lists.append(&conflicts_wrap);
     lists.append(&unstaged_wrap);
@@ -454,6 +459,7 @@ pub(crate) fn changes_section(
         header.append(trailing);
     }
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    wrap.set_hexpand(true);
     if let Some(class) = css_class {
         wrap.add_css_class(class);
     }

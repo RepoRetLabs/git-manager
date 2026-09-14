@@ -36,7 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- GitHub tab Unstaged / Staged lists use the Files sidebar canvas (no boxed-list cards). Section titles are headers with a rule between Unstaged and Staged. File rows still match Files icon/text size; History file rows stay compact.
+- GitHub tab Unstaged / Staged lists use the Files sidebar canvas (same `repo-tree` list and `--sidebar-bg-color`, including GTK `.view`). Section titles are headers with a rule between Unstaged and Staged. File rows still match Files icon/text size; History file rows stay compact.
 - Opening a repository lands on **Files**. Live refresh no longer jumps to History when the tree is clean, or to GitHub when it becomes dirty. The last tab (and last Files selection) stay until you change them.
 - Switching repository or Tools session isolates Files | GitHub | History place per worktree. The previous repo's file and tab are restored when you return; they no longer appear in the newly opened repo.
 - Returning to a worktree restores the Files editor (and markdown Viewer) vertical scroll for the last file, instead of jumping to the top.

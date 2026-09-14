@@ -321,14 +321,25 @@ button.change-stage-all {
   padding: 0;
 }
 
-/* GitHub lists sit on the Files sidebar canvas, not boxed-list cards. */
-list.changes-files {
+/* GitHub lists sit on the Files sidebar canvas, not boxed-list cards.
+   `.view` is GTK's ListBox class and would otherwise paint @view_bg_color. */
+.changes-lists,
+.changes-unstaged,
+.changes-staged,
+.changes-conflicts,
+.changes-stash,
+list.changes-files,
+list.changes-files.view {
   margin: 0;
   padding: 0;
   border: none;
   border-radius: 0;
   box-shadow: none;
   background-color: var(--sidebar-bg-color);
+}
+
+list.changes-files > row.commit-file {
+  background-color: transparent;
 }
 
 list.changes-files > row.commit-file.selected {
@@ -347,8 +358,9 @@ list.changes-files > row.commit-file.selected .commit-file-name {
 /* Unstaged / Staged headers: Files chrome, distinct per activity. */
 .changes-section-header {
   border-radius: 0;
-  padding: 4px 8px;
+  padding: 0 8px 4px 8px;
   min-height: 0;
+  background-color: var(--sidebar-bg-color);
 }
 
 .changes-unstaged + .changes-staged {

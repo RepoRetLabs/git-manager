@@ -1491,8 +1491,9 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("const CHANGE_ICON_PX: i32 = 16;"));
     assert!(WINDOW.contains("const CHANGE_ROW_Y_PAD: i32 = 3;"));
-    assert!(WINDOW.contains("css_classes([\"history-list\", \"changes-files\"])"));
+    assert!(WINDOW.contains("css_classes([\"history-list\", \"repo-tree\", \"changes-files\"])"));
     assert!(WINDOW.contains("changes-lists"));
+    assert!(WINDOW.contains("lists.set_vexpand(true)"));
     assert!(!WINDOW.contains("css_classes([\"boxed-list\", \"changes-files\"])"));
     let start = WINDOW
         .find("const CHANGE_ICON_PX: i32 = 16;")
@@ -1529,6 +1530,8 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     assert!(CSS.contains("-gtk-icon-size: 14px"));
     assert!(CSS.contains(".changes-unstaged + .changes-staged"));
     assert!(CSS.contains("list.changes-files > row.commit-file.selected"));
+    assert!(CSS.contains("list.changes-files.view"));
+    assert!(CSS.contains("background-color: var(--sidebar-bg-color)"));
     let header = CSS
         .find(".changes-section-header {")
         .expect("section header");
