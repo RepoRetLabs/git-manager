@@ -56,7 +56,12 @@ pub(crate) fn hunk_nav_label(index: usize, count: usize) -> String {
 
 #[must_use]
 pub(crate) fn hunk_toggle_tooltip() -> &'static str {
-    "Review hunks"
+    "Manual hunk stage selection"
+}
+
+#[must_use]
+pub(crate) fn hunk_toggle_icon() -> &'static str {
+    "edit-select-symbolic"
 }
 
 #[must_use]
@@ -79,22 +84,17 @@ enum HunkVerb {
 }
 
 pub(crate) fn build_hunk_nav() -> HunkNav {
-    let toggle_icon = gtk::Image::from_icon_name("view-paged-symbolic");
+    let toggle_icon = gtk::Image::from_icon_name(hunk_toggle_icon());
     toggle_icon.set_pixel_size(16);
-    let toggle_label = gtk::Label::new(Some("Hunks"));
-    let toggle_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    toggle_inner.set_valign(gtk::Align::Center);
-    toggle_inner.append(&toggle_icon);
-    toggle_inner.append(&toggle_label);
     let toggle = gtk::ToggleButton::builder()
-        .child(&toggle_inner)
+        .child(&toggle_icon)
         .has_frame(false)
         .valign(gtk::Align::Center)
         .tooltip_text(hunk_toggle_tooltip())
-        .css_classes(["flat", "preview-hunk-toggle"])
+        .css_classes(["flat", "circular", "preview-hunk-toggle"])
         .visible(false)
         .build();
-    toggle.update_property(&[gtk::accessible::Property::Label("Hunks")]);
+    toggle.update_property(&[gtk::accessible::Property::Label(hunk_toggle_tooltip())]);
     let label = gtk::Label::builder()
         .label("Hunk 1 of 1")
         .css_classes(["caption"])
@@ -499,6 +499,11 @@ mod tests {
         assert!(hunk_toggle_visible(true, false));
         assert!(!hunk_toggle_visible(false, false));
         assert!(!hunk_toggle_visible(true, true));
+        assert_eq!(super::hunk_toggle_tooltip(), "Manual hunk stage selection");
+        assert_eq!(super::hunk_toggle_icon(), "edit-select-symbolic");
+        let icon = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("data/icons/hicolor/scalable/actions/edit-select-symbolic.svg");
+        assert!(icon.is_file(), "vendored icon missing: {}", icon.display());
     }
 
     #[test]

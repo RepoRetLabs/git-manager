@@ -893,7 +893,9 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("preview-hunk-nav"));
     assert!(WINDOW.contains("preview-hunk-toggle"));
     assert!(WINDOW.contains("has_frame(false)"));
-    assert!(WINDOW.contains("\"Hunks\""));
+    assert!(WINDOW.contains("hunk_toggle_icon"));
+    assert!(WINDOW.contains("hunk_toggle_tooltip"));
+    assert!(!WINDOW.contains("Label::new(Some(\"Hunks\"))"));
     assert!(WINDOW.contains("fn build_hunk_nav"));
     assert!(WINDOW.contains("fn enter_hunk_mode"));
     assert!(WINDOW.contains("fn present_hunk_toggle"));
