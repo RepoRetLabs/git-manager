@@ -28,20 +28,18 @@ fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
     let count = gtk::Label::builder()
         .label("0")
         .css_classes(["stash-files-count"])
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
         .visible(false)
         .build();
     let title = gtk::Label::builder()
         .label("Stashed")
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
-    let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&title));
-    overlay.add_overlay(&count);
-    overlay.set_measure_overlay(&count, false);
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    inner.set_valign(gtk::Align::Center);
+    inner.append(&title);
+    inner.append(&count);
     let button = gtk::ToggleButton::builder()
-        .child(&overlay)
+        .child(&inner)
         .has_frame(false)
         .tooltip_text("Stashed files")
         .css_classes(["flat", "heading", "change-stash-files"])
@@ -1527,17 +1525,11 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
     reload.preview.clear_hunk_chrome();
     reload.preview.present_hunk_toggle(false, true);
     reload.preview.stash_compare.set(true);
-    match git::load_stash_vs_worktree_sides(&repo, index, path) {
+    match git::load_stash_only_sides(&repo, index, path) {
         Ok(sides) => {
             reload.preview.stash_compare.set(true);
+            reload.preview.set_stash_only_chrome();
             reload.preview.show_sides(&sides);
-            reload
-                .preview
-                .set_stash_compare_chrome("", "", git::KeepSide::Current);
-            reload
-                .preview
-                .set_stash_keep_visible(false, git::KeepSide::Current);
-            reload.preview.set_stash_cancel_visible(false);
         }
         Err(err) => {
             reload.preview.stash_compare.set(false);
@@ -1549,14 +1541,45 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
 }
 
 pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
-    let _ = trigger;
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
     reload.changes.stash_review.replace(None);
     reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
-    apply_unstash_all(reload, &repo, git::StashKeepAll::Newest);
+    let entries = match git::list_stashes(&repo) {
+        Ok(entries) => entries,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+            return;
+        }
+    };
+    if entries.is_empty() {
+        return;
+    }
+    let mut previews = Vec::new();
+    let mut resolve = false;
+    for entry in &entries {
+        match git::inspect_stash_pop(&repo, entry.index) {
+            Ok(preview) => {
+                resolve |= preview.needs_resolution();
+                previews.push(preview);
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                return;
+            }
+        }
+    }
+    if !resolve {
+        apply_unstash_all(reload, &repo, git::StashKeepAll::Stashed);
+        return;
+    }
+    present_stash_duplicate_dialog(reload, previews, true, trigger);
 }
 
 fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAll) {
@@ -1660,7 +1683,8 @@ pub(crate) fn confirm_stash_pop(
         }
     };
     if preview.diverges().is_empty() {
-        apply_stash_pop_resolved(reload, &repo, index, std::collections::HashMap::new());
+        let map = git::resolutions_from_keep_all(&preview, git::StashKeepAll::Stashed);
+        apply_stash_pop_resolved(reload, &repo, index, map);
         return;
     }
     reload.changes.stash_review_continue.set(false);
@@ -1675,8 +1699,11 @@ fn present_stash_duplicate_dialog(
 ) {
     let n = previews
         .iter()
-        .map(|preview| preview.diverges().len())
+        .map(|preview| preview.resolution_count())
         .sum();
+    let has_review = previews
+        .iter()
+        .any(|preview| !preview.diverges().is_empty());
     let newest = gtk::CheckButton::builder()
         .label("Keep newest (suggested)")
         .active(true)
@@ -1696,9 +1723,14 @@ fn present_stash_duplicate_dialog(
     dialog.set_extra_child(Some(&choices));
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("unstash", "Unstash all");
-    dialog.add_response("review", "Review each");
-    dialog.set_response_appearance("review", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("review"));
+    if has_review {
+        dialog.add_response("review", "Review each");
+        dialog.set_response_appearance("review", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("review"));
+    } else {
+        dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("unstash"));
+    }
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
@@ -1917,7 +1949,8 @@ fn decide_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
         }
     };
     if preview.diverges().is_empty() {
-        apply_stash_pop_resolved(reload, &repo, index, std::collections::HashMap::new());
+        let map = git::resolutions_from_keep_all(&preview, git::StashKeepAll::Stashed);
+        apply_stash_pop_resolved(reload, &repo, index, map);
         return;
     }
     let remaining: Vec<git::StashPathPreview> = preview.diverges().into_iter().cloned().collect();
@@ -2000,6 +2033,7 @@ fn paint_stash_review_entry(
     match git::load_stash_vs_worktree_sides(repo, stash_index, &next.path) {
         Ok(sides) => {
             reload.preview.stash_compare.set(true);
+            reload.preview.set_after_only(false);
             reload.preview.show_sides(&sides);
             reload.preview.set_stash_compare_chrome(
                 &format_commit_time(stash_unix),

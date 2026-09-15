@@ -15,9 +15,11 @@ pub enum KeepSide {
 /// How one stash path compares to the worktree.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StashPathKind {
-    /// Not on disk, or the worktree still matches the stash parent (HEAD
-    /// at stash time). Unstash writes the blob.
+    /// Not on disk. Unstash writes the blob.
     Apply,
+    /// On disk and still HEAD (or the stash parent). Unstash would replace
+    /// that committed copy.
+    Head,
     /// Same bytes as the worktree. Unstash skips the write.
     Identical,
     /// Different bytes. `suggested` is the newer copy.
@@ -49,6 +51,30 @@ impl StashPopPreview {
             .iter()
             .filter(|path| matches!(path.kind, StashPathKind::Diverge { .. }))
             .collect()
+    }
+
+    /// Existing worktree copies that differ from the stash blob.
+    #[must_use]
+    pub fn needs_resolution(&self) -> bool {
+        self.paths.iter().any(|path| {
+            matches!(
+                path.kind,
+                StashPathKind::Head | StashPathKind::Diverge { .. }
+            )
+        })
+    }
+
+    #[must_use]
+    pub fn resolution_count(&self) -> usize {
+        self.paths
+            .iter()
+            .filter(|path| {
+                matches!(
+                    path.kind,
+                    StashPathKind::Head | StashPathKind::Diverge { .. }
+                )
+            })
+            .count()
     }
 }
 
@@ -172,6 +198,30 @@ pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error
     Ok(oid.to_string())
 }
 
+/// Stashed blob only (no worktree side).
+pub fn load_stash_only_sides(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+) -> Result<FileSides, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let tree = commit.tree()?;
+    let rel = worktree_rel(&repo, Path::new(file))?;
+    let (stash_bin, stash_text) = match blob_bytes_at(&repo, &tree, &rel)? {
+        Some(bytes) if bytes.contains(&0) => (true, None),
+        Some(bytes) => (false, Some(String::from_utf8_lossy(&bytes).into_owned())),
+        None => (false, None),
+    };
+    Ok(FileSides {
+        path: rel.to_string_lossy().into_owned(),
+        old_text: None,
+        new_text: stash_text,
+        binary: stash_bin,
+    })
+}
+
 /// Stashed blob (Before) versus current worktree (After / Latest).
 pub fn load_stash_vs_worktree_sides(
     repo_path: &Path,
@@ -252,7 +302,7 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
             } else if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref()
                 || Some(worktree_bytes.as_slice()) == head_bytes.as_deref()
             {
-                StashPathKind::Apply
+                StashPathKind::Head
             } else {
                 let worktree_unix = std::fs::metadata(&abs)
                     .map(|meta| meta.mtime())
@@ -294,6 +344,15 @@ pub fn stash_pop_resolved(
             StashPathKind::Apply => {
                 write_stash_blob(&repo, workdir, &tree, rel)?;
             }
+            StashPathKind::Head => {
+                let keep = resolutions
+                    .get(&path.path)
+                    .copied()
+                    .unwrap_or(KeepSide::Current);
+                if keep == KeepSide::Stashed {
+                    write_stash_blob(&repo, workdir, &tree, rel)?;
+                }
+            }
             StashPathKind::Diverge { suggested, .. } => {
                 let keep = resolutions.get(&path.path).copied().unwrap_or(suggested);
                 if keep == KeepSide::Stashed {
@@ -315,14 +374,19 @@ pub fn resolutions_from_keep_all(
 ) -> HashMap<String, KeepSide> {
     let mut map = HashMap::new();
     for path in &preview.paths {
-        if let StashPathKind::Diverge { suggested, .. } = path.kind {
-            let keep = match rule {
+        let keep = match path.kind {
+            StashPathKind::Diverge { suggested, .. } => match rule {
                 StashKeepAll::Newest => suggested,
                 StashKeepAll::Current => KeepSide::Current,
                 StashKeepAll::Stashed => KeepSide::Stashed,
-            };
-            map.insert(path.path.clone(), keep);
-        }
+            },
+            StashPathKind::Head => match rule {
+                StashKeepAll::Current => KeepSide::Current,
+                StashKeepAll::Newest | StashKeepAll::Stashed => KeepSide::Stashed,
+            },
+            StashPathKind::Apply | StashPathKind::Identical => continue,
+        };
+        map.insert(path.path.clone(), keep);
     }
     map
 }

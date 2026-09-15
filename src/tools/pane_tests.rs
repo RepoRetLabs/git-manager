@@ -1023,10 +1023,10 @@ fn github_tab_stash_is_confirmed() {
     let unstash_all = WINDOW
         .find("fn confirm_unstash_all")
         .expect("confirm_unstash_all");
-    let unstash_all_body = &WINDOW[unstash_all..unstash_all + 900];
+    let unstash_all_body = &WINDOW[unstash_all..unstash_all + 1800];
     assert!(unstash_all_body.contains("stash_review.replace(None)"));
-    assert!(unstash_all_body.contains("apply_unstash_all"));
-    assert!(!unstash_all_body.contains("stash_review.borrow().is_some()"));
+    assert!(unstash_all_body.contains("needs_resolution"));
+    assert!(unstash_all_body.contains("present_stash_duplicate_dialog"));
     assert!(WINDOW.contains("set_hhomogeneous(false)"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
@@ -1072,9 +1072,9 @@ fn github_tab_stash_is_confirmed() {
     let unstash = WINDOW
         .find("pub(crate) fn confirm_unstash_all")
         .expect("confirm_unstash_all");
-    let unstash_clean = &WINDOW[unstash..unstash + 700];
-    assert!(unstash_clean.contains("apply_unstash_all"));
-    assert!(unstash_clean.contains("StashKeepAll::Newest"));
+    let unstash_clean = &WINDOW[unstash..unstash + 1600];
+    assert!(unstash_clean.contains("needs_resolution"));
+    assert!(unstash_clean.contains("present_stash_duplicate_dialog"));
     assert!(WINDOW.contains("Keep newest (suggested)"));
     assert!(WINDOW.contains("Review each"));
     assert!(WINDOW.contains("set_default_response(Some(\"review\"))"));
@@ -1122,7 +1122,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(wrap_body.contains("staged_count() > 0"));
     assert!(WINDOW.contains("Stashed files"));
     assert!(WINDOW.contains(".label(\"Stashed\")"));
-    assert!(WINDOW.contains("set_measure_overlay(&count, false)"));
+    assert!(WINDOW.contains("inner.append(&count)"));
+    assert!(WINDOW.contains("load_stash_only_sides"));
+    assert!(WINDOW.contains("set_stash_only_chrome"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
     assert!(WINDOW.contains("fn leave_stash_files_view"));
     assert!(WINDOW.contains("fn sync_composer_visible"));

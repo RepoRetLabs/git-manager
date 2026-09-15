@@ -288,10 +288,26 @@ impl PreviewPane {
         self.after_title.set_label("Latest");
         self.before_when.set_label(stashed_when);
         self.after_when.set_label(latest_when);
+        self.set_after_only(false);
         self.before_when.set_visible(!stashed_when.is_empty());
         self.after_when.set_visible(!latest_when.is_empty());
         self.open_button.set_visible(false);
         self.set_stash_keep_visible(false, suggested);
+    }
+
+    pub(crate) fn set_stash_only_chrome(&self) {
+        self.stash_compare.set(true);
+        self.time_machine.set(false);
+        self.version_bar.set_visible(false);
+        self.hunk.toggle.set_visible(false);
+        self.hide_hunk_nav();
+        self.set_after_only(true);
+        self.after_title.set_label("Stashed");
+        self.before_when.set_visible(false);
+        self.after_when.set_visible(false);
+        self.open_button.set_visible(false);
+        self.set_stash_keep_visible(false, git::KeepSide::Current);
+        self.set_stash_cancel_visible(false);
     }
 
     pub(crate) fn set_stash_keep_visible(&self, on: bool, suggested: git::KeepSide) {
@@ -324,8 +340,10 @@ impl PreviewPane {
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
         self.stash_compare.set(false);
+        self.set_after_only(false);
         self.before_when.set_visible(false);
         self.after_when.set_visible(false);
+        self.after_title.set_label("After");
         self.open_button.set_visible(true);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.set_stash_cancel_visible(false);
