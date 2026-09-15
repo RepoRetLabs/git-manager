@@ -2817,6 +2817,34 @@ fn stash_pop_resolved_writes_missing_and_skips_identical() {
 }
 
 #[test]
+fn unstash_all_pops_every_stash_newest_first() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("one.txt"), "first\n").expect("one");
+    stage_path(tmp.path(), Path::new("one.txt")).expect("stage one");
+    stash_save(tmp.path(), "one").expect("stash one");
+    std::fs::write(tmp.path().join("two.txt"), "second\n").expect("two");
+    stage_path(tmp.path(), Path::new("two.txt")).expect("stage two");
+    stash_save(tmp.path(), "two").expect("stash two");
+    assert_eq!(list_stashes(tmp.path()).expect("two").len(), 2);
+    assert!(!tmp.path().join("one.txt").is_file());
+    assert!(!tmp.path().join("two.txt").is_file());
+    let n = unstash_all(tmp.path(), StashKeepAll::Newest).expect("unstash all");
+    assert_eq!(n, 2);
+    assert!(list_stashes(tmp.path()).expect("empty").is_empty());
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("one.txt")).expect("one"),
+        "first\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("two.txt")).expect("two"),
+        "second\n"
+    );
+}
+
+#[test]
 fn load_stash_vs_worktree_sides_is_stashed_then_latest() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

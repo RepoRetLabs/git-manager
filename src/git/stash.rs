@@ -313,6 +313,22 @@ pub fn resolutions_from_keep_all(
     map
 }
 
+/// Pop every stash from newest to oldest. Diverging paths follow `rule`.
+pub fn unstash_all(repo_path: &Path, rule: StashKeepAll) -> Result<usize, git2::Error> {
+    let start = list_stashes(repo_path)?.len();
+    let mut applied = 0usize;
+    for _ in 0..start {
+        if list_stashes(repo_path)?.is_empty() {
+            break;
+        }
+        let preview = inspect_stash_pop(repo_path, 0)?;
+        let map = resolutions_from_keep_all(&preview, rule);
+        stash_pop_resolved(repo_path, 0, &map)?;
+        applied += 1;
+    }
+    Ok(applied)
+}
+
 fn blob_bytes_at(
     repo: &git2::Repository,
     tree: &git2::Tree<'_>,

@@ -180,7 +180,32 @@ pub(crate) fn build_changes_pane(
     stash_bar.append(&stash_save);
     staged_wrap.append(&stash_bar);
     let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
+    let unstash_icon = gtk::Image::from_icon_name("document-revert-symbolic");
+    unstash_icon.set_pixel_size(16);
+    unstash_icon.add_css_class("change-stash-icon");
+    let unstash_label = gtk::Label::new(Some("Unstash all"));
+    let unstash_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    unstash_inner.set_halign(gtk::Align::End);
+    unstash_inner.append(&unstash_icon);
+    unstash_inner.append(&unstash_label);
+    let stash_pop_all = gtk::Button::builder()
+        .child(&unstash_inner)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .has_frame(false)
+        .tooltip_text("Unstash all saved files")
+        .css_classes(["flat", "heading", "change-stash-unstash-all"])
+        .build();
+    stash_pop_all.update_property(&[gtk::accessible::Property::Label("Unstash all saved files")]);
     let stash_wrap = changes_section("Stashed files", &stashes, None, Some("changes-stash"));
+    let unstash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    unstash_bar.add_css_class("change-stash-bar");
+    unstash_bar.set_hexpand(true);
+    let unstash_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    unstash_spacer.set_hexpand(true);
+    unstash_bar.append(&unstash_spacer);
+    unstash_bar.append(&stash_pop_all);
+    stash_wrap.append(&unstash_bar);
 
     let lists = gtk::Box::new(gtk::Orientation::Vertical, 0);
     lists.add_css_class("changes-lists");
@@ -463,6 +488,7 @@ pub(crate) fn build_changes_pane(
         conflicts_wrap,
         stash_wrap,
         stash_save,
+        stash_pop_all,
         stash_bound: Rc::new(Cell::new(false)),
         stash_files,
         stash_files_clean,
@@ -903,6 +929,15 @@ pub(crate) fn clear_listbox(list: &gtk::ListBox) {
     }
 }
 
+#[must_use]
+fn listbox_len(list: &gtk::ListBox) -> usize {
+    let mut n = 0;
+    while list.row_at_index(n as i32).is_some() {
+        n += 1;
+    }
+    n
+}
+
 /// GitHub-tab discard is not the Files editor buffer Discard.
 #[must_use]
 pub(crate) fn discard_unstaged_heading(untracked: bool) -> &'static str {
@@ -1037,7 +1072,22 @@ pub(crate) fn stash_drop_body() -> &'static str {
     "This cannot be undone from Git Manager."
 }
 
+#[must_use]
+pub(crate) fn unstash_all_heading() -> &'static str {
+    "Unstash all saved files?"
+}
+
+#[must_use]
+pub(crate) fn unstash_all_body() -> &'static str {
+    "Every stashed file is written back. If a file already exists with different content, the newest copy is kept."
+}
+
 fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
+    if reload.changes.stash_review.borrow().is_some() {
+        let n = listbox_len(&reload.changes.stashes);
+        update_stash_files_count(reload, n);
+        return n;
+    }
     let repo = reload.opened_repo.borrow().clone();
     let entries = match repo.as_deref() {
         Some(path) => match git::list_stashes(path) {
@@ -1154,6 +1204,13 @@ fn bind_stash_save(reload: &HistoryReload) {
         reload,
         move |button| {
             confirm_stash_save(&reload, button);
+        }
+    ));
+    reload.changes.stash_pop_all.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_unstash_all(&reload, button);
         }
     ));
 }
@@ -1311,6 +1368,9 @@ fn stash_file_row(
         #[strong]
         reload,
         move |button| {
+            if reload.changes.stash_review.borrow().is_some() {
+                return;
+            }
             confirm_stash_pop(&reload, index, button);
         }
     ));
@@ -1318,6 +1378,9 @@ fn stash_file_row(
         #[strong]
         reload,
         move |button| {
+            if reload.changes.stash_review.borrow().is_some() {
+                return;
+            }
             confirm_stash_drop(&reload, index, button);
         }
     ));
@@ -1347,7 +1410,7 @@ fn stash_file_row(
 }
 
 fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: &gtk::ListBoxRow) {
-    if reload.changes.stash_review.borrow().is_some() {
+    if select_stash_review_file(reload, index, path) {
         return;
     }
     let key = (index, path.to_string());
@@ -1399,6 +1462,43 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
             )));
         }
     }
+}
+
+pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    if reload.changes.stash_review.borrow().is_some() {
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(unstash_all_heading())
+        .body(unstash_all_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("unstash", "Unstash");
+    dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "unstash" {
+                    return;
+                }
+                match git::unstash_all(&repo, git::StashKeepAll::Newest) {
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not unstash all: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
 }
 
 pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
@@ -1697,44 +1797,21 @@ fn show_next_stash_compare(reload: &HistoryReload) {
         session.current = Some(next.clone());
         (session.index, next, session.armed)
     };
-    let (suggested, stash_unix, worktree_unix) = match next.kind {
-        git::StashPathKind::Diverge {
-            suggested,
-            stash_unix,
-            worktree_unix,
-        } => (suggested, stash_unix, worktree_unix),
-        _ => {
-            {
-                let mut guard = reload.changes.stash_review.borrow_mut();
-                if let Some(session) = guard.as_mut() {
-                    session.current = None;
-                }
+    if !matches!(next.kind, git::StashPathKind::Diverge { .. }) {
+        {
+            let mut guard = reload.changes.stash_review.borrow_mut();
+            if let Some(session) = guard.as_mut() {
+                session.current = None;
             }
-            show_next_stash_compare(reload);
-            return;
         }
-    };
-    match git::load_stash_vs_worktree_sides(&repo, stash_index, &next.path) {
-        Ok(sides) => {
-            reload.preview.stash_compare.set(true);
-            reload.preview.show_sides(&sides);
-            reload.preview.set_stash_compare_chrome(
-                &format_commit_time(stash_unix),
-                &format_commit_time(worktree_unix),
-                suggested,
-            );
-            reload.preview.set_stash_keep_visible(armed, suggested);
-            highlight_stash_file(&reload.changes.stashes, &next.path);
-            reload.content_host.set_visible_child_name("preview");
-        }
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-            "Could not compare stash file: {err}"
-        ))),
+        show_next_stash_compare(reload);
+        return;
     }
+    paint_stash_review_entry(reload, &repo, stash_index, &next, armed);
 }
 
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
-    {
+    let path = {
         let mut session = reload.changes.stash_review.borrow_mut();
         let Some(session) = session.as_mut() else {
             return;
@@ -1745,9 +1822,109 @@ fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
         let Some(current) = session.current.take() else {
             return;
         };
+        let path = current.path.clone();
         session.done.insert(current.path, keep);
-    }
+        path
+    };
+    remove_stash_file_row(&reload.changes.stashes, &path);
     show_next_stash_compare(reload);
+}
+
+fn select_stash_review_file(reload: &HistoryReload, index: usize, path: &str) -> bool {
+    let (stash_index, entry, armed) = {
+        let mut guard = reload.changes.stash_review.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return false;
+        };
+        if session.index != index {
+            return true;
+        }
+        if session
+            .current
+            .as_ref()
+            .is_some_and(|current| current.path == path)
+        {
+            highlight_stash_file(&reload.changes.stashes, path);
+            return true;
+        }
+        if session.done.contains_key(path) {
+            return true;
+        }
+        let Some(pos) = session
+            .remaining
+            .iter()
+            .position(|entry| entry.path == path)
+        else {
+            return true;
+        };
+        let next = session.remaining.remove(pos);
+        if let Some(current) = session.current.take() {
+            session.remaining.insert(0, current);
+        }
+        session.current = Some(next.clone());
+        (session.index, next, session.armed)
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return true;
+    };
+    paint_stash_review_entry(reload, &repo, stash_index, &entry, armed);
+    true
+}
+
+fn paint_stash_review_entry(
+    reload: &HistoryReload,
+    repo: &Path,
+    stash_index: usize,
+    next: &git::StashPathPreview,
+    armed: bool,
+) {
+    let git::StashPathKind::Diverge {
+        suggested,
+        stash_unix,
+        worktree_unix,
+    } = next.kind
+    else {
+        return;
+    };
+    match git::load_stash_vs_worktree_sides(repo, stash_index, &next.path) {
+        Ok(sides) => {
+            reload.preview.stash_compare.set(true);
+            reload.preview.show_sides(&sides);
+            reload.preview.set_stash_compare_chrome(
+                &format_commit_time(stash_unix),
+                &format_commit_time(worktree_unix),
+                suggested,
+            );
+            reload.preview.set_stash_keep_visible(armed, suggested);
+            highlight_stash_file(&reload.changes.stashes, &next.path);
+            reload
+                .changes
+                .stash_current
+                .replace(Some((stash_index, next.path.clone())));
+            reload.content_host.set_visible_child_name("preview");
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not compare stash file: {err}"
+        ))),
+    }
+}
+
+fn remove_stash_file_row(list: &gtk::ListBox, path: &str) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if stash_row_matches_path(&row, path) {
+            list.remove(&row);
+            return;
+        }
+        i += 1;
+    }
+}
+
+#[must_use]
+fn stash_row_matches_path(row: &gtk::ListBoxRow, path: &str) -> bool {
+    change_row_path(row)
+        .map(|tip| tip == path || tip.starts_with(&format!("{path}\n")))
+        .unwrap_or(false)
 }
 
 /// Apply the stash only after every on-screen file has an explicit Keep.
@@ -1779,10 +1956,7 @@ fn highlight_stash_file(list: &gtk::ListBox, path: &str) {
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         row.remove_css_class("selected");
-        if change_row_path(&row)
-            .map(|tip| tip == path || tip.starts_with(&format!("{path}\n")))
-            .unwrap_or(false)
-        {
+        if stash_row_matches_path(&row, path) {
             row.add_css_class("selected");
         }
         i += 1;
@@ -2473,10 +2647,13 @@ mod discard_copy_tests {
         assert_eq!(stash_save_path_heading(), "Stash this file?");
         assert_eq!(stash_pop_heading(), "Unstash these files?");
         assert_eq!(stash_drop_heading(), "Delete this stash?");
+        assert_eq!(unstash_all_heading(), "Unstash all saved files?");
         assert!(!stash_save_body().contains("index"));
         assert!(stash_save_body().contains("All staged files"));
         assert!(stash_save_path_body().contains("this file"));
         assert!(stash_pop_body().contains("working tree"));
+        assert!(unstash_all_body().contains("Every stashed file"));
+        assert!(!unstash_all_body().contains("index"));
         assert_eq!(stash_duplicate_heading(), "Resolve stashed duplicates?");
         assert!(stash_duplicate_body(1).contains("1 file"));
         assert!(stash_duplicate_body(3).contains("3 files"));

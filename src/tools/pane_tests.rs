@@ -1004,6 +1004,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("change-stash-bar"));
     assert!(WINDOW.contains("document-revert-rtl-symbolic"));
     assert!(WINDOW.contains("Stash all"));
+    assert!(WINDOW.contains("Unstash all"));
+    assert!(WINDOW.contains("fn confirm_unstash_all"));
+    assert!(WINDOW.contains("git::unstash_all"));
+    assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
+    assert!(WINDOW.contains("fn select_stash_review_file"));
+    assert!(WINDOW.contains("fn remove_stash_file_row"));
     assert!(WINDOW.contains("fn confirm_stash_save_path"));
     assert!(WINDOW.contains("change-stash-path"));
     let stash_btn = WINDOW

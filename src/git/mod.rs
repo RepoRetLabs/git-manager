@@ -34,6 +34,7 @@
 //! [`inspect_stash_pop`] compares stash blobs to the worktree; identical
 //! paths skip, diverging paths keep the newest unless the UI picks otherwise.
 //! [`stash_pop_resolved`] writes those choices then drops the stash.
+//! [`unstash_all`] pops every stash from newest to oldest using one keep rule.
 //! [`load_soft_undo_preview`] names the tip a soft undo would move off.
 //! [`soft_undo_last_commit`] moves HEAD to the first parent and keeps the
 //! undone tree staged (unpublished tips only).
