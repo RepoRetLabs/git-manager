@@ -664,23 +664,20 @@ pub(crate) fn build_preview_pane(
         .visible(false)
         .build();
     let keep_stashed = gtk::Button::builder()
-        .label("Keep stashed")
+        .label("Unstash")
         .valign(gtk::Align::Center)
-        .css_classes(["pill"])
         .visible(false)
         .build();
-    keep_stashed.update_property(&[gtk::accessible::Property::Label("Keep stashed")]);
+    keep_stashed.update_property(&[gtk::accessible::Property::Label("Keep the stashed copy")]);
     let keep_latest = gtk::Button::builder()
-        .label("Keep latest")
+        .label("Keep")
         .valign(gtk::Align::Center)
-        .css_classes(["pill"])
         .visible(false)
         .build();
-    keep_latest.update_property(&[gtk::accessible::Property::Label("Keep latest")]);
+    keep_latest.update_property(&[gtk::accessible::Property::Label("Keep the latest copy")]);
     let keep_cancel = gtk::Button::builder()
         .label("Cancel")
         .valign(gtk::Align::Center)
-        .css_classes(["pill"])
         .visible(false)
         .build();
     keep_cancel.update_property(&[gtk::accessible::Property::Label("Cancel unstash review")]);

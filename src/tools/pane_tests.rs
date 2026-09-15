@@ -980,12 +980,15 @@ fn github_tab_stash_is_confirmed() {
     let start_ab = WINDOW
         .find("fn start_stash_ab_review")
         .expect("start_stash_ab_review");
-    let start_body = &WINDOW[start_ab..start_ab + 900];
+    let start_body = &WINDOW[start_ab..start_ab + 1600];
     assert!(start_body.contains("timeout_add_local_once"));
     assert!(start_body.contains("stash_compare.set(true)"));
-    assert!(WINDOW.contains("Keep stashed"));
-    assert!(WINDOW.contains("Keep latest"));
+    assert!(WINDOW.contains(".label(\"Unstash\")"));
+    assert!(WINDOW.contains(".label(\"Keep\")"));
+    assert!(WINDOW.contains("Keep the stashed copy"));
+    assert!(WINDOW.contains("Keep the latest copy"));
     assert!(WINDOW.contains("fn cancel_stash_review"));
+    assert!(WINDOW.contains("fn decide_stash_compare"));
     let esc = WINDOW
         .find("pub(crate) fn handle_changes_sidebar_key")
         .expect("handle_changes_sidebar_key");
@@ -1008,7 +1011,6 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn confirm_stash_drop"));
     assert!(WINDOW.contains("fn fill_stashes"));
     assert!(WINDOW.contains("if response != \"stash\""));
-    assert!(WINDOW.contains("if response != \"pop\""));
     assert!(WINDOW.contains("if response != \"drop\""));
     assert!(WINDOW.contains("change-stash"));
     assert!(WINDOW.contains("change-stash-bar"));
@@ -1060,11 +1062,17 @@ fn github_tab_stash_is_confirmed() {
     assert!(save_dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(save_dialog.contains("ResponseAppearance::Suggested"));
     let pop = WINDOW
-        .find("fn confirm_stash_pop_clean")
-        .expect("confirm_stash_pop_clean");
-    let pop_dialog = &WINDOW[pop..pop + 900];
-    assert!(pop_dialog.contains("if response != \"pop\""));
-    assert!(pop_dialog.contains("set_default_response(Some(\"cancel\"))"));
+        .find("pub(crate) fn confirm_stash_pop")
+        .expect("confirm_stash_pop");
+    let pop_body = &WINDOW[pop..pop + 900];
+    assert!(pop_body.contains("preview.diverges().is_empty()"));
+    assert!(pop_body.contains("apply_stash_pop_resolved"));
+    let unstash = WINDOW
+        .find("pub(crate) fn confirm_unstash_all")
+        .expect("confirm_unstash_all");
+    let unstash_clean = &WINDOW[unstash..unstash + 1600];
+    assert!(unstash_clean.contains("diverges == 0"));
+    assert!(unstash_clean.contains("apply_unstash_all"));
     assert!(WINDOW.contains("Keep newest (suggested)"));
     assert!(WINDOW.contains("Review each"));
     assert!(WINDOW.contains("set_default_response(Some(\"review\"))"));

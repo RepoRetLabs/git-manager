@@ -515,7 +515,8 @@ pub(crate) fn handle_changes_sidebar_key(
         SidebarKey::Stage => stage_or_unstage_current(reload, true),
         SidebarKey::Unstage => stage_or_unstage_current(reload, false),
         SidebarKey::Escape => {
-            if reload.changes.stash_review.borrow().is_some() {
+            if reload.changes.stash_review.borrow().is_some() || reload.preview.stash_compare.get()
+            {
                 cancel_stash_review(reload);
                 return glib::Propagation::Stop;
             }

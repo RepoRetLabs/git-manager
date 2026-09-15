@@ -1490,6 +1490,25 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    if reload.changes.stash_review.borrow().is_none() {
+        if let Ok(inspect) = git::inspect_stash_pop(&repo, index) {
+            if let Some(current) = inspect
+                .diverges()
+                .into_iter()
+                .find(|entry| entry.path == path)
+                .cloned()
+            {
+                let remaining: Vec<git::StashPathPreview> = inspect
+                    .diverges()
+                    .into_iter()
+                    .filter(|entry| entry.path != path)
+                    .cloned()
+                    .collect();
+                start_stash_ab_review(reload, index, remaining, Some(current), true);
+                return;
+            }
+        }
+    }
     clear_change_row_highlights(reload);
     row.add_css_class("selected");
     reload.changes.stash_current.replace(Some(key));
@@ -1500,32 +1519,13 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
         Ok(sides) => {
             reload.preview.stash_compare.set(true);
             reload.preview.show_sides(&sides);
-            if let Ok(inspect) = git::inspect_stash_pop(&repo, index) {
-                if let Some(entry) = inspect.paths.iter().find(|entry| entry.path == path) {
-                    if let git::StashPathKind::Diverge {
-                        suggested,
-                        stash_unix,
-                        worktree_unix,
-                    } = entry.kind
-                    {
-                        reload.preview.set_stash_compare_chrome(
-                            &format_commit_time(stash_unix),
-                            &format_commit_time(worktree_unix),
-                            suggested,
-                        );
-                    } else {
-                        reload
-                            .preview
-                            .set_stash_compare_chrome("", "", git::KeepSide::Current);
-                    }
-                }
-            }
             reload
                 .preview
-                .set_stash_keep_visible(false, git::KeepSide::Current);
+                .set_stash_compare_chrome("", "", git::KeepSide::Current);
             reload
                 .preview
-                .set_stash_cancel_visible(reload.changes.stash_review.borrow().is_some());
+                .set_stash_keep_visible(true, git::KeepSide::Current);
+            reload.preview.set_stash_cancel_visible(true);
         }
         Err(err) => {
             reload.preview.stash_compare.set(false);
@@ -1572,39 +1572,10 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
         }
     }
     if diverges == 0 {
-        confirm_unstash_all_clean(reload, trigger);
+        apply_unstash_all(reload, &repo, git::StashKeepAll::Newest);
         return;
     }
     present_stash_duplicate_dialog(reload, previews, true, trigger);
-}
-
-fn confirm_unstash_all_clean(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
-    let dialog = adw::AlertDialog::builder()
-        .heading(unstash_all_heading())
-        .body(unstash_all_body())
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("unstash", "Unstash");
-    dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "unstash" {
-                    return;
-                }
-                apply_unstash_all(&reload, &repo, git::StashKeepAll::Newest);
-            }
-        ),
-    );
-    dialog.present(Some(trigger));
 }
 
 fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAll) {
@@ -1708,39 +1679,11 @@ pub(crate) fn confirm_stash_pop(
         }
     };
     if preview.diverges().is_empty() {
-        confirm_stash_pop_clean(reload, index, trigger);
+        apply_stash_pop_resolved(reload, &repo, index, std::collections::HashMap::new());
         return;
     }
     reload.changes.stash_review_continue.set(false);
     present_stash_duplicate_dialog(reload, vec![preview], false, trigger);
-}
-
-fn confirm_stash_pop_clean(reload: &HistoryReload, index: usize, trigger: &impl IsA<gtk::Widget>) {
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
-    let dialog = adw::AlertDialog::builder()
-        .heading(stash_pop_heading())
-        .body(stash_pop_body())
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("pop", "Restore");
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "pop" {
-                    return;
-                }
-                apply_stash_pop_resolved(&reload, &repo, index, std::collections::HashMap::new());
-            }
-        ),
-    );
-    dialog.present(Some(trigger));
 }
 
 fn present_stash_duplicate_dialog(
@@ -1819,7 +1762,7 @@ fn present_stash_duplicate_dialog(
                         };
                         let remaining: Vec<git::StashPathPreview> =
                             preview.diverges().into_iter().cloned().collect();
-                        start_stash_ab_review(&reload, preview.index, remaining);
+                        start_stash_ab_review(&reload, preview.index, remaining, None, false);
                     }
                     _ => {}
                 }
@@ -1837,12 +1780,12 @@ fn bind_stash_compare(reload: &HistoryReload) {
     reload.preview.keep_stashed.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| finish_stash_compare(&reload, git::KeepSide::Stashed)
+        move |_| decide_stash_compare(&reload, git::KeepSide::Stashed)
     ));
     reload.preview.keep_latest.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| finish_stash_compare(&reload, git::KeepSide::Current)
+        move |_| decide_stash_compare(&reload, git::KeepSide::Current)
     ));
     reload.preview.keep_cancel.connect_clicked(clone!(
         #[strong]
@@ -1855,21 +1798,34 @@ fn start_stash_ab_review(
     reload: &HistoryReload,
     index: usize,
     remaining: Vec<git::StashPathPreview>,
+    current: Option<git::StashPathPreview>,
+    armed: bool,
 ) {
-    if remaining.is_empty() {
+    if remaining.is_empty() && current.is_none() {
         return;
     }
     bind_stash_compare(reload);
     reload.preview.stash_compare.set(true);
+    let paint = current.clone();
     *reload.changes.stash_review.borrow_mut() = Some(StashReview {
         index,
-        current: None,
+        current,
         remaining,
         done: std::collections::HashMap::new(),
-        armed: false,
+        armed,
     });
     set_stash_files_open(reload, true);
-    show_next_stash_compare(reload);
+    if let Some(entry) = paint {
+        let Some(repo) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        paint_stash_review_entry(reload, &repo, index, &entry, armed);
+    } else {
+        show_next_stash_compare(reload);
+    }
+    if armed {
+        return;
+    }
     glib::timeout_add_local_once(
         std::time::Duration::from_millis(200),
         clone!(
@@ -1947,15 +1903,44 @@ fn show_next_stash_compare(reload: &HistoryReload) {
 }
 
 pub(crate) fn cancel_stash_review(reload: &HistoryReload) {
-    if reload.changes.stash_review.borrow().is_none() {
-        return;
-    }
     reload.changes.stash_review.replace(None);
     reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
     if let Some(status) = reload.changes.last.borrow().clone() {
         let _ = fill_stashes(reload, &status);
     }
+}
+
+fn decide_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
+    if reload.changes.stash_review.borrow().is_some() {
+        finish_stash_compare(reload, keep);
+        return;
+    }
+    if keep == git::KeepSide::Current {
+        reload.preview.clear_stash_compare_chrome();
+        return;
+    }
+    let Some((index, _)) = reload.changes.stash_current.borrow().clone() else {
+        return;
+    };
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let preview = match git::inspect_stash_pop(&repo, index) {
+        Ok(preview) => preview,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+            return;
+        }
+    };
+    if preview.diverges().is_empty() {
+        apply_stash_pop_resolved(reload, &repo, index, std::collections::HashMap::new());
+        return;
+    }
+    let remaining: Vec<git::StashPathPreview> = preview.diverges().into_iter().cloned().collect();
+    start_stash_ab_review(reload, index, remaining, None, true);
 }
 
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
@@ -2177,7 +2162,7 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
             }
             continue;
         }
-        start_stash_ab_review(reload, 0, remaining);
+        start_stash_ab_review(reload, 0, remaining, None, false);
         return;
     }
 }
