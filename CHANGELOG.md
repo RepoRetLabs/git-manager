@@ -45,6 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Stashed vs Latest **Keep stashed** sits on the Stashed header; **Keep latest** stays on Latest.
 - GitHub tab Unstaged / Staged file rows use Adwaita `@sidebar_bg_color` (GTK `list` otherwise paints `@view_bg_color`) and the same left/right inset as Files (4px + expander column, 8px end). Section titles are headers with a rule between Unstaged and Staged. History file rows stay compact.
 - Opening a repository lands on **Files**. Live refresh no longer jumps to History when the tree is clean, or to GitHub when it becomes dirty. The last tab (and last Files selection) stay until you change them.
 - Switching repository or Tools session isolates Files | GitHub | History place per worktree. The previous repo's file and tab are restored when you return; they no longer appear in the newly opened repo.

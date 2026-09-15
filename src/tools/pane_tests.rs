@@ -974,6 +974,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(start_body.contains("stash_compare.set(true)"));
     assert!(WINDOW.contains("Keep stashed"));
     assert!(WINDOW.contains("Keep latest"));
+    let keep_host = WINDOW
+        .find("before_trailing.append(&keep_stashed)")
+        .expect("Keep stashed on Stashed header");
+    let keep_around = &WINDOW[keep_host.saturating_sub(80)..keep_host + 220];
+    assert!(keep_around.contains("after_trailing.append(&keep_latest)"));
+    assert!(!keep_around.contains("after_trailing.append(&keep_stashed)"));
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("git::stash_drop"));
     assert!(WINDOW.contains("git::list_stashes"));

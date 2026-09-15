@@ -665,16 +665,19 @@ pub(crate) fn build_preview_pane(
         .visible(false)
         .build();
     keep_latest.update_property(&[gtk::accessible::Property::Label("Keep latest")]);
+    let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    before_trailing.set_valign(gtk::Align::Center);
+    before_trailing.append(&version_bar);
+    before_trailing.append(&keep_stashed);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
-    after_trailing.append(&keep_stashed);
     after_trailing.append(&keep_latest);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
         &before_scroll,
         None,
-        Some(version_bar.upcast_ref()),
+        Some(before_trailing.upcast_ref()),
     );
     let (after_col, after_header, after_title) = labeled_pane(
         "After",
