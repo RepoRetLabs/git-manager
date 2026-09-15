@@ -500,6 +500,7 @@ pub(crate) fn build_changes_pane(
         stash_files_syncing: Rc::new(Cell::new(false)),
         stash_current: Rc::new(RefCell::new(None)),
         stash_review: Rc::new(RefCell::new(None)),
+        stash_review_continue: Rc::new(Cell::new(false)),
         stash_compare_bound: Rc::new(Cell::new(false)),
         undo_commit,
         undo_commit_clean,
@@ -1394,18 +1395,30 @@ fn stash_file_row(
     let row = gtk::ListBoxRow::builder()
         .child(&box_)
         .activatable(true)
-        .selectable(false)
+        .selectable(true)
         .tooltip_text(&tip)
         .css_classes(["commit-file", "change-stash-file"])
         .build();
     let file = path.to_string();
-    row.connect_activate(clone!(
+    let select = Rc::new(clone!(
         #[strong]
         reload,
         #[strong]
         row,
-        move |_| show_stash_file_sides(&reload, index, &file, &row)
+        move || show_stash_file_sides(&reload, index, &file, &row)
     ));
+    row.connect_activate(clone!(
+        #[strong]
+        select,
+        move |_| select()
+    ));
+    let click = gtk::GestureClick::new();
+    click.connect_released(clone!(
+        #[strong]
+        select,
+        move |_, _, _, _| select()
+    ));
+    row.add_controller(click);
     row
 }
 
@@ -1471,6 +1484,45 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let entries = match git::list_stashes(&repo) {
+        Ok(entries) => entries,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+            return;
+        }
+    };
+    if entries.is_empty() {
+        return;
+    }
+    let mut previews = Vec::new();
+    let mut diverges = 0usize;
+    for entry in &entries {
+        match git::inspect_stash_pop(&repo, entry.index) {
+            Ok(preview) => {
+                diverges += preview.diverges().len();
+                previews.push(preview);
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                return;
+            }
+        }
+    }
+    if diverges == 0 {
+        confirm_unstash_all_clean(reload, trigger);
+        return;
+    }
+    present_stash_duplicate_dialog(reload, previews, true, trigger);
+}
+
+fn confirm_unstash_all_clean(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
     let dialog = adw::AlertDialog::builder()
         .heading(unstash_all_heading())
         .body(unstash_all_body())
@@ -1489,16 +1541,21 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
                 if response != "unstash" {
                     return;
                 }
-                match git::unstash_all(&repo, git::StashKeepAll::Newest) {
-                    Ok(_) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not unstash all: {err}"))),
-                }
+                apply_unstash_all(&reload, &repo, git::StashKeepAll::Newest);
             }
         ),
     );
     dialog.present(Some(trigger));
+}
+
+fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAll) {
+    reload.changes.stash_review_continue.set(false);
+    match git::unstash_all(repo, rule) {
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not unstash all: {err}"))),
+    }
 }
 
 pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
@@ -1595,7 +1652,8 @@ pub(crate) fn confirm_stash_pop(
         confirm_stash_pop_clean(reload, index, trigger);
         return;
     }
-    present_stash_duplicate_dialog(reload, index, preview, trigger);
+    reload.changes.stash_review_continue.set(false);
+    present_stash_duplicate_dialog(reload, vec![preview], false, trigger);
 }
 
 fn confirm_stash_pop_clean(reload: &HistoryReload, index: usize, trigger: &impl IsA<gtk::Widget>) {
@@ -1628,11 +1686,14 @@ fn confirm_stash_pop_clean(reload: &HistoryReload, index: usize, trigger: &impl 
 
 fn present_stash_duplicate_dialog(
     reload: &HistoryReload,
-    index: usize,
-    preview: git::StashPopPreview,
+    previews: Vec<git::StashPopPreview>,
+    unstash_all: bool,
     trigger: &impl IsA<gtk::Widget>,
 ) {
-    let n = preview.diverges().len();
+    let n = previews
+        .iter()
+        .map(|preview| preview.diverges().len())
+        .sum();
     let newest = gtk::CheckButton::builder()
         .label("Keep newest (suggested)")
         .active(true)
@@ -1679,16 +1740,27 @@ fn present_stash_duplicate_dialog(
                         } else {
                             git::StashKeepAll::Newest
                         };
-                        let map = git::resolutions_from_keep_all(&preview, rule);
                         let Some(repo) = reload.opened_repo.borrow().clone() else {
                             return;
                         };
-                        apply_stash_pop_resolved(&reload, &repo, index, map);
+                        if unstash_all {
+                            apply_unstash_all(&reload, &repo, rule);
+                        } else if let Some(preview) = previews.first() {
+                            let map = git::resolutions_from_keep_all(preview, rule);
+                            apply_stash_pop_resolved(&reload, &repo, preview.index, map);
+                        }
                     }
                     "review" => {
+                        reload.changes.stash_review_continue.set(unstash_all);
+                        let Some(preview) = previews
+                            .iter()
+                            .find(|preview| !preview.diverges().is_empty())
+                        else {
+                            return;
+                        };
                         let remaining: Vec<git::StashPathPreview> =
                             preview.diverges().into_iter().cloned().collect();
-                        start_stash_ab_review(&reload, index, remaining);
+                        start_stash_ab_review(&reload, preview.index, remaining);
                     }
                     _ => {}
                 }
@@ -1837,7 +1909,7 @@ fn select_stash_review_file(reload: &HistoryReload, index: usize, path: &str) ->
             return false;
         };
         if session.index != index {
-            return true;
+            return false;
         }
         if session
             .current
@@ -1847,15 +1919,12 @@ fn select_stash_review_file(reload: &HistoryReload, index: usize, path: &str) ->
             highlight_stash_file(&reload.changes.stashes, path);
             return true;
         }
-        if session.done.contains_key(path) {
-            return true;
-        }
         let Some(pos) = session
             .remaining
             .iter()
             .position(|entry| entry.path == path)
         else {
-            return true;
+            return false;
         };
         let next = session.remaining.remove(pos);
         if let Some(current) = session.current.take() {
@@ -1970,10 +2039,69 @@ fn apply_stash_pop_resolved(
     map: std::collections::HashMap<String, git::KeepSide>,
 ) {
     match git::stash_pop_resolved(repo, index, &map) {
-        Ok(()) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+        Ok(()) => {
+            let chain = reload.changes.stash_review_continue.get();
+            refresh_changes(reload);
+            if chain {
+                continue_unstash_all_review(reload);
+            }
+        }
+        Err(err) => {
+            reload.changes.stash_review_continue.set(false);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+        }
+    }
+}
+
+fn continue_unstash_all_review(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        reload.changes.stash_review_continue.set(false);
+        return;
+    };
+    loop {
+        let entries = match git::list_stashes(&repo) {
+            Ok(entries) => entries,
+            Err(err) => {
+                reload.changes.stash_review_continue.set(false);
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
+                return;
+            }
+        };
+        if entries.is_empty() {
+            reload.changes.stash_review_continue.set(false);
+            return;
+        }
+        let preview = match git::inspect_stash_pop(&repo, 0) {
+            Ok(preview) => preview,
+            Err(err) => {
+                reload.changes.stash_review_continue.set(false);
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                return;
+            }
+        };
+        let remaining: Vec<git::StashPathPreview> =
+            preview.diverges().into_iter().cloned().collect();
+        if remaining.is_empty() {
+            match git::stash_pop_resolved(&repo, 0, &std::collections::HashMap::new()) {
+                Ok(()) => refresh_changes(reload),
+                Err(err) => {
+                    reload.changes.stash_review_continue.set(false);
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+                    return;
+                }
+            }
+            continue;
+        }
+        start_stash_ab_review(reload, 0, remaining);
+        return;
     }
 }
 

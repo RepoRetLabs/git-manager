@@ -1007,6 +1007,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Unstash all"));
     assert!(WINDOW.contains("fn confirm_unstash_all"));
     assert!(WINDOW.contains("git::unstash_all"));
+    assert!(WINDOW.contains("fn continue_unstash_all_review"));
+    let unstash_all = WINDOW
+        .find("fn confirm_unstash_all")
+        .expect("confirm_unstash_all");
+    let unstash_all_body = &WINDOW[unstash_all..unstash_all + 1600];
+    assert!(unstash_all_body.contains("git::inspect_stash_pop"));
+    assert!(unstash_all_body.contains("present_stash_duplicate_dialog"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
     assert!(WINDOW.contains("fn remove_stash_file_row"));
@@ -1031,9 +1038,10 @@ fn github_tab_stash_is_confirmed() {
     let stash_body = &WINDOW[stash_row..stash_row + 2800];
     assert!(stash_body.contains("change_file_icon"));
     assert!(stash_body.contains("change_row_box"));
-    assert!(stash_body.contains("selectable(false)"));
-    assert!(!stash_body.contains("GestureClick"));
+    assert!(stash_body.contains("selectable(true)"));
+    assert!(stash_body.contains("GestureClick"));
     assert!(stash_body.contains("connect_activate"));
+    assert!(stash_body.contains("click.connect_released"));
     let save = WINDOW
         .find("fn confirm_stash_save")
         .expect("confirm_stash_save");

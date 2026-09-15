@@ -326,6 +326,7 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_files_syncing: Rc<Cell<bool>>,
     pub(crate) stash_current: Rc<RefCell<Option<(usize, String)>>>,
     pub(crate) stash_review: Rc<RefCell<Option<StashReview>>>,
+    pub(crate) stash_review_continue: Rc<Cell<bool>>,
     pub(crate) stash_compare_bound: Rc<Cell<bool>>,
     pub(crate) undo_commit: gtk::Button,
     pub(crate) undo_commit_clean: gtk::Button,

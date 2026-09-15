@@ -64,6 +64,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
         row.remove_css_class("selected");
     }
     reload.changes.stash_review.replace(None);
+    reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
     reload.preview.show_none();
     reload
@@ -124,6 +125,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
         row.remove_css_class("selected");
     }
     reload.changes.stash_review.replace(None);
+    reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
     reload.preview.show_none();
     reload
