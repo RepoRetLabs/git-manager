@@ -183,7 +183,10 @@ pub(crate) fn build_changes_pane(
     let unstash_icon = gtk::Image::from_icon_name("document-revert-symbolic");
     unstash_icon.set_pixel_size(16);
     unstash_icon.add_css_class("change-stash-icon");
-    let unstash_label = gtk::Label::new(Some("Unstash all"));
+    let unstash_label = gtk::Label::builder()
+        .label("Unstash all")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
     let unstash_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     unstash_inner.set_halign(gtk::Align::End);
     unstash_inner.append(&unstash_icon);
@@ -440,6 +443,8 @@ pub(crate) fn build_changes_pane(
     let stash_files_stack = gtk::Stack::new();
     stash_files_stack.set_vexpand(true);
     stash_files_stack.set_hexpand(true);
+    stash_files_stack.set_hhomogeneous(false);
+    stash_files_stack.set_vhomogeneous(false);
     stash_files_stack.add_named(&changes_page, Some("changes"));
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     stash_files_stack.set_visible_child_name("changes");
@@ -552,6 +557,7 @@ pub(crate) fn changes_section(
         .halign(gtk::Align::Start)
         .hexpand(true)
         .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -564,6 +570,7 @@ pub(crate) fn changes_section(
     }
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
     wrap.set_hexpand(true);
+    wrap.set_overflow(gtk::Overflow::Hidden);
     if let Some(class) = css_class {
         wrap.add_css_class(class);
     }
@@ -1537,45 +1544,14 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
 }
 
 pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
-    if reload.changes.stash_review.borrow().is_some() {
-        return;
-    }
+    let _ = trigger;
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let entries = match git::list_stashes(&repo) {
-        Ok(entries) => entries,
-        Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list stashes: {err}")));
-            return;
-        }
-    };
-    if entries.is_empty() {
-        return;
-    }
-    let mut previews = Vec::new();
-    let mut diverges = 0usize;
-    for entry in &entries {
-        match git::inspect_stash_pop(&repo, entry.index) {
-            Ok(preview) => {
-                diverges += preview.diverges().len();
-                previews.push(preview);
-            }
-            Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
-                return;
-            }
-        }
-    }
-    if diverges == 0 {
-        apply_unstash_all(reload, &repo, git::StashKeepAll::Newest);
-        return;
-    }
-    present_stash_duplicate_dialog(reload, previews, true, trigger);
+    reload.changes.stash_review.replace(None);
+    reload.changes.stash_review_continue.set(false);
+    reload.preview.clear_stash_compare_chrome();
+    apply_unstash_all(reload, &repo, git::StashKeepAll::Newest);
 }
 
 fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAll) {

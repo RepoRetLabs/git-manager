@@ -1023,9 +1023,11 @@ fn github_tab_stash_is_confirmed() {
     let unstash_all = WINDOW
         .find("fn confirm_unstash_all")
         .expect("confirm_unstash_all");
-    let unstash_all_body = &WINDOW[unstash_all..unstash_all + 1600];
-    assert!(unstash_all_body.contains("git::inspect_stash_pop"));
-    assert!(unstash_all_body.contains("present_stash_duplicate_dialog"));
+    let unstash_all_body = &WINDOW[unstash_all..unstash_all + 900];
+    assert!(unstash_all_body.contains("stash_review.replace(None)"));
+    assert!(unstash_all_body.contains("apply_unstash_all"));
+    assert!(!unstash_all_body.contains("stash_review.borrow().is_some()"));
+    assert!(WINDOW.contains("set_hhomogeneous(false)"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
     assert!(WINDOW.contains("fn remove_stash_file_row"));
@@ -1070,9 +1072,9 @@ fn github_tab_stash_is_confirmed() {
     let unstash = WINDOW
         .find("pub(crate) fn confirm_unstash_all")
         .expect("confirm_unstash_all");
-    let unstash_clean = &WINDOW[unstash..unstash + 1600];
-    assert!(unstash_clean.contains("diverges == 0"));
+    let unstash_clean = &WINDOW[unstash..unstash + 700];
     assert!(unstash_clean.contains("apply_unstash_all"));
+    assert!(unstash_clean.contains("StashKeepAll::Newest"));
     assert!(WINDOW.contains("Keep newest (suggested)"));
     assert!(WINDOW.contains("Review each"));
     assert!(WINDOW.contains("set_default_response(Some(\"review\"))"));

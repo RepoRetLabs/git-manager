@@ -366,6 +366,7 @@ list.changes-files.view {
   border: none;
   border-radius: 0;
   background-color: @sidebar_bg_color;
+  min-width: 0;
 }
 
 list.repo-tree > row.commit-file,
