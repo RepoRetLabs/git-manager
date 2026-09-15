@@ -246,6 +246,9 @@ impl PreviewPane {
     }
 
     pub(crate) fn refresh_open_button(&self) {
+        if self.stash_compare.get() {
+            self.open_button.set_visible(false);
+        }
         let ok = match (
             self.opened_repo.borrow().as_ref(),
             self.current_path.borrow().as_deref(),
@@ -287,6 +290,7 @@ impl PreviewPane {
         self.after_when.set_label(latest_when);
         self.before_when.set_visible(!stashed_when.is_empty());
         self.after_when.set_visible(!latest_when.is_empty());
+        self.open_button.set_visible(false);
         self.set_stash_keep_visible(false, suggested);
     }
 
@@ -316,6 +320,7 @@ impl PreviewPane {
         self.stash_compare.set(false);
         self.before_when.set_visible(false);
         self.after_when.set_visible(false);
+        self.open_button.set_visible(true);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
     }
 

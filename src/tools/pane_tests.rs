@@ -965,6 +965,16 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn start_stash_ab_review"));
     assert!(WINDOW.contains("set_stash_compare_chrome"));
     assert!(WINDOW.contains("stash-keep-suggested"));
+    let chrome = WINDOW
+        .find("pub(crate) fn set_stash_compare_chrome")
+        .expect("set_stash_compare_chrome");
+    let chrome_body = &WINDOW[chrome..chrome + 1100];
+    assert!(chrome_body.contains("open_button.set_visible(false)"));
+    let clear = WINDOW
+        .find("pub(crate) fn clear_stash_compare_chrome")
+        .expect("clear_stash_compare_chrome");
+    let clear_body = &WINDOW[clear..clear + 280];
+    assert!(clear_body.contains("open_button.set_visible(true)"));
     assert!(!WINDOW.contains("keep_latest.add_css_class(\"suggested-action\")"));
     let start_ab = WINDOW
         .find("fn start_stash_ab_review")
