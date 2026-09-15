@@ -45,6 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Stashed files hides the commit composer for as long as that view is open. Live Git refresh does not rebuild the stash list or restore a GitHub preview, so a selected file stays selected.
 - Stashed files lists confirmed **Unstash all** under the file list (same placement as **Stash all**). **Unstash all** inspects every stash the same way as one-file Unstash (duplicate dialog, Review each, or keep newest/current/stashed). Click a listed file to preview it (same row click as GitHub). During **Review each**, click a remaining file to view it; Keep removes that row.
 - Stashed vs Latest **Keep stashed** sits on the Stashed header; **Keep latest** stays on Latest. After-bar **Open** is hidden on Latest during that review.
 - GitHub tab Unstaged / Staged file rows use Adwaita `@sidebar_bg_color` (GTK `list` otherwise paints `@view_bg_color`) and the same left/right inset as Files (4px + expander column, 8px end). Section titles are headers with a rule between Unstaged and Staged. History file rows stay compact.

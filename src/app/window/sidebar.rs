@@ -1178,6 +1178,11 @@ pub(crate) fn sync_changes_layout(
         return;
     }
     reload.content_host.set_visible_child_name("preview");
+    if stash_files_view_open(reload) {
+        reload.changes.composer.set_visible(false);
+        sync_changes_file_actions(reload);
+        return;
+    }
     if status.is_clean() {
         if stash_review_holds_preview(reload) {
             sync_changes_file_actions(reload);

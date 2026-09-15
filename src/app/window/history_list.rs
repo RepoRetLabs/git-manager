@@ -20,7 +20,7 @@ pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::Workt
     if reload.editor.versions.is_active() {
         return;
     }
-    if stash_review_holds_preview(reload) {
+    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
         return;
     }
     let Some((path, last)) = reload.changes.current.borrow().clone() else {

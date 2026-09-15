@@ -1083,8 +1083,13 @@ pub(crate) fn unstash_all_body() -> &'static str {
     "Every stashed file is written back. If a file already exists with different content, the newest copy is kept."
 }
 
+#[must_use]
+pub(crate) fn stash_files_view_open(reload: &HistoryReload) -> bool {
+    reload.changes.stash_files_open.get()
+}
+
 fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
-    if reload.changes.stash_review.borrow().is_some() {
+    if stash_files_view_open(reload) || reload.changes.stash_review.borrow().is_some() {
         let n = listbox_len(&reload.changes.stashes);
         update_stash_files_count(reload, n);
         return n;

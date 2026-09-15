@@ -1,7 +1,7 @@
 ---
 title: "Stashed vs Latest review close-out — OOO"
 description: Debug of Unstash Review each closing immediately after a passing run-dev certify, and the order of operations that keeps Stashed vs Latest on screen until Keep.
-version: "2.0.0"
+version: "2.1.0"
 status: current
 audience:
   - developers
@@ -58,6 +58,17 @@ Keep never runs. The stash is still in `.git`. The comparison is gone. This matc
 
 Click-through (A) can still fire if Keep is a default widget. v2 also sets `sensitive` / `can-target` false until armed.
 
+### C — Stashed files browse (select dies; composer delayed)
+
+Opening **Stashed files** or clicking a row runs git2 (`list_stashes` / `load_stash_vs_worktree_sides`). That queues the same 300ms `schedule_local_refresh`. `fill_changes` **always** calls `fill_stashes` first. Skip was only `stash_review.is_some()`, so browse (no review session) still:
+
+1. `clear_listbox(stashes)` — new row widgets, CSS `selected` gone.
+2. `stash_current.replace(None)` — next click is treated as a first click; activate+GestureClick can look dead for a frame.
+3. `sync_changes_layout` on a dirty tree does `composer.set_visible(true)` — commit box appears ~300ms after entering Stashed files (set_stash_files_open had hidden it).
+4. Clean tree path can `show_none()` unless `stash_compare` is already set.
+
+Hold while `stash_files_open`: skip `fill_stashes` rebuild; `sync_changes_layout` keeps composer hidden and does not restore GitHub preview.
+
 ## Must
 
 | # | Change |
@@ -70,6 +81,7 @@ Click-through (A) can still fire if Keep is a default widget. v2 also sets `sens
 | 6 | Stash file click paints **Stashed vs Latest** (`load_stash_vs_worktree_sides`). Same hold while `stash_compare`. |
 | 7 | Repo switch / unload clears `stash_review` and stash chrome, then `show_none`. |
 | 8 | Same-changeset tests for apply/keep predicates **and** the hold helper; Domain A/B + `cargo test --all-targets`. |
+| 9 | While `stash_files_open`, do not rebuild the stash list or show the commit composer. |
 
 ## Must not
 
@@ -77,6 +89,7 @@ Click-through (A) can still fire if Keep is a default widget. v2 also sets `sens
 - Use GTK `suggested-action` on Keep (window default after the dialog).
 - Apply a review with `done` empty.
 - Let GFileMonitor / History reload / GitHub reselect dismiss an in-progress Stashed vs Latest view.
+- Rebuild the Stashed files list or show the commit composer while that view is open.
 - Treat certify unused-import warnings as the close-out.
 
 ## Order of operations
@@ -97,5 +110,6 @@ Click-through (A) can still fire if Keep is a default widget. v2 also sets `sens
 
 | Version | Notes |
 |---------|--------|
+| 2.1.0 | Stashed files browse: list rebuild deselect + delayed composer (2026-09-14) |
 | 2.0.0 | Live-refresh wipe (restore / `show_none` / 300ms git dir watch) after SM already in tree (2026-09-14) |
 | 1.0.0 | Close-out debug + OOO (Keep click-through / empty remaining) |

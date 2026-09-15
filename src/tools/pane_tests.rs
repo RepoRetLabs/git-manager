@@ -1096,10 +1096,26 @@ fn github_tab_stash_is_confirmed() {
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
     let wrap_body = &WINDOW[wrap..wrap + 1800];
     assert!(wrap_body.contains("update_stash_files_count"));
+    assert!(wrap_body.contains("stash_files_view_open"));
     assert!(wrap_body.contains("staged_count() > 0"));
     assert!(WINDOW.contains("Stashed files"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
     assert!(WINDOW.contains("stash_files_stack"));
+    let open = WINDOW
+        .find("fn set_stash_files_open")
+        .expect("set_stash_files_open");
+    let open_body = &WINDOW[open..open + 700];
+    assert!(open_body.contains("composer.set_visible(false)"));
+    let layout = WINDOW
+        .find("pub(crate) fn sync_changes_layout")
+        .expect("sync_changes_layout");
+    let layout_body = &WINDOW[layout..layout + 2200];
+    assert!(layout_body.contains("stash_files_view_open"));
+    let restore = WINDOW
+        .find("pub(crate) fn restore_change_preview")
+        .expect("restore_change_preview");
+    let restore_open = &WINDOW[restore..restore + 520];
+    assert!(restore_open.contains("stash_files_view_open"));
 }
 
 #[test]
