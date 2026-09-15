@@ -2724,6 +2724,10 @@ fn inspect_stash_pop_marks_identical_and_diverge() {
     std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
     stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
     stash_save(tmp.path(), "wip").expect("stash");
+    let after_stash = inspect_stash_pop(tmp.path(), 0).expect("inspect after stash");
+    assert_eq!(after_stash.paths.len(), 1);
+    assert_eq!(after_stash.paths[0].kind, StashPathKind::Apply);
+    assert!(after_stash.diverges().is_empty());
     std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("same");
     let same = inspect_stash_pop(tmp.path(), 0).expect("inspect identical");
     assert_eq!(same.paths.len(), 1);

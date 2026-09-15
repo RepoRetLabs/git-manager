@@ -1523,6 +1523,9 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
             reload
                 .preview
                 .set_stash_keep_visible(false, git::KeepSide::Current);
+            reload
+                .preview
+                .set_stash_cancel_visible(reload.changes.stash_review.borrow().is_some());
         }
         Err(err) => {
             reload.preview.stash_compare.set(false);
@@ -1841,6 +1844,11 @@ fn bind_stash_compare(reload: &HistoryReload) {
         reload,
         move |_| finish_stash_compare(&reload, git::KeepSide::Current)
     ));
+    reload.preview.keep_cancel.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| cancel_stash_review(&reload)
+    ));
 }
 
 fn start_stash_ab_review(
@@ -1938,6 +1946,18 @@ fn show_next_stash_compare(reload: &HistoryReload) {
     paint_stash_review_entry(reload, &repo, stash_index, &next, armed);
 }
 
+pub(crate) fn cancel_stash_review(reload: &HistoryReload) {
+    if reload.changes.stash_review.borrow().is_none() {
+        return;
+    }
+    reload.changes.stash_review.replace(None);
+    reload.changes.stash_review_continue.set(false);
+    reload.preview.clear_stash_compare_chrome();
+    if let Some(status) = reload.changes.last.borrow().clone() {
+        let _ = fill_stashes(reload, &status);
+    }
+}
+
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
     let path = {
         let mut session = reload.changes.stash_review.borrow_mut();
@@ -2021,6 +2041,7 @@ fn paint_stash_review_entry(
                 suggested,
             );
             reload.preview.set_stash_keep_visible(armed, suggested);
+            reload.preview.set_stash_cancel_visible(true);
             highlight_stash_file(&reload.changes.stashes, &next.path);
             reload
                 .changes

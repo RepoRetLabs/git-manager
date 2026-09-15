@@ -973,8 +973,9 @@ fn github_tab_stash_is_confirmed() {
     let clear = WINDOW
         .find("pub(crate) fn clear_stash_compare_chrome")
         .expect("clear_stash_compare_chrome");
-    let clear_body = &WINDOW[clear..clear + 280];
+    let clear_body = &WINDOW[clear..clear + 420];
     assert!(clear_body.contains("open_button.set_visible(true)"));
+    assert!(clear_body.contains("set_stash_cancel_visible(false)"));
     assert!(!WINDOW.contains("keep_latest.add_css_class(\"suggested-action\")"));
     let start_ab = WINDOW
         .find("fn start_stash_ab_review")
@@ -984,6 +985,15 @@ fn github_tab_stash_is_confirmed() {
     assert!(start_body.contains("stash_compare.set(true)"));
     assert!(WINDOW.contains("Keep stashed"));
     assert!(WINDOW.contains("Keep latest"));
+    assert!(WINDOW.contains("fn cancel_stash_review"));
+    let esc = WINDOW
+        .find("pub(crate) fn handle_changes_sidebar_key")
+        .expect("handle_changes_sidebar_key");
+    let esc_body = &WINDOW[esc..esc + 1800];
+    assert!(esc_body.contains("cancel_stash_review"));
+    assert!(WINDOW.contains("set_stash_cancel_visible"));
+    assert!(WINDOW.contains("after_trailing.append(&keep_cancel)"));
+    assert!(WINDOW.contains("Cancel unstash review"));
     let keep_host = WINDOW
         .find("before_trailing.append(&keep_stashed)")
         .expect("Keep stashed on Stashed header");

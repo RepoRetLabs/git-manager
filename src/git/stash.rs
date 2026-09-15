@@ -15,7 +15,8 @@ pub enum KeepSide {
 /// How one stash path compares to the worktree.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StashPathKind {
-    /// Not on disk. Unstash writes the blob.
+    /// Not on disk, or the worktree still matches the stash parent (HEAD
+    /// at stash time). Unstash writes the blob.
     Apply,
     /// Same bytes as the worktree. Unstash skips the write.
     Identical,
@@ -231,6 +232,13 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
             continue;
         }
         let stash_bytes = blob_bytes_at(&repo, &tree, &rel)?;
+        let parent_bytes = match commit.parent(0) {
+            Ok(parent) => match parent.tree() {
+                Ok(parent_tree) => blob_bytes_at(&repo, &parent_tree, &rel)?,
+                Err(_) => None,
+            },
+            Err(_) => None,
+        };
         let abs = workdir.join(&rel);
         let kind = if !abs.is_file() {
             StashPathKind::Apply
@@ -239,6 +247,8 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
                 std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
             if Some(worktree_bytes.as_slice()) == stash_bytes.as_deref() {
                 StashPathKind::Identical
+            } else if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref() {
+                StashPathKind::Apply
             } else {
                 let worktree_unix = std::fs::metadata(&abs)
                     .map(|meta| meta.mtime())

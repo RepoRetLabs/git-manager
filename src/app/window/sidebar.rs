@@ -515,6 +515,10 @@ pub(crate) fn handle_changes_sidebar_key(
         SidebarKey::Stage => stage_or_unstage_current(reload, true),
         SidebarKey::Unstage => stage_or_unstage_current(reload, false),
         SidebarKey::Escape => {
+            if reload.changes.stash_review.borrow().is_some() {
+                cancel_stash_review(reload);
+                return glib::Propagation::Stop;
+            }
             if !sidebar_file_is_selected(
                 git::SidebarMode::Changes,
                 reload.changes.current.borrow().is_some(),

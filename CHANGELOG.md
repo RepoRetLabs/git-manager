@@ -25,7 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - Stashed vs Latest **Review each** stays open until Keep. Apply only after every path is decided; Keep is armed after 200ms. Live Git refresh (`restore_change_preview` / History reload) does not replace or empty that view. See [stash-ab-review-ooo](docs/plan/archive/stash-ab-review-ooo.md).
-- Unstash compares stash blobs to the worktree. Identical files are skipped. Diverging files can keep newest/current/stashed for all, or **Review each** in Before/After (**Stashed** vs **Latest** with dates and Keep buttons).
+- Unstash prompts only when a worktree file was edited after the stash. A path that still matches HEAD at stash time applies without a duplicate dialog. **Review each** has **Cancel** (and Escape); the stash stays.
 - GitHub **Stashed files** sits to the right of **Undo last commit**, with a count of stashed paths. Clicking it swaps the GitHub pane to a file listing (click again to return). Each **staged** row has **Stash this file**; **Stash all** stays under Staged.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic` in theme destructive red. Each **staged** row has a confirmed **Stash this file** control. **Stash all** stays under Staged, right-aligned.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic`; Stash uses `document-revert-rtl-symbolic`.

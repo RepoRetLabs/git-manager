@@ -32,7 +32,9 @@
 //! paths only; [`stash_save_path`] stashes one status path; [`load_stash_file_sides`] previews a stash path;
 //! [`stash_pop`] and [`stash_drop`] apply or remove one stash.
 //! [`inspect_stash_pop`] compares stash blobs to the worktree; identical
-//! paths skip, diverging paths keep the newest unless the UI picks otherwise.
+//! paths skip, paths that still match the stash parent apply without a
+//! prompt, and paths edited after the stash keep the newest unless the UI
+//! picks otherwise.
 //! [`stash_pop_resolved`] writes those choices then drops the stash.
 //! [`unstash_all`] pops every stash from newest to oldest using one keep rule.
 //! [`load_soft_undo_preview`] names the tip a soft undo would move off.
