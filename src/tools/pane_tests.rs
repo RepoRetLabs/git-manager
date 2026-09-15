@@ -920,9 +920,10 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(github.contains("enter_hunk_mode"));
     assert!(!github.contains("list_hunks"));
     let history = WINDOW
-        .find("Ok(sides) => reload.preview.show_sides(&sides)")
+        .find("reload.preview.present_hunk_toggle(false, sides.binary)")
         .expect("history show_sides");
-    let around = &WINDOW[history.saturating_sub(80)..history + 120];
+    let around = &WINDOW[history.saturating_sub(160)..history + 80];
+    assert!(around.contains("reload.preview.show_sides(&sides)"));
     assert!(!around.contains("set_hunk_chrome"));
     let discard = WINDOW
         .find("fn confirm_discard_hunk")
@@ -968,8 +969,9 @@ fn github_tab_stash_is_confirmed() {
     let start_ab = WINDOW
         .find("fn start_stash_ab_review")
         .expect("start_stash_ab_review");
-    let start_body = &WINDOW[start_ab..start_ab + 700];
-    assert!(start_body.contains("idle_add_local_once"));
+    let start_body = &WINDOW[start_ab..start_ab + 900];
+    assert!(start_body.contains("timeout_add_local_once"));
+    assert!(start_body.contains("stash_compare.set(true)"));
     assert!(WINDOW.contains("Keep stashed"));
     assert!(WINDOW.contains("Keep latest"));
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
@@ -1001,7 +1003,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("document-revert-symbolic"));
     assert!(WINDOW.contains("change-stash-drop"));
     assert!(WINDOW.contains("stash_current"));
-    assert!(WINDOW.contains("git::load_stash_file_sides"));
+    assert!(WINDOW.contains("git::load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("Unstash"));
     let stash_row = WINDOW.find("fn stash_file_row").expect("stash_file_row");
     let stash_body = &WINDOW[stash_row..stash_row + 2800];
@@ -1025,6 +1027,23 @@ fn github_tab_stash_is_confirmed() {
     assert!(pop_dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(WINDOW.contains("Keep newest (suggested)"));
     assert!(WINDOW.contains("Review each"));
+    assert!(WINDOW.contains("set_default_response(Some(\"review\"))"));
+    assert!(WINDOW.contains("stash_review_should_apply"));
+    assert!(WINDOW.contains("stash_review_keep_allowed"));
+    assert!(WINDOW.contains("stash_review_holds_preview"));
+    assert!(WINDOW.contains("stash_review_holds_from_flags"));
+    assert!(WINDOW.contains("timeout_add_local_once"));
+    assert!(WINDOW.contains("set_can_target(on)"));
+    let restore = WINDOW
+        .find("pub(crate) fn restore_change_preview")
+        .expect("restore_change_preview");
+    let restore_body = &WINDOW[restore..restore + 420];
+    assert!(restore_body.contains("stash_review_holds_preview"));
+    let hist_reload = WINDOW
+        .find("pub(crate) fn reload_history_scope")
+        .expect("reload_history_scope");
+    let hist_body = &WINDOW[hist_reload..hist_reload + 900];
+    assert!(hist_body.contains("stash_review_holds_preview"));
     let drop = WINDOW
         .find("fn confirm_stash_drop")
         .expect("confirm_stash_drop");

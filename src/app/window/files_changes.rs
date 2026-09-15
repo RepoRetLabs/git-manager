@@ -1347,6 +1347,9 @@ fn stash_file_row(
 }
 
 fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: &gtk::ListBoxRow) {
+    if reload.changes.stash_review.borrow().is_some() {
+        return;
+    }
     let key = (index, path.to_string());
     if reload.changes.stash_current.borrow().as_ref() == Some(&key) {
         row.add_css_class("selected");
@@ -1360,11 +1363,41 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
     reload.changes.stash_current.replace(Some(key));
     reload.preview.clear_hunk_chrome();
     reload.preview.present_hunk_toggle(false, true);
-    match git::load_stash_file_sides(&repo, index, path) {
-        Ok(sides) => reload.preview.show_sides(&sides),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-            "Could not load stash file: {err}"
-        ))),
+    reload.preview.stash_compare.set(true);
+    match git::load_stash_vs_worktree_sides(&repo, index, path) {
+        Ok(sides) => {
+            reload.preview.stash_compare.set(true);
+            reload.preview.show_sides(&sides);
+            if let Ok(inspect) = git::inspect_stash_pop(&repo, index) {
+                if let Some(entry) = inspect.paths.iter().find(|entry| entry.path == path) {
+                    if let git::StashPathKind::Diverge {
+                        suggested,
+                        stash_unix,
+                        worktree_unix,
+                    } = entry.kind
+                    {
+                        reload.preview.set_stash_compare_chrome(
+                            &format_commit_time(stash_unix),
+                            &format_commit_time(worktree_unix),
+                            suggested,
+                        );
+                    } else {
+                        reload
+                            .preview
+                            .set_stash_compare_chrome("", "", git::KeepSide::Current);
+                    }
+                }
+            }
+            reload
+                .preview
+                .set_stash_keep_visible(false, git::KeepSide::Current);
+        }
+        Err(err) => {
+            reload.preview.stash_compare.set(false);
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Could not load stash file: {err}"
+            )));
+        }
     }
 }
 
@@ -1518,10 +1551,10 @@ fn present_stash_duplicate_dialog(
         .build();
     dialog.set_extra_child(Some(&choices));
     dialog.add_response("cancel", "Cancel");
+    dialog.add_response("unstash", "Unstash all");
     dialog.add_response("review", "Review each");
-    dialog.add_response("unstash", "Unstash");
-    dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("unstash"));
+    dialog.set_response_appearance("review", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("review"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
@@ -1541,8 +1574,10 @@ fn present_stash_duplicate_dialog(
                             git::StashKeepAll::Newest
                         } else if current.is_active() {
                             git::StashKeepAll::Current
-                        } else {
+                        } else if stashed.is_active() {
                             git::StashKeepAll::Stashed
+                        } else {
+                            git::StashKeepAll::Newest
                         };
                         let map = git::resolutions_from_keep_all(&preview, rule);
                         let Some(repo) = reload.opened_repo.borrow().clone() else {
@@ -1585,18 +1620,39 @@ fn start_stash_ab_review(
     index: usize,
     remaining: Vec<git::StashPathPreview>,
 ) {
+    if remaining.is_empty() {
+        return;
+    }
     bind_stash_compare(reload);
+    reload.preview.stash_compare.set(true);
     *reload.changes.stash_review.borrow_mut() = Some(StashReview {
         index,
+        current: None,
         remaining,
         done: std::collections::HashMap::new(),
+        armed: false,
     });
     set_stash_files_open(reload, true);
-    glib::idle_add_local_once(clone!(
-        #[strong]
-        reload,
-        move || show_next_stash_compare(&reload)
-    ));
+    show_next_stash_compare(reload);
+    glib::timeout_add_local_once(
+        std::time::Duration::from_millis(200),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if let Some(session) = reload.changes.stash_review.borrow_mut().as_mut() {
+                    session.armed = true;
+                }
+                if let Some(session) = reload.changes.stash_review.borrow().as_ref() {
+                    if let Some(current) = session.current.as_ref() {
+                        if let git::StashPathKind::Diverge { suggested, .. } = current.kind {
+                            reload.preview.set_stash_keep_visible(true, suggested);
+                        }
+                    }
+                }
+            }
+        ),
+    );
 }
 
 fn show_next_stash_compare(reload: &HistoryReload) {
@@ -1606,7 +1662,13 @@ fn show_next_stash_compare(reload: &HistoryReload) {
     let finished = {
         let mut guard = reload.changes.stash_review.borrow_mut();
         match guard.as_mut() {
-            Some(session) if session.remaining.is_empty() => {
+            Some(session)
+                if stash_review_should_apply(
+                    session.current.is_some(),
+                    session.remaining.len(),
+                    session.done.len(),
+                ) =>
+            {
                 let index = session.index;
                 let map = std::mem::take(&mut session.done);
                 *guard = None;
@@ -1620,12 +1682,20 @@ fn show_next_stash_compare(reload: &HistoryReload) {
         apply_stash_pop_resolved(reload, &repo, index, map);
         return;
     }
-    let (stash_index, next) = {
+    let (stash_index, next, armed) = {
         let mut guard = reload.changes.stash_review.borrow_mut();
         let Some(session) = guard.as_mut() else {
             return;
         };
-        (session.index, session.remaining.remove(0))
+        if session.current.is_some() {
+            return;
+        }
+        if session.remaining.is_empty() {
+            return;
+        }
+        let next = session.remaining.remove(0);
+        session.current = Some(next.clone());
+        (session.index, next, session.armed)
     };
     let (suggested, stash_unix, worktree_unix) = match next.kind {
         git::StashPathKind::Diverge {
@@ -1634,6 +1704,12 @@ fn show_next_stash_compare(reload: &HistoryReload) {
             worktree_unix,
         } => (suggested, stash_unix, worktree_unix),
         _ => {
+            {
+                let mut guard = reload.changes.stash_review.borrow_mut();
+                if let Some(session) = guard.as_mut() {
+                    session.current = None;
+                }
+            }
             show_next_stash_compare(reload);
             return;
         }
@@ -1647,6 +1723,7 @@ fn show_next_stash_compare(reload: &HistoryReload) {
                 &format_commit_time(worktree_unix),
                 suggested,
             );
+            reload.preview.set_stash_keep_visible(armed, suggested);
             highlight_stash_file(&reload.changes.stashes, &next.path);
             reload.content_host.set_visible_child_name("preview");
         }
@@ -1657,17 +1734,45 @@ fn show_next_stash_compare(reload: &HistoryReload) {
 }
 
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
-    let Some(path) = reload.preview.current_path.borrow().clone() else {
-        return;
-    };
     {
         let mut session = reload.changes.stash_review.borrow_mut();
         let Some(session) = session.as_mut() else {
             return;
         };
-        session.done.insert(path, keep);
+        if !stash_review_keep_allowed(session.armed, session.current.is_some()) {
+            return;
+        }
+        let Some(current) = session.current.take() else {
+            return;
+        };
+        session.done.insert(current.path, keep);
     }
     show_next_stash_compare(reload);
+}
+
+/// Apply the stash only after every on-screen file has an explicit Keep.
+#[must_use]
+fn stash_review_should_apply(has_current: bool, remaining: usize, decided: usize) -> bool {
+    !has_current && remaining == 0 && decided > 0
+}
+
+#[must_use]
+fn stash_review_keep_allowed(armed: bool, has_current: bool) -> bool {
+    armed && has_current
+}
+
+/// Live Git refresh must not dismiss Stashed vs Latest.
+#[must_use]
+pub(crate) fn stash_review_holds_from_flags(stash_compare: bool, has_session: bool) -> bool {
+    stash_compare || has_session
+}
+
+#[must_use]
+pub(crate) fn stash_review_holds_preview(reload: &HistoryReload) -> bool {
+    stash_review_holds_from_flags(
+        reload.preview.stash_compare.get(),
+        reload.changes.stash_review.borrow().is_some(),
+    )
 }
 
 fn highlight_stash_file(list: &gtk::ListBox, path: &str) {
@@ -2023,6 +2128,9 @@ pub(crate) fn show_change_sides(
     side: git::StatusSide,
     row: &gtk::ListBoxRow,
 ) {
+    if stash_review_holds_preview(reload) {
+        return;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
@@ -2374,6 +2482,21 @@ mod discard_copy_tests {
         assert!(stash_duplicate_body(3).contains("3 files"));
         assert!(stash_duplicate_file_body("note.txt", git::KeepSide::Current).contains("current"));
         assert!(stash_drop_body().contains("cannot be undone"));
+    }
+
+    #[test]
+    fn stash_review_apply_and_keep_predicates() {
+        assert!(!stash_review_should_apply(false, 0, 0));
+        assert!(!stash_review_should_apply(true, 0, 1));
+        assert!(!stash_review_should_apply(false, 1, 1));
+        assert!(stash_review_should_apply(false, 0, 1));
+        assert!(!stash_review_keep_allowed(false, true));
+        assert!(!stash_review_keep_allowed(true, false));
+        assert!(stash_review_keep_allowed(true, true));
+        assert!(!stash_review_holds_from_flags(false, false));
+        assert!(stash_review_holds_from_flags(true, false));
+        assert!(stash_review_holds_from_flags(false, true));
+        assert!(stash_review_holds_from_flags(true, true));
     }
 
     #[test]

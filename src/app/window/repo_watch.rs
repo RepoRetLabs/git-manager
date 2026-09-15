@@ -450,7 +450,9 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
         };
         match commits {
             Ok(commits) => {
-                reload.preview.show_none();
+                if !stash_review_holds_preview(reload) {
+                    reload.preview.show_none();
+                }
                 replace_rows(&commits, reload);
                 reload.history_ready.set(true);
             }

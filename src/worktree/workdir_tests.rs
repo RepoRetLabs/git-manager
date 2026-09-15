@@ -109,11 +109,13 @@ fn repo_switch_captures_and_restores_view() {
     assert!(WINDOW.contains("history_rows_needed"));
     assert!(WINDOW.contains("pending_status"));
     let reset = WINDOW.find("fn reset_repo_view").expect("reset_repo_view");
-    let reset_body = &WINDOW[reset..reset + 900];
+    let reset_body = &WINDOW[reset..reset + 1200];
     assert!(
         reset_body.contains("editor") && reset_body.contains("show_none"),
         "repo switch must drop the previous worktree buffer"
     );
+    assert!(reset_body.contains("stash_review.replace(None)"));
+    assert!(reset_body.contains("clear_stash_compare_chrome"));
 }
 
 #[test]

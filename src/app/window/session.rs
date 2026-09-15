@@ -294,8 +294,10 @@ pub(crate) struct ConflictsPane {
 #[derive(Clone, Debug)]
 pub(crate) struct StashReview {
     pub(crate) index: usize,
+    pub(crate) current: Option<git::StashPathPreview>,
     pub(crate) remaining: Vec<git::StashPathPreview>,
     pub(crate) done: std::collections::HashMap<String, git::KeepSide>,
+    pub(crate) armed: bool,
 }
 
 /// Changes mode: status lists + commit composer.

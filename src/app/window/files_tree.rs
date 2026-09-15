@@ -63,6 +63,8 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     if let Some(row) = reload.selected_file.borrow_mut().take() {
         row.remove_css_class("selected");
     }
+    reload.changes.stash_review.replace(None);
+    reload.preview.clear_stash_compare_chrome();
     reload.preview.show_none();
     reload
         .editor
@@ -121,6 +123,8 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     if let Some(row) = reload.selected_file.borrow_mut().take() {
         row.remove_css_class("selected");
     }
+    reload.changes.stash_review.replace(None);
+    reload.preview.clear_stash_compare_chrome();
     reload.preview.show_none();
     reload
         .editor

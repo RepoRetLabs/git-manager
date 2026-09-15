@@ -287,16 +287,27 @@ impl PreviewPane {
         self.after_when.set_label(latest_when);
         self.before_when.set_visible(!stashed_when.is_empty());
         self.after_when.set_visible(!latest_when.is_empty());
-        self.keep_stashed.set_visible(true);
-        self.keep_latest.set_visible(true);
+        self.set_stash_keep_visible(false, suggested);
+    }
+
+    pub(crate) fn set_stash_keep_visible(&self, on: bool, suggested: git::KeepSide) {
+        self.keep_stashed.set_visible(on);
+        self.keep_latest.set_visible(on);
+        self.keep_stashed.set_sensitive(on);
+        self.keep_latest.set_sensitive(on);
+        self.keep_stashed.set_can_target(on);
+        self.keep_latest.set_can_target(on);
+        self.keep_stashed.remove_css_class("stash-keep-suggested");
+        self.keep_latest.remove_css_class("stash-keep-suggested");
+        if !on {
+            return;
+        }
         match suggested {
             git::KeepSide::Stashed => {
                 self.keep_stashed.add_css_class("stash-keep-suggested");
-                self.keep_latest.remove_css_class("stash-keep-suggested");
             }
             git::KeepSide::Current => {
                 self.keep_latest.add_css_class("stash-keep-suggested");
-                self.keep_stashed.remove_css_class("stash-keep-suggested");
             }
         }
     }
@@ -305,10 +316,7 @@ impl PreviewPane {
         self.stash_compare.set(false);
         self.before_when.set_visible(false);
         self.after_when.set_visible(false);
-        self.keep_stashed.set_visible(false);
-        self.keep_latest.set_visible(false);
-        self.keep_stashed.remove_css_class("stash-keep-suggested");
-        self.keep_latest.remove_css_class("stash-keep-suggested");
+        self.set_stash_keep_visible(false, git::KeepSide::Current);
     }
 
     pub(crate) fn set_time_machine_chrome(
