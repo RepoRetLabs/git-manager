@@ -961,6 +961,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("git::inspect_stash_pop"));
     assert!(WINDOW.contains("git::stash_pop_resolved"));
     assert!(WINDOW.contains("fn present_stash_duplicate_dialog"));
+    assert!(WINDOW.contains("fn start_stash_ab_review"));
+    assert!(WINDOW.contains("set_stash_compare_chrome"));
+    assert!(WINDOW.contains("Keep stashed"));
+    assert!(WINDOW.contains("Keep latest"));
+    assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("git::stash_drop"));
     assert!(WINDOW.contains("git::list_stashes"));
     assert!(WINDOW.contains("fn confirm_stash_save"));

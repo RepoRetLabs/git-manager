@@ -20,7 +20,11 @@ pub enum StashPathKind {
     /// Same bytes as the worktree. Unstash skips the write.
     Identical,
     /// Different bytes. `suggested` is the newer copy.
-    Diverge { suggested: KeepSide },
+    Diverge {
+        suggested: KeepSide,
+        stash_unix: i64,
+        worktree_unix: i64,
+    },
 }
 
 /// One path in a stash compared to the current worktree.
@@ -167,6 +171,34 @@ pub fn stash_save(repo_path: &Path, message: &str) -> Result<String, git2::Error
     Ok(oid.to_string())
 }
 
+/// Stashed blob (Before) versus current worktree (After / Latest).
+pub fn load_stash_vs_worktree_sides(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+) -> Result<FileSides, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let tree = commit.tree()?;
+    let rel = worktree_rel(&repo, Path::new(file))?;
+    let (stash_bin, stash_text) = match blob_bytes_at(&repo, &tree, &rel)? {
+        Some(bytes) if bytes.contains(&0) => (true, None),
+        Some(bytes) => (false, Some(String::from_utf8_lossy(&bytes).into_owned())),
+        None => (false, None),
+    };
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let (wt_bin, wt_text) = worktree_text(workdir, &rel)?;
+    Ok(FileSides {
+        path: rel.to_string_lossy().into_owned(),
+        old_text: stash_text,
+        new_text: wt_text,
+        binary: stash_bin || wt_bin,
+    })
+}
+
 /// Before/after text for one path in a stash (first parent vs stash tree).
 pub fn load_stash_file_sides(
     repo_path: &Path,
@@ -213,6 +245,8 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
                     .unwrap_or(0);
                 StashPathKind::Diverge {
                     suggested: suggested_keep(stash_unix, worktree_unix),
+                    stash_unix,
+                    worktree_unix,
                 }
             }
         };
@@ -246,7 +280,7 @@ pub fn stash_pop_resolved(
             StashPathKind::Apply => {
                 write_stash_blob(&repo, workdir, &tree, rel)?;
             }
-            StashPathKind::Diverge { suggested } => {
+            StashPathKind::Diverge { suggested, .. } => {
                 let keep = resolutions.get(&path.path).copied().unwrap_or(suggested);
                 if keep == KeepSide::Stashed {
                     write_stash_blob(&repo, workdir, &tree, rel)?;
@@ -267,7 +301,7 @@ pub fn resolutions_from_keep_all(
 ) -> HashMap<String, KeepSide> {
     let mut map = HashMap::new();
     for path in &preview.paths {
-        if let StashPathKind::Diverge { suggested } = path.kind {
+        if let StashPathKind::Diverge { suggested, .. } = path.kind {
             let keep = match rule {
                 StashKeepAll::Newest => suggested,
                 StashKeepAll::Current => KeepSide::Current,

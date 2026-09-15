@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
-    TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
+    AdjustmentExt, BoxExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt,
+    TextBufferExt, TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -81,7 +81,7 @@ impl PreviewPane {
         });
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
-        if !self.time_machine.get() {
+        if !self.time_machine.get() && !self.stash_compare.get() {
             self.reset_diff_titles();
             self.version_bar.set_visible(false);
         }
@@ -266,6 +266,49 @@ impl PreviewPane {
         self.after_title.set_label("After");
         self.sync_change_only_check();
         self.change_only.set_visible(true);
+        self.clear_stash_compare_chrome();
+    }
+
+    pub(crate) fn set_stash_compare_chrome(
+        &self,
+        stashed_when: &str,
+        latest_when: &str,
+        suggested: git::KeepSide,
+    ) {
+        self.stash_compare.set(true);
+        self.time_machine.set(false);
+        self.version_bar.set_visible(false);
+        self.hunk.toggle.set_visible(false);
+        self.hide_hunk_nav();
+        self.before_title.set_visible(true);
+        self.before_title.set_label("Stashed");
+        self.after_title.set_label("Latest");
+        self.before_when.set_label(stashed_when);
+        self.after_when.set_label(latest_when);
+        self.before_when.set_visible(!stashed_when.is_empty());
+        self.after_when.set_visible(!latest_when.is_empty());
+        self.keep_stashed.set_visible(true);
+        self.keep_latest.set_visible(true);
+        match suggested {
+            git::KeepSide::Stashed => {
+                self.keep_stashed.add_css_class("suggested-action");
+                self.keep_latest.remove_css_class("suggested-action");
+            }
+            git::KeepSide::Current => {
+                self.keep_latest.add_css_class("suggested-action");
+                self.keep_stashed.remove_css_class("suggested-action");
+            }
+        }
+    }
+
+    pub(crate) fn clear_stash_compare_chrome(&self) {
+        self.stash_compare.set(false);
+        self.before_when.set_visible(false);
+        self.after_when.set_visible(false);
+        self.keep_stashed.set_visible(false);
+        self.keep_latest.set_visible(false);
+        self.keep_stashed.remove_css_class("suggested-action");
+        self.keep_latest.remove_css_class("suggested-action");
     }
 
     pub(crate) fn set_time_machine_chrome(
@@ -592,8 +635,32 @@ pub(crate) fn build_preview_pane(
     preview_diff_tools.set_valign(gtk::Align::Center);
     preview_diff_tools.append(&change_only);
     preview_diff_tools.append(&hunk.toggle);
+    let before_when = gtk::Label::builder()
+        .css_classes(["caption", "dim-label"])
+        .visible(false)
+        .build();
+    let after_when = gtk::Label::builder()
+        .css_classes(["caption", "dim-label"])
+        .visible(false)
+        .build();
+    let keep_stashed = gtk::Button::builder()
+        .label("Keep stashed")
+        .valign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .visible(false)
+        .build();
+    keep_stashed.update_property(&[gtk::accessible::Property::Label("Keep stashed")]);
+    let keep_latest = gtk::Button::builder()
+        .label("Keep latest")
+        .valign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .visible(false)
+        .build();
+    keep_latest.update_property(&[gtk::accessible::Property::Label("Keep latest")]);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
+    after_trailing.append(&keep_stashed);
+    after_trailing.append(&keep_latest);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
@@ -610,6 +677,8 @@ pub(crate) fn build_preview_pane(
     let header_heights = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     header_heights.add_widget(&before_header);
     header_heights.add_widget(&after_header);
+    before_header.insert_child_after(&before_when, Some(&before_title));
+    after_header.insert_child_after(&after_when, Some(&after_title));
     bind_preview_scroll(&before_scroll, &after_scroll);
     connect_preview_height_align(
         &before_view,
@@ -670,6 +739,11 @@ pub(crate) fn build_preview_pane(
         hunk,
         before_title,
         after_title,
+        before_when,
+        after_when,
+        keep_stashed,
+        keep_latest,
+        stash_compare: Rc::new(Cell::new(false)),
         version_bar,
         version_prev,
         version_next,

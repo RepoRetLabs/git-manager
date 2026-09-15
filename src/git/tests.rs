@@ -2734,7 +2734,8 @@ fn inspect_stash_pop_marks_identical_and_diverge() {
     assert!(matches!(
         diverge.paths[0].kind,
         StashPathKind::Diverge {
-            suggested: KeepSide::Current
+            suggested: KeepSide::Current,
+            ..
         }
     ));
 }
@@ -2813,6 +2814,22 @@ fn stash_pop_resolved_writes_missing_and_skips_identical() {
         std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
         "changed\n"
     );
+}
+
+#[test]
+fn load_stash_vs_worktree_sides_is_stashed_then_latest() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    std::fs::write(tmp.path().join("note.txt"), "newer\n").expect("newer");
+    let sides = load_stash_vs_worktree_sides(tmp.path(), 0, "note.txt").expect("sides");
+    assert_eq!(sides.old_text.as_deref(), Some("changed\n"));
+    assert_eq!(sides.new_text.as_deref(), Some("newer\n"));
+    assert!(!sides.binary);
 }
 
 #[test]

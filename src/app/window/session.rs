@@ -35,6 +35,11 @@ pub(crate) struct PreviewPane {
     pub(crate) hunk: HunkNav,
     pub(crate) before_title: gtk::Label,
     pub(crate) after_title: gtk::Label,
+    pub(crate) before_when: gtk::Label,
+    pub(crate) after_when: gtk::Label,
+    pub(crate) keep_stashed: gtk::Button,
+    pub(crate) keep_latest: gtk::Button,
+    pub(crate) stash_compare: Rc<Cell<bool>>,
     pub(crate) version_bar: gtk::Box,
     pub(crate) version_prev: gtk::Button,
     pub(crate) version_next: gtk::Button,
@@ -285,6 +290,14 @@ pub(crate) struct ConflictsPane {
     pub(crate) last_sides: Rc<RefCell<Option<git::ConflictSides>>>,
 }
 
+/// Pending Unstash A/B review of diverging paths.
+#[derive(Clone, Debug)]
+pub(crate) struct StashReview {
+    pub(crate) index: usize,
+    pub(crate) remaining: Vec<git::StashPathPreview>,
+    pub(crate) done: std::collections::HashMap<String, git::KeepSide>,
+}
+
 /// Changes mode: status lists + commit composer.
 #[derive(Clone)]
 pub(crate) struct ChangesPane {
@@ -309,6 +322,8 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_files_bound: Rc<Cell<bool>>,
     pub(crate) stash_files_syncing: Rc<Cell<bool>>,
     pub(crate) stash_current: Rc<RefCell<Option<(usize, String)>>>,
+    pub(crate) stash_review: Rc<RefCell<Option<StashReview>>>,
+    pub(crate) stash_compare_bound: Rc<Cell<bool>>,
     pub(crate) undo_commit: gtk::Button,
     pub(crate) undo_commit_clean: gtk::Button,
     pub(crate) undo_bound: Rc<Cell<bool>>,
