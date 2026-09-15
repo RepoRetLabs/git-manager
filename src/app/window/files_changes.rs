@@ -1260,7 +1260,7 @@ fn stash_file_row(
     box_.append(&name);
     let restore = compact_change_button(
         gtk::Button::builder()
-            .icon_name("document-revert-rtl-symbolic")
+            .icon_name("document-revert-symbolic")
             .valign(gtk::Align::Center)
             .has_frame(false)
             .tooltip_text("Unstash")

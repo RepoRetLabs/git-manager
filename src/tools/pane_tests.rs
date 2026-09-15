@@ -984,6 +984,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-file"));
     assert!(WINDOW.contains("change-stash-unstash"));
+    assert!(WINDOW.contains("document-revert-symbolic"));
     assert!(WINDOW.contains("change-stash-drop"));
     assert!(WINDOW.contains("stash_current"));
     assert!(WINDOW.contains("git::load_stash_file_sides"));

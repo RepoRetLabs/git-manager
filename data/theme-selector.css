@@ -321,7 +321,11 @@ list.changes-files > row.commit-file button.change-stash-drop {
 list.changes-files > row.commit-file button.change-discard,
 list.changes-files > row.commit-file button.change-discard:hover,
 list.changes-files > row.commit-file button.change-discard:active,
-list.changes-files > row.commit-file button.change-discard > image {
+list.changes-files > row.commit-file button.change-discard > image,
+list.changes-files > row.commit-file button.change-stash-drop,
+list.changes-files > row.commit-file button.change-stash-drop:hover,
+list.changes-files > row.commit-file button.change-stash-drop:active,
+list.changes-files > row.commit-file button.change-stash-drop > image {
   color: @destructive_color;
 }
 

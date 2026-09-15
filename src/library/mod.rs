@@ -734,6 +734,7 @@ mod tests {
             "mail-reply-sender-symbolic.svg",
             "edit-clear-all-symbolic.svg",
             "document-revert-rtl-symbolic.svg",
+            "document-revert-symbolic.svg",
         ] {
             let path = actions.join(name);
             assert!(path.is_file(), "vendored icon missing: {}", path.display());
