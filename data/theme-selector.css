@@ -329,6 +329,21 @@ list.changes-files > row.commit-file button.change-stash-drop > image {
   color: @destructive_color;
 }
 
+button.change-stash,
+button.change-stash:hover,
+button.change-stash:active,
+button.change-stash image.change-stash-icon,
+list.changes-files > row.commit-file button.change-stash-path,
+list.changes-files > row.commit-file button.change-stash-path:hover,
+list.changes-files > row.commit-file button.change-stash-path:active,
+list.changes-files > row.commit-file button.change-stash-path > image,
+list.changes-files > row.commit-file button.change-stash-unstash,
+list.changes-files > row.commit-file button.change-stash-unstash:hover,
+list.changes-files > row.commit-file button.change-stash-unstash:active,
+list.changes-files > row.commit-file button.change-stash-unstash > image {
+  color: @warning_color;
+}
+
 button.change-stage-all {
   min-height: 0;
   min-width: 0;
