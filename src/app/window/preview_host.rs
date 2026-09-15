@@ -291,12 +291,12 @@ impl PreviewPane {
         self.keep_latest.set_visible(true);
         match suggested {
             git::KeepSide::Stashed => {
-                self.keep_stashed.add_css_class("suggested-action");
-                self.keep_latest.remove_css_class("suggested-action");
+                self.keep_stashed.add_css_class("stash-keep-suggested");
+                self.keep_latest.remove_css_class("stash-keep-suggested");
             }
             git::KeepSide::Current => {
-                self.keep_latest.add_css_class("suggested-action");
-                self.keep_stashed.remove_css_class("suggested-action");
+                self.keep_latest.add_css_class("stash-keep-suggested");
+                self.keep_stashed.remove_css_class("stash-keep-suggested");
             }
         }
     }
@@ -307,8 +307,8 @@ impl PreviewPane {
         self.after_when.set_visible(false);
         self.keep_stashed.set_visible(false);
         self.keep_latest.set_visible(false);
-        self.keep_stashed.remove_css_class("suggested-action");
-        self.keep_latest.remove_css_class("suggested-action");
+        self.keep_stashed.remove_css_class("stash-keep-suggested");
+        self.keep_latest.remove_css_class("stash-keep-suggested");
     }
 
     pub(crate) fn set_time_machine_chrome(

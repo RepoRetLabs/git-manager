@@ -963,6 +963,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_stash_duplicate_dialog"));
     assert!(WINDOW.contains("fn start_stash_ab_review"));
     assert!(WINDOW.contains("set_stash_compare_chrome"));
+    assert!(WINDOW.contains("stash-keep-suggested"));
+    assert!(!WINDOW.contains("keep_latest.add_css_class(\"suggested-action\")"));
+    let start_ab = WINDOW
+        .find("fn start_stash_ab_review")
+        .expect("start_stash_ab_review");
+    let start_body = &WINDOW[start_ab..start_ab + 700];
+    assert!(start_body.contains("idle_add_local_once"));
     assert!(WINDOW.contains("Keep stashed"));
     assert!(WINDOW.contains("Keep latest"));
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));

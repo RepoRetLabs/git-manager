@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::gio;
+use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
@@ -1533,15 +1534,15 @@ fn present_stash_duplicate_dialog(
             current,
             #[strong]
             stashed,
-            move |dialog, response| {
+            move |_dialog, response| {
                 match response {
                     "unstash" => {
-                        let rule = if stashed.is_active() {
-                            git::StashKeepAll::Stashed
+                        let rule = if newest.is_active() {
+                            git::StashKeepAll::Newest
                         } else if current.is_active() {
                             git::StashKeepAll::Current
                         } else {
-                            git::StashKeepAll::Newest
+                            git::StashKeepAll::Stashed
                         };
                         let map = git::resolutions_from_keep_all(&preview, rule);
                         let Some(repo) = reload.opened_repo.borrow().clone() else {
@@ -1591,7 +1592,11 @@ fn start_stash_ab_review(
         done: std::collections::HashMap::new(),
     });
     set_stash_files_open(reload, true);
-    show_next_stash_compare(reload);
+    glib::idle_add_local_once(clone!(
+        #[strong]
+        reload,
+        move || show_next_stash_compare(&reload)
+    ));
 }
 
 fn show_next_stash_compare(reload: &HistoryReload) {
@@ -1635,6 +1640,7 @@ fn show_next_stash_compare(reload: &HistoryReload) {
     };
     match git::load_stash_vs_worktree_sides(&repo, stash_index, &next.path) {
         Ok(sides) => {
+            reload.preview.stash_compare.set(true);
             reload.preview.show_sides(&sides);
             reload.preview.set_stash_compare_chrome(
                 &format_commit_time(stash_unix),

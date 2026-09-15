@@ -418,6 +418,11 @@ list.changes-files > row.commit-file.selected .commit-file-name {
   background-color: alpha(@theme_fg_color, 0.12);
 }
 
+button.pill.stash-keep-suggested {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
 
 
 .preview-hunk-nav {
