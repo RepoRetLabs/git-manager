@@ -716,7 +716,8 @@ fn t3_tabs_row_is_switcher_only() {
         "tree actions must not share the Files|GitHub|History row"
     );
     assert!(body.contains("files_page.append(&tree_actions)"));
-    assert!(body.contains("commits_page.append(&composer)"));
+    assert!(body.contains("changes_page.append(&composer)"));
+    assert!(!body.contains("commits_page.append(&composer)"));
     assert!(body.contains("tabs.append(&tab_history)"));
     assert!(body.contains("tabs.set_homogeneous(true)"));
     assert!(body.contains("workdir::TAB_FILES"));

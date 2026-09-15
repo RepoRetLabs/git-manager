@@ -432,10 +432,15 @@ pub(crate) fn build_changes_pane(
         .css_classes(["history-scroll"])
         .child(&stash_wrap)
         .build();
+    let changes_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    changes_page.set_vexpand(true);
+    changes_page.set_hexpand(true);
+    changes_page.append(&lists_scroll);
+    changes_page.append(&composer);
     let stash_files_stack = gtk::Stack::new();
     stash_files_stack.set_vexpand(true);
     stash_files_stack.set_hexpand(true);
-    stash_files_stack.add_named(&lists_scroll, Some("changes"));
+    stash_files_stack.add_named(&changes_page, Some("changes"));
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     stash_files_stack.set_visible_child_name("changes");
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -443,7 +448,6 @@ pub(crate) fn build_changes_pane(
     commits_page.set_hexpand(true);
     commits_page.append(&stash_files_stack);
     commits_page.append(&undo_bar);
-    commits_page.append(&composer);
 
     let history_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     history_page.set_vexpand(true);
@@ -875,7 +879,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     update_commit_sensitive(reload, status);
     sync_changes_pending_dot(reload, !status.is_clean());
     if !in_changes {
-        reload.changes.composer.set_visible(false);
+        sync_composer_visible(reload, Some(status));
         reload.changes.last.replace(Some(status.clone()));
         maybe_live_sidebar_switch(reload);
         return;
@@ -1088,12 +1092,22 @@ pub(crate) fn stash_files_view_open(reload: &HistoryReload) -> bool {
     reload.changes.stash_files_open.get()
 }
 
+pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) {
+    let github = reload.sidebar_mode.get() == git::SidebarMode::Changes
+        && reload.changes.tab.get() == workdir::RepoTab::Commits;
+    let show = github
+        && !stash_files_view_open(reload)
+        && status.is_some_and(|status| !status.has_conflicts() && !status.is_clean());
+    reload.changes.composer.set_visible(show);
+}
+
 fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
-    if stash_files_view_open(reload) || reload.changes.stash_review.borrow().is_some() {
+    if reload.changes.stash_review.borrow().is_some() {
         let n = listbox_len(&reload.changes.stashes);
         update_stash_files_count(reload, n);
         return n;
     }
+    let keep = reload.changes.stash_current.borrow().clone();
     let repo = reload.opened_repo.borrow().clone();
     let entries = match repo.as_deref() {
         Some(path) => match git::list_stashes(path) {
@@ -1122,13 +1136,50 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
             files += 1;
         }
     }
+    if let Some((index, path)) = keep {
+        if stash_list_has_path(&reload.changes.stashes, &path) {
+            reload
+                .changes
+                .stash_current
+                .replace(Some((index, path.clone())));
+            highlight_stash_file(&reload.changes.stashes, &path);
+        }
+    }
     let can_stash = status.staged_count() > 0 && !status.has_conflicts();
     reload.changes.stash_save.set_visible(can_stash);
     update_stash_files_count(reload, files);
     if files == 0 {
-        set_stash_files_open(reload, false);
+        leave_stash_files_view(reload);
     }
     files
+}
+
+fn stash_list_has_path(list: &gtk::ListBox, path: &str) -> bool {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if stash_row_matches_path(&row, path) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn leave_stash_files_view(reload: &HistoryReload) {
+    let open = stash_files_view_open(reload);
+    let reviewing = reload.changes.stash_review.borrow().is_some();
+    if !open && !reviewing {
+        return;
+    }
+    reload.changes.stash_review.replace(None);
+    reload.changes.stash_review_continue.set(false);
+    reload.preview.clear_stash_compare_chrome();
+    if open {
+        set_stash_files_open(reload, false);
+    }
+    if let Some(status) = reload.changes.last.borrow().clone() {
+        sync_changes_layout(reload, &status, false);
+    }
 }
 
 fn update_stash_files_count(reload: &HistoryReload, n: usize) {
@@ -1160,11 +1211,11 @@ fn set_stash_files_open(reload: &HistoryReload, on: bool) {
         .stash_files_stack
         .set_visible_child_name(if on { "stashed" } else { "changes" });
     if on {
-        reload.changes.composer.set_visible(false);
         reload.preview.clear_hunk_chrome();
     } else {
         reload.changes.stash_current.replace(None);
     }
+    sync_composer_visible(reload, reload.changes.last.borrow().as_ref());
 }
 
 fn bind_stash_files(reload: &HistoryReload) {
@@ -2077,7 +2128,7 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
             }
         };
         if entries.is_empty() {
-            reload.changes.stash_review_continue.set(false);
+            leave_stash_files_view(reload);
             return;
         }
         let preview = match git::inspect_stash_pop(&repo, 0) {

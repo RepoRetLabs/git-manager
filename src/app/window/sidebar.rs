@@ -1158,7 +1158,7 @@ pub(crate) fn sync_changes_layout(
             .set_transition_type(gtk::StackTransitionType::None);
     }
     if status.has_conflicts() {
-        reload.changes.composer.set_visible(false);
+        sync_composer_visible(reload, Some(status));
         reload.changes.tab_bar.set_visible(false);
         let already = reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard");
         reload.sidebar_stack.set_visible_child_name("wizard");
@@ -1172,14 +1172,14 @@ pub(crate) fn sync_changes_layout(
     reload.sidebar_stack.set_visible_child_name("changes");
     reload.changes.tab_bar.set_visible(true);
     if reload.changes.tab.get() == workdir::RepoTab::Repository {
-        reload.changes.composer.set_visible(false);
+        sync_composer_visible(reload, Some(status));
         show_repository_editor(reload);
         sync_changes_file_actions(reload);
         return;
     }
     reload.content_host.set_visible_child_name("preview");
+    sync_composer_visible(reload, Some(status));
     if stash_files_view_open(reload) {
-        reload.changes.composer.set_visible(false);
         sync_changes_file_actions(reload);
         return;
     }
@@ -1189,7 +1189,6 @@ pub(crate) fn sync_changes_layout(
             return;
         }
         reload.changes.current.replace(None);
-        reload.changes.composer.set_visible(false);
         reload.preview.set_empty_copy(
             "No local changes",
             "The working tree matches the current commit.",
@@ -1198,7 +1197,6 @@ pub(crate) fn sync_changes_layout(
         sync_changes_file_actions(reload);
         return;
     }
-    reload.changes.composer.set_visible(true);
     reload.preview.set_empty_copy(
         "Select a file",
         "Choose a path in the sidebar to compare before and after.",

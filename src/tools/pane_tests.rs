@@ -1094,23 +1094,38 @@ fn github_tab_stash_is_confirmed() {
     assert!(stack_body.contains("\"clean\""));
     assert!(stack_body.contains("\"work\""));
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
-    let wrap_body = &WINDOW[wrap..wrap + 1800];
+    let wrap_body = &WINDOW[wrap..wrap + 2200];
     assert!(wrap_body.contains("update_stash_files_count"));
-    assert!(wrap_body.contains("stash_files_view_open"));
+    assert!(wrap_body.contains("stash_review.borrow().is_some()"));
+    assert!(wrap_body.contains("leave_stash_files_view"));
+    assert!(wrap_body.contains("stash_current"));
     assert!(wrap_body.contains("staged_count() > 0"));
     assert!(WINDOW.contains("Stashed files"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
+    assert!(WINDOW.contains("fn leave_stash_files_view"));
+    assert!(WINDOW.contains("fn sync_composer_visible"));
     assert!(WINDOW.contains("stash_files_stack"));
+    assert!(WINDOW.contains("changes_page.append(&composer)"));
+    assert!(!WINDOW.contains("commits_page.append(&composer)"));
+    let composer_sync = WINDOW
+        .find("pub(crate) fn sync_composer_visible")
+        .expect("sync_composer_visible");
+    let composer_body = &WINDOW[composer_sync..composer_sync + 700];
+    assert!(composer_body.contains("stash_files_view_open"));
+    assert!(composer_body.contains("RepoTab::Commits"));
+    assert!(!composer_body.contains("set_visible(true)"));
     let open = WINDOW
         .find("fn set_stash_files_open")
         .expect("set_stash_files_open");
-    let open_body = &WINDOW[open..open + 700];
-    assert!(open_body.contains("composer.set_visible(false)"));
+    let open_body = &WINDOW[open..open + 800];
+    assert!(open_body.contains("sync_composer_visible"));
     let layout = WINDOW
         .find("pub(crate) fn sync_changes_layout")
         .expect("sync_changes_layout");
     let layout_body = &WINDOW[layout..layout + 2200];
     assert!(layout_body.contains("stash_files_view_open"));
+    assert!(layout_body.contains("sync_composer_visible"));
+    assert!(!layout_body.contains("composer.set_visible(true)"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")
         .expect("restore_change_preview");
