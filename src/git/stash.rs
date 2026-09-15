@@ -232,13 +232,15 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
             continue;
         }
         let stash_bytes = blob_bytes_at(&repo, &tree, &rel)?;
-        let parent_bytes = match commit.parent(0) {
-            Ok(parent) => match parent.tree() {
-                Ok(parent_tree) => blob_bytes_at(&repo, &parent_tree, &rel)?,
-                Err(_) => None,
-            },
-            Err(_) => None,
-        };
+        let parent_bytes = tree_blob_at(&repo, commit.parent(0).ok().as_ref(), &rel)?;
+        let head_bytes = tree_blob_at(
+            &repo,
+            repo.head()
+                .ok()
+                .and_then(|head| head.peel_to_commit().ok())
+                .as_ref(),
+            &rel,
+        )?;
         let abs = workdir.join(&rel);
         let kind = if !abs.is_file() {
             StashPathKind::Apply
@@ -247,7 +249,9 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
                 std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
             if Some(worktree_bytes.as_slice()) == stash_bytes.as_deref() {
                 StashPathKind::Identical
-            } else if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref() {
+            } else if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref()
+                || Some(worktree_bytes.as_slice()) == head_bytes.as_deref()
+            {
                 StashPathKind::Apply
             } else {
                 let worktree_unix = std::fs::metadata(&abs)
@@ -337,6 +341,20 @@ pub fn unstash_all(repo_path: &Path, rule: StashKeepAll) -> Result<usize, git2::
         applied += 1;
     }
     Ok(applied)
+}
+
+fn tree_blob_at(
+    repo: &git2::Repository,
+    commit: Option<&git2::Commit<'_>>,
+    rel: &Path,
+) -> Result<Option<Vec<u8>>, git2::Error> {
+    let Some(commit) = commit else {
+        return Ok(None);
+    };
+    match commit.tree() {
+        Ok(tree) => blob_bytes_at(repo, &tree, rel),
+        Err(_) => Ok(None),
+    }
 }
 
 fn blob_bytes_at(

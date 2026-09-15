@@ -2821,6 +2821,36 @@ fn stash_pop_resolved_writes_missing_and_skips_identical() {
 }
 
 #[test]
+fn inspect_stash_pop_dir_peers_matching_head_are_apply() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::create_dir_all(tmp.path().join("src")).expect("dir");
+    std::fs::write(tmp.path().join("src/a.rs"), "fn a() {}\n").expect("a");
+    std::fs::write(tmp.path().join("src/b.rs"), "fn b() {}\n").expect("b");
+    stage_path(tmp.path(), Path::new("src/a.rs")).expect("stage a");
+    stage_path(tmp.path(), Path::new("src/b.rs")).expect("stage b");
+    stash_save(tmp.path(), "src pair").expect("stash");
+    let preview = inspect_stash_pop(tmp.path(), 0).expect("inspect");
+    assert!(preview.diverges().is_empty());
+    assert!(preview
+        .paths
+        .iter()
+        .all(|path| path.kind == StashPathKind::Apply));
+    let n = unstash_all(tmp.path(), StashKeepAll::Newest).expect("unstash");
+    assert_eq!(n, 1);
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("src/a.rs")).expect("a"),
+        "fn a() {}\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("src/b.rs")).expect("b"),
+        "fn b() {}\n"
+    );
+}
+
+#[test]
 fn unstash_all_pops_every_stash_newest_first() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

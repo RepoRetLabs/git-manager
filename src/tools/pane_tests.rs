@@ -1121,6 +1121,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(wrap_body.contains("stash_current"));
     assert!(wrap_body.contains("staged_count() > 0"));
     assert!(WINDOW.contains("Stashed files"));
+    assert!(WINDOW.contains(".label(\"Stashed\")"));
+    assert!(WINDOW.contains("set_measure_overlay(&count, false)"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
     assert!(WINDOW.contains("fn leave_stash_files_view"));
     assert!(WINDOW.contains("fn sync_composer_visible"));

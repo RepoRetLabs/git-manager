@@ -28,17 +28,22 @@ fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
     let count = gtk::Label::builder()
         .label("0")
         .css_classes(["stash-files-count"])
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
         .visible(false)
         .build();
-    let title = gtk::Label::new(Some("Stashed files"));
-    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    inner.set_valign(gtk::Align::Center);
-    inner.append(&title);
-    inner.append(&count);
+    let title = gtk::Label::builder()
+        .label("Stashed")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&title));
+    overlay.add_overlay(&count);
+    overlay.set_measure_overlay(&count, false);
     let button = gtk::ToggleButton::builder()
-        .child(&inner)
+        .child(&overlay)
         .has_frame(false)
-        .tooltip_text("Review stashed files")
+        .tooltip_text("Stashed files")
         .css_classes(["flat", "heading", "change-stash-files"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Stashed files")]);
@@ -1531,8 +1536,8 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
                 .set_stash_compare_chrome("", "", git::KeepSide::Current);
             reload
                 .preview
-                .set_stash_keep_visible(true, git::KeepSide::Current);
-            reload.preview.set_stash_cancel_visible(true);
+                .set_stash_keep_visible(false, git::KeepSide::Current);
+            reload.preview.set_stash_cancel_visible(false);
         }
         Err(err) => {
             reload.preview.stash_compare.set(false);
