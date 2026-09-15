@@ -1,7 +1,69 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
 use super::*;
+use std::collections::HashMap;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+/// Which copy to keep when a stashed path already exists with different bytes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KeepSide {
+    Current,
+    Stashed,
+}
+
+/// How one stash path compares to the worktree.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StashPathKind {
+    /// Not on disk. Unstash writes the blob.
+    Apply,
+    /// Same bytes as the worktree. Unstash skips the write.
+    Identical,
+    /// Different bytes. `suggested` is the newer copy.
+    Diverge { suggested: KeepSide },
+}
+
+/// One path in a stash compared to the current worktree.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StashPathPreview {
+    pub path: String,
+    pub kind: StashPathKind,
+}
+
+/// Inspect a stash before pop. Does not write.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StashPopPreview {
+    pub index: usize,
+    pub paths: Vec<StashPathPreview>,
+}
+
+impl StashPopPreview {
+    #[must_use]
+    pub fn diverges(&self) -> Vec<&StashPathPreview> {
+        self.paths
+            .iter()
+            .filter(|path| matches!(path.kind, StashPathKind::Diverge { .. }))
+            .collect()
+    }
+}
+
+/// Bulk keep rule for every diverging path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StashKeepAll {
+    Newest,
+    Current,
+    Stashed,
+}
+
+/// Newer timestamp wins. Equal times keep the current worktree file.
+#[must_use]
+pub fn suggested_keep(stash_unix: i64, worktree_unix: i64) -> KeepSide {
+    if stash_unix > worktree_unix {
+        KeepSide::Stashed
+    } else {
+        KeepSide::Current
+    }
+}
 
 /// One git2 stash. Index `0` is the latest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,6 +176,149 @@ pub fn load_stash_file_sides(
     let mut repo = open_worktree(repo_path)?;
     let oid = stash_oid(&mut repo, index)?;
     file_sides(&repo, oid, file)
+}
+
+/// Compare stash blobs to the worktree. No write.
+pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPreview, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let stash_unix = commit.time().seconds();
+    let tree = commit.tree()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let files = commit_files(&repo, oid)?;
+    let mut paths = Vec::new();
+    for file in files {
+        let rel = PathBuf::from(&file.path);
+        if rel
+            .components()
+            .any(|component| component.as_os_str() == ".git")
+        {
+            continue;
+        }
+        let stash_bytes = blob_bytes_at(&repo, &tree, &rel)?;
+        let abs = workdir.join(&rel);
+        let kind = if !abs.is_file() {
+            StashPathKind::Apply
+        } else {
+            let worktree_bytes =
+                std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+            if Some(worktree_bytes.as_slice()) == stash_bytes.as_deref() {
+                StashPathKind::Identical
+            } else {
+                let worktree_unix = std::fs::metadata(&abs)
+                    .map(|meta| meta.mtime())
+                    .unwrap_or(0);
+                StashPathKind::Diverge {
+                    suggested: suggested_keep(stash_unix, worktree_unix),
+                }
+            }
+        };
+        paths.push(StashPathPreview {
+            path: file.path,
+            kind,
+        });
+    }
+    Ok(StashPopPreview { index, paths })
+}
+
+/// Write stash blobs per `resolutions` (diverging paths only), skip identical,
+/// write missing, then drop the stash. Bytes as data; no checkout filters.
+pub fn stash_pop_resolved(
+    repo_path: &Path,
+    index: usize,
+    resolutions: &HashMap<String, KeepSide>,
+) -> Result<(), git2::Error> {
+    let preview = inspect_stash_pop(repo_path, index)?;
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let tree = commit.tree()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    for path in &preview.paths {
+        let rel = Path::new(&path.path);
+        match path.kind {
+            StashPathKind::Identical => {}
+            StashPathKind::Apply => {
+                write_stash_blob(&repo, workdir, &tree, rel)?;
+            }
+            StashPathKind::Diverge { suggested } => {
+                let keep = resolutions.get(&path.path).copied().unwrap_or(suggested);
+                if keep == KeepSide::Stashed {
+                    write_stash_blob(&repo, workdir, &tree, rel)?;
+                }
+            }
+        }
+    }
+    drop(tree);
+    drop(commit);
+    repo.stash_drop(index)
+}
+
+/// Fill resolutions for every diverging path from a bulk rule.
+#[must_use]
+pub fn resolutions_from_keep_all(
+    preview: &StashPopPreview,
+    rule: StashKeepAll,
+) -> HashMap<String, KeepSide> {
+    let mut map = HashMap::new();
+    for path in &preview.paths {
+        if let StashPathKind::Diverge { suggested } = path.kind {
+            let keep = match rule {
+                StashKeepAll::Newest => suggested,
+                StashKeepAll::Current => KeepSide::Current,
+                StashKeepAll::Stashed => KeepSide::Stashed,
+            };
+            map.insert(path.path.clone(), keep);
+        }
+    }
+    map
+}
+
+fn blob_bytes_at(
+    repo: &git2::Repository,
+    tree: &git2::Tree<'_>,
+    rel: &Path,
+) -> Result<Option<Vec<u8>>, git2::Error> {
+    match tree.get_path(rel) {
+        Ok(entry) => {
+            let object = entry.to_object(repo)?;
+            let blob = object.peel_to_blob()?;
+            Ok(Some(blob.content().to_vec()))
+        }
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn write_stash_blob(
+    repo: &git2::Repository,
+    workdir: &Path,
+    tree: &git2::Tree<'_>,
+    rel: &Path,
+) -> Result<(), git2::Error> {
+    if rel
+        .components()
+        .any(|component| component.as_os_str() == ".git")
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    let abs = workdir.join(rel);
+    let Some(bytes) = blob_bytes_at(repo, tree, rel)? else {
+        if abs.is_file() {
+            std::fs::remove_file(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+        }
+        return Ok(());
+    };
+    if let Some(parent) = abs.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    }
+    std::fs::write(&abs, bytes).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    Ok(())
 }
 
 /// Apply one stash onto the worktree and drop it. Checkout filters stay off.

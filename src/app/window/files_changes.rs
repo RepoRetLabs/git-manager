@@ -9,7 +9,9 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
-use gtk::prelude::{ButtonExt, Cast, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt};
+use gtk::prelude::{
+    ButtonExt, Cast, CheckButtonExt, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt,
+};
 
 use super::*;
 use crate::chrome;
@@ -1004,6 +1006,29 @@ pub(crate) fn stash_pop_body() -> &'static str {
 }
 
 #[must_use]
+pub(crate) fn stash_duplicate_heading() -> &'static str {
+    "Resolve stashed duplicates?"
+}
+
+#[must_use]
+pub(crate) fn stash_duplicate_body(count: usize) -> String {
+    if count == 1 {
+        "1 file already exists with different content. Newest is suggested.".to_string()
+    } else {
+        format!("{count} files already exist with different content. Newest is suggested.")
+    }
+}
+
+#[must_use]
+pub(crate) fn stash_duplicate_file_body(path: &str, suggested: git::KeepSide) -> String {
+    let which = match suggested {
+        git::KeepSide::Current => "The current file is newer.",
+        git::KeepSide::Stashed => "The stashed file is newer.",
+    };
+    format!("{path}\n\n{which}")
+}
+
+#[must_use]
 pub(crate) fn stash_drop_body() -> &'static str {
     "This cannot be undone from Git Manager."
 }
@@ -1420,6 +1445,26 @@ pub(crate) fn confirm_stash_pop(
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let preview = match git::inspect_stash_pop(&repo, index) {
+        Ok(preview) => preview,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+            return;
+        }
+    };
+    if preview.diverges().is_empty() {
+        confirm_stash_pop_clean(reload, index, trigger);
+        return;
+    }
+    present_stash_duplicate_dialog(reload, index, preview, trigger);
+}
+
+fn confirm_stash_pop_clean(reload: &HistoryReload, index: usize, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
     let dialog = adw::AlertDialog::builder()
         .heading(stash_pop_heading())
         .body(stash_pop_body())
@@ -1437,16 +1482,155 @@ pub(crate) fn confirm_stash_pop(
                 if response != "pop" {
                     return;
                 }
-                match git::stash_pop(&repo, index) {
-                    Ok(()) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+                apply_stash_pop_resolved(&reload, &repo, index, std::collections::HashMap::new());
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+fn present_stash_duplicate_dialog(
+    reload: &HistoryReload,
+    index: usize,
+    preview: git::StashPopPreview,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let n = preview.diverges().len();
+    let newest = gtk::CheckButton::builder()
+        .label("Keep newest (suggested)")
+        .active(true)
+        .build();
+    let current = gtk::CheckButton::with_label("Keep current files");
+    current.set_group(Some(&newest));
+    let stashed = gtk::CheckButton::with_label("Keep stashed files");
+    stashed.set_group(Some(&newest));
+    let choices = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    choices.append(&newest);
+    choices.append(&current);
+    choices.append(&stashed);
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_duplicate_heading())
+        .body(stash_duplicate_body(n))
+        .build();
+    dialog.set_extra_child(Some(&choices));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("review", "Review each");
+    dialog.add_response("unstash", "Unstash");
+    dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("unstash"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            newest,
+            #[strong]
+            current,
+            #[strong]
+            stashed,
+            move |dialog, response| {
+                match response {
+                    "unstash" => {
+                        let rule = if stashed.is_active() {
+                            git::StashKeepAll::Stashed
+                        } else if current.is_active() {
+                            git::StashKeepAll::Current
+                        } else {
+                            git::StashKeepAll::Newest
+                        };
+                        let map = git::resolutions_from_keep_all(&preview, rule);
+                        let Some(repo) = reload.opened_repo.borrow().clone() else {
+                            return;
+                        };
+                        apply_stash_pop_resolved(&reload, &repo, index, map);
+                    }
+                    "review" => {
+                        let remaining: Vec<git::StashPathPreview> =
+                            preview.diverges().into_iter().cloned().collect();
+                        review_stash_duplicates(
+                            &reload,
+                            index,
+                            remaining,
+                            Vec::new(),
+                            dialog.upcast_ref::<gtk::Widget>(),
+                        );
+                    }
+                    _ => {}
                 }
             }
         ),
     );
     dialog.present(Some(trigger));
+}
+
+fn review_stash_duplicates(
+    reload: &HistoryReload,
+    index: usize,
+    mut remaining: Vec<git::StashPathPreview>,
+    done: Vec<(String, git::KeepSide)>,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    if remaining.is_empty() {
+        let Some(repo) = reload.opened_repo.borrow().clone() else {
+            return;
+        };
+        let map = done.into_iter().collect();
+        apply_stash_pop_resolved(reload, &repo, index, map);
+        return;
+    }
+    let next = remaining.remove(0);
+    let suggested = match next.kind {
+        git::StashPathKind::Diverge { suggested } => suggested,
+        _ => git::KeepSide::Current,
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Keep which file?")
+        .body(stash_duplicate_file_body(&next.path, suggested))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("current", "Keep current");
+    dialog.add_response("stashed", "Keep stashed");
+    let default = match suggested {
+        git::KeepSide::Current => "current",
+        git::KeepSide::Stashed => "stashed",
+    };
+    dialog.set_response_appearance(default, adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some(default));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |dialog, response| {
+                let keep = match response {
+                    "current" => git::KeepSide::Current,
+                    "stashed" => git::KeepSide::Stashed,
+                    _ => return,
+                };
+                let mut next_done = done.clone();
+                next_done.push((next.path.clone(), keep));
+                review_stash_duplicates(&reload, index, remaining.clone(), next_done, dialog);
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+fn apply_stash_pop_resolved(
+    reload: &HistoryReload,
+    repo: &Path,
+    index: usize,
+    map: std::collections::HashMap<String, git::KeepSide>,
+) {
+    match git::stash_pop_resolved(repo, index, &map) {
+        Ok(()) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+    }
 }
 
 pub(crate) fn confirm_stash_drop(
@@ -2120,6 +2304,10 @@ mod discard_copy_tests {
         assert!(stash_save_body().contains("All staged files"));
         assert!(stash_save_path_body().contains("this file"));
         assert!(stash_pop_body().contains("working tree"));
+        assert_eq!(stash_duplicate_heading(), "Resolve stashed duplicates?");
+        assert!(stash_duplicate_body(1).contains("1 file"));
+        assert!(stash_duplicate_body(3).contains("3 files"));
+        assert!(stash_duplicate_file_body("note.txt", git::KeepSide::Current).contains("current"));
         assert!(stash_drop_body().contains("cannot be undone"));
     }
 

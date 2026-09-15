@@ -958,7 +958,9 @@ fn github_tab_row_click_still_shows_change_sides() {
 fn github_tab_stash_is_confirmed() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("git::stash_save"));
-    assert!(WINDOW.contains("git::stash_pop"));
+    assert!(WINDOW.contains("git::inspect_stash_pop"));
+    assert!(WINDOW.contains("git::stash_pop_resolved"));
+    assert!(WINDOW.contains("fn present_stash_duplicate_dialog"));
     assert!(WINDOW.contains("git::stash_drop"));
     assert!(WINDOW.contains("git::list_stashes"));
     assert!(WINDOW.contains("fn confirm_stash_save"));
@@ -1004,11 +1006,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(save_dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(save_dialog.contains("ResponseAppearance::Suggested"));
     let pop = WINDOW
-        .find("fn confirm_stash_pop")
-        .expect("confirm_stash_pop");
+        .find("fn confirm_stash_pop_clean")
+        .expect("confirm_stash_pop_clean");
     let pop_dialog = &WINDOW[pop..pop + 900];
     assert!(pop_dialog.contains("if response != \"pop\""));
     assert!(pop_dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(WINDOW.contains("Keep newest (suggested)"));
+    assert!(WINDOW.contains("Review each"));
     let drop = WINDOW
         .find("fn confirm_stash_drop")
         .expect("confirm_stash_drop");

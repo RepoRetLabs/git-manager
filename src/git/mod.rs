@@ -31,6 +31,9 @@
 //! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
 //! paths only; [`stash_save_path`] stashes one status path; [`load_stash_file_sides`] previews a stash path;
 //! [`stash_pop`] and [`stash_drop`] apply or remove one stash.
+//! [`inspect_stash_pop`] compares stash blobs to the worktree; identical
+//! paths skip, diverging paths keep the newest unless the UI picks otherwise.
+//! [`stash_pop_resolved`] writes those choices then drops the stash.
 //! [`load_soft_undo_preview`] names the tip a soft undo would move off.
 //! [`soft_undo_last_commit`] moves HEAD to the first parent and keeps the
 //! undone tree staged (unpublished tips only).

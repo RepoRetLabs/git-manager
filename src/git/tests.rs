@@ -2709,6 +2709,113 @@ fn stash_pop_restores_and_drop_shortens() {
 }
 
 #[test]
+fn suggested_keep_prefers_newer() {
+    assert_eq!(suggested_keep(10, 5), KeepSide::Stashed);
+    assert_eq!(suggested_keep(5, 10), KeepSide::Current);
+    assert_eq!(suggested_keep(7, 7), KeepSide::Current);
+}
+
+#[test]
+fn inspect_stash_pop_marks_identical_and_diverge() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("same");
+    let same = inspect_stash_pop(tmp.path(), 0).expect("inspect identical");
+    assert_eq!(same.paths.len(), 1);
+    assert_eq!(same.paths[0].kind, StashPathKind::Identical);
+    assert!(same.diverges().is_empty());
+    std::fs::write(tmp.path().join("note.txt"), "newer\n").expect("newer");
+    let diverge = inspect_stash_pop(tmp.path(), 0).expect("inspect diverge");
+    assert!(matches!(
+        diverge.paths[0].kind,
+        StashPathKind::Diverge {
+            suggested: KeepSide::Current
+        }
+    ));
+}
+
+#[test]
+fn stash_pop_resolved_keep_current_leaves_newer() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    std::fs::write(tmp.path().join("note.txt"), "newer\n").expect("newer");
+    let preview = inspect_stash_pop(tmp.path(), 0).expect("inspect");
+    let map = resolutions_from_keep_all(&preview, StashKeepAll::Newest);
+    stash_pop_resolved(tmp.path(), 0, &map).expect("pop");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("read"),
+        "newer\n"
+    );
+    assert!(list_stashes(tmp.path()).expect("empty").is_empty());
+}
+
+#[test]
+fn stash_pop_resolved_keep_stashed_overwrites() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    std::fs::write(tmp.path().join("note.txt"), "newer\n").expect("newer");
+    let preview = inspect_stash_pop(tmp.path(), 0).expect("inspect");
+    let map = resolutions_from_keep_all(&preview, StashKeepAll::Stashed);
+    stash_pop_resolved(tmp.path(), 0, &map).expect("pop");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("read"),
+        "changed\n"
+    );
+}
+
+#[test]
+fn stash_pop_resolved_writes_missing_and_skips_identical() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("gone.txt"), "from-stash\n").expect("gone");
+    stage_path(tmp.path(), Path::new("gone.txt")).expect("stage gone");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage note");
+    stash_save(tmp.path(), "wip").expect("stash");
+    std::fs::remove_file(tmp.path().join("gone.txt")).ok();
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("same");
+    let preview = inspect_stash_pop(tmp.path(), 0).expect("inspect");
+    let gone = preview
+        .paths
+        .iter()
+        .find(|path| path.path == "gone.txt")
+        .expect("gone");
+    assert_eq!(gone.kind, StashPathKind::Apply);
+    let note = preview
+        .paths
+        .iter()
+        .find(|path| path.path == "note.txt")
+        .expect("note");
+    assert_eq!(note.kind, StashPathKind::Identical);
+    stash_pop_resolved(tmp.path(), 0, &std::collections::HashMap::new()).expect("pop");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("gone.txt")).expect("gone back"),
+        "from-stash\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
+        "changed\n"
+    );
+}
+
+#[test]
 fn stash_save_refuses_conflicted_index() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
