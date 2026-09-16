@@ -1028,7 +1028,7 @@ fn github_tab_stash_is_confirmed() {
     let unstash_all_body = &WINDOW[unstash_all..unstash_all + 1800];
     assert!(unstash_all_body.contains("stash_review.replace(None)"));
     assert!(unstash_all_body.contains("diverges().is_empty()"));
-    assert!(unstash_all_body.contains("present_stash_conflict_dialog"));
+    assert!(unstash_all_body.contains("present_stash_batch_conflict_dialog"));
     assert!(WINDOW.contains("set_hhomogeneous(false)"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
@@ -1063,8 +1063,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(stash_body.contains("selectable(true)"));
     assert!(stash_body.contains("connect_activate"));
     assert!(stash_body.contains("EventSequenceState::Claimed"));
-    assert!(stash_body.contains("idle_add_local_once"));
+    assert!(stash_body.contains("click.connect_released"));
+    assert!(stash_body.contains("remaining.is_empty()"));
     assert!(WINDOW.contains("inspect_stash_path"));
+    assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
     let save = WINDOW
         .find("fn confirm_stash_save")
         .expect("confirm_stash_save");
@@ -1091,7 +1093,7 @@ fn github_tab_stash_is_confirmed() {
         .expect("confirm_unstash_all");
     let unstash_clean = &WINDOW[unstash..unstash + 1600];
     assert!(unstash_clean.contains("diverges().is_empty()"));
-    assert!(unstash_clean.contains("present_stash_conflict_dialog"));
+    assert!(unstash_clean.contains("present_stash_batch_conflict_dialog"));
     assert!(WINDOW.contains("Which file to keep?"));
     assert!(WINDOW.contains("Which files to keep?"));
     assert!(WINDOW.contains("add_response(\"stashed\", \"Stashed\")"));
