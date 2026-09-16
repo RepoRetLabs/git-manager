@@ -1,7 +1,7 @@
 ---
 title: "src/ (git-manager)"
 description: Directory index of programming source under src/ (one README per navigable child). Open when adding a segment or module.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - developers
@@ -12,14 +12,14 @@ related:
   - ../kit/rules/architecture.md
   - ../docs/project_build/src-map.md
   - ../docs/WORKBOARD.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-16"
 ---
 
 # src/ (git-manager)
 
 Programming source home ([files.md](../kit/rules/files.md)). Every navigable directory here has a directory-index `README.md` (quality-v1). `src/build/` and `src/nautilus/` are not Cargo `mod`s.
 
-**Related:** [files.md](../kit/rules/files.md) · [src-map](../docs/project_build/src-map.md)
+**Related:** [files.md](../kit/rules/files.md) · [architecture.md](../kit/rules/architecture.md) · [src-map](../docs/project_build/src-map.md) · [WORKBOARD.md](../docs/WORKBOARD.md)
 
 ## Files
 
@@ -27,7 +27,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 |------|----------|
 | `main.rs` | AdwApplication entry; `git-mgr` binary (`HANDLES_OPEN`) |
 | [app/](./app/README.md) | Identity, chrome, settings, theme, window shell |
-| [git/](./git/README.md) | Local git2 walk, status, restore, commit, conflicts, fetch/push |
+| [git/](./git/README.md) | Local git2 walk, status, restore, commit, conflicts, discard, hunk, stash, reset, fetch/push |
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
 | [worktree/](./worktree/README.md) | Jailed file tree and single-pane Files editor |
 | [preview/](./preview/README.md) | Before/After SourceView, markdown IR, line gutter |

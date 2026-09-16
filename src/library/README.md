@@ -1,7 +1,7 @@
 ---
 title: "src/library/"
 description: Catalog of the projects-folder worktree list, recents, and Ctrl+O needs-work status icons. Open when changing library listing; not a sandbox.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - developers
@@ -11,14 +11,14 @@ related:
   - ../../kit/rules/files.md
   - ../../SECURITY.md
   - ../app/window/README.md
-last_updated: "2026-09-12"
+last_updated: "2026-09-16"
 ---
 
 # src/library/
 
 Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a sandbox.
 
-**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
+**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md) · [window/](../app/window/README.md)
 
 ## Files
 

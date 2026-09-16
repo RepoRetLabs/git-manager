@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.114"
+version: "2.7.115"
 status: current
 audience:
   - developers
@@ -155,8 +155,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (retired) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — pointer; `tree/` removed; **not** live product code |
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
-| Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Repository tab |
-| Repository single-pane file | `src/worktree/editor.rs` — Repository tab file surface (not Before/After) |
+| Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab |
+| Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
 | Markdown Index | `src/worktree/md_index.rs` — heading list on the Files work page (not the tree) |
@@ -166,7 +166,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree discard leaf | `src/git/discard.rs` — unstaged worktree restore from the index (no index write) |
 | File restore leaf | `src/git/file_restore.rs` — copy blob at commit onto jailed worktree (unstaged) |
 | Hunk leaf | `src/git/hunk.rs` — git2 hunk list; stage, unstage, and discard one hunk |
-| Stash leaf | `src/git/stash.rs` — git2 stash save (include untracked), list, pop, drop, and one-path unstash |
+| Stash leaf | `src/git/stash.rs` — git2 stash save (staged paths only), list, pop, drop, and one-path unstash |
 | Reset leaf | `src/git/reset.rs` — soft undo last unpublished commit |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
@@ -345,6 +345,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.115 | Files-tab map rows; stash save staged-only (2026-09-16) |
 | 2.7.114 | Stash leaf one-path unstash (2026-09-16) |
 | 2.7.113 | Map open stash-ui-v1 annex (2026-09-16) |
 | 2.7.112 | Archive local-v1 annex (program complete) (2026-09-13) |

@@ -1,7 +1,7 @@
 ---
 title: "src/build/"
 description: Catalog of developer/build procedure scripts (cargo wrapper, certify, uninstalled run). Open when changing compile or certificate recipes; not product GTK.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -11,14 +11,14 @@ related:
   - ../../kit/rules/files.md
   - ../../certification/README.md
   - ../../meson.build
-last_updated: "2026-09-11"
+last_updated: "2026-09-16"
 ---
 
 # src/build/
 
 Procedure scripts (verb filenames allowed only here). Meson calls `cargo.sh`. Uninstalled launch: `./src/build/run-dev.sh`.
 
-**Related:** [files.md](../../kit/rules/files.md) · [certification](../../certification/README.md)
+**Related:** [files.md](../../kit/rules/files.md) · [certification](../../certification/README.md) · [meson.build](../../meson.build)
 
 ## Files
 

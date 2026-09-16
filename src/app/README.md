@@ -1,7 +1,7 @@
 ---
 title: "src/app/"
 description: Catalog of the GTK application shell (identity, chrome, settings, theme, window/). Open when adding a shell module; not the Git or GitHub protocol.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - developers
@@ -11,14 +11,14 @@ related:
   - ../../kit/rules/files.md
   - ./window/README.md
   - ../../docs/project_build/continuity.md
-last_updated: "2026-09-12"
+last_updated: "2026-09-16"
 ---
 
 # src/app/
 
 GTK 4 + libadwaita application shell. Window noun leaves: [window/](./window/README.md).
 
-**Related:** [files.md](../../kit/rules/files.md) · [window/](./window/README.md)
+**Related:** [files.md](../../kit/rules/files.md) · [window/](./window/README.md) · [continuity.md](../../docs/project_build/continuity.md)
 
 ## Files
 

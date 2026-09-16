@@ -1,7 +1,7 @@
 ---
 title: "src/nautilus/"
 description: Catalog of the optional GNOME Files extension (Open in Git Manager). Open when changing the Python menu; not MimeType=inode/directory.
-version: "1.1.0"
+version: "1.1.1"
 status: current
 audience:
   - developers
@@ -12,14 +12,14 @@ related:
   - ../../packaging/debian/README.md
   - ../../kit/RULES.md
   - ../../SECURITY.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-16"
 ---
 
 # src/nautilus/
 
 Optional GNOME Files extension. **Not** in the core `git-manager` `.deb`. The core package **Suggests** this package and does **not** Depends `nautilus`.
 
-**Related:** [files.md](../../kit/rules/files.md) · [Debian packaging](../../packaging/debian/README.md) · [RULES](../../kit/RULES.md)
+**Related:** [files.md](../../kit/rules/files.md) · [Debian packaging](../../packaging/debian/README.md) · [RULES](../../kit/RULES.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Files
 

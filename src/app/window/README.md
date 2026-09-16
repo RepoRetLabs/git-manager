@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
-description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.16"
+description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
+version: "1.0.17"
 status: current
 audience:
   - developers
@@ -11,14 +11,14 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-09-12"
+last_updated: "2026-09-16"
 ---
 
 # src/app/window/
 
 Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity.md](../../../docs/project_build/continuity.md).
 
-**Related:** [files.md](../../../kit/rules/files.md) · [src/app/](../README.md)
+**Related:** [files.md](../../../kit/rules/files.md) · [continuity.md](../../../docs/project_build/continuity.md) · [src/app/](../README.md)
 
 ## Files
 
@@ -30,14 +30,15 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot |
-| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists (not picker geometry) |
+| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, Stashed files, stash confirm (not picker geometry) |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
 | `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`) |
+| `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets; accent ring session + left complete-dot + status icons |
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
-| `preview_host.rs` | Before/After host, hunk gap, line-height |
+| `preview_host.rs` | Before/After host, hunk-separator gap, line-height (hunk nav is hunk_nav.rs) |
 | `repo_watch.rs` | FileMonitor live refresh and confirm-commit |
 | `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
 | `session_bind.rs` | Signal connect after `HistoryReload` is built |

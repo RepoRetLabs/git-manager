@@ -1,7 +1,7 @@
 ---
 title: "Code Continuity and Quality (Git Manager)"
 description: Filled overlay for surgical edits of high-blast-radius Git Manager surfaces (window, git, github, editor, markdown). Open before editing a named protected surface.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -14,16 +14,14 @@ related:
   - ../../kit/rules/architecture.md
   - ./src-map.md
   - ../../kit/rules/verification-and-ops.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-16"
 ---
 
 # Code Continuity and Quality (Git Manager)
 
 Project overlay on repo-kit continuity policy ([kit/rules/continuity.md](../../kit/rules/continuity.md)). Generic kit rules still apply. Preserve this file on kit upgrade.
 
-**Document version:** 1.0.0
-
-**Related:** [RULES](../../kit/RULES.md) · [continuity policy](../../kit/rules/continuity.md) · [WORKBOARD](../WORKBOARD.md) · [architecture](../../kit/rules/architecture.md) · [src-map](./src-map.md)
+**Related:** [RULES](../../kit/RULES.md) · [continuity policy](../../kit/rules/continuity.md) · [WORKBOARD](../WORKBOARD.md) · [architecture](../../kit/rules/architecture.md) · [src-map](./src-map.md) · [verification-and-ops.md](../../kit/rules/verification-and-ops.md)
 
 ---
 
@@ -47,8 +45,8 @@ Touch only when the user task **names** them. One protected surface per change s
 
 | Surface | Paths (canonical) | Risk if mishandled |
 |---------|-------------------|--------------------|
-| Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, …) | High-blast-radius GTK chrome; surgical edits only |
-| Local Git | `src/git/` (`mod.rs` re-exports; align, resolve, walk, status, commit, conflict, remote, restore) | History walk, status, restore, commit, conflicts |
+| Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, hunk_nav, history, tools, session_bind) | High-blast-radius GTK chrome; surgical edits only |
+| Local Git | `src/git/` (`mod.rs` re-exports; align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore) | History walk, status, restore, commit, conflicts |
 | GitHub protocol | `src/github/` (`mod.rs` types; oauth, secret, repo, pull, issue, clone, chrome) | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
 | Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `md_split.rs`; `md_preview.rs`) | Jailed Save/Discard; not Before/After |
 | Markdown preview | `src/preview/markdown.rs` | GTK widgets only; no WebKit |
@@ -74,5 +72,6 @@ Do **not** mark complete if a **declared** Domain A/B gate failed or was skipped
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Git leaves + window hunk_nav; drop duplicate Document version line (2026-09-16) |
 | 1.1.0 | As-built src-map; src/ directory indexes (quality-v1 P1) (2026-09-11) |
 | 1.0.0 | Filled from kit TEMPLATE-CONTINUITY for org-v1 P2 |
