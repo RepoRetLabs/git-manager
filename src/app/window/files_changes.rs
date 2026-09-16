@@ -1539,6 +1539,9 @@ fn stash_file_row(
 }
 
 fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: &gtk::ListBoxRow) {
+    if !stash_row_is_live(&reload.changes.stashes, row) {
+        return;
+    }
     {
         let mut session = reload.changes.stash_review.borrow_mut();
         if session
@@ -1564,11 +1567,17 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
     };
     clear_change_row_highlights(reload);
     row.add_css_class("selected");
-    reload.changes.stash_current.replace(Some(key));
+    reload.changes.stash_current.replace(Some(key.clone()));
     reload.preview.clear_hunk_chrome();
     reload.preview.present_hunk_toggle(false, true);
     reload.preview.stash_compare.set(true);
     let kind = git::inspect_stash_path(&repo, index, path).ok();
+    if !stash_row_is_live(&reload.changes.stashes, row) {
+        return;
+    }
+    if !stash_preview_apply_allowed(&key, reload.changes.stash_current.borrow().as_ref()) {
+        return;
+    }
     match kind {
         Some(git::StashPathKind::Diverge {
             suggested,
@@ -1577,6 +1586,12 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
             ..
         }) => match git::load_stash_vs_worktree_sides(&repo, index, path) {
             Ok(sides) => {
+                if !stash_preview_apply_allowed(
+                    &key,
+                    reload.changes.stash_current.borrow().as_ref(),
+                ) {
+                    return;
+                }
                 reload.preview.set_after_only(false);
                 reload.preview.show_sides(&sides);
                 reload.preview.set_stash_compare_chrome(
@@ -1596,6 +1611,12 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
         },
         _ => match git::load_stash_only_sides(&repo, index, path) {
             Ok(sides) => {
+                if !stash_preview_apply_allowed(
+                    &key,
+                    reload.changes.stash_current.borrow().as_ref(),
+                ) {
+                    return;
+                }
                 reload.preview.set_stash_only_chrome();
                 reload.preview.show_sides(&sides);
             }
@@ -1607,6 +1628,27 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
             }
         },
     }
+}
+
+#[must_use]
+fn stash_row_is_live(list: &gtk::ListBox, row: &gtk::ListBoxRow) -> bool {
+    let mut i = 0;
+    while let Some(child) = list.row_at_index(i) {
+        if child == *row {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// After inspect/load, paint only if this path is still the selected stash file.
+#[must_use]
+fn stash_preview_apply_allowed(
+    started: &(usize, String),
+    current: Option<&(usize, String)>,
+) -> bool {
+    current == Some(started)
 }
 
 pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
@@ -3031,6 +3073,15 @@ mod discard_copy_tests {
         ));
         assert!(!stash_list_rebuild_needed(true, &listed, &[]));
         assert!(!stash_list_rebuild_needed(false, &[], &[]));
+    }
+
+    #[test]
+    fn stash_preview_apply_allowed_drops_stale_path() {
+        let started = (0usize, "a.rs".to_string());
+        let later = (0usize, "b.rs".to_string());
+        assert!(stash_preview_apply_allowed(&started, Some(&started)));
+        assert!(!stash_preview_apply_allowed(&started, Some(&later)));
+        assert!(!stash_preview_apply_allowed(&started, None));
     }
 
     #[test]

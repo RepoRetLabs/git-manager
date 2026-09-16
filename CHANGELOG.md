@@ -25,6 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - Stashed files live refresh no longer rebuilds the file list when the stash listing is unchanged, so clicking a listed file is not interrupted about once a second.
+- Stashed files ignores a click whose row was removed, and does not paint a preview for a file the user already left.
 - Stashed vs Latest **Review each** stays open until Keep. Apply only after every path is decided; Keep is armed after 200ms. Live Git refresh (`restore_change_preview` / History reload) does not replace or empty that view. See [stash-ab-review-ooo](docs/plan/archive/stash-ab-review-ooo.md).
 - Unstash prompts only when a worktree file was edited after the stash. A path that still matches HEAD at stash time applies without a duplicate dialog. **Review each** has **Cancel** (and Escape); the stash stays.
 - GitHub **Stashed files** sits to the right of **Undo last commit**, with a count of stashed paths. Clicking it swaps the GitHub pane to a file listing (click again to return). Each **staged** row has **Stash this file**; **Stash all** stays under Staged.

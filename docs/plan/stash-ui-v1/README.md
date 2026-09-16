@@ -28,7 +28,7 @@ Depth is `docs/plan/stash-ui-v1/`; after archive, apply the substitution table i
 |-------|--------|
 | **Program id** | `stash-ui-v1` |
 | **Status** | `active` |
-| **Next phase** | **P2** — must match the board `active` row (same change set) |
+| **Next phase** | **P3** — must match the board `active` row (same change set) |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md); [CHANGELOG.md](../../../CHANGELOG.md); [SECURITY.md](../../../SECURITY.md) only if Writes change (P4) |
 
 ## Contents of this annex

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.226.0"
+version: "1.227.0"
 status: current
 audience:
   - ai-agents
@@ -48,14 +48,15 @@ last_updated: "2026-09-16"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | P0 | Open annex | `done` | `9dd8a4b` | Board + OOO; no `.rs` |
-| P1 | Stash list identity | `done` | — | T1–T5; skip `clear_listbox` when listing unchanged |
-| P2 | Click generation | `active` | — | T6–T8; ignore disposed-row clicks |
-| P3 | One-file Unstash dialog | `open` | — | T9–T13; never batch from row Unstash |
+| P1 | Stash list identity | `done` | `0d6b534` | T1–T5; skip `clear_listbox` when listing unchanged |
+| P2 | Click generation | `done` | — | T6–T8; ignore disposed-row clicks |
+| P3 | One-file Unstash dialog | `active` | — | T9–T13; never batch from row Unstash |
 | P4 | One-path unstash write | `open` | — | T14–T16; git then window |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-16 **stash-ui-v1 P1** done (SHA on this ship). **P2** active.
+- 2026-09-16 **stash-ui-v1 P2** done (SHA on this ship). **P3** active.
+- 2026-09-16 **stash-ui-v1 P1** done `0d6b534`.
 - 2026-09-16 Registered **stash-ui-v1**. P0 annex `9dd8a4b`.
 - 2026-09-14 GitHub hunk staging is opt-in; floating preview nav (`hunk_nav.rs`).
 - 2026-09-13 GitHub Stash under Staged (reversed return); hunks use U0.

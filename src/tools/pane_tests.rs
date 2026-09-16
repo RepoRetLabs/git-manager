@@ -1067,6 +1067,33 @@ fn github_tab_stash_is_confirmed() {
     assert!(stash_body.contains("remaining.is_empty()"));
     assert!(WINDOW.contains("inspect_stash_path"));
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
+    let sides = WINDOW
+        .find("fn show_stash_file_sides")
+        .expect("show_stash_file_sides");
+    let sides_body = &WINDOW[sides..sides + 3200];
+    let live_at = sides_body
+        .find("if !stash_row_is_live")
+        .expect("live row check");
+    let same_at = sides_body
+        .find("stash_current.borrow().as_ref() == Some(&key)")
+        .expect("same-path early return");
+    let inspect_at = sides_body
+        .find("git::inspect_stash_path")
+        .expect("inspect after live and same-path");
+    assert!(live_at < same_at);
+    assert!(same_at < inspect_at);
+    assert!(sides_body.contains("visible_child_name().as_deref() != Some(\"none\")"));
+    assert!(sides_body.contains("stash_preview_apply_allowed"));
+    let apply_at = sides_body
+        .find("stash_preview_apply_allowed")
+        .expect("token before paint");
+    let paint_at = sides_body.find("show_sides").expect("paint sides");
+    assert!(
+        apply_at < paint_at,
+        "stale in-flight load must not show_sides"
+    );
+    assert!(WINDOW.contains("fn stash_row_is_live"));
+    assert!(WINDOW.contains("fn stash_preview_apply_allowed"));
     let save = WINDOW
         .find("fn confirm_stash_save")
         .expect("confirm_stash_save");

@@ -1,7 +1,7 @@
 ---
 title: "stash-ui-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for Stashed files click lag and one-file Unstash dialog consistency.
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -253,20 +253,24 @@ Fill **only** the phase that is `active` on the board, plus the next `open` if n
 | **Deny** | Product `.rs`, CHANGELOG (no user-visible behavior yet) |
 | **Exit** | Board primary `stash-ui-v1`; Optional annex this folder; Next phase **P1** |
 
-### P1 *(shipped this change set)*
+### P1 *(shipped `0d6b534`)*
 
 Fingerprint skip in `fill_stashes` before `clear_listbox`. 1s poll kept. Review-each skip kept.
 
-### P2
+### P2 *(shipped this change set)*
+
+Live-row check + `stash_preview_apply_allowed` token. Same-path re-click still a no-op.
+
+### P3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Unchanged stash listing no longer destroys rows. FileMonitor + in-flight `inspect_stash_path` can still race a click against a **changed** listing rebuild, or apply sides for a path the user has already left. |
-| **Issue** | Rapid clicks can still hit a disposed row after a real listing change, or paint stale preview sides. |
-| **Fix** | Ignore `show_stash_file_sides` when the row is not a current child of `stashes`. Token in-flight loads so path B wins if selected after A. Keep same-path early return. |
-| **Allow** | `src/app/window/files_changes.rs`; `src/tools/pane_tests.rs`; unit tests in `files_changes.rs` |
-| **Deny** | `confirm_stash_pop` routing; `src/git/stash.rs`; removing the 1s poll |
-| **Exit** | T6–T8, T17 green |
+| **Current state** | Row Unstash calls `inspect_stash_pop` (whole stash) then file dialog, batch dialog, or another path’s heading. Preview Unstash may call `confirm_stash_pop` again. |
+| **Issue** | The same row button does not always show the G3 Stashed vs Latest dialog. |
+| **Fix** | `confirm_stash_pop` uses `inspect_stash_path` for that path. Diverge → `present_stash_file_conflict_dialog` only. Never batch / never `present_stash_conflict_dialog` from row Unstash. Preview Keep stashed does not call `confirm_stash_pop`. |
+| **Allow** | `src/app/window/files_changes.rs`; `src/tools/pane_tests.rs`; `CLI-GUIDE.md` if the dialog sentence changes |
+| **Deny** | `src/git/stash.rs` one-path write (P4); Unstash all batch chrome; removing the 1s poll |
+| **Exit** | T9–T13, T17–T18 green |
 
 ---
 
@@ -318,5 +322,6 @@ Rollback: revert the phase commit(s). Do not leave a fingerprint skip that ignor
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P2 shipped: live-row click + preview token (2026-09-16) |
 | 1.0.1 | P1 shipped: stash list identity skip (2026-09-16) |
 | 1.0.0 | Open annex: 1s list rebuild + one-file Unstash dialog + one-path apply (2026-09-16) |
