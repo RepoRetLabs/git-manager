@@ -3,7 +3,7 @@
 use super::*;
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Which copy to keep when a stashed path already exists with different bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -396,6 +396,150 @@ pub fn stash_pop_resolved(
     drop(tree);
     drop(commit);
     repo.stash_drop(index)
+}
+
+/// Write one stash path onto the worktree (per `keep`), then remove that path
+/// from the stash. Drops the stash when it was the last remaining path.
+/// Bytes as data; no checkout filters; dest never under `.git`.
+pub fn unstash_path(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+    keep: KeepSide,
+) -> Result<(), git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let rel = worktree_rel(&repo, Path::new(file))?;
+    if rel
+        .components()
+        .any(|component| matches!(component, Component::Normal(name) if name == ".git"))
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let tree = commit.tree()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let stash_unix = commit.time().seconds();
+    let kind = classify_stash_path(&repo, &commit, &tree, workdir, &rel, stash_unix)?;
+    match kind {
+        StashPathKind::Identical => {}
+        StashPathKind::Apply => write_stash_blob(&repo, workdir, &tree, &rel)?,
+        StashPathKind::Head | StashPathKind::Diverge { .. } => {
+            if keep == KeepSide::Stashed {
+                write_stash_blob(&repo, workdir, &tree, &rel)?;
+            }
+        }
+    }
+    let files = commit_files(&repo, oid)?;
+    let remaining = files
+        .iter()
+        .any(|entry| Path::new(&entry.path) != rel.as_path());
+    if !remaining {
+        drop(tree);
+        drop(commit);
+        repo.stash_drop(index)?;
+        return Ok(());
+    }
+    let new_tree_oid = tree_without_path(&repo, &tree, &rel)?;
+    let new_tree = repo.find_tree(new_tree_oid)?;
+    if new_tree.is_empty() {
+        drop(new_tree);
+        drop(tree);
+        drop(commit);
+        repo.stash_drop(index)?;
+        return Ok(());
+    }
+    let new_oid = commit.amend(None, None, None, None, None, Some(&new_tree))?;
+    drop(new_tree);
+    drop(tree);
+    drop(commit);
+    replace_stash_oid(&mut repo, index, new_oid)
+}
+
+fn tree_without_path(
+    repo: &git2::Repository,
+    tree: &git2::Tree<'_>,
+    rel: &Path,
+) -> Result<git2::Oid, git2::Error> {
+    let mut comps = rel.components();
+    let Some(Component::Normal(first)) = comps.next() else {
+        return Err(git2::Error::from_str("invalid path"));
+    };
+    let name = first
+        .to_str()
+        .ok_or_else(|| git2::Error::from_str("invalid path"))?;
+    let rest = comps.as_path();
+    let mut builder = repo.treebuilder(Some(tree))?;
+    if rest.as_os_str().is_empty() {
+        builder.remove(name)?;
+    } else {
+        let entry = tree
+            .get_name(name)
+            .ok_or_else(|| git2::Error::from_str("path not in stash"))?;
+        let subtree = repo.find_tree(entry.id())?;
+        let new_sub = tree_without_path(repo, &subtree, rest)?;
+        let new_tree = repo.find_tree(new_sub)?;
+        if new_tree.is_empty() {
+            builder.remove(name)?;
+        } else {
+            builder.insert(name, new_sub, 0o040_000)?;
+        }
+    }
+    builder.write()
+}
+
+fn replace_stash_oid(
+    repo: &mut git2::Repository,
+    index: usize,
+    new_oid: git2::Oid,
+) -> Result<(), git2::Error> {
+    let mut stack = Vec::new();
+    repo.stash_foreach(|_, message, oid| {
+        stack.push((*oid, message.to_string()));
+        true
+    })?;
+    if index >= stack.len() {
+        return Err(git2::Error::from_str("stash index out of range"));
+    }
+    stack[index].0 = new_oid;
+    loop {
+        let mut any = false;
+        repo.stash_foreach(|_, _, _| {
+            any = true;
+            false
+        })?;
+        if !any {
+            break;
+        }
+        repo.stash_drop(0)?;
+    }
+    let (head_oid, head_msg) = stack
+        .first()
+        .ok_or_else(|| git2::Error::from_str("stash index out of range"))?;
+    let head_msg = if head_msg.is_empty() {
+        "WIP"
+    } else {
+        head_msg.as_str()
+    };
+    repo.reference("refs/stash", *head_oid, true, head_msg)?;
+    repo.reference_ensure_log("refs/stash")?;
+    let mut log = repo.reflog("refs/stash")?;
+    while !log.is_empty() {
+        log.remove(0, false)?;
+    }
+    let sig = repo.signature()?;
+    for (oid, message) in stack.iter().rev() {
+        let msg = if message.is_empty() {
+            None
+        } else {
+            Some(message.as_str())
+        };
+        log.append(*oid, &sig, msg)?;
+    }
+    log.write()?;
+    Ok(())
 }
 
 /// Fill resolutions for every diverging path from a bulk rule.

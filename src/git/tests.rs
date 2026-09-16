@@ -2893,6 +2893,95 @@ fn inspect_stash_pop_dir_peers_matching_head_are_apply() {
 }
 
 #[test]
+fn unstash_path_keeps_sibling_stash_blobs() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::create_dir_all(tmp.path().join("src")).expect("dir");
+    std::fs::write(tmp.path().join("src/a.rs"), "fn a() {}\n").expect("a");
+    std::fs::write(tmp.path().join("src/b.rs"), "fn b() {}\n").expect("b");
+    stage_path(tmp.path(), Path::new("src/a.rs")).expect("stage a");
+    stage_path(tmp.path(), Path::new("src/b.rs")).expect("stage b");
+    stash_save(tmp.path(), "src pair").expect("stash");
+    unstash_path(tmp.path(), 0, "src/a.rs", KeepSide::Stashed).expect("unstash a");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("src/a.rs")).expect("a"),
+        "fn a() {}\n"
+    );
+    let listed = list_stashes(tmp.path()).expect("remaining");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].paths, vec!["src/b.rs".to_string()]);
+    assert!(!tmp.path().join("src/b.rs").is_file());
+}
+
+#[test]
+fn unstash_path_rewrites_older_stash_index() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("one.txt"), "first\n").expect("one");
+    stage_path(tmp.path(), Path::new("one.txt")).expect("stage one");
+    stash_save(tmp.path(), "one").expect("stash one");
+    std::fs::write(tmp.path().join("two.txt"), "second\n").expect("two");
+    stage_path(tmp.path(), Path::new("two.txt")).expect("stage two");
+    stash_save(tmp.path(), "two").expect("stash two");
+    unstash_path(tmp.path(), 1, "one.txt", KeepSide::Stashed).expect("unstash older");
+    let listed = list_stashes(tmp.path()).expect("newer remains");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].paths, vec!["two.txt".to_string()]);
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("one.txt")).expect("one"),
+        "first\n"
+    );
+    assert!(!tmp.path().join("two.txt").is_file());
+}
+
+#[test]
+fn unstash_path_last_file_drops_stash() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    unstash_path(tmp.path(), 0, "note.txt", KeepSide::Stashed).expect("unstash");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
+        "changed\n"
+    );
+    assert!(list_stashes(tmp.path()).expect("empty").is_empty());
+}
+
+#[test]
+fn unstash_path_refuses_git_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    let err = unstash_path(tmp.path(), 0, ".git/config", KeepSide::Stashed).expect_err("git dir");
+    assert!(err.message().contains("invalid") || err.message().contains("git"));
+    assert_eq!(list_stashes(tmp.path()).expect("kept").len(), 1);
+}
+
+#[test]
+fn unstash_path_has_no_fetch_or_commit_index() {
+    const STASH: &str = include_str!("stash.rs");
+    let start = STASH.find("pub fn unstash_path").expect("unstash_path");
+    let body = &STASH[start..start + 2200];
+    assert!(body.contains("write_stash_blob"));
+    assert!(body.contains("invalid path"));
+    assert!(!body.contains("fetch_remote"));
+    assert!(!body.contains("commit_index"));
+    assert!(!body.contains("git2::Remote"));
+}
+
+#[test]
 fn unstash_all_pops_every_stash_newest_first() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
