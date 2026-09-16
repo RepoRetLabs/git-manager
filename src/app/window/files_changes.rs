@@ -1564,7 +1564,7 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
     for entry in &entries {
         match git::inspect_stash_pop(&repo, entry.index) {
             Ok(preview) => {
-                resolve |= preview.needs_resolution();
+                resolve |= !preview.diverges().is_empty();
                 previews.push(preview);
             }
             Err(err) => {
@@ -1699,7 +1699,7 @@ fn present_stash_duplicate_dialog(
 ) {
     let n = previews
         .iter()
-        .map(|preview| preview.resolution_count())
+        .map(|preview| preview.diverges().len())
         .sum();
     let has_review = previews
         .iter()
