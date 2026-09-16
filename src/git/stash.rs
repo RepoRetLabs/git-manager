@@ -398,8 +398,9 @@ pub fn stash_pop_resolved(
     repo.stash_drop(index)
 }
 
-/// Write one stash path onto the worktree (per `keep`), then remove that path
-/// from the stash. Drops the stash when it was the last remaining path.
+/// Write one stash path onto the worktree (per `keep`), then drop that path
+/// from the stash’s first-parent diff (restore the parent blob, or remove a
+/// stash-only path). Drops the stash when it was the last remaining path.
 /// Bytes as data; no checkout filters; dest never under `.git`.
 pub fn unstash_path(
     repo_path: &Path,
@@ -442,7 +443,11 @@ pub fn unstash_path(
         repo.stash_drop(index)?;
         return Ok(());
     }
-    let new_tree_oid = tree_without_path(&repo, &tree, &rel)?;
+    let spec = match commit.parent(0) {
+        Ok(parent) => tree_entry_spec(&parent.tree()?, &rel)?,
+        Err(_) => None,
+    };
+    let new_tree_oid = tree_set_path(&repo, &tree, &rel, spec)?;
     let new_tree = repo.find_tree(new_tree_oid)?;
     if new_tree.is_empty() {
         drop(new_tree);
@@ -458,10 +463,25 @@ pub fn unstash_path(
     replace_stash_oid(&mut repo, index, new_oid)
 }
 
-fn tree_without_path(
+fn tree_entry_spec(
+    tree: &git2::Tree<'_>,
+    rel: &Path,
+) -> Result<Option<(git2::Oid, i32)>, git2::Error> {
+    match tree.get_path(rel) {
+        Ok(entry) => Ok(Some((entry.id(), entry.filemode()))),
+        Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// Put `spec` at `rel`, or remove `rel` when `spec` is `None`.
+/// Restoring the first-parent blob keeps `commit_files` from listing a
+/// deletion, which would keep the path in Stashed files after Unstash.
+fn tree_set_path(
     repo: &git2::Repository,
     tree: &git2::Tree<'_>,
     rel: &Path,
+    spec: Option<(git2::Oid, i32)>,
 ) -> Result<git2::Oid, git2::Error> {
     let mut comps = rel.components();
     let Some(Component::Normal(first)) = comps.next() else {
@@ -473,18 +493,44 @@ fn tree_without_path(
     let rest = comps.as_path();
     let mut builder = repo.treebuilder(Some(tree))?;
     if rest.as_os_str().is_empty() {
-        builder.remove(name)?;
+        match spec {
+            None => {
+                if tree.get_name(name).is_some() {
+                    builder.remove(name)?;
+                }
+            }
+            Some((oid, mode)) => {
+                builder.insert(name, oid, mode)?;
+            }
+        }
     } else {
-        let entry = tree
-            .get_name(name)
-            .ok_or_else(|| git2::Error::from_str("path not in stash"))?;
-        let subtree = repo.find_tree(entry.id())?;
-        let new_sub = tree_without_path(repo, &subtree, rest)?;
-        let new_tree = repo.find_tree(new_sub)?;
-        if new_tree.is_empty() {
-            builder.remove(name)?;
-        } else {
-            builder.insert(name, new_sub, 0o040_000)?;
+        match spec {
+            None => {
+                let Some(entry) = tree.get_name(name) else {
+                    return builder.write();
+                };
+                let subtree = repo.find_tree(entry.id())?;
+                let new_sub = tree_set_path(repo, &subtree, rest, None)?;
+                let new_tree = repo.find_tree(new_sub)?;
+                if new_tree.is_empty() {
+                    builder.remove(name)?;
+                } else {
+                    builder.insert(name, new_sub, 0o040_000)?;
+                }
+            }
+            Some(_) => {
+                let subtree = match tree.get_name(name) {
+                    Some(entry) if entry.kind() == Some(git2::ObjectType::Tree) => {
+                        repo.find_tree(entry.id())?
+                    }
+                    _ => {
+                        let empty = repo.treebuilder(None)?.write()?;
+                        repo.find_tree(empty)?
+                    }
+                };
+                let new_sub = tree_set_path(repo, &subtree, rest, spec)?;
+                builder.insert(name, new_sub, 0o040_000)?;
+            }
         }
     }
     builder.write()

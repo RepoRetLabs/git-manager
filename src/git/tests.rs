@@ -2893,6 +2893,37 @@ fn inspect_stash_pop_dir_peers_matching_head_are_apply() {
 }
 
 #[test]
+fn unstash_path_drops_tracked_change_from_list() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("other.txt"), "keep\n").expect("other");
+    stage_path(tmp.path(), Path::new("other.txt")).expect("stage other");
+    commit_index(tmp.path(), "add other").expect("commit other");
+    std::fs::write(tmp.path().join("note.txt"), "stashed-note\n").expect("note");
+    std::fs::write(tmp.path().join("other.txt"), "stashed-other\n").expect("other dirty");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage note");
+    stage_path(tmp.path(), Path::new("other.txt")).expect("stage other");
+    stash_save(tmp.path(), "pair").expect("stash");
+    unstash_path(tmp.path(), 0, "note.txt", KeepSide::Stashed).expect("unstash note");
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("note"),
+        "stashed-note\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("other.txt")).expect("other"),
+        "keep\n"
+    );
+    let listed = list_stashes(tmp.path()).expect("remaining");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].paths, vec!["other.txt".to_string()]);
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status.entries.iter().any(|entry| entry.path == "note.txt"));
+    assert!(!status.entries.iter().any(|entry| entry.path == "other.txt"));
+}
+
+#[test]
 fn unstash_path_keeps_sibling_stash_blobs() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
@@ -2973,8 +3004,10 @@ fn unstash_path_refuses_git_dir() {
 fn unstash_path_has_no_fetch_or_commit_index() {
     const STASH: &str = include_str!("stash.rs");
     let start = STASH.find("pub fn unstash_path").expect("unstash_path");
-    let body = &STASH[start..start + 2200];
+    let body = &STASH[start..start + 2800];
     assert!(body.contains("write_stash_blob"));
+    assert!(body.contains("tree_set_path"));
+    assert!(body.contains("tree_entry_spec"));
     assert!(body.contains("invalid path"));
     assert!(!body.contains("fetch_remote"));
     assert!(!body.contains("commit_index"));
