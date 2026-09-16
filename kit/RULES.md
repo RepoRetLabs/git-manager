@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.112"
+version: "2.7.113"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ related:
   - rules/ai-docs-workspace.md
   - rules/workboard.md
   - rules/continuity.md
-last_updated: "2026-09-13"
+last_updated: "2026-09-16"
 ---
 
 # Repository Maintenance Rules
@@ -150,6 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Deferred branch sessions | [docs/concept/branch-sessions.md](../docs/concept/branch-sessions.md) — parked worktree-as-session design; not shipped |
+| stash-ui-v1 annex | [docs/plan/stash-ui-v1/](../docs/plan/stash-ui-v1/) — open; Stashed files list identity, one-file Unstash dialog, one-path apply |
 | local-v1 annex | [docs/plan/archive/local-v1/](../docs/plan/archive/local-v1/) — done; discard, hunks, stash, soft undo, Files Versions |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (retired) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — pointer; `tree/` removed; **not** live product code |
@@ -344,6 +345,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.113 | Map open stash-ui-v1 annex (2026-09-16) |
 | 2.7.112 | Archive local-v1 annex (program complete) (2026-09-13) |
 | 2.7.112 | Archive local-v1 annex (program complete) (2026-09-13) |
 | 2.7.111 | Map file restore leaf (`src/git/file_restore.rs`) (2026-09-13) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.224.0"
+version: "1.225.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-14"
+last_updated: "2026-09-16"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-14  
-**Primary program:** none  
+**Updated:** 2026-09-16  
+**Primary program:** stash-ui-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,28 @@ last_updated: "2026-09-14"
 
 ---
 
-## Active program
+## Active program — stash-ui-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Stashed files stays clickable under live refresh; one-file Unstash always uses the same conflict dialog and does not drop sibling stash paths |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md); [CHANGELOG.md](../CHANGELOG.md); [SECURITY.md](../SECURITY.md) on P4 |
+| **Optional annex** | [docs/plan/stash-ui-v1/](./plan/stash-ui-v1/) |
+| **Smoke / gates** | P0 docs checklist. P1–P4: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Open annex | `done` | — | Board + OOO; no `.rs` |
+| P1 | Stash list identity | `active` | — | T1–T5; do not `clear_listbox` when listing unchanged |
+| P2 | Click generation | `open` | — | T6–T8; ignore disposed-row clicks |
+| P3 | One-file Unstash dialog | `open` | — | T9–T13; never batch from row Unstash |
+| P4 | One-path unstash write | `open` | — | T14–T16; git then window |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-16 Registered **stash-ui-v1**. P0 annex. **P1** active.
 - 2026-09-14 GitHub hunk staging is opt-in; floating preview nav (`hunk_nav.rs`).
 - 2026-09-13 GitHub Stash under Staged (reversed return); hunks use U0.
 - 2026-09-13 GitHub file rows use `@sidebar_bg_color` (GTK list view fill).
@@ -50,19 +66,8 @@ None. Register a program here before starting multi-phase work.
 - 2026-09-13 Delta **Changes** right of Current/After (Files, GitHub, History).
 - 2026-09-13 Files tree right-click **Versions** + **Properties**.
 - 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/). P7 `6a3b811`.
-- 2026-09-13 **local-v1 P6** done `8db5661` (leaf `52de7a1`). T23–T24.
-- 2026-09-13 **local-v1 P5** done `6e279d3` (leaf `7af2bbe`). T19–T22.
-- 2026-09-13 **local-v1 P4** done `dd8c5f3` (leaf `3896ee2`). T16–T18.
-- 2026-09-13 **local-v1 P3** done `45a3572` (leaf `0e5eaef`). T11–T15.
-- 2026-09-13 **local-v1 P2** done `7b185eb`. T8–T10.
-- 2026-09-13 **local-v1 P1** done `9b995d9` (leaf `12f54ab`). T1–T7.
-- 2026-09-13 Registered **local-v1**. P0 annex. Now [archive/local-v1](./plan/archive/local-v1/).
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
 - 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
-- 2026-09-12 **runtime-v1 P3** `b422bdb` halo + `-gtk-icon-shadow` done-glow.
-- 2026-09-12 **runtime-v1 P2** `bc47724` picker + Tools pane CSS GTK-legal.
-- 2026-09-12 **runtime-v1 P1** `1b5533a` theme CSS GTK-legal; split pulse/glow keyframes.
-- 2026-09-12 Registered **runtime-v1**. P0 annex `fb98b08`.
 - 2026-09-11 **md-v3 complete.** Annex [archive/md-v3](./plan/archive/md-v3/). S5 `e269657`.
 
 
