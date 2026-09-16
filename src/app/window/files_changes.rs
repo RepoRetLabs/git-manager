@@ -1493,7 +1493,10 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
         return;
     }
     let key = (index, path.to_string());
-    if reload.changes.stash_current.borrow().as_ref() == Some(&key) {
+    if reload.changes.stash_current.borrow().as_ref() == Some(&key)
+        && reload.preview.stash_compare.get()
+        && reload.preview.stack.visible_child_name().as_deref() != Some("none")
+    {
         row.add_css_class("selected");
         return;
     }
@@ -1991,7 +1994,16 @@ fn select_stash_review_file(reload: &HistoryReload, index: usize, path: &str) ->
             .as_ref()
             .is_some_and(|current| current.path == path)
         {
-            highlight_stash_file(&reload.changes.stashes, path);
+            let (stash_index, entry, armed) = (
+                session.index,
+                session.current.clone().expect("current"),
+                session.armed,
+            );
+            drop(guard);
+            let Some(repo) = reload.opened_repo.borrow().clone() else {
+                return true;
+            };
+            paint_stash_review_entry(reload, &repo, stash_index, &entry, armed);
             return true;
         }
         let Some(pos) = session

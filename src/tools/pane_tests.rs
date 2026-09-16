@@ -1030,6 +1030,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("set_hhomogeneous(false)"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
+    let deselect = WINDOW
+        .find("pub(crate) fn clear_sidebar_file_preview")
+        .expect("clear_sidebar_file_preview");
+    let deselect_body = &WINDOW[deselect..deselect + 700];
+    assert!(deselect_body.contains("stash_current.replace(None)"));
+    assert!(deselect_body.contains("clear_stash_compare_chrome"));
     assert!(WINDOW.contains("fn remove_stash_file_row"));
     assert!(WINDOW.contains("fn confirm_stash_save_path"));
     assert!(WINDOW.contains("change-stash-path"));

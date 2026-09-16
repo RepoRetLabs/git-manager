@@ -1243,6 +1243,8 @@ pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {
     match reload.sidebar_mode.get() {
         git::SidebarMode::Changes => {
             reload.changes.current.replace(None);
+            reload.changes.stash_current.replace(None);
+            reload.preview.clear_stash_compare_chrome();
             reload.preview.set_empty_copy(
                 "Select a file",
                 "Choose a path in the sidebar to compare before and after.",
