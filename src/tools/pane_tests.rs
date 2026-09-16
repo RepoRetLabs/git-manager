@@ -1007,11 +1007,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("git::stash_drop"));
     assert!(WINDOW.contains("git::list_stashes"));
-    assert!(WINDOW.contains("fn confirm_stash_save"));
+    assert!(WINDOW.contains("fn stash_save_staged"));
     assert!(WINDOW.contains("fn confirm_stash_pop"));
     assert!(WINDOW.contains("fn confirm_stash_drop"));
     assert!(WINDOW.contains("fn fill_stashes"));
-    assert!(WINDOW.contains("if response != \"stash\""));
     assert!(WINDOW.contains("if response != \"drop\""));
     assert!(WINDOW.contains("change-stash"));
     assert!(WINDOW.contains("change-stash-bar"));
@@ -1038,14 +1037,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(deselect_body.contains("stash_current.replace(None)"));
     assert!(deselect_body.contains("clear_stash_compare_chrome"));
     assert!(WINDOW.contains("fn remove_stash_file_row"));
-    assert!(WINDOW.contains("fn confirm_stash_save_path"));
+    assert!(WINDOW.contains("fn stash_save_one_path"));
     assert!(WINDOW.contains("change-stash-path"));
     let stash_btn = WINDOW
         .find("css_classes([\"flat\", \"change-stash-path\"])")
         .expect("per-file stash");
     let around = &WINDOW[stash_btn.saturating_sub(400)..stash_btn];
     assert!(around.contains("} else {"));
-    assert!(WINDOW.contains("confirm_stash_save_path"));
+    assert!(WINDOW.contains("stash_save_one_path"));
     assert!(WINDOW.contains("git::stash_save_path"));
     assert!(WINDOW.contains("staged_wrap.append(&stash_bar)"));
     assert!(WINDOW.contains("change-stash-file"));
@@ -1094,12 +1093,19 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn stash_row_is_live"));
     assert!(WINDOW.contains("fn stash_preview_apply_allowed"));
     let save = WINDOW
-        .find("fn confirm_stash_save")
-        .expect("confirm_stash_save");
-    let save_dialog = &WINDOW[save..save + 900];
-    assert!(save_dialog.contains("if response != \"stash\""));
-    assert!(save_dialog.contains("set_default_response(Some(\"cancel\"))"));
-    assert!(save_dialog.contains("ResponseAppearance::Suggested"));
+        .find("fn stash_save_staged")
+        .expect("stash_save_staged");
+    let save_body = &WINDOW[save..save + 500];
+    assert!(save_body.contains("git::stash_save"));
+    assert!(!save_body.contains("AlertDialog"));
+    assert!(!save_body.contains("add_response"));
+    let save_path = WINDOW
+        .find("fn stash_save_one_path")
+        .expect("stash_save_one_path");
+    let save_path_body = &WINDOW[save_path..save_path + 500];
+    assert!(save_path_body.contains("git::stash_save_path"));
+    assert!(!save_path_body.contains("AlertDialog"));
+    assert!(!save_path_body.contains("add_response"));
     let pop = WINDOW
         .find("pub(crate) fn confirm_stash_pop")
         .expect("confirm_stash_pop");

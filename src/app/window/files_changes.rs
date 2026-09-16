@@ -1028,21 +1028,6 @@ pub(crate) fn confirm_discard_unstaged(
 }
 
 #[must_use]
-pub(crate) fn stash_save_heading() -> &'static str {
-    "Stash all staged files?"
-}
-
-#[must_use]
-pub(crate) fn stash_save_path_heading() -> &'static str {
-    "Stash this file?"
-}
-
-#[must_use]
-pub(crate) fn stash_save_path_body() -> &'static str {
-    "This sets aside this file. Other files stay."
-}
-
-#[must_use]
 pub(crate) fn stash_pop_heading() -> &'static str {
     "Unstash these files?"
 }
@@ -1050,11 +1035,6 @@ pub(crate) fn stash_pop_heading() -> &'static str {
 #[must_use]
 pub(crate) fn stash_drop_heading() -> &'static str {
     "Delete this stash?"
-}
-
-#[must_use]
-pub(crate) fn stash_save_body() -> &'static str {
-    "All staged files are set aside. Unstaged files stay. You can open this stash later to review, unstash, or delete it."
 }
 
 #[must_use]
@@ -1306,8 +1286,8 @@ fn bind_stash_save(reload: &HistoryReload) {
     reload.changes.stash_save.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| {
-            confirm_stash_save(&reload, button);
+        move |_| {
+            stash_save_staged(&reload);
         }
     ));
     reload.changes.stash_pop_all.connect_clicked(clone!(
@@ -1703,77 +1683,28 @@ fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAl
     }
 }
 
-pub(crate) fn confirm_stash_save(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+fn stash_save_staged(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(stash_save_heading())
-        .body(stash_save_body())
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("stash", "Stash");
-    dialog.set_response_appearance("stash", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "stash" {
-                    return;
-                }
-                match git::stash_save(&repo, "") {
-                    Ok(_) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
-                }
-            }
-        ),
-    );
-    dialog.present(Some(trigger));
+    match git::stash_save(&repo, "") {
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
+    }
 }
 
-pub(crate) fn confirm_stash_save_path(
-    reload: &HistoryReload,
-    path: &str,
-    trigger: &impl IsA<gtk::Widget>,
-) {
+fn stash_save_one_path(reload: &HistoryReload, path: &str) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let file = path.to_string();
-    let dialog = adw::AlertDialog::builder()
-        .heading(stash_save_path_heading())
-        .body(stash_save_path_body())
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("stash", "Stash");
-    dialog.set_response_appearance("stash", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "stash" {
-                    return;
-                }
-                match git::stash_save_path(&repo, Path::new(&file), "") {
-                    Ok(_) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
-                }
-            }
-        ),
-    );
-    dialog.present(Some(trigger));
+    match git::stash_save_path(&repo, Path::new(path), "") {
+        Ok(_) => refresh_changes(reload),
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+    }
 }
 
 pub(crate) fn confirm_stash_pop(
@@ -2568,8 +2499,8 @@ pub(crate) fn append_change_row(
             stash.connect_clicked(clone!(
                 #[strong]
                 reload,
-                move |button| {
-                    confirm_stash_save_path(&reload, &file, button);
+                move |_| {
+                    stash_save_one_path(&reload, &file);
                 }
             ));
             box_.append(&stash);
@@ -3016,14 +2947,9 @@ mod discard_copy_tests {
 
     #[test]
     fn stash_copy_headings_and_bodies() {
-        assert_eq!(stash_save_heading(), "Stash all staged files?");
-        assert_eq!(stash_save_path_heading(), "Stash this file?");
         assert_eq!(stash_pop_heading(), "Unstash these files?");
         assert_eq!(stash_drop_heading(), "Delete this stash?");
         assert_eq!(unstash_all_heading(), "Unstash all saved files?");
-        assert!(!stash_save_body().contains("index"));
-        assert!(stash_save_body().contains("All staged files"));
-        assert!(stash_save_path_body().contains("this file"));
         assert!(stash_pop_body().contains("working tree"));
         assert!(unstash_all_body().contains("Every stashed file"));
         assert!(!unstash_all_body().contains("index"));
