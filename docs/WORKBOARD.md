@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.228.0"
+version: "1.229.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-16"
 # Workboard
 
 **Updated:** 2026-09-16  
-**Primary program:** stash-ui-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,28 +34,14 @@ last_updated: "2026-09-16"
 
 ---
 
-## Active program — stash-ui-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Stashed files stays clickable under live refresh; one-file Unstash always uses the same conflict dialog and does not drop sibling stash paths |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md); [CHANGELOG.md](../CHANGELOG.md); [SECURITY.md](../SECURITY.md) on P4 |
-| **Optional annex** | [docs/plan/stash-ui-v1/](./plan/stash-ui-v1/) |
-| **Smoke / gates** | P0 docs checklist. P1–P4: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| P0 | Open annex | `done` | `9dd8a4b` | Board + OOO; no `.rs` |
-| P1 | Stash list identity | `done` | `0d6b534` | T1–T5; skip `clear_listbox` when listing unchanged |
-| P2 | Click generation | `done` | `0cc8f3b` | T6–T8; ignore disposed-row clicks |
-| P3 | One-file Unstash dialog | `done` | — | T9–T13; never batch from row Unstash |
-| P4 | One-path unstash write | `active` | — | T14–T16; git then window |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-16 **stash-ui-v1 P3** done (SHA on this ship). **P4** active.
+- 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/). P4 git `7de816b` + window (this ship).
+- 2026-09-16 **stash-ui-v1 P3** done `9987207`.
 - 2026-09-16 **stash-ui-v1 P2** done `0cc8f3b`.
 - 2026-09-16 **stash-ui-v1 P1** done `0d6b534`.
 - 2026-09-16 Registered **stash-ui-v1**. P0 annex `9dd8a4b`.
@@ -72,11 +58,6 @@ last_updated: "2026-09-16"
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
 - 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
 - 2026-09-11 **md-v3 complete.** Annex [archive/md-v3](./plan/archive/md-v3/). S5 `e269657`.
-
-
-
-
-
 
 ---
 
@@ -95,11 +76,12 @@ last_updated: "2026-09-16"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| stash-ui-v1 | 2026-09-16 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/) |
 | local-v1 | 2026-09-13 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/local-v1](./plan/archive/local-v1/) |
 | runtime-v1 | 2026-09-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/runtime-v1](./plan/archive/runtime-v1/) |
 | md-v3 | 2026-09-11 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · annex [archive/md-v3](./plan/archive/md-v3/) |
 | quality-v1 | 2026-09-11 | [src/README.md](../src/README.md) · [src-map](./project_build/src-map.md) · annex [archive/quality-v1](./plan/archive/quality-v1/) |
-| org-v1 | 2026-09-11 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [files.md](../kit/rules/files.md) · [docs/gnome-app-wrapper/README.md](./gnome-app-wrapper/README.md) · annex [archive/org-v1](./plan/archive/org-v1/) |
+
 
 ---
 

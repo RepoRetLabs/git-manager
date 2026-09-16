@@ -1807,9 +1807,7 @@ pub(crate) fn confirm_stash_pop(
         present_stash_file_conflict_dialog(reload, vec![preview], false, &entry, trigger);
         return;
     }
-    let mut map = std::collections::HashMap::new();
-    map.insert(path.to_string(), git::KeepSide::Stashed);
-    apply_stash_pop_resolved(reload, &repo, index, map);
+    apply_unstash_path(reload, &repo, index, path, git::KeepSide::Stashed);
 }
 
 fn stash_conflict_side_column(title: &str, when: &str, size: &str) -> gtk::Box {
@@ -1920,8 +1918,15 @@ fn present_stash_keep_responses(
                 if unstash_all {
                     apply_unstash_all(&reload, &repo, rule);
                 } else if let Some(preview) = previews.first() {
-                    let map = git::resolutions_from_keep_all(preview, rule);
-                    apply_stash_pop_resolved(&reload, &repo, preview.index, map);
+                    if let Some(entry) = preview.paths.first() {
+                        let keep = match rule {
+                            git::StashKeepAll::Current => git::KeepSide::Current,
+                            git::StashKeepAll::Stashed | git::StashKeepAll::Newest => {
+                                git::KeepSide::Stashed
+                            }
+                        };
+                        apply_unstash_path(&reload, &repo, preview.index, &entry.path, keep);
+                    }
                 }
             }
         ),
@@ -2083,9 +2088,7 @@ fn decide_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let mut map = std::collections::HashMap::new();
-    map.insert(path, keep);
-    apply_stash_pop_resolved(reload, &repo, index, map);
+    apply_unstash_path(reload, &repo, index, &path, keep);
 }
 
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
@@ -2247,6 +2250,30 @@ fn highlight_stash_file(list: &gtk::ListBox, path: &str) {
             row.add_css_class("selected");
         }
         i += 1;
+    }
+}
+
+fn apply_unstash_path(
+    reload: &HistoryReload,
+    repo: &Path,
+    index: usize,
+    path: &str,
+    keep: git::KeepSide,
+) {
+    match git::unstash_path(repo, index, path, keep) {
+        Ok(()) => {
+            let chain = reload.changes.stash_review_continue.get();
+            refresh_changes(reload);
+            if chain {
+                continue_unstash_all_review(reload);
+            }
+        }
+        Err(err) => {
+            reload.changes.stash_review_continue.set(false);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
+        }
     }
 }
 

@@ -1,24 +1,24 @@
 ---
 title: "stash-ui-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for Stashed files click lag and one-file Unstash dialog consistency.
-version: "1.0.3"
-status: active
+version: "1.0.4"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
 last_updated: "2026-09-16"
 ---
 
 # stash-ui-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
 **Verbs:** [CLI-GUIDE.md](../../../CLI-GUIDE.md)  
 **Trust:** [SECURITY.md](../../../SECURITY.md) — confirmed stash pop/drop; bytes as data; no hooks  
@@ -261,20 +261,13 @@ Fingerprint skip in `fill_stashes` before `clear_listbox`. 1s poll kept. Review-
 
 Live-row check + `stash_preview_apply_allowed` token. Same-path re-click still a no-op.
 
-### P3 *(shipped this change set)*
+### P3 *(shipped `9987207`)*
 
 Row Unstash inspects that path only; Diverge → file conflict dialog. Preview Keep does not call `confirm_stash_pop`.
 
-### P4
+### P4 *(shipped `7de816b` git + this window commit)*
 
-| Field | Value |
-|-------|--------|
-| **Current state** | Row Unstash dialog is consistent. Apply still uses `stash_pop_resolved` (writes every path in that stash index, then `stash_drop`). |
-| **Issue** | Unstash of one listed file can drop sibling stash blobs. |
-| **Fix** | New git leaf `unstash_path`: write only that relative path; drop the stash only when it was the last remaining path. Window then calls it from row Unstash / preview Keep. |
-| **Allow** | `src/git/stash.rs` + `src/git/tests.rs` first; then `src/app/window/files_changes.rs`; SECURITY Writes; CLI-GUIDE; CHANGELOG; `src/git/README.md` / src-map if the name is public |
-| **Deny** | Network; hooks; checkout filters; Unstash all redesign |
-| **Exit** | T14–T16, T17, T19 green |
+`unstash_path` writes one jailed path and keeps sibling stash blobs. Row Unstash / preview Keep call it. Unstash all still `stash_pop_resolved`.
 
 ---
 
@@ -326,6 +319,7 @@ Rollback: revert the phase commit(s). Do not leave a fingerprint skip that ignor
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | P4 shipped: one-path unstash; program complete (2026-09-16) |
 | 1.0.3 | P3 shipped: one-file Unstash dialog (2026-09-16) |
 | 1.0.2 | P2 shipped: live-row click + preview token (2026-09-16) |
 | 1.0.1 | P1 shipped: stash list identity skip (2026-09-16) |

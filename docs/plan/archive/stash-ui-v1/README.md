@@ -1,34 +1,33 @@
 ---
 title: "stash-ui-v1 — program annex"
-description: Owns the stash-ui-v1 annex index. Open only while the workboard Optional annex field points here.
-version: "1.0.0"
-status: active
+description: Archived stash-ui-v1 annex index. Archaeology only; L4 owns shipped stash list and one-path Unstash.
+version: "1.1.0"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
   - ./OOO.md
 last_updated: "2026-09-16"
 ---
 
 # stash-ui-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-Depth is `docs/plan/stash-ui-v1/`; after archive, apply the substitution table in the [workboard archive checklist](../../../kit/rules/workboard.md#archive-annex-checklist).  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; stash-ui-v1 is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
 **Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
 **OOO:** [OOO.md](./OOO.md)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `stash-ui-v1` |
-| **Status** | `active` |
-| **Next phase** | **P4** — must match the board `active` row (same change set) |
+| **Status** | `done` |
+| **Next phase** | none |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md); [CHANGELOG.md](../../../CHANGELOG.md); [SECURITY.md](../../../SECURITY.md) only if Writes change (P4) |
 
 ## Contents of this annex

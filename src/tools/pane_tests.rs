@@ -1111,8 +1111,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(pop_body.contains("present_stash_file_conflict_dialog"));
     assert!(pop_body.contains("path: path.to_string()"));
     assert!(pop_body.contains("StashPathKind::Diverge"));
-    assert!(pop_body.contains("apply_stash_pop_resolved"));
+    assert!(pop_body.contains("apply_unstash_path"));
+    assert!(pop_body.contains("git::KeepSide::Stashed"));
     assert!(!pop_body.contains("inspect_stash_pop"));
+    assert!(!pop_body.contains("apply_stash_pop_resolved"));
     assert!(!pop_body.contains("present_stash_batch_conflict_dialog"));
     assert!(!pop_body.contains("present_stash_conflict_dialog"));
     let decide = WINDOW
@@ -1123,7 +1125,14 @@ fn github_tab_stash_is_confirmed() {
         .expect("decide_stash_compare ends before finish");
     let decide_body = &WINDOW[decide..decide + decide_end];
     assert!(!decide_body.contains("confirm_stash_pop"));
-    assert!(decide_body.contains("apply_stash_pop_resolved"));
+    assert!(decide_body.contains("apply_unstash_path"));
+    assert!(!decide_body.contains("apply_stash_pop_resolved"));
+    assert!(WINDOW.contains("git::unstash_path"));
+    let keep_one = WINDOW
+        .find("fn present_stash_keep_responses")
+        .expect("present_stash_keep_responses");
+    let keep_one_body = &WINDOW[keep_one..keep_one + 1600];
+    assert!(keep_one_body.contains("apply_unstash_path"));
     let file_conflict = WINDOW
         .find("fn present_stash_file_conflict_dialog")
         .expect("present_stash_file_conflict_dialog");
