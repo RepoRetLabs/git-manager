@@ -1075,9 +1075,17 @@ fn github_tab_stash_is_confirmed() {
     let pop = WINDOW
         .find("pub(crate) fn confirm_stash_pop")
         .expect("confirm_stash_pop");
-    let pop_body = &WINDOW[pop..pop + 900];
+    let pop_body = &WINDOW[pop..pop + 1400];
     assert!(pop_body.contains("preview.diverges().is_empty()"));
     assert!(pop_body.contains("apply_stash_pop_resolved"));
+    assert!(pop_body.contains("present_stash_file_conflict_dialog"));
+    let file_conflict = WINDOW
+        .find("fn present_stash_file_conflict_dialog")
+        .expect("present_stash_file_conflict_dialog");
+    let file_conflict_body = &WINDOW[file_conflict..file_conflict + 1200];
+    assert!(file_conflict_body.contains("set_extra_child"));
+    assert!(file_conflict_body.contains("stash_conflict_side_column"));
+    assert!(file_conflict_body.contains("format_stash_file_size"));
     let unstash = WINDOW
         .find("pub(crate) fn confirm_unstash_all")
         .expect("confirm_unstash_all");

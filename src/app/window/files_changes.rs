@@ -1421,6 +1421,7 @@ fn stash_file_row(
             .build(),
     );
     restore.update_property(&[gtk::accessible::Property::Label("Unstash")]);
+    let unstash_path = path.to_string();
     let delete = compact_change_button(
         gtk::Button::builder()
             .icon_name("user-trash-symbolic")
@@ -1438,7 +1439,7 @@ fn stash_file_row(
             if reload.changes.stash_review.borrow().is_some() {
                 return;
             }
-            confirm_stash_pop(&reload, index, button);
+            confirm_stash_pop(&reload, index, &unstash_path, button);
         }
     ));
     let restore_click = gtk::GestureClick::new();
@@ -1693,6 +1694,7 @@ pub(crate) fn confirm_stash_save_path(
 pub(crate) fn confirm_stash_pop(
     reload: &HistoryReload,
     index: usize,
+    path: &str,
     trigger: &impl IsA<gtk::Widget>,
 ) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
@@ -1713,6 +1715,17 @@ pub(crate) fn confirm_stash_pop(
         return;
     }
     reload.changes.stash_review_continue.set(false);
+    if let Some(entry) = preview
+        .paths
+        .iter()
+        .find(|entry| entry.path == path)
+        .cloned()
+    {
+        if matches!(entry.kind, git::StashPathKind::Diverge { .. }) {
+            present_stash_file_conflict_dialog(reload, vec![preview], false, &entry, trigger);
+            return;
+        }
+    }
     present_stash_conflict_dialog(reload, vec![preview], false, trigger);
 }
 
@@ -1786,6 +1799,8 @@ fn present_stash_file_conflict_dialog(
     };
     let sides = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     sides.set_hexpand(true);
+    sides.set_margin_top(6);
+    sides.set_margin_bottom(6);
     sides.append(&stash_conflict_side_column(
         "Stashed",
         &format_commit_time(stash_unix),
