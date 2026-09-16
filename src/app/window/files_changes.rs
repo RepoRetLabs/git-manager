@@ -511,6 +511,7 @@ pub(crate) fn build_changes_pane(
         stash_files_bound: Rc::new(Cell::new(false)),
         stash_files_syncing: Rc::new(Cell::new(false)),
         stash_current: Rc::new(RefCell::new(None)),
+        stash_listing: Rc::new(RefCell::new(Vec::new())),
         stash_review: Rc::new(RefCell::new(None)),
         stash_review_continue: Rc::new(Cell::new(false)),
         stash_compare_bound: Rc::new(Cell::new(false)),
@@ -798,6 +799,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         clear_listbox(&reload.changes.files);
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_current.replace(None);
+        reload.changes.stash_listing.replace(Vec::new());
         set_stash_files_open(reload, false);
         update_stash_files_count(reload, 0);
         sync_changes_pending_dot(reload, false);
@@ -823,6 +825,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.undo_commit.set_visible(false);
             clear_listbox(&reload.changes.stashes);
             reload.changes.stash_current.replace(None);
+            reload.changes.stash_listing.replace(Vec::new());
             set_stash_files_open(reload, false);
             update_stash_files_count(reload, 0);
             sync_changes_pending_dot(reload, false);
@@ -1117,7 +1120,6 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         update_stash_files_count(reload, n);
         return n;
     }
-    let keep = reload.changes.stash_current.borrow().clone();
     let repo = reload.opened_repo.borrow().clone();
     let entries = match repo.as_deref() {
         Some(path) => match git::list_stashes(path) {
@@ -1131,6 +1133,19 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         },
         None => Vec::new(),
     };
+    let listed = stash_listing_from_entries(&entries);
+    let shown = reload.changes.stash_listing.borrow().clone();
+    if !stash_list_rebuild_needed(false, &listed, &shown) {
+        let files = listed.len();
+        let can_stash = status.staged_count() > 0 && !status.has_conflicts();
+        reload.changes.stash_save.set_visible(can_stash);
+        update_stash_files_count(reload, files);
+        if files == 0 {
+            leave_stash_files_view(reload);
+        }
+        return files;
+    }
+    let keep = reload.changes.stash_current.borrow().clone();
     clear_listbox(&reload.changes.stashes);
     reload.changes.stash_current.replace(None);
     let mut files = 0usize;
@@ -1155,6 +1170,7 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
             highlight_stash_file(&reload.changes.stashes, &path);
         }
     }
+    reload.changes.stash_listing.replace(listed);
     let can_stash = status.staged_count() > 0 && !status.has_conflicts();
     reload.changes.stash_save.set_visible(can_stash);
     update_stash_files_count(reload, files);
@@ -1162,6 +1178,27 @@ fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
         leave_stash_files_view(reload);
     }
     files
+}
+
+#[must_use]
+fn stash_listing_from_entries(entries: &[git::StashEntry]) -> Vec<(usize, String, String)> {
+    let mut listed = Vec::new();
+    for entry in entries {
+        for path in &entry.paths {
+            listed.push((entry.index, path.clone(), entry.message.clone()));
+        }
+    }
+    listed
+}
+
+/// Rebuild stash rows only when Review each is idle and the listing changed.
+#[must_use]
+fn stash_list_rebuild_needed(
+    reviewing: bool,
+    listed: &[(usize, String, String)],
+    shown: &[(usize, String, String)],
+) -> bool {
+    !reviewing && listed != shown
 }
 
 fn stash_list_has_path(list: &gtk::ListBox, path: &str) -> bool {
@@ -2962,6 +2999,38 @@ mod discard_copy_tests {
         assert!(stash_review_holds_from_flags(true, false));
         assert!(stash_review_holds_from_flags(false, true));
         assert!(stash_review_holds_from_flags(true, true));
+    }
+
+    #[test]
+    fn stash_listing_from_entries_flattens_index_path_message() {
+        let entries = [git::StashEntry {
+            index: 0,
+            message: "WIP".into(),
+            id: "abc".into(),
+            paths: vec!["a.rs".into(), "b.rs".into()],
+        }];
+        assert_eq!(
+            stash_listing_from_entries(&entries),
+            vec![
+                (0, "a.rs".into(), "WIP".into()),
+                (0, "b.rs".into(), "WIP".into()),
+            ]
+        );
+        assert!(stash_listing_from_entries(&[]).is_empty());
+    }
+
+    #[test]
+    fn stash_list_rebuild_needed_identity_and_review() {
+        let listed = vec![(0usize, "a.rs".into(), "WIP".into())];
+        assert!(!stash_list_rebuild_needed(false, &listed, &listed));
+        assert!(stash_list_rebuild_needed(false, &listed, &[]));
+        assert!(stash_list_rebuild_needed(
+            false,
+            &listed,
+            &[(0, "a.rs".into(), "other".into())]
+        ));
+        assert!(!stash_list_rebuild_needed(true, &listed, &[]));
+        assert!(!stash_list_rebuild_needed(false, &[], &[]));
     }
 
     #[test]

@@ -326,6 +326,8 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_files_bound: Rc<Cell<bool>>,
     pub(crate) stash_files_syncing: Rc<Cell<bool>>,
     pub(crate) stash_current: Rc<RefCell<Option<(usize, String)>>>,
+    /// Last painted stash file listing `(index, path, message)`. Skip ListBox rebuild when equal.
+    pub(crate) stash_listing: Rc<RefCell<Vec<(usize, String, String)>>>,
     pub(crate) stash_review: Rc<RefCell<Option<StashReview>>>,
     pub(crate) stash_review_continue: Rc<Cell<bool>>,
     pub(crate) stash_compare_bound: Rc<Cell<bool>>,

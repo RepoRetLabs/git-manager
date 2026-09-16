@@ -1140,7 +1140,14 @@ fn github_tab_stash_is_confirmed() {
         .find("pub(crate) fn fill_changes")
         .expect("fill_changes");
     let body = &WINDOW[fill..fill + 1600];
-    assert!(body.contains("fill_stashes"));
+    let fill_stashes_at = body.find("fill_stashes").expect("fill_stashes first");
+    let status_same_at = body
+        .find("last.borrow().as_ref() == Some(status)")
+        .expect("status identity after fill_stashes");
+    assert!(
+        fill_stashes_at < status_same_at,
+        "fill_stashes must run before the unchanged-status return"
+    );
     let stack = WINDOW
         .find("fn show_changes_stack")
         .expect("show_changes_stack");
@@ -1149,12 +1156,33 @@ fn github_tab_stash_is_confirmed() {
     assert!(stack_body.contains("\"clean\""));
     assert!(stack_body.contains("\"work\""));
     let wrap = WINDOW.find("fn fill_stashes").expect("fill_stashes");
-    let wrap_body = &WINDOW[wrap..wrap + 2200];
+    let wrap_body = &WINDOW[wrap..wrap + 2800];
     assert!(wrap_body.contains("update_stash_files_count"));
     assert!(wrap_body.contains("stash_review.borrow().is_some()"));
     assert!(wrap_body.contains("leave_stash_files_view"));
     assert!(wrap_body.contains("stash_current"));
     assert!(wrap_body.contains("staged_count() > 0"));
+    assert!(wrap_body.contains("stash_list_rebuild_needed"));
+    let skip_at = wrap_body
+        .find("if !stash_list_rebuild_needed")
+        .expect("identity skip before rebuild");
+    let clear_at = wrap_body
+        .find("clear_listbox(&reload.changes.stashes)")
+        .expect("stash clear_listbox");
+    assert!(
+        skip_at < clear_at,
+        "identical listing must skip before clear_listbox"
+    );
+    let skip_body = &wrap_body[skip_at..clear_at];
+    assert!(!skip_body.contains("stash_current.replace(None)"));
+    assert!(!wrap_body.contains("stash_files_open.get()"));
+    assert!(WINDOW.contains("fn stash_list_rebuild_needed"));
+    assert!(WINDOW.contains("fn stash_listing_from_entries"));
+    let poll = WINDOW
+        .find("Duration::from_secs(1)")
+        .expect("1s worktree poll");
+    let poll_body = &WINDOW[poll..poll + 400];
+    assert!(poll_body.contains("refresh_changes"));
     assert!(WINDOW.contains("Stashed files"));
     assert!(WINDOW.contains(".label(\"Stashed\")"));
     assert!(WINDOW.contains("inner.append(&count)"));

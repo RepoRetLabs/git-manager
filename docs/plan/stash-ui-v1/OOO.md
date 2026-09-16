@@ -1,7 +1,7 @@
 ---
 title: "stash-ui-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for Stashed files click lag and one-file Unstash dialog consistency.
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -242,7 +242,7 @@ Defer per-phase implementation trackers until that phase is `active`. Ordered co
 
 Fill **only** the phase that is `active` on the board, plus the next `open` if needed to start it.
 
-### P0 *(this change set)*
+### P0 *(shipped `9dd8a4b`)*
 
 | Field | Value |
 |-------|--------|
@@ -253,16 +253,20 @@ Fill **only** the phase that is `active` on the board, plus the next `open` if n
 | **Deny** | Product `.rs`, CHANGELOG (no user-visible behavior yet) |
 | **Exit** | Board primary `stash-ui-v1`; Optional annex this folder; Next phase **P1** |
 
-### P1
+### P1 *(shipped this change set)*
+
+Fingerprint skip in `fill_stashes` before `clear_listbox`. 1s poll kept. Review-each skip kept.
+
+### P2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `fill_stashes` always `clear_listbox` on browse; `fill_changes` identity check is after that call; 1s poll always `refresh_changes`. |
-| **Issue** | Unchanged stash listing still destroys rows (~1s flash, dropped clicks). |
-| **Fix** | Fingerprint `(stash index, path)` (and message if already on the row tooltip). If equal to the live list, do not `clear_listbox`. Call that check **before** rebuild. Keep `stash_review` skip and `files == 0` leave. Keep `from_secs(1)` poll. |
-| **Allow** | `src/app/window/files_changes.rs`; `src/app/window/session_bind.rs` only if the poll must skip stash fill (prefer identity inside `fill_stashes`); `src/tools/pane_tests.rs`; unit tests in `files_changes.rs` |
-| **Deny** | Removing the 1s poll; skip-rebuild solely because `stash_files_open`; `confirm_stash_pop`; `src/git/stash.rs` |
-| **Exit** | T1–T5, T17 green; L4 not required unless CLI-GUIDE mentioned the flash |
+| **Current state** | Unchanged stash listing no longer destroys rows. FileMonitor + in-flight `inspect_stash_path` can still race a click against a **changed** listing rebuild, or apply sides for a path the user has already left. |
+| **Issue** | Rapid clicks can still hit a disposed row after a real listing change, or paint stale preview sides. |
+| **Fix** | Ignore `show_stash_file_sides` when the row is not a current child of `stashes`. Token in-flight loads so path B wins if selected after A. Keep same-path early return. |
+| **Allow** | `src/app/window/files_changes.rs`; `src/tools/pane_tests.rs`; unit tests in `files_changes.rs` |
+| **Deny** | `confirm_stash_pop` routing; `src/git/stash.rs`; removing the 1s poll |
+| **Exit** | T6–T8, T17 green |
 
 ---
 
@@ -314,4 +318,5 @@ Rollback: revert the phase commit(s). Do not leave a fingerprint skip that ignor
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | P1 shipped: stash list identity skip (2026-09-16) |
 | 1.0.0 | Open annex: 1s list rebuild + one-file Unstash dialog + one-path apply (2026-09-16) |
