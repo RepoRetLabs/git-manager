@@ -27,6 +27,8 @@ pub enum StashPathKind {
         suggested: KeepSide,
         stash_unix: i64,
         worktree_unix: i64,
+        stash_size: u64,
+        worktree_size: u64,
     },
 }
 
@@ -347,6 +349,8 @@ fn classify_stash_path(
         suggested: suggested_keep(stash_unix, worktree_unix),
         stash_unix,
         worktree_unix,
+        stash_size: stash_bytes.map(|bytes| bytes.len() as u64).unwrap_or(0),
+        worktree_size: worktree_bytes.len() as u64,
     })
 }
 

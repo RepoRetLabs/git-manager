@@ -11,8 +11,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ButtonExt, Cast, CheckButtonExt, EventControllerExt, TextBufferExt, TextViewExt,
-    ToggleButtonExt, WidgetExt,
+    ButtonExt, Cast, EventControllerExt, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -1061,26 +1060,26 @@ pub(crate) fn stash_pop_body() -> &'static str {
 }
 
 #[must_use]
-pub(crate) fn stash_duplicate_heading() -> &'static str {
-    "Resolve stashed duplicates?"
+pub(crate) fn stash_file_conflict_question() -> &'static str {
+    "Which file to keep?"
 }
 
 #[must_use]
-pub(crate) fn stash_duplicate_body(count: usize) -> String {
-    if count == 1 {
-        "1 file already exists with different content. Newest is suggested.".to_string()
+pub(crate) fn stash_batch_conflict_question() -> &'static str {
+    "Which files to keep?"
+}
+
+#[must_use]
+pub(crate) fn format_stash_file_size(bytes: u64) -> String {
+    const KIB: f64 = 1024.0;
+    const MIB: f64 = 1024.0 * 1024.0;
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if (bytes as f64) < MIB {
+        format!("{:.1} KB", bytes as f64 / KIB)
     } else {
-        format!("{count} files already exist with different content. Newest is suggested.")
+        format!("{:.1} MB", bytes as f64 / MIB)
     }
-}
-
-#[must_use]
-pub(crate) fn stash_duplicate_file_body(path: &str, suggested: git::KeepSide) -> String {
-    let which = match suggested {
-        git::KeepSide::Current => "The current file is newer.",
-        git::KeepSide::Stashed => "The stashed file is newer.",
-    };
-    format!("{path}\n\n{which}")
 }
 
 #[must_use]
@@ -1534,11 +1533,8 @@ fn paint_stash_file_preview(
         return;
     };
     if reload.changes.stash_review.borrow().is_none() {
-        if let Ok(git::StashPathKind::Diverge {
-            suggested,
-            stash_unix,
-            worktree_unix,
-        }) = git::inspect_stash_path(&repo, index, path)
+        if let Ok(kind @ git::StashPathKind::Diverge { .. }) =
+            git::inspect_stash_path(&repo, index, path)
         {
             start_stash_ab_review(
                 reload,
@@ -1546,11 +1542,7 @@ fn paint_stash_file_preview(
                 Vec::new(),
                 Some(git::StashPathPreview {
                     path: path.to_string(),
-                    kind: git::StashPathKind::Diverge {
-                        suggested,
-                        stash_unix,
-                        worktree_unix,
-                    },
+                    kind,
                 }),
                 true,
             );
@@ -1612,7 +1604,7 @@ pub(crate) fn confirm_unstash_all(reload: &HistoryReload, trigger: &impl IsA<gtk
         apply_unstash_all(reload, &repo, git::StashKeepAll::Stashed);
         return;
     }
-    present_stash_duplicate_dialog(reload, previews, true, trigger);
+    present_stash_conflict_dialog(reload, previews, true, trigger);
 }
 
 fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAll) {
@@ -1721,96 +1713,141 @@ pub(crate) fn confirm_stash_pop(
         return;
     }
     reload.changes.stash_review_continue.set(false);
-    present_stash_duplicate_dialog(reload, vec![preview], false, trigger);
+    present_stash_conflict_dialog(reload, vec![preview], false, trigger);
 }
 
-fn present_stash_duplicate_dialog(
+fn present_stash_conflict_dialog(
     reload: &HistoryReload,
     previews: Vec<git::StashPopPreview>,
     unstash_all: bool,
     trigger: &impl IsA<gtk::Widget>,
 ) {
+    let first = previews
+        .iter()
+        .flat_map(|preview| preview.diverges())
+        .next()
+        .cloned();
     let n = previews
         .iter()
         .map(|preview| preview.diverges().len())
-        .sum();
-    let has_review = previews
-        .iter()
-        .any(|preview| !preview.diverges().is_empty());
-    let newest = gtk::CheckButton::builder()
-        .label("Keep newest (suggested)")
-        .active(true)
-        .build();
-    let current = gtk::CheckButton::with_label("Keep current files");
-    current.set_group(Some(&newest));
-    let stashed = gtk::CheckButton::with_label("Keep stashed files");
-    stashed.set_group(Some(&newest));
-    let choices = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    choices.append(&newest);
-    choices.append(&current);
-    choices.append(&stashed);
-    let dialog = adw::AlertDialog::builder()
-        .heading(stash_duplicate_heading())
-        .body(stash_duplicate_body(n))
-        .build();
-    dialog.set_extra_child(Some(&choices));
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("unstash", "Unstash all");
-    if has_review {
-        dialog.add_response("review", "Review each");
-        dialog.set_response_appearance("review", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("review"));
-    } else {
-        dialog.set_response_appearance("unstash", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("unstash"));
+        .sum::<usize>();
+    if n == 1 {
+        if let Some(entry) = first {
+            present_stash_file_conflict_dialog(reload, previews, unstash_all, &entry, trigger);
+            return;
+        }
     }
+    present_stash_batch_conflict_dialog(reload, previews, unstash_all, trigger);
+}
+
+fn stash_conflict_side_column(title: &str, when: &str, size: &str) -> gtk::Box {
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    col.set_hexpand(true);
+    let heading = gtk::Label::builder()
+        .label(title)
+        .css_classes(["heading"])
+        .halign(gtk::Align::Start)
+        .build();
+    let date = gtk::Label::builder()
+        .label(when)
+        .css_classes(["caption", "dim-label"])
+        .halign(gtk::Align::Start)
+        .selectable(true)
+        .build();
+    let bytes = gtk::Label::builder()
+        .label(size)
+        .css_classes(["caption", "dim-label"])
+        .halign(gtk::Align::Start)
+        .selectable(true)
+        .build();
+    col.append(&heading);
+    col.append(&date);
+    col.append(&bytes);
+    col
+}
+
+fn present_stash_file_conflict_dialog(
+    reload: &HistoryReload,
+    previews: Vec<git::StashPopPreview>,
+    unstash_all: bool,
+    entry: &git::StashPathPreview,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let git::StashPathKind::Diverge {
+        stash_unix,
+        worktree_unix,
+        stash_size,
+        worktree_size,
+        ..
+    } = entry.kind
+    else {
+        present_stash_batch_conflict_dialog(reload, previews, unstash_all, trigger);
+        return;
+    };
+    let sides = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+    sides.set_hexpand(true);
+    sides.append(&stash_conflict_side_column(
+        "Stashed",
+        &format_commit_time(stash_unix),
+        &format_stash_file_size(stash_size),
+    ));
+    sides.append(&stash_conflict_side_column(
+        "Latest",
+        &format_commit_time(worktree_unix),
+        &format_stash_file_size(worktree_size),
+    ));
+    let dialog = adw::AlertDialog::builder()
+        .heading(&entry.path)
+        .body(stash_file_conflict_question())
+        .build();
+    dialog.set_extra_child(Some(&sides));
+    present_stash_keep_responses(reload, previews, unstash_all, dialog, trigger);
+}
+
+fn present_stash_batch_conflict_dialog(
+    reload: &HistoryReload,
+    previews: Vec<git::StashPopPreview>,
+    unstash_all: bool,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    let dialog = adw::AlertDialog::builder()
+        .heading(stash_batch_conflict_question())
+        .build();
+    present_stash_keep_responses(reload, previews, unstash_all, dialog, trigger);
+}
+
+fn present_stash_keep_responses(
+    reload: &HistoryReload,
+    previews: Vec<git::StashPopPreview>,
+    unstash_all: bool,
+    dialog: adw::AlertDialog,
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    dialog.add_response("stashed", "Stashed");
+    dialog.add_response("latest", "Latest");
+    dialog.add_response("cancel", "Cancel");
+    dialog.set_response_appearance("latest", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("latest"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
         clone!(
             #[strong]
             reload,
-            #[strong]
-            newest,
-            #[strong]
-            current,
-            #[strong]
-            stashed,
-            move |_dialog, response| {
-                match response {
-                    "unstash" => {
-                        let rule = if newest.is_active() {
-                            git::StashKeepAll::Newest
-                        } else if current.is_active() {
-                            git::StashKeepAll::Current
-                        } else if stashed.is_active() {
-                            git::StashKeepAll::Stashed
-                        } else {
-                            git::StashKeepAll::Newest
-                        };
-                        let Some(repo) = reload.opened_repo.borrow().clone() else {
-                            return;
-                        };
-                        if unstash_all {
-                            apply_unstash_all(&reload, &repo, rule);
-                        } else if let Some(preview) = previews.first() {
-                            let map = git::resolutions_from_keep_all(preview, rule);
-                            apply_stash_pop_resolved(&reload, &repo, preview.index, map);
-                        }
-                    }
-                    "review" => {
-                        reload.changes.stash_review_continue.set(unstash_all);
-                        let Some(preview) = previews
-                            .iter()
-                            .find(|preview| !preview.diverges().is_empty())
-                        else {
-                            return;
-                        };
-                        let remaining: Vec<git::StashPathPreview> =
-                            preview.diverges().into_iter().cloned().collect();
-                        start_stash_ab_review(&reload, preview.index, remaining, None, false);
-                    }
-                    _ => {}
+            move |_, response| {
+                let rule = match response {
+                    "stashed" => git::StashKeepAll::Stashed,
+                    "latest" => git::StashKeepAll::Current,
+                    _ => return,
+                };
+                let Some(repo) = reload.opened_repo.borrow().clone() else {
+                    return;
+                };
+                if unstash_all {
+                    apply_unstash_all(&reload, &repo, rule);
+                } else if let Some(preview) = previews.first() {
+                    let map = git::resolutions_from_keep_all(preview, rule);
+                    apply_stash_pop_resolved(&reload, &repo, preview.index, map);
                 }
             }
         ),
@@ -2068,6 +2105,7 @@ fn paint_stash_review_entry(
         suggested,
         stash_unix,
         worktree_unix,
+        ..
     } = next.kind
     else {
         return;
@@ -2901,10 +2939,10 @@ mod discard_copy_tests {
         assert!(stash_pop_body().contains("working tree"));
         assert!(unstash_all_body().contains("Every stashed file"));
         assert!(!unstash_all_body().contains("index"));
-        assert_eq!(stash_duplicate_heading(), "Resolve stashed duplicates?");
-        assert!(stash_duplicate_body(1).contains("1 file"));
-        assert!(stash_duplicate_body(3).contains("3 files"));
-        assert!(stash_duplicate_file_body("note.txt", git::KeepSide::Current).contains("current"));
+        assert_eq!(stash_file_conflict_question(), "Which file to keep?");
+        assert_eq!(stash_batch_conflict_question(), "Which files to keep?");
+        assert_eq!(format_stash_file_size(512), "512 B");
+        assert!(format_stash_file_size(2048).contains("KB"));
         assert!(stash_drop_body().contains("cannot be undone"));
     }
 

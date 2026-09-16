@@ -961,7 +961,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("git::stash_save"));
     assert!(WINDOW.contains("git::inspect_stash_pop"));
     assert!(WINDOW.contains("git::stash_pop_resolved"));
-    assert!(WINDOW.contains("fn present_stash_duplicate_dialog"));
+    assert!(WINDOW.contains("fn present_stash_conflict_dialog"));
+    assert!(WINDOW.contains("fn present_stash_file_conflict_dialog"));
+    assert!(WINDOW.contains("fn present_stash_batch_conflict_dialog"));
     assert!(WINDOW.contains("fn start_stash_ab_review"));
     assert!(WINDOW.contains("set_stash_compare_chrome"));
     assert!(WINDOW.contains("stash-keep-suggested"));
@@ -1026,7 +1028,7 @@ fn github_tab_stash_is_confirmed() {
     let unstash_all_body = &WINDOW[unstash_all..unstash_all + 1800];
     assert!(unstash_all_body.contains("stash_review.replace(None)"));
     assert!(unstash_all_body.contains("diverges().is_empty()"));
-    assert!(unstash_all_body.contains("present_stash_duplicate_dialog"));
+    assert!(unstash_all_body.contains("present_stash_conflict_dialog"));
     assert!(WINDOW.contains("set_hhomogeneous(false)"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
@@ -1081,10 +1083,12 @@ fn github_tab_stash_is_confirmed() {
         .expect("confirm_unstash_all");
     let unstash_clean = &WINDOW[unstash..unstash + 1600];
     assert!(unstash_clean.contains("diverges().is_empty()"));
-    assert!(unstash_clean.contains("present_stash_duplicate_dialog"));
-    assert!(WINDOW.contains("Keep newest (suggested)"));
-    assert!(WINDOW.contains("Review each"));
-    assert!(WINDOW.contains("set_default_response(Some(\"review\"))"));
+    assert!(unstash_clean.contains("present_stash_conflict_dialog"));
+    assert!(WINDOW.contains("Which file to keep?"));
+    assert!(WINDOW.contains("Which files to keep?"));
+    assert!(WINDOW.contains("add_response(\"stashed\", \"Stashed\")"));
+    assert!(WINDOW.contains("add_response(\"latest\", \"Latest\")"));
+    assert!(WINDOW.contains("set_default_response(Some(\"latest\"))"));
     assert!(WINDOW.contains("stash_review_should_apply"));
     assert!(WINDOW.contains("stash_review_keep_allowed"));
     assert!(WINDOW.contains("stash_review_holds_preview"));
