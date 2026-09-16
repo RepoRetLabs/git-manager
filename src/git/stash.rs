@@ -281,45 +281,73 @@ pub fn inspect_stash_pop(repo_path: &Path, index: usize) -> Result<StashPopPrevi
         {
             continue;
         }
-        let stash_bytes = blob_bytes_at(&repo, &tree, &rel)?;
-        let parent_bytes = tree_blob_at(&repo, commit.parent(0).ok().as_ref(), &rel)?;
-        let head_bytes = tree_blob_at(
-            &repo,
-            repo.head()
-                .ok()
-                .and_then(|head| head.peel_to_commit().ok())
-                .as_ref(),
-            &rel,
-        )?;
-        let abs = workdir.join(&rel);
-        let kind = if !abs.is_file() {
-            StashPathKind::Apply
-        } else {
-            let worktree_bytes =
-                std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
-            if Some(worktree_bytes.as_slice()) == stash_bytes.as_deref() {
-                StashPathKind::Identical
-            } else if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref()
-                || Some(worktree_bytes.as_slice()) == head_bytes.as_deref()
-            {
-                StashPathKind::Head
-            } else {
-                let worktree_unix = std::fs::metadata(&abs)
-                    .map(|meta| meta.mtime())
-                    .unwrap_or(0);
-                StashPathKind::Diverge {
-                    suggested: suggested_keep(stash_unix, worktree_unix),
-                    stash_unix,
-                    worktree_unix,
-                }
-            }
-        };
+        let kind = classify_stash_path(&repo, &commit, &tree, workdir, &rel, stash_unix)?;
         paths.push(StashPathPreview {
             path: file.path,
             kind,
         });
     }
     Ok(StashPopPreview { index, paths })
+}
+
+/// Classify one stash path against the worktree. No write.
+pub fn inspect_stash_path(
+    repo_path: &Path,
+    index: usize,
+    file: &str,
+) -> Result<StashPathKind, git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let oid = stash_oid(&mut repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let stash_unix = commit.time().seconds();
+    let tree = commit.tree()?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let rel = worktree_rel(&repo, Path::new(file))?;
+    classify_stash_path(&repo, &commit, &tree, workdir, &rel, stash_unix)
+}
+
+fn classify_stash_path(
+    repo: &git2::Repository,
+    commit: &git2::Commit<'_>,
+    tree: &git2::Tree<'_>,
+    workdir: &Path,
+    rel: &Path,
+    stash_unix: i64,
+) -> Result<StashPathKind, git2::Error> {
+    let stash_bytes = blob_bytes_at(repo, tree, rel)?;
+    let parent_bytes = tree_blob_at(repo, commit.parent(0).ok().as_ref(), rel)?;
+    let head_bytes = tree_blob_at(
+        repo,
+        repo.head()
+            .ok()
+            .and_then(|head| head.peel_to_commit().ok())
+            .as_ref(),
+        rel,
+    )?;
+    let abs = workdir.join(rel);
+    if !abs.is_file() {
+        return Ok(StashPathKind::Apply);
+    }
+    let worktree_bytes =
+        std::fs::read(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    if Some(worktree_bytes.as_slice()) == stash_bytes.as_deref() {
+        return Ok(StashPathKind::Identical);
+    }
+    if Some(worktree_bytes.as_slice()) == parent_bytes.as_deref()
+        || Some(worktree_bytes.as_slice()) == head_bytes.as_deref()
+    {
+        return Ok(StashPathKind::Head);
+    }
+    let worktree_unix = std::fs::metadata(&abs)
+        .map(|meta| meta.mtime())
+        .unwrap_or(0);
+    Ok(StashPathKind::Diverge {
+        suggested: suggested_keep(stash_unix, worktree_unix),
+        stash_unix,
+        worktree_unix,
+    })
 }
 
 /// Write stash blobs per `resolutions` (diverging paths only), skip identical,

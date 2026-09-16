@@ -11,7 +11,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ButtonExt, Cast, CheckButtonExt, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt,
+    ButtonExt, Cast, CheckButtonExt, EventControllerExt, TextBufferExt, TextViewExt,
+    ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -1441,6 +1442,12 @@ fn stash_file_row(
             confirm_stash_pop(&reload, index, button);
         }
     ));
+    let restore_click = gtk::GestureClick::new();
+    restore_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    restore_click.connect_pressed(|gesture, _, _, _| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+    });
+    restore.add_controller(restore_click);
     delete.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1451,6 +1458,12 @@ fn stash_file_row(
             confirm_stash_drop(&reload, index, button);
         }
     ));
+    let delete_click = gtk::GestureClick::new();
+    delete_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    delete_click.connect_pressed(|gesture, _, _, _| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+    });
+    delete.add_controller(delete_click);
     box_.append(&restore);
     box_.append(&delete);
     let tip = if message.is_empty() {
@@ -1466,25 +1479,13 @@ fn stash_file_row(
         .css_classes(["commit-file", "change-stash-file"])
         .build();
     let file = path.to_string();
-    let select = Rc::new(clone!(
+    row.connect_activate(clone!(
         #[strong]
         reload,
         #[strong]
         row,
-        move || show_stash_file_sides(&reload, index, &file, &row)
+        move |_| show_stash_file_sides(&reload, index, &file, &row)
     ));
-    row.connect_activate(clone!(
-        #[strong]
-        select,
-        move |_| select()
-    ));
-    let click = gtk::GestureClick::new();
-    click.connect_released(clone!(
-        #[strong]
-        select,
-        move |_, _, _, _| select()
-    ));
-    row.add_controller(click);
     row
 }
 
@@ -1500,37 +1501,66 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
         row.add_css_class("selected");
         return;
     }
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    clear_change_row_highlights(reload);
+    row.add_css_class("selected");
+    reload.changes.stash_current.replace(Some(key.clone()));
+    reload.preview.clear_hunk_chrome();
+    reload.preview.present_hunk_toggle(false, true);
+    let path = path.to_string();
+    glib::idle_add_local_once(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        row,
+        move || {
+            if reload.changes.stash_current.borrow().as_ref() != Some(&key) {
+                return;
+            }
+            paint_stash_file_preview(&reload, index, &path, &row);
+        }
+    ));
+}
+
+fn paint_stash_file_preview(
+    reload: &HistoryReload,
+    index: usize,
+    path: &str,
+    row: &gtk::ListBoxRow,
+) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
     if reload.changes.stash_review.borrow().is_none() {
-        if let Ok(inspect) = git::inspect_stash_pop(&repo, index) {
-            if let Some(current) = inspect
-                .diverges()
-                .into_iter()
-                .find(|entry| entry.path == path)
-                .cloned()
-            {
-                let remaining: Vec<git::StashPathPreview> = inspect
-                    .diverges()
-                    .into_iter()
-                    .filter(|entry| entry.path != path)
-                    .cloned()
-                    .collect();
-                start_stash_ab_review(reload, index, remaining, Some(current), true);
-                return;
-            }
+        if let Ok(git::StashPathKind::Diverge {
+            suggested,
+            stash_unix,
+            worktree_unix,
+        }) = git::inspect_stash_path(&repo, index, path)
+        {
+            start_stash_ab_review(
+                reload,
+                index,
+                Vec::new(),
+                Some(git::StashPathPreview {
+                    path: path.to_string(),
+                    kind: git::StashPathKind::Diverge {
+                        suggested,
+                        stash_unix,
+                        worktree_unix,
+                    },
+                }),
+                true,
+            );
+            return;
         }
     }
-    clear_change_row_highlights(reload);
     row.add_css_class("selected");
-    reload.changes.stash_current.replace(Some(key));
-    reload.preview.clear_hunk_chrome();
-    reload.preview.present_hunk_toggle(false, true);
     reload.preview.stash_compare.set(true);
     match git::load_stash_only_sides(&repo, index, path) {
         Ok(sides) => {
-            reload.preview.stash_compare.set(true);
             reload.preview.set_stash_only_chrome();
             reload.preview.show_sides(&sides);
         }
