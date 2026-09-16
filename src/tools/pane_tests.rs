@@ -1089,6 +1089,20 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("add_response(\"stashed\", \"Stashed\")"));
     assert!(WINDOW.contains("add_response(\"latest\", \"Latest\")"));
     assert!(WINDOW.contains("set_default_response(Some(\"latest\"))"));
+    let keep = WINDOW
+        .find("fn present_stash_keep_responses")
+        .expect("present_stash_keep_responses");
+    let keep_body = &WINDOW[keep..keep + 500];
+    let cancel_at = keep_body
+        .find("add_response(\"cancel\", \"Cancel\")")
+        .expect("cancel response");
+    let stashed_at = keep_body
+        .find("add_response(\"stashed\", \"Stashed\")")
+        .expect("stashed response");
+    assert!(
+        cancel_at < stashed_at,
+        "Cancel must be added first so it sits at the bottom when buttons stack"
+    );
     assert!(WINDOW.contains("stash_review_should_apply"));
     assert!(WINDOW.contains("stash_review_keep_allowed"));
     assert!(WINDOW.contains("stash_review_holds_preview"));

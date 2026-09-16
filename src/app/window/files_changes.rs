@@ -1823,9 +1823,9 @@ fn present_stash_keep_responses(
     dialog: adw::AlertDialog,
     trigger: &impl IsA<gtk::Widget>,
 ) {
+    dialog.add_response("cancel", "Cancel");
     dialog.add_response("stashed", "Stashed");
     dialog.add_response("latest", "Latest");
-    dialog.add_response("cancel", "Cancel");
     dialog.set_response_appearance("latest", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("latest"));
     dialog.set_close_response("cancel");
