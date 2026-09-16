@@ -1785,8 +1785,8 @@ pub(crate) fn confirm_stash_pop(
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let preview = match git::inspect_stash_pop(&repo, index) {
-        Ok(preview) => preview,
+    let kind = match git::inspect_stash_path(&repo, index, path) {
+        Ok(kind) => kind,
         Err(err) => {
             reload
                 .overlay
@@ -1794,48 +1794,22 @@ pub(crate) fn confirm_stash_pop(
             return;
         }
     };
-    if preview.diverges().is_empty() {
-        let map = git::resolutions_from_keep_all(&preview, git::StashKeepAll::Stashed);
-        apply_stash_pop_resolved(reload, &repo, index, map);
+    reload.changes.stash_review_continue.set(false);
+    if matches!(kind, git::StashPathKind::Diverge { .. }) {
+        let entry = git::StashPathPreview {
+            path: path.to_string(),
+            kind,
+        };
+        let preview = git::StashPopPreview {
+            index,
+            paths: vec![entry.clone()],
+        };
+        present_stash_file_conflict_dialog(reload, vec![preview], false, &entry, trigger);
         return;
     }
-    reload.changes.stash_review_continue.set(false);
-    if let Some(entry) = preview
-        .paths
-        .iter()
-        .find(|entry| entry.path == path)
-        .cloned()
-    {
-        if matches!(entry.kind, git::StashPathKind::Diverge { .. }) {
-            present_stash_file_conflict_dialog(reload, vec![preview], false, &entry, trigger);
-            return;
-        }
-    }
-    present_stash_conflict_dialog(reload, vec![preview], false, trigger);
-}
-
-fn present_stash_conflict_dialog(
-    reload: &HistoryReload,
-    previews: Vec<git::StashPopPreview>,
-    unstash_all: bool,
-    trigger: &impl IsA<gtk::Widget>,
-) {
-    let first = previews
-        .iter()
-        .flat_map(|preview| preview.diverges())
-        .next()
-        .cloned();
-    let n = previews
-        .iter()
-        .map(|preview| preview.diverges().len())
-        .sum::<usize>();
-    if n == 1 {
-        if let Some(entry) = first {
-            present_stash_file_conflict_dialog(reload, previews, unstash_all, &entry, trigger);
-            return;
-        }
-    }
-    present_stash_batch_conflict_dialog(reload, previews, unstash_all, trigger);
+    let mut map = std::collections::HashMap::new();
+    map.insert(path.to_string(), git::KeepSide::Stashed);
+    apply_stash_pop_resolved(reload, &repo, index, map);
 }
 
 fn stash_conflict_side_column(title: &str, when: &str, size: &str) -> gtk::Box {
@@ -2106,7 +2080,12 @@ fn decide_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
     let Some((index, path)) = reload.changes.stash_current.borrow().clone() else {
         return;
     };
-    confirm_stash_pop(reload, index, &path, &reload.preview.keep_stashed);
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let mut map = std::collections::HashMap::new();
+    map.insert(path, keep);
+    apply_stash_pop_resolved(reload, &repo, index, map);
 }
 
 fn finish_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {

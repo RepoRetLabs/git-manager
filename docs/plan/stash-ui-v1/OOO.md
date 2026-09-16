@@ -1,7 +1,7 @@
 ---
 title: "stash-ui-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for Stashed files click lag and one-file Unstash dialog consistency.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -257,20 +257,24 @@ Fill **only** the phase that is `active` on the board, plus the next `open` if n
 
 Fingerprint skip in `fill_stashes` before `clear_listbox`. 1s poll kept. Review-each skip kept.
 
-### P2 *(shipped this change set)*
+### P2 *(shipped `0cc8f3b`)*
 
 Live-row check + `stash_preview_apply_allowed` token. Same-path re-click still a no-op.
 
-### P3
+### P3 *(shipped this change set)*
+
+Row Unstash inspects that path only; Diverge → file conflict dialog. Preview Keep does not call `confirm_stash_pop`.
+
+### P4
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Row Unstash calls `inspect_stash_pop` (whole stash) then file dialog, batch dialog, or another path’s heading. Preview Unstash may call `confirm_stash_pop` again. |
-| **Issue** | The same row button does not always show the G3 Stashed vs Latest dialog. |
-| **Fix** | `confirm_stash_pop` uses `inspect_stash_path` for that path. Diverge → `present_stash_file_conflict_dialog` only. Never batch / never `present_stash_conflict_dialog` from row Unstash. Preview Keep stashed does not call `confirm_stash_pop`. |
-| **Allow** | `src/app/window/files_changes.rs`; `src/tools/pane_tests.rs`; `CLI-GUIDE.md` if the dialog sentence changes |
-| **Deny** | `src/git/stash.rs` one-path write (P4); Unstash all batch chrome; removing the 1s poll |
-| **Exit** | T9–T13, T17–T18 green |
+| **Current state** | Row Unstash dialog is consistent. Apply still uses `stash_pop_resolved` (writes every path in that stash index, then `stash_drop`). |
+| **Issue** | Unstash of one listed file can drop sibling stash blobs. |
+| **Fix** | New git leaf `unstash_path`: write only that relative path; drop the stash only when it was the last remaining path. Window then calls it from row Unstash / preview Keep. |
+| **Allow** | `src/git/stash.rs` + `src/git/tests.rs` first; then `src/app/window/files_changes.rs`; SECURITY Writes; CLI-GUIDE; CHANGELOG; `src/git/README.md` / src-map if the name is public |
+| **Deny** | Network; hooks; checkout filters; Unstash all redesign |
+| **Exit** | T14–T16, T17, T19 green |
 
 ---
 
@@ -322,6 +326,7 @@ Rollback: revert the phase commit(s). Do not leave a fingerprint skip that ignor
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | P3 shipped: one-file Unstash dialog (2026-09-16) |
 | 1.0.2 | P2 shipped: live-row click + preview token (2026-09-16) |
 | 1.0.1 | P1 shipped: stash list identity skip (2026-09-16) |
 | 1.0.0 | Open annex: 1s list rebuild + one-file Unstash dialog + one-path apply (2026-09-16) |

@@ -961,7 +961,6 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("git::stash_save"));
     assert!(WINDOW.contains("git::inspect_stash_pop"));
     assert!(WINDOW.contains("git::stash_pop_resolved"));
-    assert!(WINDOW.contains("fn present_stash_conflict_dialog"));
     assert!(WINDOW.contains("fn present_stash_file_conflict_dialog"));
     assert!(WINDOW.contains("fn present_stash_batch_conflict_dialog"));
     assert!(WINDOW.contains("fn start_stash_ab_review"));
@@ -1104,10 +1103,27 @@ fn github_tab_stash_is_confirmed() {
     let pop = WINDOW
         .find("pub(crate) fn confirm_stash_pop")
         .expect("confirm_stash_pop");
-    let pop_body = &WINDOW[pop..pop + 1400];
-    assert!(pop_body.contains("preview.diverges().is_empty()"));
-    assert!(pop_body.contains("apply_stash_pop_resolved"));
+    let pop_end = WINDOW[pop..]
+        .find("fn stash_conflict_side_column")
+        .expect("confirm_stash_pop ends before side column");
+    let pop_body = &WINDOW[pop..pop + pop_end];
+    assert!(pop_body.contains("git::inspect_stash_path"));
     assert!(pop_body.contains("present_stash_file_conflict_dialog"));
+    assert!(pop_body.contains("path: path.to_string()"));
+    assert!(pop_body.contains("StashPathKind::Diverge"));
+    assert!(pop_body.contains("apply_stash_pop_resolved"));
+    assert!(!pop_body.contains("inspect_stash_pop"));
+    assert!(!pop_body.contains("present_stash_batch_conflict_dialog"));
+    assert!(!pop_body.contains("present_stash_conflict_dialog"));
+    let decide = WINDOW
+        .find("fn decide_stash_compare")
+        .expect("decide_stash_compare");
+    let decide_end = WINDOW[decide..]
+        .find("fn finish_stash_compare")
+        .expect("decide_stash_compare ends before finish");
+    let decide_body = &WINDOW[decide..decide + decide_end];
+    assert!(!decide_body.contains("confirm_stash_pop"));
+    assert!(decide_body.contains("apply_stash_pop_resolved"));
     let file_conflict = WINDOW
         .find("fn present_stash_file_conflict_dialog")
         .expect("present_stash_file_conflict_dialog");
@@ -1115,6 +1131,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(file_conflict_body.contains("set_extra_child"));
     assert!(file_conflict_body.contains("stash_conflict_side_column"));
     assert!(file_conflict_body.contains("format_stash_file_size"));
+    assert!(file_conflict_body.contains("heading(&entry.path)"));
     let unstash = WINDOW
         .find("pub(crate) fn confirm_unstash_all")
         .expect("confirm_unstash_all");
