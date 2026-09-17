@@ -1483,6 +1483,7 @@ fn stash_file_row(
         }
     ));
     let restore_click = gtk::GestureClick::new();
+    restore_click.set_button(1);
     restore_click.set_propagation_phase(gtk::PropagationPhase::Capture);
     restore_click.connect_pressed(|gesture, _, _, _| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
@@ -1499,6 +1500,7 @@ fn stash_file_row(
         }
     ));
     let delete_click = gtk::GestureClick::new();
+    delete_click.set_button(1);
     delete_click.set_propagation_phase(gtk::PropagationPhase::Capture);
     delete_click.connect_pressed(|gesture, _, _, _| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
@@ -1520,16 +1522,42 @@ fn stash_file_row(
         .build();
     let file = path.to_string();
     let click = gtk::GestureClick::new();
+    click.set_button(1);
     click.connect_released(clone!(
         #[strong]
         reload,
         #[strong]
         row,
+        #[strong]
+        file,
         move |gesture, _, _, _| {
             on_stash_file_click(&reload, index, &file, &row, gesture.current_event_state());
         }
     ));
     row.add_controller(click);
+    let right = gtk::GestureClick::new();
+    right.set_button(workdir::tree_context_button());
+    right.set_propagation_phase(gtk::PropagationPhase::Capture);
+    right.connect_pressed(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        row,
+        #[strong]
+        file,
+        move |gesture, n_press, x, y| {
+            if n_press != 1 {
+                return;
+            }
+            let Some(origin) = gesture.widget() else {
+                return;
+            };
+            if on_stash_file_right_click(&reload, index, &file, &row, &origin, x, y) {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        }
+    ));
+    row.add_controller(right);
     row
 }
 

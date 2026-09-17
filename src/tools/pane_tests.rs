@@ -1058,11 +1058,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("git::load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("Unstash"));
     let stash_row = WINDOW.find("fn stash_file_row").expect("stash_file_row");
-    let stash_body = &WINDOW[stash_row..stash_row + 4200];
+    let stash_body = &WINDOW[stash_row..stash_row + 6200];
     assert!(stash_body.contains("change_file_icon"));
     assert!(stash_body.contains("change_row_box"));
     assert!(stash_body.contains("selectable(true)"));
     assert!(stash_body.contains("on_stash_file_click"));
+    assert!(stash_body.contains("on_stash_file_right_click"));
+    assert!(WINDOW.contains("fn changes_menu_blocked"));
+    assert!(WINDOW.contains("popup_changes_menu"));
     assert!(stash_body.contains("EventSequenceState::Claimed"));
     assert!(stash_body.contains("click.connect_released"));
     assert!(stash_body.contains("remaining.is_empty()"));

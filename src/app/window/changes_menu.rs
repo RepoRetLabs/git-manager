@@ -167,6 +167,12 @@ pub(crate) fn right_click_picks(picks: &[ChangePick], key: &ChangePick) -> Vec<C
     }
 }
 
+/// Review each owns the preview; a Stashed vs Latest look must still allow the menu.
+#[must_use]
+pub(crate) fn changes_menu_blocked(reviewing: bool) -> bool {
+    reviewing
+}
+
 pub(crate) fn wire_changes_menu(reload: &HistoryReload) {
     if reload.changes.change_menu_bound.get() {
         return;
@@ -464,15 +470,12 @@ fn pick_row(reload: &HistoryReload, pick: &ChangePick) -> Option<gtk::ListBoxRow
 }
 
 fn open_changes_menu_at(reload: &HistoryReload, list: &gtk::ListBox, x: f64, y: f64) -> bool {
-    if stash_review_holds_preview(reload) {
+    if changes_menu_blocked(reload.changes.stash_review.borrow().is_some()) {
         return false;
     }
     let Some(picked) = list.pick(x, y, gtk::PickFlags::DEFAULT) else {
         return false;
     };
-    if picked.ancestor(gtk::Button::static_type()).is_some() {
-        return false;
-    }
     let Some(row) = picked
         .ancestor(gtk::ListBoxRow::static_type())
         .and_then(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
@@ -482,11 +485,41 @@ fn open_changes_menu_at(reload: &HistoryReload, list: &gtk::ListBox, x: f64, y: 
     let Some(key) = pick_from_row(reload, list, &row) else {
         return false;
     };
+    popup_changes_menu(reload, key, &row, list.upcast_ref(), x, y)
+}
+
+pub(crate) fn on_stash_file_right_click(
+    reload: &HistoryReload,
+    index: usize,
+    path: &str,
+    row: &gtk::ListBoxRow,
+    origin: &gtk::Widget,
+    x: f64,
+    y: f64,
+) -> bool {
+    if changes_menu_blocked(reload.changes.stash_review.borrow().is_some()) {
+        return false;
+    }
+    let key = ChangePick::Stash {
+        index,
+        path: path.to_string(),
+    };
+    popup_changes_menu(reload, key, row, origin, x, y)
+}
+
+fn popup_changes_menu(
+    reload: &HistoryReload,
+    key: ChangePick,
+    row: &gtk::ListBoxRow,
+    origin: &gtk::Widget,
+    x: f64,
+    y: f64,
+) -> bool {
     let next = right_click_picks(&reload.changes.change_picks.borrow(), &key);
     reload.changes.change_picks.replace(next);
     match &key {
-        ChangePick::File { path, side } => show_change_sides(reload, path, *side, &row),
-        ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, &row),
+        ChangePick::File { path, side } => show_change_sides(reload, path, *side, row),
+        ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, row),
     }
     let picks = reload.changes.change_picks.borrow().clone();
     let Some(kind) = changes_menu_kind(&picks) else {
@@ -499,8 +532,7 @@ fn open_changes_menu_at(reload: &HistoryReload, list: &gtk::ListBox, x: f64, y: 
         .stash_files_stack
         .clone()
         .upcast::<gtk::Widget>();
-    let pt = list
-        .upcast_ref::<gtk::Widget>()
+    let pt = origin
         .compute_point(&host, &gtk::graphene::Point::new(x as f32, y as f32))
         .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
     popover.set_menu_model(Some(&model));
@@ -871,6 +903,8 @@ mod tests {
             vec![a.clone(), b.clone()]
         );
         assert_eq!(right_click_picks(&[a.clone()], &b), vec![b]);
+        assert!(!changes_menu_blocked(false));
+        assert!(changes_menu_blocked(true));
     }
 
     #[test]
