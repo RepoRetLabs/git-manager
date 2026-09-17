@@ -613,6 +613,23 @@ fn replace_stash_oid(
     Ok(())
 }
 
+/// Keep side for one stash path from a bulk Stashed / Latest / newest rule.
+#[must_use]
+pub fn keep_side_for_path(kind: &StashPathKind, rule: StashKeepAll) -> KeepSide {
+    match kind {
+        StashPathKind::Diverge { suggested, .. } => match rule {
+            StashKeepAll::Newest => *suggested,
+            StashKeepAll::Current => KeepSide::Current,
+            StashKeepAll::Stashed => KeepSide::Stashed,
+        },
+        StashPathKind::Head => match rule {
+            StashKeepAll::Current => KeepSide::Current,
+            StashKeepAll::Newest | StashKeepAll::Stashed => KeepSide::Stashed,
+        },
+        StashPathKind::Apply | StashPathKind::Identical => KeepSide::Stashed,
+    }
+}
+
 /// Fill resolutions for every diverging path from a bulk rule.
 #[must_use]
 pub fn resolutions_from_keep_all(
@@ -621,19 +638,10 @@ pub fn resolutions_from_keep_all(
 ) -> HashMap<String, KeepSide> {
     let mut map = HashMap::new();
     for path in &preview.paths {
-        let keep = match path.kind {
-            StashPathKind::Diverge { suggested, .. } => match rule {
-                StashKeepAll::Newest => suggested,
-                StashKeepAll::Current => KeepSide::Current,
-                StashKeepAll::Stashed => KeepSide::Stashed,
-            },
-            StashPathKind::Head => match rule {
-                StashKeepAll::Current => KeepSide::Current,
-                StashKeepAll::Newest | StashKeepAll::Stashed => KeepSide::Stashed,
-            },
-            StashPathKind::Apply | StashPathKind::Identical => continue,
-        };
-        map.insert(path.path.clone(), keep);
+        if matches!(path.kind, StashPathKind::Apply | StashPathKind::Identical) {
+            continue;
+        }
+        map.insert(path.path.clone(), keep_side_for_path(&path.kind, rule));
     }
     map
 }

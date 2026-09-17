@@ -1070,6 +1070,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(stash_body.contains("on_stash_file_right_click"));
     assert!(WINDOW.contains("fn changes_menu_blocked"));
     assert!(WINDOW.contains("popup_changes_menu"));
+    assert!(WINDOW.contains("fn unstash_selected_files"));
+    assert!(WINDOW.contains("apply_unstash_previews"));
+    assert!(WINDOW.contains("unstash_selected_files(reload, &stash_picks"));
     assert!(stash_body.contains("EventSequenceState::Claimed"));
     assert!(stash_body.contains("click.connect_released"));
     assert!(stash_body.contains("remaining.is_empty()"));
@@ -1150,7 +1153,9 @@ fn github_tab_stash_is_confirmed() {
         .find("fn present_stash_keep_responses")
         .expect("present_stash_keep_responses");
     let keep_one_body = &WINDOW[keep_one..keep_one + 1600];
-    assert!(keep_one_body.contains("apply_unstash_path"));
+    assert!(keep_one_body.contains("apply_unstash_previews"));
+    assert!(keep_one_body.contains("apply_unstash_all"));
+    assert!(!keep_one_body.contains("apply_unstash_path"));
     let file_conflict = WINDOW
         .find("fn present_stash_file_conflict_dialog")
         .expect("present_stash_file_conflict_dialog");

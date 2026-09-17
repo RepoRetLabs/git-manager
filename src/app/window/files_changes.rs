@@ -1731,6 +1731,89 @@ fn apply_unstash_all(reload: &HistoryReload, repo: &Path, rule: git::StashKeepAl
     }
 }
 
+fn apply_unstash_previews(
+    reload: &HistoryReload,
+    repo: &Path,
+    previews: &[git::StashPopPreview],
+    rule: git::StashKeepAll,
+) {
+    let mut jobs: Vec<(usize, String, git::KeepSide)> = Vec::new();
+    for preview in previews {
+        for entry in &preview.paths {
+            jobs.push((
+                preview.index,
+                entry.path.clone(),
+                git::keep_side_for_path(&entry.kind, rule),
+            ));
+        }
+    }
+    jobs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut err = None;
+    for (index, path, keep) in &jobs {
+        if let Err(e) = git::unstash_path(repo, *index, path, *keep) {
+            err = Some(e);
+            break;
+        }
+    }
+    match err {
+        None => refresh_changes(reload),
+        Some(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}"))),
+    }
+}
+
+/// Unstash the listed stash paths. Two or more use Unstash all’s Stashed /
+/// Latest dialog on those files only.
+pub(crate) fn unstash_selected_files(
+    reload: &HistoryReload,
+    picks: &[(usize, String)],
+    trigger: &impl IsA<gtk::Widget>,
+) {
+    if picks.is_empty() {
+        return;
+    }
+    if picks.len() == 1 {
+        confirm_stash_pop(reload, picks[0].0, &picks[0].1, trigger);
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let mut grouped: std::collections::BTreeMap<usize, Vec<git::StashPathPreview>> =
+        std::collections::BTreeMap::new();
+    let mut resolve = false;
+    for (index, path) in picks {
+        match git::inspect_stash_path(&repo, *index, path) {
+            Ok(kind) => {
+                resolve |= matches!(kind, git::StashPathKind::Diverge { .. });
+                grouped
+                    .entry(*index)
+                    .or_default()
+                    .push(git::StashPathPreview {
+                        path: path.clone(),
+                        kind,
+                    });
+            }
+            Err(err) => {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not inspect stash: {err}")));
+                return;
+            }
+        }
+    }
+    let previews: Vec<git::StashPopPreview> = grouped
+        .into_iter()
+        .map(|(index, paths)| git::StashPopPreview { index, paths })
+        .collect();
+    if !resolve {
+        apply_unstash_previews(reload, &repo, &previews, git::StashKeepAll::Stashed);
+        return;
+    }
+    present_stash_batch_conflict_dialog(reload, previews, false, trigger);
+}
+
 fn stash_save_staged(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
@@ -1896,16 +1979,8 @@ fn present_stash_keep_responses(
                 };
                 if unstash_all {
                     apply_unstash_all(&reload, &repo, rule);
-                } else if let Some(preview) = previews.first() {
-                    if let Some(entry) = preview.paths.first() {
-                        let keep = match rule {
-                            git::StashKeepAll::Current => git::KeepSide::Current,
-                            git::StashKeepAll::Stashed | git::StashKeepAll::Newest => {
-                                git::KeepSide::Stashed
-                            }
-                        };
-                        apply_unstash_path(&reload, &repo, preview.index, &entry.path, keep);
-                    }
+                } else {
+                    apply_unstash_previews(&reload, &repo, &previews, rule);
                 }
             }
         ),

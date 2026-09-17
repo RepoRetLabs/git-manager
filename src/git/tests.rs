@@ -2750,6 +2750,37 @@ fn inspect_stash_pop_marks_identical_and_diverge() {
 }
 
 #[test]
+fn keep_side_for_path_maps_bulk_rule() {
+    let diverge = StashPathKind::Diverge {
+        suggested: KeepSide::Current,
+        stash_unix: 1,
+        worktree_unix: 2,
+        stash_size: 1,
+        worktree_size: 2,
+    };
+    assert_eq!(
+        keep_side_for_path(&diverge, StashKeepAll::Current),
+        KeepSide::Current
+    );
+    assert_eq!(
+        keep_side_for_path(&diverge, StashKeepAll::Stashed),
+        KeepSide::Stashed
+    );
+    assert_eq!(
+        keep_side_for_path(&diverge, StashKeepAll::Newest),
+        KeepSide::Current
+    );
+    assert_eq!(
+        keep_side_for_path(&StashPathKind::Head, StashKeepAll::Current),
+        KeepSide::Current
+    );
+    assert_eq!(
+        keep_side_for_path(&StashPathKind::Apply, StashKeepAll::Current),
+        KeepSide::Stashed
+    );
+}
+
+#[test]
 fn stash_pop_resolved_keep_current_leaves_newer() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

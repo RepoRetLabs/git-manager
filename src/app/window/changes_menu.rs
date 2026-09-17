@@ -716,9 +716,6 @@ fn stash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
 }
 
 fn unstash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
-    let Some(repo) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
     let mut stash_picks: Vec<(usize, String)> = picks
         .iter()
         .filter_map(|pick| match pick {
@@ -727,35 +724,7 @@ fn unstash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
         })
         .collect();
     stash_picks.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut skipped = 0usize;
-    let mut err = None;
-    for (index, path) in &stash_picks {
-        match git::inspect_stash_path(&repo, *index, path) {
-            Ok(git::StashPathKind::Diverge { .. }) => skipped += 1,
-            Ok(_) => {
-                if let Err(e) = git::unstash_path(&repo, *index, path, git::KeepSide::Stashed) {
-                    err = Some(e);
-                    break;
-                }
-            }
-            Err(e) => {
-                err = Some(e);
-                break;
-            }
-        }
-    }
-    if let Some(err) = err {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not restore stash: {err}")));
-        return;
-    }
-    refresh_changes(reload);
-    if skipped > 0 {
-        reload.overlay.add_toast(adw::Toast::new(&format!(
-            "{skipped} files differ from Latest; unstash them one at a time"
-        )));
-    }
+    unstash_selected_files(reload, &stash_picks, &reload.changes.stash_files_stack);
 }
 
 fn confirm_discard_picks(reload: &HistoryReload, picks: &[ChangePick]) {
