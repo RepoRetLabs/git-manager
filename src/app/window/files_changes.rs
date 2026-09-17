@@ -1874,7 +1874,7 @@ pub(crate) fn confirm_stash_pop(
 
 fn stash_conflict_side_column(title: &str, when: &str, size: &str) -> gtk::Box {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    col.set_hexpand(true);
+    col.set_hexpand(false);
     let heading = gtk::Label::builder()
         .label(title)
         .css_classes(["heading"])
@@ -1917,7 +1917,8 @@ fn present_stash_file_conflict_dialog(
         return;
     };
     let sides = gtk::Box::new(gtk::Orientation::Horizontal, 24);
-    sides.set_hexpand(true);
+    sides.set_hexpand(false);
+    sides.set_halign(gtk::Align::Start);
     sides.set_margin_top(6);
     sides.set_margin_bottom(6);
     sides.append(&stash_conflict_side_column(
@@ -1933,9 +1934,17 @@ fn present_stash_file_conflict_dialog(
     let dialog = adw::AlertDialog::builder()
         .heading(&entry.path)
         .body(stash_file_conflict_question())
+        .prefer_wide_layout(false)
+        .content_width(stash_file_conflict_dialog_width())
         .build();
     dialog.set_extra_child(Some(&sides));
     present_stash_keep_responses(reload, previews, unstash_all, dialog, trigger);
+}
+
+/// Keep per-file Unstash “Which file to keep?” stacked (Latest on top).
+#[must_use]
+pub(crate) fn stash_file_conflict_dialog_width() -> i32 {
+    360
 }
 
 fn present_stash_batch_conflict_dialog(
@@ -3138,6 +3147,7 @@ mod discard_copy_tests {
         assert!(drop_one.contains("cannot be undone"));
         assert!(!drop_one.contains("index"));
         assert_eq!(stash_file_conflict_question(), "Which file to keep?");
+        assert_eq!(stash_file_conflict_dialog_width(), 360);
         assert_eq!(stash_batch_conflict_question(), "Which files to keep?");
         assert_eq!(format_stash_file_size(512), "512 B");
         assert!(format_stash_file_size(2048).contains("KB"));

@@ -1159,9 +1159,11 @@ fn github_tab_stash_is_confirmed() {
     let file_conflict = WINDOW
         .find("fn present_stash_file_conflict_dialog")
         .expect("present_stash_file_conflict_dialog");
-    let file_conflict_body = &WINDOW[file_conflict..file_conflict + 1200];
+    let file_conflict_body = &WINDOW[file_conflict..file_conflict + 1800];
     assert!(file_conflict_body.contains("set_extra_child"));
     assert!(file_conflict_body.contains("stash_conflict_side_column"));
+    assert!(file_conflict_body.contains("prefer_wide_layout(false)"));
+    assert!(file_conflict_body.contains("stash_file_conflict_dialog_width"));
     assert!(file_conflict_body.contains("format_stash_file_size"));
     assert!(file_conflict_body.contains("heading(&entry.path)"));
     let unstash = WINDOW
