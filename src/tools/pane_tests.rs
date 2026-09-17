@@ -1478,10 +1478,14 @@ fn github_tab_undo_last_commit_is_confirmed() {
     let undo = WINDOW
         .find("fn confirm_undo_last_commit")
         .expect("confirm_undo_last_commit");
-    let dialog = &WINDOW[undo..undo + 1200];
+    let dialog = &WINDOW[undo..undo + 1800];
     assert!(dialog.contains("if response != \"undo\""));
     assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(dialog.contains("git::soft_undo_last_commit"));
+    assert!(dialog.contains("set_composer_message"));
+    assert!(dialog.contains("preview.subject"));
+    assert!(dialog.contains("preview.body"));
+    assert!(dialog.contains("reload_history_scope"));
     assert!(!dialog.contains("Restore this commit?"));
     assert!(!dialog.contains("git::restore_branch_to_commit"));
     let history = WINDOW

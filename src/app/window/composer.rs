@@ -48,6 +48,16 @@ pub(crate) fn composer_buffer_text(view: &gtk::TextView) -> String {
         .to_string()
 }
 
+pub(crate) fn set_composer_message(
+    subject: &gtk::TextView,
+    body: &gtk::TextView,
+    subject_text: &str,
+    body_text: &str,
+) {
+    subject.buffer().set_text(subject_text);
+    body.buffer().set_text(body_text);
+}
+
 pub(crate) fn subject_overflow_rgba(dark: bool) -> gtk::gdk::RGBA {
     let spec = if dark { "#ff7b63" } else { "#c01c28" };
     gtk::gdk::RGBA::parse(spec).unwrap_or_else(|_| gtk::gdk::RGBA::new(0.75, 0.11, 0.16, 1.0))

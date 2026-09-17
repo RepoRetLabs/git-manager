@@ -1381,6 +1381,24 @@ fn format_commit_message_joins_wrapped_body() {
 }
 
 #[test]
+fn split_commit_message_inverts_format() {
+    assert_eq!(split_commit_message("sub\n"), ("sub".into(), String::new()));
+    assert_eq!(
+        split_commit_message("sub\n\nwhy we added it\n"),
+        ("sub".into(), "why we added it".into())
+    );
+    let formatted = format_commit_message("  sub  ", "why we added it");
+    assert_eq!(
+        split_commit_message(&formatted),
+        ("sub".into(), "why we added it".into())
+    );
+    assert_eq!(
+        split_commit_message("sub\nno blank line"),
+        ("sub".into(), "no blank line".into())
+    );
+}
+
+#[test]
 fn empty_message_and_nothing_staged_refuse() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
@@ -3234,7 +3252,11 @@ fn t19_soft_undo_keeps_index_and_worktree() {
     let grandparent = parent.parent(0).expect("grandparent").id();
     drop(parent);
     drop(repo);
-    commit_index(tmp.path(), "add extra").expect("commit");
+    commit_index(
+        tmp.path(),
+        &format_commit_message("add extra", "why we added it"),
+    )
+    .expect("commit");
     let readiness = classify_push_readiness(tmp.path()).expect("readiness");
     assert!(
         matches!(readiness, PushReadiness::NoUpstream { .. }),
@@ -3243,10 +3265,13 @@ fn t19_soft_undo_keeps_index_and_worktree() {
 
     let preview = load_soft_undo_preview(tmp.path()).expect("preview");
     assert_eq!(preview.subject, "add extra");
+    assert_eq!(preview.body, "why we added it");
     assert!(preview.paths.iter().any(|path| path == "extra.txt"));
     assert!(!preview.short_id.is_empty());
 
-    soft_undo_last_commit(tmp.path()).expect("undo");
+    let undone = soft_undo_last_commit(tmp.path()).expect("undo");
+    assert_eq!(undone.subject, "add extra");
+    assert_eq!(undone.body, "why we added it");
 
     let repo = open_repository(tmp.path()).expect("reopen");
     let head = repo.head().expect("head").peel_to_commit().expect("head");

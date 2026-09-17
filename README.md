@@ -36,7 +36,7 @@ Working identity (never `org.gnome.*`):
 | File properties | Name, type, size, location, dates, permissions | Files tree right-click **Properties** |
 | Copy an old file version into the current file | Confirmed paste over the worktree file; GitHub lists it to commit | Files **Versions** |
 | Stage and commit | GitHub tab + confirmed commit | Open a repo → **GitHub** |
-| Undo last commit | Confirmed; unpublished tip only; files stay staged | **GitHub** tab |
+| Undo last commit | Confirmed; unpublished tip only; files stay staged; message returns to the composer | **GitHub** tab |
 | Discard unstaged | File back to the index, or delete untracked | **GitHub** tab (confirmed) |
 | Stash work | Stage files, then Stash. Expand a stash to review files; Unstash or Delete | **GitHub** tab |
 | Stage or discard a hunk | After header on the GitHub-tab preview | **GitHub** tab Before/After |

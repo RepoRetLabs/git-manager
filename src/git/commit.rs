@@ -70,6 +70,17 @@ pub fn format_commit_message(subject: &str, body: &str) -> String {
     }
 }
 
+/// Split a stored commit message into subject (first line) and comment.
+/// Inverse of [`format_commit_message`] for the conventional `subject\n\nbody`
+/// shape. A missing blank line still puts remaining lines in the comment.
+#[must_use]
+pub fn split_commit_message(message: &str) -> (String, String) {
+    let mut lines = message.lines();
+    let subject = lines.next().unwrap_or("").trim().to_string();
+    let rest = lines.collect::<Vec<_>>().join("\n");
+    (subject, rest.trim().to_string())
+}
+
 /// Commit the current index on the current local branch. No hooks.
 ///
 /// Refuses an empty message, nothing staged, detached HEAD, a conflicted

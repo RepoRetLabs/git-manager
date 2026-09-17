@@ -1378,6 +1378,7 @@ pub(crate) fn undo_last_commit_body(preview: Option<&git::SoftUndoPreview>) -> S
         "After Undo:\n\
          • That commit is no longer the latest on this branch\n\
          • These files stay staged so you can edit and commit again\n\
+         • The commit subject and comment return to the composer\n\
          • This only works if that commit has not been pushed",
     );
     body
@@ -1407,7 +1408,16 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
                     return;
                 }
                 match git::soft_undo_last_commit(&repo) {
-                    Ok(()) => refresh_changes(&reload),
+                    Ok(preview) => {
+                        set_composer_message(
+                            &reload.changes.subject,
+                            &reload.changes.body,
+                            &preview.subject,
+                            &preview.body,
+                        );
+                        refresh_changes(&reload);
+                        reload_history_scope(&repo, &reload);
+                    }
                     Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
                         "Could not undo last commit: {err}"
                     ))),
@@ -3258,10 +3268,12 @@ mod discard_copy_tests {
         assert!(generic.contains("staged"));
         assert!(generic.contains("not been pushed"));
         assert!(generic.contains("After Undo"));
+        assert!(generic.contains("composer"));
         assert!(!generic.contains("index"));
         let preview = git::SoftUndoPreview {
             short_id: "abc1234".into(),
             subject: "add extra".into(),
+            body: "why we added it".into(),
             paths: vec!["extra.txt".into(), "src/main.rs".into()],
         };
         let named = undo_last_commit_body(Some(&preview));
@@ -3270,6 +3282,7 @@ mod discard_copy_tests {
         assert!(named.contains("extra.txt"));
         assert!(named.contains("src/main.rs"));
         assert!(named.contains("After Undo"));
+        assert!(named.contains("composer"));
         assert!(!named.contains("index"));
     }
 }

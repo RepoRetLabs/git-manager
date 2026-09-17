@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.31"
+version: "1.0.32"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-17"
 ---
 
 # src/app/window/
@@ -27,10 +27,10 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `mod.rs` | `present` / `spawn_window`; `WINDOW_ORACLE` concat for tests |
 | `session.rs` | `HistoryReload` and pane structs |
 | `actions.rs` | Open, toast, fullscreen actions |
-| `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm |
+| `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm; restore subject/comment after undo |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot |
-| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, Stashed files, stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry) |
+| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, Stashed files, stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry); Undo last commit restores the composer message |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
