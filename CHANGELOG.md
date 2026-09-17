@@ -24,7 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- A Stashed files preview with no Latest side (no post-stash edit) shows **Unstash** on the Stashed header, same as Stashed vs Latest.
+- A Stashed files preview with no Latest side (no post-stash edit) shows **Unstash** on the visible Stashed preview header (not the hidden Before pane).
 - Stashed vs Latest **Unstash** / **Keep** on one file now selects the next remaining Stashed files row and updates the preview. The last remaining file still returns to Unstaged/Staged.
 - Stashed vs Latest **Keep** (and **Unstash**) on one diverging file now drops that path from **Stashed files**. Keep was only closing the compare, so the file stayed listed next to the worktree copy.
 - Row **Unstash** on a tracked file no longer leaves that path in **Stashed files** (a first-parent deletion next to the restored worktree copy). The stash tree restores the first-parent blob, or drops a path that was new in the stash.

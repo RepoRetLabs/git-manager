@@ -1596,8 +1596,8 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
                 ) {
                     return;
                 }
-                reload.preview.set_stash_only_chrome();
                 reload.preview.show_sides(&sides);
+                reload.preview.set_stash_only_chrome();
             }
             Err(err) => {
                 reload.preview.stash_compare.set(false);
@@ -1870,6 +1870,11 @@ fn bind_stash_compare(reload: &HistoryReload) {
     }
     reload.changes.stash_compare_bound.set(true);
     reload.preview.keep_stashed.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| decide_stash_compare(&reload, git::KeepSide::Stashed)
+    ));
+    reload.preview.unstash_only.connect_clicked(clone!(
         #[strong]
         reload,
         move |_| decide_stash_compare(&reload, git::KeepSide::Stashed)

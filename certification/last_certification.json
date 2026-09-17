@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-17T00:26:36Z",
+  "GeneratedAt": "2026-09-17T00:39:33Z",
   "RepoRoot": ".",
-  "GitCommit": "2d75502c268916aae7ca88e62f139b9a4ec2e485",
+  "GitCommit": "82bf53142c31b4aba4b2beaca9249daceb8a64ee",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2256
+      "DurationMs": 2231
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 1134
+      "DurationMs": 1061
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2452
+      "DurationMs": 2532
     },
     {
       "Name": "bandit",

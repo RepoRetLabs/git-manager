@@ -1002,9 +1002,11 @@ fn github_tab_stash_is_confirmed() {
     let keep_host = WINDOW
         .find("before_trailing.append(&keep_stashed)")
         .expect("Keep stashed on Stashed header");
-    let keep_around = &WINDOW[keep_host.saturating_sub(80)..keep_host + 220];
+    let keep_around = &WINDOW[keep_host.saturating_sub(80)..keep_host + 520];
+    assert!(keep_around.contains("after_trailing.append(&unstash_only)"));
     assert!(keep_around.contains("after_trailing.append(&keep_latest)"));
     assert!(!keep_around.contains("after_trailing.append(&keep_stashed)"));
+    assert!(WINDOW.contains("Unstash this file"));
     assert!(WINDOW.contains("load_stash_vs_worktree_sides"));
     assert!(WINDOW.contains("git::stash_drop"));
     assert!(WINDOW.contains("git::list_stashes"));
@@ -1262,13 +1264,12 @@ fn github_tab_stash_is_confirmed() {
     let only = WINDOW
         .find("pub(crate) fn set_stash_only_chrome")
         .expect("set_stash_only_chrome");
-    let only_body = &WINDOW[only..only + 700];
-    assert!(only_body.contains("host_stash_unstash(true)"));
-    assert!(only_body.contains("set_stash_unstash_visible(true)"));
+    let only_body = &WINDOW[only..only + 800];
+    assert!(only_body.contains("set_stash_only_unstash_visible(true)"));
     assert!(only_body.contains("after_title.set_label(\"Stashed\")"));
-    assert!(WINDOW.contains("fn host_stash_unstash"));
-    assert!(WINDOW.contains("after_trailing.prepend(&self.keep_stashed)"));
-    assert!(WINDOW.contains("fn set_stash_unstash_visible"));
+    assert!(only_body.contains("change_only.set_visible(false)"));
+    assert!(WINDOW.contains("fn set_stash_only_unstash_visible"));
+    assert!(WINDOW.contains("unstash_only.connect_clicked"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
     assert!(WINDOW.contains("fn leave_stash_files_view"));
     assert!(WINDOW.contains("fn sync_composer_visible"));

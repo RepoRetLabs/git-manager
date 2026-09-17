@@ -283,6 +283,7 @@ impl PreviewPane {
         self.version_bar.set_visible(false);
         self.hunk.toggle.set_visible(false);
         self.hide_hunk_nav();
+        self.change_only.set_visible(true);
         self.before_title.set_visible(true);
         self.before_title.set_label("Stashed");
         self.after_title.set_label("Latest");
@@ -292,7 +293,7 @@ impl PreviewPane {
         self.before_when.set_visible(!stashed_when.is_empty());
         self.after_when.set_visible(!latest_when.is_empty());
         self.open_button.set_visible(false);
-        self.host_stash_unstash(false);
+        self.set_stash_only_unstash_visible(false);
         self.set_stash_keep_visible(false, suggested);
     }
 
@@ -302,21 +303,14 @@ impl PreviewPane {
         self.version_bar.set_visible(false);
         self.hunk.toggle.set_visible(false);
         self.hide_hunk_nav();
+        self.change_only.set_visible(false);
         self.set_after_only(true);
         self.after_title.set_label("Stashed");
         self.before_when.set_visible(false);
         self.after_when.set_visible(false);
         self.open_button.set_visible(false);
-        self.host_stash_unstash(true);
-        self.set_stash_unstash_visible(true);
-    }
-
-    fn host_stash_unstash(&self, on_after: bool) {
-        if on_after {
-            self.after_trailing.prepend(&self.keep_stashed);
-        } else {
-            self.before_trailing.append(&self.keep_stashed);
-        }
+        self.set_stash_keep_visible(false, git::KeepSide::Current);
+        self.set_stash_only_unstash_visible(true);
     }
 
     pub(crate) fn set_stash_keep_visible(&self, on: bool, suggested: git::KeepSide) {
@@ -341,18 +335,10 @@ impl PreviewPane {
         }
     }
 
-    pub(crate) fn set_stash_unstash_visible(&self, on: bool) {
-        self.keep_stashed.set_visible(on);
-        self.keep_latest.set_visible(false);
-        self.keep_stashed.set_sensitive(on);
-        self.keep_latest.set_sensitive(false);
-        self.keep_stashed.set_can_target(on);
-        self.keep_latest.set_can_target(false);
-        self.keep_stashed.remove_css_class("stash-keep-suggested");
-        self.keep_latest.remove_css_class("stash-keep-suggested");
-        if on {
-            self.keep_stashed.add_css_class("stash-keep-suggested");
-        }
+    pub(crate) fn set_stash_only_unstash_visible(&self, on: bool) {
+        self.unstash_only.set_visible(on);
+        self.unstash_only.set_sensitive(on);
+        self.unstash_only.set_can_target(on);
     }
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
@@ -362,7 +348,8 @@ impl PreviewPane {
         self.after_when.set_visible(false);
         self.after_title.set_label("After");
         self.open_button.set_visible(true);
-        self.host_stash_unstash(false);
+        self.change_only.set_visible(true);
+        self.set_stash_only_unstash_visible(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
     }
 
@@ -710,12 +697,20 @@ pub(crate) fn build_preview_pane(
         .visible(false)
         .build();
     keep_latest.update_property(&[gtk::accessible::Property::Label("Keep the latest copy")]);
+    let unstash_only = gtk::Button::builder()
+        .label("Unstash")
+        .valign(gtk::Align::Center)
+        .visible(false)
+        .css_classes(["stash-keep-suggested"])
+        .build();
+    unstash_only.update_property(&[gtk::accessible::Property::Label("Unstash this file")]);
     let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     before_trailing.set_valign(gtk::Align::Center);
     before_trailing.append(&version_bar);
     before_trailing.append(&keep_stashed);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
+    after_trailing.append(&unstash_only);
     after_trailing.append(&keep_latest);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) = labeled_pane(
@@ -799,8 +794,7 @@ pub(crate) fn build_preview_pane(
         after_when,
         keep_stashed,
         keep_latest,
-        before_trailing,
-        after_trailing,
+        unstash_only,
         stash_compare: Rc::new(Cell::new(false)),
         version_bar,
         version_prev,
