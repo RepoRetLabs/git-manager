@@ -1240,6 +1240,15 @@ fn github_tab_stash_is_confirmed() {
     assert!(!wrap_body.contains("stash_files_open.get()"));
     assert!(WINDOW.contains("fn stash_list_rebuild_needed"));
     assert!(WINDOW.contains("fn stash_listing_from_entries"));
+    assert!(WINDOW.contains("fn stash_listing_focus_after_remove"));
+    assert!(WINDOW.contains("fn focus_next_stash_after_apply"));
+    let apply_one = WINDOW
+        .find("fn apply_unstash_path")
+        .expect("apply_unstash_path");
+    let apply_one_body = &WINDOW[apply_one..apply_one + 900];
+    assert!(apply_one_body.contains("stash_listing_focus_after_remove"));
+    assert!(apply_one_body.contains("focus_next_stash_after_apply"));
+    assert!(apply_one_body.contains("continue_unstash_all_review"));
     let poll = WINDOW
         .find("Duration::from_secs(1)")
         .expect("1s worktree poll");

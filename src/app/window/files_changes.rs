@@ -2173,6 +2173,53 @@ fn highlight_stash_file(list: &gtk::ListBox, path: &str) {
     }
 }
 
+/// After removing row `at` from a listing of `len`, which row to show next.
+#[must_use]
+fn stash_listing_focus_after_remove(len: usize, at: usize) -> Option<usize> {
+    if len <= 1 || at >= len {
+        return None;
+    }
+    if at + 1 < len {
+        Some(at)
+    } else {
+        Some(at.saturating_sub(1))
+    }
+}
+
+#[must_use]
+fn stash_listing_row_index(
+    shown: &[(usize, String, String)],
+    index: usize,
+    path: &str,
+) -> Option<usize> {
+    shown
+        .iter()
+        .position(|(stash, name, _)| *stash == index && name == path)
+}
+
+fn focus_stash_listing_row(reload: &HistoryReload, at: usize) {
+    let listing = reload.changes.stash_listing.borrow().clone();
+    let Some((stash_index, path, _)) = listing.get(at).cloned() else {
+        return;
+    };
+    let Some(row) = reload.changes.stashes.row_at_index(at as i32) else {
+        return;
+    };
+    show_stash_file_sides(reload, stash_index, &path, &row);
+}
+
+fn focus_next_stash_after_apply(reload: &HistoryReload, next: Option<usize>) {
+    if !stash_files_view_open(reload) {
+        return;
+    }
+    let n = listbox_len(&reload.changes.stashes);
+    if n == 0 {
+        return;
+    }
+    let at = next.filter(|index| *index < n).unwrap_or(0);
+    focus_stash_listing_row(reload, at);
+}
+
 fn apply_unstash_path(
     reload: &HistoryReload,
     repo: &Path,
@@ -2183,9 +2230,18 @@ fn apply_unstash_path(
     match git::unstash_path(repo, index, path, keep) {
         Ok(()) => {
             let chain = reload.changes.stash_review_continue.get();
+            let next = if chain {
+                None
+            } else {
+                let shown = reload.changes.stash_listing.borrow().clone();
+                stash_listing_row_index(&shown, index, path)
+                    .and_then(|at| stash_listing_focus_after_remove(shown.len(), at))
+            };
             refresh_changes(reload);
             if chain {
                 continue_unstash_all_review(reload);
+            } else {
+                focus_next_stash_after_apply(reload, next);
             }
         }
         Err(err) => {
@@ -2994,6 +3050,26 @@ mod discard_copy_tests {
         ));
         assert!(!stash_list_rebuild_needed(true, &listed, &[]));
         assert!(!stash_list_rebuild_needed(false, &[], &[]));
+    }
+
+    #[test]
+    fn stash_listing_focus_after_remove_picks_next_or_prev() {
+        assert_eq!(stash_listing_focus_after_remove(0, 0), None);
+        assert_eq!(stash_listing_focus_after_remove(1, 0), None);
+        assert_eq!(stash_listing_focus_after_remove(3, 0), Some(0));
+        assert_eq!(stash_listing_focus_after_remove(3, 1), Some(1));
+        assert_eq!(stash_listing_focus_after_remove(3, 2), Some(1));
+        assert_eq!(stash_listing_focus_after_remove(2, 0), Some(0));
+        assert_eq!(stash_listing_focus_after_remove(2, 1), Some(0));
+        assert_eq!(stash_listing_focus_after_remove(3, 9), None);
+        let shown = vec![
+            (0usize, "a.rs".into(), "WIP".into()),
+            (0, "b.rs".into(), "WIP".into()),
+            (1, "c.rs".into(), "later".into()),
+        ];
+        assert_eq!(stash_listing_row_index(&shown, 0, "b.rs"), Some(1));
+        assert_eq!(stash_listing_row_index(&shown, 1, "c.rs"), Some(2));
+        assert_eq!(stash_listing_row_index(&shown, 0, "missing"), None);
     }
 
     #[test]
