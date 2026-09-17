@@ -2003,10 +2003,6 @@ fn decide_stash_compare(reload: &HistoryReload, keep: git::KeepSide) {
         finish_stash_compare(reload, keep);
         return;
     }
-    if keep == git::KeepSide::Current {
-        reload.preview.clear_stash_compare_chrome();
-        return;
-    }
     let Some((index, path)) = reload.changes.stash_current.borrow().clone() else {
         return;
     };

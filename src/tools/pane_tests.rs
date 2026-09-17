@@ -1133,6 +1133,8 @@ fn github_tab_stash_is_confirmed() {
     let decide_body = &WINDOW[decide..decide + decide_end];
     assert!(!decide_body.contains("confirm_stash_pop"));
     assert!(decide_body.contains("apply_unstash_path"));
+    assert!(!decide_body.contains("if keep == git::KeepSide::Current"));
+    assert!(!decide_body.contains("clear_stash_compare_chrome"));
     assert!(!decide_body.contains("apply_stash_pop_resolved"));
     assert!(WINDOW.contains("git::unstash_path"));
     let keep_one = WINDOW

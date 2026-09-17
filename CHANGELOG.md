@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Stashed vs Latest **Keep** (and **Unstash**) on one diverging file now drops that path from **Stashed files**. Keep was only closing the compare, so the file stayed listed next to the worktree copy.
 - Row **Unstash** on a tracked file no longer leaves that path in **Stashed files** (a first-parent deletion next to the restored worktree copy). The stash tree restores the first-parent blob, or drops a path that was new in the stash.
 - Stashed files live refresh no longer rebuilds the file list when the stash listing is unchanged, so clicking a listed file is not interrupted about once a second.
 - Stashed files ignores a click whose row was removed, and does not paint a preview for a file the user already left.
