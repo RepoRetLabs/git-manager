@@ -1580,7 +1580,6 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
                     suggested,
                 );
                 reload.preview.set_stash_keep_visible(true, suggested);
-                reload.preview.set_stash_cancel_visible(true);
             }
             Err(err) => {
                 reload.preview.stash_compare.set(false);
@@ -1880,11 +1879,6 @@ fn bind_stash_compare(reload: &HistoryReload) {
         reload,
         move |_| decide_stash_compare(&reload, git::KeepSide::Current)
     ));
-    reload.preview.keep_cancel.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| cancel_stash_review(&reload)
-    ));
 }
 
 fn start_stash_ab_review(
@@ -2116,7 +2110,6 @@ fn paint_stash_review_entry(
                 suggested,
             );
             reload.preview.set_stash_keep_visible(armed, suggested);
-            reload.preview.set_stash_cancel_visible(true);
             highlight_stash_file(&reload.changes.stashes, &next.path);
             reload
                 .changes

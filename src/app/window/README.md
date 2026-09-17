@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.18"
+version: "1.0.19"
 status: current
 audience:
   - developers
@@ -38,7 +38,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets; accent ring session + left complete-dot + status icons |
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
-| `preview_host.rs` | Before/After host, hunk-separator gap, line-height (hunk nav is hunk_nav.rs) |
+| `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep (no Cancel), hunk-separator gap, line-height (hunk nav is hunk_nav.rs) |
 | `repo_watch.rs` | FileMonitor live refresh and confirm-commit |
 | `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
 | `session_bind.rs` | Signal connect after `HistoryReload` is built |

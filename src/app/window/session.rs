@@ -39,7 +39,6 @@ pub(crate) struct PreviewPane {
     pub(crate) after_when: gtk::Label,
     pub(crate) keep_stashed: gtk::Button,
     pub(crate) keep_latest: gtk::Button,
-    pub(crate) keep_cancel: gtk::Button,
     pub(crate) stash_compare: Rc<Cell<bool>>,
     pub(crate) version_bar: gtk::Box,
     pub(crate) version_prev: gtk::Button,

@@ -307,7 +307,6 @@ impl PreviewPane {
         self.after_when.set_visible(false);
         self.open_button.set_visible(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
-        self.set_stash_cancel_visible(false);
     }
 
     pub(crate) fn set_stash_keep_visible(&self, on: bool, suggested: git::KeepSide) {
@@ -332,12 +331,6 @@ impl PreviewPane {
         }
     }
 
-    pub(crate) fn set_stash_cancel_visible(&self, on: bool) {
-        self.keep_cancel.set_visible(on);
-        self.keep_cancel.set_sensitive(on);
-        self.keep_cancel.set_can_target(on);
-    }
-
     pub(crate) fn clear_stash_compare_chrome(&self) {
         self.stash_compare.set(false);
         self.set_after_only(false);
@@ -346,7 +339,6 @@ impl PreviewPane {
         self.after_title.set_label("After");
         self.open_button.set_visible(true);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
-        self.set_stash_cancel_visible(false);
     }
 
     pub(crate) fn set_time_machine_chrome(
@@ -693,12 +685,6 @@ pub(crate) fn build_preview_pane(
         .visible(false)
         .build();
     keep_latest.update_property(&[gtk::accessible::Property::Label("Keep the latest copy")]);
-    let keep_cancel = gtk::Button::builder()
-        .label("Cancel")
-        .valign(gtk::Align::Center)
-        .visible(false)
-        .build();
-    keep_cancel.update_property(&[gtk::accessible::Property::Label("Cancel unstash review")]);
     let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     before_trailing.set_valign(gtk::Align::Center);
     before_trailing.append(&version_bar);
@@ -706,7 +692,6 @@ pub(crate) fn build_preview_pane(
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
     after_trailing.append(&keep_latest);
-    after_trailing.append(&keep_cancel);
     after_trailing.append(&open_button);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
@@ -789,7 +774,6 @@ pub(crate) fn build_preview_pane(
         after_when,
         keep_stashed,
         keep_latest,
-        keep_cancel,
         stash_compare: Rc::new(Cell::new(false)),
         version_bar,
         version_prev,
