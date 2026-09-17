@@ -1916,9 +1916,18 @@ fn present_stash_file_conflict_dialog(
         present_stash_batch_conflict_dialog(reload, previews, unstash_all, trigger);
         return;
     };
+    let path = gtk::Label::builder()
+        .label(&entry.path)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .justify(gtk::Justification::Center)
+        .max_width_chars(stash_file_conflict_path_max_chars())
+        .selectable(true)
+        .css_classes(["heading"])
+        .build();
     let sides = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     sides.set_hexpand(false);
-    sides.set_halign(gtk::Align::Start);
+    sides.set_halign(gtk::Align::Center);
     sides.set_margin_top(6);
     sides.set_margin_bottom(6);
     sides.append(&stash_conflict_side_column(
@@ -1931,14 +1940,17 @@ fn present_stash_file_conflict_dialog(
         &format_commit_time(worktree_unix),
         &format_stash_file_size(worktree_size),
     ));
+    let extra = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    extra.set_hexpand(false);
+    extra.append(&path);
+    extra.append(&sides);
     let dialog = adw::AlertDialog::builder()
-        .heading(&entry.path)
-        .body(stash_file_conflict_question())
+        .heading(stash_file_conflict_question())
         .prefer_wide_layout(false)
         .presentation_mode(adw::DialogPresentationMode::Floating)
         .content_width(stash_file_conflict_dialog_width())
         .build();
-    dialog.set_extra_child(Some(&sides));
+    dialog.set_extra_child(Some(&extra));
     present_stash_keep_responses(reload, previews, unstash_all, dialog, trigger);
 }
 
@@ -1947,6 +1959,12 @@ fn present_stash_file_conflict_dialog(
 #[must_use]
 pub(crate) fn stash_file_conflict_dialog_width() -> i32 {
     300
+}
+
+/// Cap the wrapped path so it cannot widen the dialog past three-button `wide_nat`.
+#[must_use]
+pub(crate) fn stash_file_conflict_path_max_chars() -> i32 {
+    32
 }
 
 fn present_stash_batch_conflict_dialog(
@@ -3150,6 +3168,7 @@ mod discard_copy_tests {
         assert!(!drop_one.contains("index"));
         assert_eq!(stash_file_conflict_question(), "Which file to keep?");
         assert_eq!(stash_file_conflict_dialog_width(), 300);
+        assert_eq!(stash_file_conflict_path_max_chars(), 32);
         assert_eq!(stash_batch_conflict_question(), "Which files to keep?");
         assert_eq!(format_stash_file_size(512), "512 B");
         assert!(format_stash_file_size(2048).contains("KB"));

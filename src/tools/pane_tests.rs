@@ -1167,7 +1167,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(file_conflict_body.contains("stash_file_conflict_dialog_width"));
     assert!(!file_conflict_body.contains("content_width(360)"));
     assert!(file_conflict_body.contains("format_stash_file_size"));
-    assert!(file_conflict_body.contains("heading(&entry.path)"));
+    assert!(file_conflict_body.contains("heading(stash_file_conflict_question())"));
+    assert!(!file_conflict_body.contains("heading(&entry.path)"));
+    assert!(file_conflict_body.contains("wrap(true)"));
+    assert!(file_conflict_body.contains("WrapMode::WordChar"));
+    assert!(file_conflict_body.contains("stash_file_conflict_path_max_chars"));
     let unstash = WINDOW
         .find("pub(crate) fn confirm_unstash_all")
         .expect("confirm_unstash_all");
