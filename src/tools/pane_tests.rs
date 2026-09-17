@@ -1196,10 +1196,15 @@ fn github_tab_stash_is_confirmed() {
     let drop = WINDOW
         .find("fn confirm_stash_drop")
         .expect("confirm_stash_drop");
-    let drop_dialog = &WINDOW[drop..drop + 900];
+    let drop_dialog = &WINDOW[drop..drop + 1400];
     assert!(drop_dialog.contains("if response != \"drop\""));
     assert!(drop_dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(drop_dialog.contains("ResponseAppearance::Destructive"));
+    assert!(drop_dialog.contains("apply_stash_drop_path"));
+    assert!(drop_dialog.contains("git::stash_drop_path"));
+    assert!(!drop_dialog.contains("git::stash_drop("));
+    assert!(WINDOW.contains("Delete this file"));
+    assert!(WINDOW.contains("fn apply_stash_drop_path"));
     let fill = WINDOW
         .find("pub(crate) fn fill_changes")
         .expect("fill_changes");

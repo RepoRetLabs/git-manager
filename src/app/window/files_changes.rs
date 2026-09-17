@@ -1034,7 +1034,7 @@ pub(crate) fn stash_pop_heading() -> &'static str {
 
 #[must_use]
 pub(crate) fn stash_drop_heading() -> &'static str {
-    "Delete this stash?"
+    "Delete this file?"
 }
 
 #[must_use]
@@ -1067,7 +1067,14 @@ pub(crate) fn format_stash_file_size(bytes: u64) -> String {
 
 #[must_use]
 pub(crate) fn stash_drop_body() -> &'static str {
-    "This cannot be undone from Git Manager."
+    "This removes that file from Stashed files. Other files stay. This cannot be undone from Git Manager."
+}
+
+#[must_use]
+pub(crate) fn stash_drop_path_body(path: &str) -> String {
+    format!(
+        "This removes {path} from Stashed files. Other files stay. This cannot be undone from Git Manager."
+    )
 }
 
 #[must_use]
@@ -1439,16 +1446,17 @@ fn stash_file_row(
     );
     restore.update_property(&[gtk::accessible::Property::Label("Unstash")]);
     let unstash_path = path.to_string();
+    let drop_path = path.to_string();
     let delete = compact_change_button(
         gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .valign(gtk::Align::Center)
             .has_frame(false)
-            .tooltip_text("Delete this stash")
+            .tooltip_text("Delete this file")
             .css_classes(["flat", "change-stash-drop"])
             .build(),
     );
-    delete.update_property(&[gtk::accessible::Property::Label("Delete this stash")]);
+    delete.update_property(&[gtk::accessible::Property::Label("Delete this file")]);
     restore.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1472,7 +1480,7 @@ fn stash_file_row(
             if reload.changes.stash_review.borrow().is_some() {
                 return;
             }
-            confirm_stash_drop(&reload, index, button);
+            confirm_stash_drop(&reload, index, &drop_path, button);
         }
     ));
     let delete_click = gtk::GestureClick::new();
@@ -2334,14 +2342,16 @@ fn continue_unstash_all_review(reload: &HistoryReload) {
 pub(crate) fn confirm_stash_drop(
     reload: &HistoryReload,
     index: usize,
+    path: &str,
     trigger: &impl IsA<gtk::Widget>,
 ) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    let file = path.to_string();
     let dialog = adw::AlertDialog::builder()
         .heading(stash_drop_heading())
-        .body(stash_drop_body())
+        .body(stash_drop_path_body(&file))
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("drop", "Delete");
@@ -2357,16 +2367,26 @@ pub(crate) fn confirm_stash_drop(
                 if response != "drop" {
                     return;
                 }
-                match git::stash_drop(&repo, index) {
-                    Ok(()) => refresh_changes(&reload),
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not delete stash: {err}"))),
-                }
+                apply_stash_drop_path(&reload, &repo, index, &file);
             }
         ),
     );
     dialog.present(Some(trigger));
+}
+
+fn apply_stash_drop_path(reload: &HistoryReload, repo: &Path, index: usize, path: &str) {
+    match git::stash_drop_path(repo, index, path) {
+        Ok(()) => {
+            let shown = reload.changes.stash_listing.borrow().clone();
+            let next = stash_listing_row_index(&shown, index, path)
+                .and_then(|at| stash_listing_focus_after_remove(shown.len(), at));
+            refresh_changes(reload);
+            focus_next_stash_after_apply(reload, next);
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not delete file: {err}"))),
+    }
 }
 
 pub(crate) fn open_change_path_in_files(reload: &HistoryReload, rel: &Path) {
@@ -2998,11 +3018,16 @@ mod discard_copy_tests {
     #[test]
     fn stash_copy_headings_and_bodies() {
         assert_eq!(stash_pop_heading(), "Unstash these files?");
-        assert_eq!(stash_drop_heading(), "Delete this stash?");
+        assert_eq!(stash_drop_heading(), "Delete this file?");
         assert_eq!(unstash_all_heading(), "Unstash all saved files?");
         assert!(stash_pop_body().contains("working tree"));
         assert!(unstash_all_body().contains("Every stashed file"));
         assert!(!unstash_all_body().contains("index"));
+        let drop_one = stash_drop_path_body("note.txt");
+        assert!(drop_one.contains("note.txt"));
+        assert!(drop_one.contains("Other files stay"));
+        assert!(drop_one.contains("cannot be undone"));
+        assert!(!drop_one.contains("index"));
         assert_eq!(stash_file_conflict_question(), "Which file to keep?");
         assert_eq!(stash_batch_conflict_question(), "Which files to keep?");
         assert_eq!(format_stash_file_size(512), "512 B");

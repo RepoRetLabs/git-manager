@@ -30,7 +30,8 @@
 //! [`unstage_hunk`], and [`discard_hunk`] apply one hunk as data.
 //! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
 //! paths only; [`stash_save_path`] stashes one status path; [`load_stash_file_sides`] previews a stash path;
-//! [`stash_pop`] and [`stash_drop`] apply or remove one stash.
+//! [`stash_pop`] and [`stash_drop`] apply or remove one stash;
+//! [`stash_drop_path`] removes one jailed path from a stash (siblings stay).
 //! [`inspect_stash_pop`] compares stash blobs to the worktree; identical
 //! paths skip, missing paths apply, HEAD-at-stash copies need a bulk keep
 //! rule, and paths edited after the stash keep the newest unless the UI
@@ -39,6 +40,8 @@
 //! [`unstash_path`] writes one jailed path then drops it from that stash’s
 //! first-parent diff (restores the parent blob, or removes a stash-only path;
 //! drops the stash when it was the last remaining path).
+//! [`stash_drop_path`] removes that path from the stash without writing the
+//! worktree.
 //! [`unstash_all`] pops every stash from newest to oldest using one keep rule.
 //! [`load_soft_undo_preview`] names the tip a soft undo would move off.
 //! [`soft_undo_last_commit`] moves HEAD to the first parent and keeps the

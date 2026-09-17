@@ -24,6 +24,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Stashed files row **Delete** removes that listed file only. Other files in the same stash stay. The last remaining file drops that stash.
 - A Stashed files preview with no Latest side (no post-stash edit) shows **Unstash** on the visible Stashed preview header (not the hidden Before pane).
 - Stashed vs Latest **Unstash** / **Keep** on one file now selects the next remaining Stashed files row and updates the preview. The last remaining file still returns to Unstaged/Staged.
 - Stashed vs Latest **Keep** (and **Unstash**) on one diverging file now drops that path from **Stashed files**. Keep was only closing the compare, so the file stayed listed next to the worktree copy.

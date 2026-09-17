@@ -433,10 +433,35 @@ pub fn unstash_path(
             }
         }
     }
-    let files = commit_files(&repo, oid)?;
-    let remaining = files
-        .iter()
-        .any(|entry| Path::new(&entry.path) != rel.as_path());
+    drop(tree);
+    drop(commit);
+    drop_stash_path_in_repo(&mut repo, index, &rel)
+}
+
+/// Remove one path from a stash without writing the worktree. Drops the
+/// stash when it was the last remaining path. Dest never under `.git`.
+pub fn stash_drop_path(repo_path: &Path, index: usize, file: &str) -> Result<(), git2::Error> {
+    let mut repo = open_worktree(repo_path)?;
+    let rel = worktree_rel(&repo, Path::new(file))?;
+    if rel
+        .components()
+        .any(|component| matches!(component, Component::Normal(name) if name == ".git"))
+    {
+        return Err(git2::Error::from_str("invalid path"));
+    }
+    drop_stash_path_in_repo(&mut repo, index, &rel)
+}
+
+fn drop_stash_path_in_repo(
+    repo: &mut git2::Repository,
+    index: usize,
+    rel: &Path,
+) -> Result<(), git2::Error> {
+    let oid = stash_oid(repo, index)?;
+    let commit = repo.find_commit(oid)?;
+    let tree = commit.tree()?;
+    let files = commit_files(repo, oid)?;
+    let remaining = files.iter().any(|entry| Path::new(&entry.path) != rel);
     if !remaining {
         drop(tree);
         drop(commit);
@@ -444,10 +469,10 @@ pub fn unstash_path(
         return Ok(());
     }
     let spec = match commit.parent(0) {
-        Ok(parent) => tree_entry_spec(&parent.tree()?, &rel)?,
+        Ok(parent) => tree_entry_spec(&parent.tree()?, rel)?,
         Err(_) => None,
     };
-    let new_tree_oid = tree_set_path(&repo, &tree, &rel, spec)?;
+    let new_tree_oid = tree_set_path(repo, &tree, rel, spec)?;
     let new_tree = repo.find_tree(new_tree_oid)?;
     if new_tree.is_empty() {
         drop(new_tree);
@@ -460,7 +485,7 @@ pub fn unstash_path(
     drop(new_tree);
     drop(tree);
     drop(commit);
-    replace_stash_oid(&mut repo, index, new_oid)
+    replace_stash_oid(repo, index, new_oid)
 }
 
 fn tree_entry_spec(

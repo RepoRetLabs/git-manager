@@ -2979,6 +2979,57 @@ fn unstash_path_keeps_sibling_stash_blobs() {
 }
 
 #[test]
+fn stash_drop_path_keeps_sibling_without_writing() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::create_dir_all(tmp.path().join("src")).expect("dir");
+    std::fs::write(tmp.path().join("src/a.rs"), "fn a() {}\n").expect("a");
+    std::fs::write(tmp.path().join("src/b.rs"), "fn b() {}\n").expect("b");
+    stage_path(tmp.path(), Path::new("src/a.rs")).expect("stage a");
+    stage_path(tmp.path(), Path::new("src/b.rs")).expect("stage b");
+    stash_save(tmp.path(), "src pair").expect("stash");
+    assert!(!tmp.path().join("src/a.rs").is_file());
+    stash_drop_path(tmp.path(), 0, "src/a.rs").expect("drop a");
+    assert!(!tmp.path().join("src/a.rs").is_file());
+    let listed = list_stashes(tmp.path()).expect("remaining");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].paths, vec!["src/b.rs".to_string()]);
+    assert!(!tmp.path().join("src/b.rs").is_file());
+}
+
+#[test]
+fn stash_drop_path_last_file_drops_stash() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    stash_save(tmp.path(), "wip").expect("stash");
+    stash_drop_path(tmp.path(), 0, "note.txt").expect("drop");
+    assert!(list_stashes(tmp.path()).expect("empty").is_empty());
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("note.txt")).expect("head"),
+        "three\n"
+    );
+}
+
+#[test]
+fn stash_drop_path_has_no_write_stash_blob() {
+    const STASH: &str = include_str!("stash.rs");
+    let start = STASH
+        .find("pub fn stash_drop_path")
+        .expect("stash_drop_path");
+    let body = &STASH[start..start + 900];
+    assert!(body.contains("drop_stash_path_in_repo"));
+    assert!(body.contains("invalid path"));
+    assert!(!body.contains("write_stash_blob"));
+    assert!(!body.contains("fetch_remote"));
+}
+
+#[test]
 fn unstash_path_rewrites_older_stash_index() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

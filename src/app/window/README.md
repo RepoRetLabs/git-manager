@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.23"
+version: "1.0.24"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot |
-| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, Stashed files, stash save on the button, A/B Unstash/Keep apply one path then the next row (not picker geometry) |
+| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, Stashed files, stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row (not picker geometry) |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
 | `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`) |
