@@ -301,6 +301,13 @@ pub(crate) struct StashReview {
     pub(crate) armed: bool,
 }
 
+/// One selected GitHub or Stashed files row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ChangePick {
+    File { path: String, side: git::StatusSide },
+    Stash { index: usize, path: String },
+}
+
 /// Changes mode: status lists + commit composer.
 #[derive(Clone)]
 pub(crate) struct ChangesPane {
@@ -340,6 +347,9 @@ pub(crate) struct ChangesPane {
     pub(crate) commit: gtk::Button,
     pub(crate) last: Rc<RefCell<Option<git::WorktreeStatus>>>,
     pub(crate) current: Rc<RefCell<Option<(String, git::StatusSide)>>>,
+    pub(crate) change_picks: Rc<RefCell<Vec<ChangePick>>>,
+    pub(crate) change_menu: gtk::PopoverMenu,
+    pub(crate) change_menu_bound: Rc<Cell<bool>>,
     /// Last Changes keyboard place. Kept after Escape so arrows continue
     /// from here instead of jumping to the first or last file.
     pub(crate) cursor: Rc<RefCell<Option<(String, git::StatusSide)>>>,

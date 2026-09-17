@@ -670,6 +670,7 @@ pub(crate) fn activate_changes_file(reload: &HistoryReload, path: &str, side: gi
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         if change_row_path(&row).as_deref() == Some(path) {
+            exclusive_change_file(reload, path, side);
             show_change_sides(reload, path, side, &row);
             row.grab_focus();
             return;
@@ -1244,6 +1245,8 @@ pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {
         git::SidebarMode::Changes => {
             reload.changes.current.replace(None);
             reload.changes.stash_current.replace(None);
+            clear_change_picks(reload);
+            paint_change_picks(reload);
             reload.preview.clear_stash_compare_chrome();
             reload.preview.set_empty_copy(
                 "Select a file",

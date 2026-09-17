@@ -11,7 +11,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ButtonExt, Cast, EventControllerExt, TextBufferExt, TextViewExt, ToggleButtonExt, WidgetExt,
+    ButtonExt, Cast, EventControllerExt, GestureExt, TextBufferExt, TextViewExt, ToggleButtonExt,
+    WidgetExt,
 };
 
 use super::*;
@@ -430,6 +431,10 @@ pub(crate) fn build_changes_pane(
         workdir::TreeMenuSide::Right => tree_menu.set_position(gtk::PositionType::Right),
     }
     tree_menu.set_parent(&files_page);
+    let change_menu = gtk::PopoverMenu::from_model(Some(&gio::Menu::new()));
+    change_menu.set_autohide(false);
+    change_menu.set_has_arrow(true);
+    change_menu.set_position(gtk::PositionType::Right);
 
     let stash_files_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -450,6 +455,7 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.set_vhomogeneous(false);
     stash_files_stack.add_named(&changes_page, Some("changes"));
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
+    change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
@@ -524,6 +530,9 @@ pub(crate) fn build_changes_pane(
         commit,
         last: Rc::new(RefCell::new(None)),
         current: Rc::new(RefCell::new(None)),
+        change_picks: Rc::new(RefCell::new(Vec::new())),
+        change_menu,
+        change_menu_bound: Rc::new(Cell::new(false)),
         cursor: Rc::new(RefCell::new(None)),
         tab: Rc::new(Cell::new(workdir::RepoTab::Repository)),
         tab_user: Rc::new(Cell::new(false)),
@@ -800,6 +809,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_current.replace(None);
         reload.changes.stash_listing.replace(Vec::new());
+        reload.changes.change_picks.replace(Vec::new());
         set_stash_files_open(reload, false);
         update_stash_files_count(reload, 0);
         sync_changes_pending_dot(reload, false);
@@ -825,6 +835,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.undo_commit.set_visible(false);
             clear_listbox(&reload.changes.stashes);
             reload.changes.stash_current.replace(None);
+            reload.changes.change_picks.replace(Vec::new());
             reload.changes.stash_listing.replace(Vec::new());
             set_stash_files_open(reload, false);
             update_stash_files_count(reload, 0);
@@ -839,6 +850,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     bind_undo_last_commit(reload);
     bind_stash_files(reload);
     bind_stash_compare(reload);
+    wire_changes_menu(reload);
     let in_changes = reload.sidebar_mode.get() == git::SidebarMode::Changes;
     let first = reload.changes.last.borrow().is_none();
     if reload.changes.last.borrow().as_ref() == Some(status) {
@@ -851,6 +863,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
                 refresh_tree(reload);
             }
         }
+        prune_change_picks(reload);
         return;
     }
     clear_listbox(&reload.changes.unstaged);
@@ -895,12 +908,14 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
         sync_composer_visible(reload, Some(status));
         reload.changes.last.replace(Some(status.clone()));
         maybe_live_sidebar_switch(reload);
+        prune_change_picks(reload);
         return;
     }
     sync_repo_tab(reload, status, first);
     reload.changes.last.replace(Some(status.clone()));
     sync_changes_layout(reload, status, true);
     maybe_live_sidebar_switch(reload);
+    prune_change_picks(reload);
 }
 
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
@@ -1504,29 +1519,26 @@ fn stash_file_row(
         .css_classes(["commit-file", "change-stash-file"])
         .build();
     let file = path.to_string();
-    let select = Rc::new(clone!(
+    let click = gtk::GestureClick::new();
+    click.connect_released(clone!(
         #[strong]
         reload,
         #[strong]
         row,
-        move || show_stash_file_sides(&reload, index, &file, &row)
-    ));
-    row.connect_activate(clone!(
-        #[strong]
-        select,
-        move |_| select()
-    ));
-    let click = gtk::GestureClick::new();
-    click.connect_released(clone!(
-        #[strong]
-        select,
-        move |_, _, _, _| select()
+        move |gesture, _, _, _| {
+            on_stash_file_click(&reload, index, &file, &row, gesture.current_event_state());
+        }
     ));
     row.add_controller(click);
     row
 }
 
-fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: &gtk::ListBoxRow) {
+pub(crate) fn show_stash_file_sides(
+    reload: &HistoryReload,
+    index: usize,
+    path: &str,
+    row: &gtk::ListBoxRow,
+) {
     if !stash_row_is_live(&reload.changes.stashes, row) {
         return;
     }
@@ -1547,15 +1559,16 @@ fn show_stash_file_sides(reload: &HistoryReload, index: usize, path: &str, row: 
         && reload.preview.stash_compare.get()
         && reload.preview.stack.visible_child_name().as_deref() != Some("none")
     {
-        row.add_css_class("selected");
+        ensure_stash_file_pick(reload, index, path);
+        paint_change_picks(reload);
         return;
     }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    clear_change_row_highlights(reload);
-    row.add_css_class("selected");
+    ensure_stash_file_pick(reload, index, path);
     reload.changes.stash_current.replace(Some(key.clone()));
+    paint_change_picks(reload);
     reload.preview.clear_hunk_chrome();
     reload.preview.present_hunk_toggle(false, true);
     reload.preview.stash_compare.set(true);
@@ -2218,6 +2231,7 @@ fn focus_stash_listing_row(reload: &HistoryReload, at: usize) {
     let Some(row) = reload.changes.stashes.row_at_index(at as i32) else {
         return;
     };
+    exclusive_stash_file(reload, stash_index, &path);
     show_stash_file_sides(reload, stash_index, &path, &row);
 }
 
@@ -2592,23 +2606,15 @@ pub(crate) fn append_change_row(
             git::StatusSide::Staged
         };
         let file = path.to_string();
-        let select = Rc::new(clone!(
+        let click = gtk::GestureClick::new();
+        click.connect_released(clone!(
             #[strong]
             reload,
             #[strong]
             row,
-            move || show_change_sides(&reload, &file, side, &row)
-        ));
-        row.connect_activate(clone!(
-            #[strong]
-            select,
-            move |_| select()
-        ));
-        let click = gtk::GestureClick::new();
-        click.connect_released(clone!(
-            #[strong]
-            select,
-            move |_, _, _, _| select()
+            move |gesture, _, _, _| {
+                on_change_file_click(&reload, &file, side, &row, gesture.current_event_state());
+            }
         ));
         row.add_controller(click);
     }
@@ -2674,7 +2680,7 @@ pub(crate) fn show_change_sides(
     reload: &HistoryReload,
     path: &str,
     side: git::StatusSide,
-    row: &gtk::ListBoxRow,
+    _row: &gtk::ListBoxRow,
 ) {
     if stash_review_holds_preview(reload) {
         return;
@@ -2682,8 +2688,7 @@ pub(crate) fn show_change_sides(
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    clear_change_row_highlights(reload);
-    row.add_css_class("selected");
+    ensure_change_file_pick(reload, path, side);
     reload
         .changes
         .current
@@ -2692,6 +2697,7 @@ pub(crate) fn show_change_sides(
         .changes
         .cursor
         .replace(Some((path.to_string(), side)));
+    paint_change_picks(reload);
     match git::load_worktree_sides(&repo, Path::new(path), side) {
         Ok(sides) => {
             reload.preview.show_sides(&sides);

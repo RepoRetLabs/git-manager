@@ -1,6 +1,7 @@
 //! Editor window shell: raised toolbar, primary menu, toasts, fullscreen.
 
 mod actions;
+mod changes_menu;
 mod composer;
 mod files_changes;
 mod files_tree;
@@ -33,6 +34,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("github_auth.rs"),
     include_str!("files_tree.rs"),
     include_str!("files_changes.rs"),
+    include_str!("changes_menu.rs"),
     include_str!("tools_host.rs"),
     include_str!("history_list.rs"),
     include_str!("repo_watch.rs"),
@@ -41,6 +43,7 @@ pub(crate) const WINDOW_ORACLE: &str = concat!(
 );
 
 use actions::*;
+use changes_menu::*;
 use composer::*;
 use files_changes::*;
 use files_tree::*;

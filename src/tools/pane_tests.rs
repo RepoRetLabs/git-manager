@@ -941,13 +941,13 @@ fn github_tab_preview_hunk_actions_from_after_header() {
 #[test]
 fn github_tab_row_click_still_shows_change_sides() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
-    assert!(WINDOW.contains("move || show_change_sides(&reload, &file, side, &row)"));
+    assert!(WINDOW.contains("on_change_file_click"));
     let sides = WINDOW
-        .find("move || show_change_sides(&reload, &file, side, &row)")
-        .expect("row show_change_sides");
-    let row = &WINDOW[sides..sides + 420];
-    assert!(row.contains("row.connect_activate"));
-    assert!(row.contains("click.connect_released"));
+        .find("pub(crate) fn on_change_file_click")
+        .expect("on_change_file_click");
+    assert!(WINDOW[sides..sides + 800].contains("show_change_sides"));
+    assert!(WINDOW.contains("gesture.current_event_state()"));
+    assert!(WINDOW.contains("click.connect_released"));
     let edit = WINDOW.find("change-edit-files").expect("edit css");
     let button = &WINDOW[edit..edit + 420];
     assert!(button.contains("edit.connect_clicked"));
@@ -1062,7 +1062,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(stash_body.contains("change_file_icon"));
     assert!(stash_body.contains("change_row_box"));
     assert!(stash_body.contains("selectable(true)"));
-    assert!(stash_body.contains("connect_activate"));
+    assert!(stash_body.contains("on_stash_file_click"));
     assert!(stash_body.contains("EventSequenceState::Claimed"));
     assert!(stash_body.contains("click.connect_released"));
     assert!(stash_body.contains("remaining.is_empty()"));
