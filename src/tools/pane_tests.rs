@@ -1259,6 +1259,16 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("inner.append(&count)"));
     assert!(WINDOW.contains("load_stash_only_sides"));
     assert!(WINDOW.contains("set_stash_only_chrome"));
+    let only = WINDOW
+        .find("pub(crate) fn set_stash_only_chrome")
+        .expect("set_stash_only_chrome");
+    let only_body = &WINDOW[only..only + 700];
+    assert!(only_body.contains("host_stash_unstash(true)"));
+    assert!(only_body.contains("set_stash_unstash_visible(true)"));
+    assert!(only_body.contains("after_title.set_label(\"Stashed\")"));
+    assert!(WINDOW.contains("fn host_stash_unstash"));
+    assert!(WINDOW.contains("after_trailing.prepend(&self.keep_stashed)"));
+    assert!(WINDOW.contains("fn set_stash_unstash_visible"));
     assert!(WINDOW.contains("fn set_stash_files_open"));
     assert!(WINDOW.contains("fn leave_stash_files_view"));
     assert!(WINDOW.contains("fn sync_composer_visible"));

@@ -292,6 +292,7 @@ impl PreviewPane {
         self.before_when.set_visible(!stashed_when.is_empty());
         self.after_when.set_visible(!latest_when.is_empty());
         self.open_button.set_visible(false);
+        self.host_stash_unstash(false);
         self.set_stash_keep_visible(false, suggested);
     }
 
@@ -306,7 +307,16 @@ impl PreviewPane {
         self.before_when.set_visible(false);
         self.after_when.set_visible(false);
         self.open_button.set_visible(false);
-        self.set_stash_keep_visible(false, git::KeepSide::Current);
+        self.host_stash_unstash(true);
+        self.set_stash_unstash_visible(true);
+    }
+
+    fn host_stash_unstash(&self, on_after: bool) {
+        if on_after {
+            self.after_trailing.prepend(&self.keep_stashed);
+        } else {
+            self.before_trailing.append(&self.keep_stashed);
+        }
     }
 
     pub(crate) fn set_stash_keep_visible(&self, on: bool, suggested: git::KeepSide) {
@@ -331,6 +341,20 @@ impl PreviewPane {
         }
     }
 
+    pub(crate) fn set_stash_unstash_visible(&self, on: bool) {
+        self.keep_stashed.set_visible(on);
+        self.keep_latest.set_visible(false);
+        self.keep_stashed.set_sensitive(on);
+        self.keep_latest.set_sensitive(false);
+        self.keep_stashed.set_can_target(on);
+        self.keep_latest.set_can_target(false);
+        self.keep_stashed.remove_css_class("stash-keep-suggested");
+        self.keep_latest.remove_css_class("stash-keep-suggested");
+        if on {
+            self.keep_stashed.add_css_class("stash-keep-suggested");
+        }
+    }
+
     pub(crate) fn clear_stash_compare_chrome(&self) {
         self.stash_compare.set(false);
         self.set_after_only(false);
@@ -338,6 +362,7 @@ impl PreviewPane {
         self.after_when.set_visible(false);
         self.after_title.set_label("After");
         self.open_button.set_visible(true);
+        self.host_stash_unstash(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
     }
 
@@ -774,6 +799,8 @@ pub(crate) fn build_preview_pane(
         after_when,
         keep_stashed,
         keep_latest,
+        before_trailing,
+        after_trailing,
         stash_compare: Rc::new(Cell::new(false)),
         version_bar,
         version_prev,
