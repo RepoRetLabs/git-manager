@@ -1935,16 +1935,18 @@ fn present_stash_file_conflict_dialog(
         .heading(&entry.path)
         .body(stash_file_conflict_question())
         .prefer_wide_layout(false)
+        .presentation_mode(adw::DialogPresentationMode::Floating)
         .content_width(stash_file_conflict_dialog_width())
         .build();
     dialog.set_extra_child(Some(&sides));
     present_stash_keep_responses(reload, previews, unstash_all, dialog, trigger);
 }
 
-/// Keep per-file Unstash “Which file to keep?” stacked (Latest on top).
+/// Adwaita `DIALOG_PREFERRED_WIDTH` (300sp at 1×). Narrower than three
+/// response buttons in a row so compact layout stays stacked.
 #[must_use]
 pub(crate) fn stash_file_conflict_dialog_width() -> i32 {
-    360
+    300
 }
 
 fn present_stash_batch_conflict_dialog(
@@ -3147,7 +3149,7 @@ mod discard_copy_tests {
         assert!(drop_one.contains("cannot be undone"));
         assert!(!drop_one.contains("index"));
         assert_eq!(stash_file_conflict_question(), "Which file to keep?");
-        assert_eq!(stash_file_conflict_dialog_width(), 360);
+        assert_eq!(stash_file_conflict_dialog_width(), 300);
         assert_eq!(stash_batch_conflict_question(), "Which files to keep?");
         assert_eq!(format_stash_file_size(512), "512 B");
         assert!(format_stash_file_size(2048).contains("KB"));

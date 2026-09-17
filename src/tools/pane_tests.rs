@@ -1163,7 +1163,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(file_conflict_body.contains("set_extra_child"));
     assert!(file_conflict_body.contains("stash_conflict_side_column"));
     assert!(file_conflict_body.contains("prefer_wide_layout(false)"));
+    assert!(file_conflict_body.contains("DialogPresentationMode::Floating"));
     assert!(file_conflict_body.contains("stash_file_conflict_dialog_width"));
+    assert!(!file_conflict_body.contains("content_width(360)"));
     assert!(file_conflict_body.contains("format_stash_file_size"));
     assert!(file_conflict_body.contains("heading(&entry.path)"));
     let unstash = WINDOW

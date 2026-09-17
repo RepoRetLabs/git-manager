@@ -25,7 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Per-file Unstash **Which file to keep?** always uses the stacked button layout (Latest on top), instead of switching to a horizontal Cancel / Stashed / Latest row when the path is long.
+- Per-file Unstash **Which file to keep?** stays stacked (Latest on top): floating presentation, 300px content width, not the horizontal Cancel / Stashed / Latest row.
 - Right-click on a Stashed files row opens Unstash / Delete even after the Stashed preview is showing. Unstash/Delete icons no longer swallow that click.
 - Stashed files row **Delete** removes that listed file only. Other files in the same stash stay. The last remaining file drops that stash.
 - A Stashed files preview with no Latest side (no post-stash edit) shows **Unstash** on the visible Stashed preview header (not the hidden Before pane).
