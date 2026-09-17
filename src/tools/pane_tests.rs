@@ -942,10 +942,14 @@ fn github_tab_preview_hunk_actions_from_after_header() {
 fn github_tab_row_click_still_shows_change_sides() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("on_change_file_click"));
+    assert!(WINDOW.contains("fn change_picks_empty_title"));
+    assert!(WINDOW.contains("files selected"));
+    assert!(WINDOW.contains("Select one file to compare before and after."));
+    assert!(WINDOW.contains("fn show_multi_pick_empty"));
     let sides = WINDOW
         .find("pub(crate) fn on_change_file_click")
         .expect("on_change_file_click");
-    assert!(WINDOW[sides..sides + 800].contains("show_change_sides"));
+    assert!(WINDOW[sides..sides + 800].contains("show_picks_preview"));
     assert!(WINDOW.contains("gesture.current_event_state()"));
     assert!(WINDOW.contains("click.connect_released"));
     let edit = WINDOW.find("change-edit-files").expect("edit css");

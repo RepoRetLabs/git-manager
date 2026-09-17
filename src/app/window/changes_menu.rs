@@ -173,6 +173,24 @@ pub(crate) fn changes_menu_blocked(reviewing: bool) -> bool {
     reviewing
 }
 
+#[must_use]
+pub(crate) fn change_picks_empty_title(n: usize) -> String {
+    if n >= 2 {
+        format!("{n} files selected")
+    } else {
+        "Select a file".into()
+    }
+}
+
+#[must_use]
+pub(crate) fn change_picks_empty_body(n: usize) -> &'static str {
+    if n >= 2 {
+        "Select one file to compare before and after."
+    } else {
+        "Choose a path in the sidebar to compare before and after."
+    }
+}
+
 pub(crate) fn wire_changes_menu(reload: &HistoryReload) {
     if reload.changes.change_menu_bound.get() {
         return;
@@ -275,7 +293,7 @@ pub(crate) fn on_change_file_click(
     reload: &HistoryReload,
     path: &str,
     side: git::StatusSide,
-    row: &gtk::ListBoxRow,
+    _row: &gtk::ListBoxRow,
     mods: ModifierType,
 ) {
     let key = ChangePick::File {
@@ -283,14 +301,14 @@ pub(crate) fn on_change_file_click(
         side,
     };
     apply_click_picks(reload, key, side_ordered(reload, side), mods);
-    show_change_sides(reload, path, side, row);
+    show_picks_preview(reload);
 }
 
 pub(crate) fn on_stash_file_click(
     reload: &HistoryReload,
     index: usize,
     path: &str,
-    row: &gtk::ListBoxRow,
+    _row: &gtk::ListBoxRow,
     mods: ModifierType,
 ) {
     let key = ChangePick::Stash {
@@ -298,7 +316,7 @@ pub(crate) fn on_stash_file_click(
         path: path.to_string(),
     };
     apply_click_picks(reload, key, stash_ordered(reload), mods);
-    show_stash_file_sides(reload, index, path, row);
+    show_picks_preview(reload);
 }
 
 pub(crate) fn exclusive_change_file(reload: &HistoryReload, path: &str, side: git::StatusSide) {
@@ -392,6 +410,50 @@ pub(crate) fn prune_change_picks(reload: &HistoryReload) {
     });
     reload.changes.change_picks.replace(picks);
     paint_change_picks(reload);
+    if reload.changes.change_picks.borrow().len() >= 2 {
+        show_multi_pick_empty(reload);
+    }
+}
+
+pub(crate) fn show_picks_preview(reload: &HistoryReload) {
+    paint_change_picks(reload);
+    let picks = reload.changes.change_picks.borrow().clone();
+    match picks.len() {
+        0 => show_one_file_empty(reload),
+        1 => show_one_pick(reload, &picks[0]),
+        n => {
+            let _ = n;
+            show_multi_pick_empty(reload);
+        }
+    }
+}
+
+fn show_one_file_empty(reload: &HistoryReload) {
+    reload.preview.clear_stash_compare_chrome();
+    reload
+        .preview
+        .set_empty_copy(&change_picks_empty_title(0), change_picks_empty_body(0));
+    reload.preview.show_none();
+}
+
+pub(crate) fn show_multi_pick_empty(reload: &HistoryReload) {
+    let n = reload.changes.change_picks.borrow().len();
+    reload.preview.clear_stash_compare_chrome();
+    reload
+        .preview
+        .set_empty_copy(&change_picks_empty_title(n), change_picks_empty_body(n));
+    reload.preview.show_none();
+}
+
+fn show_one_pick(reload: &HistoryReload, pick: &ChangePick) {
+    let Some(row) = pick_row(reload, pick) else {
+        show_one_file_empty(reload);
+        return;
+    };
+    match pick {
+        ChangePick::File { path, side } => show_change_sides(reload, path, *side, &row),
+        ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, &row),
+    }
 }
 
 fn apply_click_picks(
@@ -510,17 +572,14 @@ pub(crate) fn on_stash_file_right_click(
 fn popup_changes_menu(
     reload: &HistoryReload,
     key: ChangePick,
-    row: &gtk::ListBoxRow,
+    _row: &gtk::ListBoxRow,
     origin: &gtk::Widget,
     x: f64,
     y: f64,
 ) -> bool {
     let next = right_click_picks(&reload.changes.change_picks.borrow(), &key);
     reload.changes.change_picks.replace(next);
-    match &key {
-        ChangePick::File { path, side } => show_change_sides(reload, path, *side, row),
-        ChangePick::Stash { index, path } => show_stash_file_sides(reload, *index, path, row),
-    }
+    show_picks_preview(reload);
     let picks = reload.changes.change_picks.borrow().clone();
     let Some(kind) = changes_menu_kind(&picks) else {
         return false;
@@ -905,6 +964,17 @@ mod tests {
         assert_eq!(right_click_picks(&[a.clone()], &b), vec![b]);
         assert!(!changes_menu_blocked(false));
         assert!(changes_menu_blocked(true));
+        assert_eq!(change_picks_empty_title(0), "Select a file");
+        assert_eq!(change_picks_empty_title(2), "2 files selected");
+        assert_eq!(change_picks_empty_title(3), "3 files selected");
+        assert_eq!(
+            change_picks_empty_body(0),
+            "Choose a path in the sidebar to compare before and after."
+        );
+        assert_eq!(
+            change_picks_empty_body(2),
+            "Select one file to compare before and after."
+        );
     }
 
     #[test]

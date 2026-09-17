@@ -23,6 +23,10 @@ pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::Workt
     if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
         return;
     }
+    if reload.changes.change_picks.borrow().len() >= 2 {
+        show_multi_pick_empty(reload);
+        return;
+    }
     let Some((path, last)) = reload.changes.current.borrow().clone() else {
         clamp_changes_cursor(reload);
         park_changes_cursor(reload);
