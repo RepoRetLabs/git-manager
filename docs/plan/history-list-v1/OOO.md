@@ -1,8 +1,8 @@
 ---
 title: "history-list-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for History-tab commit-list performance (windowed rows, paged walk).
-version: "1.0.3"
-status: active
+version: "1.0.4"
+status: done
 audience:
   - ai-agents
   - developers
@@ -264,16 +264,9 @@ Windowed `AdwExpanderRow` projection with spacers; `HistoryCursor.commit` is a s
 
 Worker `fetch_commit_page` + `HistoryPageEvent` generation token; first paint is a page; older pages append. CLI-GUIDE History sentence + CHANGELOG.
 
-### P4
+### P4 *(shipped this phase)*
 
-| Field | Value |
-|-------|--------|
-| **Current state** | Live refresh calls `request_history_page(..., true)` which clears rows before the new page lands. |
-| **Issue** | Unchanged oid prefix still destroys History widgets. |
-| **Fix** | Refresh without clearing; skip `replace_rows` when first-page oids match `stored` prefix (branch unchanged). |
-| **Allow** | `reload_history_scope` fingerprint skip; CHANGELOG if skip-rebuild is user-visible |
-| **Deny** | Removing `.git` watch; skipping refresh when oids **changed** |
-| **Exit** | T18–T21 green |
+`request_history_refresh` keeps live rows; `history_oids_match_prefix` skips `replace_rows` when the newest page matches.
 
 ---
 
@@ -326,6 +319,7 @@ Rollback: revert the phase commit(s). Do not leave a paged GUI with no way to se
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | P4 shipped: live-refresh oid prefix skip (2026-09-18) |
 | 1.0.3 | P3 shipped: worker paged History walk, CLI-GUIDE (2026-09-18) |
 | 1.0.2 | P2 shipped: windowed History expanders, stored-index nav (2026-09-18) |
 | 1.0.1 | P1 shipped: paged `CommitWalkPage`, View-all oid membership (2026-09-18) |

@@ -462,6 +462,25 @@ fn t14_history_worker_is_std_thread() {
 }
 
 #[test]
+fn t18_refresh_does_not_clear_rows_first() {
+    const WATCH: &str = include_str!("repo_watch.rs");
+    let start = WATCH
+        .find("pub(crate) fn reload_history_scope")
+        .expect("reload_history_scope");
+    let body = &WATCH[start..];
+    let end = body[1..]
+        .find("\npub(crate) fn ")
+        .map(|i| i + 1)
+        .unwrap_or(body.len());
+    let fn_body = &body[..end];
+    assert!(fn_body.contains("request_history_refresh"));
+    assert!(
+        !fn_body.contains("replace_rows"),
+        "live refresh must not clear History rows before the new page: {fn_body}"
+    );
+}
+
+#[test]
 fn t15_fetch_commit_page_opens_path() {
     const WALK: &str = include_str!("../../git/walk.rs");
     assert!(WALK.contains("pub fn load_commits_page"));

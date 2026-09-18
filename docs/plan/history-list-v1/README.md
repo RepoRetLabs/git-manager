@@ -26,8 +26,8 @@ last_updated: "2026-09-18"
 | Field | Value |
 |-------|--------|
 | **Program id** | `history-list-v1` |
-| **Status** | `active` |
-| **Next phase** | **P4** — must match the board `active` or `blocked` row (same change set) |
+| **Status** | `done` |
+| **Next phase** | none |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) History paragraph; [CHANGELOG.md](../../../CHANGELOG.md); [src/git/README.md](../../../src/git/README.md) / [src/app/window/README.md](../../../src/app/window/README.md) if public helpers are named; [SECURITY.md](../../../SECURITY.md) only if Writes/network change (not planned) |
 
 ## Contents of this annex

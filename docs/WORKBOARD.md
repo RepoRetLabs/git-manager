@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.233.0"
+version: "1.234.0"
 status: current
 audience:
   - ai-agents
@@ -50,12 +50,13 @@ last_updated: "2026-09-18"
 | P0 | Open annex | `done` | `413ac87` | Board + OOO; no `.rs` |
 | P1 | Paged git walk + View-all oid membership | `done` | `ea5408f` | T1–T8, T19, T22; unbounded helpers stay |
 | P2 | Windowed ExpanderRow projection | `done` | `74649be` | T9–T13; stored index is cursor truth |
-| P3 | Worker + append pages | `done` | — | T14–T17, T20; first paint is a page |
-| P4 | Live-refresh identity | `active` | — | T18; skip `remove_all` when oid prefix matches |
+| P3 | Worker + append pages | `done` | `423377c` | T14–T17, T20; first paint is a page |
+| P4 | Live-refresh identity | `done` | — | T18; skip `remove_all` when oid prefix matches |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-18 **history-list-v1 P3** done (this commit). P4 next.
+- 2026-09-18 **history-list-v1 P4** done (this commit). Program complete next.
+- 2026-09-18 **history-list-v1 P3** done `423377c`. P4 next.
 - 2026-09-18 **history-list-v1 P2** done `74649be`. P3 next.
 - 2026-09-18 **history-list-v1 P1** done `ea5408f`. P2 next.
 - 2026-09-18 Registered **history-list-v1**. P0 annex `413ac87`. P1 next.

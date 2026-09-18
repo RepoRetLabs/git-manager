@@ -116,6 +116,27 @@ pub(crate) fn history_concat_page(
     }
 }
 
+#[must_use]
+pub(crate) fn history_oids_match_prefix(
+    stored: &[git::CommitInfo],
+    incoming: &[git::CommitInfo],
+) -> bool {
+    !incoming.is_empty()
+        && incoming.len() <= stored.len()
+        && incoming
+            .iter()
+            .zip(stored.iter())
+            .all(|(left, right)| left.id == right.id)
+}
+
+pub(crate) fn request_history_refresh(reload: &HistoryReload) {
+    reload
+        .history_gen
+        .set(reload.history_gen.get().wrapping_add(1));
+    reload.history_exhausted.set(false);
+    request_history_page(reload, None, false);
+}
+
 pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>, reset: bool) {
     if reset {
         reload
@@ -124,7 +145,7 @@ pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>
         reload.history_exhausted.set(false);
         reload.history_ready.set(false);
         replace_rows(&[], reload);
-    } else if reload.history_inflight.get() || reload.history_exhausted.get() {
+    } else if after.is_some() && (reload.history_inflight.get() || reload.history_exhausted.get()) {
         return;
     }
     let Some(path) = reload.opened_repo.borrow().clone() else {
@@ -160,9 +181,14 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
                 return;
             };
             if event.after.is_none() {
-                replace_rows(&next, reload);
-                reload.history_ready.set(true);
-                restore_history_place(reload);
+                let skip = history_oids_match_prefix(&reload.stored.borrow(), &page.commits);
+                if skip {
+                    reload.history_ready.set(true);
+                } else {
+                    replace_rows(&next, reload);
+                    reload.history_ready.set(true);
+                    restore_history_place(reload);
+                }
             } else {
                 *reload.stored.borrow_mut() = next;
                 reload.history_cursor.set(cursor);
@@ -966,8 +992,8 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        history_concat_page, history_expander_subtitle, history_page_is_current,
-        history_window_range,
+        history_concat_page, history_expander_subtitle, history_oids_match_prefix,
+        history_page_is_current, history_window_range,
     };
     use crate::git;
 
@@ -1026,5 +1052,33 @@ mod tests {
         assert!(
             history_concat_page(&first, std::slice::from_ref(&b), Some(b.id.as_str())).is_none()
         );
+    }
+
+    #[test]
+    fn t18_oid_prefix_skips_unchanged_refresh() {
+        let a = git::CommitInfo {
+            id: "a".repeat(40),
+            short_id: "aaaaaaa".into(),
+            subject: "one".into(),
+            author_name: "A".into(),
+            time_seconds: 1,
+            lane: None,
+        };
+        let b = git::CommitInfo {
+            id: "b".repeat(40),
+            short_id: "bbbbbbb".into(),
+            subject: "two".into(),
+            author_name: "B".into(),
+            time_seconds: 2,
+            lane: None,
+        };
+        let stored = vec![a.clone(), b.clone()];
+        assert!(history_oids_match_prefix(&stored, std::slice::from_ref(&a)));
+        assert!(history_oids_match_prefix(&stored, &stored));
+        assert!(!history_oids_match_prefix(
+            &stored,
+            std::slice::from_ref(&b)
+        ));
+        assert!(!history_oids_match_prefix(&[], std::slice::from_ref(&a)));
     }
 }

@@ -428,7 +428,7 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
             reload.preview.show_none();
         }
         let _ = path;
-        request_history_page(reload, None, true);
+        request_history_refresh(reload);
     }
     refresh_changes(reload);
     refresh_conflicts(reload);
