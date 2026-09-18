@@ -169,12 +169,16 @@ pub enum TreeMenuTarget {
     File,
     Folder,
     Empty,
+    /// Two or more tree rows are selected.
+    Many,
 }
 
 #[must_use]
-pub fn tree_menu_target(on_row: bool, is_dir: bool) -> TreeMenuTarget {
+pub fn tree_menu_target(on_row: bool, is_dir: bool, selected: usize) -> TreeMenuTarget {
     if !on_row {
         TreeMenuTarget::Empty
+    } else if selected >= 2 {
+        TreeMenuTarget::Many
     } else if is_dir {
         TreeMenuTarget::Folder
     } else {
@@ -228,6 +232,12 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
             TreeMenuItem::Paste,
             TreeMenuItem::ExpandAll,
             TreeMenuItem::CollapseAll,
+        ],
+        TreeMenuTarget::Many => &[
+            TreeMenuItem::Copy,
+            TreeMenuItem::Paste,
+            TreeMenuItem::Delete,
+            TreeMenuItem::Properties,
         ],
     }
 }
@@ -1417,6 +1427,146 @@ pub fn format_byte_size(n: u64) -> String {
     } else {
         format!("{:.1} GB", n as f64 / (K * K * K))
     }
+}
+
+/// Combined read-only metadata for one or more jailed paths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CombinedProperties {
+    pub count: usize,
+    pub name: String,
+    pub files: usize,
+    pub folders: usize,
+    pub links: usize,
+    pub size: u64,
+    pub location: String,
+    pub modified_min: i64,
+    pub modified_max: i64,
+    pub accessed_min: i64,
+    pub accessed_max: i64,
+    pub mode: Option<u32>,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+}
+
+#[must_use]
+pub fn combine_path_properties(items: &[PathProperties]) -> Option<CombinedProperties> {
+    let first = items.first()?;
+    let count = items.len();
+    let name = if count == 1 {
+        first.name.clone()
+    } else {
+        format!("{count} items")
+    };
+    let mut files = 0usize;
+    let mut folders = 0usize;
+    let mut links = 0usize;
+    let mut size = 0u64;
+    let mut modified_min = first.modified;
+    let mut modified_max = first.modified;
+    let mut accessed_min = first.accessed;
+    let mut accessed_max = first.accessed;
+    let mut mode = Some(first.mode);
+    let mut uid = Some(first.uid);
+    let mut gid = Some(first.gid);
+    let mut location = first.location.clone();
+    for item in items {
+        match item.kind {
+            PathKind::File => {
+                files += 1;
+                size += item.size;
+            }
+            PathKind::Folder => folders += 1,
+            PathKind::Symlink => {
+                links += 1;
+                size += item.size;
+            }
+        }
+        modified_min = modified_min.min(item.modified);
+        modified_max = modified_max.max(item.modified);
+        accessed_min = accessed_min.min(item.accessed);
+        accessed_max = accessed_max.max(item.accessed);
+        if mode != Some(item.mode) {
+            mode = None;
+        }
+        if uid != Some(item.uid) {
+            uid = None;
+        }
+        if gid != Some(item.gid) {
+            gid = None;
+        }
+        if item.location != location {
+            location = "Multiple locations".to_string();
+        }
+    }
+    Some(CombinedProperties {
+        count,
+        name,
+        files,
+        folders,
+        links,
+        size,
+        location,
+        modified_min,
+        modified_max,
+        accessed_min,
+        accessed_max,
+        mode,
+        uid,
+        gid,
+    })
+}
+
+#[must_use]
+pub fn combined_kind_label(sheet: &CombinedProperties) -> String {
+    if sheet.count == 1 {
+        return match (sheet.files, sheet.folders, sheet.links) {
+            (1, 0, 0) => "File".to_string(),
+            (0, 1, 0) => "Folder".to_string(),
+            (0, 0, 1) => "Link".to_string(),
+            _ => "Item".to_string(),
+        };
+    }
+    let mut parts = Vec::new();
+    if sheet.files > 0 {
+        parts.push(if sheet.files == 1 {
+            "1 file".to_string()
+        } else {
+            format!("{} files", sheet.files)
+        });
+    }
+    if sheet.folders > 0 {
+        parts.push(if sheet.folders == 1 {
+            "1 folder".to_string()
+        } else {
+            format!("{} folders", sheet.folders)
+        });
+    }
+    if sheet.links > 0 {
+        parts.push(if sheet.links == 1 {
+            "1 link".to_string()
+        } else {
+            format!("{} links", sheet.links)
+        });
+    }
+    parts.join(", ")
+}
+
+#[must_use]
+pub fn combined_size_label(sheet: &CombinedProperties) -> String {
+    if sheet.files + sheet.links == 0 {
+        if sheet.folders == 1 {
+            "1 folder".to_string()
+        } else {
+            format!("{} folders", sheet.folders)
+        }
+    } else {
+        format_byte_size(sheet.size)
+    }
+}
+
+#[must_use]
+pub fn combined_or_mixed(value: Option<String>) -> String {
+    value.unwrap_or_else(|| "Mixed".to_string())
 }
 
 /// Folder item count, or byte size for a file or link.

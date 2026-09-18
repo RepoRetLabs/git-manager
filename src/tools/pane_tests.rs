@@ -1445,12 +1445,16 @@ fn files_tree_properties_is_read_only_dialog() {
     let show = WINDOW
         .find("pub(crate) fn show_tree_properties")
         .expect("show_tree_properties");
-    let body = &WINDOW[show..show + 2800];
+    let body = &WINDOW[show..show + 4200];
     assert!(body.contains("load_path_properties"));
+    assert!(body.contains("combine_path_properties"));
+    assert!(body.contains("PROPERTIES_DIALOG_WIDTH"));
     assert!(body.contains("adw::Dialog"));
+    assert!(!body.contains("content_width(420)"));
     assert!(!body.contains("write_file"));
     assert!(!body.contains("fs::write"));
     assert!(!body.contains("git2"));
+    assert!(WINDOW.contains("tree_menu_target(rel.is_some(), is_dir, selected)"));
 }
 
 #[test]

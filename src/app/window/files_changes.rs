@@ -601,7 +601,8 @@ pub(crate) fn show_tree_context(
     x: f64,
     y: f64,
 ) {
-    let target = workdir::tree_menu_target(rel.is_some(), is_dir);
+    let selected = reload.changes.tree_picks.borrow().len();
+    let target = workdir::tree_menu_target(rel.is_some(), is_dir, selected);
     if let Some(rel) = rel {
         let key = rel.to_path_buf();
         let in_picks = reload

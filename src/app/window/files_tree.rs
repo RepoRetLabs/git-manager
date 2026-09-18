@@ -366,21 +366,46 @@ pub(crate) fn apply_tree_file_versions(reload: &HistoryReload, rel: &Path) {
 }
 
 pub(crate) fn show_tree_properties(reload: &HistoryReload) {
-    let Some(rel) = current_tree_rel(reload) else {
-        return;
+    let rels = {
+        let picks = reload.changes.tree_picks.borrow().clone();
+        if picks.len() >= 2 {
+            picks
+        } else {
+            current_tree_rel(reload).into_iter().collect()
+        }
     };
+    if rels.is_empty() {
+        return;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    match workdir::load_path_properties(&repo, &rel) {
-        Ok(info) => present_path_properties(reload, &info),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-            "Could not read properties: {err}"
-        ))),
+    let mut infos = Vec::new();
+    for rel in &rels {
+        match workdir::load_path_properties(&repo, rel) {
+            Ok(info) => infos.push(info),
+            Err(err) => {
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Could not read properties: {err}"
+                )));
+                return;
+            }
+        }
     }
+    let Some(sheet) = workdir::combine_path_properties(&infos) else {
+        return;
+    };
+    present_path_properties(reload, &sheet, infos.first());
 }
 
-fn present_path_properties(reload: &HistoryReload, info: &workdir::PathProperties) {
+const PROPERTIES_DIALOG_WIDTH: i32 = 600;
+const PROPERTIES_CLAMP_MAX: i32 = 560;
+
+fn present_path_properties(
+    reload: &HistoryReload,
+    sheet: &workdir::CombinedProperties,
+    one: Option<&workdir::PathProperties>,
+) {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
@@ -389,45 +414,76 @@ fn present_path_properties(reload: &HistoryReload, info: &workdir::PathPropertie
         let row = adw::ActionRow::builder()
             .title(title)
             .subtitle(value)
+            .subtitle_lines(2)
             .subtitle_selectable(true)
             .activatable(false)
             .build();
         list.append(&row);
     };
-    add("Name", &info.name);
-    add("Type", &properties_type_label(info));
+    let type_label = one
+        .filter(|_| sheet.count == 1)
+        .map(properties_type_label)
+        .unwrap_or_else(|| workdir::combined_kind_label(sheet));
+    let size = if sheet.count == 1 {
+        one.map(|info| workdir::format_properties_size(info.kind, info.size, info.child_count))
+            .unwrap_or_else(|| workdir::combined_size_label(sheet))
+    } else {
+        workdir::combined_size_label(sheet)
+    };
+    add("Name", &sheet.name);
+    add("Type", &type_label);
+    add("Size", &size);
+    add("Location", &sheet.location);
     add(
-        "Size",
-        &workdir::format_properties_size(info.kind, info.size, info.child_count),
+        "Modified",
+        &properties_time_range(sheet.modified_min, sheet.modified_max),
     );
-    add("Location", &info.location);
-    add("Modified", &format_commit_time(info.modified));
-    add("Accessed", &format_commit_time(info.accessed));
-    add("Permissions", &workdir::format_unix_mode(info.mode));
-    add("Owner", &workdir::unix_user_name(info.uid));
-    add("Group", &workdir::unix_group_name(info.gid));
+    add(
+        "Accessed",
+        &properties_time_range(sheet.accessed_min, sheet.accessed_max),
+    );
+    add(
+        "Permissions",
+        &workdir::combined_or_mixed(sheet.mode.map(workdir::format_unix_mode)),
+    );
+    add(
+        "Owner",
+        &workdir::combined_or_mixed(sheet.uid.map(workdir::unix_user_name)),
+    );
+    add(
+        "Group",
+        &workdir::combined_or_mixed(sheet.gid.map(workdir::unix_group_name)),
+    );
     let clamp = adw::Clamp::builder()
-        .maximum_size(400)
-        .tightening_threshold(280)
+        .maximum_size(PROPERTIES_CLAMP_MAX)
+        .tightening_threshold(400)
         .child(&list)
         .build();
-    clamp.set_margin_top(12);
-    clamp.set_margin_bottom(12);
-    clamp.set_margin_start(12);
-    clamp.set_margin_end(12);
+    clamp.set_margin_top(16);
+    clamp.set_margin_bottom(16);
+    clamp.set_margin_start(16);
+    clamp.set_margin_end(16);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
-    header.set_title_widget(Some(&adw::WindowTitle::new("Properties", &info.name)));
+    header.set_title_widget(Some(&adw::WindowTitle::new("Properties", &sheet.name)));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&clamp));
     let dialog = adw::Dialog::builder()
         .title("Properties")
-        .content_width(420)
+        .content_width(PROPERTIES_DIALOG_WIDTH)
         .follows_content_size(true)
         .child(&view)
         .build();
     dialog.present(Some(&reload.overlay));
+}
+
+fn properties_time_range(min: i64, max: i64) -> String {
+    if min == max {
+        format_commit_time(min)
+    } else {
+        format!("{} – {}", format_commit_time(min), format_commit_time(max))
+    }
 }
 
 fn properties_type_label(info: &workdir::PathProperties) -> String {

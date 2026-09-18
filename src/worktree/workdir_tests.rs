@@ -837,9 +837,21 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
         TreeMenuItem::Versions,
         "Versions sits above Properties"
     );
-    assert_eq!(tree_menu_target(false, true), TreeMenuTarget::Empty);
-    assert_eq!(tree_menu_target(true, true), TreeMenuTarget::Folder);
-    assert_eq!(tree_menu_target(true, false), TreeMenuTarget::File);
+    assert_eq!(tree_menu_target(false, true, 1), TreeMenuTarget::Empty);
+    assert_eq!(tree_menu_target(true, true, 1), TreeMenuTarget::Folder);
+    assert_eq!(tree_menu_target(true, false, 1), TreeMenuTarget::File);
+    assert_eq!(tree_menu_target(true, false, 2), TreeMenuTarget::Many);
+    let many = tree_menu_items(TreeMenuTarget::Many);
+    assert!(many.contains(&TreeMenuItem::Copy));
+    assert!(many.contains(&TreeMenuItem::Paste));
+    assert!(many.contains(&TreeMenuItem::Delete));
+    assert!(many.contains(&TreeMenuItem::Properties));
+    assert!(!many.contains(&TreeMenuItem::NewFile));
+    assert!(!many.contains(&TreeMenuItem::NewFolder));
+    assert!(!many.contains(&TreeMenuItem::Rename));
+    assert!(!many.contains(&TreeMenuItem::ExpandAll));
+    assert!(!many.contains(&TreeMenuItem::CollapseAll));
+    assert!(!many.contains(&TreeMenuItem::Versions));
 }
 
 #[test]
@@ -1346,6 +1358,7 @@ fn t7_tree_menu_includes_expand_collapse_all() {
         TreeMenuTarget::Folder,
         TreeMenuTarget::Empty,
     ] {
+        // Many omits Expand/Collapse; File/Folder/Empty keep them.
         let items = tree_menu_items(target);
         assert!(items.contains(&TreeMenuItem::ExpandAll), "{target:?}");
         assert!(items.contains(&TreeMenuItem::CollapseAll), "{target:?}");
@@ -1408,6 +1421,22 @@ fn tree_properties_reads_jailed_metadata() {
         load_path_properties(tmp.path(), Path::new("..")),
         Err(WorkdirError::Outside | WorkdirError::InvalidName)
     ));
+    let combined = combine_path_properties(&[file.clone(), folder.clone()]).expect("combine");
+    assert_eq!(combined.count, 2);
+    assert_eq!(combined.name, "2 items");
+    assert_eq!(combined.files, 1);
+    assert_eq!(combined.folders, 1);
+    assert_eq!(combined_kind_label(&combined), "1 file, 1 folder");
+    assert_eq!(combined_size_label(&combined), "3 bytes");
+    assert_eq!(file.location, folder.location);
+    assert_eq!(combined.location, file.location);
+    let one = combine_path_properties(&[file.clone()]).expect("one");
+    assert_eq!(one.name, "README.md");
+    assert_eq!(combined_kind_label(&one), "File");
+    assert_eq!(combined_or_mixed(None), "Mixed");
+    let nested = load_path_properties(tmp.path(), Path::new("src/main.rs")).expect("nested");
+    let mixed = combine_path_properties(&[file, nested]).expect("mixed");
+    assert_eq!(mixed.location, "Multiple locations");
 }
 
 #[test]

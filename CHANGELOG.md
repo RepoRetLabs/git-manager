@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab multi-select context menu is Copy, Paste, Delete, and Properties (no New file/folder, Rename, Expand all, Collapse all, or Versions). Properties combines the selected items and uses a wider dialog.
 - Files tab **Delete** on two or more selected paths asks **Delete from worktree?** and removes those paths. One file still names it. Enter confirms Delete; Escape cancels.
 - Files tab **Delete** confirm copy is “Delete {name} from the worktree?” (no “This cannot be undone.”).
 - Files tab tree supports multi-select (plain click, Ctrl+click, Shift+click). Two or more selected files replace the editor with **N files selected** / Select one file to open (same empty-preview idea as GitHub).
