@@ -1347,14 +1347,14 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
     "Undo the last commit?"
 }
 
-const UNDO_DIALOG_PREF_WIDTH: i32 = 880;
-const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 1040;
+const UNDO_DIALOG_PREF_WIDTH: i32 = 590;
+const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 700;
 const UNDO_DIALOG_PREF_HEIGHT: i32 = 420;
 const UNDO_DIALOG_MARGIN: i32 = 48;
 const UNDO_DIALOG_FALLBACK_WIDTH: i32 = 1120;
 const UNDO_DIALOG_FALLBACK_HEIGHT: i32 = 640;
 const UNDO_MESSAGE_WIDTH: i32 = 280;
-const UNDO_LIST_MIN_WIDTH: i32 = 360;
+const UNDO_LIST_MIN_WIDTH: i32 = 200;
 
 /// Preferred dialog width, never larger than the window minus a margin.
 /// Message + Files, or message + Files | Stash, uses the matching preference.
@@ -1369,6 +1369,7 @@ pub(crate) fn undo_dialog_width(window_width: i32, split_lists: bool) -> i32 {
     pref.min(inner)
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn undo_list_min_width() -> i32 {
     UNDO_LIST_MIN_WIDTH
@@ -3516,9 +3517,9 @@ mod discard_copy_tests {
         assert_eq!(undo_path_basename("extra.txt"), "extra.txt");
         assert_eq!(undo_path_subtitle("extra.txt"), "");
         assert_eq!(undo_path_subtitle("a/b/c.rs"), "a/b");
-        assert_eq!(undo_dialog_width(1120, false), 880);
-        assert_eq!(undo_dialog_width(1120, true), 1040);
-        assert_eq!(undo_list_min_width(), 360);
+        assert_eq!(undo_dialog_width(1120, false), 590);
+        assert_eq!(undo_dialog_width(1120, true), 700);
+        assert_eq!(undo_list_min_width(), 200);
         assert!(undo_dialog_width(400, true) < 400);
         assert!(undo_dialog_width(200, false) <= 200);
         assert_eq!(undo_dialog_width(200, false), 152);
