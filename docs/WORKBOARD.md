@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.235.0"
+version: "1.236.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-18"
 # Workboard
 
 **Updated:** 2026-09-18  
-**Primary program:** none  
+**Primary program:** kit-hygiene-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,31 +36,28 @@ last_updated: "2026-09-18"
 
 ## Active program
 
-None. Register a program here before starting multi-phase work.
+**Goal:** Close the repo-kit / organization audit: unfork portable cert law, record 2.14.0 vs published source, bump the product version for post-0.2.0 ships, trim this log, promote stash Review-each to L4, add `data/README.md`.
+
+**L4 to update:** `kit/RULES.md` · `kit/rules/security.md` · `kit/rules/verification-and-ops.md` · `certification/README.md` · `CHANGELOG.md` · `CLI-GUIDE.md` · `SECURITY.md` · `Cargo.toml` · `meson.build` · `packaging/debian/changelog` · `data/README.md` · this board
+
+**Optional annex:** none (board-only)
+
+**Gates:** docs author checklist; restore dirty `certification/last_certification.*` to HEAD (do not invent a pair). No Rust/Python product edits ⇒ skip Domain A/B unless a later phase touches `src/`.
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Register this program; trim stale history-list “next” lines | `active` | — | Exit: board primary is kit-hygiene-v1 |
+| P1 | Restore portable cert gitignore in `kit/rules/*`; keep tracking overlay in hub + `certification/README.md`; record 2.14.0 vs GitHub 2.13.0; drop duplicate RULES 2.7.112; note cargo-audit warnings; checkout dirty certs | `open` | — | Allow: kit/rules/security.md, kit/rules/verification-and-ops.md, kit/RULES.md, certification/README.md, certification/last_certification.* |
+| P2 | Product **0.3.0**: move post-2026-09-11 CHANGELOG bullets; bump Cargo/meson/debian/AppStream/CLI-GUIDE/SECURITY | `open` | — | Allow: CHANGELOG.md, Cargo.toml, meson.build, packaging/debian/changelog, packaging/debian/README.md, data/io.github.gitmanager.GitManager.metainfo.xml.in, CLI-GUIDE.md, SECURITY.md |
+| P3 | Promote stash Review-each from archive OOO into CLI-GUIDE; drop CHANGELOG annex-only cite; add `data/README.md`; shorten CLI-GUIDE/SECURITY YAML descriptions | `open` | — | Allow: CLI-GUIDE.md, CHANGELOG.md, data/README.md, SECURITY.md, docs/plan/archive/README.md |
+| P4 | Close program: board SHA, recently completed | `open` | — | Parent owns complete |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-18 **history-list-v1 complete.** Annex [archive/history-list-v1](./plan/archive/history-list-v1/). P4 `5cc3b9f` + archive (this ship).
-- 2026-09-18 **history-list-v1 P4** done `5cc3b9f`.
-- 2026-09-18 **history-list-v1 P3** done `423377c`. P4 next.
-- 2026-09-18 **history-list-v1 P2** done `74649be`. P3 next.
-- 2026-09-18 **history-list-v1 P1** done `ea5408f`. P2 next.
-- 2026-09-18 Registered **history-list-v1**. P0 annex `413ac87`. P1 next.
-- 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/). P4 git `7de816b` + window (this ship).
-- 2026-09-16 **stash-ui-v1 P3** done `9987207`.
-- 2026-09-16 **stash-ui-v1 P2** done `0cc8f3b`.
-- 2026-09-16 **stash-ui-v1 P1** done `0d6b534`.
-- 2026-09-16 Registered **stash-ui-v1**. P0 annex `9dd8a4b`.
-- 2026-09-14 GitHub hunk staging is opt-in; floating preview nav (`hunk_nav.rs`).
-- 2026-09-13 GitHub Stash under Staged (reversed return); hunks use U0.
-- 2026-09-13 GitHub file rows use `@sidebar_bg_color` (GTK list view fill).
-- 2026-09-13 GitHub Unstaged/Staged share Files repo-tree sidebar canvas (`.view`).
-- 2026-09-13 GitHub Unstaged/Staged lists match Files dark canvas; headers split.
-- 2026-09-13 GitHub change rows match Files icon/text/button size.
-- 2026-09-13 Versions **Copy into the current file** (unstaged; GitHub lists it).
-- 2026-09-13 Delta **Changes** right of Current/After (Files, GitHub, History).
-- 2026-09-13 Files tree right-click **Versions** + **Properties**.
-- 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/). P7 `6a3b811`.
+- 2026-09-18 Registered **kit-hygiene-v1**. P0 active. No annex.
+- 2026-09-18 **history-list-v1 complete.** Annex [archive/history-list-v1](./plan/archive/history-list-v1/).
+- 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/).
+- 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/).
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
 
 ---
@@ -74,6 +71,7 @@ None. Register a program here before starting multi-phase work.
 | fetch-push | Absorbed by modes-v2 **M3** (`3741190`) |
 | files-git-open | Absorbed by modes-v2 **F1** (`166751b`). Do not default-handle `inode/directory` |
 | official-NEW | Debian NEW / mentors — after a honest `.deb` |
+| publish-kit-2.14.0 | In-tree kit payload is 2.14.0 (`files.md` 1.1.0); GitHub `shainemeister/repo-kit` main is 2.13.0. Publish 2.14.0 there as a **kit** release, not in this program |
 
 ---
 
