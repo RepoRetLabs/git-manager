@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab **Properties** uses a GNOME Files-style layout: large mime icon and name, then preference groups with values on the right (Type, Size/Contents, Parent Folder, times, Permissions).
 - Files tab multi-select context menu is Copy, Paste, Delete, and Properties (no New file/folder, Rename, Expand all, Collapse all, or Versions). Properties combines the selected items and uses a wider dialog.
 - Files tab **Delete** on two or more selected paths asks **Delete from worktree?** and removes those paths. One file still names it. Enter confirms Delete; Escape cancels.
 - Files tab **Delete** confirm copy is “Delete {name} from the worktree?” (no “This cannot be undone.”).

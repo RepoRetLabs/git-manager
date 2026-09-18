@@ -398,28 +398,63 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
     present_path_properties(reload, &sheet, infos.first());
 }
 
-const PROPERTIES_DIALOG_WIDTH: i32 = 600;
-const PROPERTIES_CLAMP_MAX: i32 = 560;
+const PROPERTIES_DIALOG_WIDTH: i32 = 480;
+const PROPERTIES_ICON_PX: i32 = 64;
+
+fn properties_value_label(value: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(value)
+        .selectable(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .justify(gtk::Justification::Right)
+        .xalign(1.0)
+        .max_width_chars(32)
+        .css_classes(["dim-label"])
+        .build()
+}
+
+fn properties_row(title: &str, value: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(title)
+        .activatable(false)
+        .build();
+    row.add_suffix(&properties_value_label(value));
+    row
+}
+
+fn properties_hero_icon(
+    sheet: &workdir::CombinedProperties,
+    one: Option<&workdir::PathProperties>,
+) -> gtk::Image {
+    let content_type = if sheet.count == 1 {
+        match one.map(|info| info.kind) {
+            Some(workdir::PathKind::Folder) => "inode/directory".to_string(),
+            Some(workdir::PathKind::Symlink) => "inode/symlink".to_string(),
+            Some(workdir::PathKind::File) => {
+                let name = one.map(|info| info.name.as_str()).unwrap_or("");
+                let (content_type, _) =
+                    gio::content_type_guess(Some(Path::new(name)), None::<&[u8]>);
+                content_type.to_string()
+            }
+            None => "text-x-generic".to_string(),
+        }
+    } else if sheet.files + sheet.links == 0 {
+        "inode/directory".to_string()
+    } else {
+        "text-x-generic".to_string()
+    };
+    let image = gtk::Image::from_gicon(&gio::content_type_get_icon(&content_type));
+    image.set_pixel_size(PROPERTIES_ICON_PX);
+    image.set_halign(gtk::Align::Center);
+    image
+}
 
 fn present_path_properties(
     reload: &HistoryReload,
     sheet: &workdir::CombinedProperties,
     one: Option<&workdir::PathProperties>,
 ) {
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    let add = |title: &str, value: &str| {
-        let row = adw::ActionRow::builder()
-            .title(title)
-            .subtitle(value)
-            .subtitle_lines(2)
-            .subtitle_selectable(true)
-            .activatable(false)
-            .build();
-        list.append(&row);
-    };
     let type_label = one
         .filter(|_| sheet.count == 1)
         .map(properties_type_label)
@@ -430,45 +465,66 @@ fn present_path_properties(
     } else {
         workdir::combined_size_label(sheet)
     };
-    add("Name", &sheet.name);
-    add("Type", &type_label);
-    add("Size", &size);
-    add("Location", &sheet.location);
-    add(
+    let size_title = if sheet.files + sheet.links == 0 {
+        "Contents"
+    } else {
+        "Size"
+    };
+    let hero = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    hero.set_halign(gtk::Align::Center);
+    hero.set_margin_top(12);
+    hero.set_margin_bottom(4);
+    hero.append(&properties_hero_icon(sheet, one));
+    let name = gtk::Label::builder()
+        .label(&sheet.name)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .justify(gtk::Justification::Center)
+        .selectable(true)
+        .css_classes(["title-2"])
+        .build();
+    hero.append(&name);
+    let basic = adw::PreferencesGroup::new();
+    basic.add(&properties_row("Type", &type_label));
+    basic.add(&properties_row(size_title, &size));
+    basic.add(&properties_row("Parent Folder", &sheet.location));
+    let times = adw::PreferencesGroup::new();
+    times.add(&properties_row(
         "Modified",
         &properties_time_range(sheet.modified_min, sheet.modified_max),
-    );
-    add(
+    ));
+    times.add(&properties_row(
         "Accessed",
         &properties_time_range(sheet.accessed_min, sheet.accessed_max),
-    );
-    add(
+    ));
+    let perms = adw::PreferencesGroup::builder()
+        .title("Permissions")
+        .build();
+    perms.add(&properties_row(
         "Permissions",
         &workdir::combined_or_mixed(sheet.mode.map(workdir::format_unix_mode)),
-    );
-    add(
+    ));
+    perms.add(&properties_row(
         "Owner",
         &workdir::combined_or_mixed(sheet.uid.map(workdir::unix_user_name)),
-    );
-    add(
+    ));
+    perms.add(&properties_row(
         "Group",
         &workdir::combined_or_mixed(sheet.gid.map(workdir::unix_group_name)),
-    );
-    let clamp = adw::Clamp::builder()
-        .maximum_size(PROPERTIES_CLAMP_MAX)
-        .tightening_threshold(400)
-        .child(&list)
-        .build();
-    clamp.set_margin_top(16);
-    clamp.set_margin_bottom(16);
-    clamp.set_margin_start(16);
-    clamp.set_margin_end(16);
+    ));
+    let page = adw::PreferencesPage::new();
+    page.add(&basic);
+    page.add(&times);
+    page.add(&perms);
+    let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    inner.append(&hero);
+    inner.append(&page);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
-    header.set_title_widget(Some(&adw::WindowTitle::new("Properties", &sheet.name)));
+    header.set_title_widget(Some(&adw::WindowTitle::new("Properties", "")));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    view.set_content(Some(&clamp));
+    view.set_content(Some(&inner));
     let dialog = adw::Dialog::builder()
         .title("Properties")
         .content_width(PROPERTIES_DIALOG_WIDTH)

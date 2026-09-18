@@ -1433,23 +1433,27 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(WINDOW.contains("workdir::load_path_properties"));
     assert!(WINDOW.contains("\"Properties\""));
     assert!(WINDOW.contains("add(\"properties\""));
-    assert!(WINDOW.contains("\"Name\""));
     assert!(WINDOW.contains("\"Type\""));
     assert!(WINDOW.contains("\"Size\""));
-    assert!(WINDOW.contains("\"Location\""));
+    assert!(WINDOW.contains("\"Parent Folder\""));
     assert!(WINDOW.contains("\"Modified\""));
     assert!(WINDOW.contains("\"Accessed\""));
     assert!(WINDOW.contains("\"Permissions\""));
     assert!(WINDOW.contains("\"Owner\""));
     assert!(WINDOW.contains("\"Group\""));
+    assert!(WINDOW.contains("PreferencesPage"));
+    assert!(WINDOW.contains("add_suffix"));
+    assert!(WINDOW.contains("PROPERTIES_ICON_PX"));
     let show = WINDOW
         .find("pub(crate) fn show_tree_properties")
         .expect("show_tree_properties");
-    let body = &WINDOW[show..show + 4200];
+    let body = &WINDOW[show..show + 6500];
     assert!(body.contains("load_path_properties"));
     assert!(body.contains("combine_path_properties"));
     assert!(body.contains("PROPERTIES_DIALOG_WIDTH"));
     assert!(body.contains("adw::Dialog"));
+    assert!(body.contains("title-2"));
+    assert!(!body.contains("boxed-list"));
     assert!(!body.contains("content_width(420)"));
     assert!(!body.contains("write_file"));
     assert!(!body.contains("fs::write"));
