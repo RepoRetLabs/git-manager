@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — architecture"
 description: Shipped GTK 4 stack, window layout (Files | GitHub | History), and Debian/Cargo dependencies. Not CLI-GUIDE and not SECURITY.
-version: "1.2.8"
+version: "1.2.9"
 status: current
 audience:
   - developers
@@ -14,7 +14,8 @@ related:
   - ../../kit/RULES.md
   - ../WORKBOARD.md
   - ./branch-sessions.md
-last_updated: "2026-09-13"
+  - ../research/windows-port.md
+last_updated: "2026-09-18"
 ---
 
 # Git Manager — architecture
@@ -70,4 +71,4 @@ Uninstalled: `./src/build/run-dev.sh`. Vendor `.deb`: `./packaging/debian/build-
 
 ## 4. Next
 
-[docs/WORKBOARD.md](../WORKBOARD.md). Do not paste live phase tables here. Archaeology: [docs/plan/archive/](../plan/archive/). Deferred (not shipped): [branch-sessions.md](./branch-sessions.md).
+[docs/WORKBOARD.md](../WORKBOARD.md). Do not paste live phase tables here. Archaeology: [docs/plan/archive/](../plan/archive/). Deferred (not shipped): [branch-sessions.md](./branch-sessions.md). Windows as a second payload OS (research only): [windows-port.md](../research/windows-port.md).

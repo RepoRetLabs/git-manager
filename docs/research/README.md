@@ -1,0 +1,49 @@
+---
+title: "docs/research/"
+description: Index of Git Manager research notes (Windows port friction). Open when adding an investigation; not L4 and not the workboard.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - ../README.md
+  - ../../kit/rules/ai-docs-workspace.md
+  - ../WORKBOARD.md
+  - ../concept/PLAN-CONCEPT.md
+last_updated: "2026-09-18"
+---
+
+# docs/research/
+
+Investigations, spikes, and findings. **Not** kit law and **not** product contracts. Promote durable promises to L4 (`SECURITY.md`, `CLI-GUIDE.md`, `kit/RULES.md`).
+
+**Policy:** [ai-docs-workspace](../../kit/rules/ai-docs-workspace.md)
+
+**Related:** [docs/](../README.md) · [WORKBOARD](../WORKBOARD.md) · [PLAN-CONCEPT](../concept/PLAN-CONCEPT.md)
+
+## Conventions
+
+- One concern per file.
+- Cite L4; do not reprint SECURITY or CLI-GUIDE.
+- No secrets. External URLs need a purpose.
+- Do not compile this folder as the product.
+
+## Files
+
+| File | Function |
+|------|----------|
+| [windows-port.md](./windows-port.md) | Windows payload-OS friction and optional portability habits (not a program) |
+
+## When to add a sibling
+
+When adding, moving, or splitting a path here, follow [files.md](../../kit/rules/files.md).
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | Scaffold; Windows port note (2026-09-18) |

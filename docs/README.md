@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
-description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.52"
+description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
+version: "1.0.53"
 status: current
 audience:
   - ai-agents
@@ -13,6 +13,7 @@ related:
   - ../kit/RULES.md
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
+  - ./research/README.md
 last_updated: "2026-09-18"
 ---
 
@@ -29,7 +30,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Concept | `docs/concept/` | yes | Shipped stack ([PLAN-CONCEPT](./concept/PLAN-CONCEPT.md)); parked [branch-sessions](./concept/branch-sessions.md) |
 | Resources | `docs/resources/` | yes | Curated Debian policy maps |
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
-| Research | `docs/research/` | no | Scaffold when research work starts |
+| Research | `docs/research/` | yes | [windows-port](./research/windows-port.md) (not L4; not a program) |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
 | Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) |
@@ -56,3 +57,4 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | Workboard | `docs/WORKBOARD.md` |
 | Project build | `docs/project_build/` — src map and continuity overlay |
 | Plan archaeology | `docs/plan/archive/` — includes [quality-v1](./plan/archive/quality-v1/) · [org-v1](./plan/archive/org-v1/) |
+| Research | `docs/research/` — [windows-port.md](./research/windows-port.md) |
