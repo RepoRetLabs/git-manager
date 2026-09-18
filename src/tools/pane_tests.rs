@@ -1454,6 +1454,13 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(body.contains("set_size_request(PROPERTIES_DIALOG_WIDTH, -1)"));
     assert!(body.contains("adw::Dialog"));
     assert!(body.contains("title-2"));
+    let value = WINDOW
+        .find("fn properties_value_label")
+        .expect("properties_value_label");
+    let value_fn = &WINDOW[value..value + 500];
+    assert!(value_fn.contains("hexpand(true)"));
+    assert!(value_fn.contains("wrap(false)"));
+    assert!(!value_fn.contains("WrapMode::WordChar"));
     assert!(!body.contains("boxed-list"));
     assert!(!body.contains("content_width(420)"));
     assert!(!body.contains("write_file"));

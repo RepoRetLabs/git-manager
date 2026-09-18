@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab **Properties** values use the remaining row width (no character wrap into a narrow right column).
 - Files tab **Properties** is a fixed 600px-wide dialog (GNOME Files-style icon, name, and preference groups).
 - Files tab **Properties** uses a GNOME Files-style layout: large mime icon and name, then preference groups with values on the right (Type, Size/Contents, Parent Folder, times, Permissions).
 - Files tab multi-select context menu is Copy, Paste, Delete, and Properties (no New file/folder, Rename, Expand all, Collapse all, or Versions). Properties combines the selected items and uses a wider dialog.

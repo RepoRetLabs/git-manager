@@ -405,11 +405,11 @@ fn properties_value_label(value: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(value)
         .selectable(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .justify(gtk::Justification::Right)
+        .wrap(false)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .xalign(1.0)
-        .max_width_chars(40)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .css_classes(["dim-label"])
         .build()
 }
@@ -419,7 +419,9 @@ fn properties_row(title: &str, value: &str) -> adw::ActionRow {
         .title(title)
         .activatable(false)
         .build();
-    row.add_suffix(&properties_value_label(value));
+    let value = properties_value_label(value);
+    value.set_hexpand(true);
+    row.add_suffix(&value);
     row
 }
 
