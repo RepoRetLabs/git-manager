@@ -1505,6 +1505,11 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(WINDOW.contains("UNDO_LIST_MIN_WIDTH"));
     assert!(WINDOW.contains("min_content_width(UNDO_LIST_MIN_WIDTH)"));
     assert!(WINDOW.contains("set_size_request(dialog_width, -1)"));
+    let row = WINDOW.find("fn undo_path_row").expect("undo_path_row");
+    let row_body = &WINDOW[row..row + 700];
+    assert!(row_body.contains("undo_row_box"));
+    assert!(!row_body.contains("change_row_box"));
+    assert!(!row_body.contains("pan-end-symbolic"));
     assert!(!extra_body.contains("ActionRow"));
     assert!(!extra_body.contains("undo_path_subtitle"));
     assert!(!dialog.contains("Restore this commit?"));

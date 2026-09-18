@@ -1442,6 +1442,15 @@ fn undo_dialog_host_size(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
     )
 }
 
+fn undo_row_box() -> gtk::Box {
+    let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    box_.set_margin_start(0);
+    box_.set_margin_end(CHANGE_ROW_X_END);
+    box_.set_margin_top(CHANGE_ROW_Y_PAD);
+    box_.set_margin_bottom(CHANGE_ROW_Y_PAD);
+    box_
+}
+
 fn undo_path_row(path: &str) -> gtk::ListBoxRow {
     let name = gtk::Label::builder()
         .label(undo_path_basename(path))
@@ -1451,7 +1460,7 @@ fn undo_path_row(path: &str) -> gtk::ListBoxRow {
         .tooltip_text(path)
         .css_classes(["commit-file-name"])
         .build();
-    let box_ = change_row_box();
+    let box_ = undo_row_box();
     box_.append(&change_file_icon(path));
     box_.append(&name);
     gtk::ListBoxRow::builder()
@@ -1483,7 +1492,7 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
             .xalign(0.0)
             .css_classes(["dim-label", "caption"])
             .build();
-        let box_ = change_row_box();
+        let box_ = undo_row_box();
         box_.append(&empty);
         list.append(
             &gtk::ListBoxRow::builder()
