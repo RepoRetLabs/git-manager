@@ -1,3 +1,10 @@
+git-manager (0.3.0) unstable; urgency=medium
+
+  * Version 0.3.0. History windowed list, GitHub stash Unstash / Review each,
+    Files Properties, and other ships since 0.2.0. Verbs in CLI-GUIDE.md.
+
+ -- Git Manager contributors <gitmanager@users.noreply.github.com>  Sat, 18 Sep 2026 00:00:00 +0000
+
 git-manager (0.2.0) unstable; urgency=medium
 
   * Catch-up version. Sidebar tabs are Files, GitHub, and History.

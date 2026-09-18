@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
-description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes (including Files-tab confirmed copy of a Versions blob into the current worktree file, GitHub-tab confirmed soft undo of the last unpublished commit which may stash overlapping uncommitted files, GitHub-tab stash save on the Stash control with no second dialog, confirmed stash pop, one-path stash drop that leaves sibling stash files, and one-path unstash that leaves sibling stash files). Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.75"
+description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
+version: "0.1.76"
 status: current
 audience:
   - security
@@ -13,14 +13,14 @@ related:
   - kit/rules/security.md
   - kit/RULES.md
   - certification/README.md
-last_updated: "2026-09-17"
+last_updated: "2026-09-18"
 ---
 
 # Git Manager — Security & Execution Notes
 
 Privacy-first **local** Git history viewer on Debian 13. Optional GitHub Sign in is an explicit primary-menu action; OAuth tokens live in **libsecret** only (no app-side password store). Opening a repository, walking history, and live UI refresh do **not** use the network. **Fetch** / **Push** / **Pull** / **Clone** / **Create repository** are explicit. Writes (Restore, commit, conflict result, Files-tab tree, editor Save) are confirmed and jailed off `.git`. Untrusted text renders in GtkSourceView or GTK widgets — **not WebKit**. In-app verbs: [CLI-GUIDE.md](./CLI-GUIDE.md).
 
-**Package version:** 0.2.0  
+**Package version:** 0.3.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process  
 **Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md)
 
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.76 | Package version 0.3.0; YAML description current-content (2026-09-18) |
 | 0.1.75 | Writes: confirmed GitHub-tab soft undo may stash overlapping uncommitted files (2026-09-17) |
 | 0.1.74 | Writes: confirmed one-path stash drop leaves sibling stash blobs (2026-09-16) |
 | 0.1.73 | Writes: GitHub-tab stash save runs on the Stash control (no second dialog) (2026-09-16) |

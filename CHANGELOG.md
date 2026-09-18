@@ -6,11 +6,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ## Git Manager
 
-### [0.2.0] - 2026-09-11
-
-#### Changed
-
-- History lists a window of newest commits (paged git walk on a worker thread). Older commits load as you scroll. Accordion, Restore, and Before/After are unchanged.
+### [0.3.0] - 2026-09-18
 
 #### Added
 
@@ -41,7 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Stashed files ignores a click whose row was removed, and does not paint a preview for a file the user already left.
 - Row **Unstash** on a diverging file always opens Stashed vs Latest (date and size) for **that path**, not the batch keep dialog. Preview **Unstash** / **Keep** applies that side without a second dialog.
 - Row **Unstash** (and preview Keep) writes only that stashed path. Other files in the same stash stay until Unstash all or Delete.
-- Stashed vs Latest **Review each** stays open until Keep. Apply only after every path is decided; Keep is armed after 200ms. Live Git refresh (`restore_change_preview` / History reload) does not replace or empty that view. See [stash-ab-review-ooo](docs/plan/archive/stash-ab-review-ooo.md).
+- Stashed vs Latest **Review each** stays open until Keep. Apply only after every path is decided; Keep is armed after 200ms. Live Git refresh (`restore_change_preview` / History reload) does not replace or empty that view. See [CLI-GUIDE.md](CLI-GUIDE.md) ([Unstash / Review each](CLI-GUIDE.md#unstash--review-each)).
 - Unstash prompts only when a worktree file was edited after the stash. A path that still matches HEAD at stash time applies without a duplicate dialog. **Review each** leaves the stash in place on Escape.
 - GitHub **Stashed files** sits to the right of **Undo last commit**, with a count of stashed paths. Clicking it swaps the GitHub pane to a file listing (click again to return). Each **staged** row has **Stash this file**; **Stash all** stays under Staged.
 - GitHub Discard unstaged uses `edit-clear-all-symbolic` in theme destructive red. Each **staged** row has a **Stash this file** control. **Stash all** stays under Staged, right-aligned.
@@ -62,6 +58,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- History lists a window of newest commits (paged git walk on a worker thread). Older commits load as you scroll. Accordion, Restore, and Before/After are unchanged.
 - Files tab **Properties** does not highlight the name on open, omits Permissions, and shows Parent Folder as a home-relative path (`~/code/git-manager`).
 - Files tab **Properties** values use the remaining row width (no character wrap into a narrow right column).
 - Files tab **Properties** is a fixed 600px-wide dialog (GNOME Files-style icon, name, and preference groups).
@@ -99,6 +96,14 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files tree icon and name size match GNOME Files list-view small (16px icons, default body text). GitHub and History file rows stay at 14px / `smaller`.
 - Files tree directories use Adwaita `folder-visiting-symbolic` when collapsed and `folder-open-symbolic` when expanded (copies under `data/icons/hicolor/scalable/`). Other in-app symbolics used from Adwaita are vendored there as hicolor fallbacks.
 - Repository markdown Split keeps Editor and Viewer on the same heading span (20% viewport y) when **Preferences → Synchronize scrolling** is on (GSettings `scroll-sync`, default on). Viewer-only, Editor-only, and the Tools overlay do not pair the panes. Near the top or bottom, the other pane eases magnetically to 0 / max. For 200ms after a keystroke, Viewer follows the caret; typing on the last line snaps Viewer to the end. A heading **Index** (header button left of Save, Ctrl+I, default off) sits on the markdown work page and uses the same overlay spring to show or hide. It is a layout panel when the markdown Preview is at least 640px wide (Split: Viewer half); when Tools is open or Preview is narrower, it is a temporary overlay (Preview keeps its width; 200ms after the pointer enters Preview/Editor or leaves Index, or a click on the document, it hides). Overlay chrome is opaque and has no drop shadow. Index kind follows Preview width on a tick (same pattern as Tools width), with a sharp 640px cutoff. document scroll selects the current heading, and a click places that heading at 20% in both visible panes. Opening the Tools pane slides Index as one sidebar widget (background and text share the overlay allocation) while Preview’s origin and width track the Index gutter on the same spring (document wrap and Clamp side padding interpolate; they do not snap at rest). Split Editor still tucks under Viewer on the Tools spring. Docked Tools snaps Index closed.
+
+- Package version is **0.3.0** (Cargo workspace, meson, Debian changelog/control, AppStream).
+- Kit hub overlay records in-tree **2.14.0** vs published GitHub **2.13.0**. P1 `e5ac981` tracks the last_certification pair (portable `security.md` gitignores it).
+- Directory index [data/README.md](data/README.md) (file → function). GitHub **Unstash / Review each** is in [CLI-GUIDE.md](CLI-GUIDE.md#unstash--review-each).
+
+### [0.2.0] - 2026-09-11
+
+#### Changed
 
 - Package version is **0.2.0** (Cargo workspace, meson, Debian changelog/control, AppStream). The published `### [0.1.0] - 2026-08-25` heading is unchanged.
 - Catch-up for work shipped while 0.1.0 stayed frozen: **Files \| GitHub \| History**, [CLI-GUIDE.md](CLI-GUIDE.md), programming source under `src/`, window shell `src/app/window/`, kit baseline 2.14.0.

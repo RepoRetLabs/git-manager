@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.26"
+version: "1.0.27"
 status: current
 audience:
   - ai-agents
@@ -61,3 +61,4 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 | [home-v1](./home-v1/) | 2026-09-02 | [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) |
 | [library-v1](./library-v1/) | 2026-08-27 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) |
 | [modes-v2](./modes-v2/) | 2026-08-26 | [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [kit/RULES.md](../../../kit/RULES.md) |
+| [stash-ab-review-ooo.md](./stash-ab-review-ooo.md) | 2026-09-14 | Archaeology (not a program pack). Shipped Unstash / Review each: [CLI-GUIDE.md](../../../CLI-GUIDE.md) |
