@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.62"
+version: "1.0.63"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-18"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [history-list-v1](./history-list-v1/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [history-list-v1](./history-list-v1/) | open | History windowed rows, paged walk, View-all oid membership. Linked from the workboard. |
 | [archive/stash-ui-v1](./archive/stash-ui-v1/) | done | Stashed files list identity, one-file Unstash dialog, one-path apply. Archaeology. |
 | [archive/local-v1](./archive/local-v1/) | done | Local discard, hunks, stash, soft undo, Files Versions restore. Archaeology. |
 | [archive/runtime-v1](./archive/runtime-v1/) | done | GTK-legal pulse/glow CSS, done-glow halo, History `&` subtitles. Archaeology. |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.229.0"
+version: "1.230.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-18"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-16  
-**Primary program:** none  
+**Updated:** 2026-09-18  
+**Primary program:** history-list-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,28 @@ last_updated: "2026-09-16"
 
 ---
 
-## Active program
+## Active program — history-list-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | History tab: windowed expander rows, paged `git log` walk, cheaper View all; accordion and Restore unchanged |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) History paragraph; [CHANGELOG.md](../CHANGELOG.md); git/window READMEs if public names ship; [SECURITY.md](../SECURITY.md) only if Writes/network change (not planned) |
+| **Optional annex** | [docs/plan/history-list-v1/](./plan/history-list-v1/) |
+| **Smoke / gates** | P0: author checklist. P1–P4: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` (not Domain A/B). Python skip |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Open annex | `done` | — | Board + OOO; no `.rs` |
+| P1 | Paged git walk + View-all oid membership | `active` | — | T1–T8, T19, T22; unbounded helpers stay |
+| P2 | Windowed ExpanderRow projection | `open` | — | T9–T13; stored index is cursor truth |
+| P3 | Worker + append pages | `open` | — | T14–T17, T20; first paint is a page |
+| P4 | Live-refresh identity | `open` | — | T18; skip `remove_all` when oid prefix matches |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-18 Registered **history-list-v1**. P0 annex (this commit). P1 next.
 - 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/). P4 git `7de816b` + window (this ship).
 - 2026-09-16 **stash-ui-v1 P3** done `9987207`.
 - 2026-09-16 **stash-ui-v1 P2** done `0cc8f3b`.
@@ -57,7 +73,6 @@ None. Register a program here before starting multi-phase work.
 - 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/). P7 `6a3b811`.
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
 - 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
-- 2026-09-11 **md-v3 complete.** Annex [archive/md-v3](./plan/archive/md-v3/). S5 `e269657`.
 
 ---
 
@@ -65,6 +80,7 @@ None. Register a program here before starting multi-phase work.
 
 | ID | Note |
 |----|------|
+| history-listview | `GtkListView` History host — only if history-list-v1 G2+G5 still fail after P3. Do not start in this program |
 | branch-sessions | Parked 2026-09-13. Worktree-as-branch-session + Grok continuity. Concept [branch-sessions.md](./concept/branch-sessions.md). Do not start code until a program is registered |
 | fetch-push | Absorbed by modes-v2 **M3** (`3741190`) |
 | files-git-open | Absorbed by modes-v2 **F1** (`166751b`). Do not default-handle `inode/directory` |
