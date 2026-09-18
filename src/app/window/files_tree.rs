@@ -1973,6 +1973,11 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
     dialog.present(Some(&reload.changes.files));
 }
 
+#[must_use]
+pub(crate) fn tree_delete_body(display: &str) -> String {
+    format!("Delete {display} from the worktree?")
+}
+
 pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
     let Some(rel) = current_tree_rel(reload) else {
         return;
@@ -1983,9 +1988,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
         .unwrap_or("this path");
     let dialog = adw::AlertDialog::builder()
         .heading("Delete")
-        .body(format!(
-            "Delete {display} from the worktree? This cannot be undone."
-        ))
+        .body(tree_delete_body(display))
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("delete", "Delete");
@@ -2057,6 +2060,13 @@ mod open_in_files_tests {
             "Choose a path in the repository tree."
         );
         assert_eq!(tree_picks_empty_body(2), "Select one file to open.");
+    }
+
+    #[test]
+    fn tree_delete_body_omits_undone() {
+        let body = tree_delete_body("LICENSE");
+        assert_eq!(body, "Delete LICENSE from the worktree?");
+        assert!(!body.contains("cannot be undone"));
     }
 
     #[test]
