@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Security and code-validation certification"
 description: Operator guide for tracked pre/post compile self-attestation certificates.
-version: "1.2.0"
+version: "1.2.1"
 status: current
 audience:
   - developers
@@ -11,12 +11,12 @@ related:
   - ../kit/RULES.md
   - ../kit/rules/security.md
   - ../SECURITY.md
-last_updated: "2026-08-26"
+last_updated: "2026-09-18"
 ---
 
 # Git Manager — Certification
 
-Developer **self-attestation** that declared Domain A (SAST) and Domain B (style / validation) passed **before** compile, and that declared hardening checks passed **after**. Not a third-party audit, SOC 2, or ISO seal. The Git Manager binary must **not** read this folder.
+Developer **self-attestation** that declared Domain A (SAST) and Domain B (style / validation) passed **before** compile, and that declared hardening checks passed **after**. Not a third-party audit, SOC 2, or ISO seal. The Git Manager binary must **not** read this folder. Portable [kit/rules/security.md](../kit/rules/security.md) gitignores `last_certification.*`; this repository’s hub overlay tracks the pair.
 
 **Related:** [kit security](../kit/rules/security.md#security-and-code-validation-certification) · [SECURITY.md](../SECURITY.md) · [RULES](../kit/RULES.md#language-surface-inventory)
 
@@ -69,6 +69,7 @@ This attests automated checks for one git tree at one time. It does not prove Gi
 
 | Version | Notes |
 |---------|--------|
+| 1.2.1 | Note portable kit gitignore vs this hub overlay tracking the pair |
 | 1.2.0 | Python Nautilus extension: pylint + bandit in the harness |
 | 1.1.0 | P4: `build-aux/certify.py` + `run-dev.sh` write the tracked pre/post pair |
 | 1.0.1 | Rust surfaces declared; P0 still has no certify harness (P4) |

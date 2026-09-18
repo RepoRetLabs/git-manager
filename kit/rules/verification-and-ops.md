@@ -1,7 +1,7 @@
 ---
 title: Verification and Operations
-description: Owns the verify table, completion rule, cadence, and contributor checklist, including commit-note identity and this adopter’s tracked last_certification pair.
-version: "1.7.4"
+description: Owns the verify table, completion rule, cadence, and contributor checklist, including commit-note identity.
+version: "1.7.5"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ./versioning-and-git.md
   - ./files.md
   - ../MARKDOWN-STANDARD.md
-last_updated: "2026-09-04"
+last_updated: "2026-09-18"
 ---
 
 # Verification and Operations
@@ -60,7 +60,7 @@ Fill concrete commands for your project from the [language surface inventory](./
 | C / C++ product code style | clang-format dry-run + clang-tidy (**when C / C++ is in inventory**; see [C / C++ style gate](./authoring-and-style.md#c--c-style-gate-clang-format--clang-tidy)) |
 | Other language product style | Project-declared gate per inventory (see [Other language style gates](./authoring-and-style.md#other-language-style-gates)) |
 | Security / SAST (language-specific) | Only the commands for **surfaces in the inventory** (see [Security / SAST gates](./security.md#security--sast-gates-required-when-declared)); omit entire row if inventory is empty |
-| Formal certification | If `certification/` is maintained: recipes write pre then post compile pairs; confirm OverallPass; **stage** `last_certification*.json` / `.txt`; do not stage `certification/logs/` |
+| Formal certification | If `certification/` is maintained: regenerate `last_certification.json` / `.txt` after critical gates; confirm OverallPass; **do not stage outputs** |
 | Environment / packaging | Project probe or smoke script (define command; list Windows and Unix forms if both are supported) |
 | Schema or sample data | Headers/fields match schema; consumers still load samples |
 | Docs only | [Author checklist](../MARKDOWN-STANDARD.md#author-checklist) (including [density](../MARKDOWN-STANDARD.md#density-force-and-incorporation) items); relative links resolve; last citations of used owners remain; platform examples consistent |
@@ -98,7 +98,7 @@ Ordered steps for humans and AI agents:
 6. Run **Domain A** gates for every surface touched (plus Secrets / Semgrep if those rows exist).
 7. Update canonical L4 docs / `CHANGELOG.md` per the [authority map](../RULES.md#authority-map) and [contracts.md](./contracts.md); promote durable findings out of `docs/` when they become promises.
 8. **If Agent Instruct is in use** and any of the following changed—PLAN Agent models, agent templates, agent-relevant authority paths, pack expertise, or durable feature/surface/task-class growth: re-run [BUILD](../agents/BUILD.md); validate packs per [PARAMS](../agents/PARAMS.md); respect PLAN `disabled`; review generated pack diffs. (Policy + AI convention—not a Domain A/B gate.)
-9. If `certification/` is maintained: regenerate the pre/post certificate pair from the compile recipe; confirm OverallPass; stage the pair (not `logs/`).
+9. If `certification/` is maintained: regenerate the certificate pair; confirm OverallPass; leave outputs unstaged.
 10. End work-advancing replies with a [Progress Tracker](../RULES.md#progress-tracker-minimum-shape) (commit SHA for completed committed tasks).
 11. Only then state the task is complete.
 
@@ -116,7 +116,7 @@ Ordered steps for humans and AI agents:
 | Every product C / C++ edit | Run clang-format + clang-tidy gates; run cppcheck if C / C++ is in inventory |
 | Every product edit in another declared language | Run that surface’s Domain B + Domain A gates |
 | Security-relevant change | Update matching security doc; re-run declared SAST; CHANGELOG entry |
-| Formal certification maintained | Regenerate `last_certification.*` from compile recipes; **commit** the pair; do not commit `logs/` |
+| Formal certification maintained | Regenerate `last_certification.*`; do not commit outputs |
 | Fixture failure after intentional math/logic change | Refresh expected outputs only with methodology note |
 | Stale `last_updated` on heavily edited docs | Set ISO date when merging |
 | Kit upgrade available upstream | Follow [UPGRADE.md](../UPGRADE.md); update baseline + project CHANGELOG |
@@ -148,7 +148,7 @@ Ordered steps for humans and AI agents:
 | Code without CLI/methodology/security docs when those contracts apply | Same change set as the canonical doc; omit security when [modularity](./security.md#security-documentation-modularity) allows |
 | Empty `SECURITY.md` for docs-only or pure libraries with no side effects | Omit the file and the authority-map row |
 | Pasting the full multi-language SAST table into every project | Declare only tools for languages the repo ships |
-| Gitignoring `certification/last_certification.*` when the folder is maintained | Track the pair; gitignore only `certification/logs/` |
+| Committing `last_certification.*` | Prefer gitignore regenerable cert outputs; regenerate locally |
 | Treating certification as a product launcher / diagnostics gate | Certification attests **source tree** policy only |
 | Empty language inventory while shipping product code | Fill inventory when product languages exist |
 | `feat` commit that only edits markdown | Use `docs` / `docs(scope)` |
@@ -191,7 +191,7 @@ Before you commit or share a change:
 - [ ] If product Rust changed: **rustfmt** + **clippy** passed; **cargo-audit** passed when Rust is in inventory
 - [ ] If product C / C++ changed: **clang-format** + **clang-tidy** passed; **cppcheck** passed when C / C++ is in inventory
 - [ ] Other declared language surfaces: Domain B + Domain A gates passed for surfaces touched
-- [ ] If `certification/` is maintained: pre/post pair regenerated; OverallPass true; pair staged; `logs/` not staged
+- [ ] If `certification/` is maintained: certificate regenerated; OverallPass true; outputs not staged
 - [ ] No secrets, sensitive production data, regenerable outputs, or caches staged
 - [ ] Markdown follows [MARKDOWN-STANDARD.md](../MARKDOWN-STANDARD.md) when docs were edited
 - [ ] Last citation to each used owner remains; no second-home reprint of an owned rule ([contracts](./contracts.md#incorporation))
@@ -216,6 +216,7 @@ Before you commit or share a change:
 
 | Version | Notes |
 |---------|--------|
+| 1.7.5 | Restore portable do-not-stage last_certification.*; hub overlay remains |
 | 1.7.4 | Adopter overlay: track last_certification pair; gitignore logs only (kit 2.13.0 payload kept) |
 | 1.7.3 | Contributor checklist + anti-pattern cite commit-note identity (kit 2.13.0) |
 | 1.7.2 | New navigable directory → directory-index README (forward-only; not Domain A/B) (kit 2.9.0) |

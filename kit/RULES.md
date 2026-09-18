@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
-description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.119"
+description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
+version: "2.7.120"
 status: current
 audience:
   - developers
@@ -63,7 +63,7 @@ Standards stay under **`kit/`**. Product code and project history stay **outside
 | When a coding agent is used: establish thin L0 habitat (`AGENTS.md`) and map it ([HABITAT](./agents/HABITAT.md)) | Invent host folder trees; paste `kit/rules/*` into `AGENTS.md` / `CLAUDE.md` |
 | Fill [language surface inventory](#language-surface-inventory); run declared style + SAST before complete | Paste the full multi-language SAST table without inventory evidence |
 | Verify before sharing contract or behavior changes ([verification-and-ops](./rules/verification-and-ops.md)) | Claim complete when a **declared** style or SAST gate was skipped or failed |
-| When `certification/` is maintained: regenerate the pair **before and after** compile from the build recipes; **track** `last_certification.json` / `.txt` (and `.pre.*`); gitignore only `certification/logs/` | Gitignore the certificate pair; treat certification as a product launcher / install gate |
+| When `certification/` is maintained: regenerate the pair **before and after** compile from the build recipes; **track** `last_certification.json` / `.txt` (and `.pre.*`); gitignore only `certification/logs/`. Portable [security.md](./rules/security.md) gitignores the pair; this adopter tracks it ([certification/README.md](../certification/README.md)). | Gitignore the certificate pair; treat certification as a product launcher / install gate |
 | Keep the root `README.md` on the [landing](./MARKDOWN-STANDARD.md#landing--root-readme-no-frontmatter) shape: **Overview** then **Operator prompts** (no frontmatter) | Put Overview/Operator prompts on package READMEs; paste `kit/rules/*` or upstream kit adopt fences into a product landing |
 | Unique rules only; cite, don’t reprint; last citation remains; `doc_type` set stays ([density](./MARKDOWN-STANDARD.md#density-force-and-incorporation) · [contracts](./rules/contracts.md#incorporation)) | Delete the last citation of an owner; fork a second full statement of an owned rule |
 | Fill authority map + verification from project interest at start | Leave contracts empty until “docs later” after behavior ships |
@@ -214,7 +214,7 @@ Policy owner: [security.md — Language surface inventory](./rules/security.md#l
 
 | Surface | Domain B (validation) | Domain A (security) | Notes |
 |---------|----------------------|---------------------|--------|
-| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`) + VTE GTK4 (`vte4` 0.10 `v0_80`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. |
+| **Rust** | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` | GTK 4 + libadwaita + GtkSourceView 5 (`sourceview5` 0.11 `v5_16`) + VTE GTK4 (`vte4` 0.10 `v0_80`); crate `git-manager`, CLI `git-mgr`. Wrapper under `docs/` is **not** a declared surface. `cargo audit` exit 0; git2 unsound **warnings** still pass (`certify.py`). |
 | **Python** | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` (exit 0, score **10.00/10**) | `python3 -m bandit -r src/nautilus` | Optional Nautilus extension only. Runtime GI is Debian `python3-nautilus` (no pip deps row). `src/build/certify.py` is a helper, not this surface. |
 
 Unused files under [configs/](./configs/) remain a dormant catalog. Do **not** declare `meson test` or `cargo test` as Domain A/B. No pip-audit row: the extension has no PyPI dependencies.
@@ -328,6 +328,8 @@ After initiation, `SETUP.md` is gone. Projects still need a durable record of **
 | Adopted on | `2026-09-10` |
 | Kit source | https://github.com/shainemeister/repo-kit |
 
+Published GitHub `main` as of 2026-09-18 is **2.13.0**. This tree keeps the in-tree **2.14.0** payload (`files.md` 1.1.0 `src/` home). Do not invent a second Kit source URL. Publishing 2.14.0 is deferred (workboard `publish-kit-2.14.0`).
+
 **Kit source** is always **https://github.com/shainemeister/repo-kit** for this standards kit (not a free-form alternate). Forks that deliberately diverge document their own source.
 
 ---
@@ -346,6 +348,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.120 | Cert overlay stays in this hub; portable security.md gitignores last_certification.*; baseline 2.14.0 vs published GitHub main 2.13.0 (2026-09-18) |
 | 2.7.119 | Archive history-list-v1 annex (2026-09-18) |
 | 2.7.118 | Map open history-list-v1 annex (2026-09-18) |
 | 2.7.117 | Reset leaf stashes overlapping uncommitted paths on soft undo (2026-09-17) |
@@ -353,7 +356,6 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 | 2.7.115 | Files-tab map rows; stash save staged-only (2026-09-16) |
 | 2.7.114 | Stash leaf one-path unstash (2026-09-16) |
 | 2.7.113 | Map open stash-ui-v1 annex (2026-09-16) |
-| 2.7.112 | Archive local-v1 annex (program complete) (2026-09-13) |
 | 2.7.112 | Archive local-v1 annex (program complete) (2026-09-13) |
 | 2.7.111 | Map file restore leaf (`src/git/file_restore.rs`) (2026-09-13) |
 | 2.7.110 | Map reset leaf (`src/git/reset.rs`) (2026-09-13) |

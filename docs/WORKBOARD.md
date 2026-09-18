@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.236.0"
+version: "1.237.0"
 status: current
 audience:
   - ai-agents
@@ -46,15 +46,16 @@ last_updated: "2026-09-18"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Register this program; trim stale history-list “next” lines | `active` | — | Exit: board primary is kit-hygiene-v1 |
-| P1 | Restore portable cert gitignore in `kit/rules/*`; keep tracking overlay in hub + `certification/README.md`; record 2.14.0 vs GitHub 2.13.0; drop duplicate RULES 2.7.112; note cargo-audit warnings; checkout dirty certs | `open` | — | Allow: kit/rules/security.md, kit/rules/verification-and-ops.md, kit/RULES.md, certification/README.md, certification/last_certification.* |
-| P2 | Product **0.3.0**: move post-2026-09-11 CHANGELOG bullets; bump Cargo/meson/debian/AppStream/CLI-GUIDE/SECURITY | `open` | — | Allow: CHANGELOG.md, Cargo.toml, meson.build, packaging/debian/changelog, packaging/debian/README.md, data/io.github.gitmanager.GitManager.metainfo.xml.in, CLI-GUIDE.md, SECURITY.md |
+| P0 | Register this program; trim stale history-list “next” lines | `done` | `735496a` | Exit: board primary is kit-hygiene-v1 |
+| P1 | Restore portable cert gitignore in `kit/rules/*`; keep tracking overlay in hub + `certification/README.md`; record 2.14.0 vs GitHub 2.13.0; drop duplicate RULES 2.7.112; note cargo-audit warnings; checkout dirty certs | `done` | — | Parent fills SHA on this ship |
+| P2 | Product **0.3.0**: move post-2026-09-11 CHANGELOG bullets; bump Cargo/meson/debian/AppStream/CLI-GUIDE/SECURITY | `active` | — | Allow: CHANGELOG.md, Cargo.toml, meson.build, packaging/debian/changelog, packaging/debian/README.md, data/io.github.gitmanager.GitManager.metainfo.xml.in, CLI-GUIDE.md, SECURITY.md |
 | P3 | Promote stash Review-each from archive OOO into CLI-GUIDE; drop CHANGELOG annex-only cite; add `data/README.md`; shorten CLI-GUIDE/SECURITY YAML descriptions | `open` | — | Allow: CLI-GUIDE.md, CHANGELOG.md, data/README.md, SECURITY.md, docs/plan/archive/README.md |
 | P4 | Close program: board SHA, recently completed | `open` | — | Parent owns complete |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-18 Registered **kit-hygiene-v1**. P0 active. No annex.
+- 2026-09-18 **kit-hygiene-v1 P1** portable cert gitignore restored; hub overlay kept. P2 next.
+- 2026-09-18 Registered **kit-hygiene-v1**. P0 `735496a`. No annex.
 - 2026-09-18 **history-list-v1 complete.** Annex [archive/history-list-v1](./plan/archive/history-list-v1/).
 - 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/).
 - 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/).
