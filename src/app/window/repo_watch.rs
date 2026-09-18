@@ -380,91 +380,55 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     let isolate = workdir::repo_view_should_isolate(previous.as_deref(), &path);
     let need_history =
         workdir::history_rows_needed(reload.repo_views.borrow().get(&path).map(|view| view.tab));
-    let commits = if need_history {
-        match selected.as_deref() {
-            Some(name) => git::load_commits_for_branch(&path, name),
-            None => git::load_commits(&path),
-        }
-    } else {
-        Ok(Vec::new())
-    };
-    match commits {
-        Ok(commits) => {
-            if isolate {
-                if let Some(prev) = previous.as_ref() {
-                    capture_repo_view(reload, prev);
-                }
-            }
-            *reload.opened_repo.borrow_mut() = Some(path.clone());
-            pane::tools_session_touch(&mut reload.tools_session_mru.borrow_mut(), &path);
-            if isolate {
-                reset_repo_view(reload);
-            }
-            reload.preview.show_none();
-            recents::remember(reload.settings.as_ref(), &path);
-            reload.path_button.set_active(false);
-            update_path_button(reload);
-            if workdir::session_switch_rebuilds_library(isolate, reload.picker_open.get()) {
-                reload.library_monitors.borrow_mut().clear();
-                refresh_recent_ui(reload);
-            } else {
-                fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
-            }
-            if need_history {
-                replace_rows(&commits, reload);
-                reload.history_ready.set(true);
-            } else {
-                replace_rows(&[], reload);
-                reload.history_ready.set(false);
-            }
-            fill_branch_dropdown(&branches, selected.as_deref(), reload);
-            reload.stack.set_visible_child_name("open");
-            sync_repo_chrome(reload);
-            start_repo_watch(reload, &path);
-            reload.pending_status.replace(status.clone());
-            let mode = status
-                .as_ref()
-                .map(git::WorktreeStatus::default_sidebar_mode)
-                .unwrap_or(git::SidebarMode::Changes);
-            apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
-            if isolate || previous.is_none() {
-                restore_repo_view(reload, &path);
-            }
-            sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
-        }
-        Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&format!(
-                "Could not open repository: {err}"
-            )));
+    if isolate {
+        if let Some(prev) = previous.as_ref() {
+            capture_repo_view(reload, prev);
         }
     }
+    *reload.opened_repo.borrow_mut() = Some(path.clone());
+    pane::tools_session_touch(&mut reload.tools_session_mru.borrow_mut(), &path);
+    if isolate {
+        reset_repo_view(reload);
+    }
+    reload.preview.show_none();
+    recents::remember(reload.settings.as_ref(), &path);
+    reload.path_button.set_active(false);
+    update_path_button(reload);
+    if workdir::session_switch_rebuilds_library(isolate, reload.picker_open.get()) {
+        reload.library_monitors.borrow_mut().clear();
+        refresh_recent_ui(reload);
+    } else {
+        fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
+    }
+    fill_branch_dropdown(&branches, selected.as_deref(), reload);
+    if need_history {
+        request_history_page(reload, None, true);
+    } else {
+        replace_rows(&[], reload);
+        reload.history_ready.set(false);
+    }
+    reload.stack.set_visible_child_name("open");
+    sync_repo_chrome(reload);
+    start_repo_watch(reload, &path);
+    reload.pending_status.replace(status.clone());
+    let mode = status
+        .as_ref()
+        .map(git::WorktreeStatus::default_sidebar_mode)
+        .unwrap_or(git::SidebarMode::Changes);
+    apply_sidebar_mode(reload, mode, SidebarModeReason::OpenRepo);
+    if isolate || previous.is_none() {
+        restore_repo_view(reload, &path);
+    }
+    sync_tools_tabs_on_repo_change(reload, previous.as_deref(), &path);
 }
 
 pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
-    if reload.history_ready.get() {
-        let name = reload.selected_branch.borrow().clone();
-        let commits = match name.as_deref() {
-            Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(path),
-            Some(branch) => git::load_commits_for_branch(path, branch),
-            None => git::load_commits(path),
-        };
-        match commits {
-            Ok(commits) => {
-                if !stash_review_holds_preview(reload) {
-                    reload.preview.show_none();
-                }
-                replace_rows(&commits, reload);
-                reload.history_ready.set(true);
-            }
-            Err(err) => {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Could not reload history: {err}")));
-                refresh_changes(reload);
-                refresh_conflicts(reload);
-                return;
-            }
+    if reload.history_ready.get() || reload.history_inflight.get() {
+        if !stash_review_holds_preview(reload) {
+            reload.preview.show_none();
         }
+        let _ = path;
+        request_history_page(reload, None, true);
     }
     refresh_changes(reload);
     refresh_conflicts(reload);

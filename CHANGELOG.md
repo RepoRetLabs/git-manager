@@ -8,6 +8,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 ### [0.2.0] - 2026-09-11
 
+#### Changed
+
+- History lists a window of newest commits (paged git walk on a worker thread). Older commits load as you scroll. Accordion, Restore, and Before/After are unchanged.
+
 #### Added
 
 - GitHub Unstaged, Staged, and Stashed files support multi-select (plain click, Ctrl+click, Shift+click) and a right-click menu: Stage, Unstage, Discard, Stash, Unstash, Delete, and Edit in Files (Edit on one file). Right-click **Unstash** on two or more Stashed files uses **Which files to keep?** (Stashed / Latest) on those files only. Two or more selected files show “N files selected” in the preview instead of Before/After.

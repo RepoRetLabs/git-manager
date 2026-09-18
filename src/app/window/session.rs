@@ -10,7 +10,7 @@ use gtk::gio;
 use gtk::glib;
 
 use crate::editor;
-use crate::git::{self, CommitInfo, FileSides};
+use crate::git::{self, CommitInfo, CommitWalkPage, FileSides};
 use crate::github::{self};
 use crate::pane::ToolsPaneMode;
 use crate::preview_view::PreviewDiffView;
@@ -95,6 +95,14 @@ pub(crate) struct HistoryCursor {
     pub(crate) file: Option<usize>,
 }
 
+/// One paged walk result posted from a worker thread (no GTK types).
+#[derive(Clone, Debug)]
+pub(crate) struct HistoryPageEvent {
+    pub(crate) gen: u64,
+    pub(crate) after: Option<String>,
+    pub(crate) result: Result<CommitWalkPage, String>,
+}
+
 /// Widgets needed to reload history after Restore or a branch change.
 #[derive(Clone)]
 pub(crate) struct HistoryReload {
@@ -157,6 +165,10 @@ pub(crate) struct HistoryReload {
     pub(crate) history_row_height: Rc<Cell<i32>>,
     pub(crate) history_scroll_bound: Rc<Cell<bool>>,
     pub(crate) history_window_lock: Rc<Cell<bool>>,
+    pub(crate) history_tx: std::sync::mpsc::Sender<HistoryPageEvent>,
+    pub(crate) history_gen: Rc<Cell<u64>>,
+    pub(crate) history_exhausted: Rc<Cell<bool>>,
+    pub(crate) history_inflight: Rc<Cell<bool>>,
     pub(crate) preview: PreviewPane,
     pub(crate) editor: editor::EditorPane,
     pub(crate) selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,

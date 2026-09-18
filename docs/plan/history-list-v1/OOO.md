@@ -1,7 +1,7 @@
 ---
 title: "history-list-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for History-tab commit-list performance (windowed rows, paged walk).
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -260,16 +260,20 @@ Paged `CommitWalkPage` (`list_commits_page`, `list_commits_for_branch_page`, `li
 
 Windowed `AdwExpanderRow` projection with spacers; `HistoryCursor.commit` is a stored index; arrows use `history_cursor_step`.
 
-### P3
+### P3 *(shipped this phase)*
+
+Worker `fetch_commit_page` + `HistoryPageEvent` generation token; first paint is a page; older pages append. CLI-GUIDE History sentence + CHANGELOG.
+
+### P4
 
 | Field | Value |
 |-------|--------|
-| **Current state** | GUI still calls unbounded `load_commits_*`. Widget window is over the full `stored` vec. |
-| **Issue** | Opening History still walks the whole graph on the GTK thread. |
-| **Fix** | Worker thread opens its own `git2::Repository`, posts `CommitWalkPage` to the main loop. First paint is a page; older commits append. Generation token drops stale pages. |
-| **Allow** | Window consume of P1 page API; worker + generation token; `repo_watch` / `session_bind` as needed; CLI-GUIDE History sentence; CHANGELOG |
-| **Deny** | Sharing `Repository`; `gtk::` on the worker; first-parent log |
-| **Exit** | T14–T17, T19–T21 green |
+| **Current state** | Live refresh calls `request_history_page(..., true)` which clears rows before the new page lands. |
+| **Issue** | Unchanged oid prefix still destroys History widgets. |
+| **Fix** | Refresh without clearing; skip `replace_rows` when first-page oids match `stored` prefix (branch unchanged). |
+| **Allow** | `reload_history_scope` fingerprint skip; CHANGELOG if skip-rebuild is user-visible |
+| **Deny** | Removing `.git` watch; skipping refresh when oids **changed** |
+| **Exit** | T18–T21 green |
 
 ---
 
@@ -322,6 +326,7 @@ Rollback: revert the phase commit(s). Do not leave a paged GUI with no way to se
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | P3 shipped: worker paged History walk, CLI-GUIDE (2026-09-18) |
 | 1.0.2 | P2 shipped: windowed History expanders, stored-index nav (2026-09-18) |
 | 1.0.1 | P1 shipped: paged `CommitWalkPage`, View-all oid membership (2026-09-18) |
 | 1.0.0 | Open annex: windowed History rows, paged walk, View-all oid membership, worker list (2026-09-18) |

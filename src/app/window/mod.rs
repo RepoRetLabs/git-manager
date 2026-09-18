@@ -341,6 +341,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
 
     let commits = Rc::new(RefCell::new(Vec::<CommitInfo>::new()));
     let expanders = Rc::new(RefCell::new(Vec::<adw::ExpanderRow>::new()));
+    let (history_tx, history_rx) = std::sync::mpsc::channel();
+    let history_rx = Rc::new(RefCell::new(history_rx));
     let selected_file = Rc::new(RefCell::new(None::<gtk::ListBoxRow>));
 
     let path_label = gtk::Label::builder()
@@ -646,6 +648,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         history_row_height: Rc::new(Cell::new(0)),
         history_scroll_bound: Rc::new(Cell::new(false)),
         history_window_lock: Rc::new(Cell::new(false)),
+        history_tx: history_tx.clone(),
+        history_gen: Rc::new(Cell::new(0)),
+        history_exhausted: Rc::new(Cell::new(true)),
+        history_inflight: Rc::new(Cell::new(false)),
         preview: preview.clone(),
         editor: editor.clone(),
         selected_file: selected_file.clone(),
@@ -733,6 +739,27 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refresh_pending: Rc::new(Cell::new(false)),
     };
     wire_reload(&reload, &tools_new_tab);
+    glib::timeout_add_local(
+        std::time::Duration::from_millis(20),
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            history_rx,
+            move || {
+                loop {
+                    match history_rx.borrow_mut().try_recv() {
+                        Ok(event) => apply_history_page_event(&reload, event),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            return glib::ControlFlow::Break;
+                        }
+                    }
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
 
     let window = adw::ApplicationWindow::builder()
         .application(app)

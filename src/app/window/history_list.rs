@@ -16,7 +16,7 @@ use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 use super::*;
 use crate::git::{self, BranchInfo, CommitFile, CommitInfo};
 
-use super::session::{HistoryCursor, HistoryReload};
+use super::session::{HistoryCursor, HistoryPageEvent, HistoryReload};
 pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
     if reload.editor.versions.is_active() {
         return;
@@ -69,24 +69,171 @@ pub(crate) fn apply_branch_filter(reload: &HistoryReload, name: &str) {
     if reload.selected_branch.borrow().as_deref() == Some(name) {
         return;
     }
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    *reload.selected_branch.borrow_mut() = Some(name.to_string());
+    request_history_page(reload, None, true);
+}
+
+/// Load one newest-first page. Opens its own `git2::Repository` (worker-safe).
+pub(crate) fn fetch_commit_page(
+    path: &Path,
+    branch: Option<&str>,
+    after: Option<&str>,
+) -> Result<git::CommitWalkPage, String> {
+    match branch {
+        Some(name) if name == VIEW_ALL_LABEL => {
+            git::load_all_branch_commits_page(path, after, HISTORY_PAGE_SIZE)
+        }
+        Some(name) => git::load_commits_for_branch_page(path, name, after, HISTORY_PAGE_SIZE),
+        None => git::load_commits_page(path, after, HISTORY_PAGE_SIZE),
+    }
+    .map_err(|err| err.to_string())
+}
+
+#[must_use]
+pub(crate) fn history_page_is_current(event_gen: u64, current_gen: u64, repo_open: bool) -> bool {
+    repo_open && event_gen == current_gen
+}
+
+#[must_use]
+pub(crate) fn history_concat_page(
+    stored: &[git::CommitInfo],
+    page: &[git::CommitInfo],
+    after: Option<&str>,
+) -> Option<Vec<git::CommitInfo>> {
+    match after {
+        None => Some(page.to_vec()),
+        Some(after_id) => {
+            if stored.last().map(|commit| commit.id.as_str()) != Some(after_id) {
+                return None;
+            }
+            let mut out = stored.to_vec();
+            out.extend(page.iter().cloned());
+            Some(out)
+        }
+    }
+}
+
+pub(crate) fn request_history_page(reload: &HistoryReload, after: Option<String>, reset: bool) {
+    if reset {
+        reload
+            .history_gen
+            .set(reload.history_gen.get().wrapping_add(1));
+        reload.history_exhausted.set(false);
+        reload.history_ready.set(false);
+        replace_rows(&[], reload);
+    } else if reload.history_inflight.get() || reload.history_exhausted.get() {
+        return;
+    }
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let commits = if name == VIEW_ALL_LABEL {
-        git::load_all_branch_commits(&path)
-    } else {
-        git::load_commits_for_branch(&path, name)
-    };
-    match commits {
-        Ok(commits) => {
-            *reload.selected_branch.borrow_mut() = Some(name.to_string());
-            replace_rows(&commits, reload);
-            reload.history_ready.set(true);
-        }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not list branch: {err}"))),
+    let branch = reload.selected_branch.borrow().clone();
+    let gen = reload.history_gen.get();
+    reload.history_inflight.set(true);
+    let tx = reload.history_tx.clone();
+    std::thread::spawn(move || {
+        let result = fetch_commit_page(&path, branch.as_deref(), after.as_deref());
+        let _ = tx.send(HistoryPageEvent { gen, after, result });
+    });
+}
+
+pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPageEvent) {
+    if !history_page_is_current(
+        event.gen,
+        reload.history_gen.get(),
+        reload.opened_repo.borrow().is_some(),
+    ) {
+        return;
     }
+    reload.history_inflight.set(false);
+    match event.result {
+        Ok(page) => {
+            let cursor = reload.history_cursor.get();
+            let next = {
+                let stored = reload.stored.borrow();
+                history_concat_page(&stored, &page.commits, event.after.as_deref())
+            };
+            let Some(next) = next else {
+                return;
+            };
+            if event.after.is_none() {
+                replace_rows(&next, reload);
+                reload.history_ready.set(true);
+                restore_history_place(reload);
+            } else {
+                *reload.stored.borrow_mut() = next;
+                reload.history_cursor.set(cursor);
+                apply_history_window(
+                    reload,
+                    reload.history_window.get().0,
+                    history_visible_count(reload),
+                    true,
+                );
+            }
+            reload.history_exhausted.set(page.exhausted);
+            maybe_request_history_more(reload);
+        }
+        Err(err) => {
+            if event.after.is_none() {
+                reload.history_ready.set(false);
+            }
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list history: {err}")));
+        }
+    }
+}
+
+fn restore_history_place(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(view) = reload.repo_views.borrow().get(&path).cloned() else {
+        return;
+    };
+    if view.tab != crate::workdir::RepoTab::History {
+        return;
+    }
+    let Some(commit) = view.history_commit else {
+        return;
+    };
+    if view.history_file.is_some() {
+        history_ensure_visible(reload, commit);
+        if let Some(expander) = history_expander_at(reload, commit) {
+            expander.set_expanded(true);
+        }
+    }
+    apply_history_cursor(
+        reload,
+        HistoryCursor {
+            commit,
+            file: view.history_file,
+        },
+        view.history_file.is_some(),
+    );
+}
+
+fn maybe_request_history_more(reload: &HistoryReload) {
+    if reload.history_exhausted.get() || reload.history_inflight.get() {
+        return;
+    }
+    let stored_len = reload.stored.borrow().len();
+    if stored_len == 0 {
+        return;
+    }
+    let end = reload.history_window.get().1;
+    if end + HISTORY_OVERSCAN < stored_len {
+        return;
+    }
+    let after = reload
+        .stored
+        .borrow()
+        .last()
+        .map(|commit| commit.id.clone());
+    request_history_page(reload, after, false);
 }
 
 pub(crate) fn select_named_branch(reload: &HistoryReload, name: &str) {
@@ -149,29 +296,13 @@ pub(crate) fn dropdown_branch_name(dropdown: &gtk::DropDown) -> Option<String> {
 }
 
 pub(crate) fn ensure_history_rows(reload: &HistoryReload) {
-    if reload.history_ready.get() {
+    if reload.history_ready.get() || reload.history_inflight.get() {
         return;
     }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        return;
-    };
-    let name = reload.selected_branch.borrow().clone();
-    let commits = match name.as_deref() {
-        Some(VIEW_ALL_LABEL) => git::load_all_branch_commits(&path),
-        Some(branch) => git::load_commits_for_branch(&path, branch),
-        None => git::load_commits(&path),
-    };
-    match commits {
-        Ok(commits) => {
-            replace_rows(&commits, reload);
-            reload.history_ready.set(true);
-        }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not list history: {err}"))),
-    }
+    request_history_page(reload, None, true);
 }
 
+pub(crate) const HISTORY_PAGE_SIZE: usize = 256;
 pub(crate) const HISTORY_OVERSCAN: usize = 24;
 pub(crate) const HISTORY_VISIBLE_FALLBACK: usize = 16;
 pub(crate) const HISTORY_ROW_FALLBACK: i32 = 48;
@@ -283,6 +414,7 @@ fn bind_history_scroll(reload: &HistoryReload) {
             let first = (adj.value() / row).floor().max(0.0) as usize;
             let vis = (adj.page_size() / row).ceil().max(1.0) as usize;
             apply_history_window(&reload, first, vis, false);
+            maybe_request_history_more(&reload);
         }
     ));
 }
@@ -833,7 +965,11 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{history_expander_subtitle, history_window_range};
+    use super::{
+        history_concat_page, history_expander_subtitle, history_page_is_current,
+        history_window_range,
+    };
+    use crate::git;
 
     #[test]
     fn t9_ampersand_subject_stays_plain() {
@@ -854,5 +990,41 @@ mod tests {
         assert_eq!(history_window_range(50, 10, 24, 100), 26..84);
         assert_eq!(history_window_range(90, 10, 24, 100), 66..100);
         assert_eq!(history_window_range(0, 0, 24, 10), 0..10);
+    }
+
+    #[test]
+    fn t16_stale_generation_is_dropped() {
+        assert!(history_page_is_current(3, 3, true));
+        assert!(!history_page_is_current(2, 3, true));
+        assert!(!history_page_is_current(3, 3, false));
+    }
+
+    #[test]
+    fn t17_next_page_appends_after_last_id() {
+        let a = git::CommitInfo {
+            id: "a".repeat(40),
+            short_id: "aaaaaaa".into(),
+            subject: "one".into(),
+            author_name: "A".into(),
+            time_seconds: 1,
+            lane: None,
+        };
+        let b = git::CommitInfo {
+            id: "b".repeat(40),
+            short_id: "bbbbbbb".into(),
+            subject: "two".into(),
+            author_name: "B".into(),
+            time_seconds: 2,
+            lane: None,
+        };
+        let first = history_concat_page(&[], &[a.clone()], None).expect("first");
+        assert_eq!(first[0].id, a.id);
+        let second =
+            history_concat_page(&first, &[b.clone()], Some(a.id.as_str())).expect("append");
+        assert_eq!(second.len(), 2);
+        assert_eq!(second[1].id, b.id);
+        assert!(
+            history_concat_page(&first, std::slice::from_ref(&b), Some(b.id.as_str())).is_none()
+        );
     }
 }

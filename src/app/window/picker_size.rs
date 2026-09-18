@@ -444,6 +444,31 @@ fn t12_replace_rows_windows_instead_of_appending_all() {
 }
 
 #[test]
+fn t14_history_worker_is_std_thread() {
+    const HIST: &str = include_str!("history_list.rs");
+    assert!(HIST.contains("std::thread::spawn"));
+    let start = HIST.find("std::thread::spawn").expect("spawn");
+    let spawn = &HIST[start..start + 280];
+    assert!(
+        !spawn.contains("gtk::") && !spawn.contains("glib::"),
+        "worker closure must not touch GTK: {spawn}"
+    );
+    assert!(include_str!("mod.rs").contains("try_recv"));
+    assert!(HIST.contains("fn fetch_commit_page"));
+    let fetch = HIST.find("fn fetch_commit_page").expect("fetch");
+    let fetch_fn = &HIST[fetch..fetch + 520];
+    assert!(!fetch_fn.contains("gtk::"));
+    assert!(fetch_fn.contains("load_commits_page"));
+}
+
+#[test]
+fn t15_fetch_commit_page_opens_path() {
+    const WALK: &str = include_str!("../../git/walk.rs");
+    assert!(WALK.contains("pub fn load_commits_page"));
+    assert!(WALK.contains("open_repository(path)"));
+}
+
+#[test]
 fn t13_fill_expander_stays_lazy() {
     const HIST: &str = include_str!("history_list.rs");
     assert!(HIST.contains("fn fill_expander"));
