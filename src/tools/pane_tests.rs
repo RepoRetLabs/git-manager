@@ -967,6 +967,13 @@ fn files_tab_tree_multi_select_shows_n_files_empty() {
         .expect("on_tree_row_click");
     assert!(WINDOW[click..click + 1600].contains("tree_toggle_picks"));
     assert!(WINDOW[click..click + 1600].contains("tree_range_picks"));
+    let del = WINDOW
+        .find("pub(crate) fn confirm_tree_delete")
+        .expect("confirm_tree_delete");
+    let del_body = &WINDOW[del..del + 1600];
+    assert!(del_body.contains("set_default_response(Some(\"delete\"))"));
+    assert!(del_body.contains("tree_delete_targets"));
+    assert!(!del_body.contains("set_default_response(Some(\"cancel\"))"));
     let edit = WINDOW.find("change-edit-files").expect("edit css");
     let button = &WINDOW[edit..edit + 420];
     assert!(button.contains("edit.connect_clicked"));

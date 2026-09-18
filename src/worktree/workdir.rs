@@ -365,6 +365,20 @@ pub fn tree_toggle_picks(mut picks: Vec<PathBuf>, key: PathBuf) -> Vec<PathBuf> 
     picks
 }
 
+/// Drop nested picks when an ancestor is also selected (delete the parent).
+#[must_use]
+pub fn tree_delete_roots(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths
+        .iter()
+        .filter(|path| {
+            !paths
+                .iter()
+                .any(|other| *other != **path && path.starts_with(other))
+        })
+        .cloned()
+        .collect()
+}
+
 #[must_use]
 pub fn tree_range_picks(ordered: &[PathBuf], anchor: &Path, end: &Path) -> Vec<PathBuf> {
     let a = ordered

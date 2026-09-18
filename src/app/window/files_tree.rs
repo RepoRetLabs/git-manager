@@ -1974,26 +1974,40 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
 }
 
 #[must_use]
-pub(crate) fn tree_delete_body(display: &str) -> String {
-    format!("Delete {display} from the worktree?")
+pub(crate) fn tree_delete_body(n: usize, display: &str) -> String {
+    if n >= 2 {
+        "Delete from worktree?".to_string()
+    } else {
+        format!("Delete {display} from the worktree?")
+    }
+}
+
+fn tree_delete_targets(reload: &HistoryReload) -> Vec<PathBuf> {
+    let picks = reload.changes.tree_picks.borrow().clone();
+    if picks.is_empty() {
+        current_tree_rel(reload).into_iter().collect()
+    } else {
+        workdir::tree_delete_roots(&picks)
+    }
 }
 
 pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
-    let Some(rel) = current_tree_rel(reload) else {
+    let targets = tree_delete_targets(reload);
+    let Some(first) = targets.first() else {
         return;
     };
-    let display = rel
+    let display = first
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("this path");
     let dialog = adw::AlertDialog::builder()
         .heading("Delete")
-        .body(tree_delete_body(display))
+        .body(tree_delete_body(targets.len(), display))
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("delete", "Delete");
     dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
+    dialog.set_default_response(Some("delete"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
@@ -2007,18 +2021,23 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                 let Some(repo) = reload.opened_repo.borrow().clone() else {
                     return;
                 };
-                match workdir::delete_path(&repo, &rel) {
-                    Ok(()) => {
-                        reload.changes.tree_current.replace(None);
-                        reload.changes.tree_cursor.replace(None);
-                        reload.changes.tree_picks.replace(Vec::new());
-                        reload.changes.expanded.borrow_mut().remove(&rel);
-                        refresh_changes(&reload);
-                        refresh_tree(&reload);
+                let mut err = None;
+                for rel in &targets {
+                    if let Err(e) = workdir::delete_path(&repo, rel) {
+                        err = Some(e);
+                        break;
                     }
-                    Err(err) => reload
+                    reload.changes.expanded.borrow_mut().remove(rel);
+                }
+                reload.changes.tree_current.replace(None);
+                reload.changes.tree_cursor.replace(None);
+                reload.changes.tree_picks.replace(Vec::new());
+                refresh_changes(&reload);
+                refresh_tree(&reload);
+                if let Some(err) = err {
+                    reload
                         .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not delete: {err}"))),
+                        .add_toast(adw::Toast::new(&format!("Could not delete: {err}")));
                 }
             }
         ),
@@ -2064,9 +2083,12 @@ mod open_in_files_tests {
 
     #[test]
     fn tree_delete_body_omits_undone() {
-        let body = tree_delete_body("LICENSE");
-        assert_eq!(body, "Delete LICENSE from the worktree?");
-        assert!(!body.contains("cannot be undone"));
+        let one = tree_delete_body(1, "LICENSE");
+        assert_eq!(one, "Delete LICENSE from the worktree?");
+        assert!(!one.contains("cannot be undone"));
+        let many = tree_delete_body(2, "LICENSE");
+        assert_eq!(many, "Delete from worktree?");
+        assert!(!many.contains("LICENSE"));
     }
 
     #[test]

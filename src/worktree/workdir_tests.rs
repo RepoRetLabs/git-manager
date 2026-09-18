@@ -429,6 +429,15 @@ fn tree_picks_toggle_range_and_highlight() {
         tree_highlight_picks(&[a.clone()], Some(&b), &c),
         TreeHighlight::None
     );
+    let nested = vec![
+        PathBuf::from("src"),
+        PathBuf::from("src/main.rs"),
+        a.clone(),
+    ];
+    let roots = tree_delete_roots(&nested);
+    assert!(roots.iter().any(|path| path == Path::new("src")));
+    assert!(roots.iter().any(|path| path == Path::new("a.rs")));
+    assert!(!roots.iter().any(|path| path == Path::new("src/main.rs")));
 }
 
 #[test]

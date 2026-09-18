@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab **Delete** on two or more selected paths asks **Delete from worktree?** and removes those paths. One file still names it. Enter confirms Delete; Escape cancels.
 - Files tab **Delete** confirm copy is “Delete {name} from the worktree?” (no “This cannot be undone.”).
 - Files tab tree supports multi-select (plain click, Ctrl+click, Shift+click). Two or more selected files replace the editor with **N files selected** / Select one file to open (same empty-preview idea as GitHub).
 - GitHub tab **Undo last commit** confirm dialog file rows have no expander-column left indent; icons line up with the Files / Stash headings.
