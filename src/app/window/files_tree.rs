@@ -398,7 +398,7 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
     present_path_properties(reload, &sheet, infos.first());
 }
 
-const PROPERTIES_DIALOG_WIDTH: i32 = 480;
+const PROPERTIES_DIALOG_WIDTH: i32 = 600;
 const PROPERTIES_ICON_PX: i32 = 64;
 
 fn properties_value_label(value: &str) -> gtk::Label {
@@ -409,7 +409,7 @@ fn properties_value_label(value: &str) -> gtk::Label {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .justify(gtk::Justification::Right)
         .xalign(1.0)
-        .max_width_chars(32)
+        .max_width_chars(40)
         .css_classes(["dim-label"])
         .build()
 }
@@ -517,6 +517,8 @@ fn present_path_properties(
     page.add(&times);
     page.add(&perms);
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    inner.set_hexpand(true);
+    inner.set_size_request(PROPERTIES_DIALOG_WIDTH, -1);
     inner.append(&hero);
     inner.append(&page);
     let header = adw::HeaderBar::new();

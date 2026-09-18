@@ -1451,6 +1451,7 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(body.contains("load_path_properties"));
     assert!(body.contains("combine_path_properties"));
     assert!(body.contains("PROPERTIES_DIALOG_WIDTH"));
+    assert!(body.contains("set_size_request(PROPERTIES_DIALOG_WIDTH, -1)"));
     assert!(body.contains("adw::Dialog"));
     assert!(body.contains("title-2"));
     assert!(!body.contains("boxed-list"));
