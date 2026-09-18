@@ -337,6 +337,48 @@ pub fn tree_highlight(current: Option<&Path>, cursor: Option<&Path>, row: &Path)
     }
 }
 
+/// Selected if `row` is in `picks`; else cursor; else none.
+#[must_use]
+pub fn tree_highlight_picks(picks: &[PathBuf], cursor: Option<&Path>, row: &Path) -> TreeHighlight {
+    if picks.iter().any(|path| path.as_path() == row) {
+        TreeHighlight::Selected
+    } else if cursor == Some(row) {
+        TreeHighlight::Cursor
+    } else {
+        TreeHighlight::None
+    }
+}
+
+/// Ctrl+click toggles; Shift+click is a range. Same as GitHub file lists.
+#[must_use]
+pub fn tree_click_exclusive(ctrl: bool, shift: bool) -> bool {
+    !ctrl && !shift
+}
+
+#[must_use]
+pub fn tree_toggle_picks(mut picks: Vec<PathBuf>, key: PathBuf) -> Vec<PathBuf> {
+    if let Some(at) = picks.iter().position(|path| path == &key) {
+        picks.remove(at);
+    } else {
+        picks.push(key);
+    }
+    picks
+}
+
+#[must_use]
+pub fn tree_range_picks(ordered: &[PathBuf], anchor: &Path, end: &Path) -> Vec<PathBuf> {
+    let a = ordered
+        .iter()
+        .position(|path| path.as_path() == anchor)
+        .unwrap_or(0);
+    let b = ordered
+        .iter()
+        .position(|path| path.as_path() == end)
+        .unwrap_or(0);
+    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+    ordered[lo..=hi].to_vec()
+}
+
 /// Pointer click on a tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreeClick {

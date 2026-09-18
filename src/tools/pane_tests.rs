@@ -952,6 +952,21 @@ fn github_tab_row_click_still_shows_change_sides() {
     assert!(WINDOW[sides..sides + 800].contains("show_picks_preview"));
     assert!(WINDOW.contains("gesture.current_event_state()"));
     assert!(WINDOW.contains("click.connect_released"));
+}
+
+#[test]
+fn files_tab_tree_multi_select_shows_n_files_empty() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn on_tree_row_click"));
+    assert!(WINDOW.contains("tree_picks"));
+    assert!(WINDOW.contains("tree_click_exclusive"));
+    assert!(WINDOW.contains("show_tree_picks_preview"));
+    assert!(WINDOW.contains("Select one file to open."));
+    let click = WINDOW
+        .find("pub(crate) fn on_tree_row_click")
+        .expect("on_tree_row_click");
+    assert!(WINDOW[click..click + 1600].contains("tree_toggle_picks"));
+    assert!(WINDOW[click..click + 1600].contains("tree_range_picks"));
     let edit = WINDOW.find("change-edit-files").expect("edit css");
     let button = &WINDOW[edit..edit + 420];
     assert!(button.contains("edit.connect_clicked"));

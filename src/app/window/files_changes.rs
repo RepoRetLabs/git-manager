@@ -552,6 +552,7 @@ pub(crate) fn build_changes_pane(
         expanded: Rc::new(RefCell::new(HashSet::new())),
         tree_cursor: Rc::new(RefCell::new(None)),
         tree_current: Rc::new(RefCell::new(None)),
+        tree_picks: Rc::new(RefCell::new(Vec::new())),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
         tree_filter,
         tree_index: Rc::new(RefCell::new(Vec::new())),
@@ -602,8 +603,21 @@ pub(crate) fn show_tree_context(
 ) {
     let target = workdir::tree_menu_target(rel.is_some(), is_dir);
     if let Some(rel) = rel {
-        match workdir::tree_secondary_click() {
-            workdir::TreeSecondary::SelectOnly => select_tree_path(reload, rel, false),
+        let key = rel.to_path_buf();
+        let in_picks = reload
+            .changes
+            .tree_picks
+            .borrow()
+            .iter()
+            .any(|path| path == &key);
+        if in_picks {
+            reload.changes.tree_cursor.replace(Some(key));
+            highlight_tree_place(reload);
+            show_tree_picks_preview(reload);
+        } else {
+            match workdir::tree_secondary_click() {
+                workdir::TreeSecondary::SelectOnly => select_tree_path(reload, rel, false),
+            }
         }
     }
     let has_clipboard = !reload.changes.clipboard.borrow().is_empty();

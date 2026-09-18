@@ -371,6 +371,7 @@ pub(crate) struct ChangesPane {
     pub(crate) expanded: Rc<RefCell<HashSet<PathBuf>>>,
     pub(crate) tree_cursor: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
     pub(crate) tree_filter: gtk::SearchEntry,
     pub(crate) tree_index: Rc<RefCell<Vec<PathBuf>>>,

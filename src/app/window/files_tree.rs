@@ -53,6 +53,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.expanded.borrow_mut().clear();
     reload.changes.tree_current.replace(None);
     reload.changes.tree_cursor.replace(None);
+    reload.changes.tree_picks.replace(Vec::new());
     reload.changes.tree_rows.replace(Vec::new());
     reload.changes.tree_index.replace(Vec::new());
     reload.changes.clipboard.replace(Vec::new());
@@ -79,6 +80,10 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     *reload.changes.expanded.borrow_mut() = view.expanded.iter().cloned().collect();
     reload.changes.tree_current.replace(view.tree_file.clone());
     reload.changes.tree_cursor.replace(view.tree_cursor.clone());
+    reload
+        .changes
+        .tree_picks
+        .replace(view.tree_file.clone().into_iter().collect());
     reload.changes.clipboard.replace(view.clipboard.clone());
     reload.changes.current.replace(view.github_file.clone());
     reload.changes.cursor.replace(view.github_file.clone());
@@ -609,6 +614,10 @@ pub(crate) enum PendingLeave {
         activate: bool,
     },
     EscapeDeselect,
+    TreePicks {
+        picks: Vec<PathBuf>,
+        cursor: PathBuf,
+    },
     ShowTab {
         tab: workdir::RepoTab,
         user: bool,
@@ -701,6 +710,9 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
             select_tree_path_apply(reload, &rel, activate);
         }
         PendingLeave::EscapeDeselect => deselect_tree_editor(reload),
+        PendingLeave::TreePicks { picks, cursor } => {
+            apply_tree_picks(reload, picks, cursor);
+        }
         PendingLeave::ShowTab { tab, user } => show_repo_tab_apply(reload, tab, user),
         PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
         PendingLeave::CloseRepo => unload_repository(reload),
@@ -903,6 +915,15 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
     {
         reload.changes.tree_cursor.replace(None);
     }
+    let picks: Vec<PathBuf> = reload
+        .changes
+        .tree_picks
+        .borrow()
+        .iter()
+        .filter(|path| still(path))
+        .cloned()
+        .collect();
+    reload.changes.tree_picks.replace(picks);
     highlight_tree_place(reload);
 }
 
@@ -989,16 +1010,13 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
     click.connect_pressed(clone!(
         #[strong]
         reload,
-        move |_, n_press, _, _| {
+        move |gesture, n_press, _, _| {
             if n_press != 1 || !workdir::tree_pointer_selects(workdir::TreePointer::Press) {
                 return;
             }
             hide_tree_menu(&reload);
-            select_tree_path(
-                &reload,
-                Path::new(&path),
-                matches!(workdir::tree_click(is_dir), workdir::TreeClick::ToggleDir),
-            );
+            let mods = gesture.current_event_state();
+            on_tree_row_click(&reload, Path::new(&path), is_dir, mods);
         }
     ));
     widget.add_controller(click);
@@ -1013,7 +1031,13 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
         row.remove_css_class("selected");
         row.remove_css_class("nav-cursor");
         if let Some(path) = change_row_path(&row) {
-            match workdir::tree_highlight(current.as_deref(), cursor.as_deref(), Path::new(&path)) {
+            let picks = reload.changes.tree_picks.borrow();
+            let mark = if picks.is_empty() {
+                workdir::tree_highlight(current.as_deref(), cursor.as_deref(), Path::new(&path))
+            } else {
+                workdir::tree_highlight_picks(&picks, cursor.as_deref(), Path::new(&path))
+            };
+            match mark {
                 workdir::TreeHighlight::Selected => row.add_css_class("selected"),
                 workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
                 workdir::TreeHighlight::None => {}
@@ -1072,6 +1096,104 @@ pub(crate) fn select_tree_path(reload: &HistoryReload, rel: &Path, activate: boo
     select_tree_path_apply(reload, rel, activate);
 }
 
+pub(crate) fn on_tree_row_click(
+    reload: &HistoryReload,
+    rel: &Path,
+    is_dir: bool,
+    mods: gtk::gdk::ModifierType,
+) {
+    let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+    let activate = matches!(workdir::tree_click(is_dir), workdir::TreeClick::ToggleDir)
+        && workdir::tree_click_exclusive(ctrl, shift);
+    if workdir::tree_click_exclusive(ctrl, shift) {
+        select_tree_path(reload, rel, activate);
+        return;
+    }
+    let ordered = tree_nav_items(reload);
+    let key = rel.to_path_buf();
+    let next = if shift {
+        let picks = reload.changes.tree_picks.borrow().clone();
+        let anchor = picks
+            .first()
+            .cloned()
+            .or_else(|| reload.changes.tree_current.borrow().clone())
+            .unwrap_or_else(|| key.clone());
+        workdir::tree_range_picks(&ordered, &anchor, rel)
+    } else {
+        workdir::tree_toggle_picks(reload.changes.tree_picks.borrow().clone(), key.clone())
+    };
+    let leaving = tree_picks_leave_editor(reload, &next);
+    if leaving {
+        request_leave_editor(
+            reload,
+            PendingLeave::TreePicks {
+                picks: next,
+                cursor: key,
+            },
+        );
+        return;
+    }
+    apply_tree_picks(reload, next, key);
+}
+
+fn tree_picks_leave_editor(reload: &HistoryReload, picks: &[PathBuf]) -> bool {
+    if !editor_needs_leave(reload) {
+        return false;
+    }
+    match picks {
+        [only] => reload.editor.current_rel().as_deref() != Some(only.as_path()),
+        [] => true,
+        _ => true,
+    }
+}
+
+fn apply_tree_picks(reload: &HistoryReload, picks: Vec<PathBuf>, cursor: PathBuf) {
+    reload.changes.tree_picks.replace(picks.clone());
+    reload.changes.tree_cursor.replace(Some(cursor));
+    reload.changes.tree_current.replace(picks.first().cloned());
+    highlight_tree_place(reload);
+    show_tree_picks_preview(reload);
+}
+
+#[must_use]
+pub(crate) fn tree_picks_empty_title(n: usize) -> String {
+    change_picks_empty_title(n)
+}
+
+#[must_use]
+pub(crate) fn tree_picks_empty_body(n: usize) -> &'static str {
+    if n >= 2 {
+        "Select one file to open."
+    } else {
+        "Choose a path in the repository tree."
+    }
+}
+
+pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
+    let picks = reload.changes.tree_picks.borrow().clone();
+    match picks.as_slice() {
+        [] => {
+            reload.content_host.set_visible_child_name("editor");
+            reload.editor.set_versions_active(false);
+            reload.preview.version_bar.set_visible(false);
+            reload
+                .editor
+                .show_none(&tree_picks_empty_title(0), tree_picks_empty_body(0));
+        }
+        [only] => select_tree_path_apply(reload, only, false),
+        picks => {
+            let n = picks.len();
+            reload.editor.set_versions_active(false);
+            reload.preview.version_bar.set_visible(false);
+            reload.content_host.set_visible_child_name("editor");
+            reload
+                .editor
+                .show_none(&tree_picks_empty_title(n), tree_picks_empty_body(n));
+        }
+    }
+}
+
 pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
     let is_dir = reload
         .changes
@@ -1081,6 +1203,7 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         .find(|row| row.node.rel == rel)
         .is_some_and(|row| row.node.is_dir);
     reload.changes.tree_cursor.replace(Some(rel.to_path_buf()));
+    reload.changes.tree_picks.replace(vec![rel.to_path_buf()]);
     if is_dir {
         reload.changes.tree_current.replace(Some(rel.to_path_buf()));
         highlight_tree_place(reload);
@@ -1386,6 +1509,14 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     if !editor::reload_allowed(reload.editor.is_dirty()) {
         return;
     }
+    let picks = reload.changes.tree_picks.borrow().clone();
+    if picks.len() >= 2 {
+        reload.editor.show_none(
+            &tree_picks_empty_title(picks.len()),
+            tree_picks_empty_body(picks.len()),
+        );
+        return;
+    }
     let Some(rel) = reload.changes.tree_current.borrow().clone() else {
         reload
             .editor
@@ -1415,6 +1546,7 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
 
 pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     reload.changes.tree_current.replace(None);
+    reload.changes.tree_picks.replace(Vec::new());
     highlight_tree_place(reload);
     reload.content_host.set_visible_child_name("editor");
     reload
@@ -1778,6 +1910,14 @@ pub(crate) fn retarget_tree_paths(reload: &HistoryReload, from: &Path, to: &Path
                 .replace(Some(workdir::retarget_rel(&cur, from, to)));
         }
     }
+    let picks: Vec<PathBuf> = reload
+        .changes
+        .tree_picks
+        .borrow()
+        .iter()
+        .map(|path| workdir::retarget_rel(path, from, to))
+        .collect();
+    reload.changes.tree_picks.replace(picks);
 }
 
 pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
@@ -1868,6 +2008,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                     Ok(()) => {
                         reload.changes.tree_current.replace(None);
                         reload.changes.tree_cursor.replace(None);
+                        reload.changes.tree_picks.replace(Vec::new());
                         reload.changes.expanded.borrow_mut().remove(&rel);
                         refresh_changes(&reload);
                         refresh_tree(&reload);
@@ -1905,6 +2046,17 @@ mod open_in_files_tests {
         ));
         assert!(open_in_files_needs_leave(true, None, Path::new("a.rs")));
         assert!(!open_in_files_needs_leave(false, None, Path::new("a.rs")));
+    }
+
+    #[test]
+    fn tree_picks_empty_copy() {
+        assert_eq!(tree_picks_empty_title(0), "Select a file");
+        assert_eq!(tree_picks_empty_title(2), "2 files selected");
+        assert_eq!(
+            tree_picks_empty_body(0),
+            "Choose a path in the repository tree."
+        );
+        assert_eq!(tree_picks_empty_body(2), "Select one file to open.");
     }
 
     #[test]

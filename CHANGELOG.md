@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab tree supports multi-select (plain click, Ctrl+click, Shift+click). Two or more selected files replace the editor with **N files selected** / Select one file to open (same empty-preview idea as GitHub).
 - GitHub tab **Undo last commit** confirm dialog file rows have no expander-column left indent; icons line up with the Files / Stash headings.
 - GitHub tab **Undo last commit** confirm dialog puts Files and Stash to the right of the commit-message snapshot (side by side when both apply). Dialog width is 590 / 700 (about two-thirds of the prior 880 / 1040); the cut is in the file lists (200px min), not the message snapshot. Still inside the window.
 - GitHub tab **Undo last commit** stashes uncommitted edits that overlap the undone commit’s files, then puts that commit’s subject and comment back in the composer. Files from the undone commit stay staged. Other dirty files stay. Merge conflicts still block undo.

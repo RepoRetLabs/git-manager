@@ -400,6 +400,38 @@ fn t1_tree_highlight_selected_cursor_none() {
 }
 
 #[test]
+fn tree_picks_toggle_range_and_highlight() {
+    let a = PathBuf::from("a.rs");
+    let b = PathBuf::from("b.rs");
+    let c = PathBuf::from("c.rs");
+    assert!(tree_click_exclusive(false, false));
+    assert!(!tree_click_exclusive(true, false));
+    assert!(!tree_click_exclusive(false, true));
+    assert_eq!(
+        tree_toggle_picks(vec![a.clone()], a.clone()),
+        Vec::<PathBuf>::new()
+    );
+    assert_eq!(
+        tree_toggle_picks(vec![a.clone()], b.clone()),
+        vec![a.clone(), b.clone()]
+    );
+    let ordered = vec![a.clone(), b.clone(), c.clone()];
+    assert_eq!(tree_range_picks(&ordered, &a, &c), ordered);
+    assert_eq!(
+        tree_highlight_picks(&[a.clone(), c.clone()], Some(&b), &a),
+        TreeHighlight::Selected
+    );
+    assert_eq!(
+        tree_highlight_picks(&[a.clone()], Some(&b), &b),
+        TreeHighlight::Cursor
+    );
+    assert_eq!(
+        tree_highlight_picks(&[a.clone()], Some(&b), &c),
+        TreeHighlight::None
+    );
+}
+
+#[test]
 fn t2_tree_click_file_open_dir_toggle() {
     assert_eq!(tree_click(false), TreeClick::OpenFile);
     assert_eq!(tree_click(true), TreeClick::ToggleDir);
