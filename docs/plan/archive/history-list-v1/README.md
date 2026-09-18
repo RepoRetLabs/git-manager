@@ -1,25 +1,25 @@
 ---
 title: "history-list-v1 — program annex"
-description: Owns the open history-list-v1 annex index (windowed History rows, paged git walk). Linked from the workboard Optional annex field.
-version: "1.0.0"
-status: active
+description: Archived history-list-v1 annex (windowed History rows, paged git walk). Read CHANGELOG and CLI-GUIDE for shipped copy.
+version: "1.1.0"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
   - ./OOO.md
 last_updated: "2026-09-18"
 ---
 
 # history-list-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; history-list-v1 is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
 **Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
 **OOO:** [OOO.md](./OOO.md)
 
@@ -28,7 +28,7 @@ last_updated: "2026-09-18"
 | **Program id** | `history-list-v1` |
 | **Status** | `done` |
 | **Next phase** | none |
-| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) History paragraph; [CHANGELOG.md](../../../CHANGELOG.md); [src/git/README.md](../../../src/git/README.md) / [src/app/window/README.md](../../../src/app/window/README.md) if public helpers are named; [SECURITY.md](../../../SECURITY.md) only if Writes/network change (not planned) |
+| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../../CLI-GUIDE.md) History paragraph; [CHANGELOG.md](../../../../CHANGELOG.md); [src/git/README.md](../../../../src/git/README.md) / [src/app/window/README.md](../../../../src/app/window/README.md) if public helpers are named; [SECURITY.md](../../../../SECURITY.md) only if Writes/network change (not planned) |
 
 ## Contents of this annex
 

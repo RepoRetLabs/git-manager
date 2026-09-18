@@ -31,7 +31,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | no | Scaffold when research work starts |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open annex [history-list-v1](./plan/history-list-v1/). Archaeology: [plan/archive](./plan/archive/) |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) |
 
 ## How to update

@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../kit/rules/workboard.md
-  - ../../../CLI-GUIDE.md
-  - ../../../SECURITY.md
+  - ../../../WORKBOARD.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../../CLI-GUIDE.md
+  - ../../../../SECURITY.md
 last_updated: "2026-09-18"
 ---
 
 # history-list-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Verbs:** [CLI-GUIDE.md](../../../CLI-GUIDE.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — local git2; no hooks; Restore confirmed  
+**Verbs:** [CLI-GUIDE.md](../../../../CLI-GUIDE.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — local git2; no hooks; Restore confirmed  
 **Continuity:** [docs/project_build/continuity.md](../../project_build/continuity.md)
 
 ## Contents

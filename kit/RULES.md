@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.118"
+version: "2.7.119"
 status: current
 audience:
   - developers
@@ -150,7 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Deferred branch sessions | [docs/concept/branch-sessions.md](../docs/concept/branch-sessions.md) — parked worktree-as-session design; not shipped |
-| history-list-v1 annex | [docs/plan/history-list-v1/](../docs/plan/history-list-v1/) — open; windowed History rows, paged walk, View-all oid membership |
+| history-list-v1 annex | [docs/plan/archive/history-list-v1/](../docs/plan/archive/history-list-v1/) — done; windowed History rows, paged walk, View-all oid membership |
 | stash-ui-v1 annex | [docs/plan/archive/stash-ui-v1/](../docs/plan/archive/stash-ui-v1/) — done; Stashed files list identity, one-file Unstash dialog, one-path apply |
 | local-v1 annex | [docs/plan/archive/local-v1/](../docs/plan/archive/local-v1/) — done; discard, hunks, stash, soft undo, Files Versions |
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
@@ -346,6 +346,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.119 | Archive history-list-v1 annex (2026-09-18) |
 | 2.7.118 | Map open history-list-v1 annex (2026-09-18) |
 | 2.7.117 | Reset leaf stashes overlapping uncommitted paths on soft undo (2026-09-17) |
 | 2.7.116 | Reset leaf preview includes undone subject and comment (2026-09-17) |
