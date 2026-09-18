@@ -1,7 +1,7 @@
 ---
 title: "history-list-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for History-tab commit-list performance (windowed rows, paged walk).
-version: "1.0.0"
+version: "1.0.1"
 status: active
 audience:
   - ai-agents
@@ -252,16 +252,20 @@ Fill **only** the phase that is `active` on the board, plus the next `open` if n
 | **Deny** | Product `.rs`, CHANGELOG (no user-visible behavior yet) |
 | **Exit** | Board primary `history-list-v1`; Optional annex this folder; Next phase **P1** |
 
-### P1
+### P1 *(shipped this phase)*
+
+Paged `CommitWalkPage` (`list_commits_page`, `list_commits_for_branch_page`, `list_all_branch_commits_page`). View-all membership is `collect_reachable_oids`. Unbounded helpers remain. GUI still calls unbounded loaders.
+
+### P2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `list_commits_from_oid` unbounded; View-all builds `CommitInfo` per branch then unions. |
-| **Issue** | GUI cannot page or cheaply assign lanes. |
-| **Fix** | Add a paged/resumable walk (newest first, `git log` order). View-all: oid membership per branch, `CommitInfo` only on the union walk. Keep unbounded helpers for T1 and non-History callers. |
-| **Allow** | `src/git/walk.rs`, `src/git/tests.rs`, `src/git/mod.rs` / `src/git/README.md` if a public page type is named |
-| **Deny** | Window; Files Versions; `--first-parent` default; deleting unbounded `list_commits` |
-| **Exit** | T1–T8, T19, T22 green |
+| **Current state** | `replace_rows` builds one `AdwExpanderRow` per stored commit; nav uses `expanders.len()`. |
+| **Issue** | ListBox instantiates every row; widget-index cursors will break when `stored` is a page. |
+| **Fix** | Windowed expander projection: widgets for visible range + overscan. `HistoryCursor.commit` is a stored index. Keep ListBox + accordion. |
+| **Allow** | `history_list.rs`, `sidebar.rs` History nav, `session.rs` window fields, window README, pane/window oracles |
+| **Deny** | git2 walk API; worker threads; ListView; Restore leaf |
+| **Exit** | T9–T13, T19 green |
 
 ---
 
@@ -314,4 +318,5 @@ Rollback: revert the phase commit(s). Do not leave a paged GUI with no way to se
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | P1 shipped: paged `CommitWalkPage`, View-all oid membership (2026-09-18) |
 | 1.0.0 | Open annex: windowed History rows, paged walk, View-all oid membership, worker list (2026-09-18) |

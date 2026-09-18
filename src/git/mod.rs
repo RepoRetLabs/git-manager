@@ -3,6 +3,8 @@
 //!
 //! Open paths go through [`resolve_git_worktree`] (gitdir files are data).
 //! Product code then opens with [`git2::Repository::open`] and walks commits.
+//! [`list_commits_page`] is a newest-first slice of that `git log` walk;
+//! [`list_all_branch_commits_page`] assigns View-all lanes from oid membership.
 //! [`list_commits_touching_path`] lists HEAD first-parent commits that change
 //! one jailed path; [`load_path_version_sides`] compares that commit’s blob to
 //! the current worktree without checkout.

@@ -253,6 +253,193 @@ fn unborn_repo_lists_no_commits() {
     assert!(commits.is_empty());
 }
 
+const WALK_SRC: &str = include_str!("walk.rs");
+
+fn build_five_commit_fixture(dir: &Path) -> git2::Repository {
+    let repo = build_fixture(dir);
+    let mut parent = repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    const EXTRA: [FixtureSpec; 2] = [
+        FixtureSpec {
+            subject: "fourth: more",
+            author_name: "Dana Example",
+            author_email: "dana@example.test",
+            time: 1_700_000_180,
+            content: "four\n",
+        },
+        FixtureSpec {
+            subject: "fifth: last",
+            author_name: "Eve Example",
+            author_email: "eve@example.test",
+            time: 1_700_000_240,
+            content: "five\n",
+        },
+    ];
+    for spec in &EXTRA {
+        parent = write_commit(&repo, spec, Some(parent));
+    }
+    repo
+}
+
+fn walk_fn_src(name: &str) -> &'static str {
+    let needle = format!("pub fn {name}");
+    let start = WALK_SRC.find(&needle).unwrap_or_else(|| panic!("{name}"));
+    let rest = &WALK_SRC[start..];
+    let end = rest[needle.len()..]
+        .find("\npub fn ")
+        .map(|i| needle.len() + i)
+        .unwrap_or(rest.len());
+    &rest[..end]
+}
+
+#[test]
+fn t2_paged_list_is_unbounded_prefix() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let full = list_commits(&repo).expect("full");
+    let zero = list_commits_page(&repo, None, 0).expect("zero");
+    assert!(zero.commits.is_empty());
+    assert!(!zero.exhausted);
+    assert!(zero.next_after.is_none());
+
+    let two = list_commits_page(&repo, None, 2).expect("two");
+    assert_eq!(two.commits.len(), 2);
+    assert_eq!(two.commits[0].id, full[0].id);
+    assert_eq!(two.commits[1].id, full[1].id);
+    assert!(!two.exhausted);
+    assert_eq!(two.next_after.as_deref(), Some(full[1].id.as_str()));
+
+    let over = list_commits_page(&repo, None, 50).expect("over");
+    assert_eq!(over.commits, full);
+    assert!(over.exhausted);
+    assert_eq!(
+        over.next_after.as_deref(),
+        full.last().map(|c| c.id.as_str())
+    );
+}
+
+#[test]
+fn t3_page_after_continues_without_duplicate_or_skip() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_five_commit_fixture(tmp.path());
+    let full = list_commits(&repo).expect("full");
+    assert_eq!(full.len(), 5);
+    let first = list_commits_page(&repo, None, 2).expect("page1");
+    assert_eq!(
+        first
+            .commits
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        full[..2].iter().map(|c| c.id.as_str()).collect::<Vec<_>>()
+    );
+    let second = list_commits_page(&repo, first.next_after.as_deref(), 2).expect("page2");
+    assert_eq!(
+        second
+            .commits
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        full[2..4].iter().map(|c| c.id.as_str()).collect::<Vec<_>>()
+    );
+    let third = list_commits_page(&repo, second.next_after.as_deref(), 2).expect("page3");
+    assert_eq!(third.commits.len(), 1);
+    assert_eq!(third.commits[0].id, full[4].id);
+    assert!(third.exhausted);
+}
+
+#[test]
+fn t4_unborn_paged_list_is_empty_exhausted() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = init_repo(tmp.path());
+    let page = list_commits_page(&repo, None, 10).expect("unborn page");
+    assert!(page.commits.is_empty());
+    assert!(page.exhausted);
+    assert!(page.next_after.is_none());
+}
+
+#[test]
+fn t6_view_all_membership_is_oid_only() {
+    assert!(WALK_SRC.contains("fn collect_reachable_oids"));
+    let page_fn = walk_fn_src("list_all_branch_commits_page");
+    assert!(
+        !page_fn.contains("list_commits_for_branch"),
+        "View-all page must not rebuild CommitInfo per branch"
+    );
+    assert!(page_fn.contains("collect_reachable_oids"));
+    let collect_start = WALK_SRC
+        .find("fn collect_reachable_oids")
+        .expect("collect_reachable_oids");
+    let collect = &WALK_SRC[collect_start..];
+    let collect_end = collect[1..]
+        .find("\nfn ")
+        .map(|i| i + 1)
+        .unwrap_or(collect.len());
+    let collect_fn = &collect[..collect_end];
+    assert!(!collect_fn.contains("commit_info"));
+    assert!(!collect_fn.contains("list_commits_for_branch"));
+}
+
+#[test]
+fn t7_paged_view_all_keeps_lane_on_first_page() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head = repo.head().expect("head").peel_to_commit().expect("commit");
+    repo.branch("topic", &head, false).expect("topic");
+    let side = FixtureSpec {
+        subject: "topic: side work",
+        author_name: "Dana Example",
+        author_email: "dana@example.test",
+        time: 1_700_000_180,
+        content: "side\n",
+    };
+    write_commit_ref(&repo, &side, Some(head.id()), Some("refs/heads/topic"));
+    let full = list_all_branch_commits(&repo).expect("full view all");
+    let page = list_all_branch_commits_page(&repo, None, 2).expect("page");
+    assert_eq!(page.commits.len(), 2);
+    assert_eq!(page.commits[0], full[0]);
+    assert_eq!(page.commits[1], full[1]);
+    assert_eq!(page.commits[0].subject, "topic: side work");
+    assert_eq!(
+        page.commits[0]
+            .lane
+            .as_ref()
+            .map(|lane| lane.branch.as_str()),
+        Some("topic")
+    );
+    assert!(page.commits[1].lane.is_none());
+}
+
+#[test]
+fn load_commit_pages_match_list_pages() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let listed = list_commits_page(&repo, None, 2).expect("list");
+    let branched = list_commits_for_branch_page(&repo, "main", None, 2).expect("branch list");
+    drop(repo);
+    let loaded = load_commits_page(tmp.path(), None, 2).expect("load");
+    let loaded_branch =
+        load_commits_for_branch_page(tmp.path(), "main", None, 2).expect("load branch");
+    let loaded_all = load_all_branch_commits_page(tmp.path(), None, 10).expect("load all");
+    assert_eq!(loaded, listed);
+    assert_eq!(loaded_branch, branched);
+    assert_eq!(loaded.commits, loaded_branch.commits);
+    assert_eq!(loaded_all.commits.len(), 3);
+    assert!(loaded_all.exhausted);
+}
+
+#[test]
+fn t22_paged_walk_is_not_first_parent() {
+    assert!(!WALK_SRC.contains("simplify_first_parent"));
+    let page_fn = walk_fn_src("list_commits_page");
+    assert!(!page_fn.contains("first_parent"));
+    assert!(WALK_SRC.contains("git2::Sort::TOPOLOGICAL | git2::Sort::TIME"));
+}
+
 #[test]
 fn local_branches_list_head_and_side_branch_without_checkout() {
     let tmp = tempfile::tempdir().expect("temp dir");

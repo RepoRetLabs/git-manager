@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.230.0"
+version: "1.231.0"
 status: current
 audience:
   - ai-agents
@@ -47,15 +47,16 @@ last_updated: "2026-09-18"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| P0 | Open annex | `done` | — | Board + OOO; no `.rs` |
-| P1 | Paged git walk + View-all oid membership | `active` | — | T1–T8, T19, T22; unbounded helpers stay |
-| P2 | Windowed ExpanderRow projection | `open` | — | T9–T13; stored index is cursor truth |
+| P0 | Open annex | `done` | `413ac87` | Board + OOO; no `.rs` |
+| P1 | Paged git walk + View-all oid membership | `done` | — | T1–T8, T19, T22; unbounded helpers stay |
+| P2 | Windowed ExpanderRow projection | `active` | — | T9–T13; stored index is cursor truth |
 | P3 | Worker + append pages | `open` | — | T14–T17, T20; first paint is a page |
 | P4 | Live-refresh identity | `open` | — | T18; skip `remove_all` when oid prefix matches |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-18 Registered **history-list-v1**. P0 annex (this commit). P1 next.
+- 2026-09-18 **history-list-v1 P1** done (this commit). P2 next.
+- 2026-09-18 Registered **history-list-v1**. P0 annex `413ac87`. P1 next.
 - 2026-09-16 **stash-ui-v1 complete.** Annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/). P4 git `7de816b` + window (this ship).
 - 2026-09-16 **stash-ui-v1 P3** done `9987207`.
 - 2026-09-16 **stash-ui-v1 P2** done `0cc8f3b`.
@@ -72,7 +73,6 @@ last_updated: "2026-09-18"
 - 2026-09-13 Files tree right-click **Versions** + **Properties**.
 - 2026-09-13 **local-v1 complete.** Annex [archive/local-v1](./plan/archive/local-v1/). P7 `6a3b811`.
 - 2026-09-13 Parked **branch-sessions** (not a program). Concept [branch-sessions.md](./concept/branch-sessions.md).
-- 2026-09-12 **runtime-v1 complete.** Annex [archive/runtime-v1](./plan/archive/runtime-v1/). P4 `8d021f9`.
 
 ---
 

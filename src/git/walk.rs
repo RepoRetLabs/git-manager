@@ -32,6 +32,36 @@ pub struct CommitLane {
     pub branch: String,
 }
 
+/// Newest-first slice of a commit walk (`git log` order, not first-parent).
+///
+/// Pass [`Self::next_after`] as `after` to continue without duplicate or skip.
+/// `next_after` is the last id on this page, or `None` when the page is empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitWalkPage {
+    pub commits: Vec<CommitInfo>,
+    pub exhausted: bool,
+    pub next_after: Option<String>,
+}
+
+impl CommitWalkPage {
+    fn from_commits(commits: Vec<CommitInfo>, exhausted: bool) -> Self {
+        let next_after = commits.last().map(|commit| commit.id.clone());
+        Self {
+            commits,
+            exhausted,
+            next_after,
+        }
+    }
+
+    fn empty_exhausted() -> Self {
+        Self {
+            commits: Vec::new(),
+            exhausted: true,
+            next_after: None,
+        }
+    }
+}
+
 /// Full commit message and unified diff versus the first parent.
 ///
 /// `message` and `diff` are UTF-8 with lossy replacement (U+FFFD). They are
@@ -74,6 +104,15 @@ pub struct FileSides {
 
 pub fn load_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
     list_commits(&open_repository(path)?)
+}
+
+/// Open `path` and list a newest-first page of commits reachable from HEAD.
+pub fn load_commits_page(
+    path: &Path,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_page(&open_repository(path)?, after, limit)
 }
 
 /// Open `path` and list local branches. Does not checkout or fetch.
@@ -154,16 +193,36 @@ pub fn load_commits_for_branch(path: &Path, name: &str) -> Result<Vec<CommitInfo
     list_commits_for_branch(&open_repository(path)?, name)
 }
 
+/// Open `path` and list a newest-first page of commits on local branch `name`.
+pub fn load_commits_for_branch_page(
+    path: &Path,
+    name: &str,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_commits_for_branch_page(&open_repository(path)?, name, after, limit)
+}
+
 /// Walk a local branch like `git log <name>` (newest first). Empty if unborn.
 pub fn list_commits_for_branch(
     repo: &git2::Repository,
     name: &str,
 ) -> Result<Vec<CommitInfo>, git2::Error> {
+    Ok(list_commits_for_branch_page(repo, name, None, usize::MAX)?.commits)
+}
+
+/// Paged `git log <name>` (newest first). Empty and exhausted if unborn.
+pub fn list_commits_for_branch_page(
+    repo: &git2::Repository,
+    name: &str,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
     let branch = repo.find_branch(name, git2::BranchType::Local)?;
     let Some(oid) = branch.get().target() else {
-        return Ok(Vec::new());
+        return Ok(CommitWalkPage::empty_exhausted());
     };
-    list_commits_from_oid(repo, oid)
+    list_commits_from_oid_page(repo, oid, after, limit)
 }
 
 /// Open `path` and list commits on every local branch (newest first).
@@ -171,17 +230,36 @@ pub fn load_all_branch_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Err
     list_all_branch_commits(&open_repository(path)?)
 }
 
+/// Open `path` and list a newest-first page of the local-branch union.
+pub fn load_all_branch_commits_page(
+    path: &Path,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
+    list_all_branch_commits_page(&open_repository(path)?, after, limit)
+}
+
 /// Union of local branches. Commits not on main/master get a side-branch lane.
 pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
+    Ok(list_all_branch_commits_page(repo, None, usize::MAX)?.commits)
+}
+
+/// Paged union of local branches. Lane assignment uses oid membership, not a
+/// second `CommitInfo` walk per branch.
+pub fn list_all_branch_commits_page(
+    repo: &git2::Repository,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
     let branches = list_local_branches(repo)?;
     if branches.is_empty() {
-        return Ok(Vec::new());
+        return Ok(CommitWalkPage::empty_exhausted());
     }
     let trunk = default_history_branch(&branches);
     let mut trunk_ids = HashSet::new();
     if let Some(name) = trunk {
-        for commit in list_commits_for_branch(repo, name)? {
-            trunk_ids.insert(commit.id);
+        if let Some(oid) = branch_target_oid(repo, name)? {
+            trunk_ids = collect_reachable_oids(repo, oid)?;
         }
     }
     let side_names: Vec<&str> = branches
@@ -191,70 +269,130 @@ pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo
         .collect();
     let mut side_ids = Vec::new();
     for name in &side_names {
-        let ids: HashSet<String> = list_commits_for_branch(repo, name)?
-            .into_iter()
-            .map(|commit| commit.id)
-            .collect();
+        let ids = match branch_target_oid(repo, name)? {
+            Some(oid) => collect_reachable_oids(repo, oid)?,
+            None => HashSet::new(),
+        };
         side_ids.push(ids);
     }
     let mut walk = repo.revwalk()?;
     walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
     for branch in &branches {
-        let git_branch = repo.find_branch(&branch.name, git2::BranchType::Local)?;
-        if let Some(oid) = git_branch.get().target() {
+        if let Some(oid) = branch_target_oid(repo, &branch.name)? {
             walk.push(oid)?;
         }
     }
-    let mut commits = Vec::new();
-    let mut seen = HashSet::new();
-    for oid in walk {
-        let oid = oid?;
-        let id = oid.to_string();
-        if !seen.insert(id) {
-            continue;
-        }
-        let commit = repo.find_commit(oid)?;
-        let mut info = commit_info(&commit);
-        if !trunk_ids.contains(&info.id) {
+    take_walk_page(repo, walk, after, limit, |info, oid| {
+        if !trunk_ids.contains(oid) {
             info.lane = side_ids
                 .iter()
-                .position(|ids| ids.contains(&info.id))
+                .position(|ids| ids.contains(oid))
                 .map(|index| CommitLane {
                     index: (index as u8) % LANE_COUNT,
                     branch: side_names[index].to_string(),
                 });
         }
-        commits.push(info);
-    }
-    Ok(commits)
+    })
 }
 
 /// Walk commits like `git log` (HEAD, newest first). Empty if HEAD is unborn.
 pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
+    Ok(list_commits_page(repo, None, usize::MAX)?.commits)
+}
+
+/// Paged `git log` from HEAD (newest first). Empty and exhausted if unborn.
+pub fn list_commits_page(
+    repo: &git2::Repository,
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
     let head_oid = match repo.head() {
         Ok(head) => head.target(),
-        Err(err) if is_unborn_or_missing_head(&err) => return Ok(Vec::new()),
+        Err(err) if is_unborn_or_missing_head(&err) => return Ok(CommitWalkPage::empty_exhausted()),
         Err(err) => return Err(err),
     };
     let Some(head_oid) = head_oid else {
-        return Ok(Vec::new());
+        return Ok(CommitWalkPage::empty_exhausted());
     };
-    list_commits_from_oid(repo, head_oid)
+    list_commits_from_oid_page(repo, head_oid, after, limit)
 }
 
-fn list_commits_from_oid(
+fn list_commits_from_oid_page(
     repo: &git2::Repository,
     oid: git2::Oid,
-) -> Result<Vec<CommitInfo>, git2::Error> {
+    after: Option<&str>,
+    limit: usize,
+) -> Result<CommitWalkPage, git2::Error> {
     let mut walk = repo.revwalk()?;
     walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
     walk.push(oid)?;
-    let mut commits = Vec::new();
+    take_walk_page(repo, walk, after, limit, |_, _| {})
+}
+
+fn branch_target_oid(
+    repo: &git2::Repository,
+    name: &str,
+) -> Result<Option<git2::Oid>, git2::Error> {
+    let branch = repo.find_branch(name, git2::BranchType::Local)?;
+    Ok(branch.get().target())
+}
+
+/// Reachable oids from `tip` (topo + time). Does not build [`CommitInfo`].
+fn collect_reachable_oids(
+    repo: &git2::Repository,
+    tip: git2::Oid,
+) -> Result<HashSet<git2::Oid>, git2::Error> {
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)?;
+    walk.push(tip)?;
+    let mut ids = HashSet::new();
     for oid in walk {
-        let commit = repo.find_commit(oid?)?;
-        commits.push(commit_info(&commit));
+        ids.insert(oid?);
     }
-    Ok(commits)
+    Ok(ids)
+}
+
+fn take_walk_page(
+    repo: &git2::Repository,
+    walk: git2::Revwalk<'_>,
+    after: Option<&str>,
+    limit: usize,
+    mut annotate: impl FnMut(&mut CommitInfo, &git2::Oid),
+) -> Result<CommitWalkPage, git2::Error> {
+    let after_oid = match after {
+        Some(id) => Some(parse_object_id(id)?),
+        None => None,
+    };
+    let mut commits = Vec::new();
+    let mut seen = HashSet::new();
+    let mut skipping = after_oid.is_some();
+    let mut found_after = after_oid.is_none();
+    let mut saw_more = false;
+    for oid in walk {
+        let oid = oid?;
+        if !seen.insert(oid) {
+            continue;
+        }
+        if skipping {
+            if Some(oid) == after_oid {
+                skipping = false;
+                found_after = true;
+            }
+            continue;
+        }
+        if commits.len() == limit {
+            saw_more = true;
+            break;
+        }
+        let commit = repo.find_commit(oid)?;
+        let mut info = commit_info(&commit);
+        annotate(&mut info, &oid);
+        commits.push(info);
+    }
+    if after_oid.is_some() && !found_after {
+        return Err(git2::Error::from_str("commit cursor is not on this walk"));
+    }
+    Ok(CommitWalkPage::from_commits(commits, !saw_more))
 }
 
 /// Open `path` and load the preview for a full hex object id.
