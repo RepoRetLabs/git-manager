@@ -1347,54 +1347,170 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
     "Undo the last commit?"
 }
 
-const UNDO_FILE_LIST_CAP: usize = 8;
+const UNDO_DIALOG_PREF_WIDTH: i32 = 480;
+const UNDO_DIALOG_PREF_HEIGHT: i32 = 420;
+const UNDO_DIALOG_MARGIN: i32 = 48;
+const UNDO_DIALOG_FALLBACK_WIDTH: i32 = 1120;
+const UNDO_DIALOG_FALLBACK_HEIGHT: i32 = 640;
+
+/// Preferred dialog width, never larger than the window minus a margin.
+#[must_use]
+pub(crate) fn undo_dialog_width(window_width: i32) -> i32 {
+    let inner = window_width.saturating_sub(UNDO_DIALOG_MARGIN).max(1);
+    UNDO_DIALOG_PREF_WIDTH.min(inner)
+}
+
+/// Preferred dialog height, never larger than the window minus a margin.
+#[must_use]
+pub(crate) fn undo_dialog_height(window_height: i32) -> i32 {
+    let inner = window_height.saturating_sub(UNDO_DIALOG_MARGIN).max(1);
+    UNDO_DIALOG_PREF_HEIGHT.min(inner)
+}
+
+/// Scroll cap for the file list so the extra child cannot fill the window.
+#[must_use]
+pub(crate) fn undo_file_list_max_height(dialog_height: i32) -> i32 {
+    dialog_height.saturating_sub(200).clamp(96, 240)
+}
+
+#[must_use]
+pub(crate) fn undo_path_basename(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path)
+        .to_string()
+}
+
+#[must_use]
+pub(crate) fn undo_path_subtitle(path: &str) -> String {
+    Path::new(path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty() && *parent != Path::new("."))
+        .and_then(|parent| parent.to_str())
+        .unwrap_or("")
+        .to_string()
+}
 
 #[must_use]
 pub(crate) fn undo_last_commit_body(preview: Option<&git::SoftUndoPreview>) -> String {
-    let mut body = String::new();
-    if let Some(preview) = preview {
-        body.push_str(&preview.short_id);
-        if !preview.subject.is_empty() {
-            body.push_str(" — ");
-            body.push_str(&preview.subject);
-        }
-        body.push_str("\n\nThis commit changed:\n");
-        if preview.paths.is_empty() {
-            body.push_str("• (no file list)\n");
-        } else {
-            for path in preview.paths.iter().take(UNDO_FILE_LIST_CAP) {
-                body.push_str("• ");
-                body.push_str(path);
-                body.push('\n');
-            }
-            if preview.paths.len() > UNDO_FILE_LIST_CAP {
-                let more = preview.paths.len() - UNDO_FILE_LIST_CAP;
-                body.push_str(&format!("• and {more} more\n"));
-            }
-        }
-        if !preview.conflicting_paths.is_empty() {
-            body.push_str("\nUncommitted edits on these files will be stashed:\n");
-            for path in preview.conflicting_paths.iter().take(UNDO_FILE_LIST_CAP) {
-                body.push_str("• ");
-                body.push_str(path);
-                body.push('\n');
-            }
-            if preview.conflicting_paths.len() > UNDO_FILE_LIST_CAP {
-                let more = preview.conflicting_paths.len() - UNDO_FILE_LIST_CAP;
-                body.push_str(&format!("• and {more} more\n"));
-            }
-        }
-        body.push('\n');
-    }
-    body.push_str(
-        "After Undo:\n\
-         • That commit is no longer the latest on this branch\n\
-         • These files stay staged so you can edit and commit again\n\
-         • The commit subject and comment return to the composer\n\
-         • Uncommitted edits on those files are stashed\n\
-         • This only works if that commit has not been pushed",
+    let mut body = String::from(
+        "Files stay staged and the message returns to the composer. Only unpublished commits.",
     );
+    if preview.is_some_and(|preview| !preview.conflicting_paths.is_empty()) {
+        body.push_str(" Overlapping uncommitted edits will be stashed.");
+    }
     body
+}
+
+fn undo_dialog_host_size(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
+    let Some(root) = widget.root() else {
+        return (UNDO_DIALOG_FALLBACK_WIDTH, UNDO_DIALOG_FALLBACK_HEIGHT);
+    };
+    let Ok(win) = root.downcast::<gtk::Window>() else {
+        return (UNDO_DIALOG_FALLBACK_WIDTH, UNDO_DIALOG_FALLBACK_HEIGHT);
+    };
+    let width = win.width();
+    let height = win.height();
+    (
+        if width > 0 {
+            width
+        } else {
+            UNDO_DIALOG_FALLBACK_WIDTH
+        },
+        if height > 0 {
+            height
+        } else {
+            UNDO_DIALOG_FALLBACK_HEIGHT
+        },
+    )
+}
+
+fn undo_path_row(path: &str) -> adw::ActionRow {
+    let subtitle = undo_path_subtitle(path);
+    let row = adw::ActionRow::builder()
+        .title(undo_path_basename(path))
+        .subtitle(&subtitle)
+        .title_selectable(true)
+        .subtitle_selectable(true)
+        .use_markup(false)
+        .activatable(false)
+        .tooltip_text(path)
+        .build();
+    let icon = change_file_icon(path);
+    icon.set_valign(gtk::Align::Center);
+    row.add_prefix(&icon);
+    row
+}
+
+fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let heading = gtk::Label::builder()
+        .label(title)
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    if paths.is_empty() {
+        let empty = adw::ActionRow::builder()
+            .title("No file list")
+            .use_markup(false)
+            .activatable(false)
+            .build();
+        list.append(&empty);
+    } else {
+        for path in paths {
+            list.append(&undo_path_row(path));
+        }
+    }
+    let min_height = (paths.len() as i32 * 36).clamp(36, 108);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .min_content_height(min_height.min(max_height))
+        .max_content_height(max_height)
+        .hexpand(true)
+        .child(&list)
+        .build();
+    wrap.append(&heading);
+    wrap.append(&scroll);
+    wrap
+}
+
+fn undo_last_commit_extra(preview: &git::SoftUndoPreview, list_max_height: i32) -> gtk::Box {
+    let extra = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    extra.set_hexpand(true);
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let id = gtk::Label::builder()
+        .label(&preview.short_id)
+        .selectable(true)
+        .valign(gtk::Align::Center)
+        .css_classes(["caption", "dim-label", "monospace"])
+        .build();
+    let subject = gtk::Label::builder()
+        .label(&preview.subject)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .selectable(true)
+        .css_classes(["heading"])
+        .build();
+    head.append(&id);
+    head.append(&subject);
+    extra.append(&head);
+    extra.append(&undo_path_list("Files", &preview.paths, list_max_height));
+    if !preview.conflicting_paths.is_empty() {
+        extra.append(&undo_path_list(
+            "Stash",
+            &preview.conflicting_paths,
+            list_max_height.min(120),
+        ));
+    }
+    extra
 }
 
 pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
@@ -1402,10 +1518,18 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
         return;
     };
     let preview = git::load_soft_undo_preview(&repo).ok();
+    let (host_w, host_h) = undo_dialog_host_size(trigger);
+    let width = undo_dialog_width(host_w);
+    let list_max = undo_file_list_max_height(undo_dialog_height(host_h));
     let dialog = adw::AlertDialog::builder()
         .heading(undo_last_commit_heading())
         .body(undo_last_commit_body(preview.as_ref()))
+        .content_width(width)
+        .follows_content_size(true)
         .build();
+    if let Some(preview) = preview.as_ref() {
+        dialog.set_extra_child(Some(&undo_last_commit_extra(preview, list_max)));
+    }
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("undo", "Undo");
     dialog.set_response_appearance("undo", adw::ResponseAppearance::Suggested);
@@ -3285,11 +3409,12 @@ mod discard_copy_tests {
         assert_eq!(undo_last_commit_heading(), "Undo the last commit?");
         let generic = undo_last_commit_body(None);
         assert!(generic.contains("staged"));
-        assert!(generic.contains("not been pushed"));
-        assert!(generic.contains("After Undo"));
         assert!(generic.contains("composer"));
-        assert!(generic.contains("stashed"));
+        assert!(generic.contains("unpublished"));
+        assert!(!generic.contains("stashed"));
+        assert!(!generic.contains("After Undo"));
         assert!(!generic.contains("index"));
+        assert!(!generic.contains('\n'));
         let preview = git::SoftUndoPreview {
             short_id: "abc1234".into(),
             subject: "add extra".into(),
@@ -3298,13 +3423,25 @@ mod discard_copy_tests {
             conflicting_paths: vec!["extra.txt".into()],
         };
         let named = undo_last_commit_body(Some(&preview));
-        assert!(named.contains("abc1234"));
-        assert!(named.contains("add extra"));
-        assert!(named.contains("extra.txt"));
-        assert!(named.contains("src/main.rs"));
-        assert!(named.contains("will be stashed"));
-        assert!(named.contains("After Undo"));
+        assert!(named.contains("staged"));
         assert!(named.contains("composer"));
+        assert!(named.contains("will be stashed"));
+        assert!(!named.contains("abc1234"));
+        assert!(!named.contains("extra.txt"));
+        assert!(!named.contains("After Undo"));
         assert!(!named.contains("index"));
+        assert_eq!(undo_path_basename("src/main.rs"), "main.rs");
+        assert_eq!(undo_path_subtitle("src/main.rs"), "src");
+        assert_eq!(undo_path_basename("extra.txt"), "extra.txt");
+        assert_eq!(undo_path_subtitle("extra.txt"), "");
+        assert_eq!(undo_path_subtitle("a/b/c.rs"), "a/b");
+        assert_eq!(undo_dialog_width(1120), 480);
+        assert!(undo_dialog_width(400) < 400);
+        assert!(undo_dialog_width(200) <= 200);
+        assert_eq!(undo_dialog_width(200), 152);
+        assert_eq!(undo_dialog_height(640), 420);
+        assert!(undo_dialog_height(300) < 300);
+        assert!(undo_file_list_max_height(420) <= 240);
+        assert!(undo_file_list_max_height(220) >= 96);
     }
 }
