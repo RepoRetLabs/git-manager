@@ -1348,16 +1348,23 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
 }
 
 const UNDO_DIALOG_PREF_WIDTH: i32 = 480;
+const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 640;
 const UNDO_DIALOG_PREF_HEIGHT: i32 = 420;
 const UNDO_DIALOG_MARGIN: i32 = 48;
 const UNDO_DIALOG_FALLBACK_WIDTH: i32 = 1120;
 const UNDO_DIALOG_FALLBACK_HEIGHT: i32 = 640;
 
 /// Preferred dialog width, never larger than the window minus a margin.
+/// Two columns (Files | Stash) use the wider preference.
 #[must_use]
-pub(crate) fn undo_dialog_width(window_width: i32) -> i32 {
+pub(crate) fn undo_dialog_width(window_width: i32, split_lists: bool) -> i32 {
     let inner = window_width.saturating_sub(UNDO_DIALOG_MARGIN).max(1);
-    UNDO_DIALOG_PREF_WIDTH.min(inner)
+    let pref = if split_lists {
+        UNDO_DIALOG_PREF_WIDTH_SPLIT
+    } else {
+        UNDO_DIALOG_PREF_WIDTH
+    };
+    pref.min(inner)
 }
 
 /// Preferred dialog height, never larger than the window minus a margin.
@@ -1382,6 +1389,7 @@ pub(crate) fn undo_path_basename(path: &str) -> String {
         .to_string()
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn undo_path_subtitle(path: &str) -> String {
     Path::new(path)
@@ -1426,25 +1434,30 @@ fn undo_dialog_host_size(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
     )
 }
 
-fn undo_path_row(path: &str) -> adw::ActionRow {
-    let subtitle = undo_path_subtitle(path);
-    let row = adw::ActionRow::builder()
-        .title(undo_path_basename(path))
-        .subtitle(&subtitle)
-        .title_selectable(true)
-        .subtitle_selectable(true)
-        .use_markup(false)
-        .activatable(false)
+fn undo_path_row(path: &str) -> gtk::ListBoxRow {
+    let name = gtk::Label::builder()
+        .label(undo_path_basename(path))
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
         .tooltip_text(path)
+        .css_classes(["commit-file-name"])
         .build();
-    let icon = change_file_icon(path);
-    icon.set_valign(gtk::Align::Center);
-    row.add_prefix(&icon);
-    row
+    let box_ = change_row_box();
+    box_.append(&change_file_icon(path));
+    box_.append(&name);
+    gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(false)
+        .selectable(false)
+        .tooltip_text(path)
+        .css_classes(["commit-file"])
+        .build()
 }
 
 fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    wrap.set_hexpand(true);
     let heading = gtk::Label::builder()
         .label(title)
         .halign(gtk::Align::Start)
@@ -1452,21 +1465,32 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
         .build();
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .show_separators(false)
+        .css_classes(["history-list", "repo-tree", "changes-files"])
         .build();
     if paths.is_empty() {
-        let empty = adw::ActionRow::builder()
-            .title("No file list")
-            .use_markup(false)
-            .activatable(false)
+        let empty = gtk::Label::builder()
+            .label("No files")
+            .xalign(0.0)
+            .css_classes(["dim-label", "caption"])
             .build();
-        list.append(&empty);
+        let box_ = change_row_box();
+        box_.append(&empty);
+        list.append(
+            &gtk::ListBoxRow::builder()
+                .child(&box_)
+                .activatable(false)
+                .selectable(false)
+                .css_classes(["commit-file"])
+                .build(),
+        );
     } else {
         for path in paths {
             list.append(&undo_path_row(path));
         }
     }
-    let min_height = (paths.len() as i32 * 36).clamp(36, 108);
+    let row_h = CHANGE_ICON_PX + CHANGE_ROW_Y_PAD * 2;
+    let min_height = (paths.len().max(1) as i32 * row_h).clamp(row_h, row_h * 4);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -1474,6 +1498,8 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
         .min_content_height(min_height.min(max_height))
         .max_content_height(max_height)
         .hexpand(true)
+        .vexpand(true)
+        .css_classes(["history-scroll"])
         .child(&list)
         .build();
     wrap.append(&heading);
@@ -1481,34 +1507,70 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
     wrap
 }
 
-fn undo_last_commit_extra(preview: &git::SoftUndoPreview, list_max_height: i32) -> gtk::Box {
-    let extra = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    extra.set_hexpand(true);
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
+    let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let id = gtk::Label::builder()
         .label(&preview.short_id)
         .selectable(true)
-        .valign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
         .css_classes(["caption", "dim-label", "monospace"])
         .build();
+    wrap.append(&id);
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("changes-composer-card");
     let subject = gtk::Label::builder()
         .label(&preview.subject)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
-        .hexpand(true)
         .selectable(true)
-        .css_classes(["heading"])
+        .margin_start(4)
+        .margin_end(4)
+        .margin_top(4)
+        .margin_bottom(2)
+        .css_classes(["changes-composer-field"])
         .build();
-    head.append(&id);
-    head.append(&subject);
-    extra.append(&head);
-    extra.append(&undo_path_list("Files", &preview.paths, list_max_height));
-    if !preview.conflicting_paths.is_empty() {
-        extra.append(&undo_path_list(
+    card.append(&subject);
+    if !preview.body.is_empty() {
+        let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+        sep.add_css_class("changes-composer-sep");
+        card.append(&sep);
+        let body = gtk::Label::builder()
+            .label(&preview.body)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .xalign(0.0)
+            .selectable(true)
+            .margin_start(4)
+            .margin_end(4)
+            .margin_top(2)
+            .margin_bottom(4)
+            .css_classes(["changes-composer-field"])
+            .build();
+        card.append(&body);
+    }
+    wrap.append(&card);
+    wrap
+}
+
+fn undo_last_commit_extra(preview: &git::SoftUndoPreview, list_max_height: i32) -> gtk::Box {
+    let extra = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    extra.set_hexpand(true);
+    extra.append(&undo_message_snapshot(preview));
+    let files = undo_path_list("Files", &preview.paths, list_max_height);
+    if preview.conflicting_paths.is_empty() {
+        extra.append(&files);
+    } else {
+        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        columns.set_hexpand(true);
+        columns.set_homogeneous(true);
+        columns.append(&files);
+        columns.append(&undo_path_list(
             "Stash",
             &preview.conflicting_paths,
-            list_max_height.min(120),
+            list_max_height,
         ));
+        extra.append(&columns);
     }
     extra
 }
@@ -1519,7 +1581,10 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
     };
     let preview = git::load_soft_undo_preview(&repo).ok();
     let (host_w, host_h) = undo_dialog_host_size(trigger);
-    let width = undo_dialog_width(host_w);
+    let split_lists = preview
+        .as_ref()
+        .is_some_and(|preview| !preview.conflicting_paths.is_empty());
+    let width = undo_dialog_width(host_w, split_lists);
     let list_max = undo_file_list_max_height(undo_dialog_height(host_h));
     let dialog = adw::AlertDialog::builder()
         .heading(undo_last_commit_heading())
@@ -3435,10 +3500,11 @@ mod discard_copy_tests {
         assert_eq!(undo_path_basename("extra.txt"), "extra.txt");
         assert_eq!(undo_path_subtitle("extra.txt"), "");
         assert_eq!(undo_path_subtitle("a/b/c.rs"), "a/b");
-        assert_eq!(undo_dialog_width(1120), 480);
-        assert!(undo_dialog_width(400) < 400);
-        assert!(undo_dialog_width(200) <= 200);
-        assert_eq!(undo_dialog_width(200), 152);
+        assert_eq!(undo_dialog_width(1120, false), 480);
+        assert_eq!(undo_dialog_width(1120, true), 640);
+        assert!(undo_dialog_width(400, true) < 400);
+        assert!(undo_dialog_width(200, false) <= 200);
+        assert_eq!(undo_dialog_width(200, false), 152);
         assert_eq!(undo_dialog_height(640), 420);
         assert!(undo_dialog_height(300) < 300);
         assert!(undo_file_list_max_height(420) <= 240);

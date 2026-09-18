@@ -1492,6 +1492,18 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(dialog.contains("follows_content_size"));
     assert!(dialog.contains("Stashed"));
     assert!(dialog.contains("reload_history_scope"));
+    assert!(WINDOW.contains("fn undo_message_snapshot"));
+    assert!(WINDOW.contains("changes-composer-card"));
+    assert!(WINDOW.contains("changes-files"));
+    let extra = WINDOW
+        .find("fn undo_last_commit_extra")
+        .expect("undo_last_commit_extra");
+    let extra_body = &WINDOW[extra..extra + 900];
+    assert!(extra_body.contains("Orientation::Horizontal"));
+    assert!(extra_body.contains("undo_message_snapshot"));
+    assert!(extra_body.contains("\"Stash\""));
+    assert!(!extra_body.contains("ActionRow"));
+    assert!(!extra_body.contains("undo_path_subtitle"));
     assert!(!dialog.contains("Restore this commit?"));
     assert!(!dialog.contains("git::restore_branch_to_commit"));
     let history = WINDOW
