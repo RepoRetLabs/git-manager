@@ -57,7 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- GitHub tab **Undo last commit** confirm dialog shows a commit-message snapshot, Files and Stash lists side by side when both apply, and GitHub-tab file row chrome (basename only). It grows with content and stays smaller than the window.
+- GitHub tab **Undo last commit** confirm dialog puts Files and Stash to the right of the commit-message snapshot (side by side when both apply), with wider file lists. File rows match GitHub (basename only). It stays smaller than the window.
 - GitHub tab **Undo last commit** stashes uncommitted edits that overlap the undone commit’s files, then puts that commit’s subject and comment back in the composer. Files from the undone commit stay staged. Other dirty files stay. Merge conflicts still block undo.
 - Stashed vs Latest no longer shows **Cancel** next to **Keep**. Leave the compare with Unstash, Keep, another listed file, toggling Stashed files, or Escape.
 - GitHub **Stash all** and row **Stash this file** stash on the button. There is no confirmation dialog. Unstash and Delete stay confirmed.

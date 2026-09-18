@@ -1347,15 +1347,17 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
     "Undo the last commit?"
 }
 
-const UNDO_DIALOG_PREF_WIDTH: i32 = 480;
-const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 640;
+const UNDO_DIALOG_PREF_WIDTH: i32 = 720;
+const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 960;
 const UNDO_DIALOG_PREF_HEIGHT: i32 = 420;
 const UNDO_DIALOG_MARGIN: i32 = 48;
 const UNDO_DIALOG_FALLBACK_WIDTH: i32 = 1120;
 const UNDO_DIALOG_FALLBACK_HEIGHT: i32 = 640;
+const UNDO_MESSAGE_WIDTH: i32 = 260;
+const UNDO_LIST_MIN_WIDTH: i32 = 280;
 
 /// Preferred dialog width, never larger than the window minus a margin.
-/// Two columns (Files | Stash) use the wider preference.
+/// Message + Files, or message + Files | Stash, uses the matching preference.
 #[must_use]
 pub(crate) fn undo_dialog_width(window_width: i32, split_lists: bool) -> i32 {
     let inner = window_width.saturating_sub(UNDO_DIALOG_MARGIN).max(1);
@@ -1365,6 +1367,11 @@ pub(crate) fn undo_dialog_width(window_width: i32, split_lists: bool) -> i32 {
         UNDO_DIALOG_PREF_WIDTH
     };
     pref.min(inner)
+}
+
+#[must_use]
+pub(crate) fn undo_list_min_width() -> i32 {
+    UNDO_LIST_MIN_WIDTH
 }
 
 /// Preferred dialog height, never larger than the window minus a margin.
@@ -1495,6 +1502,7 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .propagate_natural_height(true)
+        .min_content_width(UNDO_LIST_MIN_WIDTH)
         .min_content_height(min_height.min(max_height))
         .max_content_height(max_height)
         .hexpand(true)
@@ -1509,6 +1517,8 @@ fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
 
 fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    wrap.set_hexpand(false);
+    wrap.set_size_request(UNDO_MESSAGE_WIDTH, -1);
     let id = gtk::Label::builder()
         .label(&preview.short_id)
         .selectable(true)
@@ -1554,7 +1564,7 @@ fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
 }
 
 fn undo_last_commit_extra(preview: &git::SoftUndoPreview, list_max_height: i32) -> gtk::Box {
-    let extra = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let extra = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     extra.set_hexpand(true);
     extra.append(&undo_message_snapshot(preview));
     let files = undo_path_list("Files", &preview.paths, list_max_height);
@@ -3500,8 +3510,9 @@ mod discard_copy_tests {
         assert_eq!(undo_path_basename("extra.txt"), "extra.txt");
         assert_eq!(undo_path_subtitle("extra.txt"), "");
         assert_eq!(undo_path_subtitle("a/b/c.rs"), "a/b");
-        assert_eq!(undo_dialog_width(1120, false), 480);
-        assert_eq!(undo_dialog_width(1120, true), 640);
+        assert_eq!(undo_dialog_width(1120, false), 720);
+        assert_eq!(undo_dialog_width(1120, true), 960);
+        assert_eq!(undo_list_min_width(), 280);
         assert!(undo_dialog_width(400, true) < 400);
         assert!(undo_dialog_width(200, false) <= 200);
         assert_eq!(undo_dialog_width(200, false), 152);
