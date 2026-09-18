@@ -138,36 +138,66 @@ pub fn stash_save_path(
     file: &Path,
     message: &str,
 ) -> Result<String, git2::Error> {
+    stash_save_paths(repo_path, &[file], message)
+}
+
+/// Save the given status paths as **one** stash. Other staged files stay
+/// staged. Other unstaged tracked files stay. Untracked files other than
+/// `files` stay.
+pub fn stash_save_paths(
+    repo_path: &Path,
+    files: &[&Path],
+    message: &str,
+) -> Result<String, git2::Error> {
+    if files.is_empty() {
+        return Err(git2::Error::from_str("nothing to stash"));
+    }
     let mut repo = open_worktree(repo_path)?;
     if repo.index()?.has_conflicts() {
         return Err(git2::Error::from_str("index has conflicts"));
     }
-    let rel = worktree_rel(&repo, file)?;
-    if rel
-        .components()
-        .any(|component| component.as_os_str() == ".git")
-    {
-        return Err(git2::Error::from_str("invalid path"));
+    let mut rels = Vec::new();
+    for file in files {
+        let rel = worktree_rel(&repo, file)?;
+        if rel
+            .components()
+            .any(|component| component.as_os_str() == ".git")
+        {
+            return Err(git2::Error::from_str("invalid path"));
+        }
+        if !rels.contains(&rel) {
+            rels.push(rel);
+        }
     }
     let status = load_status(repo_path)?;
-    let entry = status
-        .entries
-        .iter()
-        .find(|entry| Path::new(&entry.path) == rel.as_path())
-        .ok_or_else(|| git2::Error::from_str("nothing to stash"))?;
-    if entry.staged == Some(StatusKind::Conflicted)
-        || entry.unstaged == Some(StatusKind::Conflicted)
-    {
-        return Err(git2::Error::from_str("path is conflicted"));
+    for rel in &rels {
+        let entry = status
+            .entries
+            .iter()
+            .find(|entry| Path::new(&entry.path) == rel.as_path())
+            .ok_or_else(|| git2::Error::from_str("nothing to stash"))?;
+        if entry.staged == Some(StatusKind::Conflicted)
+            || entry.unstaged == Some(StatusKind::Conflicted)
+        {
+            return Err(git2::Error::from_str("path is conflicted"));
+        }
     }
-    let parked = park_unstaged_except(&repo, &status, Some(rel.as_path()))?;
-    let others = snapshot_other_staged(&repo, &status, rel.as_path())?;
+    let skip: Vec<&Path> = rels.iter().map(PathBuf::as_path).collect();
+    let parked = park_unstaged_except(&repo, &status, &skip)?;
+    let others = snapshot_other_staged(&repo, &status, &skip)?;
     for other in &others {
         unstage_path(repo_path, &other.rel)?;
         checkout_head_path(&repo, &other.rel)?;
     }
-    if entry.staged.is_none() {
-        stage_path(repo_path, &rel)?;
+    for rel in &rels {
+        let staged = status
+            .entries
+            .iter()
+            .find(|entry| Path::new(&entry.path) == rel.as_path())
+            .and_then(|entry| entry.staged);
+        if staged.is_none() {
+            stage_path(repo_path, rel)?;
+        }
     }
     let sig = repo.signature()?;
     let trimmed = message.trim();
@@ -745,13 +775,13 @@ fn park_unstaged_only(
     repo: &git2::Repository,
     status: &WorktreeStatus,
 ) -> Result<Vec<ParkedFile>, git2::Error> {
-    park_unstaged_except(repo, status, None)
+    park_unstaged_except(repo, status, &[])
 }
 
 fn park_unstaged_except(
     repo: &git2::Repository,
     status: &WorktreeStatus,
-    skip: Option<&Path>,
+    skip: &[&Path],
 ) -> Result<Vec<ParkedFile>, git2::Error> {
     let workdir = repo
         .workdir()
@@ -766,7 +796,7 @@ fn park_unstaged_except(
             Some(_) => {}
         }
         let rel = PathBuf::from(&entry.path);
-        if skip == Some(rel.as_path()) {
+        if skip.contains(&rel.as_path()) {
             continue;
         }
         let abs = workdir.join(&rel);
@@ -792,7 +822,7 @@ struct OtherStaged {
 fn snapshot_other_staged(
     repo: &git2::Repository,
     status: &WorktreeStatus,
-    skip: &Path,
+    skip: &[&Path],
 ) -> Result<Vec<OtherStaged>, git2::Error> {
     let workdir = repo
         .workdir()
@@ -804,7 +834,7 @@ fn snapshot_other_staged(
             continue;
         }
         let rel = PathBuf::from(&entry.path);
-        if rel.as_path() == skip {
+        if skip.contains(&rel.as_path()) {
             continue;
         }
         let Some(slot) = index.get_path(&rel, 0) else {

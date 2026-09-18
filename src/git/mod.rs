@@ -29,7 +29,9 @@
 //! edits stay separate; [`stage_hunk`],
 //! [`unstage_hunk`], and [`discard_hunk`] apply one hunk as data.
 //! [`list_stashes`] lists git2 stashes; [`stash_save`] stashes staged
-//! paths only; [`stash_save_path`] stashes one status path; [`load_stash_file_sides`] previews a stash path;
+//! paths only; [`stash_save_path`] stashes one status path;
+//! [`stash_save_paths`] stashes those status paths as one stash;
+//! [`load_stash_file_sides`] previews a stash path;
 //! [`stash_pop`] and [`stash_drop`] apply or remove one stash;
 //! [`stash_drop_path`] removes one jailed path from a stash (siblings stay).
 //! [`inspect_stash_pop`] compares stash blobs to the worktree; identical
@@ -47,8 +49,9 @@
 //! [`load_soft_undo_preview`] names the tip a soft undo would move off
 //! (short id, subject, comment, paths).
 //! [`soft_undo_last_commit`] moves HEAD to the first parent and keeps the
-//! undone tree staged (unpublished tips only). It returns that preview so the
-//! GitHub composer can restore the message.
+//! undone tree staged (unpublished tips only). Uncommitted edits that overlap
+//! those paths are stashed first. It returns that preview so the GitHub
+//! composer can restore the message.
 
 mod align;
 mod commit;

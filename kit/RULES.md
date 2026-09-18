@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification verify rows, and kit baseline. Domain modules stay under kit/rules/."
-version: "2.7.116"
+version: "2.7.117"
 status: current
 audience:
   - developers
@@ -166,8 +166,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Worktree discard leaf | `src/git/discard.rs` — unstaged worktree restore from the index (no index write) |
 | File restore leaf | `src/git/file_restore.rs` — copy blob at commit onto jailed worktree (unstaged) |
 | Hunk leaf | `src/git/hunk.rs` — git2 hunk list; stage, unstage, and discard one hunk |
-| Stash leaf | `src/git/stash.rs` — git2 stash save (staged paths only), list, pop, drop, and one-path unstash |
-| Reset leaf | `src/git/reset.rs` — soft undo last unpublished commit (preview includes subject and comment) |
+| Stash leaf | `src/git/stash.rs` — git2 stash save (staged paths only), list, pop, drop, one-path unstash, and many-path save as one stash |
+| Reset leaf | `src/git/reset.rs` — soft undo last unpublished commit (preview includes subject and comment; overlapping uncommitted paths are stashed) |
 | Meson / data / build helpers | `meson.build` · `data/` · `src/build/` |
 | Cargo libgit2 policy | `.cargo/config.toml` — `LIBGIT2_NO_VENDOR=1` (distro libgit2; no vendored TLS) |
 | Desktop / GSettings / metainfo / icons | `data/io.github.gitmanager.GitManager.*` (desktop, gschema, metainfo); hicolor app icons and vendored Adwaita symbolics under `data/icons/` |
@@ -345,6 +345,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.117 | Reset leaf stashes overlapping uncommitted paths on soft undo (2026-09-17) |
 | 2.7.116 | Reset leaf preview includes undone subject and comment (2026-09-17) |
 | 2.7.115 | Files-tab map rows; stash save staged-only (2026-09-16) |
 | 2.7.114 | Stash leaf one-path unstash (2026-09-16) |

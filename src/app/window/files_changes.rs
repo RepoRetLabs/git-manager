@@ -1372,6 +1372,18 @@ pub(crate) fn undo_last_commit_body(preview: Option<&git::SoftUndoPreview>) -> S
                 body.push_str(&format!("• and {more} more\n"));
             }
         }
+        if !preview.conflicting_paths.is_empty() {
+            body.push_str("\nUncommitted edits on these files will be stashed:\n");
+            for path in preview.conflicting_paths.iter().take(UNDO_FILE_LIST_CAP) {
+                body.push_str("• ");
+                body.push_str(path);
+                body.push('\n');
+            }
+            if preview.conflicting_paths.len() > UNDO_FILE_LIST_CAP {
+                let more = preview.conflicting_paths.len() - UNDO_FILE_LIST_CAP;
+                body.push_str(&format!("• and {more} more\n"));
+            }
+        }
         body.push('\n');
     }
     body.push_str(
@@ -1379,6 +1391,7 @@ pub(crate) fn undo_last_commit_body(preview: Option<&git::SoftUndoPreview>) -> S
          • That commit is no longer the latest on this branch\n\
          • These files stay staged so you can edit and commit again\n\
          • The commit subject and comment return to the composer\n\
+         • Uncommitted edits on those files are stashed\n\
          • This only works if that commit has not been pushed",
     );
     body
@@ -1415,6 +1428,12 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
                             &preview.subject,
                             &preview.body,
                         );
+                        if !preview.conflicting_paths.is_empty() {
+                            let n = preview.conflicting_paths.len();
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Stashed {n} overlapping file(s)."
+                            )));
+                        }
                         refresh_changes(&reload);
                         reload_history_scope(&repo, &reload);
                     }
@@ -3269,18 +3288,21 @@ mod discard_copy_tests {
         assert!(generic.contains("not been pushed"));
         assert!(generic.contains("After Undo"));
         assert!(generic.contains("composer"));
+        assert!(generic.contains("stashed"));
         assert!(!generic.contains("index"));
         let preview = git::SoftUndoPreview {
             short_id: "abc1234".into(),
             subject: "add extra".into(),
             body: "why we added it".into(),
             paths: vec!["extra.txt".into(), "src/main.rs".into()],
+            conflicting_paths: vec!["extra.txt".into()],
         };
         let named = undo_last_commit_body(Some(&preview));
         assert!(named.contains("abc1234"));
         assert!(named.contains("add extra"));
         assert!(named.contains("extra.txt"));
         assert!(named.contains("src/main.rs"));
+        assert!(named.contains("will be stashed"));
         assert!(named.contains("After Undo"));
         assert!(named.contains("composer"));
         assert!(!named.contains("index"));

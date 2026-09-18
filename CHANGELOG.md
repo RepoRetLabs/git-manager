@@ -57,7 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- GitHub tab **Undo last commit** puts the undone commit’s subject and comment back in the composer so you can keep editing. Files still stay staged.
+- GitHub tab **Undo last commit** stashes uncommitted edits that overlap the undone commit’s files, then puts that commit’s subject and comment back in the composer. Files from the undone commit stay staged. Other dirty files stay. Merge conflicts still block undo.
 - Stashed vs Latest no longer shows **Cancel** next to **Keep**. Leave the compare with Unstash, Keep, another listed file, toggling Stashed files, or Escape.
 - GitHub **Stash all** and row **Stash this file** stash on the button. There is no confirmation dialog. Unstash and Delete stay confirmed.
 - Stashed files is a stack page that does not include the commit composer. After the last Keep or Unstash all, an empty stash list returns to GitHub Unstaged/Staged. Browse refresh re-highlights the selected stash file instead of skipping the whole list.

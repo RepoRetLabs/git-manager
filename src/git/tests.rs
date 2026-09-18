@@ -2693,6 +2693,38 @@ fn stash_save_path_unstaged_leaves_other_staged() {
 }
 
 #[test]
+fn stash_save_paths_one_stash_leaves_other_staged() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("keep.txt"), "keep-staged\n").expect("keep");
+    stage_path(tmp.path(), Path::new("keep.txt")).expect("stage keep");
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("note");
+    std::fs::write(tmp.path().join("extra.txt"), "extra\n").expect("extra");
+    stash_save_paths(
+        tmp.path(),
+        &[Path::new("note.txt"), Path::new("extra.txt")],
+        "two files",
+    )
+    .expect("stash paths");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.path == "note.txt"));
+    assert!(!status.entries.iter().any(|entry| entry.path == "extra.txt"));
+    let keep = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "keep.txt")
+        .expect("keep still staged");
+    assert!(keep.staged.is_some());
+    let listed = list_stashes(tmp.path()).expect("list");
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].paths.iter().any(|path| path == "note.txt"));
+    assert!(listed[0].paths.iter().any(|path| path == "extra.txt"));
+    assert!(!listed[0].paths.iter().any(|path| path == "keep.txt"));
+}
+
+#[test]
 fn stash_pop_restores_and_drop_shortens() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
@@ -3267,6 +3299,7 @@ fn t19_soft_undo_keeps_index_and_worktree() {
     assert_eq!(preview.subject, "add extra");
     assert_eq!(preview.body, "why we added it");
     assert!(preview.paths.iter().any(|path| path == "extra.txt"));
+    assert!(preview.conflicting_paths.is_empty());
     assert!(!preview.short_id.is_empty());
 
     let undone = soft_undo_last_commit(tmp.path()).expect("undo");
@@ -3295,6 +3328,58 @@ fn t19_soft_undo_keeps_index_and_worktree() {
         fs::read(tmp.path().join("extra.txt")).expect("worktree"),
         b"new\n"
     );
+    assert!(list_stashes(tmp.path()).expect("stashes").is_empty());
+}
+
+#[test]
+fn soft_undo_stashes_overlapping_uncommitted_edits() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    stage_path(tmp.path(), Path::new("extra.txt")).expect("stage");
+    commit_index(tmp.path(), "add extra").expect("commit");
+    std::fs::write(tmp.path().join("extra.txt"), "later\n").expect("dirty extra");
+    std::fs::write(tmp.path().join("other.txt"), "keep\n").expect("other");
+
+    let preview = load_soft_undo_preview(tmp.path()).expect("preview");
+    assert_eq!(preview.conflicting_paths, vec!["extra.txt".to_string()]);
+    assert!(preview.paths.iter().any(|path| path == "extra.txt"));
+
+    let undone = soft_undo_last_commit(tmp.path()).expect("undo");
+    assert_eq!(undone.conflicting_paths, vec!["extra.txt".to_string()]);
+
+    let status = load_status(tmp.path()).expect("status");
+    let extra = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "extra.txt")
+        .expect("extra staged");
+    assert_eq!(extra.staged, Some(StatusKind::Added));
+    assert_eq!(extra.unstaged, None);
+    assert_eq!(
+        fs::read(tmp.path().join("extra.txt")).expect("worktree"),
+        b"new\n"
+    );
+    let other = status
+        .entries
+        .iter()
+        .find(|entry| entry.path == "other.txt")
+        .expect("other stays");
+    assert_eq!(other.unstaged, Some(StatusKind::Untracked));
+    assert_eq!(
+        fs::read(tmp.path().join("other.txt")).expect("other bytes"),
+        b"keep\n"
+    );
+
+    let listed = list_stashes(tmp.path()).expect("stashes");
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].message.contains("Undo last commit"));
+    assert!(listed[0].paths.iter().any(|path| path == "extra.txt"));
+    assert!(!listed[0].paths.iter().any(|path| path == "other.txt"));
+    let sides = load_stash_file_sides(tmp.path(), 0, "extra.txt").expect("stash sides");
+    assert_eq!(sides.new_text.as_deref(), Some("later\n"));
 }
 
 #[test]
@@ -3401,5 +3486,6 @@ fn t22_reset_leaf_is_not_restore_hard() {
     assert!(!RESET.contains("fetch"));
     assert!(!RESET.contains("commit_index"));
     assert!(!RESET.contains("set_head"));
+    assert!(RESET.contains("stash_save_paths"));
     assert!(RESTORE.contains("ResetType::Hard"));
 }

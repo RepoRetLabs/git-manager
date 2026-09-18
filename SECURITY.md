@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
-description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes (including Files-tab confirmed copy of a Versions blob into the current worktree file, GitHub-tab confirmed soft undo of the last unpublished commit, GitHub-tab stash save on the Stash control with no second dialog, confirmed stash pop, one-path stash drop that leaves sibling stash files, and one-path unstash that leaves sibling stash files). Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.74"
+description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes (including Files-tab confirmed copy of a Versions blob into the current worktree file, GitHub-tab confirmed soft undo of the last unpublished commit which may stash overlapping uncommitted files, GitHub-tab stash save on the Stash control with no second dialog, confirmed stash pop, one-path stash drop that leaves sibling stash files, and one-path unstash that leaves sibling stash files). Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
+version: "0.1.75"
 status: current
 audience:
   - security
@@ -13,7 +13,7 @@ related:
   - kit/rules/security.md
   - kit/RULES.md
   - certification/README.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-17"
 ---
 
 # Git Manager — Security & Execution Notes
@@ -55,7 +55,7 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
 | **Network** | Open, tab enter, Ctrl+O **open**, timers, and FileMonitor **must not** open sockets. GitHub HTTP is explicit (Sign in, first **expand** of the Ctrl+O GitHub group, Refresh, clone, create, PR/issue list). Fetch/Push/Pull are explicit menu actions. No JWT / App private key. Allowlisted browser URLs only (`https://github.com/settings/apps`, `/pull/{n}`, `/issues/{n}`). |
 | **Secrets / identity** | Never store tokens in GSettings, XDG, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
-| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Files-tab confirmed copy of a Versions blob into the current worktree file (unstaged; not History Restore), GitHub-tab discard unstaged (worktree ← index, or unlink untracked), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab confirmed soft undo of the last unpublished commit (files stay staged; not History Restore), Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. GitHub-tab **Stash all** and **Stash this file** write on the control (no second dialog; staged paths only). Stash pop (duplicate paths keep newest unless the user picks current/stashed/review each), one-path unstash (writes that jailed path only; drops the stash when it was the last remaining file), and one-path stash drop (siblings stay; last path drops that stash) are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
+| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Files-tab confirmed copy of a Versions blob into the current worktree file (unstaged; not History Restore), GitHub-tab discard unstaged (worktree ← index, or unlink untracked), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab confirmed soft undo of the last unpublished commit (files stay staged; overlapping uncommitted files on those paths are stashed first; not History Restore), Initiate Git, clone, create-repo, Push, and Pull are **confirmed**. GitHub-tab **Stash all** and **Stash this file** write on the control (no second dialog; staged paths only). Stash pop (duplicate paths keep newest unless the user picks current/stashed/review each), one-path unstash (writes that jailed path only; drops the stash when it was the last remaining file), and one-path stash drop (siblings stay; last path drops that stash) are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
 | **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. Closing a tab ends that PTY (confirmed if a command is running; not `kill`). Busy/idle is **UI-only**. Probe is read-only on the app PTY master (`TIOCGPGRP`) and `/proc/<pid>/` for that shell’s descendant tree (numeric pids 2..=PID_MAX, size-capped reads). No `kill`, no `/proc` exec, no cmdline execution. Grok turn = argv basename `systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`. Task-complete notice is the repo basename only (no cmdline); sound is `/usr/share/sounds/freedesktop/stereo/complete.oga` if present. |
 | **Untrusted content** | Messages, diffs, conflict text, and markdown preview are **data**. GtkSourceView / GTK widgets — **not WebKit**. No `javascript:` / `data:`. gitdir files are path resolve only. |
@@ -101,6 +101,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.75 | Writes: confirmed GitHub-tab soft undo may stash overlapping uncommitted files (2026-09-17) |
 | 0.1.74 | Writes: confirmed one-path stash drop leaves sibling stash blobs (2026-09-16) |
 | 0.1.73 | Writes: GitHub-tab stash save runs on the Stash control (no second dialog) (2026-09-16) |
 | 0.1.72 | Writes: one-path unstash leaves sibling stash blobs (2026-09-16) |

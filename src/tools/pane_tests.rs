@@ -1485,6 +1485,8 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(dialog.contains("set_composer_message"));
     assert!(dialog.contains("preview.subject"));
     assert!(dialog.contains("preview.body"));
+    assert!(dialog.contains("preview.conflicting_paths"));
+    assert!(dialog.contains("Stashed"));
     assert!(dialog.contains("reload_history_scope"));
     assert!(!dialog.contains("Restore this commit?"));
     assert!(!dialog.contains("git::restore_branch_to_commit"));
