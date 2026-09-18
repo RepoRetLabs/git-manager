@@ -94,7 +94,8 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     if view.tab == workdir::RepoTab::History {
         if let Some(commit) = view.history_commit {
             if view.history_file.is_some() {
-                if let Some(expander) = reload.expanders.borrow().get(commit) {
+                history_ensure_visible(reload, commit);
+                if let Some(expander) = history_expander_at(reload, commit) {
                     expander.set_expanded(true);
                 }
             }

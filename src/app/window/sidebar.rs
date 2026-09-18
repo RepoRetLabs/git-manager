@@ -130,11 +130,7 @@ pub(crate) fn sidebar_is_inspecting(reload: &HistoryReload) -> bool {
     sidebar_is_inspecting_state(
         reload.selected_file.borrow().is_some(),
         reload.changes.current.borrow().is_some(),
-        reload
-            .expanders
-            .borrow()
-            .iter()
-            .any(|row| row.is_expanded()),
+        reload.history_open.get().is_some(),
         reload.history_cursor.get().is_some() || reload.history_nav_fresh.get(),
     )
 }
@@ -399,6 +395,104 @@ pub(crate) fn history_nav_items_from(expanded: &[bool], files: &[usize]) -> Vec<
         }
     }
     out
+}
+
+#[must_use]
+pub(crate) fn history_flat_len(stored_len: usize, open: Option<usize>, files: usize) -> usize {
+    stored_len.saturating_add(if open.is_some() { files } else { 0 })
+}
+
+#[must_use]
+pub(crate) fn history_flat_index(
+    stored_len: usize,
+    open: Option<usize>,
+    files: usize,
+    cursor: HistoryCursor,
+) -> Option<usize> {
+    if cursor.commit >= stored_len {
+        return None;
+    }
+    let extra = match open {
+        Some(o) if o < cursor.commit => files,
+        _ => 0,
+    };
+    let base = cursor.commit.saturating_add(extra);
+    match cursor.file {
+        None => Some(base),
+        Some(file) if open == Some(cursor.commit) && file < files => Some(base + 1 + file),
+        Some(_) => Some(base),
+    }
+}
+
+#[must_use]
+pub(crate) fn history_cursor_at(
+    stored_len: usize,
+    open: Option<usize>,
+    files: usize,
+    flat: usize,
+) -> Option<HistoryCursor> {
+    let len = history_flat_len(stored_len, open, files);
+    if stored_len == 0 || flat >= len {
+        return None;
+    }
+    match open {
+        Some(o) if o < stored_len => {
+            if flat < o {
+                Some(HistoryCursor {
+                    commit: flat,
+                    file: None,
+                })
+            } else if flat == o {
+                Some(HistoryCursor {
+                    commit: o,
+                    file: None,
+                })
+            } else if flat <= o + files {
+                Some(HistoryCursor {
+                    commit: o,
+                    file: Some(flat - o - 1),
+                })
+            } else {
+                Some(HistoryCursor {
+                    commit: flat - files,
+                    file: None,
+                })
+            }
+        }
+        _ => Some(HistoryCursor {
+            commit: flat,
+            file: None,
+        }),
+    }
+}
+
+#[must_use]
+pub(crate) fn history_cursor_step(
+    stored_len: usize,
+    open: Option<usize>,
+    files: usize,
+    selected: Option<HistoryCursor>,
+    cursor: Option<HistoryCursor>,
+    delta: i32,
+) -> Option<HistoryCursor> {
+    let len = history_flat_len(stored_len, open, files);
+    let selected_i = selected.and_then(|cur| history_flat_index(stored_len, open, files, cur));
+    let cursor_i = cursor.and_then(|cur| history_flat_index(stored_len, open, files, cur));
+    let next = history_step(len, selected_i, cursor_i, delta)?;
+    history_cursor_at(stored_len, open, files, next)
+}
+
+fn history_nav_open_files(reload: &HistoryReload) -> (usize, Option<usize>, usize) {
+    let stored_len = reload.stored.borrow().len();
+    let open = reload
+        .history_open
+        .get()
+        .filter(|index| *index < stored_len);
+    let files = open
+        .and_then(|index| history_expander_at(reload, index))
+        .map(|row| expander_file_rows(&row).len())
+        .unwrap_or(0);
+    (stored_len, open, files)
 }
 
 pub(crate) fn changes_files_active(reload: &HistoryReload) -> bool {
@@ -699,19 +793,6 @@ pub(crate) fn park_changes_cursor(reload: &HistoryReload) {
     }
 }
 
-pub(crate) fn history_nav_items(reload: &HistoryReload) -> Vec<HistoryCursor> {
-    let expanders = reload.expanders.borrow();
-    let expanded: Vec<bool> = expanders
-        .iter()
-        .map(adw::ExpanderRow::is_expanded)
-        .collect();
-    let files: Vec<usize> = expanders
-        .iter()
-        .map(|row| expander_file_rows(row).len())
-        .collect();
-    history_nav_items_from(&expanded, &files)
-}
-
 pub(crate) fn expander_file_rows(expander: &adw::ExpanderRow) -> Vec<gtk::ListBoxRow> {
     let mut out = Vec::new();
     collect_css_list_rows(expander.upcast_ref(), "commit-file", &mut out);
@@ -736,58 +817,31 @@ pub(crate) fn collect_css_list_rows(
     }
 }
 
-pub(crate) fn history_cursor_index(
-    items: &[HistoryCursor],
-    cursor: Option<HistoryCursor>,
-) -> Option<usize> {
-    cursor.and_then(|cur| items.iter().position(|item| *item == cur))
-}
-
-pub(crate) fn history_selected_index(
-    reload: &HistoryReload,
-    items: &[HistoryCursor],
-) -> Option<usize> {
-    if reload.selected_file.borrow().is_some() {
-        return history_cursor_index(items, reload.history_cursor.get());
-    }
-    let cursor = reload.history_cursor.get()?;
-    if cursor.file.is_some() {
-        return None;
-    }
-    history_cursor_index(items, Some(cursor))
-}
-
-pub(crate) fn history_nav_place(
-    reload: &HistoryReload,
-    rows: &[HistoryCursor],
-) -> (Option<usize>, Option<usize>) {
-    if reload.history_nav_fresh.get() {
-        reload.history_nav_fresh.set(false);
-        return (None, None);
-    }
-    (
-        history_selected_index(reload, rows),
-        history_cursor_index(rows, reload.history_cursor.get()),
-    )
-}
-
-pub(crate) fn apply_history_nav(reload: &HistoryReload, next: usize, rows: &[HistoryCursor]) {
-    apply_history_cursor(reload, rows[next], true);
-}
-
 pub(crate) fn navigate_history(reload: &HistoryReload, delta: i32) {
-    let rows = history_nav_items(reload);
-    let len = history_nav_len(rows.len());
-    let (selected, cursor) = history_nav_place(reload, &rows);
-    let Some(next) = history_step(len, selected, cursor, delta) else {
+    let (stored_len, open, files) = history_nav_open_files(reload);
+    let selected = if reload.selected_file.borrow().is_some() {
+        reload.history_cursor.get()
+    } else {
+        reload
+            .history_cursor
+            .get()
+            .filter(|cursor| cursor.file.is_none())
+    };
+    let cursor = if reload.history_nav_fresh.get() {
+        reload.history_nav_fresh.set(false);
+        None
+    } else {
+        reload.history_cursor.get()
+    };
+    let Some(next) = history_cursor_step(stored_len, open, files, selected, cursor, delta) else {
         return;
     };
-    apply_history_nav(reload, next, &rows);
+    apply_history_cursor(reload, next, true);
 }
 
 pub(crate) fn navigate_history_edge(reload: &HistoryReload, home: bool) {
-    let rows = history_nav_items(reload);
-    let len = history_nav_len(rows.len());
+    let (stored_len, open, files) = history_nav_open_files(reload);
+    let len = history_flat_len(stored_len, open, files);
     let next = if home {
         list_nav_home(len, false)
     } else {
@@ -796,7 +850,10 @@ pub(crate) fn navigate_history_edge(reload: &HistoryReload, home: bool) {
     let Some(next) = next else {
         return;
     };
-    apply_history_nav(reload, next, &rows);
+    let Some(cursor) = history_cursor_at(stored_len, open, files, next) else {
+        return;
+    };
+    apply_history_cursor(reload, cursor, true);
 }
 
 pub(crate) fn history_page_delta(reload: &HistoryReload) -> i32 {
@@ -827,22 +884,25 @@ pub(crate) fn widget_viewport_height(widget: &gtk::Widget) -> i32 {
 }
 
 pub(crate) fn history_drill(reload: &HistoryReload, activate: bool) -> bool {
-    let items = history_nav_items(reload);
-    if items.is_empty() {
+    if reload.stored.borrow().is_empty() {
         return false;
     }
     let cursor = match reload.history_cursor.get() {
         Some(cursor) => cursor,
         None => {
-            apply_history_cursor(reload, items[0], false);
-            items[0]
+            let first = HistoryCursor {
+                commit: 0,
+                file: None,
+            };
+            apply_history_cursor(reload, first, false);
+            first
         }
     };
-    let expanders = reload.expanders.borrow();
-    let Some(expander) = expanders.get(cursor.commit) else {
+    history_ensure_visible(reload, cursor.commit);
+    let Some(expander) = history_expander_at(reload, cursor.commit) else {
         return false;
     };
-    let file_count = expander_file_rows(expander).len();
+    let file_count = expander_file_rows(&expander).len();
     let kind = if activate {
         history_activate_kind(cursor.file.is_some(), expander.is_expanded(), file_count)
     } else {
@@ -883,13 +943,8 @@ pub(crate) fn history_drill(reload: &HistoryReload, activate: bool) -> bool {
 
 pub(crate) fn history_step_out(reload: &HistoryReload) -> bool {
     let cursor = reload.history_cursor.get();
-    let expanded = cursor.and_then(|cur| {
-        reload
-            .expanders
-            .borrow()
-            .get(cur.commit)
-            .map(adw::ExpanderRow::is_expanded)
-    });
+    let expanded =
+        cursor.and_then(|cur| history_expander_at(reload, cur.commit).map(|row| row.is_expanded()));
     let Some(kind) = history_escape_kind(
         reload.selected_file.borrow().is_some(),
         expanded.unwrap_or(false),
@@ -905,7 +960,7 @@ pub(crate) fn history_step_out(reload: &HistoryReload) -> bool {
         }
         HistoryEscape::Collapse => {
             if let Some(cursor) = cursor {
-                if let Some(expander) = reload.expanders.borrow().get(cursor.commit) {
+                if let Some(expander) = history_expander_at(reload, cursor.commit) {
                     expander.set_expanded(false);
                 }
                 apply_history_cursor(
@@ -929,9 +984,9 @@ pub(crate) fn apply_history_cursor(
 ) {
     reload.history_nav_fresh.set(false);
     reload.history_cursor.set(Some(cursor));
+    history_ensure_visible(reload, cursor.commit);
     clear_history_nav_highlights(reload);
-    let expanders = reload.expanders.borrow();
-    let Some(expander) = expanders.get(cursor.commit) else {
+    let Some(expander) = history_expander_at(reload, cursor.commit) else {
         return;
     };
     match cursor.file {
@@ -948,7 +1003,7 @@ pub(crate) fn apply_history_cursor(
             reload.preview.show_none();
         }
         Some(index) => {
-            let files = expander_file_rows(expander);
+            let files = expander_file_rows(&expander);
             let Some(row) = files.get(index) else {
                 expander.add_css_class("nav-cursor");
                 let _ = expander.grab_focus();
@@ -976,11 +1031,12 @@ pub(crate) fn history_locate_file(
     reload: &HistoryReload,
     row: &gtk::ListBoxRow,
 ) -> Option<HistoryCursor> {
-    for (commit, expander) in reload.expanders.borrow().iter().enumerate() {
+    let start = reload.history_window.get().0;
+    for (offset, expander) in reload.expanders.borrow().iter().enumerate() {
         for (file, candidate) in expander_file_rows(expander).iter().enumerate() {
             if candidate == row {
                 return Some(HistoryCursor {
-                    commit,
+                    commit: start + offset,
                     file: Some(file),
                 });
             }

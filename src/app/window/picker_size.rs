@@ -380,6 +380,78 @@ fn sidebar_page_step_uses_viewport_or_fallback() {
 }
 
 #[test]
+fn t10_history_flat_len_is_stored_not_widget_count() {
+    assert_eq!(history_flat_len(5, None, 0), 5);
+    assert_eq!(history_flat_len(5, Some(1), 3), 8);
+    let cursor = HistoryCursor {
+        commit: 4,
+        file: None,
+    };
+    assert_eq!(history_flat_index(5, None, 0, cursor), Some(4));
+    let widget_count = 2_usize;
+    assert!(
+        cursor.commit >= widget_count,
+        "stored cursor may exceed live expander count"
+    );
+}
+
+#[test]
+fn t11_history_cursor_step_does_not_need_item_vec() {
+    let first = HistoryCursor {
+        commit: 0,
+        file: None,
+    };
+    let second = HistoryCursor {
+        commit: 1,
+        file: None,
+    };
+    assert_eq!(history_cursor_step(5, None, 0, None, None, 1), Some(first));
+    assert_eq!(
+        history_cursor_step(5, None, 0, Some(first), Some(first), 1),
+        Some(second)
+    );
+    let open_file = HistoryCursor {
+        commit: 1,
+        file: Some(0),
+    };
+    assert_eq!(
+        history_cursor_step(3, Some(1), 2, Some(second), Some(second), 1),
+        Some(open_file)
+    );
+}
+
+#[test]
+fn t12_replace_rows_windows_instead_of_appending_all() {
+    const HIST: &str = include_str!("history_list.rs");
+    const SIDE: &str = include_str!("sidebar.rs");
+    assert!(HIST.contains("fn apply_history_window"));
+    assert!(HIST.contains("history_window_range"));
+    assert!(
+        !HIST.contains("for commit in commits {\n        let row = commit_expander"),
+        "replace_rows must not append an expander for every stored commit"
+    );
+    let start = SIDE.find("pub(crate) fn navigate_history").expect("nav");
+    let body = &SIDE[start..];
+    let end = body[1..]
+        .find("\npub(crate) fn ")
+        .map(|i| i + 1)
+        .unwrap_or(body.len());
+    let nav = &body[..end];
+    assert!(
+        !nav.contains("history_nav_items("),
+        "arrow keys must not rebuild a full cursor vec: {nav}"
+    );
+}
+
+#[test]
+fn t13_fill_expander_stays_lazy() {
+    const HIST: &str = include_str!("history_list.rs");
+    assert!(HIST.contains("fn fill_expander"));
+    assert!(HIST.contains("if filled.borrow().contains(commit_id)"));
+    assert!(HIST.contains("history_filled"));
+}
+
+#[test]
 fn history_nav_items_include_files_only_when_expanded() {
     let items = history_nav_items_from(&[false, true, false], &[2, 3, 1]);
     assert_eq!(

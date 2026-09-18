@@ -10,7 +10,8 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, WidgetExt};
+use gtk::glib::prelude::StaticType;
+use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
 use super::*;
 use crate::git::{self, BranchInfo, CommitFile, CommitInfo};
@@ -171,24 +172,191 @@ pub(crate) fn ensure_history_rows(reload: &HistoryReload) {
     }
 }
 
+pub(crate) const HISTORY_OVERSCAN: usize = 24;
+pub(crate) const HISTORY_VISIBLE_FALLBACK: usize = 16;
+pub(crate) const HISTORY_ROW_FALLBACK: i32 = 48;
+
+/// Half-open stored indices to instantiate (viewport plus overscan).
+#[must_use]
+pub(crate) fn history_window_range(
+    first_visible: usize,
+    visible_count: usize,
+    overscan: usize,
+    stored_len: usize,
+) -> std::ops::Range<usize> {
+    if stored_len == 0 {
+        return 0..0;
+    }
+    let start = first_visible.saturating_sub(overscan);
+    let vis_end = first_visible.saturating_add(visible_count.max(1));
+    let end = vis_end.saturating_add(overscan).min(stored_len);
+    start.min(stored_len)..end
+}
+
 pub(crate) fn replace_rows(commits: &[CommitInfo], reload: &HistoryReload) {
     if reload.selected_branch.borrow().as_deref() == Some(VIEW_ALL_LABEL) {
         reload.list.add_css_class("view-all");
     } else {
         reload.list.remove_css_class("view-all");
     }
-    reload.list.remove_all();
     *reload.stored.borrow_mut() = commits.to_vec();
-    reload.expanders.borrow_mut().clear();
+    reload.history_filled.borrow_mut().clear();
+    reload.history_open.set(None);
     reload.history_cursor.set(None);
+    reload.history_window.set((0, 0));
+    reload.expanders.borrow_mut().clear();
     if let Some(row) = reload.selected_file.borrow_mut().take() {
         row.remove_css_class("selected");
     }
-    let filled = Rc::new(RefCell::new(HashSet::<String>::new()));
-    for commit in commits {
-        let row = commit_expander(commit, &filled, reload);
+    bind_history_scroll(reload);
+    apply_history_window(reload, 0, history_visible_count(reload), true);
+}
+
+pub(crate) fn history_expander_at(
+    reload: &HistoryReload,
+    stored: usize,
+) -> Option<adw::ExpanderRow> {
+    let (start, end) = reload.history_window.get();
+    if stored < start || stored >= end {
+        return None;
+    }
+    reload.expanders.borrow().get(stored - start).cloned()
+}
+
+fn history_scrolled(reload: &HistoryReload) -> Option<gtk::ScrolledWindow> {
+    reload
+        .list
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
+}
+
+fn history_row_px(reload: &HistoryReload) -> i32 {
+    let stored = reload.history_row_height.get();
+    if stored > 8 {
+        return stored;
+    }
+    let live = reload
+        .expanders
+        .borrow()
+        .first()
+        .map(gtk::prelude::WidgetExt::height)
+        .unwrap_or(0);
+    if live > 8 {
+        reload.history_row_height.set(live);
+        live
+    } else {
+        HISTORY_ROW_FALLBACK
+    }
+}
+
+fn history_visible_count(reload: &HistoryReload) -> usize {
+    let row = history_row_px(reload);
+    let page = history_scrolled(reload)
+        .map(|scroll| scroll.vadjustment().page_size() as i32)
+        .unwrap_or(0);
+    if page <= 0 {
+        HISTORY_VISIBLE_FALLBACK
+    } else {
+        (page / row).max(1) as usize
+    }
+}
+
+fn bind_history_scroll(reload: &HistoryReload) {
+    if reload.history_scroll_bound.get() {
+        return;
+    }
+    let Some(scroll) = history_scrolled(reload) else {
+        return;
+    };
+    reload.history_scroll_bound.set(true);
+    scroll.vadjustment().connect_value_changed(clone!(
+        #[strong]
+        reload,
+        move |adj| {
+            if reload.history_window_lock.get() {
+                return;
+            }
+            let row = history_row_px(&reload) as f64;
+            if row <= 0.0 {
+                return;
+            }
+            let first = (adj.value() / row).floor().max(0.0) as usize;
+            let vis = (adj.page_size() / row).ceil().max(1.0) as usize;
+            apply_history_window(&reload, first, vis, false);
+        }
+    ));
+}
+
+fn history_spacer_row(px: i32) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::builder()
+        .activatable(false)
+        .selectable(false)
+        .css_classes(["history-spacer"])
+        .build();
+    row.set_height_request(px.max(0));
+    row
+}
+
+pub(crate) fn apply_history_window(
+    reload: &HistoryReload,
+    first_visible: usize,
+    visible_count: usize,
+    force: bool,
+) {
+    let stored_len = reload.stored.borrow().len();
+    let range = history_window_range(first_visible, visible_count, HISTORY_OVERSCAN, stored_len);
+    let current = reload.history_window.get();
+    if !force && current == (range.start, range.end) {
+        return;
+    }
+    let slice: Vec<CommitInfo> = reload.stored.borrow()[range.clone()].to_vec();
+    let adj = history_scrolled(reload).map(|scroll| scroll.vadjustment());
+    let value = adj.as_ref().map(gtk::Adjustment::value).unwrap_or(0.0);
+    reload.history_window_lock.set(true);
+    reload.list.remove_all();
+    reload.expanders.borrow_mut().clear();
+    reload.history_filled.borrow_mut().clear();
+    let row_h = history_row_px(reload);
+    if range.start > 0 {
+        reload
+            .list
+            .append(&history_spacer_row((range.start as i32) * row_h));
+    }
+    let open = reload.history_open.get();
+    for (offset, commit) in slice.iter().enumerate() {
+        let stored_index = range.start + offset;
+        let row = commit_expander(commit, stored_index, reload);
+        if open == Some(stored_index) {
+            row.set_expanded(true);
+        }
         reload.list.append(&row);
         reload.expanders.borrow_mut().push(row);
+    }
+    if range.end < stored_len {
+        reload.list.append(&history_spacer_row(
+            ((stored_len - range.end) as i32) * row_h,
+        ));
+    }
+    reload.history_window.set((range.start, range.end));
+    if let Some(adj) = adj {
+        adj.set_value(value);
+    }
+    reload.history_window_lock.set(false);
+}
+
+pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
+    let (start, end) = reload.history_window.get();
+    if stored >= start && stored < end {
+        return;
+    }
+    let vis = history_visible_count(reload);
+    let first = stored.saturating_sub(vis / 2);
+    apply_history_window(reload, first, vis, false);
+    if let Some(scroll) = history_scrolled(reload) {
+        let px = history_row_px(reload) as f64 * stored as f64;
+        reload.history_window_lock.set(true);
+        scroll.vadjustment().set_value(px);
+        reload.history_window_lock.set(false);
     }
 }
 
@@ -200,7 +368,7 @@ pub(crate) fn history_expander_subtitle(subject: &str) -> &str {
 
 pub(crate) fn commit_expander(
     commit: &CommitInfo,
-    filled: &Rc<RefCell<HashSet<String>>>,
+    stored_index: usize,
     reload: &HistoryReload,
 ) -> adw::ExpanderRow {
     let row = adw::ExpanderRow::builder()
@@ -241,8 +409,6 @@ pub(crate) fn commit_expander(
     let short_id = commit.short_id.clone();
     row.connect_expanded_notify(clone!(
         #[strong]
-        filled,
-        #[strong]
         reload,
         #[strong]
         commit_id,
@@ -255,32 +421,37 @@ pub(crate) fn commit_expander(
                 row.remove_css_class("commit-open");
                 row.remove_css_class("nav-cursor");
                 forget_selected_file_under(&reload, row.upcast_ref());
+                if reload.history_open.get() == Some(stored_index) {
+                    reload.history_open.set(None);
+                }
                 reload.preview.show_none();
                 maybe_live_sidebar_switch(&reload);
                 return;
             }
             row.add_css_class("commit-open");
+            reload.history_open.set(Some(stored_index));
             for other in reload.expanders.borrow().iter() {
                 if other != row {
                     other.set_expanded(false);
                 }
             }
-            fill_expander(row, &commit_id, &short_id, &author_name, &filled, &reload);
-            if let Some(commit) = reload
-                .expanders
-                .borrow()
-                .iter()
-                .position(|other| other == row)
-            {
-                let keep_file = reload
-                    .history_cursor
-                    .get()
-                    .is_some_and(|cursor| cursor.commit == commit && cursor.file.is_some());
-                if !keep_file {
-                    reload
-                        .history_cursor
-                        .set(Some(HistoryCursor { commit, file: None }));
-                }
+            fill_expander(
+                row,
+                &commit_id,
+                &short_id,
+                &author_name,
+                &reload.history_filled,
+                &reload,
+            );
+            let keep_file = reload
+                .history_cursor
+                .get()
+                .is_some_and(|cursor| cursor.commit == stored_index && cursor.file.is_some());
+            if !keep_file {
+                reload.history_cursor.set(Some(HistoryCursor {
+                    commit: stored_index,
+                    file: None,
+                }));
             }
         }
     ));
@@ -662,7 +833,7 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::history_expander_subtitle;
+    use super::{history_expander_subtitle, history_window_range};
 
     #[test]
     fn t9_ampersand_subject_stays_plain() {
@@ -673,5 +844,15 @@ mod tests {
         );
         assert_eq!(history_expander_subtitle("a < b"), "a < b");
         assert!(!history_expander_subtitle("APIs & AI").contains("&amp;"));
+    }
+
+    #[test]
+    fn t9_history_window_range_clamps_viewport_and_overscan() {
+        assert_eq!(history_window_range(0, 10, 24, 0), 0..0);
+        assert_eq!(history_window_range(0, 10, 24, 5), 0..5);
+        assert_eq!(history_window_range(0, 10, 24, 100), 0..34);
+        assert_eq!(history_window_range(50, 10, 24, 100), 26..84);
+        assert_eq!(history_window_range(90, 10, 24, 100), 66..100);
+        assert_eq!(history_window_range(0, 0, 24, 10), 0..10);
     }
 }

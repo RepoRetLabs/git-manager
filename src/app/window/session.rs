@@ -143,11 +143,20 @@ pub(crate) struct HistoryReload {
     /// Last Files | GitHub | History place per worktree (this window).
     pub(crate) repo_views: Rc<RefCell<HashMap<PathBuf, workdir::RepoView>>>,
     pub(crate) stored: Rc<RefCell<Vec<CommitInfo>>>,
-    /// History expanders match `stored` for this worktree.
+    /// History expanders are a window over `stored`, not 1:1 with it.
     pub(crate) history_ready: Rc<Cell<bool>>,
     /// Status already loaded by `load_history`; consumed by `refresh_changes`.
     pub(crate) pending_status: Rc<RefCell<Option<git::WorktreeStatus>>>,
     pub(crate) expanders: Rc<RefCell<Vec<adw::ExpanderRow>>>,
+    /// Commit ids whose expander children were filled (live window only).
+    pub(crate) history_filled: Rc<RefCell<HashSet<String>>>,
+    /// Half-open stored index window currently instantiated as expanders.
+    pub(crate) history_window: Rc<Cell<(usize, usize)>>,
+    /// Stored index of the one open accordion commit, if any.
+    pub(crate) history_open: Rc<Cell<Option<usize>>>,
+    pub(crate) history_row_height: Rc<Cell<i32>>,
+    pub(crate) history_scroll_bound: Rc<Cell<bool>>,
+    pub(crate) history_window_lock: Rc<Cell<bool>>,
     pub(crate) preview: PreviewPane,
     pub(crate) editor: editor::EditorPane,
     pub(crate) selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,

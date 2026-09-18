@@ -1,7 +1,7 @@
 ---
 title: "history-list-v1 — order of operations"
 description: Owns diagnosis, QA contracts, phased OOO, verification, and risks for History-tab commit-list performance (windowed rows, paged walk).
-version: "1.0.1"
+version: "1.0.2"
 status: active
 audience:
   - ai-agents
@@ -256,16 +256,20 @@ Fill **only** the phase that is `active` on the board, plus the next `open` if n
 
 Paged `CommitWalkPage` (`list_commits_page`, `list_commits_for_branch_page`, `list_all_branch_commits_page`). View-all membership is `collect_reachable_oids`. Unbounded helpers remain. GUI still calls unbounded loaders.
 
-### P2
+### P2 *(shipped this phase)*
+
+Windowed `AdwExpanderRow` projection with spacers; `HistoryCursor.commit` is a stored index; arrows use `history_cursor_step`.
+
+### P3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `replace_rows` builds one `AdwExpanderRow` per stored commit; nav uses `expanders.len()`. |
-| **Issue** | ListBox instantiates every row; widget-index cursors will break when `stored` is a page. |
-| **Fix** | Windowed expander projection: widgets for visible range + overscan. `HistoryCursor.commit` is a stored index. Keep ListBox + accordion. |
-| **Allow** | `history_list.rs`, `sidebar.rs` History nav, `session.rs` window fields, window README, pane/window oracles |
-| **Deny** | git2 walk API; worker threads; ListView; Restore leaf |
-| **Exit** | T9–T13, T19 green |
+| **Current state** | GUI still calls unbounded `load_commits_*`. Widget window is over the full `stored` vec. |
+| **Issue** | Opening History still walks the whole graph on the GTK thread. |
+| **Fix** | Worker thread opens its own `git2::Repository`, posts `CommitWalkPage` to the main loop. First paint is a page; older commits append. Generation token drops stale pages. |
+| **Allow** | Window consume of P1 page API; worker + generation token; `repo_watch` / `session_bind` as needed; CLI-GUIDE History sentence; CHANGELOG |
+| **Deny** | Sharing `Repository`; `gtk::` on the worker; first-parent log |
+| **Exit** | T14–T17, T19–T21 green |
 
 ---
 
@@ -318,5 +322,6 @@ Rollback: revert the phase commit(s). Do not leave a paged GUI with no way to se
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P2 shipped: windowed History expanders, stored-index nav (2026-09-18) |
 | 1.0.1 | P1 shipped: paged `CommitWalkPage`, View-all oid membership (2026-09-18) |
 | 1.0.0 | Open annex: windowed History rows, paged walk, View-all oid membership, worker list (2026-09-18) |
