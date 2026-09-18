@@ -1395,7 +1395,14 @@ pub fn load_path_properties(workdir: &Path, rel: &Path) -> Result<PathProperties
         None
     };
     let parent = rel.parent().unwrap_or_else(|| Path::new(""));
-    let location = file_display_path(workdir, parent)?;
+    let parent_abs = if parent.as_os_str().is_empty() {
+        workdir.to_path_buf()
+    } else {
+        jail_abs(workdir, parent)?
+    };
+    let parent_abs = parent_abs.canonicalize().unwrap_or(parent_abs);
+    let home = std::env::var_os("HOME");
+    let location = home_relative_path(&parent_abs, home.as_deref().map(Path::new));
     Ok(PathProperties {
         name,
         kind,
@@ -1408,6 +1415,20 @@ pub fn load_path_properties(workdir: &Path, rel: &Path) -> Result<PathProperties
         uid: meta.uid(),
         gid: meta.gid(),
     })
+}
+
+/// Absolute path with `$HOME` shown as `~` when it is a prefix.
+#[must_use]
+pub fn home_relative_path(abs: &Path, home: Option<&Path>) -> String {
+    if let Some(home) = home {
+        if abs == home {
+            return "~".to_string();
+        }
+        if let Ok(rest) = abs.strip_prefix(home) {
+            return format!("~/{}", rest.display());
+        }
+    }
+    abs.display().to_string()
 }
 
 /// SI size for a regular file (`1 kB` = 1000 bytes).

@@ -1401,7 +1401,12 @@ fn tree_properties_reads_jailed_metadata() {
     assert_eq!(file.kind, PathKind::File);
     assert_eq!(file.size, 3);
     assert_eq!(file.child_count, None);
-    assert_eq!(file.location, "./");
+    let home = std::env::var_os("HOME");
+    let workdir_abs = tmp.path().canonicalize().expect("canon");
+    assert_eq!(
+        file.location,
+        home_relative_path(&workdir_abs, home.as_deref().map(Path::new))
+    );
     assert_eq!(
         format_properties_size(file.kind, file.size, file.child_count),
         "3 bytes"
@@ -1441,6 +1446,21 @@ fn tree_properties_reads_jailed_metadata() {
 
 #[test]
 fn tree_properties_format_mode_and_size() {
+    assert_eq!(
+        home_relative_path(
+            Path::new("/home/stubb/code/git-manager"),
+            Some(Path::new("/home/stubb"))
+        ),
+        "~/code/git-manager"
+    );
+    assert_eq!(
+        home_relative_path(Path::new("/home/stubb"), Some(Path::new("/home/stubb"))),
+        "~"
+    );
+    assert_eq!(
+        home_relative_path(Path::new("/tmp/repo"), Some(Path::new("/home/stubb"))),
+        "/tmp/repo"
+    );
     assert_eq!(format_unix_mode(0o100644), "rw-r--r-- (644)");
     assert_eq!(format_unix_mode(0o755), "rwxr-xr-x (755)");
     assert_eq!(format_byte_size(1), "1 byte");

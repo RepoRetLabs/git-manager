@@ -482,7 +482,8 @@ fn present_path_properties(
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .justify(gtk::Justification::Center)
-        .selectable(true)
+        .selectable(false)
+        .can_focus(false)
         .css_classes(["title-2"])
         .build();
     hero.append(&name);
@@ -499,25 +500,9 @@ fn present_path_properties(
         "Accessed",
         &properties_time_range(sheet.accessed_min, sheet.accessed_max),
     ));
-    let perms = adw::PreferencesGroup::builder()
-        .title("Permissions")
-        .build();
-    perms.add(&properties_row(
-        "Permissions",
-        &workdir::combined_or_mixed(sheet.mode.map(workdir::format_unix_mode)),
-    ));
-    perms.add(&properties_row(
-        "Owner",
-        &workdir::combined_or_mixed(sheet.uid.map(workdir::unix_user_name)),
-    ));
-    perms.add(&properties_row(
-        "Group",
-        &workdir::combined_or_mixed(sheet.gid.map(workdir::unix_group_name)),
-    ));
     let page = adw::PreferencesPage::new();
     page.add(&basic);
     page.add(&times);
-    page.add(&perms);
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
     inner.set_hexpand(true);
     inner.set_size_request(PROPERTIES_DIALOG_WIDTH, -1);

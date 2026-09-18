@@ -57,6 +57,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab **Properties** does not highlight the name on open, omits Permissions, and shows Parent Folder as a home-relative path (`~/code/git-manager`).
 - Files tab **Properties** values use the remaining row width (no character wrap into a narrow right column).
 - Files tab **Properties** is a fixed 600px-wide dialog (GNOME Files-style icon, name, and preference groups).
 - Files tab **Properties** uses a GNOME Files-style layout: large mime icon and name, then preference groups with values on the right (Type, Size/Contents, Parent Folder, times, Permissions).

@@ -1438,9 +1438,7 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(WINDOW.contains("\"Parent Folder\""));
     assert!(WINDOW.contains("\"Modified\""));
     assert!(WINDOW.contains("\"Accessed\""));
-    assert!(WINDOW.contains("\"Permissions\""));
-    assert!(WINDOW.contains("\"Owner\""));
-    assert!(WINDOW.contains("\"Group\""));
+    assert!(WINDOW.contains("selectable(false)"));
     assert!(WINDOW.contains("PreferencesPage"));
     assert!(WINDOW.contains("add_suffix"));
     assert!(WINDOW.contains("PROPERTIES_ICON_PX"));
@@ -1454,6 +1452,8 @@ fn files_tree_properties_is_read_only_dialog() {
     assert!(body.contains("set_size_request(PROPERTIES_DIALOG_WIDTH, -1)"));
     assert!(body.contains("adw::Dialog"));
     assert!(body.contains("title-2"));
+    assert!(body.contains("selectable(false)"));
+    assert!(!body.contains("page.add(&perms)"));
     let value = WINDOW
         .find("fn properties_value_label")
         .expect("properties_value_label");
