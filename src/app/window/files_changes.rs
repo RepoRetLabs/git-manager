@@ -1347,14 +1347,14 @@ pub(crate) fn undo_last_commit_heading() -> &'static str {
     "Undo the last commit?"
 }
 
-const UNDO_DIALOG_PREF_WIDTH: i32 = 720;
-const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 960;
+const UNDO_DIALOG_PREF_WIDTH: i32 = 880;
+const UNDO_DIALOG_PREF_WIDTH_SPLIT: i32 = 1040;
 const UNDO_DIALOG_PREF_HEIGHT: i32 = 420;
 const UNDO_DIALOG_MARGIN: i32 = 48;
 const UNDO_DIALOG_FALLBACK_WIDTH: i32 = 1120;
 const UNDO_DIALOG_FALLBACK_HEIGHT: i32 = 640;
-const UNDO_MESSAGE_WIDTH: i32 = 260;
-const UNDO_LIST_MIN_WIDTH: i32 = 280;
+const UNDO_MESSAGE_WIDTH: i32 = 280;
+const UNDO_LIST_MIN_WIDTH: i32 = 360;
 
 /// Preferred dialog width, never larger than the window minus a margin.
 /// Message + Files, or message + Files | Stash, uses the matching preference.
@@ -1465,6 +1465,7 @@ fn undo_path_row(path: &str) -> gtk::ListBoxRow {
 fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
     wrap.set_hexpand(true);
+    wrap.set_size_request(UNDO_LIST_MIN_WIDTH, -1);
     let heading = gtk::Label::builder()
         .label(title)
         .halign(gtk::Align::Start)
@@ -1563,9 +1564,14 @@ fn undo_message_snapshot(preview: &git::SoftUndoPreview) -> gtk::Box {
     wrap
 }
 
-fn undo_last_commit_extra(preview: &git::SoftUndoPreview, list_max_height: i32) -> gtk::Box {
+fn undo_last_commit_extra(
+    preview: &git::SoftUndoPreview,
+    list_max_height: i32,
+    dialog_width: i32,
+) -> gtk::Box {
     let extra = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     extra.set_hexpand(true);
+    extra.set_size_request(dialog_width, -1);
     extra.append(&undo_message_snapshot(preview));
     let files = undo_path_list("Files", &preview.paths, list_max_height);
     if preview.conflicting_paths.is_empty() {
@@ -1603,7 +1609,7 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
         .follows_content_size(true)
         .build();
     if let Some(preview) = preview.as_ref() {
-        dialog.set_extra_child(Some(&undo_last_commit_extra(preview, list_max)));
+        dialog.set_extra_child(Some(&undo_last_commit_extra(preview, list_max, width)));
     }
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("undo", "Undo");
@@ -3510,9 +3516,9 @@ mod discard_copy_tests {
         assert_eq!(undo_path_basename("extra.txt"), "extra.txt");
         assert_eq!(undo_path_subtitle("extra.txt"), "");
         assert_eq!(undo_path_subtitle("a/b/c.rs"), "a/b");
-        assert_eq!(undo_dialog_width(1120, false), 720);
-        assert_eq!(undo_dialog_width(1120, true), 960);
-        assert_eq!(undo_list_min_width(), 280);
+        assert_eq!(undo_dialog_width(1120, false), 880);
+        assert_eq!(undo_dialog_width(1120, true), 1040);
+        assert_eq!(undo_list_min_width(), 360);
         assert!(undo_dialog_width(400, true) < 400);
         assert!(undo_dialog_width(200, false) <= 200);
         assert_eq!(undo_dialog_width(200, false), 152);

@@ -1504,6 +1504,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
     assert!(extra_body.contains("\"Stash\""));
     assert!(WINDOW.contains("UNDO_LIST_MIN_WIDTH"));
     assert!(WINDOW.contains("min_content_width(UNDO_LIST_MIN_WIDTH)"));
+    assert!(WINDOW.contains("set_size_request(dialog_width, -1)"));
     assert!(!extra_body.contains("ActionRow"));
     assert!(!extra_body.contains("undo_path_subtitle"));
     assert!(!dialog.contains("Restore this commit?"));
