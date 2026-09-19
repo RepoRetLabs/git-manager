@@ -1287,11 +1287,11 @@ fn t11_picker_clone_destination_stays_under_grant() {
 
 #[test]
 fn t11_create_repo_parse_error_and_no_force() {
-    let body = github_create_repo_body("app", true).expect("body");
+    let body = github_create_repo_body("app", true, None).expect("body");
     assert!(body.contains("\"auto_init\":false"));
     assert!(!body.contains("force"));
-    assert!(github_create_repo_body("", false).is_err());
-    assert!(github_create_repo_body("a/b", false).is_err());
+    assert!(github_create_repo_body("", false, None).is_err());
+    assert!(github_create_repo_body("a/b", false, None).is_err());
     let created = parse_created_repo(
             r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":true}"#,
         )
@@ -1316,14 +1316,14 @@ fn t11_create_repo_parse_error_and_no_force() {
         201,
         r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}"#,
     );
-    let repo = create_user_repo(&transport, "ghu_test", "app", false).expect("create");
+    let repo = create_user_repo(&transport, "ghu_test", "app", false, None).expect("create");
     assert_eq!(repo.slug(), "acme/app");
     let posts = transport.json_posts.borrow();
     assert_eq!(posts[0].url, USER_REPOS_CREATE_URL);
     assert!(!posts[0].body.contains("force"));
     let err_transport =
         MockTransport::json(422, r#"{"message":"name already exists on this account"}"#);
-    match create_user_repo(&err_transport, "ghu_test", "app", false) {
+    match create_user_repo(&err_transport, "ghu_test", "app", false, None) {
         Err(GitHubError::ApiMessage(msg)) => {
             assert_eq!(msg, "name already exists on this account");
         }
@@ -1637,4 +1637,39 @@ fn t6_publish_unborn_without_remotes_is_refused() {
         publish_plan(&[], "", &[], None, false).need,
         PublishNeed::RefuseUnborn
     );
+}
+
+#[test]
+fn t7_publish_create_body_description_optional_no_templates() {
+    let without = github_create_repo_body("app", true, None).expect("body");
+    assert!(without.contains("\"name\":\"app\""));
+    assert!(without.contains("\"private\":true"));
+    assert!(without.contains("\"auto_init\":false"));
+    assert!(!without.contains("description"));
+    assert!(!without.contains("license"));
+    assert!(!without.contains("gitignore"));
+    let blank = github_create_repo_body("app", false, Some("   ")).expect("blank");
+    assert!(!blank.contains("description"));
+    assert!(blank.contains("\"private\":false"));
+    let with = github_create_repo_body("app", false, Some("  A library  ")).expect("desc");
+    assert!(with.contains("\"description\":\"A library\""));
+    assert!(with.contains("\"auto_init\":false"));
+    assert!(!with.contains("license_template"));
+    assert!(!with.contains("gitignore_template"));
+    let transport = MockTransport::json(
+        201,
+        r#"{"name":"app","owner":{"login":"acme"},"clone_url":"https://github.com/acme/app.git","private":false}"#,
+    );
+    create_user_repo(&transport, "ghu_test", "app", false, Some("A library")).expect("create");
+    assert!(transport.json_posts.borrow()[0]
+        .body
+        .contains("\"description\":\"A library\""));
+}
+
+#[test]
+fn t8_publish_create_name_must_be_a_path_segment() {
+    assert!(github_create_repo_body("", false, None).is_err());
+    assert!(github_create_repo_body("  ", false, Some("desc")).is_err());
+    assert!(github_create_repo_body("a/b", false, None).is_err());
+    assert!(github_create_repo_body(".", true, None).is_err());
 }

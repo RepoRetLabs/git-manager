@@ -1129,7 +1129,13 @@ pub(crate) fn do_github_create(
     };
     let transport = github::Soup3Transport::new();
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
-    let created = match client.create_user_repo(&transport, &tokens.access_token, name, private) {
+    let created = match client.create_user_repo(
+        &transport,
+        &tokens.access_token,
+        name,
+        private,
+        None,
+    ) {
         Ok(repo) => repo,
         Err(github::GitHubError::SessionInvalid) => {
             reload.overlay.add_toast(adw::Toast::new(

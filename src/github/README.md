@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, and PublishNeed classify. Open when changing protocol; not window chrome.
-version: "1.1.1"
+description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, PublishNeed classify, and create-repo JSON (optional description). Open when changing protocol; not window chrome.
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `repo.rs` | List/merge user, installation, and GraphQL private repos |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
-| `clone.rs` | Allowlisted clone URL, create-repo POST, origin URL |
+| `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
 | `chrome.rs` | Account copy, picker match, `PublishNeed` / `github_publish_plan`, browser URIs, Sign out |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 

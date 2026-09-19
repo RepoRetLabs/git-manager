@@ -1,7 +1,7 @@
 ---
 title: "github-publish-v1 — order of operations"
 description: Owns the evaluation, locked PublishNeed model, express create field set, QA T1–T19, and phased order of operations for dynamic Push (create-if-missing) then push.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -164,7 +164,7 @@ Private default **on** is a visible change for the shared form (today Create def
 | Fact | Implication |
 |------|-------------|
 | `confirm_push` toasts on empty remotes | S3 rewrites that branch only; do not fork a second Push action |
-| `create_user_repo` is name+private only | S2 extends JSON; keep parse/error T11 shape |
+| `create_user_repo` is name+private+optional description | S3 posts that body; keep parse/error T11 shape |
 | `add_origin` refuses existing and `@` | Create-and-push with origin already set skips add |
 | Diagnostic fetch fails closed | Missing github.com repo must not use fetch-then-classify; skip fetch after 201 |
 | `github_create_repo_is_allowed` is `UserConfirm` | Create-and-push uses that; diagnostic fetch stays `UserAction` |
@@ -265,18 +265,18 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 ### Active phase brief
 
-S0 is **`done`** (`b83d3d8`). S1 is **`done`** this change set. S2 is **`open`**.
+S0 is **`done`** (`b83d3d8`). S1 is **`done`** (`a9d9dce`). S2 is **`done`** this change set. S3 is **`open`**.
 
-### S2
+### S3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `github_create_repo_body` is `name`, `private`, `auto_init: false`. No description. |
-| **Issue** | Express create POST must match the locked field set before GTK. |
-| **Fix** | Extend body/parse: optional `description` when non-empty; keep `auto_init: false`; no license/gitignore. Tests T7–T8. |
-| **Allow** | `src/github/clone.rs` + `GitHubClient::create_user_repo` + `src/github/tests.rs` + this annex + workboard |
-| **Deny** | GTK; Push rewrite; templates; `auto_init true`; live github.com |
-| **Exit** | T7–T8; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | Push toasts on empty remotes. Create dialog is name+private (public default), no description, no push. `github_publish_plan` and create JSON are ready. |
+| **Issue** | Push does not branch on `PublishNeed`. Create-and-push is not one confirm. |
+| **Fix** | `confirm_push` uses `PublishNeed`; shared express dialog (Private default on, optional description); 201 then origin-if-needed and push, skip diagnostic fetch. T9–T19; SECURITY + CLI-GUIDE. |
+| **Allow** | `src/app/window/repo_watch.rs` · `src/app/window/github_home.rs` · tests T9–T19 · CLI-GUIDE · SECURITY · CHANGELOG · this annex · workboard |
+| **Deny** | Force; origin overwrite; org POST; silent list on Push; GitHub-tab Push; auto-push after standalone Create; live github.com |
+| **Exit** | T9–T19; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -327,5 +327,6 @@ Rollback: S1 unused if S3 never ships. S3 unused if the user still Creates then 
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2: create-repo optional description + T7–T8 (2026-09-19) |
 | 1.0.1 | S1: `PublishNeed` + `github_publish_plan` + T1–T6 (2026-09-19) |
 | 1.0.0 | S0: evaluation, PublishNeed, express fields, QA T1–T19 (2026-09-19) |

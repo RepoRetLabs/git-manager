@@ -19,18 +19,26 @@ pub fn github_clone_url_to_fetch(repo: &GithubRemoteRepo) -> Result<&str, GitHub
     Ok(url)
 }
 
-/// `POST /user/repos` JSON: name, private, `auto_init: false`. No force (T11).
-pub fn github_create_repo_body(name: &str, private: bool) -> Result<String, GitHubError> {
+/// `POST /user/repos` JSON: name, private, `auto_init: false`.
+/// `description` is included only when non-empty after trim (T7). No force (T11).
+pub fn github_create_repo_body(
+    name: &str,
+    private: bool,
+    description: Option<&str>,
+) -> Result<String, GitHubError> {
     let name = name.trim();
     if !github_path_segment(name) {
         return Err(GitHubError::InvalidBrowserUri(name.to_string()));
     }
-    Ok(serde_json::json!({
+    let mut body = serde_json::json!({
         "name": name,
         "private": private,
         "auto_init": false,
-    })
-    .to_string())
+    });
+    if let Some(description) = description.map(str::trim).filter(|text| !text.is_empty()) {
+        body["description"] = serde_json::json!(description);
+    }
+    Ok(body.to_string())
 }
 
 /// Parse create-repo success JSON (same fields as list rows) (T11).
@@ -61,11 +69,12 @@ pub fn create_user_repo(
     access_token: &str,
     name: &str,
     private: bool,
+    description: Option<&str>,
 ) -> Result<GithubRemoteRepo, GitHubError> {
     if access_token.is_empty() {
         return Err(GitHubError::MissingField("access_token"));
     }
-    let body = github_create_repo_body(name, private)?;
+    let body = github_create_repo_body(name, private, description)?;
     let response = transport.post_json_bearer(USER_REPOS_CREATE_URL, access_token, &body)?;
     match response.status {
         201 => parse_created_repo(&response.body),

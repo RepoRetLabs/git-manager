@@ -1,7 +1,7 @@
 ---
 title: "github-publish-v1 — program annex"
 description: Owns the open github-publish-v1 annex index (dynamic Push create-if-missing and express GitHub create). Open only while the workboard Optional annex field points here.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -28,8 +28,8 @@ Depth is `docs/plan/github-publish-v1/`; after archive, apply the substitution t
 | Field | Value |
 |-------|--------|
 | **Program id** | `github-publish-v1` |
-| **Status** | `active` (S0–S1 shipped; S2 next) |
-| **Next phase** | S2 — `open` on the board until implementation starts |
+| **Status** | `active` (S0–S2 shipped; S3 next) |
+| **Next phase** | S3 — `open` on the board until implementation starts |
 | **L4 owners to update on ship** | S3: [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [src/github/README.md](../../../src/github/README.md) |
 
 ## Contents of this annex

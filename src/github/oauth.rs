@@ -77,8 +77,9 @@ impl GitHubClient {
         access_token: &str,
         name: &str,
         private: bool,
+        description: Option<&str>,
     ) -> Result<GithubRemoteRepo, GitHubError> {
-        create_user_repo(transport, access_token, name, private)
+        create_user_repo(transport, access_token, name, private, description)
     }
 
     pub fn list_repo_pulls(
