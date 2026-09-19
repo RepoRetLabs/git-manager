@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-18T06:04:21Z",
+  "GeneratedAt": "2026-09-19T05:20:01Z",
   "RepoRoot": ".",
-  "GitCommit": "c66b1c0dd87a31bbeb9a59bb5c4b1cf46ed1870a",
+  "GitCommit": "8c369fbd9715cc685bd3a0c9ba3390d8b7b4f786",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 480
+      "DurationMs": 686
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 1939
+      "DurationMs": 2225
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings",
-      "DurationMs": 1022
+      "DurationMs": 1291
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2402
+      "DurationMs": 2367
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 135
+      "DurationMs": 146
     },
     {
       "Name": "elf-gnu-relro",
@@ -94,7 +94,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "GNU_RELRO present",
-      "DurationMs": 1
+      "DurationMs": 2
     },
     {
       "Name": "elf-bind-now",
@@ -103,7 +103,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "BIND_NOW present",
-      "DurationMs": 0
+      "DurationMs": 2
     },
     {
       "Name": "elf-pie",
@@ -112,7 +112,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "ELF Type DYN (PIE)",
-      "DurationMs": 0
+      "DurationMs": 2
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

@@ -694,7 +694,13 @@ fn t51_header_save_and_discard_are_icons() {
     assert!(EDITOR.contains("\"document-save-symbolic\""));
     assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
     assert!(EDITOR.contains("fn header_icon_button"));
-    assert!(EDITOR.contains(".icon_name(icon)"));
+    let save_btn = EDITOR
+        .find("fn header_icon_button")
+        .expect("header_icon_button");
+    let save_body = &EDITOR[save_btn..EDITOR.find("fn header_versions_button").expect("versions")];
+    assert!(save_body.contains("set_pixel_size(16)"));
+    assert!(save_body.contains("from_icon_name"));
+    assert!(!save_body.contains(".icon_name(icon)"));
     assert!(!EDITOR.contains("label(\"Save\")"));
     assert!(EDITOR.contains("file_actions.append(&save)"));
     assert!(EDITOR.contains("file_actions.append(&discard)"));
@@ -1444,7 +1450,7 @@ fn t63_md_mode_compact_slider_fans_out_on_hover() {
     );
     assert!(compact.contains("min-width: 10px"));
     let fan = css_rule(CSS, ".md-mode.md-mode-expanded button.flat:not(:checked)");
-    assert!(fan.contains("min-width: 28px"));
+    assert!(fan.contains("min-width: 34px"));
     let img = css_rule(
         CSS,
         ".md-mode:not(:hover):not(.md-mode-expanded) button.flat:not(:checked) > image {",
@@ -1455,7 +1461,8 @@ fn t63_md_mode_compact_slider_fans_out_on_hover() {
     assert!(EDITOR.contains("set_clip_overlay"));
     assert!(EDITOR.contains("Overflow::Visible"));
     let sizer = css_rule(CSS, ".md-mode-sizer {");
-    assert!(sizer.contains("min-width: 52px"));
+    assert!(sizer.contains("min-width: 54px"));
+    assert!(sizer.contains("min-height: 38px"));
 }
 
 #[test]
@@ -1474,7 +1481,8 @@ fn t64_md_mode_fan_out_centers_on_sizer_overlay() {
     assert!(!EDITOR.contains("slot.width() - w as f32) / 2.0"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let sizer = css_rule(CSS, ".md-mode-sizer {");
-    assert!(sizer.contains("min-width: 52px"));
+    assert!(sizer.contains("min-width: 54px"));
+    assert!(sizer.contains("min-height: 38px"));
     assert!(!sizer.contains('#'));
 }
 
@@ -1492,6 +1500,58 @@ fn t80_md_mode_fan_out_right_aligns_so_editor_stays_on_screen() {
     let body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
     assert!(body.contains("has_css_class(\"md-mode\")"));
     assert!(body.contains("from_end"));
+}
+
+#[test]
+fn t81_file_header_chrome_matches_index_button_size() {
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let index = css_rule(CSS, "button.flat.circular.md-index-toggle {");
+    assert!(index.contains("min-width: 34px"));
+    assert!(index.contains("min-height: 34px"));
+    assert!(index.contains("padding: 0"));
+    let index_sizer = css_rule(CSS, ".md-index-toggle-sizer {");
+    assert!(index_sizer.contains("min-width: 38px"));
+    assert!(index_sizer.contains("min-height: 38px"));
+    let actions = css_rule(CSS, ".file-actions {");
+    assert!(actions.contains("padding: 0"));
+    let action_btn = css_rule(CSS, ".file-actions button.flat {");
+    assert!(action_btn.contains("min-width: 34px"));
+    assert!(action_btn.contains("min-height: 34px"));
+    assert!(action_btn.contains("padding: 0"));
+    let action_sizer = css_rule(CSS, ".file-actions-sizer {");
+    assert!(action_sizer.contains("min-width: 38px"));
+    assert!(action_sizer.contains("min-height: 38px"));
+    let mode = css_rule(CSS, ".md-mode {");
+    assert!(mode.contains("padding: 0"));
+    let mode_btn = css_rule(CSS, ".md-mode button.flat {");
+    assert!(mode_btn.contains("min-width: 34px"));
+    assert!(mode_btn.contains("min-height: 34px"));
+    assert!(mode_btn.contains("padding: 0"));
+    let mode_sizer = css_rule(CSS, ".md-mode-sizer {");
+    assert!(mode_sizer.contains("min-width: 54px"));
+    assert!(mode_sizer.contains("min-height: 38px"));
+    let save_btn = EDITOR
+        .find("fn header_icon_button")
+        .expect("header_icon_button");
+    let save_body = &EDITOR[save_btn..EDITOR.find("fn header_versions_button").expect("versions")];
+    assert!(save_body.contains("set_pixel_size(16)"));
+    let index_btn = EDITOR
+        .find("fn header_index_toggle")
+        .expect("header_index_toggle");
+    let index_body = &EDITOR[index_btn..EDITOR.find("fn header_mode_toggle").expect("mode")];
+    assert!(index_body.contains("set_pixel_size(16)"));
+    let mode_fn = EDITOR
+        .find("fn header_mode_toggle")
+        .expect("header_mode_toggle");
+    let mode_body = &EDITOR[mode_fn..EDITOR.find("enum FindDir").expect("FindDir")];
+    assert!(mode_body.contains("set_pixel_size(16)"));
+    assert!(mode_body.contains("\"circular\""));
 }
 
 #[test]
@@ -1576,7 +1636,7 @@ fn t66_save_compact_path_pad_discard_only_when_dirty() {
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let pill = css_rule(CSS, ".file-actions {");
-    assert!(pill.contains("padding: 2px"));
+    assert!(pill.contains("padding: 0"));
     assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
     let sizer = css_rule(CSS, ".file-actions-sizer {");
     assert!(sizer.contains("min-width: 38px"));
@@ -1612,7 +1672,7 @@ fn t67_discard_uses_error_color_and_clear_icon_on_paper() {
     assert!(!EDITOR.contains("\"document-revert-symbolic\""));
     let track = css_rule(CSS, ".file-actions {");
     assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(track.contains("padding: 2px"));
+    assert!(track.contains("padding: 0"));
     assert!(track.contains("border-radius: 999px"));
     assert!(!track.contains("@view_bg_color"));
     assert!(EDITOR.contains("add_css_class(\"error\")"));
@@ -1634,7 +1694,8 @@ fn t68_save_discard_share_mode_track_with_accent_and_destructive() {
     let actions = css_rule(CSS, ".file-actions {");
     assert!(mode.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     assert!(actions.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(actions.contains("padding: 2px"));
+    assert!(mode.contains("padding: 0"));
+    assert!(actions.contains("padding: 0"));
     assert!(actions.contains("border-radius: 999px"));
     assert!(!actions.contains("@view_bg_color"));
     assert!(EDITOR.contains("file-action-save"));

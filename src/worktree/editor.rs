@@ -1936,8 +1936,10 @@ fn find_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
 }
 
 fn header_icon_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_pixel_size(16);
     let btn = gtk::Button::builder()
-        .icon_name(icon)
+        .child(&image)
         .has_frame(false)
         .tooltip_text(tooltip)
         .css_classes(["flat", "circular"])
@@ -1987,7 +1989,7 @@ fn header_mode_toggle(icon: &str, tooltip: &str, label: &str) -> gtk::ToggleButt
         .child(&image)
         .has_frame(false)
         .tooltip_text(tooltip)
-        .css_classes(["flat"])
+        .css_classes(["flat", "circular"])
         .valign(gtk::Align::Center)
         .build();
     btn.update_property(&[gtk::accessible::Property::Label(label.into())]);
