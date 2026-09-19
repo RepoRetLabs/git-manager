@@ -482,7 +482,9 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.set_vexpand(true);
     stash_files_stack.set_hexpand(true);
     stash_files_stack.set_hhomogeneous(false);
-    stash_files_stack.set_vhomogeneous(false);
+    stash_files_stack.set_vhomogeneous(true);
+    stash_files_stack.set_transition_duration(STASH_FILES_TRANSITION_MS);
+    stash_files_stack.set_transition_type(stash_files_stack_transition(true));
     stash_files_stack.add_named(&changes_page, Some("changes"));
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
@@ -850,7 +852,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.tree_rows.replace(Vec::new());
         reload.changes.expanded.borrow_mut().clear();
         reload.changes.composer.set_visible(false);
-        reload.changes.undo_commit.set_visible(false);
+        sync_undo_commit_visible(reload, None);
         clear_listbox(&reload.changes.files);
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_current.replace(None);
@@ -878,7 +880,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.current.replace(None);
             reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
-            reload.changes.undo_commit.set_visible(false);
+            sync_undo_commit_visible(reload, None);
             clear_listbox(&reload.changes.stashes);
             reload.changes.stash_current.replace(None);
             reload.changes.change_picks.replace(Vec::new());
@@ -965,10 +967,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
 }
 
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
-    reload
-        .changes
-        .undo_commit
-        .set_visible(!status.has_conflicts());
+    sync_undo_commit_visible(reload, Some(status));
     if status.is_clean() && stash_n == 0 {
         reload.changes.stack.set_visible_child_name("clean");
     } else {
@@ -1198,6 +1197,35 @@ pub(crate) fn stash_files_view_open(reload: &HistoryReload) -> bool {
     reload.changes.stash_files_open.get()
 }
 
+const STASH_FILES_TRANSITION_MS: u32 = 200;
+
+/// Cover from the bottom when opening Stashed files; uncover downward on return.
+#[must_use]
+pub(crate) fn stash_files_stack_transition(animate: bool) -> gtk::StackTransitionType {
+    if animate {
+        gtk::StackTransitionType::OverUpDown
+    } else {
+        gtk::StackTransitionType::None
+    }
+}
+
+#[must_use]
+pub(crate) fn undo_commit_visible(stash_open: bool, conflicted: bool, has_status: bool) -> bool {
+    has_status && !stash_open && !conflicted
+}
+
+pub(crate) fn sync_undo_commit_visible(
+    reload: &HistoryReload,
+    status: Option<&git::WorktreeStatus>,
+) {
+    let show = undo_commit_visible(
+        stash_files_view_open(reload),
+        status.is_some_and(git::WorktreeStatus::has_conflicts),
+        status.is_some(),
+    );
+    reload.changes.undo_commit.set_visible(show);
+}
+
 pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) {
     let github = reload.sidebar_mode.get() == git::SidebarMode::Changes
         && reload.changes.tab.get() == workdir::RepoTab::Commits;
@@ -1346,6 +1374,11 @@ fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     reload.changes.stash_files.set_active(on);
     reload.changes.stash_files_clean.set_active(on);
     reload.changes.stash_files_syncing.set(false);
+    let animate = reload.opened_repo.borrow().is_some();
+    reload
+        .changes
+        .stash_files_stack
+        .set_transition_type(stash_files_stack_transition(animate));
     reload
         .changes
         .stash_files_stack
@@ -1355,7 +1388,9 @@ fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     } else {
         reload.changes.stash_current.replace(None);
     }
-    sync_composer_visible(reload, reload.changes.last.borrow().as_ref());
+    let status = reload.changes.last.borrow();
+    sync_composer_visible(reload, status.as_ref());
+    sync_undo_commit_visible(reload, status.as_ref());
 }
 
 fn bind_stash_files(reload: &HistoryReload) {
@@ -3595,6 +3630,23 @@ mod discard_copy_tests {
         assert!(stash_preview_apply_allowed(&started, Some(&started)));
         assert!(!stash_preview_apply_allowed(&started, Some(&later)));
         assert!(!stash_preview_apply_allowed(&started, None));
+    }
+
+    #[test]
+    fn stash_files_slide_covers_up_and_hides_undo() {
+        assert_eq!(STASH_FILES_TRANSITION_MS, 200);
+        assert_eq!(
+            stash_files_stack_transition(true),
+            gtk::StackTransitionType::OverUpDown
+        );
+        assert_eq!(
+            stash_files_stack_transition(false),
+            gtk::StackTransitionType::None
+        );
+        assert!(undo_commit_visible(false, false, true));
+        assert!(!undo_commit_visible(true, false, true));
+        assert!(!undo_commit_visible(false, true, true));
+        assert!(!undo_commit_visible(false, false, false));
     }
 
     #[test]

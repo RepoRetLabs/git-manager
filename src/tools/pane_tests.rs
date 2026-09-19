@@ -1070,6 +1070,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(unstash_all_body.contains("diverges().is_empty()"));
     assert!(unstash_all_body.contains("present_stash_batch_conflict_dialog"));
     assert!(WINDOW.contains("set_hhomogeneous(false)"));
+    assert!(WINDOW.contains("set_vhomogeneous(true)"));
+    assert!(WINDOW.contains("StackTransitionType::OverUpDown"));
+    assert!(WINDOW.contains("stash_files_stack_transition"));
+    assert!(WINDOW.contains("sync_undo_commit_visible"));
     assert!(WINDOW.contains("stash_wrap.append(&unstash_bar)"));
     assert!(WINDOW.contains("fn select_stash_review_file"));
     let deselect = WINDOW
@@ -1346,8 +1350,16 @@ fn github_tab_stash_is_confirmed() {
     let open = WINDOW
         .find("fn set_stash_files_open")
         .expect("set_stash_files_open");
-    let open_body = &WINDOW[open..open + 800];
+    let open_body = &WINDOW[open..open + 1200];
     assert!(open_body.contains("sync_composer_visible"));
+    assert!(open_body.contains("sync_undo_commit_visible"));
+    assert!(open_body.contains("stash_files_stack_transition"));
+    let undo_sync = WINDOW
+        .find("pub(crate) fn sync_undo_commit_visible")
+        .expect("sync_undo_commit_visible");
+    let undo_body = &WINDOW[undo_sync..undo_sync + 500];
+    assert!(undo_body.contains("undo_commit_visible"));
+    assert!(undo_body.contains("stash_files_view_open"));
     let layout = WINDOW
         .find("pub(crate) fn sync_changes_layout")
         .expect("sync_changes_layout");
