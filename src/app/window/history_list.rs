@@ -21,7 +21,10 @@ pub(crate) fn restore_change_preview(reload: &HistoryReload, status: &git::Workt
     if reload.editor.versions.is_active() {
         return;
     }
-    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
+    if stash_review_holds_preview(reload)
+        || stash_files_view_open(reload)
+        || github_account_view_open(reload)
+    {
         return;
     }
     if reload.changes.change_picks.borrow().len() >= 2 {

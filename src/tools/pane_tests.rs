@@ -1350,7 +1350,7 @@ fn github_tab_stash_is_confirmed() {
     let open = WINDOW
         .find("fn set_stash_files_open")
         .expect("set_stash_files_open");
-    let open_body = &WINDOW[open..open + 1200];
+    let open_body = &WINDOW[open..open + 2200];
     assert!(open_body.contains("sync_composer_visible"));
     assert!(open_body.contains("sync_undo_commit_visible"));
     assert!(open_body.contains("stash_files_stack_transition"));
@@ -1372,6 +1372,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_publish_bar_visible"));
     assert!(WINDOW.contains("github-symbolic"));
     assert!(WINDOW.contains("change-github-push"));
+    assert!(WINDOW.contains("change-github-account"));
+    assert!(WINDOW.contains("github_account_view_open"));
+    assert!(WINDOW.contains("github_tab_cover_child"));
+    assert!(WINDOW.contains("OverDownUp"));
+    assert!(WINDOW.contains("publish_bar.append(&github_account)"));
+    assert!(WINDOW.contains("publish_bar.append(&publish_push)"));
     assert!(WINDOW.contains("github_publish_identity_copy"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")

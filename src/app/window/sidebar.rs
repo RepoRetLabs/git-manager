@@ -599,6 +599,13 @@ pub(crate) fn handle_changes_sidebar_key(
     if reload.changes.tab.get() == workdir::RepoTab::History {
         return handle_history_sidebar_key(reload, action);
     }
+    if github_account_view_open(reload) {
+        if action == SidebarKey::Escape {
+            set_github_account_open(reload, false);
+            return glib::Propagation::Stop;
+        }
+        return glib::Propagation::Stop;
+    }
     match action {
         SidebarKey::Prev => navigate_changes_file(reload, -1),
         SidebarKey::Next => navigate_changes_file(reload, 1),
@@ -1241,7 +1248,7 @@ pub(crate) fn sync_changes_layout(
     }
     reload.content_host.set_visible_child_name("preview");
     sync_composer_visible(reload, Some(status));
-    if stash_files_view_open(reload) {
+    if stash_files_view_open(reload) || github_account_view_open(reload) {
         sync_changes_file_actions(reload);
         return;
     }
@@ -1251,7 +1258,10 @@ pub(crate) fn sync_changes_layout(
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
 pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
+    if stash_review_holds_preview(reload)
+        || stash_files_view_open(reload)
+        || github_account_view_open(reload)
+    {
         return;
     }
     if status.is_clean() {

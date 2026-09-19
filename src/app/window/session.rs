@@ -273,6 +273,9 @@ pub(crate) struct GitHubHomePane {
     /// Parked GitHub-section sidebar (nav-v1). Not on the live stack.
     #[allow(dead_code)]
     pub(crate) sidebar: gtk::Box,
+    /// GitHub-tab username slide-down (sign-in identity). Later features land here.
+    pub(crate) account_page: adw::StatusPage,
+    pub(crate) sign_out: gtk::Button,
     pub(crate) sign_in: gtk::Button,
     pub(crate) login_label: gtk::Label,
     pub(crate) repo_label: gtk::Label,
@@ -365,6 +368,10 @@ pub(crate) struct ChangesPane {
     pub(crate) publish_bar: gtk::Box,
     pub(crate) publish_label: gtk::Label,
     pub(crate) publish_push: gtk::Button,
+    pub(crate) github_account: gtk::ToggleButton,
+    pub(crate) github_account_open: Rc<Cell<bool>>,
+    pub(crate) github_account_bound: Rc<Cell<bool>>,
+    pub(crate) github_account_syncing: Rc<Cell<bool>>,
     pub(crate) undo_bound: Rc<Cell<bool>>,
     pub(crate) composer: gtk::Box,
     pub(crate) subject: gtk::TextView,

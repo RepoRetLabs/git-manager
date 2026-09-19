@@ -63,6 +63,20 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .icon_name("web-browser-symbolic")
         .build();
     content.set_child(Some(&page_actions));
+    let sign_out = gtk::Button::builder()
+        .label(github::AccountChrome::SIGN_OUT_LABEL)
+        .action_name("win.github-sign-out")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill"])
+        .build();
+    let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    account_actions.set_halign(gtk::Align::Center);
+    account_actions.append(&sign_out);
+    let account_page = adw::StatusPage::builder()
+        .title(github::AccountChrome::SIGN_IN_LABEL)
+        .icon_name("github-symbolic")
+        .build();
+    account_page.set_child(Some(&account_actions));
     let login_label = gtk::Label::builder()
         .halign(gtk::Align::Start)
         .wrap(true)
@@ -170,6 +184,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     GitHubHomePane {
         content,
         sidebar,
+        account_page,
+        sign_out,
         sign_in,
         login_label,
         repo_label,
@@ -320,6 +336,12 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_label(&action);
             reload.github_home.sign_in.set_visible(true);
+            reload.github_home.sign_out.set_visible(false);
+            reload.github_home.account_page.set_title(&title);
+            reload
+                .github_home
+                .account_page
+                .set_description(Some(&description));
             reload.github_home.login_label.set_visible(false);
             if let Some(line) = repo_line {
                 reload.github_home.repo_label.set_text(&line);
@@ -338,6 +360,12 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .content
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_visible(false);
+            reload.github_home.sign_out.set_visible(true);
+            reload.github_home.account_page.set_title(&title);
+            reload
+                .github_home
+                .account_page
+                .set_description(Some(&description));
             reload.github_home.login_label.set_text(&title);
             reload.github_home.login_label.set_visible(true);
             reload.github_home.repo_label.set_text(&description);
@@ -348,6 +376,7 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
         }
     }
     paint_github_pull_detail(reload);
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
 
 pub(crate) fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
@@ -1345,18 +1374,16 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
     match github::sign_out_session(&mut store, reload.settings.as_ref()) {
         Ok(()) => {
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
-            if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
-                sync_github_home(reload);
-            }
+            set_github_account_open(reload, false);
+            sync_github_home(reload);
             if !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new("Signed out"));
             }
         }
         Err(err) => {
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
-            if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
-                sync_github_home(reload);
-            }
+            set_github_account_open(reload, false);
+            sync_github_home(reload);
             if !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }
