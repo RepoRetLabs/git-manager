@@ -25,6 +25,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files editor dirty mark sits after the path (`./README.md •`), not before it.
 - Files markdown header Save / Discard and Viewer / Split / Editor controls use the same 34px circular size as Index (16px symbolics; no extra track padding).
 - History live refresh no longer rebuilds the commit list when the newest page of commit ids is unchanged.
 - Per-file Unstash **Which file to keep?** stays stacked (Latest on top). The path wraps in the extra child (32-character cap) so a long name cannot widen the dialog into a Cancel / Stashed / Latest row.

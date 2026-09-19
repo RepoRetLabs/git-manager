@@ -183,6 +183,21 @@ fn t13_buffer_dirty_iff_bytes_differ() {
 }
 
 #[test]
+fn t82_dirty_header_dot_sits_after_the_path() {
+    assert_eq!(header_path_label("./README.md", false), "./README.md");
+    assert_eq!(header_path_label("./README.md", true), "./README.md •");
+    assert_eq!(header_path_label("", true), "");
+    assert_eq!(header_path_label("", false), "");
+    const EDITOR: &str = include_str!("editor.rs");
+    let start = EDITOR
+        .find("fn header_path_label")
+        .expect("header_path_label");
+    let body = &EDITOR[start..EDITOR.find("fn paint_header").expect("paint_header")];
+    assert!(body.contains("format!(\"{display_path} •\")"));
+    assert!(!body.contains("format!(\"• {display_path}\")"));
+}
+
+#[test]
 fn t77_file_actions_css_has_no_invalid_properties() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let start = CSS.find(".md-index-toggle-sizer {").expect("index sizer");

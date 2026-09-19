@@ -2085,16 +2085,19 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
     let _ = ctx.replace_all(replacement);
 }
 
-fn paint_header(header: &gtk::Label, display_path: &str, dirty: bool) {
+fn header_path_label(display_path: &str, dirty: bool) -> String {
     if display_path.is_empty() {
-        header.set_label("");
-        return;
+        return String::new();
     }
     if dirty {
-        header.set_label(&format!("• {display_path}"));
+        format!("{display_path} •")
     } else {
-        header.set_label(display_path);
+        display_path.to_string()
     }
+}
+
+fn paint_header(header: &gtk::Label, display_path: &str, dirty: bool) {
+    header.set_label(&header_path_label(display_path, dirty));
 }
 
 fn bind_display(
