@@ -63,15 +63,20 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .icon_name("web-browser-symbolic")
         .build();
     content.set_child(Some(&page_actions));
-    let sign_out = gtk::Button::builder()
-        .label(github::AccountChrome::SIGN_OUT_LABEL)
-        .action_name("win.github-sign-out")
+    let publish_push = gtk::Button::builder()
+        .label("Push")
+        .action_name("win.push")
         .halign(gtk::Align::Center)
-        .css_classes(["pill"])
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "heading", "change-github-push"])
+        .tooltip_text("Push unpublished commits")
+        .visible(false)
         .build();
+    publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Center);
-    account_actions.append(&sign_out);
+    account_actions.append(&publish_push);
     let account_page = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("github-symbolic")
@@ -185,7 +190,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         content,
         sidebar,
         account_page,
-        sign_out,
+        publish_push,
         sign_in,
         login_label,
         repo_label,
@@ -336,7 +341,6 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_label(&action);
             reload.github_home.sign_in.set_visible(true);
-            reload.github_home.sign_out.set_visible(false);
             reload.github_home.account_page.set_title(&title);
             reload
                 .github_home
@@ -360,7 +364,6 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .content
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_visible(false);
-            reload.github_home.sign_out.set_visible(true);
             reload.github_home.account_page.set_title(&title);
             reload
                 .github_home

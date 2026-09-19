@@ -1377,7 +1377,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_tab_cover_child"));
     assert!(WINDOW.contains("OverDownUp"));
     assert!(WINDOW.contains("publish_bar.append(&github_account)"));
-    assert!(WINDOW.contains("publish_bar.append(&publish_push)"));
+    assert!(!WINDOW.contains("publish_bar.append(&publish_push)"));
+    assert!(WINDOW.contains("account_actions.append(&publish_push)"));
+    assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
+    assert!(WINDOW.contains("github_publish_push_visible"));
     assert!(WINDOW.contains("github_publish_identity_copy"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")

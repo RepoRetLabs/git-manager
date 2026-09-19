@@ -34,20 +34,17 @@ fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label) {
     let login = gtk::Label::builder()
         .label("")
         .halign(gtk::Align::Start)
-        .hexpand(true)
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     inner.set_valign(gtk::Align::Center);
-    inner.set_hexpand(true);
     inner.append(&mark);
     inner.append(&login);
     let button = gtk::ToggleButton::builder()
         .child(&inner)
         .has_frame(false)
-        .hexpand(true)
         .halign(gtk::Align::Start)
         .tooltip_text("GitHub account")
         .css_classes(["flat", "heading", "change-github-account"])
@@ -521,16 +518,6 @@ pub(crate) fn build_changes_pane(
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
     let (github_account, publish_label) = github_account_toggle();
-    let publish_push = gtk::Button::builder()
-        .label("Push")
-        .action_name("win.push")
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "heading", "change-github-push"])
-        .tooltip_text("Push unpublished commits")
-        .build();
-    publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
@@ -539,7 +526,6 @@ pub(crate) fn build_changes_pane(
     publish_bar.set_valign(gtk::Align::Center);
     publish_bar.set_visible(false);
     publish_bar.append(&github_account);
-    publish_bar.append(&publish_push);
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
     commits_page.set_hexpand(true);
@@ -610,7 +596,6 @@ pub(crate) fn build_changes_pane(
         undo_commit_clean,
         publish_bar,
         publish_label,
-        publish_push,
         github_account,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
@@ -1305,15 +1290,27 @@ pub(crate) fn undo_commit_visible(stash_open: bool, conflicted: bool, has_status
     has_status && !stash_open && !conflicted
 }
 
-/// GitHub-tab top bar: unpublished count + Push. Signed in, clean tree only.
+/// GitHub-tab username control. Signed in only.
+#[must_use]
+pub(crate) fn github_account_bar_visible(signed_in: bool) -> bool {
+    signed_in
+}
+
+/// Push inside the username slide-down. Signed in, clean tree, unpublished.
+#[must_use]
+pub(crate) fn github_publish_push_visible(signed_in: bool, clean: bool, ahead: usize) -> bool {
+    signed_in && clean && ahead > 0
+}
+
+/// GitHub-tab username bar. Signed in only.
 #[must_use]
 pub(crate) fn github_publish_bar_visible(
     signed_in: bool,
-    clean: bool,
-    stash_open: bool,
-    ahead: usize,
+    _clean: bool,
+    _stash_open: bool,
+    _ahead: usize,
 ) -> bool {
-    signed_in && clean && !stash_open && ahead > 0
+    github_account_bar_visible(signed_in)
 }
 
 #[must_use]
@@ -1343,25 +1340,33 @@ pub(crate) fn sync_github_publish_bar(
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
     let clean = status.is_some_and(|status| status.is_clean() && !status.has_conflicts());
-    let stash_open = stash_files_view_open(reload);
     let ahead = reload
         .opened_repo
         .borrow()
         .as_ref()
         .and_then(|path| git::unpublished_ahead_count(path))
         .unwrap_or(0);
-    let show = github_publish_bar_visible(signed_in, clean, stash_open, ahead);
-    reload.changes.publish_bar.set_visible(show);
-    if show {
-        let slug = github_home_repo(reload).map(|repo| repo.slug());
-        reload
-            .changes
-            .publish_label
-            .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
+    let show_bar = github_account_bar_visible(signed_in);
+    reload.changes.publish_bar.set_visible(show_bar);
+    if !show_bar {
+        if github_account_view_open(reload) {
+            set_github_account_open(reload, false);
+        }
+        reload.github_home.publish_push.set_visible(false);
+        return;
+    }
+    let slug = github_home_repo(reload).map(|repo| repo.slug());
+    reload
+        .changes
+        .publish_label
+        .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
+    let show_push = github_publish_push_visible(signed_in, clean, ahead);
+    reload.github_home.publish_push.set_visible(show_push);
+    if show_push {
         let push = github_publish_bar_copy(ahead);
-        reload.changes.publish_push.set_label(&push);
+        reload.github_home.publish_push.set_label(&push);
         reload
-            .changes
+            .github_home
             .publish_push
             .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
     }
@@ -3863,11 +3868,14 @@ mod discard_copy_tests {
         assert!(!undo_commit_visible(true, false, true));
         assert!(!undo_commit_visible(false, true, true));
         assert!(!undo_commit_visible(false, false, false));
-        assert!(github_publish_bar_visible(true, true, false, 1));
+        assert!(github_account_bar_visible(true));
+        assert!(!github_account_bar_visible(false));
+        assert!(github_publish_bar_visible(true, false, true, 0));
         assert!(!github_publish_bar_visible(false, true, false, 3));
-        assert!(!github_publish_bar_visible(true, false, false, 3));
-        assert!(!github_publish_bar_visible(true, true, true, 3));
-        assert!(!github_publish_bar_visible(true, true, false, 0));
+        assert!(github_publish_push_visible(true, true, 1));
+        assert!(!github_publish_push_visible(false, true, 3));
+        assert!(!github_publish_push_visible(true, false, 3));
+        assert!(!github_publish_push_visible(true, true, 0));
         assert_eq!(github_tab_cover_child(false, true), "github");
         assert_eq!(github_tab_cover_child(true, false), "stashed");
         assert_eq!(github_tab_cover_child(false, false), "changes");
