@@ -1065,6 +1065,9 @@ fn t38_preview_links_are_in_flow_anchors() {
     let handle_body = &EDITOR[handle..EDITOR.find("fn md_jump_fragment").expect("jump")];
     assert!(!handle_body.contains("write_file"));
     assert!(EDITOR.contains("classify_md_link"));
+    assert!(EDITOR.contains("go-previous-symbolic"));
+    assert!(EDITOR.contains("file-nav-back"));
+    assert!(EDITOR.contains("FILE_NAV_MOUSE_BACK"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let link = css_rule(CSS, ".repo-md label link {");
     assert!(
@@ -1518,6 +1521,13 @@ fn t81_file_header_chrome_matches_index_button_size() {
     let index_sizer = css_rule(CSS, ".md-index-toggle-sizer {");
     assert!(index_sizer.contains("min-width: 38px"));
     assert!(index_sizer.contains("min-height: 38px"));
+    let back = css_rule(CSS, "button.flat.circular.file-nav-back {");
+    assert!(back.contains("min-width: 34px"));
+    assert!(back.contains("min-height: 34px"));
+    assert!(back.contains("padding: 0"));
+    let back_sizer = css_rule(CSS, ".file-nav-back-sizer {");
+    assert!(back_sizer.contains("min-width: 38px"));
+    assert!(back_sizer.contains("min-height: 38px"));
     let actions = css_rule(CSS, ".file-actions {");
     assert!(actions.contains("padding: 0"));
     let action_btn = css_rule(CSS, ".file-actions button.flat {");

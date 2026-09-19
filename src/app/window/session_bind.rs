@@ -516,8 +516,14 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         #[strong]
         reload,
         move |rel, fragment| {
-            reload.editor.set_pending_fragment(fragment);
-            select_tree_path(&reload, rel, true);
+            open_md_link(&reload, rel, fragment);
+        }
+    ));
+    reload.editor.nav_back.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            request_file_nav_back(&reload);
         }
     ));
     glib::timeout_add_local(
@@ -715,6 +721,13 @@ pub(crate) fn wire_window(
             move |_, _| reload.editor.toggle_index()
         ));
         window.add_action(&toggle_index);
+        let md_nav_back = gio::SimpleAction::new("md-nav-back", None);
+        md_nav_back.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| request_file_nav_back(&reload)
+        ));
+        window.add_action(&md_nav_back);
     }
     {
         debug_assert_eq!(

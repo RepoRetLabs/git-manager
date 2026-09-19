@@ -12,7 +12,8 @@ use gtk::gio::prelude::SettingsExtManual;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, Cast, EditableExt, LayoutManagerExt, TextBufferExt, TextViewExt, WidgetExt,
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
+    TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -64,6 +65,9 @@ pub(crate) struct EditorPane {
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     pub(crate) save: gtk::Button,
     pub(crate) discard: gtk::Button,
+    pub(crate) nav_back: gtk::Button,
+    nav_back_sizer: gtk::Box,
+    file_nav: Rc<RefCell<Vec<FileNavEntry>>>,
     pub(crate) versions: gtk::ToggleButton,
     pub(crate) versions_commits: Rc<RefCell<Vec<crate::git::CommitInfo>>>,
     pub(crate) versions_index: Rc<Cell<usize>>,
@@ -221,6 +225,16 @@ impl EditorPane {
         index_sizer.add_css_class("md-index-toggle-sizer");
         index_sizer.set_valign(gtk::Align::Center);
         index_sizer.set_visible(false);
+        let nav_back = header_icon_button(
+            "go-previous-symbolic",
+            &chrome::tooltip_with_shortcut("Back", "<Alt>Left"),
+            "Back",
+        );
+        nav_back.add_css_class("file-nav-back");
+        let nav_back_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        nav_back_sizer.add_css_class("file-nav-back-sizer");
+        nav_back_sizer.set_valign(gtk::Align::Center);
+        nav_back_sizer.set_visible(false);
         let versions = header_versions_button();
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
@@ -229,6 +243,7 @@ impl EditorPane {
         header_bar.prepend(&file_actions_sizer);
         header_bar.prepend(&versions_sizer);
         header_bar.prepend(&index_sizer);
+        header_bar.prepend(&nav_back_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);
         header_row.set_hexpand(true);
@@ -240,6 +255,8 @@ impl EditorPane {
         header_row.set_child(Some(&header_bar));
         header_row.add_overlay(&file_actions);
         header_row.set_clip_overlay(&file_actions, false);
+        header_row.add_overlay(&nav_back);
+        header_row.set_clip_overlay(&nav_back, false);
         header_row.add_overlay(&index_btn);
         header_row.set_clip_overlay(&index_btn, false);
         header_row.add_overlay(&versions);
@@ -252,12 +269,16 @@ impl EditorPane {
             #[strong]
             file_actions_sizer,
             #[strong]
+            nav_back_sizer,
+            #[strong]
             index_sizer,
             #[strong]
             versions_sizer,
             move |overlay, child| {
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
+                } else if child.has_css_class("file-nav-back") {
+                    (nav_back_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
@@ -635,6 +656,9 @@ impl EditorPane {
             on_dirty,
             save,
             discard,
+            nav_back,
+            nav_back_sizer,
+            file_nav: Rc::new(RefCell::new(Vec::new())),
             versions,
             versions_commits: Rc::new(RefCell::new(Vec::new())),
             versions_index: Rc::new(Cell::new(0)),
@@ -703,6 +727,21 @@ impl EditorPane {
                 pane.push_scroll_sync();
             }
         ));
+        let mouse_back = gtk::GestureClick::new();
+        mouse_back.set_button(FILE_NAV_MOUSE_BACK);
+        mouse_back.set_propagation_phase(gtk::PropagationPhase::Capture);
+        mouse_back.connect_pressed(clone!(
+            #[strong]
+            pane,
+            move |gesture, n_press, _, _| {
+                if n_press != 1 || pane.peek_file_nav().is_none() {
+                    return;
+                }
+                pane.nav_back.emit_clicked();
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        ));
+        pane.stack.add_controller(mouse_back);
         pane.file_actions.connect_state_flags_changed(clone!(
             #[strong]
             pane,
@@ -1272,6 +1311,39 @@ impl EditorPane {
         self.pending_scroll.set(Some((editor, viewer)));
     }
 
+    pub(crate) fn clear_pending_scroll(&self) {
+        self.pending_scroll.set(None);
+    }
+
+    pub(crate) fn push_file_nav(&self, from: FileNavEntry, to: &Path) {
+        file_nav_push(&mut self.file_nav.borrow_mut(), from, to);
+        self.sync_file_nav();
+    }
+
+    #[must_use]
+    pub(crate) fn peek_file_nav(&self) -> Option<FileNavEntry> {
+        self.file_nav.borrow().last().cloned()
+    }
+
+    pub(crate) fn pop_file_nav(&self) -> Option<FileNavEntry> {
+        let entry = file_nav_back(&mut self.file_nav.borrow_mut());
+        self.sync_file_nav();
+        entry
+    }
+
+    pub(crate) fn clear_file_nav(&self) {
+        file_nav_clear(&mut self.file_nav.borrow_mut());
+        self.sync_file_nav();
+    }
+
+    fn sync_file_nav(&self) {
+        let on = !self.file_nav.borrow().is_empty() && !self.header_path.borrow().is_empty();
+        self.nav_back.set_visible(on);
+        self.nav_back.set_sensitive(on);
+        self.nav_back_sizer.set_visible(on);
+        self.header_row.queue_allocate();
+    }
+
     #[must_use]
     pub(crate) fn current_rel(&self) -> Option<PathBuf> {
         self.current_rel.borrow().clone()
@@ -1453,6 +1525,7 @@ impl EditorPane {
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
         self.sync_file_versions(false, false);
+        self.sync_file_nav();
     }
 
     pub(crate) fn show_binary(
@@ -1476,6 +1549,7 @@ impl EditorPane {
         clear_box(&self.md_box);
         self.pages.set_visible_child_name("binary");
         self.sync_file_versions(false, false);
+        self.sync_file_nav();
     }
 
     pub(crate) fn show_file(
@@ -1548,6 +1622,7 @@ impl EditorPane {
         }
         self.sync_dirty();
         self.sync_file_versions(true, false);
+        self.sync_file_nav();
     }
 
     fn rebuild_markdown_preview(&self) {

@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.11"
+version: "1.0.12"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-09-17"
+last_updated: "2026-09-18"
 ---
 
 # src/worktree/
@@ -28,7 +28,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks); per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace |
-| `policy.rs` | GTK-free dirty/leave/search-replace helpers |
+| `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack |
 | `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit) |
 | `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit) |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet) |

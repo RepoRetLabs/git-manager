@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 #[test]
@@ -224,6 +226,105 @@ fn t15_leave_editor_stays_if_dirty_unconfirmed() {
     assert_eq!(leave_editor(true, true), LeaveEditor::Leave);
     assert_eq!(leave_editor(false, false), LeaveEditor::Leave);
     assert_eq!(leave_editor(false, true), LeaveEditor::Leave);
+}
+
+#[test]
+fn t83_file_nav_push_skips_same_path_caps_and_pops_in_order() {
+    use std::path::PathBuf;
+    let entry = |name: &str, editor: u32, viewer: u32| FileNavEntry {
+        rel: PathBuf::from(name),
+        editor_scroll: editor,
+        viewer_scroll: viewer,
+    };
+    let mut stack = Vec::new();
+    file_nav_push(
+        &mut stack,
+        entry("README.md", 10, 20),
+        Path::new("README.md"),
+    );
+    assert!(stack.is_empty());
+    file_nav_push(
+        &mut stack,
+        entry("README.md", 10, 20),
+        Path::new("docs/a.md"),
+    );
+    file_nav_push(&mut stack, entry("docs/a.md", 1, 2), Path::new("docs/b.md"));
+    assert_eq!(stack.len(), 2);
+    let back = file_nav_back(&mut stack).expect("a.md");
+    assert_eq!(back.rel, PathBuf::from("docs/a.md"));
+    assert_eq!(back.editor_scroll, 1);
+    assert_eq!(back.viewer_scroll, 2);
+    let back = file_nav_back(&mut stack).expect("README");
+    assert_eq!(back.rel, PathBuf::from("README.md"));
+    assert!(file_nav_back(&mut stack).is_none());
+    for i in 0..(FILE_NAV_CAP + 4) {
+        file_nav_push(
+            &mut stack,
+            entry(&format!("f{i}.md"), i as u32, 0),
+            Path::new("z.md"),
+        );
+    }
+    assert_eq!(stack.len(), FILE_NAV_CAP);
+    assert_eq!(stack[0].rel, PathBuf::from("f4.md"));
+    file_nav_clear(&mut stack);
+    assert!(stack.is_empty());
+    assert_eq!(FILE_NAV_MOUSE_BACK, 8);
+}
+
+#[test]
+fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    const MAIN: &str = include_str!("../main.rs");
+    const CHROME: &str = include_str!("../app/chrome.rs");
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(BIND.contains("open_md_link(&reload, rel, fragment)"));
+    assert!(!BIND.contains("select_tree_path(&reload, rel, true)"));
+    assert!(BIND.contains("request_file_nav_back"));
+    assert!(BIND.contains("md-nav-back"));
+    assert!(MAIN.contains("win.md-nav-back"));
+    assert!(MAIN.contains("<Alt>Left"));
+    assert!(CHROME.contains("add_shortcut(&tree, \"Back\", \"<Alt>Left\")"));
+    assert!(WINDOW.contains("PendingLeave::MdLink"));
+    assert!(WINDOW.contains("PendingLeave::FileNavBack"));
+    assert!(WINDOW.contains("fn open_md_link"));
+    assert!(WINDOW.contains("fn apply_file_nav_back"));
+    assert!(WINDOW.contains("fn request_file_nav_back"));
+    assert!(WINDOW.contains("clear_file_nav"));
+    let open = WINDOW
+        .find("pub(crate) fn open_md_link")
+        .expect("open_md_link");
+    let open_body = &WINDOW[open..WINDOW.find("fn apply_md_link").expect("apply_md_link")];
+    assert!(open_body.contains("editor_needs_leave"));
+    assert!(open_body.contains("PendingLeave::MdLink"));
+    assert!(!open_body.contains("push_file_nav"));
+    let apply = WINDOW.find("fn apply_md_link").expect("apply");
+    let apply_body = &WINDOW[apply
+        ..WINDOW
+            .find("pub(crate) fn request_file_nav_back")
+            .expect("req")];
+    assert!(apply_body.contains("push_file_nav"));
+    assert!(apply_body.contains("select_tree_path_apply"));
+    let back = WINDOW
+        .find("fn apply_file_nav_back")
+        .expect("apply_file_nav_back");
+    let back_body = &WINDOW[back..WINDOW
+        .find("pub(crate) fn select_tree_path")
+        .expect("select")];
+    assert!(back_body.contains("peek_file_nav"));
+    assert!(back_body.contains("queue_scroll_place"));
+    assert!(back_body.contains("pop_file_nav"));
+    assert!(back_body.contains("shows(&entry.rel)"));
+    assert!(EDITOR.contains("set_button(FILE_NAV_MOUSE_BACK)"));
+    assert!(EDITOR.contains("go-previous-symbolic"));
+    let select = WINDOW
+        .find("pub(crate) fn select_tree_path(")
+        .expect("select_tree_path");
+    let select_body = &WINDOW[select
+        ..WINDOW
+            .find("pub(crate) fn on_tree_row_click")
+            .expect("click")];
+    assert!(!select_body.contains("push_file_nav"));
 }
 
 #[test]
@@ -560,6 +661,7 @@ fn t52_show_index_schema_and_ctrl_i() {
     assert!(EDITOR.contains("md-index-toggle"));
     assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
     assert!(EDITOR.contains("header_bar.prepend(&index_sizer)"));
+    assert!(EDITOR.contains("header_bar.prepend(&nav_back_sizer)"));
     assert!(EDITOR.contains("fn header_index_toggle"));
     assert!(include_str!("../app/window/session_bind.rs").contains("toggle-index"));
     assert!(include_str!("../main.rs").contains("win.toggle-index"));

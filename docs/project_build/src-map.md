@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.12"
+version: "1.1.13"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-18"
 ---
 
 # git-manager — as-built src map
@@ -42,7 +42,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/github/` | OAuth, secret, repo list, pull, issue, clone, chrome leaves |
 | `src/worktree/workdir.rs` | Jailed tree writes |
 | `src/worktree/editor.rs` | Files-tab EditorPane, jailed Save/Discard |
-| `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers |
+| `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
 | `src/worktree/md_split.rs` | Markdown split layout |
 | `src/worktree/md_preview.rs` | Markdown Preview widgets (not WebKit) |
 | `src/worktree/scroll_sync.rs` | GTK-free Split `ScrollAnchor` formula |
@@ -85,6 +85,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.13 | `policy.rs` markdown-link Back stack (2026-09-18) |
 | 1.1.12 | `window/hunk_nav.rs` opt-in GitHub hunk staging nav (2026-09-16) |
 | 1.1.11 | `src/git/file_restore.rs` copy blob at commit onto worktree (2026-09-13) |
 | 1.1.10 | `src/git/reset.rs` soft undo last unpublished commit (2026-09-13) |

@@ -1,4 +1,6 @@
-//! GTK-free editor policy: dirty, leave, find/replace in strings.
+//! GTK-free editor policy: dirty, leave, find/replace in strings, markdown-link Back.
+
+use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
 pub fn file_uses_diff_tags() -> bool {
@@ -28,6 +30,43 @@ pub fn reload_allowed(dirty: bool) -> bool {
 pub enum LeaveEditor {
     Stay,
     Leave,
+}
+
+/// Max markdown-link hops kept for Files Back.
+pub const FILE_NAV_CAP: usize = 32;
+
+/// GDK mouse Back (button 8 on typical mice).
+pub const FILE_NAV_MOUSE_BACK: u32 = 8;
+
+/// One Files-tab place left by a markdown Preview worktree link.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileNavEntry {
+    pub rel: PathBuf,
+    pub editor_scroll: u32,
+    pub viewer_scroll: u32,
+}
+
+/// Record `from` when opening a different worktree path. Same-path hops stay put.
+pub fn file_nav_push(stack: &mut Vec<FileNavEntry>, from: FileNavEntry, to: &Path) {
+    if from.rel == to {
+        return;
+    }
+    stack.push(from);
+    if stack.len() > FILE_NAV_CAP {
+        let extra = stack.len() - FILE_NAV_CAP;
+        stack.drain(..extra);
+    }
+}
+
+/// Pop the previous file. Empty stack yields `None`.
+#[must_use]
+pub fn file_nav_back(stack: &mut Vec<FileNavEntry>) -> Option<FileNavEntry> {
+    stack.pop()
+}
+
+/// Drop the hop list (Close Repository / switch worktree).
+pub fn file_nav_clear(stack: &mut Vec<FileNavEntry>) {
+    stack.clear();
 }
 
 #[must_use]

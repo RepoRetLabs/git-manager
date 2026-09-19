@@ -71,6 +71,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload
         .editor
         .show_none("Select a file", "Choose a path in the repository tree.");
+    reload.editor.clear_file_nav();
 }
 
 pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
@@ -137,6 +138,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload
         .editor
         .show_none("Select a file", "Choose a path in the repository tree.");
+    reload.editor.clear_file_nav();
     reload.changes.current.replace(None);
     reload.changes.cursor.replace(None);
     reload.history_cursor.set(None);
@@ -738,6 +740,12 @@ pub(crate) enum PendingLeave {
     FileVersions {
         rel: PathBuf,
     },
+    MdLink {
+        rel: PathBuf,
+        fragment: Option<String>,
+        from: Option<editor::FileNavEntry>,
+    },
+    FileNavBack,
 }
 
 pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
@@ -824,6 +832,12 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
             reveal_tree_path(reload, &rel);
         }
         PendingLeave::FileVersions { rel } => apply_tree_file_versions(reload, &rel),
+        PendingLeave::MdLink {
+            rel,
+            fragment,
+            from,
+        } => apply_md_link(reload, &rel, fragment.as_deref(), from),
+        PendingLeave::FileNavBack => apply_file_nav_back(reload),
     }
 }
 
@@ -1180,6 +1194,73 @@ fn scroll_tree_path_into_view(reload: &HistoryReload, rel: &Path) {
             return;
         }
         i += 1;
+    }
+}
+
+pub(crate) fn open_md_link(reload: &HistoryReload, rel: &Path, fragment: Option<&str>) {
+    if reload.editor.current_rel().as_deref() == Some(rel) {
+        reload.editor.set_pending_fragment(fragment);
+        select_tree_path(reload, rel, true);
+        return;
+    }
+    let from = reload.editor.current_rel().map(|path| {
+        let (editor_scroll, viewer_scroll) = reload.editor.capture_scroll_place();
+        editor::FileNavEntry {
+            rel: path,
+            editor_scroll,
+            viewer_scroll,
+        }
+    });
+    let fragment = fragment.filter(|slug| !slug.is_empty()).map(str::to_string);
+    if from.is_some() && editor_needs_leave(reload) {
+        request_leave_editor(
+            reload,
+            PendingLeave::MdLink {
+                rel: rel.to_path_buf(),
+                fragment,
+                from,
+            },
+        );
+        return;
+    }
+    apply_md_link(reload, rel, fragment.as_deref(), from);
+}
+
+fn apply_md_link(
+    reload: &HistoryReload,
+    rel: &Path,
+    fragment: Option<&str>,
+    from: Option<editor::FileNavEntry>,
+) {
+    if let Some(entry) = from {
+        reload.editor.push_file_nav(entry, rel);
+    }
+    reload.editor.set_pending_fragment(fragment);
+    select_tree_path_apply(reload, rel, true);
+}
+
+pub(crate) fn request_file_nav_back(reload: &HistoryReload) {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        return;
+    }
+    if reload.editor.peek_file_nav().is_none() {
+        return;
+    }
+    request_leave_editor(reload, PendingLeave::FileNavBack);
+}
+
+fn apply_file_nav_back(reload: &HistoryReload) {
+    let Some(entry) = reload.editor.peek_file_nav() else {
+        return;
+    };
+    reload
+        .editor
+        .queue_scroll_place(entry.editor_scroll, entry.viewer_scroll);
+    select_tree_path_apply(reload, &entry.rel, true);
+    if reload.editor.shows(&entry.rel) {
+        let _ = reload.editor.pop_file_nav();
+    } else {
+        reload.editor.clear_pending_scroll();
     }
 }
 
