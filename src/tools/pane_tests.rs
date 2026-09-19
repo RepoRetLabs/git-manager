@@ -849,6 +849,19 @@ fn github_tab_discard_unstaged_is_confirmed() {
     assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
     assert!(WINDOW.contains("ResponseAppearance::Destructive"));
     assert!(WINDOW.contains("if response != \"discard\""));
+    assert!(WINDOW.contains("Discard all"));
+    assert!(WINDOW.contains("fn confirm_discard_all"));
+    assert!(WINDOW.contains("git::discard_unstaged_all"));
+    assert!(WINDOW.contains("change-discard-all"));
+    assert!(WINDOW.contains("unstaged_wrap.append(&discard_bar)"));
+    assert!(WINDOW.contains("Discard all unstaged changes?"));
+    assert!(WINDOW.contains("Staged files stay"));
+    let discard_all = WINDOW
+        .find("fn confirm_discard_all")
+        .expect("confirm_discard_all");
+    let discard_all_body = &WINDOW[discard_all..discard_all + 1200];
+    assert!(discard_all_body.contains("if response != \"discard\""));
+    assert!(discard_all_body.contains("git::discard_unstaged_all"));
 }
 
 /// T8: GitHub-tab Edit in Files jumps via the named helper.

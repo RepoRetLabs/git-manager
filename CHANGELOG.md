@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub tab confirmed **Discard all** under Unstaged (right-aligned; every unstaged path; staged files stay). Same as row Discard: worktree ← index, or delete untracked. The index is not changed.
 - Files markdown Preview worktree links keep a **Back** control (left of Index; Alt+Left; mouse Back). It returns to the previous file and its scroll place. Heading `#fragment` clicks still scroll this Preview. Tree clicks are not recorded. Dirty leave still asks Save / Discard / Cancel.
 
 #### Fixed

@@ -344,6 +344,7 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_wrap: gtk::Box,
     pub(crate) stash_save: gtk::Button,
     pub(crate) stash_pop_all: gtk::Button,
+    pub(crate) discard_all: gtk::Button,
     pub(crate) stash_bound: Rc<Cell<bool>>,
     pub(crate) stash_files: gtk::ToggleButton,
     pub(crate) stash_files_clean: gtk::ToggleButton,

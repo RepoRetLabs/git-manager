@@ -40,3 +40,24 @@ pub fn discard_unstaged(repo_path: &Path, file: &Path) -> Result<(), git2::Error
         .path(rel.as_path());
     repo.checkout_index(None, Some(&mut checkout))
 }
+
+/// Restore every unstaged worktree path from the index. Untracked files are
+/// unlinked. Conflicted paths and staged-only paths are skipped. The index is
+/// not written.
+pub fn discard_unstaged_all(repo_path: &Path) -> Result<usize, git2::Error> {
+    let status = load_status(repo_path)?;
+    let mut n = 0;
+    for entry in &status.entries {
+        if entry.staged == Some(StatusKind::Conflicted)
+            || entry.unstaged == Some(StatusKind::Conflicted)
+        {
+            continue;
+        }
+        if entry.unstaged.is_none() {
+            continue;
+        }
+        discard_unstaged(repo_path, Path::new(&entry.path))?;
+        n += 1;
+    }
+    Ok(n)
+}

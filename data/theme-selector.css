@@ -325,7 +325,11 @@ list.changes-files > row.commit-file button.change-discard > image,
 list.changes-files > row.commit-file button.change-stash-drop,
 list.changes-files > row.commit-file button.change-stash-drop:hover,
 list.changes-files > row.commit-file button.change-stash-drop:active,
-list.changes-files > row.commit-file button.change-stash-drop > image {
+list.changes-files > row.commit-file button.change-stash-drop > image,
+button.change-discard-all,
+button.change-discard-all:hover,
+button.change-discard-all:active,
+button.change-discard-all image.change-stash-icon {
   color: @destructive_color;
 }
 

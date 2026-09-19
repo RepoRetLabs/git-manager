@@ -2531,6 +2531,123 @@ fn discard_leaf_has_no_remote_fetch_or_commit_index() {
     assert!(!SRC.contains("commit_index"));
 }
 
+#[test]
+fn discard_unstaged_all_restores_modified_and_deletes_untracked() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    let head_bytes = blob_at_head(&repo, "note.txt");
+    let index_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "changed\n").expect("modify");
+    let extra = tmp.path().join("extra.txt");
+    std::fs::write(&extra, "new\n").expect("untracked");
+    let n = discard_unstaged_all(tmp.path()).expect("discard all");
+    assert_eq!(n, 2);
+    assert_eq!(
+        std::fs::read(tmp.path().join("note.txt")).expect("read"),
+        head_bytes
+    );
+    assert!(!extra.exists());
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let after_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    assert_eq!(after_id, index_id);
+    drop(repo);
+    let status = load_status(tmp.path()).expect("status");
+    assert!(!status.entries.iter().any(|entry| entry.unstaged.is_some()));
+}
+
+#[test]
+fn discard_unstaged_all_keeps_staged_blob() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    std::fs::write(tmp.path().join("note.txt"), "staged\n").expect("modify");
+    stage_path(tmp.path(), Path::new("note.txt")).expect("stage");
+    let repo = open_repository(tmp.path()).expect("open");
+    let staged_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    let staged_bytes = repo.find_blob(staged_id).expect("blob").content().to_vec();
+    drop(repo);
+    std::fs::write(tmp.path().join("note.txt"), "extra\n").expect("unstaged edit");
+    std::fs::write(tmp.path().join("other.txt"), "new\n").expect("untracked");
+    let n = discard_unstaged_all(tmp.path()).expect("discard all");
+    assert_eq!(n, 2);
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let after_id = repo
+        .index()
+        .expect("index")
+        .get_path(Path::new("note.txt"), 0)
+        .expect("entry")
+        .id;
+    assert_eq!(after_id, staged_id);
+    drop(repo);
+    assert_eq!(
+        std::fs::read(tmp.path().join("note.txt")).expect("read"),
+        staged_bytes
+    );
+    assert!(!tmp.path().join("other.txt").exists());
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status.entries.iter().any(|entry| {
+        entry.path == "note.txt" && entry.staged.is_some() && entry.unstaged.is_none()
+    }));
+}
+
+#[test]
+fn discard_unstaged_all_skips_conflicted_and_clean() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    let ours = repo.blob(b"ours\n").expect("ours blob");
+    let theirs = repo.blob(b"theirs\n").expect("theirs blob");
+    let base = repo.blob(b"base\n").expect("base blob");
+    let mut index = repo.index().expect("index");
+    index
+        .add(&conflict_index_entry(b"note.txt", base, 1))
+        .expect("stage 1");
+    index
+        .add(&conflict_index_entry(b"note.txt", ours, 2))
+        .expect("stage 2");
+    index
+        .add(&conflict_index_entry(b"note.txt", theirs, 3))
+        .expect("stage 3");
+    index.write().expect("write index");
+    assert!(index.has_conflicts());
+    drop(index);
+    drop(repo);
+    let extra = tmp.path().join("extra.txt");
+    std::fs::write(&extra, "new\n").expect("untracked");
+    let before = std::fs::read(tmp.path().join("note.txt")).expect("before");
+    let n = discard_unstaged_all(tmp.path()).expect("discard all");
+    assert_eq!(n, 1);
+    assert!(!extra.exists());
+    assert_eq!(
+        std::fs::read(tmp.path().join("note.txt")).expect("after"),
+        before
+    );
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let index = repo.index().expect("index");
+    assert!(index.has_conflicts());
+    assert!(index.conflict_get(Path::new("note.txt")).is_ok());
+    drop(index);
+    drop(repo);
+    let clean = tempfile::tempdir().expect("clean");
+    drop(build_fixture(clean.path()));
+    assert_eq!(discard_unstaged_all(clean.path()).expect("clean"), 0);
+}
+
 fn twenty_five_lines() -> String {
     (1..=25).map(|i| format!("line{i}\n")).collect()
 }

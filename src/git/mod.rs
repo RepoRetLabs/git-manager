@@ -25,6 +25,8 @@
 //! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
+//! [`discard_unstaged_all`] does the same for every unstaged path and skips
+//! conflicted paths.
 //! [`restore_path_from_commit`] pastes a blob at a commit over the current
 //! jailed worktree file (unstaged) and does not write the index.
 //! [`list_hunks`] lists git2 working-copy hunks with zero context so nearby

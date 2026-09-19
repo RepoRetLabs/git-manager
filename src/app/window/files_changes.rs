@@ -169,6 +169,36 @@ pub(crate) fn build_changes_pane(
         Some(stage_all.upcast_ref()),
         Some("changes-unstaged"),
     );
+    let discard_icon = gtk::Image::from_icon_name("edit-clear-all-symbolic");
+    discard_icon.set_pixel_size(16);
+    discard_icon.add_css_class("change-stash-icon");
+    let discard_label = gtk::Label::builder()
+        .label("Discard all")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    let discard_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    discard_inner.set_halign(gtk::Align::End);
+    discard_inner.append(&discard_icon);
+    discard_inner.append(&discard_label);
+    let discard_all = gtk::Button::builder()
+        .child(&discard_inner)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .has_frame(false)
+        .tooltip_text("Discard all unstaged files")
+        .css_classes(["flat", "heading", "change-discard-all"])
+        .build();
+    discard_all.update_property(&[gtk::accessible::Property::Label(
+        "Discard all unstaged files",
+    )]);
+    let discard_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    discard_bar.add_css_class("change-stash-bar");
+    discard_bar.set_hexpand(true);
+    let discard_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    discard_spacer.set_hexpand(true);
+    discard_bar.append(&discard_spacer);
+    discard_bar.append(&discard_all);
+    unstaged_wrap.append(&discard_bar);
     let staged_wrap = changes_section(
         "Staged",
         &staged,
@@ -507,6 +537,7 @@ pub(crate) fn build_changes_pane(
         stash_wrap,
         stash_save,
         stash_pop_all,
+        discard_all,
         stash_bound: Rc::new(Cell::new(false)),
         stash_files,
         stash_files_clean,
@@ -1058,6 +1089,51 @@ pub(crate) fn confirm_discard_unstaged(
 }
 
 #[must_use]
+pub(crate) fn discard_all_heading() -> &'static str {
+    "Discard all unstaged changes?"
+}
+
+#[must_use]
+pub(crate) fn discard_all_body() -> &'static str {
+    "This restores every unstaged file to its last saved state and permanently deletes untracked files. Staged files stay."
+}
+
+pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk::Widget>) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(discard_all_heading())
+        .body(discard_all_body())
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("discard", "Discard");
+    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "discard" {
+                    return;
+                }
+                match git::discard_unstaged_all(&repo) {
+                    Ok(0) => {}
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not discard unstaged changes: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(trigger));
+}
+
+#[must_use]
 pub(crate) fn stash_pop_heading() -> &'static str {
     "Unstash these files?"
 }
@@ -1332,6 +1408,13 @@ fn bind_stash_save(reload: &HistoryReload) {
         reload,
         move |button| {
             confirm_unstash_all(&reload, button);
+        }
+    ));
+    reload.changes.discard_all.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            confirm_discard_all(&reload, button);
         }
     ));
 }
@@ -3410,6 +3493,10 @@ mod discard_copy_tests {
         assert!(untracked.contains("extra.txt"));
         assert!(untracked.contains("permanently deletes"));
         assert!(!untracked.contains("index"));
+        assert_eq!(discard_all_heading(), "Discard all unstaged changes?");
+        assert!(discard_all_body().contains("every unstaged file"));
+        assert!(discard_all_body().contains("Staged files stay"));
+        assert!(!discard_all_body().contains("index"));
     }
 
     #[test]
