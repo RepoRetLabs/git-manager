@@ -3,7 +3,8 @@
 //! GTK-free formula (md-v3 S1). `from` / `to` are 1-based source lines.
 //! `0` means the document start (`from`) or end (`to`). Both `0` is a
 //! document-height ratio fallback for files with no headings.
-//! Wired to Editor/Viewer in S3.
+//! Wired to Editor/Viewer in S3. Covering Tools does not live-pair; record
+//! and [`restore_peer`] apply the last span when the other pane shows.
 
 #![allow(dead_code)]
 
@@ -101,6 +102,52 @@ impl ScrollAnchor {
 impl Default for ScrollAnchor {
     fn default() -> Self {
         Self::ratio(0.0)
+    }
+}
+
+/// Pane that last produced a user-facing heading span.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ScrollDriver {
+    #[default]
+    Viewer,
+    Editor,
+}
+
+/// Which pane should receive the last recorded span.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestoreTarget {
+    None,
+    Viewer,
+    Editor,
+}
+
+/// Covering Split with Viewer on top still records Viewer; tucked Editor pulses are layout.
+#[must_use]
+pub fn records_viewer_scroll(covering_split: bool, covering_editor_front: bool) -> bool {
+    !covering_split || !covering_editor_front
+}
+
+/// Covering Split records Editor only while the Editor is stacked in front.
+#[must_use]
+pub fn records_editor_scroll(covering_split: bool, covering_editor_front: bool) -> bool {
+    !covering_split || covering_editor_front
+}
+
+/// Apply the last heading span to the pane that was hidden or covered.
+#[must_use]
+pub fn restore_peer(
+    scroll_sync: bool,
+    driver: ScrollDriver,
+    showing_viewer: bool,
+    showing_editor: bool,
+) -> RestoreTarget {
+    if !scroll_sync {
+        return RestoreTarget::None;
+    }
+    match driver {
+        ScrollDriver::Viewer if showing_editor => RestoreTarget::Editor,
+        ScrollDriver::Editor if showing_viewer => RestoreTarget::Viewer,
+        _ => RestoreTarget::None,
     }
 }
 
@@ -505,5 +552,53 @@ mod tests {
         let viewport = 200.0;
         let top = y - viewport * ALIGN;
         assert!((top - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn t21_covering_records_the_front_pane_only() {
+        assert!(records_viewer_scroll(false, false));
+        assert!(records_editor_scroll(false, false));
+        assert!(records_viewer_scroll(true, false));
+        assert!(!records_editor_scroll(true, false));
+        assert!(!records_viewer_scroll(true, true));
+        assert!(records_editor_scroll(true, true));
+        assert!(records_viewer_scroll(false, true));
+        assert!(records_editor_scroll(false, true));
+    }
+
+    #[test]
+    fn t22_restore_peer_applies_to_the_other_visible_pane() {
+        assert_eq!(
+            restore_peer(false, ScrollDriver::Viewer, true, true),
+            RestoreTarget::None
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Viewer, true, true),
+            RestoreTarget::Editor
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Viewer, false, true),
+            RestoreTarget::Editor
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Viewer, true, false),
+            RestoreTarget::None
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Editor, true, true),
+            RestoreTarget::Viewer
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Editor, true, false),
+            RestoreTarget::Viewer
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Editor, false, true),
+            RestoreTarget::None
+        );
+        assert_eq!(
+            restore_peer(true, ScrollDriver::Viewer, false, false),
+            RestoreTarget::None
+        );
     }
 }

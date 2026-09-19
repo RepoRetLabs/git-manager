@@ -1314,6 +1314,8 @@ fn t61_covering_split_close_restores_split() {
     assert!(progress_body.contains("md_scroll.set_visible(true)"));
     assert!(progress_body.contains("file_scroll.set_visible(true)"));
     assert!(progress_body.contains("restack_covering_split(false)"));
+    assert!(progress_body.contains("restore_scroll_sync"));
+    assert!(cover_body.contains("restore_scroll_sync"));
     assert!(!progress_body.contains("md_scroll.set_visible(false)"));
     assert!(!progress_body.contains("file_scroll.set_visible(false)"));
     assert!(progress_body.contains("tools_overlay.get()"));

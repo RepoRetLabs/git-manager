@@ -40,7 +40,7 @@ use super::editor_scroll;
 use super::md_index::{self, IndexKind, MdIndex, INDEX_WIDTH};
 use super::preview_scroll;
 use super::scroll_gate::{ScrollCue, ScrollGate};
-use super::scroll_sync::ScrollAnchor;
+use super::scroll_sync::{self, RestoreTarget, ScrollAnchor, ScrollDriver};
 
 const FILE_CHROME_END_PAD: i32 = 8;
 const FILE_CHROME_TOP_PAD: i32 = 2;
@@ -109,6 +109,8 @@ pub(crate) struct EditorPane {
     scroll_lock: Rc<Cell<bool>>,
     scroll_gate: Rc<RefCell<ScrollGate>>,
     last_anchor: Rc<Cell<ScrollAnchor>>,
+    last_driver: Rc<Cell<ScrollDriver>>,
+    restore_gen: Rc<Cell<u32>>,
     pending_scroll: Rc<Cell<Option<(u32, u32)>>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
@@ -700,6 +702,8 @@ impl EditorPane {
             scroll_lock: Rc::new(Cell::new(false)),
             scroll_gate: Rc::new(RefCell::new(ScrollGate::default())),
             last_anchor: Rc::new(Cell::new(ScrollAnchor::ratio(0.0))),
+            last_driver: Rc::new(Cell::new(ScrollDriver::Viewer)),
+            restore_gen: Rc::new(Cell::new(0)),
             pending_scroll: Rc::new(Cell::new(None)),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
@@ -880,6 +884,7 @@ impl EditorPane {
             move |settings, _| {
                 pane.scroll_sync.set(settings.boolean(KEY_SCROLL_SYNC));
                 pane.push_scroll_sync();
+                pane.restore_scroll_sync();
             }
         });
         settings.connect_changed(Some(KEY_SHOW_INDEX), {
@@ -936,12 +941,21 @@ impl EditorPane {
             editor_scroll::editor_scroll_anchor(&self.view, &lines)
         };
         self.md_index.follow_heading(anchor.current_heading());
+        let record = scroll_sync::records_editor_scroll(
+            self.covering_split.get(),
+            self.covering_editor_front.get(),
+        );
         if !self.scroll_sync_live() {
+            if record {
+                self.last_anchor.set(anchor);
+                self.last_driver.set(ScrollDriver::Editor);
+            }
             return;
         }
         if anchor == self.last_anchor.get() {
             return;
         }
+        self.last_driver.set(ScrollDriver::Editor);
         self.apply_anchor_to_viewer(anchor);
     }
 
@@ -978,12 +992,21 @@ impl EditorPane {
         let anchor =
             preview_scroll::preview_scroll_anchor(&self.md_nav.md_scroll, &self.md_box, &points);
         self.md_index.follow_heading(anchor.current_heading());
+        let record = scroll_sync::records_viewer_scroll(
+            self.covering_split.get(),
+            self.covering_editor_front.get(),
+        );
         if !self.scroll_sync_live() {
+            if record {
+                self.last_anchor.set(anchor);
+                self.last_driver.set(ScrollDriver::Viewer);
+            }
             return;
         }
         if anchor == self.last_anchor.get() {
             return;
         }
+        self.last_driver.set(ScrollDriver::Viewer);
         self.scroll_lock.set(true);
         if let Some(adj) = self.view.vadjustment() {
             editor_scroll::apply_anchor_to_editor(
@@ -1009,6 +1032,58 @@ impl EditorPane {
         );
         self.last_anchor.set(anchor);
         self.scroll_lock.set(false);
+    }
+
+    fn restore_scroll_sync(&self) {
+        if !self.scroll_sync.get() {
+            return;
+        }
+        let gen = self.restore_gen.get().wrapping_add(1);
+        self.restore_gen.set(gen);
+        self.schedule_restore_scroll(gen, SCROLL_PLACE_TRIES);
+    }
+
+    fn schedule_restore_scroll(&self, gen: u32, tries: u8) {
+        let pane = self.clone();
+        glib::idle_add_local_once(move || {
+            if pane.restore_gen.get() != gen {
+                return;
+            }
+            let target = scroll_sync::restore_peer(
+                pane.scroll_sync.get(),
+                pane.last_driver.get(),
+                pane.preview_visible(),
+                pane.editor_visible(),
+            );
+            if target == RestoreTarget::None {
+                return;
+            }
+            let editor = target == RestoreTarget::Editor;
+            let ready = if editor {
+                pane.view.visible_rect().height() > 0
+            } else {
+                pane.md_nav.md_scroll.vadjustment().page_size() > 0.0
+            };
+            if !ready && tries > 0 {
+                pane.schedule_restore_scroll(gen, tries.saturating_sub(1));
+                return;
+            }
+            let anchor = pane.last_anchor.get();
+            if editor {
+                pane.scroll_lock.set(true);
+                if let Some(adj) = pane.view.vadjustment() {
+                    editor_scroll::apply_anchor_to_editor(
+                        &pane.view,
+                        &adj,
+                        &pane.heading_line_numbers(),
+                        anchor,
+                    );
+                }
+                pane.scroll_lock.set(false);
+            } else {
+                pane.apply_anchor_to_viewer(anchor);
+            }
+        });
     }
 
     fn viewer_heading_points(&self) -> Vec<(u32, f64)> {
@@ -1702,7 +1777,6 @@ impl EditorPane {
         }
         if mode == MdViewMode::Split {
             self.md_split_layout.layout_changed();
-            self.push_scroll_sync();
         }
         if mode == MdViewMode::Editor {
             self.view.grab_focus();
@@ -1711,6 +1785,7 @@ impl EditorPane {
         self.sync_index_visible();
         self.sync_md_view_buttons();
         self.sync_md_split_pane_rule();
+        self.restore_scroll_sync();
     }
 
     fn sync_md_split_pane_rule(&self) {
@@ -1746,6 +1821,7 @@ impl EditorPane {
         self.sync_index_visible();
         self.sync_md_view_buttons();
         self.sync_md_split_pane_rule();
+        self.restore_scroll_sync();
     }
 
     fn restack_covering_split(&self, editor_on_top: bool) {
@@ -1809,6 +1885,7 @@ impl EditorPane {
             self.restack_covering_split(false);
             self.md_split_layout.layout_changed();
             self.sync_md_view_buttons();
+            self.restore_scroll_sync();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.

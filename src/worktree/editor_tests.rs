@@ -493,6 +493,43 @@ fn t30_sync_only_in_split_without_tools_overlay() {
 }
 
 #[test]
+fn t66_covering_and_mode_restore_last_scroll_span() {
+    const EDITOR: &str = include_str!("editor.rs");
+    const SYNC: &str = include_str!("scroll_sync.rs");
+    assert!(SYNC.contains("fn restore_peer"));
+    assert!(SYNC.contains("fn records_viewer_scroll"));
+    assert!(SYNC.contains("fn records_editor_scroll"));
+    assert!(EDITOR.contains("fn restore_scroll_sync"));
+    assert!(EDITOR.contains("last_driver"));
+    let flush_editor = EDITOR.find("fn flush_editor_scroll").expect("editor flush");
+    let editor_body = &EDITOR[flush_editor..EDITOR.find("fn prefer_caret").expect("caret")];
+    assert!(editor_body.contains("records_editor_scroll"));
+    assert!(editor_body.contains("ScrollDriver::Editor"));
+    let flush_viewer = EDITOR.find("fn flush_viewer_scroll").expect("viewer flush");
+    let viewer_body =
+        &EDITOR[flush_viewer..EDITOR.find("fn apply_anchor_to_viewer").expect("apply")];
+    assert!(viewer_body.contains("records_viewer_scroll"));
+    assert!(viewer_body.contains("ScrollDriver::Viewer"));
+    let set_view = EDITOR
+        .find("pub(crate) fn set_md_view")
+        .expect("set_md_view");
+    let set_body = &EDITOR[set_view..EDITOR.find("fn set_covering_split_view").expect("cover fn")];
+    assert!(set_body.contains("restore_scroll_sync"));
+    assert!(!set_body.contains("push_scroll_sync"));
+    let cover = EDITOR
+        .find("fn set_covering_split_view")
+        .expect("covering view");
+    let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
+    assert!(cover_body.contains("restore_scroll_sync"));
+    let progress = EDITOR
+        .find("pub(crate) fn set_tools_progress")
+        .expect("progress");
+    let progress_body =
+        &EDITOR[progress..EDITOR.find("fn snap_index_tools_collapsed").expect("snap")];
+    assert!(progress_body.contains("restore_scroll_sync"));
+}
+
+#[test]
 fn t31_editor_heading_points_use_iter_location() {
     const BODY: &str = include_str!("editor_scroll.rs");
     assert!(BODY.contains("iter_location"));
@@ -597,7 +634,7 @@ fn t41_apply_scroll_magnet_on_destination() {
 fn t45_after_caret_window_wheel_uses_align_cue() {
     const EDITOR: &str = include_str!("editor.rs");
     let flush = EDITOR.find("fn flush_editor_scroll").expect("flush");
-    let body = &EDITOR[flush..flush + 700];
+    let body = &EDITOR[flush..EDITOR.find("fn prefer_caret").expect("caret")];
     assert!(body.contains("prefer_caret"));
     assert!(body.contains("editor_caret_anchor"));
     assert!(body.contains("editor_scroll_anchor"));
@@ -608,7 +645,7 @@ fn t45_after_caret_window_wheel_uses_align_cue() {
 fn t47_follow_uses_same_flush_sample() {
     const EDITOR: &str = include_str!("editor.rs");
     let flush = EDITOR.find("fn flush_editor_scroll").expect("flush");
-    let body = &EDITOR[flush..flush + 900];
+    let body = &EDITOR[flush..EDITOR.find("fn prefer_caret").expect("caret")];
     assert!(body.contains("current_heading()"));
     assert!(body.contains("follow_heading"));
     assert!(body.contains("apply_anchor_to_viewer"));
