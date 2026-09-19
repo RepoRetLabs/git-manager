@@ -23,7 +23,8 @@
 //! Clone still does not use the token. Opening Ctrl+O does not use
 //! [`GitHubTransport`] ([`github_picker_open_uses_transport`]). Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
-//! slug compares (T1–T8).
+//! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local
+//! remotes, login, and HEAD-born only (publish T1–T6).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 

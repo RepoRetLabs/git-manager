@@ -476,6 +476,80 @@ pub(crate) fn github_path_segment(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
 }
 
+/// What Push should do before fetch or create (github-publish-v1 T1–T6).
+///
+/// Local remotes + login + HEAD-born only. Does not fetch, POST, or open sockets.
+/// The GitHub list cache does not change this enum (folder basename neither).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishNeed {
+    /// A usable remote exists; run the existing safe-Push path.
+    PushExisting,
+    /// No remotes, signed in, HEAD is a born branch: offer Create and push.
+    CreateAndPush,
+    /// Create-and-push would apply, but login is empty.
+    SignInFirst,
+    /// Create-and-push would apply, but HEAD is unborn or detached.
+    RefuseUnborn,
+    /// A github.com remote exists whose owner is not the signed-in login.
+    RefuseOtherOwner,
+}
+
+/// [`PublishNeed`] plus the Create dialog name suggestion (not a match key).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishPlan {
+    /// Classifier result.
+    pub need: PublishNeed,
+    /// Origin repo name, else a valid folder basename, else empty.
+    pub suggested_name: String,
+}
+
+/// Classify Push for this worktree. `cache` is unused (T2); reserved for S3 name-taken.
+#[must_use]
+pub fn github_publish_plan<'a>(
+    remotes: impl IntoIterator<Item = (&'a str, &'a str)>,
+    login: &str,
+    _cache: &[GithubRemoteRepo],
+    folder_basename: Option<&str>,
+    head_born: bool,
+) -> PublishPlan {
+    let remotes: Vec<(&str, &str)> = remotes.into_iter().collect();
+    let github = github_repo_from_remotes(remotes.iter().copied(), Some("origin"));
+    let suggested_name = publish_suggested_name(github.as_ref(), folder_basename);
+    let login = login.trim();
+    let need = if let Some(repo) = github.as_ref() {
+        if !login.is_empty() && !repo.owner.eq_ignore_ascii_case(login) {
+            PublishNeed::RefuseOtherOwner
+        } else {
+            PublishNeed::PushExisting
+        }
+    } else if !remotes.is_empty() {
+        PublishNeed::PushExisting
+    } else if !head_born {
+        PublishNeed::RefuseUnborn
+    } else if login.is_empty() {
+        PublishNeed::SignInFirst
+    } else {
+        PublishNeed::CreateAndPush
+    };
+    PublishPlan {
+        need,
+        suggested_name,
+    }
+}
+
+fn publish_suggested_name(github: Option<&GithubRepoRef>, folder_basename: Option<&str>) -> String {
+    if let Some(repo) = github {
+        if github_path_segment(&repo.name) {
+            return repo.name.clone();
+        }
+    }
+    folder_basename
+        .map(str::trim)
+        .filter(|name| github_path_segment(name))
+        .unwrap_or("")
+        .to_string()
+}
+
 /// Prefer `origin` when it is github.com; else the first github.com remote.
 #[must_use]
 pub fn github_repo_from_remotes<'a>(

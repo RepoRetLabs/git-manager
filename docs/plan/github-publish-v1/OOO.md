@@ -1,7 +1,7 @@
 ---
 title: "github-publish-v1 — order of operations"
 description: Owns the evaluation, locked PublishNeed model, express create field set, QA T1–T19, and phased order of operations for dynamic Push (create-if-missing) then push.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -265,18 +265,18 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 ### Active phase brief
 
-S0 is **`done`** this change set. S1 is **`open`** (activate before code).
+S0 is **`done`** (`b83d3d8`). S1 is **`done`** this change set. S2 is **`open`**.
 
-### S1
+### S2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Push toasts on empty remotes. Picker match is cache-only and unused by Push. |
-| **Issue** | Create-and-push needs one locked `PublishNeed` before GTK. |
-| **Fix** | Pure helper: remotes + login + optional cache + optional basename + HEAD-born flag → enum above + suggested name. Tests T1–T6. |
-| **Allow** | `src/github/chrome.rs` + `src/github/tests.rs` + this annex + workboard |
-| **Deny** | POST; fetch; window Push rewrite; SECURITY; live github.com |
-| **Exit** | T1–T6; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Current state** | `github_create_repo_body` is `name`, `private`, `auto_init: false`. No description. |
+| **Issue** | Express create POST must match the locked field set before GTK. |
+| **Fix** | Extend body/parse: optional `description` when non-empty; keep `auto_init: false`; no license/gitignore. Tests T7–T8. |
+| **Allow** | `src/github/clone.rs` + `GitHubClient::create_user_repo` + `src/github/tests.rs` + this annex + workboard |
+| **Deny** | GTK; Push rewrite; templates; `auto_init true`; live github.com |
+| **Exit** | T7–T8; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
 
@@ -327,4 +327,5 @@ Rollback: S1 unused if S3 never ships. S3 unused if the user still Creates then 
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1: `PublishNeed` + `github_publish_plan` + T1–T6 (2026-09-19) |
 | 1.0.0 | S0: evaluation, PublishNeed, express fields, QA T1–T19 (2026-09-19) |

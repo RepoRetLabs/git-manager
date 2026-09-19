@@ -1565,3 +1565,76 @@ fn t5_push_diagnostic_fetch_is_explicit() {
     ));
     assert!(!github_mode_enter_uses_transport());
 }
+
+fn publish_plan(
+    remotes: &[(&str, &str)],
+    login: &str,
+    cache: &[GithubRemoteRepo],
+    basename: Option<&str>,
+    head_born: bool,
+) -> PublishPlan {
+    github_publish_plan(remotes.iter().copied(), login, cache, basename, head_born)
+}
+
+#[test]
+fn t1_publish_no_remotes_signed_in_born_is_create_and_push() {
+    let plan = publish_plan(&[], "octocat", &[], Some("git-manager"), true);
+    assert_eq!(plan.need, PublishNeed::CreateAndPush);
+    assert_eq!(plan.suggested_name, "git-manager");
+    let signed_out = publish_plan(&[], "", &[], Some("git-manager"), true);
+    assert_eq!(signed_out.need, PublishNeed::SignInFirst);
+    assert!(!github_mode_enter_uses_transport());
+}
+
+#[test]
+fn t2_publish_github_remote_is_push_existing_even_if_cache_empty() {
+    let remotes = [("origin", "https://github.com/acme/app.git")];
+    let empty = publish_plan(&remotes, "acme", &[], None, true);
+    assert_eq!(empty.need, PublishNeed::PushExisting);
+    assert_eq!(empty.suggested_name, "app");
+    let other = [picker_remote("other", "repo")];
+    let missed = publish_plan(&remotes, "ACME", &other, Some("folder"), true);
+    assert_eq!(missed.need, PublishNeed::PushExisting);
+    assert_eq!(missed.suggested_name, "app");
+}
+
+#[test]
+fn t3_publish_non_github_remotes_are_push_existing() {
+    let remotes = [("origin", "https://gitlab.com/acme/app.git")];
+    let plan = publish_plan(&remotes, "acme", &[], Some("app"), true);
+    assert_eq!(plan.need, PublishNeed::PushExisting);
+}
+
+#[test]
+fn t4_publish_folder_basename_is_suggestion_only() {
+    let remotes = [("origin", "https://github.com/acme/app.git")];
+    let with_remote = publish_plan(&remotes, "acme", &[], Some("other-name"), true);
+    assert_eq!(with_remote.need, PublishNeed::PushExisting);
+    assert_eq!(with_remote.suggested_name, "app");
+    let no_remote = publish_plan(&[], "acme", &[], Some("other-name"), true);
+    assert_eq!(no_remote.need, PublishNeed::CreateAndPush);
+    assert_eq!(no_remote.suggested_name, "other-name");
+    let invalid = publish_plan(&[], "acme", &[], Some("a/b"), true);
+    assert_eq!(invalid.need, PublishNeed::CreateAndPush);
+    assert!(invalid.suggested_name.is_empty());
+}
+
+#[test]
+fn t5_publish_other_owner_is_not_create_and_push() {
+    let remotes = [("origin", "https://github.com/acme/app.git")];
+    let plan = publish_plan(&remotes, "octocat", &[], None, true);
+    assert_ne!(plan.need, PublishNeed::CreateAndPush);
+    assert_eq!(plan.need, PublishNeed::RefuseOtherOwner);
+}
+
+#[test]
+fn t6_publish_unborn_without_remotes_is_refused() {
+    assert_eq!(
+        publish_plan(&[], "acme", &[], Some("app"), false).need,
+        PublishNeed::RefuseUnborn
+    );
+    assert_eq!(
+        publish_plan(&[], "", &[], None, false).need,
+        PublishNeed::RefuseUnborn
+    );
+}

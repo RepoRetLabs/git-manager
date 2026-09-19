@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.239.0"
+version: "1.240.0"
 status: current
 audience:
   - ai-agents
@@ -47,14 +47,15 @@ last_updated: "2026-09-19"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Annex + QA T1–T19 | `done` | — | Plan only; SHA on this commit |
-| S1 | PublishNeed classify | `open` | — | Pure; no GTK/network. T1–T6 |
+| S0 | Annex + QA T1–T19 | `done` | `b83d3d8` | Plan only |
+| S1 | PublishNeed classify | `done` | — | Pure; no GTK/network. T1–T6. SHA on this commit |
 | S2 | Create JSON body | `open` | — | description + `auto_init: false`. T7–T8 |
 | S3 | Dynamic Push + express dialog | `open` | — | Create-and-push; L4+SECURITY. T9–T19 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-19 Registered **github-publish-v1**. S0 annex + T1–T19 (this ship). S1 next.
+- 2026-09-19 **github-publish-v1 S1** `PublishNeed` + T1–T6 (this ship). S2 next.
+- 2026-09-19 Registered **github-publish-v1**. S0 annex + T1–T19 `b83d3d8`.
 - 2026-09-18 **kit-hygiene-v1 complete.** Portable cert gitignore `e5ac981`; package 0.3.0 + Unstash L4 + `data/README.md` (this ship).
 - 2026-09-18 **kit-hygiene-v1 P1** portable cert gitignore restored; hub overlay kept (`e5ac981`).
 - 2026-09-18 Registered **kit-hygiene-v1**. P0 `735496a`. No annex.
