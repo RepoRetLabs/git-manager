@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.238.0"
+version: "1.239.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-18  
-**Primary program:** none  
+**Updated:** 2026-09-19  
+**Primary program:** github-publish-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,27 @@ last_updated: "2026-09-18"
 
 ---
 
-## Active program
+## Active program — github-publish-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Dynamic Push: create the GitHub repository when this worktree has no matching remote, then push; express one-dialog create |
+| **L4 docs to update** | S3: CLI-GUIDE · SECURITY · CHANGELOG · `src/github/README.md` |
+| **Optional annex** | [docs/plan/github-publish-v1/](./plan/github-publish-v1/) |
+| **Smoke / gates** | S0 docs author checklist. S1–S3: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Annex + QA T1–T19 | `done` | — | Plan only; SHA on this commit |
+| S1 | PublishNeed classify | `open` | — | Pure; no GTK/network. T1–T6 |
+| S2 | Create JSON body | `open` | — | description + `auto_init: false`. T7–T8 |
+| S3 | Dynamic Push + express dialog | `open` | — | Create-and-push; L4+SECURITY. T9–T19 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-19 Registered **github-publish-v1**. S0 annex + T1–T19 (this ship). S1 next.
 - 2026-09-18 **kit-hygiene-v1 complete.** Portable cert gitignore `e5ac981`; package 0.3.0 + Unstash L4 + `data/README.md` (this ship).
 - 2026-09-18 **kit-hygiene-v1 P1** portable cert gitignore restored; hub overlay kept (`e5ac981`).
 - 2026-09-18 Registered **kit-hygiene-v1**. P0 `735496a`. No annex.
