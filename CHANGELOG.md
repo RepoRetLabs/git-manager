@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- GitHub tab, when the tree is clean and you are signed in, shows unpublished commit count and **Push** at the top (Undo last commit and Stashed stay at the bottom). Live refresh no longer flashes **No local changes** / **Select a file** over an open file preview.
+- GitHub tab, when the tree is clean and you are signed in, shows the GitHub mark and owner/name (or login) at the top with a **Push N Commits** control the same height as **Undo last commit** / **Stashed**. Live refresh no longer flashes **No local changes** / **Select a file** over an open file preview.
 - **Push** with no remotes (signed in, a local commit) confirms **Create and push**: empty github.com repository (Private default, optional description, no README), sets origin if missing, and pushes in that dialog. A github.com origin that 404s under your login uses the same dialog and keeps origin. Not a force push. Standalone **Create repository** still does not push; it now defaults Private and accepts an optional description.
 - GitHub **Stashed files** slides up over Unstaged/Staged from the Stashed control. **Undo last commit** is hidden while that view is open; click Stashed again to return.
 - GitHub tab confirmed **Discard all** under Unstaged (right-aligned; every unstaged path; staged files stay). Same as row Discard: worktree ← index, or delete untracked. The index is not changed.

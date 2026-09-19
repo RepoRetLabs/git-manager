@@ -490,11 +490,16 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
+    let publish_mark = gtk::Image::from_icon_name("github-symbolic");
+    publish_mark.set_pixel_size(16);
+    publish_mark.set_valign(gtk::Align::Center);
+    publish_mark.add_css_class("change-github-mark");
     let publish_label = gtk::Label::builder()
         .label("")
         .halign(gtk::Align::Start)
         .hexpand(true)
         .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let publish_push = gtk::Button::builder()
@@ -502,16 +507,19 @@ pub(crate) fn build_changes_pane(
         .action_name("win.push")
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
-        .css_classes(["pill", "suggested-action"])
+        .has_frame(false)
+        .css_classes(["flat", "heading", "change-github-push"])
         .tooltip_text("Push unpublished commits")
         .build();
     publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
-    publish_bar.set_margin_top(8);
+    publish_bar.set_margin_top(4);
     publish_bar.set_hexpand(true);
+    publish_bar.set_valign(gtk::Align::Center);
     publish_bar.set_visible(false);
+    publish_bar.append(&publish_mark);
     publish_bar.append(&publish_label);
     publish_bar.append(&publish_push);
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -584,6 +592,7 @@ pub(crate) fn build_changes_pane(
         undo_commit_clean,
         publish_bar,
         publish_label,
+        publish_push,
         undo_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
@@ -1260,19 +1269,28 @@ pub(crate) fn github_publish_bar_visible(
 pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     match ahead {
         0 => String::new(),
-        1 => "1 commit".to_string(),
-        n if n > git::UNPUBLISHED_AHEAD_CAP => format!("{}+ commits", git::UNPUBLISHED_AHEAD_CAP),
-        n => format!("{n} commits"),
+        1 => "Push 1 Commit".to_string(),
+        n if n > git::UNPUBLISHED_AHEAD_CAP => {
+            format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
+        }
+        n => format!("Push {n} Commits"),
     }
+}
+
+#[must_use]
+pub(crate) fn github_publish_identity_copy(login: &str, slug: Option<&str>) -> String {
+    slug.map(str::trim)
+        .filter(|slug| !slug.is_empty())
+        .unwrap_or(login.trim())
+        .to_string()
 }
 
 pub(crate) fn sync_github_publish_bar(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
 ) {
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let signed_in = !login.trim().is_empty();
     let clean = status.is_some_and(|status| status.is_clean() && !status.has_conflicts());
     let stash_open = stash_files_view_open(reload);
     let ahead = reload
@@ -1284,10 +1302,17 @@ pub(crate) fn sync_github_publish_bar(
     let show = github_publish_bar_visible(signed_in, clean, stash_open, ahead);
     reload.changes.publish_bar.set_visible(show);
     if show {
+        let slug = github_home_repo(reload).map(|repo| repo.slug());
         reload
             .changes
             .publish_label
-            .set_label(&github_publish_bar_copy(ahead));
+            .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
+        let push = github_publish_bar_copy(ahead);
+        reload.changes.publish_push.set_label(&push);
+        reload
+            .changes
+            .publish_push
+            .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
     }
 }
 
@@ -3730,12 +3755,18 @@ mod discard_copy_tests {
         assert!(!github_publish_bar_visible(true, false, false, 3));
         assert!(!github_publish_bar_visible(true, true, true, 3));
         assert!(!github_publish_bar_visible(true, true, false, 0));
-        assert_eq!(github_publish_bar_copy(1), "1 commit");
-        assert_eq!(github_publish_bar_copy(3), "3 commits");
+        assert_eq!(github_publish_bar_copy(1), "Push 1 Commit");
+        assert_eq!(github_publish_bar_copy(3), "Push 3 Commits");
         assert_eq!(
             github_publish_bar_copy(git::UNPUBLISHED_AHEAD_CAP + 1),
-            format!("{}+ commits", git::UNPUBLISHED_AHEAD_CAP)
+            format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
         );
+        assert_eq!(
+            github_publish_identity_copy("octo", Some("acme/app")),
+            "acme/app"
+        );
+        assert_eq!(github_publish_identity_copy("octo", Some("  ")), "octo");
+        assert_eq!(github_publish_identity_copy("octo", None), "octo");
     }
 
     #[test]
