@@ -418,6 +418,42 @@ fn classify_oids(
     })
 }
 
+/// Cap for unpublished commit counts shown in GitHub-tab Push chrome.
+pub const UNPUBLISHED_AHEAD_CAP: usize = 99;
+
+/// How many commits on HEAD are not on the upstream tracking tip.
+///
+/// Does not fetch. No upstream: walks HEAD (capped). Unborn/detached: `None`.
+#[must_use]
+pub fn unpublished_ahead_count(path: &Path) -> Option<usize> {
+    let repo = open_repository(path).ok()?;
+    let head = repo.head().ok()?;
+    if repo.head_detached().ok()? || !head.is_branch() {
+        return None;
+    }
+    let head_oid = head.target()?;
+    let branch = head.shorthand().filter(|name| !name.is_empty())?;
+    match upstream_tracking_oid(&repo, branch) {
+        Ok(Some(upstream)) => repo
+            .graph_ahead_behind(head_oid, upstream)
+            .ok()
+            .map(|(ahead, _)| ahead),
+        Ok(None) => Some(count_commits_capped(&repo, head_oid)),
+        Err(_) => None,
+    }
+}
+
+fn count_commits_capped(repo: &git2::Repository, tip: git2::Oid) -> usize {
+    let mut walk = match repo.revwalk() {
+        Ok(walk) => walk,
+        Err(_) => return 0,
+    };
+    if walk.push(tip).is_err() {
+        return 0;
+    }
+    walk.take(UNPUBLISHED_AHEAD_CAP.saturating_add(1)).count()
+}
+
 /// Compare HEAD to the upstream tracking tip. Does not fetch, push, or merge.
 pub fn classify_push_readiness(path: &Path) -> Result<PushReadiness, git2::Error> {
     let repo = open_repository(path)?;

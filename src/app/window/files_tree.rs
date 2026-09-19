@@ -887,6 +887,8 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
     if user {
         reload.changes.tab_user.set(true);
     }
+    let staying_on_commits =
+        tab == workdir::RepoTab::Commits && reload.changes.tab.get() == workdir::RepoTab::Commits;
     reload.changes.ignore_tab.set(true);
     reload.changes.tab.set(tab);
     match tab {
@@ -899,31 +901,23 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             show_repository_editor(reload);
         }
         workdir::RepoTab::Commits => {
-            reload.editor.set_versions_active(false);
-            reload.preview.version_bar.set_visible(false);
-            reload.preview.reset_diff_titles();
             reload.sidebar_mode.set(git::SidebarMode::Changes);
             hide_tree_menu(reload);
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
             reload.content_host.set_visible_child_name("preview");
-            if let Some(status) = reload.changes.last.borrow().clone() {
-                reload
-                    .changes
-                    .composer
-                    .set_visible(!status.is_clean() && !status.has_conflicts());
-                if status.is_clean() {
-                    reload.preview.set_empty_copy(
-                        "No local changes",
-                        "The working tree matches the current commit.",
-                    );
-                    reload.preview.show_none();
-                } else if !status.has_conflicts() {
-                    reload.preview.set_empty_copy(
-                        "Select a file",
-                        "Choose a path in the sidebar to compare before and after.",
-                    );
-                    restore_change_preview(reload, &status);
+            if !staying_on_commits {
+                reload.editor.set_versions_active(false);
+                reload.preview.version_bar.set_visible(false);
+                reload.preview.reset_diff_titles();
+                if let Some(status) = reload.changes.last.borrow().clone() {
+                    reload
+                        .changes
+                        .composer
+                        .set_visible(!status.is_clean() && !status.has_conflicts());
+                    if !status.has_conflicts() {
+                        paint_github_tab_preview(reload, &status);
+                    }
                 }
             }
         }

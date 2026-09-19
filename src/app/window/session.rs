@@ -362,6 +362,8 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_compare_bound: Rc<Cell<bool>>,
     pub(crate) undo_commit: gtk::Button,
     pub(crate) undo_commit_clean: gtk::Button,
+    pub(crate) publish_bar: gtk::Box,
+    pub(crate) publish_label: gtk::Label,
     pub(crate) undo_bound: Rc<Cell<bool>>,
     pub(crate) composer: gtk::Box,
     pub(crate) subject: gtk::TextView,

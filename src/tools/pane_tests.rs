@@ -1366,7 +1366,10 @@ fn github_tab_stash_is_confirmed() {
     let layout_body = &WINDOW[layout..layout + 2200];
     assert!(layout_body.contains("stash_files_view_open"));
     assert!(layout_body.contains("sync_composer_visible"));
+    assert!(layout_body.contains("paint_github_tab_preview"));
     assert!(!layout_body.contains("composer.set_visible(true)"));
+    assert!(WINDOW.contains("staying_on_commits"));
+    assert!(WINDOW.contains("github_publish_bar_visible"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")
         .expect("restore_change_preview");

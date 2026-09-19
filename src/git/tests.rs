@@ -2077,11 +2077,13 @@ fn t1_file_url_tips_even_ahead_behind_diverged() {
     let even = classify_push_readiness(&dest).expect("even");
     assert!(matches!(even, PushReadiness::Even { .. }), "{even:?}");
     assert!(!even.may_push());
+    assert_eq!(unpublished_ahead_count(&dest), Some(0));
 
     extra_commit(&dest, "local ahead", "ahead\n", 1_800_000_000);
     let ahead = classify_push_readiness(&dest).expect("ahead");
     assert!(matches!(ahead, PushReadiness::Ahead { .. }), "{ahead:?}");
     assert!(ahead.may_push());
+    assert_eq!(unpublished_ahead_count(&dest), Some(1));
 
     let (origin_b, _parent_b, dest_b) = clone_fixture();
     extra_commit(origin_b.path(), "origin behind", "behind\n", 1_800_000_060);

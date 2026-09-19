@@ -20,6 +20,7 @@ use crate::chrome;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
 use crate::recents;
+use crate::settings;
 use crate::theme;
 use crate::workdir;
 
@@ -489,9 +490,34 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
+    let publish_label = gtk::Label::builder()
+        .label("")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let publish_push = gtk::Button::builder()
+        .label("Push")
+        .action_name("win.push")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .css_classes(["pill", "suggested-action"])
+        .tooltip_text("Push unpublished commits")
+        .build();
+    publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
+    let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    publish_bar.set_margin_start(12);
+    publish_bar.set_margin_end(12);
+    publish_bar.set_margin_top(8);
+    publish_bar.set_hexpand(true);
+    publish_bar.set_visible(false);
+    publish_bar.append(&publish_label);
+    publish_bar.append(&publish_push);
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
     commits_page.set_hexpand(true);
+    commits_page.append(&publish_bar);
     commits_page.append(&stash_files_stack);
     commits_page.append(&undo_bar);
 
@@ -556,6 +582,8 @@ pub(crate) fn build_changes_pane(
         stash_compare_bound: Rc::new(Cell::new(false)),
         undo_commit,
         undo_commit_clean,
+        publish_bar,
+        publish_label,
         undo_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
@@ -853,6 +881,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         reload.changes.expanded.borrow_mut().clear();
         reload.changes.composer.set_visible(false);
         sync_undo_commit_visible(reload, None);
+        sync_github_publish_bar(reload, None);
         clear_listbox(&reload.changes.files);
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_current.replace(None);
@@ -881,6 +910,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
             sync_undo_commit_visible(reload, None);
+            sync_github_publish_bar(reload, None);
             clear_listbox(&reload.changes.stashes);
             reload.changes.stash_current.replace(None);
             reload.changes.change_picks.replace(Vec::new());
@@ -968,6 +998,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
 
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
     sync_undo_commit_visible(reload, Some(status));
+    sync_github_publish_bar(reload, Some(status));
     if status.is_clean() && stash_n == 0 {
         reload.changes.stack.set_visible_child_name("clean");
     } else {
@@ -1214,6 +1245,52 @@ pub(crate) fn undo_commit_visible(stash_open: bool, conflicted: bool, has_status
     has_status && !stash_open && !conflicted
 }
 
+/// GitHub-tab top bar: unpublished count + Push. Signed in, clean tree only.
+#[must_use]
+pub(crate) fn github_publish_bar_visible(
+    signed_in: bool,
+    clean: bool,
+    stash_open: bool,
+    ahead: usize,
+) -> bool {
+    signed_in && clean && !stash_open && ahead > 0
+}
+
+#[must_use]
+pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
+    match ahead {
+        0 => String::new(),
+        1 => "1 commit".to_string(),
+        n if n > git::UNPUBLISHED_AHEAD_CAP => format!("{}+ commits", git::UNPUBLISHED_AHEAD_CAP),
+        n => format!("{n} commits"),
+    }
+}
+
+pub(crate) fn sync_github_publish_bar(
+    reload: &HistoryReload,
+    status: Option<&git::WorktreeStatus>,
+) {
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
+    let clean = status.is_some_and(|status| status.is_clean() && !status.has_conflicts());
+    let stash_open = stash_files_view_open(reload);
+    let ahead = reload
+        .opened_repo
+        .borrow()
+        .as_ref()
+        .and_then(|path| git::unpublished_ahead_count(path))
+        .unwrap_or(0);
+    let show = github_publish_bar_visible(signed_in, clean, stash_open, ahead);
+    reload.changes.publish_bar.set_visible(show);
+    if show {
+        reload
+            .changes
+            .publish_label
+            .set_label(&github_publish_bar_copy(ahead));
+    }
+}
+
 pub(crate) fn sync_undo_commit_visible(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
@@ -1391,6 +1468,7 @@ fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     let status = reload.changes.last.borrow();
     sync_composer_visible(reload, status.as_ref());
     sync_undo_commit_visible(reload, status.as_ref());
+    sync_github_publish_bar(reload, status.as_ref());
 }
 
 fn bind_stash_files(reload: &HistoryReload) {
@@ -3647,6 +3725,17 @@ mod discard_copy_tests {
         assert!(!undo_commit_visible(true, false, true));
         assert!(!undo_commit_visible(false, true, true));
         assert!(!undo_commit_visible(false, false, false));
+        assert!(github_publish_bar_visible(true, true, false, 1));
+        assert!(!github_publish_bar_visible(false, true, false, 3));
+        assert!(!github_publish_bar_visible(true, false, false, 3));
+        assert!(!github_publish_bar_visible(true, true, true, 3));
+        assert!(!github_publish_bar_visible(true, true, false, 0));
+        assert_eq!(github_publish_bar_copy(1), "1 commit");
+        assert_eq!(github_publish_bar_copy(3), "3 commits");
+        assert_eq!(
+            github_publish_bar_copy(git::UNPUBLISHED_AHEAD_CAP + 1),
+            format!("{}+ commits", git::UNPUBLISHED_AHEAD_CAP)
+        );
     }
 
     #[test]

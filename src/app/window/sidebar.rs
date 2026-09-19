@@ -1245,26 +1245,31 @@ pub(crate) fn sync_changes_layout(
         sync_changes_file_actions(reload);
         return;
     }
+    paint_github_tab_preview(reload, status);
+    sync_changes_file_actions(reload);
+}
+
+/// GitHub-tab preview empty copy. Does not blank a file that is still in status.
+pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
+        return;
+    }
     if status.is_clean() {
-        if stash_review_holds_preview(reload) {
-            sync_changes_file_actions(reload);
-            return;
-        }
         reload.changes.current.replace(None);
         reload.preview.set_empty_copy(
             "No local changes",
             "The working tree matches the current commit.",
         );
         reload.preview.show_none();
-        sync_changes_file_actions(reload);
         return;
     }
-    reload.preview.set_empty_copy(
-        "Select a file",
-        "Choose a path in the sidebar to compare before and after.",
-    );
     restore_change_preview(reload, status);
-    sync_changes_file_actions(reload);
+    if reload.preview.stack.visible_child_name().as_deref() == Some("none") {
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+    }
 }
 
 /// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.

@@ -103,6 +103,9 @@ impl PreviewPane {
     }
 
     pub(crate) fn set_empty_copy(&self, title: &str, description: &str) {
+        if self.empty.title() == title && self.empty.description().as_deref() == Some(description) {
+            return;
+        }
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
     }
