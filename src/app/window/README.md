@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.43"
+version: "1.0.44"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../../kit/rules/files.md
   - ../../../docs/project_build/continuity.md
   - ../README.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # src/app/window/
@@ -32,7 +32,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot; Ctrl/Shift multi-select with N-files-selected empty editor; many-pick menu Copy/Paste/Delete/Properties; Properties dialog matches GNOME Files (icon header, preference groups) |
 | `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, confirmed Discard all under Unstaged, Stashed files (slides up over the lists; Undo last commit hidden while open), stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry); Undo last commit confirm dialog shows a message snapshot with Files | Stash lists to the right |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
-| `github_home.rs` | GitHub-tab home, PR/issue paint, refresh |
+| `github_home.rs` | GitHub-tab home, PR/issue paint, refresh; shared Create / Create-and-push dialog |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
 | `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk) |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
@@ -40,7 +40,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep, stash-only Unstash on the visible Stashed header, hunk-separator gap, line-height (hunk nav is hunk_nav.rs) |
-| `repo_watch.rs` | FileMonitor live refresh and confirm-commit |
+| `repo_watch.rs` | FileMonitor live refresh, confirm-commit, and Push (`PublishNeed` / Create-and-push) |
 | `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
 | `session_bind.rs` | Signal connect after `HistoryReload` is built |
 

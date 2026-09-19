@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.27"
+version: "1.0.28"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # docs/plan/archive/
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [github-publish-v1](./github-publish-v1/) | 2026-09-19 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |
 | [history-list-v1](./history-list-v1/) | 2026-09-18 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) |
 | [stash-ui-v1](./stash-ui-v1/) | 2026-09-16 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |
 | [local-v1](./local-v1/) | 2026-09-13 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |

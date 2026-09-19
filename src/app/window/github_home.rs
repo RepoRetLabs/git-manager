@@ -998,32 +998,62 @@ pub(crate) fn github_open_has_origin(reload: &HistoryReload) -> bool {
         .is_some_and(|remotes| remotes.iter().any(|remote| remote.name == "origin"))
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum GithubCreateMode {
+    Standalone,
+    CreateAndPush { keep_origin: bool },
+}
+
 pub(crate) fn confirm_github_create(reload: &HistoryReload) {
-    if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+    present_github_create(reload, GithubCreateMode::Standalone, "");
+}
+
+pub(crate) fn present_github_create(
+    reload: &HistoryReload,
+    mode: GithubCreateMode,
+    suggested_name: &str,
+) {
+    let create_and_push = matches!(mode, GithubCreateMode::CreateAndPush { .. });
+    if create_and_push {
+        if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
+            return;
+        }
+    } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow().clone();
     let can_origin = reload.opened_repo.borrow().is_some() && !github_open_has_origin(reload);
     let grant = settings::load_projects_folder(reload.settings.as_ref());
     let (id_name, id_email) = settings::load_git_identity(reload.settings.as_ref());
     let can_folder = grant.is_some() && git::git_identity_ready(&id_name, &id_email);
     let name_row = adw::EntryRow::builder().title("Name").build();
+    if !suggested_name.is_empty() {
+        name_row.set_text(suggested_name);
+    }
+    let owner_row = adw::ActionRow::builder()
+        .title("Owner")
+        .subtitle(login.trim())
+        .build();
+    owner_row.set_visible(!login.trim().is_empty());
+    let description_row = adw::EntryRow::builder().title("Description").build();
     let private_row = adw::SwitchRow::builder()
         .title("Private")
-        .active(false)
+        .active(github::github_publish_private_default())
         .build();
     let origin_row = adw::SwitchRow::builder()
         .title("Set origin on this repository")
         .subtitle("Refused if origin already exists.")
-        .active(can_origin)
-        .visible(can_origin)
+        .active(can_origin && !create_and_push)
+        .visible(can_origin && !create_and_push)
         .build();
     let folder_row = adw::SwitchRow::builder()
         .title("Create empty folder in projects")
         .subtitle("Init locally and set origin. No README on GitHub.")
-        .active(can_folder && !can_origin)
-        .visible(can_folder)
+        .active(can_folder && !can_origin && !create_and_push)
+        .visible(can_folder && !create_and_push)
         .build();
-    if can_origin && can_folder {
+    if can_origin && can_folder && !create_and_push {
         origin_row.connect_active_notify(clone!(
             #[strong]
             folder_row,
@@ -1048,30 +1078,55 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
         .css_classes(["boxed-list"])
         .build();
     fields.append(&name_row);
+    fields.append(&owner_row);
+    fields.append(&description_row);
     fields.append(&private_row);
     fields.append(&origin_row);
     fields.append(&folder_row);
+    let body = if create_and_push {
+        "Creates an empty repository on github.com (no README), sets origin if needed, and pushes. This is not a force push."
+    } else {
+        "Creates an empty repository on github.com (no README, no force)."
+    };
     let dialog = adw::AlertDialog::builder()
         .heading("Create GitHub repository")
-        .body("Creates an empty repository on github.com (no README, no force).")
+        .body(body)
         .build();
     dialog.set_extra_child(Some(&fields));
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("create", "Create");
-    dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
+    let confirm_id = if create_and_push {
+        "create-and-push"
+    } else {
+        "create"
+    };
+    let confirm_label = if create_and_push {
+        "Create and push"
+    } else {
+        "Create"
+    };
+    dialog.add_response(confirm_id, confirm_label);
+    dialog.set_response_appearance(confirm_id, adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    dialog.set_response_enabled("create", false);
+    dialog.set_response_enabled(
+        confirm_id,
+        github::github_publish_create_enabled(name_row.text().trim(), &login, &cache),
+    );
     name_row.connect_changed(clone!(
         #[strong]
         dialog,
+        #[strong]
+        login,
+        #[strong]
+        cache,
         move |name_row| {
             dialog.set_response_enabled(
-                "create",
-                library::is_clone_folder_name(name_row.text().trim()),
+                confirm_id,
+                github::github_publish_create_enabled(name_row.text().trim(), &login, &cache),
             );
         }
     ));
+    let keep_origin = matches!(mode, GithubCreateMode::CreateAndPush { keep_origin: true });
     dialog.connect_response(
         None,
         clone!(
@@ -1080,22 +1135,33 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
             #[strong]
             name_row,
             #[strong]
+            description_row,
+            #[strong]
             private_row,
             #[strong]
             origin_row,
             #[strong]
             folder_row,
             move |_, response| {
-                if response != "create" {
+                if response != confirm_id {
                     return;
                 }
                 let name = name_row.text().as_str().trim().to_string();
+                let description = description_row.text().as_str().trim().to_string();
+                let description = if description.is_empty() {
+                    None
+                } else {
+                    Some(description)
+                };
                 do_github_create(
                     &reload,
                     &name,
                     private_row.is_active(),
+                    description.as_deref(),
                     origin_row.is_visible() && origin_row.is_active(),
                     folder_row.is_visible() && folder_row.is_active(),
+                    create_and_push,
+                    keep_origin,
                 );
             }
         ),
@@ -1107,10 +1173,17 @@ pub(crate) fn do_github_create(
     reload: &HistoryReload,
     name: &str,
     private: bool,
+    description: Option<&str>,
     add_origin: bool,
     make_folder: bool,
+    push: bool,
+    keep_origin: bool,
 ) {
-    if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+    if push {
+        if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
+            return;
+        }
+    } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
     let store = github::LibsecretTokenStore::new();
@@ -1134,7 +1207,7 @@ pub(crate) fn do_github_create(
         &tokens.access_token,
         name,
         private,
-        None,
+        description,
     ) {
         Ok(repo) => repo,
         Err(github::GitHubError::SessionInvalid) => {
@@ -1164,16 +1237,21 @@ pub(crate) fn do_github_create(
     reload.github_repos.borrow_mut().insert(0, created.clone());
     paint_github_repo_list(reload, true);
     fill_library(reload);
-    if add_origin {
+    let origin_set = keep_origin || github_open_has_origin(reload);
+    let after = github::github_publish_after_create(push, origin_set);
+    let want_origin = if push { after.add_origin } else { add_origin };
+    if want_origin {
         if let Some(path) = reload.opened_repo.borrow().clone() {
             match git::add_origin(&path, &url) {
                 Ok(()) => {
                     sync_github_home(reload);
-                    reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Created {} and set origin.",
-                        created.slug()
-                    )));
-                    return;
+                    if !push {
+                        reload.overlay.add_toast(adw::Toast::new(&format!(
+                            "Created {} and set origin.",
+                            created.slug()
+                        )));
+                        return;
+                    }
                 }
                 Err(err) => {
                     reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -1184,6 +1262,28 @@ pub(crate) fn do_github_create(
                 }
             }
         }
+    }
+    if push && after.push && after.skip_diagnostic_fetch {
+        let Some(path) = reload.opened_repo.borrow().clone() else {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Created {} on GitHub. Open a repository to push.",
+                created.slug()
+            )));
+            return;
+        };
+        match git::list_remotes(&path) {
+            Ok(remotes) => {
+                let remote_name = git::default_remote_name(&remotes)
+                    .unwrap_or("origin")
+                    .to_string();
+                execute_push(reload, &path, &remotes, &remote_name);
+            }
+            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Created {} on GitHub, but remotes could not be listed: {err}",
+                created.slug()
+            ))),
+        }
+        return;
     }
     if make_folder {
         let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {

@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.121"
+version: "2.7.122"
 status: current
 audience:
   - developers
@@ -150,7 +150,7 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Architecture boundaries | [rules/architecture.md](./rules/architecture.md) |
 | Architecture concept | [docs/concept/PLAN-CONCEPT.md](../docs/concept/PLAN-CONCEPT.md) — shipped stack/layout; not CLI-GUIDE or SECURITY |
 | Deferred branch sessions | [docs/concept/branch-sessions.md](../docs/concept/branch-sessions.md) — parked worktree-as-session design; not shipped |
-| github-publish-v1 annex | [docs/plan/github-publish-v1/](../docs/plan/github-publish-v1/) — open; dynamic Push create-if-missing; express GitHub create |
+| github-publish-v1 annex | [docs/plan/archive/github-publish-v1/](../docs/plan/archive/github-publish-v1/) — done; dynamic Push create-if-missing; express GitHub create |
 | history-list-v1 annex | [docs/plan/archive/history-list-v1/](../docs/plan/archive/history-list-v1/) — done; windowed History rows, paged walk, View-all oid membership |
 | stash-ui-v1 annex | [docs/plan/archive/stash-ui-v1/](../docs/plan/archive/stash-ui-v1/) — done; Stashed files list identity, one-file Unstash dialog, one-path apply |
 | local-v1 annex | [docs/plan/archive/local-v1/](../docs/plan/archive/local-v1/) — done; discard, hunks, stash, soft undo, Files Versions |
@@ -349,6 +349,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.122 | Archive github-publish-v1 annex (2026-09-19) |
 | 2.7.121 | Map open github-publish-v1 annex (2026-09-19) |
 | 2.7.120 | Cert overlay stays in this hub; portable security.md gitignores last_certification.*; baseline 2.14.0 vs published GitHub main 2.13.0 (2026-09-18) |
 | 2.7.119 | Archive history-list-v1 annex (2026-09-18) |

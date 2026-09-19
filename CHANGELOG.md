@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Push** with no remotes (signed in, a local commit) confirms **Create and push**: empty github.com repository (Private default, optional description, no README), sets origin if missing, and pushes in that dialog. A github.com origin that 404s under your login uses the same dialog and keeps origin. Not a force push. Standalone **Create repository** still does not push; it now defaults Private and accepts an optional description.
 - GitHub **Stashed files** slides up over Unstaged/Staged from the Stashed control. **Undo last commit** is hidden while that view is open; click Stashed again to return.
 - GitHub tab confirmed **Discard all** under Unstaged (right-aligned; every unstaged path; staged files stay). Same as row Discard: worktree ← index, or delete untracked. The index is not changed.
 - Files markdown Preview worktree links keep a **Back** control (left of Index; Alt+Left; mouse Back). It returns to the previous file and its scroll place. Heading `#fragment` clicks still scroll this Preview. Tree clicks are not recorded. Dirty leave still asks Save / Discard / Cancel.

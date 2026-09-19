@@ -1673,3 +1673,114 @@ fn t8_publish_create_name_must_be_a_path_segment() {
     assert!(github_create_repo_body("a/b", false, None).is_err());
     assert!(github_create_repo_body(".", true, None).is_err());
 }
+
+#[test]
+fn t9_create_and_push_is_user_confirm() {
+    assert!(github_create_and_push_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::OpenRepo
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::PickerOpen
+    ));
+    assert!(!github_mode_enter_uses_transport());
+}
+
+#[test]
+fn t10_publish_after_create_adds_https_origin_without_userinfo() {
+    let after = github_publish_after_create(true, false);
+    assert!(after.add_origin);
+    let repo = picker_remote("acme", "app");
+    let url = github_origin_url(&repo).expect("origin");
+    assert_eq!(url, "https://github.com/acme/app.git");
+    assert!(!url.contains('@'));
+}
+
+#[test]
+fn t11_publish_after_create_skips_fetch_and_may_push() {
+    let after = github_publish_after_create(true, false);
+    assert!(after.push);
+    assert!(after.skip_diagnostic_fetch);
+}
+
+#[test]
+fn t12_missing_github_repo_keeps_origin() {
+    assert!(github_fetch_error_is_missing_repo(
+        "unexpected HTTP status code: 404"
+    ));
+    assert!(github_fetch_error_is_missing_repo(
+        "remote repository not found"
+    ));
+    assert!(!github_fetch_error_is_missing_repo("authentication failed"));
+    let keep = github_publish_after_create(true, true);
+    assert!(!keep.add_origin);
+    assert!(keep.push);
+    assert!(keep.skip_diagnostic_fetch);
+}
+
+#[test]
+fn t13_empty_login_does_not_post() {
+    let signed_out = publish_plan(&[], "", &[], Some("app"), true);
+    assert_eq!(signed_out.need, PublishNeed::SignInFirst);
+    assert!(!github_publish_may_post(signed_out.need));
+    let create = publish_plan(&[], "octocat", &[], Some("app"), true);
+    assert!(github_publish_may_post(create.need));
+}
+
+#[test]
+fn t14_create_and_push_is_confirmed_write() {
+    assert!(github_create_and_push_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_create_and_push_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+}
+
+#[test]
+fn t15_cached_login_name_disables_create_until_renamed() {
+    let cache = [picker_remote("octocat", "app")];
+    assert!(github_publish_name_taken("octocat", "app", &cache));
+    assert!(github_publish_name_taken("Octocat", "APP", &cache));
+    assert!(!github_publish_create_enabled("app", "octocat", &cache));
+    assert!(github_publish_create_enabled("app-2", "octocat", &cache));
+    assert!(!github_publish_name_taken("octocat", "app", &[]));
+}
+
+#[test]
+fn t16_publish_dialog_private_defaults_on() {
+    assert!(github_publish_private_default());
+}
+
+#[test]
+fn t17_one_confirm_covers_create_origin_and_push() {
+    let after = github_publish_after_create(true, false);
+    assert!(after.add_origin);
+    assert!(after.push);
+}
+
+#[test]
+fn t18_standalone_create_does_not_push() {
+    let after = github_publish_after_create(false, false);
+    assert!(!after.push);
+    assert!(!after.add_origin);
+}
+
+#[test]
+fn t19_push_action_has_no_force() {
+    use crate::git::PushAction;
+    match PushAction::ConfirmPush {
+        PushAction::SkipEven | PushAction::ConfirmPush | PushAction::PauseForPull => {}
+    }
+}

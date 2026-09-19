@@ -14,6 +14,7 @@ use crate::git::{self};
 use crate::github::{self};
 use crate::pane;
 use crate::recents;
+use crate::settings;
 use crate::workdir;
 
 use super::session::HistoryReload;
@@ -164,6 +165,51 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
             return;
         }
     };
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow().clone();
+    let head_born = git::load_status(&path)
+        .ok()
+        .is_some_and(|status| !status.unborn && !status.detached);
+    let basename = recents::basename_label(&path);
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    let plan = github::github_publish_plan(
+        pairs.iter().copied(),
+        &login,
+        &cache,
+        Some(basename.as_str()),
+        head_born,
+    );
+    match plan.need {
+        github::PublishNeed::SignInFirst => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Sign in with GitHub to create a repository and push.",
+            ));
+            return;
+        }
+        github::PublishNeed::RefuseUnborn => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Commit locally before creating a GitHub repository and pushing.",
+            ));
+            return;
+        }
+        github::PublishNeed::CreateAndPush => {
+            present_github_create(
+                reload,
+                GithubCreateMode::CreateAndPush { keep_origin: false },
+                &plan.suggested_name,
+            );
+            return;
+        }
+        github::PublishNeed::RefuseOtherOwner => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "This github.com remote belongs to another account. Push still uses that remote.",
+            ));
+        }
+        github::PublishNeed::PushExisting => {}
+    }
     if remotes.is_empty() {
         reload
             .overlay
@@ -180,9 +226,29 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         .unwrap_or("");
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     if let Err(err) = git::fetch_remote(&path, &remote_name, auth.as_ref()) {
+        let message = err.to_string();
+        let github = github::github_repo_from_remotes(
+            remotes
+                .iter()
+                .map(|remote| (remote.name.as_str(), remote.url.as_str())),
+            Some("origin"),
+        );
+        let own_missing = github.as_ref().is_some_and(|repo| {
+            !login.is_empty()
+                && repo.owner.eq_ignore_ascii_case(&login)
+                && github::github_fetch_error_is_missing_repo(&message)
+        });
+        if own_missing && head_born {
+            present_github_create(
+                reload,
+                GithubCreateMode::CreateAndPush { keep_origin: true },
+                &plan.suggested_name,
+            );
+            return;
+        }
         reload
             .overlay
-            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}")));
+            .add_toast(adw::Toast::new(&format!("Could not fetch: {message}")));
         return;
     }
     reload_history_scope(&path, reload);

@@ -503,7 +503,87 @@ pub struct PublishPlan {
     pub suggested_name: String,
 }
 
-/// Classify Push for this worktree. `cache` is unused (T2); reserved for S3 name-taken.
+/// Create-and-push POST runs only after an explicit confirm (T9).
+#[must_use]
+pub fn github_create_and_push_is_allowed(reason: GithubNetworkReason) -> bool {
+    github_create_repo_is_allowed(reason)
+}
+
+/// True only for [`PublishNeed::CreateAndPush`]. Sign-in and refuse paths must not POST (T13).
+#[must_use]
+pub fn github_publish_may_post(need: PublishNeed) -> bool {
+    need == PublishNeed::CreateAndPush
+}
+
+/// Privacy-first default for the shared Create dialog Private switch (T16).
+#[must_use]
+pub fn github_publish_private_default() -> bool {
+    true
+}
+
+/// `login/name` is already in the cached GitHub list (T15). Not a match key for Push.
+#[must_use]
+pub fn github_publish_name_taken(login: &str, name: &str, cache: &[GithubRemoteRepo]) -> bool {
+    let login = login.trim();
+    let name = name.trim();
+    if login.is_empty() || !github_path_segment(name) {
+        return false;
+    }
+    cache
+        .iter()
+        .any(|repo| repo.owner.eq_ignore_ascii_case(login) && repo.name.eq_ignore_ascii_case(name))
+}
+
+/// Create / Create-and-push is enabled when the name is a path segment and not taken (T8, T15).
+#[must_use]
+pub fn github_publish_create_enabled(name: &str, login: &str, cache: &[GithubRemoteRepo]) -> bool {
+    github_path_segment(name.trim()) && !github_publish_name_taken(login, name, cache)
+}
+
+/// What to do after a 201 create. Standalone never pushes (T18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublishAfterCreate {
+    /// Call [`crate::git::add_origin`] only when origin is missing (T10, T12).
+    pub add_origin: bool,
+    /// Call [`crate::git::push_current_branch`] in this confirm (T17). No second Push dialog.
+    pub push: bool,
+    /// Do not run diagnostic fetch after create (T11).
+    pub skip_diagnostic_fetch: bool,
+}
+
+/// `origin_already_set` is true when this worktree already has `origin` (T12 keep).
+#[must_use]
+pub fn github_publish_after_create(
+    create_and_push: bool,
+    origin_already_set: bool,
+) -> PublishAfterCreate {
+    if create_and_push {
+        PublishAfterCreate {
+            add_origin: !origin_already_set,
+            push: true,
+            skip_diagnostic_fetch: true,
+        }
+    } else {
+        PublishAfterCreate {
+            add_origin: false,
+            push: false,
+            skip_diagnostic_fetch: false,
+        }
+    }
+}
+
+/// Heuristic for a fetch that failed because the github.com repo is missing (T12).
+#[must_use]
+pub fn github_fetch_error_is_missing_repo(err: &str) -> bool {
+    let err = err.to_ascii_lowercase();
+    err.contains("404")
+        || err.contains("not found")
+        || err.contains("does not exist")
+        || err.contains("couldn't find")
+        || err.contains("could not find")
+}
+
+/// Classify Push for this worktree. Cache does not change [`PublishNeed`] (T2); it is for T15.
 #[must_use]
 pub fn github_publish_plan<'a>(
     remotes: impl IntoIterator<Item = (&'a str, &'a str)>,

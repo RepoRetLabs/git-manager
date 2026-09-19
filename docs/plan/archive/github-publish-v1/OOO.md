@@ -1,7 +1,7 @@
 ---
 title: "github-publish-v1 — order of operations"
 description: Owns the evaluation, locked PublishNeed model, express create field set, QA T1–T19, and phased order of operations for dynamic Push (create-if-missing) then push.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -9,19 +9,19 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-19"
 ---
 
 # github-publish-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — Fetch/Push/Create explicit; tokens in libsecret; no force.  
-**Predecessors:** [push-v1](../archive/push-v1/OOO.md) (fetch-then-classify) · [github-v3](../archive/github-v3/OOO.md) S3 (`POST /user/repos`, optional origin, no push).
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — Fetch/Push/Create/Create-and-push explicit; tokens in libsecret; no force.  
+**Predecessors:** [push-v1](../push-v1/OOO.md) (fetch-then-classify) · [github-v3](../github-v3/OOO.md) S3 (`POST /user/repos`, optional origin, no push).
 
 Primary-menu **Push** publishes the open worktree to github.com. When this tree has **no matching GitHub remote**, one confirmed dialog creates the repository and pushes. Create stays thorough (name, visibility, description, owner) and one-screen.
 
@@ -47,7 +47,7 @@ Primary-menu **Push** publishes the open worktree to github.com. When this tree 
 
 | ID | Goal |
 |----|------|
-| G1 | **Push** is dynamic: existing [push-v1](../archive/push-v1/OOO.md) path when a usable remote exists; otherwise a signed-in **Create and push** path. |
+| G1 | **Push** is dynamic: existing [push-v1](../push-v1/OOO.md) path when a usable remote exists; otherwise a signed-in **Create and push** path. |
 | G2 | “No matching repository” is a **local remotes** fact (no github.com remote, or that remote’s repo is missing), not folder-name equality. |
 | G3 | Create is **one Adwaita dialog**: required name, visibility (default Private), optional description, read-only owner. `auto_init` stays false. Then origin (if missing) and push in that same confirm. |
 | G4 | Standalone **Create repository** keeps create-without-push. It shares the form; it does not auto-push. |
@@ -265,18 +265,18 @@ Defer per-phase implementation detail until that phase is `active` on the board.
 
 ### Active phase brief
 
-S0 is **`done`** (`b83d3d8`). S1 is **`done`** (`a9d9dce`). S2 is **`done`** this change set. S3 is **`open`**.
+S0–S3 are **`done`**. This annex is archived.
 
 ### S3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Push toasts on empty remotes. Create dialog is name+private (public default), no description, no push. `github_publish_plan` and create JSON are ready. |
-| **Issue** | Push does not branch on `PublishNeed`. Create-and-push is not one confirm. |
-| **Fix** | `confirm_push` uses `PublishNeed`; shared express dialog (Private default on, optional description); 201 then origin-if-needed and push, skip diagnostic fetch. T9–T19; SECURITY + CLI-GUIDE. |
-| **Allow** | `src/app/window/repo_watch.rs` · `src/app/window/github_home.rs` · tests T9–T19 · CLI-GUIDE · SECURITY · CHANGELOG · this annex · workboard |
+| **Current state** | Shipped: Push uses `PublishNeed`; shared Create dialog (Private default, optional description); Create-and-push then origin-if-needed and push without diagnostic fetch. |
+| **Issue** | — |
+| **Fix** | S3 this change set. |
+| **Allow** | — |
 | **Deny** | Force; origin overwrite; org POST; silent list on Push; GitHub-tab Push; auto-push after standalone Create; live github.com |
-| **Exit** | T9–T19; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+| **Exit** | T9–T19 |
 
 ---
 
@@ -327,6 +327,7 @@ Rollback: S1 unused if S3 never ships. S3 unused if the user still Creates then 
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3: Create-and-push + T9–T19 + L4; annex archived (2026-09-19) |
 | 1.0.2 | S2: create-repo optional description + T7–T8 (2026-09-19) |
 | 1.0.1 | S1: `PublishNeed` + `github_publish_plan` + T1–T6 (2026-09-19) |
 | 1.0.0 | S0: evaluation, PublishNeed, express fields, QA T1–T19 (2026-09-19) |

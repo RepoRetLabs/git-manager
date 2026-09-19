@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.241.0"
+version: "1.242.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-19"
 # Workboard
 
 **Updated:** 2026-09-19  
-**Primary program:** github-publish-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,27 +34,14 @@ last_updated: "2026-09-19"
 
 ---
 
-## Active program — github-publish-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Dynamic Push: create the GitHub repository when this worktree has no matching remote, then push; express one-dialog create |
-| **L4 docs to update** | S3: CLI-GUIDE · SECURITY · CHANGELOG · `src/github/README.md` |
-| **Optional annex** | [docs/plan/github-publish-v1/](./plan/github-publish-v1/) |
-| **Smoke / gates** | S0 docs author checklist. S1–S3: `cargo fmt --check`; kit clippy; `cargo audit`; `cargo test --all-targets` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Annex + QA T1–T19 | `done` | `b83d3d8` | Plan only |
-| S1 | PublishNeed classify | `done` | `a9d9dce` | Pure; no GTK/network. T1–T6 |
-| S2 | Create JSON body | `done` | — | description + `auto_init: false`. T7–T8. SHA on this commit |
-| S3 | Dynamic Push + express dialog | `open` | — | Create-and-push; L4+SECURITY. T9–T19 |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-19 **github-publish-v1 S2** create JSON description + T7–T8 (this ship). S3 next.
+- 2026-09-19 **github-publish-v1 complete.** Dynamic Push Create-and-push; annex [archive/github-publish-v1](./plan/archive/github-publish-v1/).
+- 2026-09-19 **github-publish-v1 S2** create JSON description + T7–T8 `6ba45b9`.
 - 2026-09-19 **github-publish-v1 S1** `PublishNeed` + T1–T6 `a9d9dce`.
 - 2026-09-19 Registered **github-publish-v1**. S0 annex + T1–T19 `b83d3d8`.
 - 2026-09-18 **kit-hygiene-v1 complete.** Portable cert gitignore `e5ac981`; package 0.3.0 + Unstash L4 + `data/README.md` (this ship).
@@ -84,11 +71,11 @@ last_updated: "2026-09-19"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| github-publish-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-publish-v1](./plan/archive/github-publish-v1/) |
 | kit-hygiene-v1 | 2026-09-18 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [kit/RULES.md](../kit/RULES.md) · [data/README.md](../data/README.md) |
 | history-list-v1 | 2026-09-18 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/history-list-v1](./plan/archive/history-list-v1/) |
 | stash-ui-v1 | 2026-09-16 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/stash-ui-v1](./plan/archive/stash-ui-v1/) |
 | local-v1 | 2026-09-13 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/local-v1](./plan/archive/local-v1/) |
-| runtime-v1 | 2026-09-12 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/runtime-v1](./plan/archive/runtime-v1/) |
 
 
 ---
