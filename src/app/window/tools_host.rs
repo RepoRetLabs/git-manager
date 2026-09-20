@@ -182,13 +182,19 @@ pub(crate) fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
 }
 
 pub(crate) fn activate_toggle_tools_expanded(reload: &HistoryReload) {
-    let Some(next) = pane::tools_toggle_expanded(
-        pane::tools_pane_show_sidebar(reload.tools_mode.get()),
-        reload.tools_expanded.get(),
-    ) else {
+    if reload.opened_repo.borrow().is_none() {
         return;
-    };
-    apply_tools_expanded(reload, next);
+    }
+    let shown = pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    match pane::tools_maximize_shortcut(shown, reload.tools_expanded.get()) {
+        pane::ToolsMaximizeNext::OpenMaximized => {
+            reload.tools_expanded.set(true);
+            apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
+        }
+        pane::ToolsMaximizeNext::SetExpanded(expanded) => {
+            apply_tools_expanded(reload, expanded);
+        }
+    }
 }
 
 pub(crate) fn restore_tools_half_for_file_preview(reload: &HistoryReload) {
@@ -446,9 +452,6 @@ pub(crate) fn sync_close_tools_tab(reload: &HistoryReload) {
     let shown = pane::tools_pane_show_sidebar(reload.tools_mode.get());
     let on = pane::tools_close_tab_enabled(shown, reload.tools_tabs.n_pages() as u32);
     reload.close_tools_tab.set_enabled(on);
-    reload
-        .toggle_tools_expanded
-        .set_enabled(pane::tools_toggle_expanded_enabled(shown));
 }
 
 pub(crate) fn activate_close_tools_tab(reload: &HistoryReload) {

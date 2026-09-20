@@ -108,19 +108,26 @@ pub const TOOLS_MAXIMIZE_ACCEL: &str = "<Control><Shift>braceright";
 /// US QWERTY sends Shift+] as `bracketright`; same physical keys as `}`.
 pub const TOOLS_MAXIMIZE_ACCEL_US: &str = "<Control><Shift>bracketright";
 
-/// Maximize / restore is live only while the pane is showing.
+/// Maximize shortcut is live when a repository is open (pane may be hidden).
 #[must_use]
-pub fn tools_toggle_expanded_enabled(pane_shown: bool) -> bool {
-    pane_shown
+pub fn tools_toggle_expanded_enabled(repo_open: bool) -> bool {
+    repo_open
 }
 
-/// Next expanded flag, or `None` when the pane is hidden (no-op).
+/// Next maximize step for Ctrl+Shift+}. Hidden opens covering; shown toggles.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolsMaximizeNext {
+    OpenMaximized,
+    SetExpanded(bool),
+}
+
 #[must_use]
-pub fn tools_toggle_expanded(pane_shown: bool, expanded: bool) -> Option<bool> {
-    if !tools_toggle_expanded_enabled(pane_shown) {
-        return None;
+pub fn tools_maximize_shortcut(pane_shown: bool, expanded: bool) -> ToolsMaximizeNext {
+    if pane_shown {
+        ToolsMaximizeNext::SetExpanded(!expanded)
+    } else {
+        ToolsMaximizeNext::OpenMaximized
     }
-    Some(!expanded)
 }
 
 /// Selecting a file that paints preview restores the half-width overlay.

@@ -1142,7 +1142,35 @@ fn t52_markdown_view_modes_are_icons_split_default() {
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
     assert!(body.contains("MdViewMode::Split"));
-    assert!(body.contains("tools_overlay.get()"));
+    assert!(body.contains("md_open_covers_as_preview"));
+    assert!(body.contains("apply_markdown_tools_preview"));
+    assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
+}
+
+#[test]
+fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
+    assert!(crate::editor::md_open_covers_as_preview(true));
+    assert!(!crate::editor::md_open_covers_as_preview(false));
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let apply = EDITOR
+        .find("pub(crate) fn apply_markdown_tools_preview")
+        .expect("apply_markdown_tools_preview");
+    let apply_body = &EDITOR[apply..EDITOR.find("fn find_bar_revealed").unwrap_or(apply + 900)];
+    assert!(apply_body.contains("md_view.set(MdViewMode::Split)"));
+    assert!(apply_body.contains("covering_split.set(true)"));
+    assert!(apply_body.contains("set_covering_split_view(MdViewMode::Preview)"));
+    assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
+    let present = WINDOW
+        .find("pub(crate) fn present_worktree_file")
+        .expect("present_worktree_file");
+    let present_body = &WINDOW[present..present + 700];
+    assert!(present_body.contains("apply_markdown_tools_preview"));
 }
 
 #[test]

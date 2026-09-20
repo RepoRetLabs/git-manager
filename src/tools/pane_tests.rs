@@ -458,13 +458,29 @@ fn tools_tab_bar_keeps_a_pill_for_one_tab() {
 }
 
 #[test]
-fn tools_toggle_expanded_only_while_shown() {
+fn tools_toggle_expanded_enabled_when_repo_open() {
     assert!(tools_toggle_expanded_enabled(true));
     assert!(!tools_toggle_expanded_enabled(false));
-    assert_eq!(tools_toggle_expanded(true, false), Some(true));
-    assert_eq!(tools_toggle_expanded(true, true), Some(false));
-    assert_eq!(tools_toggle_expanded(false, true), None);
-    assert_eq!(tools_toggle_expanded(false, false), None);
+}
+
+#[test]
+fn tools_maximize_shortcut_opens_when_hidden() {
+    assert_eq!(
+        tools_maximize_shortcut(false, false),
+        ToolsMaximizeNext::OpenMaximized
+    );
+    assert_eq!(
+        tools_maximize_shortcut(false, true),
+        ToolsMaximizeNext::OpenMaximized
+    );
+    assert_eq!(
+        tools_maximize_shortcut(true, false),
+        ToolsMaximizeNext::SetExpanded(true)
+    );
+    assert_eq!(
+        tools_maximize_shortcut(true, true),
+        ToolsMaximizeNext::SetExpanded(false)
+    );
 }
 
 #[test]
@@ -480,7 +496,9 @@ fn tools_maximize_wires_ctrl_shift_brace() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("toggle-tools-expanded"));
     assert!(WINDOW.contains("fn activate_toggle_tools_expanded"));
+    assert!(WINDOW.contains("ToolsMaximizeNext::OpenMaximized"));
     assert!(WINDOW.contains("fn restore_tools_half_for_file_preview"));
+    assert!(WINDOW.contains("apply_markdown_tools_preview"));
     assert!(WINDOW.contains("TOOLS_MAXIMIZE_ACCEL"));
     let present = WINDOW
         .find("pub(crate) fn present_worktree_file")

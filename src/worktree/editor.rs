@@ -1659,12 +1659,11 @@ impl EditorPane {
             self.md_mode.set_visible(true);
             self.md_mode_sizer.set_visible(true);
             self.pages.set_visible_child_name("work");
-            let mode = if self.tools_overlay.get() {
-                MdViewMode::Preview
+            if md_open_covers_as_preview(self.tools_overlay.get()) {
+                self.apply_markdown_tools_preview();
             } else {
-                MdViewMode::Split
-            };
-            self.set_md_view(mode);
+                self.set_md_view(MdViewMode::Split);
+            }
             if keep_fragment {
             } else if let Some((editor, viewer)) = restore.filter(|_| keep_scroll) {
                 self.viewer_ignore.set(2);
@@ -1929,6 +1928,17 @@ impl EditorPane {
         }
         self.recompute_index_kind();
         self.sync_index_visible();
+    }
+
+    /// Tree-open markdown while Tools is showing: store Split, display Viewer.
+    pub(crate) fn apply_markdown_tools_preview(&self) {
+        if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
+            return;
+        }
+        self.md_view.set(MdViewMode::Split);
+        self.covering_split.set(true);
+        self.covering_editor_front.set(false);
+        self.set_covering_split_view(MdViewMode::Preview);
     }
 
     #[must_use]

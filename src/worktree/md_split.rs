@@ -14,6 +14,12 @@ pub(crate) enum MdViewMode {
     Editor,
 }
 
+/// Opening markdown keeps Split stored; Tools overlay covers it as Viewer.
+#[must_use]
+pub(crate) fn md_open_covers_as_preview(tools_overlay: bool) -> bool {
+    tools_overlay
+}
+
 /// Split half-width used to park Viewer while Editor tucks underneath.
 #[must_use]
 pub(crate) fn md_split_half_width(width: i32) -> i32 {

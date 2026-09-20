@@ -1163,6 +1163,9 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.branches.set_visible(visible);
     reload.toggle_history.set_enabled(visible);
     reload.toggle_tools.set_enabled(visible);
+    reload
+        .toggle_tools_expanded
+        .set_enabled(pane::tools_toggle_expanded_enabled(visible));
     reload.new_tools_tab.set_enabled(visible);
     sync_close_tools_tab(reload);
     reload.show_changes.set_enabled(visible);
