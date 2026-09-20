@@ -594,6 +594,7 @@ pub(crate) fn build_changes_pane(
         stash_compare_bound: Rc::new(Cell::new(false)),
         undo_commit,
         undo_commit_clean,
+        undo_bar,
         publish_bar,
         publish_label,
         github_account,
@@ -1342,7 +1343,7 @@ pub(crate) fn github_publish_bar_visible(
 #[must_use]
 pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     match ahead {
-        0 => "Push".to_string(),
+        0 => "All commits are Pushed".to_string(),
         1 => "Push 1 Commit".to_string(),
         n if n > git::UNPUBLISHED_AHEAD_CAP => {
             format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
@@ -1400,6 +1401,8 @@ pub(crate) fn sync_github_publish_bar(
             .github_home
             .publish_push
             .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
+        let can_push = github_publish_push_suggested(ahead) && !reload.push_inflight.get();
+        reload.github_home.publish_push.set_sensitive(can_push);
         if github_publish_push_suggested(ahead) {
             reload
                 .github_home
@@ -1418,12 +1421,20 @@ pub(crate) fn sync_undo_commit_visible(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
 ) {
-    let show = undo_commit_visible(
-        stash_files_view_open(reload),
-        status.is_some_and(git::WorktreeStatus::has_conflicts),
-        status.is_some(),
+    let account_open = github_account_view_open(reload);
+    let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
+    let has_status = status.is_some();
+    let show_undo = undo_commit_visible(
+        stash_files_view_open(reload) || account_open,
+        conflicted,
+        has_status,
     );
-    reload.changes.undo_commit.set_visible(show);
+    let show_bar = has_status && !account_open;
+    reload.changes.undo_bar.set_visible(show_bar);
+    reload.changes.undo_commit.set_visible(show_undo);
+    reload.changes.undo_commit_clean.set_visible(show_undo);
+    reload.changes.stash_files.set_visible(!account_open);
+    reload.changes.stash_files_clean.set_visible(!account_open);
 }
 
 pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) {
@@ -3918,7 +3929,8 @@ mod discard_copy_tests {
         assert!(!github_publish_push_visible(false));
         assert!(github_publish_push_suggested(1));
         assert!(!github_publish_push_suggested(0));
-        assert_eq!(github_publish_bar_copy(0), "Push");
+        assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
+        assert!(!undo_commit_visible(true, false, true));
         assert_eq!(github_tab_cover_child(false, true), "github");
         assert_eq!(github_tab_cover_child(true, false), "stashed");
         assert_eq!(github_tab_cover_child(false, false), "changes");

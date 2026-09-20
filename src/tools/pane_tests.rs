@@ -1357,9 +1357,12 @@ fn github_tab_stash_is_confirmed() {
     let undo_sync = WINDOW
         .find("pub(crate) fn sync_undo_commit_visible")
         .expect("sync_undo_commit_visible");
-    let undo_body = &WINDOW[undo_sync..undo_sync + 500];
+    let undo_body = &WINDOW[undo_sync..undo_sync + 900];
     assert!(undo_body.contains("undo_commit_visible"));
     assert!(undo_body.contains("stash_files_view_open"));
+    assert!(undo_body.contains("github_account_view_open"));
+    assert!(undo_body.contains("stash_files.set_visible"));
+    assert!(undo_body.contains("undo_bar.set_visible"));
     let layout = WINDOW
         .find("pub(crate) fn sync_changes_layout")
         .expect("sync_changes_layout");
@@ -1407,6 +1410,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("account_actions.append(&publish_push)"));
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
     assert!(WINDOW.contains("github_publish_push_visible"));
+    assert!(WINDOW.contains("All commits are Pushed"));
+    assert!(WINDOW.contains("set_sensitive(can_push)"));
     assert!(WINDOW.contains("github_publish_identity_copy"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));

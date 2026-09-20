@@ -439,8 +439,8 @@ fn finish_push_progress(reload: &HistoryReload) {
     reload.push_determinate.set(false);
     reload.github_home.publish_progress.set_visible(false);
     reload.github_home.publish_progress.set_fraction(0.0);
-    reload.github_home.publish_push.set_sensitive(true);
     reload.push.set_enabled(true);
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
 
 pub(crate) fn execute_push(
