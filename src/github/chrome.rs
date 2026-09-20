@@ -360,6 +360,36 @@ pub const GITHUB_CATALOG_PULL: &str = "Pull";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
+pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
+pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
+pub const GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP: usize = 8;
+
+/// Catalog Pull conflict assist. Paths are listed in extra chrome, not here.
+#[must_use]
+pub fn github_catalog_pull_conflicts_body() -> &'static str {
+    "Incoming commits were merged and left conflicts. Resolve each file with Ours, Theirs, or an edited Result, then commit the merge."
+}
+
+/// Wrapping extra-child list. Cap so a long tree does not widen the dialog.
+#[must_use]
+pub fn github_catalog_pull_conflicts_paths(paths: &[String], cap: usize) -> String {
+    let cap = cap.max(1);
+    let mut out = String::new();
+    for (i, path) in paths.iter().take(cap).enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(path.trim());
+    }
+    if paths.len() > cap {
+        let more = paths.len() - cap;
+        out.push_str(&format!(
+            "\nand {more} more file{}",
+            if more == 1 { "" } else { "s" }
+        ));
+    }
+    out
+}
 
 #[must_use]
 pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {

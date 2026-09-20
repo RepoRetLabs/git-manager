@@ -1381,6 +1381,15 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(GITHUB_CATALOG_PULL_COMPLETE, "Pull complete.");
     assert_eq!(GITHUB_CATALOG_REFRESH, "Refresh");
     assert_eq!(GITHUB_CATALOG_REFRESHING, "Refreshing…");
+    assert!(github_catalog_pull_conflicts_body().contains("Ours"));
+    assert_eq!(GITHUB_CATALOG_PULL_RESOLVE, "Resolve conflicts");
+    assert_eq!(
+        github_catalog_pull_conflicts_paths(&["a.rs".into(), "b.rs".into(), "c.rs".into(),], 2),
+        "a.rs\nb.rs\nand 1 more file"
+    );
+    assert!(!github_catalog_pull_conflicts_body()
+        .to_ascii_lowercase()
+        .contains("token"));
     assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Current),
         GithubCatalogPrimary::Open
