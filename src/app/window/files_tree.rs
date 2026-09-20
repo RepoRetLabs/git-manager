@@ -67,6 +67,12 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.stash_review.replace(None);
     reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
+    if github_account_view_open(reload) {
+        set_github_account_open(reload, false);
+    }
+    if stash_files_view_open(reload) {
+        set_stash_files_open(reload, false);
+    }
     reload.preview.show_none();
     reload
         .editor

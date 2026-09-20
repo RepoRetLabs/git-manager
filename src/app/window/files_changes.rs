@@ -1613,7 +1613,7 @@ fn update_stash_files_count(reload: &HistoryReload, n: usize) {
     reload.changes.stash_files_clean.set_sensitive(show);
 }
 
-fn set_stash_files_open(reload: &HistoryReload, on: bool) {
+pub(crate) fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     if reload.changes.stash_files_syncing.get() {
         return;
     }
