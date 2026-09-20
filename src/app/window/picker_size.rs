@@ -1384,7 +1384,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     const PICKER: &str = include_str!("library_picker.rs");
     assert!(WINDOW.contains("icon_name(\"github-symbolic\")"));
     assert!(WINDOW.contains("label(\"GitHub\")"));
+    assert!(WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
+    assert!(WINDOW.contains("!widget.has_css_class(\"library-github-catalog\")"));
     assert!(WINDOW.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
     assert!(PICKER.contains("github_catalog_row_subtitle"));
     assert!(PICKER.contains("github_catalog_row_css"));
@@ -1393,6 +1395,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("row.library-github-cloned"));
+    assert!(CSS.contains("button.library-github-catalog image"));
+    assert!(CSS.contains("color: @theme_fg_color"));
 }
 
 #[test]

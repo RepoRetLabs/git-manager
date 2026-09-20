@@ -432,7 +432,7 @@ pub(crate) fn picker_apply_cursor(reload: &HistoryReload, index: usize) {
     reload.library_list.unselect_all();
     reload.library_folders.unselect_all();
     for (i, widget) in targets.iter().enumerate() {
-        if i == index {
+        if i == index && !widget.has_css_class("library-github-catalog") {
             widget.add_css_class("picker-nav-current");
         } else {
             widget.remove_css_class("picker-nav-current");
