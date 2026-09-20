@@ -20,7 +20,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Workboard **warn-hygiene-v1** (open): classify the 64 `git-mgr` release unused warnings (test-only helpers vs keep-set trust catalogs). P1–P3: unused imports gone, test-only helpers `#[cfg(test)]`, keep-set `dead_code` allows. Release `git-mgr` unused warnings 0. History stays paged. No GUI/CLI change.
+- Workboard **warn-hygiene-v1** complete: annex archived at [`docs/plan/archive/warn-hygiene-v1/`](docs/plan/archive/warn-hygiene-v1/). Release `git-mgr` unused warnings 0. GUI does not silently refresh GitHub tokens. History stays paged. No GUI/CLI change.
 - Files **Versions** stays on only while that file is selected. Clicking another file or clearing the tree selection closes it. Older/Newer and the date-sorted dropdown sit on the left of Before. **Commit message**, **Copy into current file**, and framed **Close** (same control as After **Open**) sit on the right of Before. Copy uses Adwaita `application-exit-symbolic`; Commit message uses `help-about-symbolic`.
 - Files tab **Properties** is a fixed 400px-wide dialog (one-third narrower than 600px). Values still use the remaining row width and ellipsize; they do not wrap into a second column.
 - GitHub account slide-down overlays **Undo last commit** and **Stashed** instead of clipping those controls away. The sliding page is filled with the sidebar background so the animation is not transparent.

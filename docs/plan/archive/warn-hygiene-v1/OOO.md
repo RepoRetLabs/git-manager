@@ -1,7 +1,7 @@
 ---
 title: "warn-hygiene-v1 — order of operations"
 description: Owns the evaluation of git-mgr release unused warnings, locked keep versus cfg(test) classes, kit Domain A/B security check, QA T1–T20, and phased surgical cleanup.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -9,21 +9,21 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-20"
 ---
 
 # warn-hygiene-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; warn-hygiene-v1 is complete.  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
-**Style / SAST:** [kit/RULES.md](../../../kit/RULES.md) language inventory — Domain B rustfmt + kit clippy; Domain A `cargo audit` + bandit.  
-**Continuity:** [docs/project_build/continuity.md](../../project_build/continuity.md)  
-**Predecessor:** [quality-v1](../archive/quality-v1/OOO.md) (441 unused-import warnings then; this program is the **bin** unused budget, not directory indexes).
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
+**Style / SAST:** [kit/RULES.md](../../../../kit/RULES.md) language inventory — Domain B rustfmt + kit clippy; Domain A `cargo audit` + bandit.  
+**Continuity:** [docs/project_build/continuity.md](../../../project_build/continuity.md)  
+**Predecessor:** [quality-v1](../quality-v1/OOO.md) (441 unused-import warnings then; this program is the **bin** unused budget, not directory indexes).
 
 `./src/build/run-dev.sh` (2026-09-20) finished `release` `git-mgr` with **64 rustc unused warnings**, then **certify OverallPass=true** (fmt, kit clippy, audit, pylint, bandit, ELF hardening). Kit clippy does **not** deny rustc `unused`. This log is not a UI navigation profile.
 
@@ -65,7 +65,7 @@ last_updated: "2026-09-20"
 | Promote rustc `unused` into kit clippy `-D` | Would fail every bin build until G3/G4 finish; kit gate already passes |
 | Split `src/lib.rs` + `src/main.rs` | Larger than hygiene; quality-v1 forbids a live `crates/` destination |
 | Delete `stash_pop` / `stash_drop` / full `load_commits` | Tests own them; product already uses inspect + paged APIs |
-| Wire GUI token refresh | Behavior + [SECURITY.md](../../../SECURITY.md); own program (see S3) |
+| Wire GUI token refresh | Behavior + [SECURITY.md](../../../../SECURITY.md); own program (see S3) |
 | Enable Agent Instruct, WebKit, vendored libgit2, `org.gnome.*`, `MimeType=inode/directory` | Unchanged invariants |
 | Stage `certification/last_certification.*` | Overlay is regenerable; do not mix with product commits |
 | Package 0.3.0 bump | No public CLI/GUI contract in this program unless a keep-set item is promoted |
@@ -134,7 +134,7 @@ Product already has the live path; the warned name is the test/full-walk/copy he
 
 | Item | Why it stays in the bin |
 |------|-------------------------|
-| `GithubNetworkReason::{OpenRepo,Timer,ModeEnter,PickerOpen}` | Deny catalog. Allow-lists must compile. Tests construct the deny variants. [SECURITY.md](../../../SECURITY.md) forbids sockets on open / timer / mode enter / picker open. |
+| `GithubNetworkReason::{OpenRepo,Timer,ModeEnter,PickerOpen}` | Deny catalog. Allow-lists must compile. Tests construct the deny variants. [SECURITY.md](../../../../SECURITY.md) forbids sockets on open / timer / mode enter / picker open. |
 | `github_picker_open_uses_transport() -> false` | Trust contract function |
 | `StashKeepAll::Newest` | Policy + tests; UI Unstash-all uses `Stashed` / `Current` (“Latest”) |
 | `GitHubError::BadRefreshToken`, refresh parsers, `GitHubClient::refresh_tokens` | Token lifecycle API; GUI does not call it yet (class U) |
@@ -157,7 +157,7 @@ Product already has the live path; the warned name is the test/full-walk/copy he
 
 ## 4. Security compliance
 
-Evaluated against [SECURITY.md](../../../SECURITY.md) and [kit/rules/security.md](../../../kit/rules/security.md). Evidence: `certification/last_certification.txt` post 2026-09-20 `OverallPass=true`.
+Evaluated against [SECURITY.md](../../../../SECURITY.md) and [kit/rules/security.md](../../../../kit/rules/security.md). Evidence: `certification/last_certification.txt` post 2026-09-20 `OverallPass=true`.
 
 | Check | Result | This program |
 |-------|--------|--------------|
@@ -184,7 +184,7 @@ The compile log has **no** timings for tab switch, History paint, or Tools overl
 
 | Fact | Implication |
 |------|-------------|
-| History already uses `HISTORY_PAGE_SIZE` + `load_*_page` ([history-list-v1](../archive/history-list-v1/)) | Do not reopen History hosting |
+| History already uses `HISTORY_PAGE_SIZE` + `load_*_page` ([history-list-v1](../history-list-v1/)) | Do not reopen History hosting |
 | Full `load_commits` / `list_commits` exist for tests | P2 `cfg(test)` is the only load-related win: they cannot be wired into the UI by mistake |
 | Unused GTK fields | Not extra widgets; parents already pack them |
 | Release LLVM DCE | Uncalled `pub` items may still compile; `cfg(test)` is the honest cut |
@@ -212,7 +212,7 @@ UI/UX navigation work stays **deferred** until a measured stall exists. Do not m
 | Window / session | `src/app/window/{files_changes,sidebar,session}.rs` |
 | Tools / worktree | `src/tools/{pane,process}.rs`; `src/worktree/{editor,policy,mgr,workdir}.rs` |
 | Tests / oracles | matching `*_tests.rs`, `src/git/tests.rs`, `src/github/tests.rs` |
-| Docs | this annex, [docs/WORKBOARD.md](../../WORKBOARD.md), [CHANGELOG.md](../../../CHANGELOG.md) |
+| Docs | this annex, [docs/WORKBOARD.md](../../../WORKBOARD.md), [CHANGELOG.md](../../../../CHANGELOG.md) |
 
 ### Allow / deny
 
@@ -238,7 +238,7 @@ Same-change-set tests (qa-rules). Live GUI is manual, not Domain A/B.
 | T3 | `cargo test --all-targets` exits 0 |
 | T4 | `cargo audit` exits 0; git2 unsound **warnings** still allowed |
 | T5 | pylint 10.00 + bandit on `src/nautilus/` when that tree is untouched may skip; run if P2/P3 do not touch Python |
-| T6 | P1 does not change GUI/CLI verbs ([CLI-GUIDE.md](../../../CLI-GUIDE.md) unchanged) |
+| T6 | P1 does not change GUI/CLI verbs ([CLI-GUIDE.md](../../../../CLI-GUIDE.md) unchanged) |
 | T7 | `src/git/tests.rs` still calls `split_display_lines` (via `super::` or `align::`) |
 | T8 | `src/github/tests.rs` still reaches `github_user_agent` and `github_viewer_private_repos_body` |
 | T9 | History UI still contains `load_commits_page` / `load_commits_for_branch_page` / `load_all_branch_commits_page`, not `load_commits(` |
@@ -317,7 +317,7 @@ Defer per-phase implementation detail until that phase is `active`.
 | P1 | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`; T12 via `cargo build --release --bin git-mgr` 2>&1 |
 | P2 | Same as P1 plus T9, T13–T15 |
 | P3 | Same as P1 plus T10, T17, T20 |
-| P4 | T4, T16; [SECURITY.md](../../../SECURITY.md) still matches if untouched |
+| P4 | T4, T16; [SECURITY.md](../../../../SECURITY.md) still matches if untouched |
 | P5 | T1–T4, T18–T19; workboard archive checklist |
 
 Do not invent `meson test` or rustc-unused-as-Domain-B.
@@ -328,9 +328,9 @@ Do not invent `meson test` or rustc-unused-as-Domain-B.
 
 | Phase | L4 owners to update |
 |-------|---------------------|
-| P0 | [CHANGELOG.md](../../../CHANGELOG.md) (program registered); this annex; board; `docs/README.md`; `docs/plan/README.md` |
+| P0 | [CHANGELOG.md](../../../../CHANGELOG.md) (program registered); this annex; board; `docs/README.md`; `docs/plan/README.md` |
 | P1–P3 | CHANGELOG one line if a developer-facing warning budget is worth recording; catalog README only if a listed helper moves |
-| P4 | [SECURITY.md](../../../SECURITY.md) **only** if token refresh is promised or explicitly deferred as a trust sentence |
+| P4 | [SECURITY.md](../../../../SECURITY.md) **only** if token refresh is promised or explicitly deferred as a trust sentence |
 | P5 | Board archive; CHANGELOG program complete |
 
 No CLI-GUIDE bump unless a verb changes (it must not).
@@ -357,6 +357,7 @@ Rollback: revert the phase commit. P0 is docs-only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | Archive to `docs/plan/archive/warn-hygiene-v1/`; T1–T4 + release unused 0 (2026-09-20) |
 | 1.0.4 | P4: SECURITY GUI does not POST refresh; P5 brief (2026-09-20) |
 | 1.0.3 | P3: keep-set allows; release unused 0; P4 brief (2026-09-20) |
 | 1.0.2 | P2: class T helpers `#[cfg(test)]`; 12 class K remain; P3 brief (2026-09-20) |
