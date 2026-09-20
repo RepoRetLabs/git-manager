@@ -1,7 +1,7 @@
 ---
 title: "src/library/"
-description: Catalog of the projects-folder worktree list, recents, Ctrl+O needs-work status icons, and picker keyboard sections. Open when changing library listing; not a sandbox.
-version: "1.0.4"
+description: Catalog of the projects-folder worktree list, recents, Ctrl+O needs-work status icons, picker keyboard sections, and .git-mgr library row cache. Open when changing library listing; not a sandbox.
+version: "1.0.5"
 status: current
 audience:
   - developers
@@ -25,6 +25,7 @@ Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a s
 | File | Function |
 |------|----------|
 | `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open; `NeedsWorkHint` icon/color for Ctrl+O (row map, not hidden suffix); picker nav sections Repositories / Folders / Change Repo Folder |
+| `cache.rs` | Ctrl+O row snapshot `{workdir}/.git-mgr/library.json` (local status, github.com slug, HEAD time, unpublished ahead, optional GitHub `pushed_at`); never tokens; never sockets |
 | `recents.rs` | Recent repository **paths** in GSettings (not contents or tokens) |
 
 ## When to add a sibling

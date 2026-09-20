@@ -4,6 +4,7 @@
 //! open Git. Library-origin open resolves then refuses paths (and gitdir
 //! targets) outside the grant. This is a prefix guardrail, not a sandbox.
 
+pub(crate) mod cache;
 pub(crate) mod recents;
 
 use std::cmp::Ordering;
@@ -398,6 +399,31 @@ impl NeedsWorkHint {
             Self::Conflicted => "Conflicts",
             Self::Detached => "Detached HEAD",
             Self::Unborn => "No commits yet",
+        }
+    }
+
+    /// Stable key for `.git-mgr/library.json`.
+    #[must_use]
+    pub fn cache_key(self) -> &'static str {
+        match self {
+            Self::Clean => "clean",
+            Self::Dirty => "dirty",
+            Self::Conflicted => "conflicted",
+            Self::Detached => "detached",
+            Self::Unborn => "unborn",
+        }
+    }
+
+    /// Inverse of [Self::cache_key]. Unknown keys are `None`.
+    #[must_use]
+    pub fn from_cache_key(key: &str) -> Option<Self> {
+        match key.trim() {
+            "clean" => Some(Self::Clean),
+            "dirty" => Some(Self::Dirty),
+            "conflicted" => Some(Self::Conflicted),
+            "detached" => Some(Self::Detached),
+            "unborn" => Some(Self::Unborn),
+            _ => None,
         }
     }
 

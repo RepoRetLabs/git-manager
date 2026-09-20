@@ -389,6 +389,9 @@ pub struct GithubRemoteRepo {
     pub name: String,
     pub clone_url: String,
     pub private: bool,
+    /// `pushed_at` from an explicit list, Unix seconds. Missing on GraphQL
+    /// fallback rows and synthesized create rows.
+    pub pushed_at_unix: Option<i64>,
 }
 
 /// GitHub About on the signed-in account page (`GET` / `PATCH /repos/…`).
@@ -455,6 +458,23 @@ impl GithubRemoteRepo {
     #[must_use]
     pub fn slug(&self) -> String {
         format!("{}/{}", self.owner, self.name)
+    }
+
+    /// Listed repo without `pushed_at`.
+    #[must_use]
+    pub fn new(
+        owner: impl Into<String>,
+        name: impl Into<String>,
+        clone_url: impl Into<String>,
+        private: bool,
+    ) -> Self {
+        Self {
+            owner: owner.into(),
+            name: name.into(),
+            clone_url: clone_url.into(),
+            private,
+            pushed_at_unix: None,
+        }
     }
 }
 

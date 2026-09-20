@@ -616,6 +616,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_empty: library_empty.clone(),
         library_monitors: Rc::new(RefCell::new(Vec::new())),
         library_hint_debounce: Rc::new(RefCell::new(None)),
+        library_cache_gen: Rc::new(Cell::new(0)),
+        library_cache_poll: Rc::new(RefCell::new(None)),
         library_hints: Rc::new(RefCell::new(Vec::new())),
         library_session_dots: Rc::new(RefCell::new(Vec::new())),
         library_complete_dots: Rc::new(RefCell::new(Vec::new())),

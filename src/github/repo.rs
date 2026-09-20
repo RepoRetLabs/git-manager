@@ -241,6 +241,7 @@ fn parse_graphql_repo_node(value: &Value) -> Result<GithubRemoteRepo, GitHubErro
         name,
         clone_url,
         private,
+        pushed_at_unix: None,
     };
     github_clone_url_to_fetch(&repo)?;
     Ok(repo)
@@ -254,6 +255,9 @@ pub fn merge_github_remote_repos(into: &mut Vec<GithubRemoteRepo>, extra: Vec<Gi
             .find(|row| github_remote_slug_eq(row, &repo))
         {
             existing.private |= repo.private;
+            if existing.pushed_at_unix.is_none() {
+                existing.pushed_at_unix = repo.pushed_at_unix;
+            }
         } else {
             into.push(repo);
         }
@@ -360,9 +364,56 @@ fn parse_user_repo_fields(value: &Value) -> Result<GithubRemoteRepo, GitHubError
         name,
         clone_url,
         private,
+        pushed_at_unix: map
+            .get("pushed_at")
+            .and_then(Value::as_str)
+            .and_then(github_iso8601_to_unix),
     };
     github_clone_url_to_fetch(&repo)?;
     Ok(repo)
+}
+
+/// GitHub `pushed_at` (`YYYY-MM-DDTHH:MM:SSZ`). Missing or odd shapes: `None`.
+#[must_use]
+pub fn github_iso8601_to_unix(stamp: &str) -> Option<i64> {
+    let stamp = stamp.trim();
+    let stamp = stamp.strip_suffix('Z').unwrap_or(stamp);
+    let (date, time) = stamp.split_once('T')?;
+    let mut date = date.split('-');
+    let year: i32 = date.next()?.parse().ok()?;
+    let month: u32 = date.next()?.parse().ok()?;
+    let day: u32 = date.next()?.parse().ok()?;
+    let mut time = time.split(':');
+    let hour: u32 = time.next()?.parse().ok()?;
+    let minute: u32 = time.next()?.parse().ok()?;
+    let second: u32 = time.next()?.split(['.', '+', '-']).next()?.parse().ok()?;
+    ymd_hms_to_unix(year, month, day, hour, minute, second)
+}
+
+fn ymd_hms_to_unix(
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+) -> Option<i64> {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400) as u32;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = (era as i64) * 146097 + i64::from(doe) - 719468;
+    Some(days * 86400 + i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second))
 }
 
 fn repo_private_flag(map: &Map<String, Value>) -> Result<bool, GitHubError> {
@@ -387,12 +438,7 @@ fn repo_https_clone_url(
     let synthesized = format!("https://github.com/{owner}/{name}.git");
     match require_string(map, "clone_url") {
         Ok(url) => {
-            let candidate = GithubRemoteRepo {
-                owner: owner.to_string(),
-                name: name.to_string(),
-                clone_url: url,
-                private: false,
-            };
+            let candidate = GithubRemoteRepo::new(owner, name, url, false);
             if github_clone_url_to_fetch(&candidate).is_ok() {
                 return Ok(candidate.clone_url);
             }

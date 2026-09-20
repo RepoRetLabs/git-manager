@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -205,6 +206,12 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     reload.library_complete_dots.borrow_mut().clear();
     reload.library_github_marks.borrow_mut().clear();
     reload.library_monitors.borrow_mut().clear();
+    reload
+        .library_cache_gen
+        .set(reload.library_cache_gen.get().saturating_add(1));
+    if let Some(id) = reload.library_cache_poll.borrow_mut().take() {
+        id.remove();
+    }
     if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
         id.remove();
     }
@@ -320,6 +327,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     reload.library_folders.set_visible(show_folders);
     reload.library_folders_heading.set_visible(show_folders);
     fill_library_github(reload, signed_in);
+    paint_library_from_cache(reload);
     schedule_library_hints(reload);
     start_library_watches(reload);
     if reload.picker_open.get() {
@@ -474,20 +482,50 @@ pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     reload
         .library_github_button
         .set_visible(github::github_catalog_button_visible(signed_in));
-    paint_library_github_marks(reload);
 }
 
-pub(crate) fn paint_library_github_marks(reload: &HistoryReload) {
-    let cache = reload.github_repos.borrow().clone();
-    let read_remotes = github::github_picker_should_read_remotes(&cache);
+pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
+    let remotes = reload.github_repos.borrow().clone();
     for (path, mark) in reload.library_github_marks.borrow().iter() {
-        let local = if read_remotes {
-            library_github_ref(path)
-        } else {
-            None
-        };
-        mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
+        let snap = library::cache::load_library_row_cache(path);
+        paint_library_github_mark(mark, snap.as_ref(), &remotes);
     }
+    for (path, icon) in reload.library_hints.borrow().iter() {
+        let hint = library::cache::load_library_row_cache(path).and_then(|snap| snap.status);
+        paint_library_status(icon, hint);
+    }
+}
+
+fn paint_library_github_mark(
+    mark: &gtk::Image,
+    snap: Option<&library::cache::LibraryRowSnapshot>,
+    remotes: &[github::GithubRemoteRepo],
+) {
+    let local = snap.and_then(library::cache::LibraryRowSnapshot::github_ref);
+    let show = github::github_picker_badge(local.as_ref(), remotes);
+    mark.set_visible(show);
+    if !show {
+        mark.set_tooltip_text(None);
+        return;
+    }
+    let copy = library_github_mark_copy(snap);
+    mark.set_tooltip_text(Some(&copy));
+    mark.update_property(&[gtk::accessible::Property::Label(&copy)]);
+}
+
+fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -> String {
+    if let Some(snap) = snap {
+        if library::cache::github_remote_is_newer(snap.head_unix, snap.github_pushed_unix) {
+            return "GitHub has newer commits".to_string();
+        }
+        if let Some(ahead) = snap.unpublished_ahead.filter(|n| *n > 0) {
+            return format!(
+                "{ahead} unpublished commit{}",
+                if ahead == 1 { "" } else { "s" }
+            );
+        }
+    }
+    "GitHub repository".to_string()
 }
 
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
@@ -664,13 +702,13 @@ pub(crate) fn library_worktree_row(
     prefixes.set_overflow(gtk::Overflow::Visible);
     prefixes.append(&complete_dot);
     prefixes.append(&halo);
+    row.add_prefix(&prefixes);
     let mark = gtk::Image::from_icon_name("github-symbolic");
+    mark.add_css_class("library-github-mark");
     mark.set_valign(gtk::Align::Center);
     mark.set_tooltip_text(Some("GitHub repository"));
     mark.update_property(&[gtk::accessible::Property::Label("GitHub repository")]);
     mark.set_visible(false);
-    prefixes.append(&mark);
-    row.add_prefix(&prefixes);
     reload
         .library_session_dots
         .borrow_mut()
@@ -679,15 +717,19 @@ pub(crate) fn library_worktree_row(
         .library_complete_dots
         .borrow_mut()
         .push((path.to_path_buf(), complete_dot));
-    reload
-        .library_github_marks
-        .borrow_mut()
-        .push((path.to_path_buf(), mark));
     let hint = gtk::Image::from_icon_name("selection-mode-symbolic");
     hint.add_css_class("library-status");
     hint.set_valign(gtk::Align::Center);
     hint.set_visible(false);
-    row.add_suffix(&hint);
+    let suffixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    suffixes.set_valign(gtk::Align::Center);
+    suffixes.append(&mark);
+    suffixes.append(&hint);
+    row.add_suffix(&suffixes);
+    reload
+        .library_github_marks
+        .borrow_mut()
+        .push((path.to_path_buf(), mark));
     let path = path.to_path_buf();
     reload.library_hints.borrow_mut().push((path.clone(), hint));
     let grant = grant.to_path_buf();
@@ -717,11 +759,71 @@ pub(crate) fn schedule_library_hints(reload: &HistoryReload) {
 
 pub(crate) fn apply_library_hints(reload: &HistoryReload) {
     reload.library_hint_debounce.borrow_mut().take();
+    if let Some(id) = reload.library_cache_poll.borrow_mut().take() {
+        id.remove();
+    }
+    let mut paths: Vec<PathBuf> = Vec::new();
     for (path, icon) in reload.library_hints.borrow().iter() {
-        if !library_hint_row_is_mapped(icon) {
-            continue;
+        if library_hint_row_is_mapped(icon) {
+            paths.push(path.clone());
         }
-        paint_library_status(icon, library::needs_work_hint(path));
+    }
+    if paths.is_empty() {
+        return;
+    }
+    let remotes = reload.github_repos.borrow().clone();
+    let gen = reload.library_cache_gen.get();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut out = Vec::new();
+        for path in paths {
+            if let Some(snap) = library::cache::snapshot_library_row(&path, &remotes) {
+                let _ = library::cache::store_library_row_cache(&path, &snap);
+                out.push((path, snap));
+            }
+        }
+        let _ = tx.send(out);
+    });
+    let queued = reload.clone();
+    let id = glib::timeout_add_local(Duration::from_millis(50), move || match rx.try_recv() {
+        Ok(snaps) => {
+            if gen == queued.library_cache_gen.get() {
+                apply_library_snapshots(&queued, &snaps);
+            }
+            queued.library_cache_poll.borrow_mut().take();
+            glib::ControlFlow::Break
+        }
+        Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(mpsc::TryRecvError::Disconnected) => {
+            queued.library_cache_poll.borrow_mut().take();
+            glib::ControlFlow::Break
+        }
+    });
+    *reload.library_cache_poll.borrow_mut() = Some(id);
+}
+
+fn apply_library_snapshots(
+    reload: &HistoryReload,
+    snaps: &[(PathBuf, library::cache::LibraryRowSnapshot)],
+) {
+    let remotes = reload.github_repos.borrow().clone();
+    for (path, snap) in snaps {
+        if let Some((_, mark)) = reload
+            .library_github_marks
+            .borrow()
+            .iter()
+            .find(|(row, _)| row == path)
+        {
+            paint_library_github_mark(mark, Some(snap), &remotes);
+        }
+        if let Some((_, icon)) = reload
+            .library_hints
+            .borrow()
+            .iter()
+            .find(|(row, _)| row == path)
+        {
+            paint_library_status(icon, snap.status);
+        }
     }
 }
 

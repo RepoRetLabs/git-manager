@@ -2,7 +2,8 @@
 //!
 //! Continuity layout: [docs/project_build/git-mgr-dir.md]. Files tab listing
 //! and git status omit this name. User jailed writes refuse it. App cache
-//! writes (`src/github/cache.rs`) do not use [`super::workdir::jail_abs`].
+//! writes (`src/github/cache.rs`, `src/library/cache.rs`) do not use
+//! [`super::workdir::jail_abs`].
 
 #[cfg(test)]
 use std::path::Component;

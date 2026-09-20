@@ -108,6 +108,10 @@ button.library-github-catalog image {
   color: @theme_fg_color;
 }
 
+image.library-github-mark {
+  color: @theme_fg_color;
+}
+
 image.change-github-mark.unpublished {
   color: @accent_color;
 }

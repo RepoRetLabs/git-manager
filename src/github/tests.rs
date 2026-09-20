@@ -814,12 +814,12 @@ fn t10_clone_is_explicit_confirm() {
 }
 
 fn picker_remote(owner: &str, name: &str) -> GithubRemoteRepo {
-    GithubRemoteRepo {
-        owner: owner.into(),
-        name: name.into(),
-        clone_url: format!("https://github.com/{owner}/{name}.git"),
-        private: false,
-    }
+    GithubRemoteRepo::new(
+        owner,
+        name,
+        format!("https://github.com/{owner}/{name}.git"),
+        false,
+    )
 }
 
 fn picker_local(owner: &str, name: &str) -> GithubRepoRef {
@@ -926,6 +926,15 @@ fn t8_picker_open_does_not_use_transport() {
         GithubNetworkReason::FirstEnter
     ));
     assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
+}
+
+#[test]
+fn github_iso8601_to_unix_epoch_and_list_field() {
+    assert_eq!(github_iso8601_to_unix("1970-01-01T00:00:00Z"), Some(0));
+    assert!(github_iso8601_to_unix("not-a-date").is_none());
+    let json = r#"[{"name":"app","owner":{"login":"acme"},"private":false,"clone_url":"https://github.com/acme/app.git","pushed_at":"1970-01-01T00:00:00Z"}]"#;
+    let listed = parse_user_repos(json).expect("parse");
+    assert_eq!(listed[0].pushed_at_unix, Some(0));
 }
 
 #[test]
@@ -1239,20 +1248,20 @@ fn t_list_skips_evil_clone_url_keeps_sibling() {
 
 #[test]
 fn t_merge_private_flag_wins() {
-    let mut into = vec![GithubRemoteRepo {
-        owner: "acme".into(),
-        name: "app".into(),
-        clone_url: "https://github.com/acme/app.git".into(),
-        private: false,
-    }];
+    let mut into = vec![GithubRemoteRepo::new(
+        "acme",
+        "app",
+        "https://github.com/acme/app.git",
+        false,
+    )];
     merge_github_remote_repos(
         &mut into,
-        vec![GithubRemoteRepo {
-            owner: "Acme".into(),
-            name: "App".into(),
-            clone_url: "https://github.com/acme/app.git".into(),
-            private: true,
-        }],
+        vec![GithubRemoteRepo::new(
+            "Acme",
+            "App",
+            "https://github.com/acme/app.git",
+            true,
+        )],
     );
     assert_eq!(into.len(), 1);
     assert!(into[0].private);
@@ -1371,12 +1380,7 @@ fn t11_create_repo_parse_error_and_no_force() {
 
 #[test]
 fn t12_origin_url_is_https_without_token() {
-    let repo = GithubRemoteRepo {
-        owner: "acme".into(),
-        name: "app".into(),
-        clone_url: "https://github.com/acme/app.git".into(),
-        private: false,
-    };
+    let repo = GithubRemoteRepo::new("acme", "app", "https://github.com/acme/app.git", false);
     assert_eq!(
         github_origin_url(&repo).unwrap(),
         "https://github.com/acme/app.git"

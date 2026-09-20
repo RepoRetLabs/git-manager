@@ -88,6 +88,15 @@ pub fn load_status(path: &Path) -> Result<WorktreeStatus, git2::Error> {
     worktree_status(&open_repository(path)?)
 }
 
+/// HEAD commit author time as Unix seconds. Unborn or missing HEAD: `None`.
+/// Does not fetch.
+#[must_use]
+pub fn head_commit_unix(path: &Path) -> Option<i64> {
+    let repo = open_repository(path).ok()?;
+    let commit = repo.head().ok()?.peel_to_commit().ok()?;
+    Some(commit.time().seconds())
+}
+
 pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus, git2::Error> {
     let unborn = match repo.head() {
         Ok(_) => false,

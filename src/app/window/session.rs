@@ -144,6 +144,8 @@ pub(crate) struct HistoryReload {
     pub(crate) library_empty: gtk::Label,
     pub(crate) library_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     pub(crate) library_hint_debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) library_cache_gen: Rc<Cell<u32>>,
+    pub(crate) library_cache_poll: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_complete_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,

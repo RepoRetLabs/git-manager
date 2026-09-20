@@ -1778,16 +1778,12 @@ fn begin_github_create_name_lookup(
                                 remember_taken_github_name(&reload, &login, &name);
                                 cache.borrow_mut().insert(
                                     0,
-                                    github::GithubRemoteRepo {
-                                        owner: login.trim().to_string(),
-                                        name: name.clone(),
-                                        clone_url: format!(
-                                            "https://github.com/{}/{}.git",
-                                            login.trim(),
-                                            name
-                                        ),
-                                        private: true,
-                                    },
+                                    github::GithubRemoteRepo::new(
+                                        login.trim(),
+                                        name.clone(),
+                                        format!("https://github.com/{}/{}.git", login.trim(), name),
+                                        true,
+                                    ),
                                 );
                             }
                             apply_github_create_name_status(
@@ -1855,12 +1851,12 @@ fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
     }
     reload.github_repos.borrow_mut().insert(
         0,
-        github::GithubRemoteRepo {
-            owner: login.to_string(),
-            name: name.trim().to_string(),
-            clone_url: format!("https://github.com/{login}/{}.git", name.trim()),
-            private: true,
-        },
+        github::GithubRemoteRepo::new(
+            login,
+            name.trim(),
+            format!("https://github.com/{login}/{}.git", name.trim()),
+            true,
+        ),
     );
 }
 
