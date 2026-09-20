@@ -1,7 +1,7 @@
 ---
 title: "warn-hygiene-v1 — order of operations"
 description: Owns the evaluation of git-mgr release unused warnings, locked keep versus cfg(test) classes, kit Domain A/B security check, QA T1–T20, and phased surgical cleanup.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -296,16 +296,16 @@ Defer per-phase implementation detail until that phase is `active`.
 
 ### Active phase brief
 
-### P4
+### P5
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Release `git-mgr` has zero rustc unused warnings. `refresh_tokens` is implemented and tested; GUI never calls it. `cargo audit` still has 5 allowed git2/yanked warnings. |
-| **Issue** | Class U must be recorded as trust, not “fixed” by silent refresh or by cfg(test). |
-| **Fix** | One Secrets sentence on [SECURITY.md](../../../SECURITY.md): refresh lives in libsecret; the GUI does not POST refresh; expired access tokens need Sign in again; no silent refresh. Confirm T4/T16. Add Deferred `github-token-refresh` on the board (parent). |
-| **Allow** | `SECURITY.md` (Secrets / identity row + document history); this annex P4 notes |
-| **Deny** | Wiring GUI refresh; silent GitHub HTTP; vendoring libgit2; Gitleaks inventory row; certification pair |
-| **Exit** | T4, T16. SECURITY matches behavior. No new sockets. |
+| **Current state** | P0–P4 shipped. Release `git-mgr` unused warnings 0. SECURITY 0.1.84 records no silent refresh. |
+| **Issue** | Open annex must archive; declared gates must re-run; certification pair must stay unstaged. |
+| **Fix** | Re-run T1–T4 and release-bin unused=0. `git mv` annex to `docs/plan/archive/warn-hygiene-v1/`. Retarget README/OOO Board/`related` only. Close the workboard. Do not stage `certification/last_certification.*`. |
+| **Allow** | annex move; `docs/plan/README.md`; `docs/plan/archive/README.md`; `docs/README.md`; `docs/WORKBOARD.md`; `CHANGELOG.md` |
+| **Deny** | Product `src/` edits; new features; staging the certification pair |
+| **Exit** | T1–T4, T18–T19. All phases `done`. Primary program `none`. |
 
 ---
 
@@ -357,6 +357,7 @@ Rollback: revert the phase commit. P0 is docs-only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | P4: SECURITY GUI does not POST refresh; P5 brief (2026-09-20) |
 | 1.0.3 | P3: keep-set allows; release unused 0; P4 brief (2026-09-20) |
 | 1.0.2 | P2: class T helpers `#[cfg(test)]`; 12 class K remain; P3 brief (2026-09-20) |
 | 1.0.1 | P1: unused imports gone; cfg(test) re-exports; P2 brief (2026-09-20) |

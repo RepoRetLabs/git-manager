@@ -1,7 +1,7 @@
 ---
 title: "warn-hygiene-v1 — program annex"
 description: Owns the open warn-hygiene-v1 annex (git-mgr release unused warnings, test-only vs keep-set, kit Domain A/B). Live while the workboard Optional annex field points here.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-09-20"
 |-------|--------|
 | **Program id** | `warn-hygiene-v1` |
 | **Status** | `active` |
-| **Next phase** | P4 — security follow-through; GUI token refresh deferred |
+| **Next phase** | P5 — verify + archive annex |
 | **L4 owners to update on ship** | [CHANGELOG.md](../../../CHANGELOG.md); [SECURITY.md](../../../SECURITY.md) only if an unwired trust path is promoted; catalog READMEs only if a listed `src/` leaf’s public helpers move |
 
 ## Contents of this annex

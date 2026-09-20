@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.248.0"
+version: "1.249.0"
 status: current
 audience:
   - ai-agents
@@ -50,13 +50,14 @@ last_updated: "2026-09-20"
 | P0 | Lock warning classes I/T/K/U + annex | `done` | `74c548e` | Classes locked |
 | P1 | Unused imports + cfg(test) re-exports tests reach via `super::` | `done` | `a9cba77` | Class I gone |
 | P2 | `#[cfg(test)]` test-only helpers on the same leaf | `done` | `ea7a184` | 12 class K remained |
-| P3 | Keep-set allows (deny-list enums, GTK holds, refresh API) | `done` | — | Parent fills SHA on next board edit |
-| P4 | Security follow-through; GUI token refresh stays deferred | `active` | — | No silent GitHub HTTP; no vendored libgit2 |
-| P5 | Verify + archive annex | `open` | — | T1–T4, T18–T19 |
+| P3 | Keep-set allows (deny-list enums, GTK holds, refresh API) | `done` | `ff2a228` | Release unused 0 |
+| P4 | Security follow-through; GUI token refresh stays deferred | `done` | — | Parent fills SHA on next board edit |
+| P5 | Verify + archive annex | `active` | — | T1–T4, T18–T19 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **warn-hygiene-v1 P3** keep-set allows; release `git-mgr` unused warnings 0. P4 `active`.
+- 2026-09-20 **warn-hygiene-v1 P4** SECURITY: GUI does not POST refresh. P5 `active`.
+- 2026-09-20 **warn-hygiene-v1 P3** keep-set allows `ff2a228`; release unused 0.
 - 2026-09-20 **warn-hygiene-v1 P2** cfg(test) class T helpers `ea7a184`.
 - 2026-09-20 **warn-hygiene-v1 P1** unused imports + cfg(test) re-exports `a9cba77`.
 - 2026-09-20 Registered **warn-hygiene-v1**. P0 annex + classes I/T/K/U `74c548e`.
@@ -80,6 +81,7 @@ last_updated: "2026-09-20"
 
 | ID | Note |
 |----|------|
+| github-token-refresh | GUI does not POST `grant_type=refresh_token`; expired access tokens need Sign in again. Own program if that is not enough. Do not start in warn-hygiene-v1 |
 | history-listview | `GtkListView` History host — only if history-list-v1 G2+G5 still fail after P3. Do not start in this program |
 | branch-sessions | Parked 2026-09-13. Worktree-as-branch-session + Grok continuity. Concept [branch-sessions.md](./concept/branch-sessions.md). Do not start code until a program is registered |
 | fetch-push | Absorbed by modes-v2 **M3** (`3741190`) |

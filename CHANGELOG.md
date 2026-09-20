@@ -26,6 +26,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - GitHub account slide-down overlays **Undo last commit** and **Stashed** instead of clipping those controls away. The sliding page is filled with the sidebar background so the animation is not transparent.
 - Switching repository (Ctrl+O) closes the GitHub account slide-down (and Stashed files) so the GitHub tab shows Unstaged/Staged for the new worktree.
 
+#### Security
+
+- GitHub OAuth still keeps access and refresh tokens in libsecret. The GUI does not POST `grant_type=refresh_token`; expired access tokens need **Sign in** again (never on open, timer, tab enter, or FileMonitor).
+
 #### Fixed
 
 - History no longer paints empty rows while scrolling. Older pages keep the viewport first index (they do not shift the window by overscan again), instantiate the next slice without rebuilding the rows already shown, and spacer rows keep their height without looking like blank commits.
