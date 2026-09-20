@@ -1175,6 +1175,16 @@ fn primary_menu_open_repository_toggles_list() {
     assert!(WINDOW.contains("\"_Open Repository\""));
     assert!(WINDOW.contains("\"win.open-repository-list\""));
     assert!(WINDOW.contains("\"<Control>o\""));
+    let file_sec = WINDOW
+        .find("menu.append_section(None, &file_section)")
+        .expect("file section");
+    let theme_sec = WINDOW
+        .find("menu.append_section(None, &theme_section)")
+        .expect("theme section");
+    assert!(
+        file_sec < theme_sec,
+        "Open Repository must be the first primary-menu section"
+    );
     assert!(WINDOW.contains("\"win.github-catalog\""));
     assert!(WINDOW.contains("\"<Control><Shift>o\""));
     assert!(WINDOW.contains("github::AccountChrome::CATALOG_LABEL"));

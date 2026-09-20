@@ -426,6 +426,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let header = adw::HeaderBar::builder().title_widget(&title_wrap).build();
 
     let menu = gio::Menu::new();
+    let file_section = gio::Menu::new();
+    file_section.append_item(&chrome::accel_item(
+        "_Open Repository",
+        "win.open-repository-list",
+        "<Control>o",
+    ));
+    menu.append_section(None, &file_section);
+
     let theme_section = gio::Menu::new();
     let theme_item = gio::MenuItem::new(None, None);
     theme_item.set_attribute_value("custom", Some(&"theme".to_variant()));
@@ -435,14 +443,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let account_menu = gio::Menu::new();
     fill_account_menu(&account_menu, settings.as_ref());
     menu.append_section(None, &account_menu);
-
-    let file_section = gio::Menu::new();
-    file_section.append_item(&chrome::accel_item(
-        "_Open Repository",
-        "win.open-repository-list",
-        "<Control>o",
-    ));
-    menu.append_section(None, &file_section);
 
     let window_section = gio::Menu::new();
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
