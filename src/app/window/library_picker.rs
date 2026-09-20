@@ -11,7 +11,9 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, EditableExt, EventControllerExt, ObjectExt, WidgetExt};
+use gtk::prelude::{
+    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, ObjectExt, WidgetExt,
+};
 
 use super::*;
 use crate::git::{self};
@@ -636,8 +638,10 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         reload,
         #[strong]
         list,
+        #[strong]
+        scroll,
         move |_, key, _, _| {
-            if catalog_list_nudge(&list, key) {
+            if catalog_list_nudge(&list, &scroll, key) {
                 return glib::Propagation::Stop;
             }
             if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
@@ -687,7 +691,11 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     ));
 }
 
-fn catalog_list_nudge(list: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
+fn catalog_list_nudge(
+    list: &gtk::ListBox,
+    scroll: &gtk::ScrolledWindow,
+    key: gtk::gdk::Key,
+) -> bool {
     let delta = match key {
         gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => -1,
         gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => 1,
@@ -711,7 +719,27 @@ fn catalog_list_nudge(list: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
     };
     list.select_row(Some(&row));
     row.grab_focus();
+    catalog_ensure_row_visible(scroll, row.upcast_ref());
     true
+}
+
+fn catalog_ensure_row_visible(scroll: &gtk::ScrolledWindow, widget: &gtk::Widget) {
+    let Some(bounds) = widget.compute_bounds(scroll) else {
+        return;
+    };
+    let adj = scroll.vadjustment();
+    let y = f64::from(bounds.y());
+    let height = f64::from(bounds.height());
+    let value = adj.value();
+    let page = adj.page_size();
+    if page < 32.0 {
+        return;
+    }
+    if y < 0.0 {
+        adj.set_value(value + y);
+    } else if y + height > page {
+        adj.set_value(value + (y + height - page));
+    }
 }
 
 fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {

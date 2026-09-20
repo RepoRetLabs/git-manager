@@ -1419,6 +1419,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(WINDOW.contains("gtk::gdk::Key::Return"));
     assert!(WINDOW.contains("fn catalog_list_nudge"));
+    assert!(WINDOW.contains("fn catalog_ensure_row_visible"));
     assert!(WINDOW.contains("gtk::gdk::Key::Up"));
     assert!(WINDOW.contains("PropagationPhase::Capture"));
     assert!(!WINDOW.contains("This uses Git credentials"));
