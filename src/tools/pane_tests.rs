@@ -133,20 +133,14 @@ fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
         tools_extent_sig(ToolsPaneMode::Temporary, 800, 1.0),
         tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0)
     );
-    assert_eq!(tools_overlay_close_width(1.0, 1000), 500);
-    assert_eq!(tools_overlay_close_width(0.5, 1000), 250);
-    assert_eq!(tools_overlay_close_width(0.0, 1000), 1);
+    assert!(tools_overlay_closes_by_translate());
     assert!(tools_overlay_width_follows_progress(
-        ToolsPaneMode::Hidden,
-        0.5
+        ToolsPaneMode::Temporary
     ));
-    assert!(!tools_overlay_width_follows_progress(
-        ToolsPaneMode::Hidden,
-        0.0
-    ));
+    assert!(!tools_overlay_width_follows_progress(ToolsPaneMode::Hidden));
     assert_eq!(
         tools_sidebar_extent(ToolsPaneMode::Hidden, 1000, 0.5),
-        (TOOLS_MIN, 250.0, 0.5)
+        tools_width_preset()
     );
     assert_ne!(
         tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0),
@@ -391,6 +385,9 @@ fn t7_apply_tools_pane_mode_restores_content_input() {
     let end = rest.find("fn sync_tools_pane_width").unwrap_or(1200);
     let body = &rest[..end];
     assert!(body.contains("tools_split_enable_content"));
+    assert!(body.contains("tools_overlay_closes_by_translate"));
+    assert!(body.contains("set_show_sidebar(false)"));
+    assert!(!body.contains("Keep the overlay mapped and shrink"));
     assert!(WINDOW.contains("widget.set_can_focus(true)"));
 }
 

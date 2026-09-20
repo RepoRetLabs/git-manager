@@ -1251,7 +1251,7 @@ impl EditorPane {
         let prev = self.index_kind.get();
         let next = md_index::index_kind(
             self.index_measure_preview_width(),
-            self.tools_overlay.get(),
+            self.tools_overlay.get() || self.covering_split.get(),
             prev,
         );
         if next == prev {
@@ -1965,6 +1965,7 @@ impl EditorPane {
             self.md_nav.md_scroll.set_can_target(true);
             self.sync_md_view_buttons();
             self.sync_md_split_pane_rule();
+            self.recompute_index_kind();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.
@@ -1974,7 +1975,9 @@ impl EditorPane {
             0.0
         };
         self.chrome_slide.set_progress(chrome);
-        self.sync_index_visible();
+        if !self.covering_split.get() {
+            self.sync_index_visible();
+        }
     }
 
     /// Docked Tools has no overlay spring: snap Index collapsed or restored.

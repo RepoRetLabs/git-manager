@@ -503,6 +503,11 @@ fn t66_covering_and_mode_restore_last_scroll_span() {
     assert!(SYNC.contains("fn records_editor_scroll"));
     assert!(EDITOR.contains("fn restore_scroll_sync"));
     assert!(EDITOR.contains("fn restore_scroll_after_uncover"));
+    let kind = EDITOR
+        .find("fn recompute_index_kind")
+        .expect("recompute_index_kind");
+    let kind_body = &EDITOR[kind..kind + 400];
+    assert!(kind_body.contains("covering_split.get()"));
     assert!(EDITOR.contains("last_driver"));
     assert!(EDITOR.contains("tools_slide_at_rest"));
     let flush_editor = EDITOR.find("fn flush_editor_scroll").expect("editor flush");
