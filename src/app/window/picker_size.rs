@@ -1499,8 +1499,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("git::catalog_update_need_for_path"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_COMPLETE"));
     assert!(PICKER.contains("fn present_github_catalog_pull_conflicts"));
+    assert!(PICKER.contains("fn present_github_catalog_pull_dirty"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_RESOLVE"));
+    assert!(PICKER.contains("GITHUB_CATALOG_PULL_DIRTY_HEADING"));
     assert!(CHROME.contains("Pull left conflicts"));
+    assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(!CSS.contains("row.library-github-cloned"));

@@ -1679,10 +1679,16 @@ fn apply_github_catalog_pull(
             present_github_catalog_pull_conflicts(reload, path, slug);
         }
         Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
             set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Pull);
+            if github::github_catalog_pull_error_is_merge_in_progress(&err) {
+                present_github_catalog_pull_conflicts(reload, path, slug);
+            } else if github::github_catalog_pull_error_is_dirty(&err) {
+                present_github_catalog_pull_dirty(reload, path, slug);
+            } else {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+            }
         }
     }
     if reload.opened_repo.borrow().as_deref() == Some(path) {
@@ -1692,37 +1698,74 @@ fn apply_github_catalog_pull(
 
 fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, slug: &str) {
     let files = git::load_conflicts(path).unwrap_or_default();
-    if files.is_empty() {
-        reload.overlay.add_toast(adw::Toast::new(
-            "Pull left conflicts. Open the repository to resolve them.",
-        ));
-        return;
-    }
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
-    let list = gtk::Label::builder()
-        .label(github::github_catalog_pull_conflicts_paths(
-            &paths,
-            github::GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP,
-        ))
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .justify(gtk::Justification::Center)
-        .max_width_chars(40)
-        .selectable(true)
-        .css_classes(["dim-label"])
-        .build();
+    present_github_catalog_pull_assist(
+        reload,
+        slug,
+        github::GITHUB_CATALOG_PULL_CONFLICTS_HEADING,
+        github::github_catalog_pull_conflicts_body(),
+        &paths,
+        "resolve",
+        github::GITHUB_CATALOG_PULL_RESOLVE,
+    );
+}
+
+fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: &str) {
+    let paths = git::load_status(path)
+        .map(|status| {
+            status
+                .entries
+                .into_iter()
+                .map(|entry| entry.path)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    present_github_catalog_pull_assist(
+        reload,
+        slug,
+        github::GITHUB_CATALOG_PULL_DIRTY_HEADING,
+        github::github_catalog_pull_dirty_body(),
+        &paths,
+        "open",
+        github::GITHUB_CATALOG_PULL_OPEN,
+    );
+}
+
+fn present_github_catalog_pull_assist(
+    reload: &HistoryReload,
+    slug: &str,
+    heading: &str,
+    body: &str,
+    paths: &[String],
+    action: &'static str,
+    action_label: &str,
+) {
     let dialog = adw::AlertDialog::builder()
-        .heading(github::GITHUB_CATALOG_PULL_CONFLICTS_HEADING)
-        .body(github::github_catalog_pull_conflicts_body())
+        .heading(heading)
+        .body(body)
         .prefer_wide_layout(false)
         .presentation_mode(adw::DialogPresentationMode::Floating)
         .content_width(360)
         .build();
-    dialog.set_extra_child(Some(&list));
+    if !paths.is_empty() {
+        let list = gtk::Label::builder()
+            .label(github::github_catalog_pull_conflicts_paths(
+                paths,
+                github::GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP,
+            ))
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .justify(gtk::Justification::Center)
+            .max_width_chars(40)
+            .selectable(true)
+            .css_classes(["dim-label"])
+            .build();
+        dialog.set_extra_child(Some(&list));
+    }
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("resolve", github::GITHUB_CATALOG_PULL_RESOLVE);
-    dialog.set_response_appearance("resolve", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("resolve"));
+    dialog.add_response(action, action_label);
+    dialog.set_response_appearance(action, adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some(action));
     dialog.set_close_response("cancel");
     let slug = slug.to_string();
     dialog.connect_response(
@@ -1731,7 +1774,7 @@ fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, sl
             #[strong]
             reload,
             move |_, response| {
-                if response != "resolve" {
+                if response == "cancel" {
                     return;
                 }
                 open_github_catalog_local(&reload, &slug);

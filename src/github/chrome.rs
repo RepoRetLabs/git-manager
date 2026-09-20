@@ -362,6 +362,8 @@ pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
 pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
+pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
+pub const GITHUB_CATALOG_PULL_OPEN: &str = "Open repository";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP: usize = 8;
 
 /// Catalog Pull conflict assist. Paths are listed in extra chrome, not here.
@@ -389,6 +391,22 @@ pub fn github_catalog_pull_conflicts_paths(paths: &[String], cap: usize) -> Stri
         ));
     }
     out
+}
+
+/// Catalog Pull refused a dirty worktree (uncommitted changes).
+#[must_use]
+pub fn github_catalog_pull_dirty_body() -> &'static str {
+    "This worktree has uncommitted changes. Open it to commit, stash, or discard them, then Pull again."
+}
+
+#[must_use]
+pub fn github_catalog_pull_error_is_dirty(err: &str) -> bool {
+    err.contains("dirty worktree")
+}
+
+#[must_use]
+pub fn github_catalog_pull_error_is_merge_in_progress(err: &str) -> bool {
+    err.contains("merge in progress")
 }
 
 #[must_use]

@@ -1390,6 +1390,17 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert!(!github_catalog_pull_conflicts_body()
         .to_ascii_lowercase()
         .contains("token"));
+    assert!(github_catalog_pull_error_is_dirty("dirty worktree"));
+    assert!(!github_catalog_pull_error_is_dirty("authentication failed"));
+    assert!(github_catalog_pull_error_is_merge_in_progress(
+        "merge in progress"
+    ));
+    assert_eq!(GITHUB_CATALOG_PULL_DIRTY_HEADING, "Cannot pull");
+    assert_eq!(GITHUB_CATALOG_PULL_OPEN, "Open repository");
+    assert!(github_catalog_pull_dirty_body().contains("uncommitted"));
+    assert!(!github_catalog_pull_dirty_body()
+        .to_ascii_lowercase()
+        .contains("token"));
     assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Current),
         GithubCatalogPrimary::Open
