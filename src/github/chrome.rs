@@ -636,8 +636,20 @@ pub fn github_publish_name_taken_tooltip(
     remote_taken: Option<bool>,
     name: &str,
 ) -> Option<String> {
+    github_publish_name_mark_tooltip(status, remote_taken, name)
+}
+
+/// Tooltip on the Name suffix for taken or invalid names.
+#[must_use]
+pub fn github_publish_name_mark_tooltip(
+    status: GithubPublishNameStatus,
+    remote_taken: Option<bool>,
+    name: &str,
+) -> Option<String> {
     if status == GithubPublishNameStatus::Taken || remote_taken == Some(true) {
         Some(github_publish_name_taken_copy(name))
+    } else if status == GithubPublishNameStatus::Invalid {
+        Some("Use letters, numbers, '.', '-', or '_'.".to_string())
     } else {
         None
     }

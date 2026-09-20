@@ -1815,6 +1815,10 @@ fn t15_cached_login_name_disables_create_until_renamed() {
         None
     );
     assert_eq!(
+        github_publish_name_mark_tooltip(GithubPublishNameStatus::Invalid, None, "a/b").as_deref(),
+        Some("Use letters, numbers, '.', '-', or '_'.")
+    );
+    assert_eq!(
         github_publish_name_status_copy(GithubPublishNameStatus::Available, "app-2"),
         None
     );

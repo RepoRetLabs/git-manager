@@ -1640,7 +1640,6 @@ fn apply_github_create_name_status(
     dialog: &adw::AlertDialog,
     confirm_id: &str,
     name_row: &adw::EntryRow,
-    name_hint: &gtk::Label,
     name_icon: &gtk::Image,
     name_spin: &gtk::Spinner,
     login: &str,
@@ -1668,7 +1667,7 @@ fn apply_github_create_name_status(
         github::github_publish_name_mark(status, remote_taken),
     );
     name_icon.set_tooltip_text(
-        github::github_publish_name_taken_tooltip(status, remote_taken, name.as_str()).as_deref(),
+        github::github_publish_name_mark_tooltip(status, remote_taken, name.as_str()).as_deref(),
     );
     let checking = waiting || pending;
     name_spin.set_opacity(if checking { 1.0 } else { 0.0 });
@@ -1677,11 +1676,6 @@ fn apply_github_create_name_status(
     } else {
         name_spin.stop();
     }
-    name_hint.set_text(
-        github::github_publish_name_status_copy(status, name.as_str())
-            .as_deref()
-            .unwrap_or("\u{00a0}"),
-    );
 }
 
 fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
@@ -1722,7 +1716,10 @@ pub(crate) fn present_github_create(
     let grant = settings::load_projects_folder(reload.settings.as_ref());
     let (id_name, id_email) = settings::load_git_identity(reload.settings.as_ref());
     let can_folder = grant.is_some() && git::git_identity_ready(&id_name, &id_email);
-    let name_row = adw::EntryRow::builder().title("Name").build();
+    let name_row = adw::EntryRow::builder()
+        .title("Name")
+        .show_apply_button(false)
+        .build();
     if !suggested_name.is_empty() {
         name_row.set_text(suggested_name);
     }
@@ -1752,6 +1749,7 @@ pub(crate) fn present_github_create(
     owner_row.set_visible(!login.trim().is_empty());
     let about_row = adw::EntryRow::builder()
         .title("About")
+        .show_apply_button(false)
         .css_classes(["change-github-create-field"])
         .build();
     let private_row = adw::SwitchRow::builder()
@@ -1801,24 +1799,11 @@ pub(crate) fn present_github_create(
     fields.append(&private_row);
     fields.append(&origin_row);
     fields.append(&folder_row);
-    let name_hint = gtk::Label::builder()
-        .label("\u{00a0}")
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .lines(2)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .xalign(0.0)
-        .css_classes(["dim-label", "caption", "change-github-create-name-hint"])
-        .build();
-    let extra = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let extra = gtk::Box::new(gtk::Orientation::Vertical, 0);
     extra.add_css_class("change-github-create-extra");
     extra.set_hexpand(true);
     extra.set_overflow(gtk::Overflow::Hidden);
     extra.append(&fields);
-    extra.append(&name_hint);
     let body = if create_and_push {
         "Creates an empty repository on github.com (no README), sets origin if needed, and pushes. This is not a force push."
     } else {
@@ -1865,11 +1850,10 @@ pub(crate) fn present_github_create(
     );
     let client_id = Rc::new(github::effective_client_id(reload.settings.as_ref()));
     let can_lookup = access_token.is_some() && !login.trim().is_empty();
+    let first_lookup = Rc::new(Cell::new(true));
     name_row.connect_changed(clone!(
         #[strong]
         dialog,
-        #[strong]
-        name_hint,
         #[strong]
         name_icon,
         #[strong]
@@ -1892,6 +1876,8 @@ pub(crate) fn present_github_create(
         access_token,
         #[strong]
         client_id,
+        #[strong]
+        first_lookup,
         move |name_row| {
             if let Some(id) = debounce.borrow_mut().take() {
                 id.remove();
@@ -1906,7 +1892,6 @@ pub(crate) fn present_github_create(
                 &dialog,
                 confirm_id,
                 name_row,
-                &name_hint,
                 &name_icon,
                 &name_spin,
                 &login,
@@ -1921,12 +1906,17 @@ pub(crate) fn present_github_create(
             {
                 return;
             }
+            let delay_ms = if first_lookup.get() {
+                first_lookup.set(false);
+                0
+            } else {
+                github::GITHUB_CREATE_NAME_LOOKUP_MS
+            };
             let gen = lookup_gen.get();
             apply_github_create_name_status(
                 &dialog,
                 confirm_id,
                 name_row,
-                &name_hint,
                 &name_icon,
                 &name_spin,
                 &login,
@@ -1936,14 +1926,12 @@ pub(crate) fn present_github_create(
                 true,
             );
             let id = glib::timeout_add_local_once(
-                Duration::from_millis(github::GITHUB_CREATE_NAME_LOOKUP_MS),
+                Duration::from_millis(delay_ms),
                 clone!(
                     #[strong]
                     dialog,
                     #[strong]
                     name_row,
-                    #[strong]
-                    name_hint,
                     #[strong]
                     name_icon,
                     #[strong]
@@ -2003,8 +1991,6 @@ pub(crate) fn present_github_create(
                                 #[strong]
                                 name_row,
                                 #[strong]
-                                name_hint,
-                                #[strong]
                                 name_icon,
                                 #[strong]
                                 name_spin,
@@ -2052,7 +2038,6 @@ pub(crate) fn present_github_create(
                                                     &dialog,
                                                     confirm_id,
                                                     &name_row,
-                                                    &name_hint,
                                                     &name_icon,
                                                     &name_spin,
                                                     &login,
@@ -2068,7 +2053,6 @@ pub(crate) fn present_github_create(
                                                     &dialog,
                                                     confirm_id,
                                                     &name_row,
-                                                    &name_hint,
                                                     &name_icon,
                                                     &name_spin,
                                                     &login,
@@ -2089,7 +2073,6 @@ pub(crate) fn present_github_create(
                                                 &dialog,
                                                 confirm_id,
                                                 &name_row,
-                                                &name_hint,
                                                 &name_icon,
                                                 &name_spin,
                                                 &login,
