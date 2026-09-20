@@ -76,6 +76,13 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.show-github-account", &["<Control><Shift>g"]);
     app.set_accels_for_action("win.toggle-history", &["F9", "<Control>bracketleft"]);
     app.set_accels_for_action("win.toggle-tools", &["F4", "<Control>bracketright"]);
+    app.set_accels_for_action(
+        "win.toggle-tools-expanded",
+        &[
+            crate::pane::TOOLS_MAXIMIZE_ACCEL,
+            crate::pane::TOOLS_MAXIMIZE_ACCEL_US,
+        ],
+    );
     app.set_accels_for_action("win.new-tools-tab", &["<Control><Shift>t"]);
     app.set_accels_for_action("win.close-tools-tab", &["<Control><Shift>w"]);
     app.set_accels_for_action("win.cycle-tools-session", &["<Control>equal"]);

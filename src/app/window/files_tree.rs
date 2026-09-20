@@ -1505,6 +1505,7 @@ pub(crate) fn present_worktree_file(
     repo: &Path,
     file: &workdir::WorktreeFile,
 ) {
+    restore_tools_half_for_file_preview(reload);
     if reload.editor.shows(&file.rel) {
         reload.content_host.set_visible_child_name("editor");
         reload.editor.jump_pending_fragment();

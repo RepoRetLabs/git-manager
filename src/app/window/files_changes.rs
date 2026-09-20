@@ -2261,6 +2261,7 @@ pub(crate) fn show_stash_file_sides(
     if !stash_row_is_live(&reload.changes.stashes, row) {
         return;
     }
+    restore_tools_half_for_file_preview(reload);
     {
         let mut session = reload.changes.stash_review.borrow_mut();
         if session
@@ -3508,6 +3509,7 @@ pub(crate) fn show_change_sides(
     if stash_review_holds_preview(reload) {
         return;
     }
+    restore_tools_half_for_file_preview(reload);
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };

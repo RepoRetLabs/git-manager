@@ -49,6 +49,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Repository list", "<Ctrl>O");
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
+    add_shortcut(&general, "Maximize Tools pane", "<Ctrl><Shift>braceright");
     add_shortcut(&general, "New Tools tab", "<Ctrl><Shift>t");
     add_shortcut(&general, "Close Tools tab", "<Ctrl><Shift>w");
     add_shortcut(&general, "Switch session", "<Ctrl>equal");

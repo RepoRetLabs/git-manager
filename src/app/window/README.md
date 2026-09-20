@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.73"
+version: "1.0.74"
 status: current
 audience:
   - developers
@@ -25,24 +25,24 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | File | Function |
 |------|----------|
 | `mod.rs` | `present` / `spawn_window`; `WINDOW_ORACLE` concat for tests |
-| `session.rs` | `HistoryReload` and pane structs; disabled window-action helper |
+| `session.rs` | `HistoryReload` and pane structs; disabled window-action helper (`toggle-tools-expanded`) |
 | `actions.rs` | Open, toast, fullscreen actions |
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm; restore subject/comment after undo |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
-| `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot; switching worktree (Ctrl+O) closes the GitHub account slide-down and Stashed files so GitHub shows Unstaged/Staged; Ctrl+1/2/3 Files/GitHub/History; Ctrl+Shift+G GitHub account slide-down; Ctrl/Shift multi-select with N-files-selected empty editor; many-pick menu Copy/Paste/Delete/Properties; Properties dialog matches GNOME Files (icon header, preference groups, 400px) |
-| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, confirmed Discard all under Unstaged, Stashed files (slides up over the lists; Undo last commit hidden while open), stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry); Undo last commit confirm dialog shows a message snapshot with Files | Stash lists to the right; signed-in username button always at the top slides down GitHub account contents over Undo last commit and Stashed (those controls stay laid out; opaque sidebar fill; Ctrl+Shift+G); username GitHub mark matches heading text and turns accent blue when unpublished (64px slide-down logo stays text color); **Push** always in that view, suggested-action blue when unpublished, disabled **All commits are Pushed** when current |
+| `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot; switching worktree (Ctrl+O) closes the GitHub account slide-down and Stashed files so GitHub shows Unstaged/Staged; Ctrl+1/2/3 Files/GitHub/History; Ctrl+Shift+G GitHub account slide-down; Ctrl/Shift multi-select with N-files-selected empty editor; many-pick menu Copy/Paste/Delete/Properties; Properties dialog matches GNOME Files (icon header, preference groups, 400px); opening a tree file restores Tools from maximize to half width |
+| `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, confirmed Discard all under Unstaged, Stashed files (slides up over the lists; Undo last commit hidden while open), stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry); Undo last commit confirm dialog shows a message snapshot with Files | Stash lists to the right; signed-in username button always at the top slides down GitHub account contents over Undo last commit and Stashed (those controls stay laid out; opaque sidebar fill; Ctrl+Shift+G); username GitHub mark matches heading text and turns accent blue when unpublished (64px slide-down logo stays text color); **Push** always in that view, suggested-action blue when unpublished, disabled **All commits are Pushed** when current; selecting a change or stash file restores Tools from maximize to half width |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh; shared Create / Create-and-push dialog (About not Description; 400px capped to the window; Name `document-edit-symbolic` pencil hidden; Name lookup starts on open (set_text after connect_changed) then debounce while typing; reserved Name suffix slots; `selection-mode-symbolic` / `action-unavailable-symbolic`; taken/invalid copy is the icon tooltip); username slide-down top-aligned inside the left pane width (64px github-symbolic, heading/text color), Create-and-push hint under the logo when there is no github.com remote, **About** as wrapping plain text plus **Edit** (growing text field; Save PATCHes GitHub description), Stars / Watching / Forks from `.git-mgr` then a background GET, Open from GitHub (above Push), and always-visible Push (suggested-action when unpublished; **All commits are Pushed** when current; no Sign out / Signed in as / repository line); Push progress bar |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
-| `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk; next page keeps the viewport first index and appends rows) |
+| `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk; next page keeps the viewport first index and appends rows); file click restores Tools from maximize to half width |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets; accent ring session + left complete-dot + status icons |
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep, stash-only Unstash on the visible Stashed header, hunk-separator gap, line-height (hunk nav is hunk_nav.rs) |
 | `repo_watch.rs` | FileMonitor live refresh, confirm-commit, and Push (`PublishNeed` / Create-and-push); push runs on a worker with a GitHub-tab progress bar |
-| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound |
-| `session_bind.rs` | Signal connect after `HistoryReload` is built; Files/GitHub/History tab and GitHub account actions |
+| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound; Ctrl+Shift+} maximize/restore; file-preview restore to half width |
+| `session_bind.rs` | Signal connect after `HistoryReload` is built; Files/GitHub/History tab and GitHub account actions; Tools maximize action |
 
 ## When to add a sibling
 

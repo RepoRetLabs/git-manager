@@ -1,7 +1,7 @@
 ---
 title: "src/tools/"
 description: Catalog of the Tools overlay (AdwOverlaySplitView, VTE tabs, PTY busy probe, shared slide layout). Open when changing the pane; not Git network.
-version: "1.0.7"
+version: "1.0.8"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../SECURITY.md
   - ../app/window/README.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-19"
 ---
 
 # src/tools/
@@ -25,7 +25,7 @@ User-opened Tools pane. The app does not start a PTY until the user opens it.
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `pane.rs` | Overlay vs dock, tab model, close-tab confirm gate, spawn helpers (VTE is `terminal.rs`) |
+| `pane.rs` | Overlay vs dock, tab model, close-tab confirm gate, maximize toggle (`Ctrl+Shift+}`), file-preview half-width restore, spawn helpers (VTE is `terminal.rs`) |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
 | `process.rs` | Busy check: Grok turn via `systemd-inhibit`; else timer/CPU/I/O; task-complete notify gate |
 | `terminal.rs` | VTE `$SHELL` in the worktree; records the shell pid; GNOME Terminal context menu |

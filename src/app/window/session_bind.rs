@@ -110,6 +110,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| activate_close_tools_tab(&reload)
     ));
+    reload.toggle_tools_expanded.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_toggle_tools_expanded(&reload)
+    ));
     reload.cycle_tools_session.connect_activate(clone!(
         #[strong]
         reload,
@@ -849,6 +854,7 @@ pub(crate) fn wire_window(
     }
     window.add_action(&reload.toggle_history);
     window.add_action(&reload.toggle_tools);
+    window.add_action(&reload.toggle_tools_expanded);
     window.add_action(&reload.new_tools_tab);
     window.add_action(&reload.close_tools_tab);
     window.add_action(&reload.cycle_tools_session);

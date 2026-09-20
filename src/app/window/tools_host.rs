@@ -181,6 +181,25 @@ pub(crate) fn apply_tools_expanded(reload: &HistoryReload, expanded: bool) {
     );
 }
 
+pub(crate) fn activate_toggle_tools_expanded(reload: &HistoryReload) {
+    let Some(next) = pane::tools_toggle_expanded(
+        pane::tools_pane_show_sidebar(reload.tools_mode.get()),
+        reload.tools_expanded.get(),
+    ) else {
+        return;
+    };
+    apply_tools_expanded(reload, next);
+}
+
+pub(crate) fn restore_tools_half_for_file_preview(reload: &HistoryReload) {
+    if pane::tools_file_preview_restores_half(
+        pane::tools_pane_show_sidebar(reload.tools_mode.get()),
+        reload.tools_expanded.get(),
+    ) {
+        apply_tools_expanded(reload, false);
+    }
+}
+
 pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
     let expanded = reload.tools_expanded.get();
     if reload.tools_full.is_active() != expanded {
@@ -191,19 +210,16 @@ pub(crate) fn sync_tools_full_button(reload: &HistoryReload) {
     reload
         .tools_full
         .set_icon_name("focus-legacy-systray-symbolic");
-    if expanded {
-        reload
-            .tools_full
-            .set_tooltip_text(Some("Restore pane width"));
-        reload
-            .tools_full
-            .update_property(&[gtk::accessible::Property::Label("Restore pane width")]);
+    let (label, accel) = if expanded {
+        ("Restore pane width", pane::TOOLS_MAXIMIZE_ACCEL)
     } else {
-        reload.tools_full.set_tooltip_text(Some("Maximize pane"));
-        reload
-            .tools_full
-            .update_property(&[gtk::accessible::Property::Label("Maximize pane")]);
-    }
+        ("Maximize pane", pane::TOOLS_MAXIMIZE_ACCEL)
+    };
+    let tip = chrome::tooltip_with_shortcut(label, accel);
+    reload.tools_full.set_tooltip_text(Some(&tip));
+    reload
+        .tools_full
+        .update_property(&[gtk::accessible::Property::Label(label)]);
 }
 
 const TOOLS_PANE_CSS: &str = "
@@ -268,7 +284,10 @@ pub(crate) fn build_tools_pane() -> (
     install_tools_pane_css();
     let full = gtk::ToggleButton::builder()
         .icon_name("focus-legacy-systray-symbolic")
-        .tooltip_text("Maximize pane")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Maximize pane",
+            pane::TOOLS_MAXIMIZE_ACCEL,
+        ))
         .has_frame(false)
         .valign(gtk::Align::Center)
         .css_classes(["flat", "tools-maximize"])
@@ -424,11 +443,12 @@ pub(crate) fn activate_new_tools_tab(reload: &HistoryReload) {
 }
 
 pub(crate) fn sync_close_tools_tab(reload: &HistoryReload) {
-    let on = pane::tools_close_tab_enabled(
-        pane::tools_pane_show_sidebar(reload.tools_mode.get()),
-        reload.tools_tabs.n_pages() as u32,
-    );
+    let shown = pane::tools_pane_show_sidebar(reload.tools_mode.get());
+    let on = pane::tools_close_tab_enabled(shown, reload.tools_tabs.n_pages() as u32);
     reload.close_tools_tab.set_enabled(on);
+    reload
+        .toggle_tools_expanded
+        .set_enabled(pane::tools_toggle_expanded_enabled(shown));
 }
 
 pub(crate) fn activate_close_tools_tab(reload: &HistoryReload) {

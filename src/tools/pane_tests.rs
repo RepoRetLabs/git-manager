@@ -458,6 +458,60 @@ fn tools_tab_bar_keeps_a_pill_for_one_tab() {
 }
 
 #[test]
+fn tools_toggle_expanded_only_while_shown() {
+    assert!(tools_toggle_expanded_enabled(true));
+    assert!(!tools_toggle_expanded_enabled(false));
+    assert_eq!(tools_toggle_expanded(true, false), Some(true));
+    assert_eq!(tools_toggle_expanded(true, true), Some(false));
+    assert_eq!(tools_toggle_expanded(false, true), None);
+    assert_eq!(tools_toggle_expanded(false, false), None);
+}
+
+#[test]
+fn tools_file_preview_restores_half_only_when_maximized() {
+    assert!(tools_file_preview_restores_half(true, true));
+    assert!(!tools_file_preview_restores_half(true, false));
+    assert!(!tools_file_preview_restores_half(false, true));
+    assert!(!tools_file_preview_restores_half(false, false));
+}
+
+#[test]
+fn tools_maximize_wires_ctrl_shift_brace() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("toggle-tools-expanded"));
+    assert!(WINDOW.contains("fn activate_toggle_tools_expanded"));
+    assert!(WINDOW.contains("fn restore_tools_half_for_file_preview"));
+    assert!(WINDOW.contains("TOOLS_MAXIMIZE_ACCEL"));
+    let present = WINDOW
+        .find("pub(crate) fn present_worktree_file")
+        .expect("present_worktree_file");
+    let present_body = &WINDOW[present..present + 420];
+    assert!(present_body.contains("restore_tools_half_for_file_preview"));
+    let change = WINDOW
+        .find("pub(crate) fn show_change_sides")
+        .expect("show_change_sides");
+    let change_body = &WINDOW[change..change + 520];
+    assert!(change_body.contains("restore_tools_half_for_file_preview"));
+    let stash = WINDOW
+        .find("pub(crate) fn show_stash_file_sides")
+        .expect("show_stash_file_sides");
+    let stash_body = &WINDOW[stash..stash + 520];
+    assert!(stash_body.contains("restore_tools_half_for_file_preview"));
+    let history = WINDOW
+        .find("reload.preview.present_hunk_toggle(false, sides.binary)")
+        .expect("history show_sides");
+    let around = &WINDOW[history.saturating_sub(220)..history + 80];
+    assert!(around.contains("restore_tools_half_for_file_preview"));
+    const MAIN: &str = include_str!("../../src/main.rs");
+    assert!(MAIN.contains("win.toggle-tools-expanded"));
+    assert!(MAIN.contains("TOOLS_MAXIMIZE_ACCEL"));
+    assert!(MAIN.contains("TOOLS_MAXIMIZE_ACCEL_US"));
+    const CHROME: &str = include_str!("../../src/app/chrome.rs");
+    assert!(CHROME.contains("Maximize Tools pane"));
+    assert!(CHROME.contains("<Ctrl><Shift>braceright"));
+}
+
+#[test]
 fn tools_close_tab_wires_ctrl_shift_w_and_busy_confirm() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("close-tools-tab"));

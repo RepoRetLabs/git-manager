@@ -224,6 +224,7 @@ pub(crate) struct HistoryReload {
     pub(crate) tools_full: gtk::ToggleButton,
     pub(crate) tools_expanded: Rc<Cell<bool>>,
     pub(crate) toggle_tools: gio::SimpleAction,
+    pub(crate) toggle_tools_expanded: gio::SimpleAction,
     pub(crate) ignore_tools: Rc<Cell<bool>>,
     pub(crate) tools_extent_sig: Rc<Cell<u64>>,
     pub(crate) tools_width_tick: Rc<Cell<bool>>,

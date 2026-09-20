@@ -696,6 +696,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         tools_full: tools_full.clone(),
         tools_expanded: Rc::new(Cell::new(false)),
         toggle_tools: toggle_tools.clone(),
+        toggle_tools_expanded: session::new_disabled_action("toggle-tools-expanded"),
         ignore_tools: Rc::new(Cell::new(false)),
         tools_extent_sig: Rc::new(Cell::new(0)),
         tools_width_tick: Rc::new(Cell::new(false)),
