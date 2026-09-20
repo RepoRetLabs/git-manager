@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.13"
+version: "1.0.14"
 status: current
 audience:
   - developers
@@ -26,7 +26,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
+| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace |

@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.14"
+version: "1.1.15"
 status: current
 audience:
   - ai-agents
@@ -33,7 +33,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/main.rs` | AdwApplication entry |
 | `src/app/identity.rs` | Lockstep application ID |
 | `src/app/about.rs` | About dialog |
-| `src/app/chrome.rs` | Tooltips, accels, shortcuts overlay |
+| `src/app/chrome.rs` | Tooltips, accels, shortcuts overlay (Files/GitHub/History tabs) |
 | `src/app/settings.rs` | GSettings + uninstalled schema |
 | `src/app/preferences.rs` | Preferences dialog |
 | `src/app/theme.rs` | Light / follow / dark |
@@ -86,6 +86,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.15 | chrome.rs Files/GitHub/History tab accels (2026-09-19) |
 | 1.1.14 | `mgr.rs` + GitHub About cache leaf (2026-09-19) |
 | 1.1.13 | `policy.rs` markdown-link Back stack (2026-09-18) |
 | 1.1.12 | `window/hunk_nav.rs` opt-in GitHub hunk staging nav (2026-09-16) |

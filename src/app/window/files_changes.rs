@@ -46,7 +46,10 @@ fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label, gtk::Image) {
         .child(&inner)
         .has_frame(false)
         .halign(gtk::Align::Start)
-        .tooltip_text("GitHub account")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "GitHub account",
+            "<Control><Shift>g",
+        ))
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("GitHub account")]);
@@ -305,6 +308,10 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat"])
         .build();
     tab_files.set_active(true);
+    tab_files.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+        workdir::TAB_FILES,
+        "<Control>1",
+    )));
     tab_files.update_property(&[gtk::accessible::Property::Label(workdir::TAB_FILES)]);
     let github_tab_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     github_tab_row.set_halign(gtk::Align::Center);
@@ -317,6 +324,10 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat"])
         .build();
     tab_commits.set_group(Some(&tab_files));
+    tab_commits.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+        workdir::TAB_GITHUB,
+        "<Control>2",
+    )));
     tab_commits.update_property(&[gtk::accessible::Property::Label(workdir::TAB_GITHUB)]);
     let tab_history = gtk::ToggleButton::builder()
         .label(workdir::TAB_HISTORY)
@@ -324,6 +335,10 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat"])
         .build();
     tab_history.set_group(Some(&tab_files));
+    tab_history.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+        workdir::TAB_HISTORY,
+        "<Control>3",
+    )));
     tab_history.update_property(&[gtk::accessible::Property::Label(workdir::TAB_HISTORY)]);
     let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tabs.add_css_class("linked");

@@ -130,6 +130,47 @@ fn t3_tab_labels_are_files_github_history() {
 }
 
 #[test]
+fn t3b_ctrl_digits_map_files_github_history() {
+    assert_eq!(repo_tab_for_ctrl_digit(1), Some(RepoTab::Repository));
+    assert_eq!(repo_tab_for_ctrl_digit(2), Some(RepoTab::Commits));
+    assert_eq!(repo_tab_for_ctrl_digit(3), Some(RepoTab::History));
+    assert_eq!(repo_tab_for_ctrl_digit(0), None);
+    assert_eq!(repo_tab_for_ctrl_digit(4), None);
+    assert!(github_account_shortcut_opens(true));
+    assert!(!github_account_shortcut_opens(false));
+}
+
+#[test]
+fn t3c_tab_shortcuts_are_bound() {
+    const MAIN: &str = include_str!("../main.rs");
+    assert!(MAIN.contains("win.show-files-tab"));
+    assert!(MAIN.contains("<Control>1"));
+    assert!(MAIN.contains("win.show-github-tab"));
+    assert!(MAIN.contains("<Control>2"));
+    assert!(MAIN.contains("win.show-history-tab"));
+    assert!(MAIN.contains("<Control>3"));
+    assert!(MAIN.contains("win.show-github-account"));
+    assert!(MAIN.contains("<Control><Shift>g"));
+    const CHROME: &str = include_str!("../app/chrome.rs");
+    assert!(CHROME.contains("Files tab"));
+    assert!(CHROME.contains("<Ctrl>1"));
+    assert!(CHROME.contains("GitHub tab"));
+    assert!(CHROME.contains("<Ctrl>2"));
+    assert!(CHROME.contains("History tab"));
+    assert!(CHROME.contains("<Ctrl>3"));
+    assert!(CHROME.contains("GitHub account"));
+    assert!(CHROME.contains("<Ctrl><Shift>g"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn activate_files_tab"));
+    assert!(WINDOW.contains("fn activate_github_tab"));
+    assert!(WINDOW.contains("fn activate_history_tab"));
+    assert!(WINDOW.contains("fn activate_github_account"));
+    assert!(WINDOW.contains("PendingLeave::ShowGithubTab"));
+    assert!(WINDOW.contains("PendingLeave::ShowGithubAccount"));
+    assert!(WINDOW.contains("github_account_shortcut_opens"));
+}
+
+#[test]
 fn t4_jail_refuses_dotdot_absolute_and_git() {
     let tmp = tree();
     assert!(matches!(

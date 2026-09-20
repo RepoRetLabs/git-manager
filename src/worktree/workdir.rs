@@ -96,6 +96,23 @@ pub const TAB_GITHUB: &str = "GitHub";
 /// History tab (commit expander list).
 pub const TAB_HISTORY: &str = "History";
 
+/// Ctrl+1 Files, Ctrl+2 GitHub, Ctrl+3 History. Other digits are none.
+#[must_use]
+pub fn repo_tab_for_ctrl_digit(digit: u8) -> Option<RepoTab> {
+    match digit {
+        1 => Some(RepoTab::Repository),
+        2 => Some(RepoTab::Commits),
+        3 => Some(RepoTab::History),
+        _ => None,
+    }
+}
+
+/// Ctrl+Shift+G opens the GitHub account slide-down only when signed in.
+#[must_use]
+pub fn github_account_shortcut_opens(signed_in: bool) -> bool {
+    signed_in
+}
+
 /// Sidebar landing tab after a successful open. Always Files (not History).
 #[must_use]
 pub fn open_repo_tab(_has_conflicts: bool, _has_changes: bool) -> RepoTab {

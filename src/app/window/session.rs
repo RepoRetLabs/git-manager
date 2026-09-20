@@ -19,6 +19,12 @@ use crate::workdir;
 
 use super::hunk_nav::HunkNav;
 
+pub(crate) fn new_disabled_action(name: &str) -> gio::SimpleAction {
+    let action = gio::SimpleAction::new(name, None);
+    action.set_enabled(false);
+    action
+}
+
 /// Read-only before/after SourceView pane. Buffers hold untrusted repo data.
 #[derive(Clone)]
 pub(crate) struct PreviewPane {
@@ -230,6 +236,10 @@ pub(crate) struct HistoryReload {
     pub(crate) show_changes: gio::SimpleAction,
     pub(crate) show_history: gio::SimpleAction,
     pub(crate) show_github: gio::SimpleAction,
+    pub(crate) show_files_tab: gio::SimpleAction,
+    pub(crate) show_github_tab: gio::SimpleAction,
+    pub(crate) show_history_tab: gio::SimpleAction,
+    pub(crate) show_github_account: gio::SimpleAction,
     pub(crate) github_open_repo: gio::SimpleAction,
     pub(crate) github_compare: gio::SimpleAction,
     pub(crate) github_new_pr: gio::SimpleAction,

@@ -42,6 +42,10 @@ pub fn accel_item(label: &str, action: &str, accel: &str) -> gio::MenuItem {
 #[must_use]
 pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     let general = gtk::ShortcutsGroup::builder().title("General").build();
+    add_shortcut(&general, "Files tab", "<Ctrl>1");
+    add_shortcut(&general, "GitHub tab", "<Ctrl>2");
+    add_shortcut(&general, "History tab", "<Ctrl>3");
+    add_shortcut(&general, "GitHub account", "<Ctrl><Shift>g");
     add_shortcut(&general, "Repository list", "<Ctrl>O");
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");

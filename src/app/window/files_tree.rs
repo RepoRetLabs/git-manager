@@ -18,6 +18,7 @@ use super::*;
 use crate::editor;
 use crate::git::{self};
 use crate::pane::{self, ToolsPaneMode};
+use crate::settings;
 use crate::workdir;
 
 use super::session::HistoryReload;
@@ -732,6 +733,8 @@ pub(crate) enum PendingLeave {
         tab: workdir::RepoTab,
         user: bool,
     },
+    ShowGithubTab,
+    ShowGithubAccount,
     Sidebar {
         mode: git::SidebarMode,
         reason: SidebarModeReason,
@@ -830,6 +833,8 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
             apply_tree_picks(reload, picks, cursor);
         }
         PendingLeave::ShowTab { tab, user } => show_repo_tab_apply(reload, tab, user),
+        PendingLeave::ShowGithubTab => apply_github_tab(reload),
+        PendingLeave::ShowGithubAccount => apply_github_account(reload),
         PendingLeave::Sidebar { mode, reason } => apply_sidebar_mode(reload, mode, reason),
         PendingLeave::CloseRepo => unload_repository(reload),
         PendingLeave::OpenRepo { path } => load_history(&path, reload),
@@ -887,6 +892,66 @@ pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user:
         return;
     }
     show_repo_tab_apply(reload, tab, user);
+}
+
+fn conflict_wizard_open(reload: &HistoryReload) -> bool {
+    reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard")
+}
+
+fn hold_dirty_files_tab(reload: &HistoryReload, pending: PendingLeave) {
+    reload.changes.ignore_tab.set(true);
+    reload.changes.tab_files.set_active(true);
+    reload.changes.ignore_tab.set(false);
+    prompt_save_editor(reload, pending);
+}
+
+pub(crate) fn activate_files_tab(reload: &HistoryReload) {
+    if conflict_wizard_open(reload) {
+        return;
+    }
+    show_repo_tab(reload, workdir::RepoTab::Repository, true);
+}
+
+pub(crate) fn activate_github_tab(reload: &HistoryReload) {
+    if conflict_wizard_open(reload) {
+        return;
+    }
+    if editor_needs_leave(reload) {
+        hold_dirty_files_tab(reload, PendingLeave::ShowGithubTab);
+        return;
+    }
+    apply_github_tab(reload);
+}
+
+pub(crate) fn activate_history_tab(reload: &HistoryReload) {
+    if conflict_wizard_open(reload) {
+        return;
+    }
+    show_repo_tab(reload, workdir::RepoTab::History, true);
+}
+
+pub(crate) fn activate_github_account(reload: &HistoryReload) {
+    if conflict_wizard_open(reload) {
+        return;
+    }
+    if editor_needs_leave(reload) {
+        hold_dirty_files_tab(reload, PendingLeave::ShowGithubAccount);
+        return;
+    }
+    apply_github_account(reload);
+}
+
+fn apply_github_tab(reload: &HistoryReload) {
+    show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
+    set_github_account_open(reload, false);
+}
+
+fn apply_github_account(reload: &HistoryReload) {
+    show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
+    set_github_account_open(reload, workdir::github_account_shortcut_opens(signed_in));
 }
 
 pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {

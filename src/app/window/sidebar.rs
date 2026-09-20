@@ -1168,6 +1168,10 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload.show_changes.set_enabled(visible);
     reload.show_history.set_enabled(visible);
     reload.show_github.set_enabled(false);
+    reload.show_files_tab.set_enabled(visible);
+    reload.show_github_tab.set_enabled(visible);
+    reload.show_history_tab.set_enabled(visible);
+    reload.show_github_account.set_enabled(visible);
     reload.fetch.set_enabled(visible);
     reload.push.set_enabled(visible);
     reload.close_repository.set_enabled(visible);

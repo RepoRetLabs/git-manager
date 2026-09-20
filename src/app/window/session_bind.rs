@@ -298,6 +298,38 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     ));
     reload.show_github.connect_activate(|_, _| {});
+    debug_assert_eq!(
+        workdir::repo_tab_for_ctrl_digit(1),
+        Some(workdir::RepoTab::Repository)
+    );
+    debug_assert_eq!(
+        workdir::repo_tab_for_ctrl_digit(2),
+        Some(workdir::RepoTab::Commits)
+    );
+    debug_assert_eq!(
+        workdir::repo_tab_for_ctrl_digit(3),
+        Some(workdir::RepoTab::History)
+    );
+    reload.show_files_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_files_tab(&reload)
+    ));
+    reload.show_github_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_github_tab(&reload)
+    ));
+    reload.show_history_tab.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_history_tab(&reload)
+    ));
+    reload.show_github_account.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_github_account(&reload)
+    ));
     reload.github_open_repo.connect_activate(clone!(
         #[strong]
         reload,
@@ -824,6 +856,10 @@ pub(crate) fn wire_window(
     window.add_action(&reload.show_changes);
     window.add_action(&reload.show_history);
     window.add_action(&reload.show_github);
+    window.add_action(&reload.show_files_tab);
+    window.add_action(&reload.show_github_tab);
+    window.add_action(&reload.show_history_tab);
+    window.add_action(&reload.show_github_account);
     window.add_action(&reload.github_open_repo);
     window.add_action(&reload.github_compare);
     window.add_action(&reload.github_new_pr);
