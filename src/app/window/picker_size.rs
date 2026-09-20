@@ -1516,6 +1516,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(dirty_body.contains("follows_content_size(false)"));
     assert!(dirty_body.contains("GITHUB_CATALOG_PULL_DIRTY_WIDTH"));
+    assert!(dirty_body.contains("undo_path_list"));
+    assert!(
+        !dirty_body.contains("github_catalog_pull_conflicts_paths"),
+        "Cannot pull files must be a list like Undo last commit: {dirty_body}"
+    );
     assert!(CHROME.contains("Pull left conflicts"));
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));

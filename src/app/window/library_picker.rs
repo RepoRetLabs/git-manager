@@ -1741,21 +1741,11 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
     page.set_hexpand(true);
     page.append(&heading);
     page.append(&body);
-    if !paths.is_empty() {
-        let list = gtk::Label::builder()
-            .label(github::github_catalog_pull_conflicts_paths(
-                &paths,
-                github::GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP,
-            ))
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .justify(gtk::Justification::Center)
-            .hexpand(true)
-            .selectable(true)
-            .css_classes(["dim-label"])
-            .build();
-        page.append(&list);
-    }
+    page.append(&undo_path_list(
+        "Files",
+        &paths,
+        undo_file_list_max_height(420),
+    ));
     let open = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_PULL_OPEN)
         .halign(gtk::Align::Fill)

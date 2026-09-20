@@ -1925,7 +1925,7 @@ fn undo_path_row(path: &str) -> gtk::ListBoxRow {
         .build()
 }
 
-fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
+pub(crate) fn undo_path_list(title: &str, paths: &[String], max_height: i32) -> gtk::Box {
     let wrap = gtk::Box::new(gtk::Orientation::Vertical, 6);
     wrap.set_hexpand(true);
     wrap.set_size_request(UNDO_LIST_MIN_WIDTH, -1);
