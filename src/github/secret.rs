@@ -7,11 +7,13 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// In-memory [`TokenStore`]. Does not touch the session bus or disk.
+#[cfg(test)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MemoryTokenStore {
     inner: Option<TokenSet>,
 }
 
+#[cfg(test)]
 impl MemoryTokenStore {
     #[must_use]
     pub fn new() -> Self {
@@ -19,6 +21,7 @@ impl MemoryTokenStore {
     }
 }
 
+#[cfg(test)]
 impl TokenStore for MemoryTokenStore {
     fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError> {
         self.inner = Some(tokens.clone());

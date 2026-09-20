@@ -150,6 +150,7 @@ pub fn push_progress_copy(progress: PushProgress) -> String {
 /// Push the current local branch to its upstream, else `{default}/{branch}`.
 /// No force. Refuses detached HEAD and missing remotes.
 /// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
+#[cfg(test)]
 pub fn push_current_branch(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,

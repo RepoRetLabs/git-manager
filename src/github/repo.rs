@@ -265,6 +265,7 @@ fn github_remote_slug_eq(left: &GithubRemoteRepo, right: &GithubRemoteRepo) -> b
 }
 
 /// Parse `GET /user/repos` JSON array (T8).
+#[cfg(test)]
 pub fn parse_user_repos(body: &str) -> Result<Vec<GithubRemoteRepo>, GitHubError> {
     json_array(body)?
         .iter()

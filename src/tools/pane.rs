@@ -559,6 +559,7 @@ pub fn tools_session_mru_cmp(left: &Path, right: &Path, mru: &[PathBuf]) -> Orde
 }
 
 /// Completed (unviewed) sessions sort before idle ones; ties use path order.
+#[cfg(test)]
 #[must_use]
 pub fn tools_session_repo_cmp(
     left: &Path,

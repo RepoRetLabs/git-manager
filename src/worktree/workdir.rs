@@ -4,6 +4,7 @@
 //! listed or a dest. Listing is local filesystem only.
 
 use std::collections::{HashMap, HashSet};
+#[cfg(test)]
 use std::ffi::CStr;
 use std::fmt;
 use std::fs;
@@ -60,6 +61,7 @@ pub fn scroll_value(place: u32, upper: f64, page: f64) -> f64 {
     span * (f64::from(place.min(SCROLL_PLACE_MAX)) / f64::from(SCROLL_PLACE_MAX))
 }
 
+#[cfg(test)]
 #[must_use]
 pub fn repo_view_default() -> RepoView {
     RepoView::default()
@@ -137,6 +139,7 @@ pub fn tree_nav_len(file_count: usize) -> usize {
 }
 
 /// Vertical chrome slots for one left-pane tab.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepoSlot {
     Tabs,
@@ -148,6 +151,7 @@ pub enum RepoSlot {
 }
 
 /// Tabs, then that tab's body. No History switcher bar.
+#[cfg(test)]
 #[must_use]
 pub fn repo_pane_slots(tab: RepoTab) -> &'static [RepoSlot] {
     match tab {
@@ -1617,6 +1621,7 @@ pub fn combined_size_label(sheet: &CombinedProperties) -> String {
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub fn combined_or_mixed(value: Option<String>) -> String {
     value.unwrap_or_else(|| "Mixed".to_string())
@@ -1639,6 +1644,7 @@ pub fn format_properties_size(kind: PathKind, size: u64, child_count: Option<usi
 }
 
 /// `rw-r--r-- (644)` from the permission bits.
+#[cfg(test)]
 #[must_use]
 pub fn format_unix_mode(mode: u32) -> String {
     let perm = mode & 0o777;
@@ -1658,6 +1664,7 @@ pub fn format_unix_mode(mode: u32) -> String {
 }
 
 /// Login name for `uid`, or the numeric id when `/etc/passwd` has no row.
+#[cfg(test)]
 #[must_use]
 pub fn unix_user_name(uid: u32) -> String {
     // SAFETY: getpwuid returns a pointer into a libc buffer; the name is
@@ -1674,6 +1681,7 @@ pub fn unix_user_name(uid: u32) -> String {
 }
 
 /// Group name for `gid`, or the numeric id when `/etc/group` has no row.
+#[cfg(test)]
 #[must_use]
 pub fn unix_group_name(gid: u32) -> String {
     // SAFETY: getgrgid returns a pointer into a libc buffer; the name is

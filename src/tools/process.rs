@@ -56,6 +56,7 @@ const PROC_TASK_MAX: usize = 128;
 
 /// GNOME Terminal: foreground pgrp is busy when it is a positive id other
 /// than the spawned shell (pid or that shell's process group).
+#[cfg(test)]
 #[must_use]
 pub fn pty_foreground_is_busy(fg_pgrp: i32, shell_pid: i32) -> bool {
     pty_foreground_is_busy_with_shell_pgrp(fg_pgrp, shell_pid, None)

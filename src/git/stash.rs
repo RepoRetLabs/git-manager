@@ -56,6 +56,7 @@ impl StashPopPreview {
     }
 
     /// Existing worktree copies that differ from the stash blob.
+    #[cfg(test)]
     #[must_use]
     pub fn needs_resolution(&self) -> bool {
         self.paths.iter().any(|path| {
@@ -66,6 +67,7 @@ impl StashPopPreview {
         })
     }
 
+    #[cfg(test)]
     #[must_use]
     pub fn resolution_count(&self) -> usize {
         self.paths
@@ -283,6 +285,7 @@ pub fn load_stash_vs_worktree_sides(
 }
 
 /// Before/after text for one path in a stash (first parent vs stash tree).
+#[cfg(test)]
 pub fn load_stash_file_sides(
     repo_path: &Path,
     index: usize,
@@ -749,6 +752,7 @@ fn write_stash_blob(
 }
 
 /// Apply one stash onto the worktree and drop it. Checkout filters stay off.
+#[cfg(test)]
 pub fn stash_pop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     refuse_missing_stash(&mut repo, index)?;
@@ -760,6 +764,7 @@ pub fn stash_pop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
 }
 
 /// Remove one stash without applying it.
+#[cfg(test)]
 pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), git2::Error> {
     let mut repo = open_worktree(repo_path)?;
     refuse_missing_stash(&mut repo, index)?;
@@ -947,6 +952,7 @@ fn stash_oid(repo: &mut git2::Repository, index: usize) -> Result<git2::Oid, git
     found.ok_or_else(|| git2::Error::from_str("stash index out of range"))
 }
 
+#[cfg(test)]
 fn refuse_missing_stash(repo: &mut git2::Repository, index: usize) -> Result<(), git2::Error> {
     stash_oid(repo, index).map(|_| ())
 }

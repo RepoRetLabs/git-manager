@@ -372,11 +372,13 @@ pub(crate) fn changes_step(
     list_nav_index(len, selected, cursor, delta)
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn history_nav_len(row_count: usize) -> usize {
     row_count
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn history_nav_items_from(expanded: &[bool], files: &[usize]) -> Vec<HistoryCursor> {
     let mut out = Vec::new();

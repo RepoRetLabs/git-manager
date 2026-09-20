@@ -27,6 +27,7 @@ pub fn github_update_repo_about_body(description: &str) -> String {
 }
 
 /// Stars / Watching / Forks captions for the account page.
+#[cfg(test)]
 #[must_use]
 pub fn github_repo_about_stats_copy(about: &GithubRepoAbout) -> (String, String, String) {
     (

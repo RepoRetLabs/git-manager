@@ -4,7 +4,9 @@
 //! and git status omit this name. User jailed writes refuse it. App cache
 //! writes (`src/github/cache.rs`) do not use [`super::workdir::jail_abs`].
 
-use std::path::{Component, Path, PathBuf};
+#[cfg(test)]
+use std::path::Component;
+use std::path::{Path, PathBuf};
 
 /// Directory name at the worktree root. Not `.git`.
 pub const GIT_MGR_DIR: &str = ".git-mgr";
@@ -16,6 +18,7 @@ pub fn is_mgr_name(name: &str) -> bool {
 }
 
 /// True when `rel` is `.git-mgr` or a path under it.
+#[cfg(test)]
 #[must_use]
 pub fn is_mgr_rel(rel: &Path) -> bool {
     rel.components().next().is_some_and(|c| match c {

@@ -1215,6 +1215,7 @@ pub(crate) fn confirm_discard_all(reload: &HistoryReload, trigger: &impl IsA<gtk
     dialog.present(Some(trigger));
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn stash_pop_heading() -> &'static str {
     "Unstash these files?"
@@ -1225,6 +1226,7 @@ pub(crate) fn stash_drop_heading() -> &'static str {
     "Delete this file?"
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn stash_pop_body() -> &'static str {
     "This puts the stashed files back in the working tree."
@@ -1253,6 +1255,7 @@ pub(crate) fn format_stash_file_size(bytes: u64) -> String {
     }
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn stash_drop_body() -> &'static str {
     "This removes that file from Stashed files. Other files stay. This cannot be undone from Git Manager."
@@ -1265,11 +1268,13 @@ pub(crate) fn stash_drop_path_body(path: &str) -> String {
     )
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn unstash_all_heading() -> &'static str {
     "Unstash all saved files?"
 }
 
+#[cfg(test)]
 #[must_use]
 pub(crate) fn unstash_all_body() -> &'static str {
     "Every stashed file is written back. If a file already exists with different content, the newest copy is kept."
@@ -1385,6 +1390,7 @@ fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
 }
 
 /// GitHub-tab username bar. Signed in only.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn github_publish_bar_visible(
     signed_in: bool,

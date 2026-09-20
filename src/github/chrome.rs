@@ -228,6 +228,7 @@ pub fn github_picker_badge(local: Option<&GithubRepoRef>, remotes: &[GithubRemot
 /// Cached GitHub repos whose slug is not among local remotes (T4–T6).
 ///
 /// Preserves `remotes` order. Does not fetch, clone, or write.
+#[cfg(test)]
 #[must_use]
 pub fn github_picker_uncloned(
     remotes: &[GithubRemoteRepo],
@@ -259,12 +260,14 @@ pub fn github_picker_group_starts_collapsed() -> bool {
 }
 
 /// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
+#[cfg(test)]
 #[must_use]
 pub fn github_user_repos_page_url(page: u32) -> String {
     github_query_page_url(USER_REPOS_URL, page)
 }
 
 /// `GET /user/repos` URL for one private page. Page 1 is [`USER_REPOS_PRIVATE_URL`].
+#[cfg(test)]
 #[must_use]
 pub fn github_user_repos_private_page_url(page: u32) -> String {
     github_query_page_url(USER_REPOS_PRIVATE_URL, page)
@@ -558,6 +561,7 @@ pub fn github_account_create_hint_visible(need: PublishNeed) -> bool {
 }
 
 /// True only for [`PublishNeed::CreateAndPush`]. Sign-in and refuse paths must not POST (T13).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_may_post(need: PublishNeed) -> bool {
     need == PublishNeed::CreateAndPush
@@ -615,6 +619,7 @@ pub fn github_publish_name_status(
 }
 
 /// Caption under Name. Duplicate names use the icon tooltip, not this caption.
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_status_copy(
     status: GithubPublishNameStatus,
@@ -630,6 +635,7 @@ pub fn github_publish_name_status_copy(
 }
 
 /// Tooltip on the Name suffix when the name is already used.
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_name_taken_tooltip(
     status: GithubPublishNameStatus,
@@ -722,6 +728,7 @@ pub fn github_publish_name_taken_copy(name: &str) -> String {
 }
 
 /// Create / Create-and-push is enabled when the name is a path segment and not taken (T8, T15).
+#[cfg(test)]
 #[must_use]
 pub fn github_publish_create_enabled(name: &str, login: &str, cache: &[GithubRemoteRepo]) -> bool {
     github_publish_name_status(name, login, cache) == GithubPublishNameStatus::Available

@@ -317,6 +317,7 @@ pub fn request_device_code(
 }
 
 /// Parse a device-code JSON object. Missing fields and a bad URI are errors.
+#[cfg(test)]
 pub fn parse_device_code_response(body: &str) -> Result<DeviceCode, GitHubError> {
     let map = json_object(body)?;
     if let Some(code) = oauth_error_name(&map) {
@@ -349,6 +350,7 @@ pub fn exchange_device_code(
 }
 
 /// Parse one token-endpoint poll body (`error` or `access_token`).
+#[cfg(test)]
 pub fn parse_poll_response(body: &str) -> Result<PollStatus, GitHubError> {
     parse_poll_map(&json_object(body)?)
 }

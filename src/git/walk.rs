@@ -102,6 +102,7 @@ pub struct FileSides {
     pub binary: bool,
 }
 
+#[cfg(test)]
 pub fn load_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
     list_commits(&open_repository(path)?)
 }
@@ -189,6 +190,7 @@ pub fn list_local_branches(repo: &git2::Repository) -> Result<Vec<BranchInfo>, g
 }
 
 /// Open `path` and list commits reachable from local branch `name`.
+#[cfg(test)]
 pub fn load_commits_for_branch(path: &Path, name: &str) -> Result<Vec<CommitInfo>, git2::Error> {
     list_commits_for_branch(&open_repository(path)?, name)
 }
@@ -204,6 +206,7 @@ pub fn load_commits_for_branch_page(
 }
 
 /// Walk a local branch like `git log <name>` (newest first). Empty if unborn.
+#[cfg(test)]
 pub fn list_commits_for_branch(
     repo: &git2::Repository,
     name: &str,
@@ -226,6 +229,7 @@ pub fn list_commits_for_branch_page(
 }
 
 /// Open `path` and list commits on every local branch (newest first).
+#[cfg(test)]
 pub fn load_all_branch_commits(path: &Path) -> Result<Vec<CommitInfo>, git2::Error> {
     list_all_branch_commits(&open_repository(path)?)
 }
@@ -240,6 +244,7 @@ pub fn load_all_branch_commits_page(
 }
 
 /// Union of local branches. Commits not on main/master get a side-branch lane.
+#[cfg(test)]
 pub fn list_all_branch_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
     Ok(list_all_branch_commits_page(repo, None, usize::MAX)?.commits)
 }
@@ -296,6 +301,7 @@ pub fn list_all_branch_commits_page(
 }
 
 /// Walk commits like `git log` (HEAD, newest first). Empty if HEAD is unborn.
+#[cfg(test)]
 pub fn list_commits(repo: &git2::Repository) -> Result<Vec<CommitInfo>, git2::Error> {
     Ok(list_commits_page(repo, None, usize::MAX)?.commits)
 }

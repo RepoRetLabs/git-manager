@@ -1,7 +1,7 @@
 ---
 title: "warn-hygiene-v1 — order of operations"
 description: Owns the evaluation of git-mgr release unused warnings, locked keep versus cfg(test) classes, kit Domain A/B security check, QA T1–T20, and phased surgical cleanup.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -296,16 +296,16 @@ Defer per-phase implementation detail until that phase is `active`.
 
 ### Active phase brief
 
-### P2
+### P3
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Class I imports are gone. Release `git-mgr` still emits **57** rustc `dead_code` warnings (test-only helpers plus keep-set). |
-| **Issue** | Test-only full walks and copy helpers compile into the bin. Source oracles grep those names in the same leaf. |
-| **Fix** | `#[cfg(test)]` on class **T** items in the **same file**. Do not move files. Update `WINDOW` / `WALK` / `PROCESS` oracles in the same change set only if a grep string would vanish (it should not). |
-| **Allow** | Class T leaves: `src/git/walk.rs`, `src/git/stash.rs`, `src/app/window/files_changes.rs`, `src/app/window/sidebar.rs`, `src/github/{chrome,oauth,repo,about,secret}.rs`, `src/tools/{pane,process}.rs`, `src/worktree/{policy,mgr,workdir}.rs`; matching `*_tests.rs` / `src/git/tests.rs` / `src/github/tests.rs` / oracles |
-| **Deny** | Class K/U: `GithubNetworkReason` deny variants, `github_picker_open_uses_transport`, `StashKeepAll::Newest`, `GitHubError::BadRefreshToken`, `refresh_tokens` / parse_refresh_* / `GitHubClient::{client_id,is_configured,refresh_tokens}`, GTK `account_page` / `stash_wrap`. No `src/lib.rs`. No certification pair. |
-| **Exit** | T1–T4, T9, T11, T13–T15. Class T diagnostics gone; class K may remain. History UI still uses `load_*_page`. |
+| **Current state** | Class T is `#[cfg(test)]`. Release `git-mgr` emits **12** class K `dead_code` warnings (deny-list variants, GTK holds, token-refresh API). |
+| **Issue** | rustc unused on items that must stay in the bin. Deleting them would drop the SECURITY deny catalog or hide unwired refresh. |
+| **Fix** | `#[allow(dead_code)]` on each keep-set item with a one-line factual reason (`deny catalog`, `GTK hold`, `token refresh API`). Do not delete. Do not `cfg(test)` refresh. |
+| **Allow** | `src/app/window/session.rs` (`account_page`, `stash_wrap`); `src/git/stash.rs` (`StashKeepAll::Newest`); `src/github/mod.rs` (`REFRESH_GRANT_TYPE`, `BadRefreshToken`); `src/github/chrome.rs` (`github_picker_open_uses_transport`, `GithubNetworkReason` deny variants); `src/github/oauth.rs` (`GitHubClient::{client_id,is_configured,refresh_tokens}`, `refresh_tokens`, parse_refresh_*) |
+| **Deny** | Implementing GUI refresh; silent GitHub HTTP; deleting deny variants; certification pair |
+| **Exit** | T1–T4, T10, T17, T20. `cargo build --release --bin git-mgr` has **zero** rustc unused warnings. |
 
 ---
 
@@ -357,5 +357,6 @@ Rollback: revert the phase commit. P0 is docs-only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | P2: class T helpers `#[cfg(test)]`; 12 class K remain; P3 brief (2026-09-20) |
 | 1.0.1 | P1: unused imports gone; cfg(test) re-exports; P2 brief (2026-09-20) |
 | 1.0.0 | P0: classify 64 `git-mgr` release unused warnings; lock I/T/K/U; security and load eval (2026-09-20) |

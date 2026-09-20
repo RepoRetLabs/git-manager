@@ -131,6 +131,7 @@ pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";
 pub const REPO_DESCRIPTION_MAX: usize = 350;
 
 /// Public test client id. Not a secret.
+#[cfg(test)]
 pub const TEST_CLIENT_ID: &str = "Iv1.test";
 
 /// RFC 8628 device-code grant. Posted as `grant_type` on poll.

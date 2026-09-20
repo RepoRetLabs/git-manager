@@ -121,6 +121,7 @@ pub fn time_machine_current_label() -> &'static str {
 }
 
 /// Accessible name for the Versions line-change-only control.
+#[cfg(test)]
 #[must_use]
 pub fn line_change_only_check_label() -> &'static str {
     "Changes"
