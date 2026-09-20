@@ -510,6 +510,7 @@ pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
         let hint = library::cache::load_library_row_cache(path).and_then(|snap| snap.status);
         paint_library_status(icon, hint);
     }
+    sync_library_github_heading_pulse(reload);
 }
 
 fn paint_library_github_mark(
@@ -520,6 +521,12 @@ fn paint_library_github_mark(
     let local = snap.and_then(library::cache::LibraryRowSnapshot::github_ref);
     let show = github::github_picker_badge(local.as_ref(), remotes);
     mark.set_visible(show);
+    let needs = show && snap.is_some_and(library::cache::library_github_needs_sync);
+    if needs {
+        mark.add_css_class("library-github-sync");
+    } else {
+        mark.remove_css_class("library-github-sync");
+    }
     if !show {
         mark.set_tooltip_text(None);
         return;
@@ -527,6 +534,23 @@ fn paint_library_github_mark(
     let copy = library_github_mark_copy(snap);
     mark.set_tooltip_text(Some(&copy));
     mark.update_property(&[gtk::accessible::Property::Label(&copy)]);
+}
+
+fn sync_library_github_heading_pulse(reload: &HistoryReload) {
+    let any = reload
+        .library_github_marks
+        .borrow()
+        .iter()
+        .any(|(_, mark)| mark.has_css_class("library-github-sync"));
+    if any {
+        reload
+            .library_github_button
+            .add_css_class("library-github-sync");
+    } else {
+        reload
+            .library_github_button
+            .remove_css_class("library-github-sync");
+    }
 }
 
 fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -> String {
@@ -1043,14 +1067,20 @@ pub(crate) fn fill_github_catalog_rows(
     let mut local_pairs: Vec<(PathBuf, github::GithubRepoRef)> = Vec::new();
     if github::github_picker_should_read_remotes(&cache) {
         for (path, mark) in reload.library_github_marks.borrow().iter() {
-            let local = library::cache::load_library_row_cache(path)
-                .and_then(|snap| snap.github_ref())
+            let snap = library::cache::load_library_row_cache(path);
+            let local = snap
+                .as_ref()
+                .and_then(library::cache::LibraryRowSnapshot::github_ref)
                 .or_else(|| library_github_ref(path));
-            mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
+            paint_library_github_mark(mark, snap.as_ref(), &cache);
+            if snap.is_none() {
+                mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
+            }
             if let Some(remote) = local {
                 local_pairs.push((path.clone(), remote));
             }
         }
+        sync_library_github_heading_pulse(reload);
     }
     let mut locals = HashMap::new();
     for repo in &cache {
@@ -2067,6 +2097,7 @@ fn apply_library_snapshots(
             paint_library_status(icon, snap.status);
         }
     }
+    sync_library_github_heading_pulse(reload);
 }
 
 /// Hidden suffix icons are not mapped. Use the list row (visible-row gate).

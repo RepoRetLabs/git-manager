@@ -62,6 +62,15 @@ pub fn github_remote_is_newer(head_unix: Option<i64>, pushed_unix: Option<i64>) 
     }
 }
 
+/// True when the Ctrl+O GitHub mark should pulse (unpublished Push or newer Pull).
+///
+/// Local facts only. Does not fetch or open sockets.
+#[must_use]
+pub fn library_github_needs_sync(snap: &LibraryRowSnapshot) -> bool {
+    github_remote_is_newer(snap.head_unix, snap.github_pushed_unix)
+        || snap.unpublished_ahead.is_some_and(|n| n > 0)
+}
+
 /// Local git2 snapshot. `remotes` is the in-memory GitHub list (may be empty).
 /// Does not fetch or call GitHub.
 #[must_use]
@@ -229,6 +238,29 @@ mod tests {
         assert!(!github_remote_is_newer(Some(2), Some(2)));
         assert!(github_remote_is_newer(Some(1), Some(2)));
         assert!(!github_remote_is_newer(Some(3), Some(2)));
+    }
+
+    #[test]
+    fn library_github_needs_sync_is_ahead_or_newer_remote() {
+        let idle = LibraryRowSnapshot {
+            status: Some(NeedsWorkHint::Clean),
+            github_owner: Some("acme".into()),
+            github_name: Some("app".into()),
+            head_unix: Some(10),
+            unpublished_ahead: Some(0),
+            github_pushed_unix: Some(10),
+        };
+        assert!(!library_github_needs_sync(&idle));
+        let mut ahead = idle.clone();
+        ahead.unpublished_ahead = Some(2);
+        assert!(library_github_needs_sync(&ahead));
+        let mut newer = idle.clone();
+        newer.github_pushed_unix = Some(11);
+        assert!(library_github_needs_sync(&newer));
+        let mut missing = idle;
+        missing.unpublished_ahead = None;
+        missing.github_pushed_unix = None;
+        assert!(!library_github_needs_sync(&missing));
     }
 
     #[test]

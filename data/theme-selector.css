@@ -710,6 +710,16 @@ image.library-session-done {
   animation: tools-done-glow 1.5s ease-in-out infinite;
 }
 
+image.library-github-mark.library-github-sync {
+  color: @accent_color;
+  animation: tools-done-glow 1.5s ease-in-out infinite;
+}
+
+button.library-github-catalog.library-github-sync image {
+  color: @accent_color;
+  animation: tools-done-glow 1.5s ease-in-out infinite;
+}
+
 .library-session-halo.library-session-done {
   border-radius: 99px;
   animation: tools-done-halo 1.5s ease-in-out infinite;

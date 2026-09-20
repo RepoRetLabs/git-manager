@@ -1538,6 +1538,21 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CSS.contains("button.library-github-catalog image"));
     assert!(CSS.contains("image.library-github-mark"));
     assert!(CSS.contains("color: @theme_fg_color"));
+    assert!(WINDOW.contains("library::cache::library_github_needs_sync"));
+    assert!(WINDOW.contains("fn sync_library_github_heading_pulse"));
+    assert!(WINDOW.contains("add_css_class(\"library-github-sync\")"));
+    assert!(CSS.contains("image.library-github-mark.library-github-sync"));
+    assert!(CSS.contains("button.library-github-catalog.library-github-sync image"));
+    let mark_sync = CSS
+        .find("image.library-github-mark.library-github-sync {")
+        .expect("library-github-sync mark rule");
+    let mark_sync_block = &CSS[mark_sync..];
+    let mark_sync_end = mark_sync_block
+        .find('}')
+        .expect("library-github-sync mark close");
+    let mark_sync_body = &mark_sync_block[..mark_sync_end];
+    assert!(mark_sync_body.contains("@accent_color"));
+    assert!(mark_sync_body.contains("tools-done-glow"));
 }
 
 #[test]
