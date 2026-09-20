@@ -303,7 +303,7 @@ pub(crate) struct HistoryReload {
     pub(crate) refresh_pending: Rc<Cell<bool>>,
 }
 
-/// Ctrl+Shift+O catalog marketplace preview (About + Open/Fetch/Pull/Clone).
+/// Ctrl+Shift+O catalog marketplace preview (About + Open/Pull/Clone).
 #[derive(Clone)]
 pub(crate) struct GithubCatalogPane {
     pub(crate) title: gtk::Label,

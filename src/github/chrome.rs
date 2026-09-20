@@ -209,8 +209,8 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
-/// Catalog `ls-remote` on selecting a cloned row (UserAction / FirstEnter).
-/// Not picker open, tab enter, timers, or FileMonitor.
+/// Catalog `ls-remote` on selecting a cloned row (UserAction / FirstEnter)
+/// to decide whether Pull is needed. Not picker open, tab enter, timers, or FileMonitor.
 #[must_use]
 pub fn github_catalog_update_check_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
@@ -312,15 +312,14 @@ pub enum GithubCatalogPrimary {
     Checking,
     Open,
     Clone,
-    Fetch,
     Pull,
 }
 
 pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
 pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
-pub const GITHUB_CATALOG_FETCH: &str = "Fetch";
 pub const GITHUB_CATALOG_PULL: &str = "Pull";
+pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 
 #[must_use]
 pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {
@@ -328,7 +327,6 @@ pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static s
         GithubCatalogPrimary::Checking => GITHUB_CATALOG_CHECKING,
         GithubCatalogPrimary::Open | GithubCatalogPrimary::None => GITHUB_CATALOG_OPEN,
         GithubCatalogPrimary::Clone => GITHUB_CATALOG_CLONE,
-        GithubCatalogPrimary::Fetch => GITHUB_CATALOG_FETCH,
         GithubCatalogPrimary::Pull => GITHUB_CATALOG_PULL,
     }
 }
@@ -339,8 +337,9 @@ pub fn github_catalog_primary_from_need(
 ) -> GithubCatalogPrimary {
     match need {
         crate::git::CatalogUpdateNeed::Current => GithubCatalogPrimary::Open,
-        crate::git::CatalogUpdateNeed::Fetch => GithubCatalogPrimary::Fetch,
-        crate::git::CatalogUpdateNeed::Pull => GithubCatalogPrimary::Pull,
+        crate::git::CatalogUpdateNeed::Fetch | crate::git::CatalogUpdateNeed::Pull => {
+            GithubCatalogPrimary::Pull
+        }
     }
 }
 

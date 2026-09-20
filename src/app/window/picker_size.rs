@@ -1462,6 +1462,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CHROME.contains("folder-download-symbolic"));
     assert!(CHROME.contains("github_catalog_update_check_is_allowed"));
     assert!(CHROME.contains("Checking for updates"));
+    assert!(CHROME.contains("Pull complete."));
+    assert!(!CHROME.contains("GithubCatalogPrimary::Fetch"));
     assert!(PICKER.contains("suffixes.append(&mark)"));
     assert!(PICKER.contains("suffixes.append(&hint)"));
     assert!(PICKER.contains("snapshot_library_row"));
@@ -1478,8 +1480,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !present_body.contains("pull_upstream"),
         "opening the catalog must not pull: {present_body}"
     );
-    assert!(PICKER.contains("git::pull_upstream"));
+    assert!(PICKER.contains("git::fetch_and_pull_upstream"));
+    assert!(!PICKER.contains("fn run_github_catalog_fetch"));
     assert!(PICKER.contains("git::catalog_update_need_for_path"));
+    assert!(PICKER.contains("GITHUB_CATALOG_PULL_COMPLETE"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(!CSS.contains("row.library-github-cloned"));

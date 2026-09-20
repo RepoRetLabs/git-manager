@@ -1214,9 +1214,7 @@ fn set_github_catalog_primary(
         .set_label(github::github_catalog_primary_label(primary));
     let can_click = matches!(
         primary,
-        github::GithubCatalogPrimary::Open
-            | github::GithubCatalogPrimary::Fetch
-            | github::GithubCatalogPrimary::Pull
+        github::GithubCatalogPrimary::Open | github::GithubCatalogPrimary::Pull
     );
     pane.open.set_sensitive(can_click);
     pane.open
@@ -1318,12 +1316,11 @@ fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
         github::GithubCatalogPrimary::Checking | github::GithubCatalogPrimary::None => {}
         github::GithubCatalogPrimary::Open => open_github_catalog_local(reload, slug),
         github::GithubCatalogPrimary::Clone => confirm_github_clone(reload, slug),
-        github::GithubCatalogPrimary::Fetch => run_github_catalog_fetch(reload, slug),
         github::GithubCatalogPrimary::Pull => run_github_catalog_pull(reload, slug),
     }
 }
 
-fn run_github_catalog_fetch(reload: &HistoryReload, slug: &str) {
+fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
@@ -1351,99 +1348,6 @@ fn run_github_catalog_fetch(reload: &HistoryReload, slug: &str) {
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Checking);
-        pane.open.set_label(github::GITHUB_CATALOG_FETCH);
-    }
-    let gen = reload.github_catalog_update_gen.get().saturating_add(1);
-    reload.github_catalog_update_gen.set(gen);
-    let fetch_slug = slug.to_string();
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let result = git::fetch_remote(&path, &name, auth.as_ref())
-            .map_err(|err| err.to_string())
-            .and_then(|()| git::classify_push_readiness(&path).map_err(|err| err.to_string()));
-        let _ = tx.send((name, path, result));
-    });
-    let rx = RefCell::new(rx);
-    glib::timeout_add_local(
-        Duration::from_millis(50),
-        clone!(
-            #[strong]
-            reload,
-            move || match rx.borrow_mut().try_recv() {
-                Ok((remote_name, path, result)) => {
-                    apply_github_catalog_fetch(
-                        &reload,
-                        gen,
-                        &fetch_slug,
-                        &remote_name,
-                        &path,
-                        result,
-                    );
-                    glib::ControlFlow::Break
-                }
-                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
-            }
-        ),
-    );
-}
-
-fn apply_github_catalog_fetch(
-    reload: &HistoryReload,
-    gen: u64,
-    slug: &str,
-    remote_name: &str,
-    path: &Path,
-    result: Result<git::PushReadiness, String>,
-) {
-    if gen != reload.github_catalog_update_gen.get() {
-        return;
-    }
-    if !reload
-        .github_catalog_selected
-        .borrow()
-        .as_deref()
-        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug))
-    {
-        return;
-    }
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    match result {
-        Ok(readiness) => {
-            let primary = match readiness {
-                git::PushReadiness::Behind { .. } | git::PushReadiness::Diverged { .. } => {
-                    github::GithubCatalogPrimary::Pull
-                }
-                _ => github::GithubCatalogPrimary::Open,
-            };
-            set_github_catalog_primary(reload, &pane, primary);
-            if primary == github::GithubCatalogPrimary::Open {
-                reload
-                    .overlay
-                    .add_toast(adw::Toast::new(&format!("Fetched from {remote_name}.")));
-            }
-            if reload.opened_repo.borrow().as_deref() == Some(path) {
-                reload_history_scope(path, reload);
-            }
-        }
-        Err(err) => {
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not fetch: {err}")));
-        }
-    }
-}
-
-fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
-    let key = slug.to_ascii_lowercase();
-    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
-        return;
-    };
-    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Checking);
         pane.open.set_label(github::GITHUB_CATALOG_PULL);
     }
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
@@ -1451,7 +1355,8 @@ fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
     let fetch_slug = slug.to_string();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = git::pull_upstream(&path).map_err(|err| err.to_string());
+        let result = git::fetch_and_pull_upstream(&path, &name, auth.as_ref())
+            .map_err(|err| err.to_string());
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -1494,16 +1399,10 @@ fn apply_github_catalog_pull(
         return;
     };
     match result {
-        Ok(git::PullResult::FastForward) => {
+        Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
             reload
                 .overlay
-                .add_toast(adw::Toast::new("Pulled (fast-forward)."));
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
-        }
-        Ok(git::PullResult::Merged) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Merged into this branch."));
+                .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
             set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
         }
         Ok(git::PullResult::Conflicts) => {

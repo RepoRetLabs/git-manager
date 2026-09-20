@@ -2354,6 +2354,25 @@ fn catalog_ls_remote_need_matches_origin() {
 }
 
 #[test]
+fn catalog_fetch_and_pull_fast_forwards_origin() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(origin.path(), "origin newer", "newer\n", 1_800_000_820);
+    assert_eq!(
+        fetch_and_pull_upstream(&dest, "origin", None).expect("pull"),
+        PullResult::FastForward
+    );
+    let origin_oid = open_repository(origin.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("origin head");
+    let dest_oid = open_repository(&dest)
+        .expect("dest")
+        .refname_to_id("HEAD")
+        .expect("dest head");
+    assert_eq!(origin_oid, dest_oid);
+}
+
+#[test]
 fn t10_t11_pull_merges_without_push() {
     let (origin, _parent, dest) = clone_fixture();
     extra_commit(origin.path(), "origin behind", "behind\n", 1_800_000_460);

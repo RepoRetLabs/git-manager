@@ -1341,12 +1341,13 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     );
     assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Fetch),
-        GithubCatalogPrimary::Fetch
+        GithubCatalogPrimary::Pull
     );
     assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Pull),
         GithubCatalogPrimary::Pull
     );
+    assert_eq!(GITHUB_CATALOG_PULL_COMPLETE, "Pull complete.");
     assert_eq!(
         github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Current),
         GithubCatalogPrimary::Open

@@ -722,3 +722,13 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
     repo.cleanup_state()?;
     Ok(PullResult::Merged)
 }
+
+/// Fetch `remote` then merge the tracking tip into HEAD. No rebase. Does not push.
+pub fn fetch_and_pull_upstream(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<PullResult, git2::Error> {
+    fetch_remote(path, remote, https_auth)?;
+    pull_upstream(path)
+}
