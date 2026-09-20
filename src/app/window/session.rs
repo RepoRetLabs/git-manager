@@ -368,6 +368,7 @@ pub(crate) struct ChangesPane {
     pub(crate) publish_bar: gtk::Box,
     pub(crate) publish_label: gtk::Label,
     pub(crate) github_account: gtk::ToggleButton,
+    pub(crate) github_account_mark: gtk::Image,
     pub(crate) github_account_open: Rc<Cell<bool>>,
     pub(crate) github_account_bound: Rc<Cell<bool>>,
     pub(crate) github_account_syncing: Rc<Cell<bool>>,

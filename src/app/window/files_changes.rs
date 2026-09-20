@@ -26,8 +26,8 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview};
 
-fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label) {
-    let mark = gtk::Image::from_icon_name("github");
+fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label, gtk::Image) {
+    let mark = gtk::Image::from_icon_name("github-symbolic");
     mark.set_pixel_size(16);
     mark.set_valign(gtk::Align::Center);
     mark.add_css_class("change-github-mark");
@@ -50,7 +50,7 @@ fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label) {
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("GitHub account")]);
-    (button, login)
+    (button, login, mark)
 }
 
 fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
@@ -517,7 +517,7 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
-    let (github_account, publish_label) = github_account_toggle();
+    let (github_account, publish_label, github_account_mark) = github_account_toggle();
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
@@ -597,6 +597,7 @@ pub(crate) fn build_changes_pane(
         publish_bar,
         publish_label,
         github_account,
+        github_account_mark,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
         github_account_syncing: Rc::new(Cell::new(false)),
@@ -1362,6 +1363,10 @@ pub(crate) fn sync_github_publish_bar(
             .github_home
             .publish_push
             .remove_css_class("suggested-action");
+        reload
+            .changes
+            .github_account_mark
+            .remove_css_class("unpublished");
         return;
     }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
@@ -1369,6 +1374,17 @@ pub(crate) fn sync_github_publish_bar(
         .changes
         .publish_label
         .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
+    if github_publish_push_suggested(ahead) {
+        reload
+            .changes
+            .github_account_mark
+            .add_css_class("unpublished");
+    } else {
+        reload
+            .changes
+            .github_account_mark
+            .remove_css_class("unpublished");
+    }
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {
