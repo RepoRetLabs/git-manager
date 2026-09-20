@@ -1,7 +1,7 @@
 ---
 title: Repository Maintenance Rules
 description: "Filled git-manager hub: product authority map, Rust and Python inventory, tracked last_certification overlay (portable security.md gitignores the pair), and kit baseline 2.14.0 vs published GitHub main 2.13.0. Domain modules stay under kit/rules/."
-version: "2.7.122"
+version: "2.7.123"
 status: current
 audience:
   - developers
@@ -157,7 +157,8 @@ Update the **owner** document for a change. Cross-link; do not duplicate full co
 | Security / trust boundary | Project root [SECURITY.md](../SECURITY.md) — privacy-first; no app credential store; v1 local-only; Restore is confirmed |
 | GNOME application wrapper (retired) | [docs/gnome-app-wrapper/README.md](../docs/gnome-app-wrapper/README.md) — pointer; `tree/` removed; **not** live product code |
 | Product binary crate | `src/` — crate `git-manager`; CLI binary `git-mgr` |
-| Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab |
+| Worktree file tree | `src/worktree/workdir.rs` — jailed list/create/delete/copy for the Files tab (omits `.git` and `.git-mgr`) |
+| Worktree `.git-mgr` directory | `src/worktree/mgr.rs` (reserved name); GitHub About cache `src/github/cache.rs`; continuity [git-mgr-dir.md](../docs/project_build/git-mgr-dir.md) |
 | Files single-pane file | `src/worktree/editor.rs` — Files tab file surface (not Before/After) |
 | Split scroll formula | `src/worktree/scroll_sync.rs` · `scroll_gate.rs` — GTK-free heading-span map (md-v3) |
 | Split scroll apply | `src/worktree/editor_scroll.rs` · `preview_scroll.rs` — SourceView / Preview ALIGN apply |
@@ -349,6 +350,7 @@ Short reminder: read Kit baseline in `kit/RULES.md` → open Kit source `kit/CHA
 
 | Version | Notes |
 |---------|--------|
+| 2.7.123 | Map worktree `.git-mgr` + GitHub About cache (2026-09-19) |
 | 2.7.122 | Archive github-publish-v1 annex (2026-09-19) |
 | 2.7.121 | Map open github-publish-v1 annex (2026-09-19) |
 | 2.7.120 | Cert overlay stays in this hub; portable security.md gitignores last_certification.*; baseline 2.14.0 vs published GitHub main 2.13.0 (2026-09-18) |

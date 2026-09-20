@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.12"
+version: "1.0.13"
 status: current
 audience:
   - developers
@@ -10,22 +10,24 @@ doc_type: other
 related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
+  - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # src/worktree/
 
-Open worktree on disk. Destinations canonicalize inside the worktree and never under `.git`. Continuity: [continuity.md](../../docs/project_build/continuity.md) (editor).
+Open worktree on disk. Destinations canonicalize inside the worktree and never under `.git` or `.git-mgr`. Continuity: [continuity.md](../../docs/project_build/continuity.md) (editor). `.git-mgr` layout: [git-mgr-dir.md](../../docs/project_build/git-mgr-dir.md).
 
-**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
+**Related:** [files.md](../../kit/rules/files.md) · [continuity.md](../../docs/project_build/continuity.md) · [git-mgr-dir.md](../../docs/project_build/git-mgr-dir.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Files
 
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
+| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
+| `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack |

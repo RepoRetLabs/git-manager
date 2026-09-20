@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH, PublishNeed classify, create-repo JSON, and Create-and-push helpers. Open when changing protocol; not window chrome.
-version: "1.1.4"
+description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, create-repo JSON, and Create-and-push helpers. Open when changing protocol; not window chrome.
+version: "1.1.5"
 status: current
 audience:
   - developers
@@ -10,6 +10,7 @@ doc_type: other
 related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
+  - ../../docs/project_build/git-mgr-dir.md
   - ../../SECURITY.md
 last_updated: "2026-09-19"
 ---
@@ -18,7 +19,7 @@ last_updated: "2026-09-19"
 
 GitHub protocol. No sockets except through injected `GitHubTransport`. Continuity: [continuity.md](../../docs/project_build/continuity.md). Callers still use `crate::github::*`.
 
-**Related:** [files.md](../../kit/rules/files.md) · [continuity.md](../../docs/project_build/continuity.md) · [SECURITY.md](../../SECURITY.md)
+**Related:** [files.md](../../kit/rules/files.md) · [continuity.md](../../docs/project_build/continuity.md) · [git-mgr-dir.md](../../docs/project_build/git-mgr-dir.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Files
 
@@ -29,6 +30,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
 | `repo.rs` | List/merge user, installation, and GraphQL private repos |
 | `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks |
+| `cache.rs` | Worktree `.git-mgr/github/about.json` (public About only; never tokens) |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |

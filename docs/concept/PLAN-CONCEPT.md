@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — architecture"
 description: Shipped GTK 4 stack, window layout (Files | GitHub | History), and Debian/Cargo dependencies. Not CLI-GUIDE and not SECURITY.
-version: "1.2.9"
+version: "1.2.10"
 status: current
 audience:
   - developers
@@ -15,7 +15,7 @@ related:
   - ../WORKBOARD.md
   - ./branch-sessions.md
   - ../research/windows-port.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # Git Manager — architecture
@@ -56,7 +56,7 @@ Do not use the crate versions in old notes as a pin — [Cargo.toml](../../Cargo
 └─────────────────────────────────────────────────────────────┘
 ```
 
-Sidebar tabs **Files \| GitHub \| History**. Files is the jailed worktree tree (markdown Split can synchronize Editor/Viewer scroll). Files header **Versions** is a Before/After view of this path versus Current; History stays the whole-repo log. GitHub is status/stage/commit. History is the commit list. Switching tabs does not open a socket.
+Sidebar tabs **Files \| GitHub \| History**. Files is the jailed worktree tree (markdown Split can synchronize Editor/Viewer scroll). Files header **Versions** is a Before/After view of this path versus Current; History stays the whole-repo log. GitHub is status/stage/commit. The signed-in account slide-down paints About from `{workdir}/.git-mgr/` then refreshes GitHub off the UI thread. History is the commit list. Switching tabs does not open a socket. `.git-mgr` layout: [git-mgr-dir.md](../project_build/git-mgr-dir.md).
 
 ## 3. Build dependencies
 

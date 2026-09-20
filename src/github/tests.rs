@@ -1938,3 +1938,39 @@ fn t25_repo_about_description_clamped() {
         "x".repeat(REPO_DESCRIPTION_MAX)
     )));
 }
+
+#[test]
+fn t26_about_cache_roundtrip_and_rejects_mismatch() {
+    let repo = picker_local("acme", "app");
+    let about = GithubRepoAbout {
+        description: "A library".into(),
+        stars: 12,
+        watching: 3,
+        forks: 1,
+    };
+    let body = github_about_cache_body(&repo, &about);
+    assert!(body.contains("\"version\":1"));
+    assert!(!body.contains("access_token"));
+    assert!(!body.contains("ghu_"));
+    assert!(!body.contains("stargazers_count"));
+    let parsed = parse_github_about_cache(&body, &repo).expect("cache");
+    assert_eq!(parsed, about);
+    let other = picker_local("acme", "other");
+    assert!(parse_github_about_cache(&body, &other).is_none());
+    let tmp = tempfile::tempdir().expect("temp");
+    store_repo_about_cache(tmp.path(), &repo, &about).expect("store");
+    assert_eq!(
+        github_about_cache_path(tmp.path()),
+        tmp.path().join(".git-mgr/github/about.json")
+    );
+    let loaded = load_repo_about_cache(tmp.path(), &repo).expect("load");
+    assert_eq!(loaded, about);
+    assert!(load_repo_about_cache(tmp.path(), &other).is_none());
+}
+
+#[test]
+fn t27_about_cache_ignores_unknown_version() {
+    let repo = picker_local("acme", "app");
+    let body = r#"{"version":2,"owner":"acme","name":"app","description":"x","stars":1,"watching":0,"forks":0}"#;
+    assert!(parse_github_about_cache(body, &repo).is_none());
+}

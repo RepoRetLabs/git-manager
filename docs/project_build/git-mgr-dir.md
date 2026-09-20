@@ -1,0 +1,73 @@
+---
+title: "Worktree .git-mgr directory"
+description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache). Open before adding files under .git-mgr; trust stays in SECURITY.md.
+version: "1.0.0"
+status: current
+audience:
+  - ai-agents
+  - developers
+doc_type: other
+related:
+  - ./continuity.md
+  - ../../SECURITY.md
+  - ../../src/worktree/mgr.rs
+  - ../../src/github/cache.rs
+  - ../WORKBOARD.md
+last_updated: "2026-09-19"
+---
+
+# Worktree `.git-mgr` directory
+
+Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). Not `.git`. Open this file before adding a path under it. Trust: [SECURITY.md](../../SECURITY.md). Code: [`src/worktree/mgr.rs`](../../src/worktree/mgr.rs) · [`src/github/cache.rs`](../../src/github/cache.rs).
+
+**Related:** [continuity.md](./continuity.md) · [SECURITY.md](../../SECURITY.md) · [mgr.rs](../../src/worktree/mgr.rs) · [cache.rs](../../src/github/cache.rs) · [WORKBOARD.md](../WORKBOARD.md)
+
+---
+
+## Summary
+
+| Must | Must not |
+|------|----------|
+| Keep new files on this map in the **same change set** | Store tokens, passwords, or OAuth material |
+| Stay inside the worktree; never under `.git` | List `.git-mgr` in the Files tab or GitHub status |
+| Use public metadata or app-owned UI state only | Treat user jailed create/delete as the write path for cache |
+| Cite [SECURITY.md](../../SECURITY.md) for writes/network | Invent a second cache home (XDG) for this tree |
+
+---
+
+## Layout
+
+```
+{workdir}/.git-mgr/
+  github/
+    about.json
+```
+
+| Path | Function | Writer |
+|------|----------|--------|
+| `.git-mgr/` | Reserved root. Hidden from Files listing and `load_status`. User names may not create it. | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
+| `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
+
+When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../SECURITY.md) if the trust class changes.
+
+---
+
+## Allow / deny
+
+| Allow | Deny |
+|-------|------|
+| Public GitHub repo description and counts | Access/refresh tokens, `Authorization` headers, git credentials |
+| Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
+| Skip in Files tree, flatten, copy, and git2 status | User Files create/rename/delete/copy into `.git-mgr` (`WorkdirError::AppDir`) |
+| Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
+
+Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
+
+---
+
+## Document history
+
+| Version | Notes |
+|---------|--------|
+| 1.0.0 | GitHub About cache; reserved name; Files/status skip (2026-09-19) |

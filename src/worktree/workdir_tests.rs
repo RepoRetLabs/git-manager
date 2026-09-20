@@ -147,6 +147,19 @@ fn t4_jail_refuses_dotdot_absolute_and_git() {
         Err(WorkdirError::GitDir)
     ));
     assert!(jail_abs(tmp.path(), Path::new("README.md")).is_ok());
+    assert!(matches!(
+        jail_abs(tmp.path(), Path::new(".git-mgr")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        jail_abs(tmp.path(), Path::new(".git-mgr/github/about.json")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(crate::worktree::mgr::is_mgr_rel(Path::new(".git-mgr")));
+    assert!(crate::worktree::mgr::is_mgr_rel(Path::new(
+        ".git-mgr/github/about.json"
+    )));
+    assert!(!crate::worktree::mgr::is_mgr_rel(Path::new("README.md")));
 }
 
 #[test]
@@ -154,6 +167,10 @@ fn t5_list_children_skips_git_and_sorts_dirs_first() {
     let tmp = tree();
     let kids = list_children(tmp.path(), Path::new("")).expect("list");
     assert!(kids.iter().all(|n| n.name != ".git"));
+    fs::create_dir_all(tmp.path().join(".git-mgr/github")).expect("mgr");
+    fs::write(tmp.path().join(".git-mgr/github/about.json"), "{}\n").expect("about");
+    let kids = list_children(tmp.path(), Path::new("")).expect("list after mgr");
+    assert!(kids.iter().all(|n| n.name != ".git-mgr"));
     assert_eq!(kids[0].name, "src");
     assert!(kids[0].is_dir);
     assert!(kids.iter().any(|n| n.name == "README.md" && !n.is_dir));
@@ -193,6 +210,10 @@ fn t6_flatten_respects_expanded_and_drills() {
 #[test]
 fn t7_create_refuses_git_dotdot_empty_and_overwrite() {
     let tmp = tree();
+    assert!(matches!(
+        create_file(tmp.path(), Path::new(""), ".git-mgr"),
+        Err(WorkdirError::InvalidName)
+    ));
     assert!(matches!(
         create_file(tmp.path(), Path::new(""), ".git"),
         Err(WorkdirError::InvalidName)

@@ -1,7 +1,7 @@
 ---
 title: "Code Continuity and Quality (Git Manager)"
 description: Filled overlay for surgical edits of high-blast-radius Git Manager surfaces (window, git, github, editor, markdown). Open before editing a named protected surface.
-version: "1.2.0"
+version: "1.2.1"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ../../kit/rules/architecture.md
   - ./src-map.md
   - ../../kit/rules/verification-and-ops.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-19"
 ---
 
 # Code Continuity and Quality (Git Manager)
@@ -47,8 +47,9 @@ Touch only when the user task **names** them. One protected surface per change s
 |---------|-------------------|--------------------|
 | Window shell | `src/app/window/` (`mod.rs` spawn ≲ 800; picker, sidebar, composer, files_*, github_*, hunk_nav, history, tools, session_bind) | High-blast-radius GTK chrome; surgical edits only |
 | Local Git | `src/git/` (`mod.rs` re-exports; align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore) | History walk, status, restore, commit, conflicts |
-| GitHub protocol | `src/github/` (`mod.rs` types; oauth, secret, repo, pull, issue, clone, chrome) | Device flow, libsecret, REST/GraphQL; silent sockets forbidden |
-| Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `md_split.rs`; `md_preview.rs`) | Jailed Save/Discard; not Before/After |
+| GitHub protocol | `src/github/` (`mod.rs` types; oauth, secret, repo, about, cache, pull, issue, clone, chrome) | Device flow, libsecret, REST/GraphQL; silent sockets forbidden; About cache is public JSON only |
+| Worktree editor | `src/worktree/` (`editor.rs` pane; `policy.rs`; `md_split.rs`; `md_preview.rs`; `mgr.rs`) | Jailed Save/Discard; not Before/After; `.git-mgr` reserved |
+| Worktree `.git-mgr` | [git-mgr-dir.md](./git-mgr-dir.md) | Layout for app files at the worktree root; not XDG |
 | Markdown preview | `src/preview/markdown.rs` | GTK widgets only; no WebKit |
 | Trust | `SECURITY.md` | Privilege / network / secrets |
 
@@ -72,6 +73,7 @@ Do **not** mark complete if a **declared** Domain A/B gate failed or was skipped
 
 | Version | Notes |
 |---------|--------|
+| 1.2.1 | `.git-mgr` layout + GitHub About cache (2026-09-19) |
 | 1.2.0 | Git leaves + window hunk_nav; drop duplicate Document version line (2026-09-16) |
 | 1.1.0 | As-built src-map; src/ directory indexes (quality-v1 P1) (2026-09-11) |
 | 1.0.0 | Filled from kit TEMPLATE-CONTINUITY for org-v1 P2 |

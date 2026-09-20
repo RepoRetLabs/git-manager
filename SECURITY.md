@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets, and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.80"
+version: "0.1.81"
 status: current
 audience:
   - security
@@ -13,6 +13,7 @@ related:
   - kit/rules/security.md
   - kit/RULES.md
   - certification/README.md
+  - docs/project_build/git-mgr-dir.md
 last_updated: "2026-09-19"
 ---
 
@@ -22,7 +23,7 @@ Privacy-first **local** Git history viewer on Debian 13. Optional GitHub Sign in
 
 **Package version:** 0.3.0  
 **Runtime:** Linux (Debian 13), current-user GTK 4 + libadwaita process  
-**Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md)
+**Related:** [README.md](./README.md) · [CLI-GUIDE.md](./CLI-GUIDE.md) · [kit security](./kit/rules/security.md) · [certification](./certification/README.md) · [`.git-mgr` layout](./docs/project_build/git-mgr-dir.md)
 
 Inventory and SAST: [kit/rules/security.md](./kit/rules/security.md). Product trust lives **here** — do not reprint the kit SAST catalog.
 
@@ -53,9 +54,9 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | Area | Behavior |
 |------|----------|
 | **Privilege** | Current user only. No setuid, polkit, or installer elevation in this tree. |
-| **Network** | Open, tab enter, Ctrl+O **open**, timers, and FileMonitor **must not** open sockets. GitHub HTTP is explicit (Sign in, first **expand** of the Ctrl+O GitHub group, Refresh, clone, create, Create-and-push, PR/issue list, first open of the signed-in account slide-down for About). Fetch/Push/Pull are explicit menu actions. Create-and-push does not list repos on Push; it POSTs only after confirm. No JWT / App private key. Allowlisted browser URLs only (`https://github.com/settings/apps`, `/pull/{n}`, `/issues/{n}`). |
-| **Secrets / identity** | Never store tokens in GSettings, XDG, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
-| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Files-tab confirmed copy of a Versions blob into the current worktree file (unstaged; not History Restore), GitHub-tab discard unstaged (one path or confirmed **Discard all**; worktree ← index, or unlink untracked; staged stay), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab confirmed soft undo of the last unpublished commit (files stay staged; overlapping uncommitted files on those paths are stashed first; not History Restore), Initiate Git, clone, create-repo, Create-and-push (one confirm: create, origin if missing, push; not a force push), Push, and Pull are **confirmed**. GitHub-tab **Stash all** and **Stash this file** write on the control (no second dialog; staged paths only). GitHub-tab **About** `PATCH`es the github.com repository description from **Edit** → **Save** (Administration write). Stash pop (duplicate paths keep newest unless the user picks current/stashed/review each), one-path unstash (writes that jailed path only; drops the stash when it was the last remaining file), and one-path stash drop (siblings stay; last path drops that stash) are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. |
+| **Network** | Open, tab enter, Ctrl+O **open**, timers, and FileMonitor **must not** open sockets. GitHub HTTP is explicit (Sign in, first **expand** of the Ctrl+O GitHub group, Refresh, clone, create, Create-and-push, PR/issue list, first open of the signed-in account slide-down for About). The About `GET` does not block the UI; cached `{workdir}/.git-mgr/github/about.json` is local. Fetch/Push/Pull are explicit menu actions. Create-and-push does not list repos on Push; it POSTs only after confirm. No JWT / App private key. Allowlisted browser URLs only (`https://github.com/settings/apps`, `/pull/{n}`, `/issues/{n}`). |
+| **Secrets / identity** | Never store tokens in GSettings, XDG, `.git-mgr`, git config, remote URLs, or logs. OAuth access/refresh tokens may live in libsecret (`service=github`, `host=github.com`, `kind=oauth`). No `client_secret`. HTTPS github.com Fetch/Push may pass an in-memory `x-access-token`; SSH uses the agent. |
+| **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Files-tab confirmed copy of a Versions blob into the current worktree file (unstaged; not History Restore), GitHub-tab discard unstaged (one path or confirmed **Discard all**; worktree ← index, or unlink untracked; staged stay), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab confirmed soft undo of the last unpublished commit (files stay staged; overlapping uncommitted files on those paths are stashed first; not History Restore), Initiate Git, clone, create-repo, Create-and-push (one confirm: create, origin if missing, push; not a force push), Push, and Pull are **confirmed**. GitHub-tab **Stash all** and **Stash this file** write on the control (no second dialog; staged paths only). GitHub-tab **About** `PATCH`es the github.com repository description from **Edit** → **Save** (Administration write). Stash pop (duplicate paths keep newest unless the user picks current/stashed/review each), one-path unstash (writes that jailed path only; drops the stash when it was the last remaining file), and one-path stash drop (siblings stay; last path drops that stash) are **confirmed**. Destinations canonicalize inside the open worktree (or projects grant) and never under `.git` or `.git-mgr`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. The app may silently write `{workdir}/.git-mgr/github/about.json` after a successful About GET or PATCH (public description and star/watch/fork counts only; never tokens). Files listing and GitHub status omit `.git-mgr`. Layout: [git-mgr-dir.md](./docs/project_build/git-mgr-dir.md). |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
 | **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. Closing a tab ends that PTY (confirmed if a command is running; not `kill`). Busy/idle is **UI-only**. Probe is read-only on the app PTY master (`TIOCGPGRP`) and `/proc/<pid>/` for that shell’s descendant tree (numeric pids 2..=PID_MAX, size-capped reads). No `kill`, no `/proc` exec, no cmdline execution. Grok turn = argv basename `systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`. Task-complete notice is the repo basename only (no cmdline); sound is `/usr/share/sounds/freedesktop/stereo/complete.oga` if present. |
 | **Untrusted content** | Messages, diffs, conflict text, and markdown preview are **data**. GtkSourceView / GTK widgets — **not WebKit**. No `javascript:` / `data:`. gitdir files are path resolve only. |
@@ -101,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.81 | Writes: silent `.git-mgr/github/about.json` (public About only); Files/status omit `.git-mgr`; About GET off UI thread (2026-09-19) |
 | 0.1.80 | Writes: GitHub About description PATCH from Edit Save (2026-09-19) |
 | 0.1.79 | Network: first account slide-down GET About; Writes: About description PATCH on focus-out (2026-09-19) |
 | 0.1.78 | Writes/Network: confirmed Create-and-push (create, origin if missing, push; no silent list) (2026-09-19) |

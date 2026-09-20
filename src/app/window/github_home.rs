@@ -1,10 +1,13 @@
 //! github home helpers for the window shell.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
+use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{ButtonExt, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
 
@@ -497,8 +500,39 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
 pub(crate) fn clear_github_about(reload: &HistoryReload) {
     reload.github_about.borrow_mut().take();
     reload.github_about_loaded.set(false);
+    reload.github_about_fetched.set(false);
+    reload.github_about_inflight.set(false);
+    reload
+        .github_about_fetch_gen
+        .set(reload.github_about_fetch_gen.get().wrapping_add(1));
     *reload.github_about_repo.borrow_mut() = None;
     paint_github_about(reload, false);
+}
+
+fn hydrate_github_about(reload: &HistoryReload, repo: &github::GithubRepoRef) {
+    if reload.github_about_loaded.get() {
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(about) = github::load_repo_about_cache(&path, repo) else {
+        return;
+    };
+    *reload.github_about.borrow_mut() = Some(about);
+    reload.github_about_loaded.set(true);
+    *reload.github_about_repo.borrow_mut() = Some(repo.slug());
+}
+
+fn persist_github_about(
+    reload: &HistoryReload,
+    repo: &github::GithubRepoRef,
+    about: &github::GithubRepoAbout,
+) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let _ = github::store_repo_about_cache(&path, repo, about);
 }
 
 pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) {
@@ -510,7 +544,17 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     if !show || stale {
         reload.github_about.borrow_mut().take();
         reload.github_about_loaded.set(false);
+        reload.github_about_fetched.set(false);
+        reload.github_about_inflight.set(false);
+        reload
+            .github_about_fetch_gen
+            .set(reload.github_about_fetch_gen.get().wrapping_add(1));
         *reload.github_about_repo.borrow_mut() = slug.clone();
+    }
+    if show {
+        if let Some(repo) = repo.as_ref() {
+            hydrate_github_about(reload, repo);
+        }
     }
     paint_github_about(reload, show);
     if show && github_account_view_open(reload) {
@@ -575,11 +619,12 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
         paint_github_about(reload, false);
         return;
     };
-    if reason == github::GithubNetworkReason::FirstEnter
-        && reload.github_about_loaded.get()
-        && reload.github_about_repo.borrow().as_deref() == Some(repo.slug().as_str())
-    {
-        paint_github_about(reload, true);
+    hydrate_github_about(reload, &repo);
+    paint_github_about(reload, true);
+    if reason == github::GithubNetworkReason::FirstEnter && reload.github_about_fetched.get() {
+        return;
+    }
+    if reload.github_about_inflight.get() {
         return;
     }
     let store = github::LibsecretTokenStore::new();
@@ -596,13 +641,64 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
             return;
         }
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
-    match client.get_repo_about(&transport, &tokens.access_token, &repo) {
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let access_token = tokens.access_token;
+    let slug = repo.slug();
+    let gen = reload.github_about_fetch_gen.get();
+    reload.github_about_inflight.set(true);
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let result = client.get_repo_about(&transport, &access_token, &repo);
+        let _ = tx.send(result);
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok(result) => {
+                    apply_github_about_fetch(&reload, gen, &slug, result);
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if gen == reload.github_about_fetch_gen.get() {
+                        reload.github_about_inflight.set(false);
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_about_fetch(
+    reload: &HistoryReload,
+    gen: u64,
+    slug: &str,
+    result: Result<github::GithubRepoAbout, github::GitHubError>,
+) {
+    if gen != reload.github_about_fetch_gen.get() {
+        return;
+    }
+    reload.github_about_inflight.set(false);
+    reload.github_about_fetched.set(true);
+    let Some(repo) = github_home_repo(reload) else {
+        return;
+    };
+    if repo.slug() != slug {
+        return;
+    }
+    match result {
         Ok(about) => {
+            persist_github_about(reload, &repo, &about);
             *reload.github_about.borrow_mut() = Some(about);
             reload.github_about_loaded.set(true);
-            *reload.github_about_repo.borrow_mut() = Some(repo.slug());
+            *reload.github_about_repo.borrow_mut() = Some(slug.to_string());
             paint_github_about(reload, true);
         }
         Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
@@ -769,8 +865,10 @@ pub(crate) fn commit_github_about(reload: &HistoryReload, description: &str) {
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
     match client.update_repo_about(&transport, &tokens.access_token, &repo, &description) {
         Ok(about) => {
+            persist_github_about(reload, &repo, &about);
             *reload.github_about.borrow_mut() = Some(about);
             reload.github_about_loaded.set(true);
+            reload.github_about_fetched.set(true);
             *reload.github_about_repo.borrow_mut() = Some(repo.slug());
             paint_github_about(reload, true);
         }

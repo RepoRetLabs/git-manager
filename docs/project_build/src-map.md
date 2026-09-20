@@ -1,7 +1,7 @@
 ---
 title: "git-manager — as-built src map"
 description: Current src/<segment>/<module> layout after org-v1 (window/ leaves; github and editor still oversized). Open before adding or splitting a source path; not a git mv log.
-version: "1.1.13"
+version: "1.1.14"
 status: current
 audience:
   - ai-agents
@@ -13,7 +13,7 @@ related:
   - ../plan/archive/quality-v1/OOO.md
   - ../../kit/rules/files.md
   - ../../kit/rules/architecture.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-19"
 ---
 
 # git-manager — as-built src map
@@ -39,8 +39,9 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 | `src/app/theme.rs` | Light / follow / dark |
 | `src/app/window/` | Noun leaves: spawn in `mod.rs` (≲ 800); picker, sidebar, composer, files_*, github_*, hunk_nav, history, tools, session_bind |
 | `src/git/` | align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore |
-| `src/github/` | OAuth, secret, repo list, pull, issue, clone, chrome leaves |
-| `src/worktree/workdir.rs` | Jailed tree writes |
+| `src/github/` | OAuth, secret, repo list, About cache, pull, issue, clone, chrome leaves |
+| `src/worktree/workdir.rs` | Jailed tree writes (skips `.git` and `.git-mgr`) |
+| `src/worktree/mgr.rs` | Reserved worktree `.git-mgr` name and root path |
 | `src/worktree/editor.rs` | Files-tab EditorPane, jailed Save/Discard |
 | `src/worktree/policy.rs` | GTK-free dirty/leave/replace helpers; markdown-link Back stack |
 | `src/worktree/md_split.rs` | Markdown split layout |
@@ -85,6 +86,7 @@ Every navigable directory under `src/` has a directory-index `README.md` (qualit
 
 | Version | Notes |
 |---------|--------|
+| 1.1.14 | `mgr.rs` + GitHub About cache leaf (2026-09-19) |
 | 1.1.13 | `policy.rs` markdown-link Back stack (2026-09-18) |
 | 1.1.12 | `window/hunk_nav.rs` opt-in GitHub hunk staging nav (2026-09-16) |
 | 1.1.11 | `src/git/file_restore.rs` copy blob at commit onto worktree (2026-09-13) |

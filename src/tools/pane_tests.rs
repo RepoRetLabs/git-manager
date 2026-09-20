@@ -1404,6 +1404,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_stat_column(\"Forks\")"));
     assert!(WINDOW.contains("fn refresh_github_about"));
     assert!(WINDOW.contains("fn commit_github_about"));
+    assert!(WINDOW.contains("load_repo_about_cache"));
+    assert!(WINDOW.contains("store_repo_about_cache"));
+    assert!(WINDOW.contains("github_about_fetched"));
+    assert!(WINDOW.contains("std::thread::spawn"));
     assert!(WINDOW.contains("github_get_repo_about_is_allowed"));
     assert!(WINDOW.contains("GithubNetworkReason::UserConfirm"));
     assert!(!WINDOW.contains("css_classes([\"change-github-about-view\"])"));

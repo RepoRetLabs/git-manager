@@ -1389,6 +1389,22 @@ fn load_status_clean_fixture() {
 }
 
 #[test]
+fn load_status_omits_git_mgr_cache() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    let cache = tmp.path().join(".git-mgr/github");
+    std::fs::create_dir_all(&cache).expect("mgr");
+    std::fs::write(cache.join("about.json"), "{}\n").expect("about");
+    std::fs::write(tmp.path().join("extra.txt"), "new\n").expect("untracked");
+    let status = load_status(tmp.path()).expect("status");
+    assert!(status
+        .entries
+        .iter()
+        .all(|entry| !entry.path.starts_with(".git-mgr")));
+    assert!(status.entries.iter().any(|entry| entry.path == "extra.txt"));
+}
+
+#[test]
 fn modified_stage_commit_tip_matches() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

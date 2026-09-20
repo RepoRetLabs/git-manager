@@ -1,7 +1,7 @@
 //! Worktree file tree: list, jail, create, delete, copy. No git hooks.
 //!
-//! Paths are relative to the open worktree. `.git` is never listed or a dest.
-//! Listing is local filesystem only.
+//! Paths are relative to the open worktree. `.git` and `.git-mgr` are never
+//! listed or a dest. Listing is local filesystem only.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
@@ -453,6 +453,7 @@ pub struct VisibleRow {
 pub enum WorkdirError {
     Outside,
     GitDir,
+    AppDir,
     InvalidName,
     Exists,
     NotFound,
@@ -465,6 +466,7 @@ impl fmt::Display for WorkdirError {
         match self {
             Self::Outside => write!(f, "path outside worktree"),
             Self::GitDir => write!(f, "refusing .git path"),
+            Self::AppDir => write!(f, "refusing .git-mgr path"),
             Self::InvalidName => write!(f, "invalid name"),
             Self::Exists => write!(f, "already exists"),
             Self::NotFound => write!(f, "not found"),
@@ -610,7 +612,12 @@ pub fn tree_create_key(
 }
 
 pub fn validate_name(name: &str) -> Result<(), WorkdirError> {
-    if name.is_empty() || name == "." || name == ".." || name == ".git" {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name == ".git"
+        || super::mgr::is_mgr_name(name)
+    {
         return Err(WorkdirError::InvalidName);
     }
     if name.contains('/') || name.contains('\\') || name.contains('\0') {
@@ -643,6 +650,9 @@ fn rel_is_safe(rel: &Path) -> Result<(), WorkdirError> {
                 if name == ".git" {
                     return Err(WorkdirError::GitDir);
                 }
+                if name == super::mgr::GIT_MGR_DIR {
+                    return Err(WorkdirError::AppDir);
+                }
             }
             Component::CurDir => {}
             Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
@@ -664,6 +674,10 @@ fn ensure_under(root: &Path, path: &Path) -> Result<(), WorkdirError> {
     let git = root.join(".git");
     if path == git || is_under(&git, path) {
         return Err(WorkdirError::GitDir);
+    }
+    let mgr = super::mgr::mgr_root(root);
+    if path == mgr || is_under(&mgr, path) {
+        return Err(WorkdirError::AppDir);
     }
     Ok(())
 }
@@ -692,7 +706,7 @@ pub fn jail_abs(workdir: &Path, rel: &Path) -> Result<PathBuf, WorkdirError> {
 }
 
 fn skip_name(name: &str) -> bool {
-    name == ".git"
+    name == ".git" || super::mgr::is_mgr_name(name)
 }
 
 fn sort_nodes(nodes: &mut [TreeNode]) {
@@ -703,7 +717,8 @@ fn sort_nodes(nodes: &mut [TreeNode]) {
     });
 }
 
-/// Immediate children of `rel`. Omits `.git`. Does not follow escaping dir symlinks.
+/// Immediate children of `rel`. Omits `.git` and `.git-mgr`. Does not follow
+/// escaping dir symlinks.
 pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, WorkdirError> {
     let abs = jail_abs(workdir, rel)?;
     if !abs.is_dir() {
@@ -889,7 +904,7 @@ pub fn tree_path_matches(rel: &Path, query: &str) -> bool {
     true
 }
 
-/// Every worktree file under `workdir`. Skips `.git`. Does not follow
+/// Every worktree file under `workdir`. Skips `.git` and `.git-mgr`. Does not follow
 /// escaping dir symlinks. No git2.
 pub fn list_all_files(workdir: &Path) -> Result<Vec<PathBuf>, WorkdirError> {
     let mut out = Vec::new();
@@ -908,7 +923,7 @@ fn collect_files(workdir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
-/// Every worktree directory under `workdir`. Skips `.git`.
+/// Every worktree directory under `workdir`. Skips `.git` and `.git-mgr`.
 pub fn list_all_dirs(workdir: &Path) -> Result<HashSet<PathBuf>, WorkdirError> {
     let mut out = HashSet::new();
     collect_dirs(workdir, Path::new(""), &mut out)?;

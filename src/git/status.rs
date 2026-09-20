@@ -82,7 +82,8 @@ impl WorktreeStatus {
 }
 
 /// Open `path` and list staged / unstaged / untracked paths. Ignored files
-/// are omitted. Does not fetch.
+/// and `.git-mgr/` (app cache; lockstep with `src/worktree/mgr.rs`) are
+/// omitted. Does not fetch.
 pub fn load_status(path: &Path) -> Result<WorktreeStatus, git2::Error> {
     worktree_status(&open_repository(path)?)
 }
@@ -111,6 +112,9 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         let Some(path) = entry.path() else {
             continue;
         };
+        if skip_app_metadata_path(path) {
+            continue;
+        }
         let (staged, unstaged) = status_kinds(entry.status());
         if staged.is_none() && unstaged.is_none() {
             continue;
@@ -128,6 +132,12 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         detached,
         unborn,
     })
+}
+
+/// `.git-mgr` at the worktree root. Keep the name equal to
+/// [`crate::worktree::mgr::GIT_MGR_DIR`].
+fn skip_app_metadata_path(path: &str) -> bool {
+    path == ".git-mgr" || path.starts_with(".git-mgr/")
 }
 
 fn status_kinds(status: git2::Status) -> (Option<StatusKind>, Option<StatusKind>) {

@@ -15,8 +15,9 @@
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
 //! Listing, cloning, creating, listing pull requests and issues, and the
 //! signed-in account **About** (`GET` / `PATCH /repos/…` description plus
-//! Stars / Watching / Forks) are explicit (T8–T15, about T20–T25). Repository
-//! list merges `GET /user/repos` (all and
+//! Stars / Watching / Forks) are explicit (T8–T15, about T20–T25). About JSON
+//! may be cached under `{workdir}/.git-mgr/github/about.json` (never tokens).
+//! Repository list merges `GET /user/repos` (all and
 //! private) with installation repositories and GraphQL
 //! `viewer.repositories(privacy:PRIVATE)` so GitHub App user tokens still
 //! surface private repos; extra list endpoints fail open. Fetch/Push may use
@@ -33,6 +34,7 @@
 use std::fmt;
 
 mod about;
+mod cache;
 mod chrome;
 mod clone;
 mod issue;
@@ -42,6 +44,7 @@ mod repo;
 mod secret;
 
 pub use about::*;
+pub use cache::*;
 pub use chrome::*;
 pub use clone::*;
 pub use issue::*;
