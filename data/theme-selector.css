@@ -112,6 +112,14 @@ statuspage.github-account-page image {
   opacity: 1;
 }
 
+statuspage.github-account-page label.title,
+statuspage.github-account-page label.description {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+
 statuspage.github-account-page.unpublished image {
   color: @accent_color;
 }

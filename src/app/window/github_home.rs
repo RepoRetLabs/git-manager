@@ -87,10 +87,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_actions.append(&publish_push);
     account_actions.append(&publish_progress);
     let account_page = adw::StatusPage::builder()
-        .title(github::AccountChrome::SIGN_IN_LABEL)
+        .title("")
         .icon_name("github-symbolic")
         .css_classes(["github-account-page"])
         .build();
+    account_page.set_description(None);
     account_page.set_child(Some(&account_actions));
     let login_label = gtk::Label::builder()
         .halign(gtk::Align::Start)
@@ -352,11 +353,8 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_label(&action);
             reload.github_home.sign_in.set_visible(true);
-            reload.github_home.account_page.set_title(&title);
-            reload
-                .github_home
-                .account_page
-                .set_description(Some(&description));
+            reload.github_home.account_page.set_title("");
+            reload.github_home.account_page.set_description(None);
             reload.github_home.login_label.set_visible(false);
             if let Some(line) = repo_line {
                 reload.github_home.repo_label.set_text(&line);
@@ -375,11 +373,8 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
                 .content
                 .set_description(Some(&description));
             reload.github_home.sign_in.set_visible(false);
-            reload.github_home.account_page.set_title(&title);
-            reload
-                .github_home
-                .account_page
-                .set_description(Some(&description));
+            reload.github_home.account_page.set_title("");
+            reload.github_home.account_page.set_description(None);
             reload.github_home.login_label.set_text(&title);
             reload.github_home.login_label.set_visible(true);
             reload.github_home.repo_label.set_text(&description);
