@@ -121,12 +121,47 @@ pub fn fetch_remote(
     git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)
 }
 
+/// Pack or transfer counts for one Push progress tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PushProgress {
+    pub current: usize,
+    pub total: usize,
+}
+
+/// Fraction for a progress bar. `0` total stays `0.0` (pulse instead).
+#[must_use]
+pub fn push_progress_fraction(progress: PushProgress) -> f64 {
+    if progress.total == 0 {
+        0.0
+    } else {
+        (progress.current as f64 / progress.total as f64).clamp(0.0, 1.0)
+    }
+}
+
+#[must_use]
+pub fn push_progress_copy(progress: PushProgress) -> String {
+    if progress.total == 0 {
+        "Pushing…".to_string()
+    } else {
+        format!("Pushing {}/{}", progress.current, progress.total)
+    }
+}
+
 /// Push the current local branch to its upstream, else `{default}/{branch}`.
 /// No force. Refuses detached HEAD and missing remotes.
 /// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.
 pub fn push_current_branch(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<(String, String), git2::Error> {
+    push_current_branch_with_progress(path, https_auth, None)
+}
+
+/// Same as [`push_current_branch`], reporting pack/transfer counts when `progress` is set.
+pub fn push_current_branch_with_progress(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+    progress: Option<&std::sync::mpsc::Sender<PushProgress>>,
 ) -> Result<(String, String), git2::Error> {
     let repo = open_repository(path)?;
     if repo.head_detached()? {
@@ -145,7 +180,23 @@ pub fn push_current_branch(
     let (remote_name, dst) = push_target(&repo, &branch, &remotes)?;
     let refspec = format!("refs/heads/{branch}:{dst}");
     let mut remote = repo.find_remote(&remote_name)?;
-    git_authenticator(https_auth).push(&repo, &mut remote, &[&refspec])?;
+    let authenticator = git_authenticator(https_auth);
+    let git_config = repo.config()?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(authenticator.credentials(&git_config));
+    if let Some(tx) = progress {
+        let pack_tx = tx.clone();
+        let send_tx = tx.clone();
+        callbacks.pack_progress(move |_stage, current, total| {
+            let _ = pack_tx.send(PushProgress { current, total });
+        });
+        callbacks.push_transfer_progress(move |current, total, _bytes| {
+            let _ = send_tx.send(PushProgress { current, total });
+        });
+    }
+    let mut options = git2::PushOptions::new();
+    options.remote_callbacks(callbacks);
+    remote.push(&[&refspec], Some(&mut options))?;
     Ok((remote_name, dst))
 }
 

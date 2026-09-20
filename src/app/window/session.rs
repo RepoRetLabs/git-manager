@@ -257,6 +257,9 @@ pub(crate) struct HistoryReload {
     pub(crate) unstage_all_action: gio::SimpleAction,
     pub(crate) fetch: gio::SimpleAction,
     pub(crate) push: gio::SimpleAction,
+    pub(crate) push_inflight: Rc<Cell<bool>>,
+    pub(crate) push_pulse: Rc<RefCell<Option<glib::SourceId>>>,
+    pub(crate) push_determinate: Rc<Cell<bool>>,
     pub(crate) close_repository: gio::SimpleAction,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) leave_prompt: Rc<Cell<bool>>,
@@ -276,6 +279,7 @@ pub(crate) struct GitHubHomePane {
     /// GitHub-tab username slide-down (sign-in identity). Later features land here.
     pub(crate) account_page: adw::StatusPage,
     pub(crate) publish_push: gtk::Button,
+    pub(crate) publish_progress: gtk::ProgressBar,
     pub(crate) sign_in: gtk::Button,
     pub(crate) login_label: gtk::Label,
     pub(crate) repo_label: gtk::Label,

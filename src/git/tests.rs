@@ -2320,7 +2320,10 @@ fn file_url_push_updates_other_repo() {
         .remote("origin", &file_url(dest.path()))
         .expect("remote");
     drop(src_repo);
-    let (remote, dst) = push_current_branch(src.path(), None).expect("push");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (remote, dst) =
+        push_current_branch_with_progress(src.path(), None, Some(&tx)).expect("push");
+    drop(rx);
     assert_eq!(remote, "origin");
     assert_eq!(dst, "refs/heads/main");
     let dest_repo = git2::Repository::open(dest.path()).expect("open dest");
@@ -2347,6 +2350,38 @@ fn push_detached_head_refuses() {
     drop(repo);
     let err = push_current_branch(tmp.path(), None).expect_err("detached");
     assert!(err.message().contains("detached"));
+}
+
+#[test]
+fn push_progress_fraction_and_copy() {
+    assert_eq!(
+        push_progress_fraction(PushProgress {
+            current: 0,
+            total: 0
+        }),
+        0.0
+    );
+    assert_eq!(
+        push_progress_fraction(PushProgress {
+            current: 1,
+            total: 4
+        }),
+        0.25
+    );
+    assert_eq!(
+        push_progress_copy(PushProgress {
+            current: 0,
+            total: 0
+        }),
+        "Pushing…"
+    );
+    assert_eq!(
+        push_progress_copy(PushProgress {
+            current: 2,
+            total: 5
+        }),
+        "Pushing 2/5"
+    );
 }
 
 #[test]

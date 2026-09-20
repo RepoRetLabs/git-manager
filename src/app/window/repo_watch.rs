@@ -1,13 +1,15 @@
 //! repo watch helpers for the window shell.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{TextBufferExt, TextViewExt};
+use gtk::prelude::{TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -144,6 +146,12 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
 }
 
 pub(crate) fn confirm_push(reload: &HistoryReload) {
+    if reload.push_inflight.get() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
     if github::github_mode_enter_uses_transport() {
         return;
     }
@@ -378,29 +386,137 @@ pub(crate) fn present_push_pause(
     dialog.present(Some(&reload.overlay));
 }
 
+fn begin_push_progress(reload: &HistoryReload) {
+    reload.push_inflight.set(true);
+    reload.push_determinate.set(false);
+    reload.push.set_enabled(false);
+    reload.github_home.publish_push.set_sensitive(false);
+    let bar = &reload.github_home.publish_progress;
+    bar.set_fraction(0.0);
+    bar.set_text(Some("Pushing…"));
+    bar.set_visible(true);
+    bar.pulse();
+    stop_push_pulse(reload);
+    let pulse = glib::timeout_add_local(
+        std::time::Duration::from_millis(100),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if !reload.push_inflight.get() {
+                    return glib::ControlFlow::Break;
+                }
+                if !reload.push_determinate.get() {
+                    reload.github_home.publish_progress.pulse();
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    *reload.push_pulse.borrow_mut() = Some(pulse);
+}
+
+fn stop_push_pulse(reload: &HistoryReload) {
+    if let Some(id) = reload.push_pulse.borrow_mut().take() {
+        id.remove();
+    }
+}
+
+fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
+    let bar = &reload.github_home.publish_progress;
+    if progress.total == 0 {
+        bar.set_text(Some(&git::push_progress_copy(progress)));
+        return;
+    }
+    reload.push_determinate.set(true);
+    bar.set_fraction(git::push_progress_fraction(progress));
+    bar.set_text(Some(&git::push_progress_copy(progress)));
+}
+
+fn finish_push_progress(reload: &HistoryReload) {
+    stop_push_pulse(reload);
+    reload.push_inflight.set(false);
+    reload.push_determinate.set(false);
+    reload.github_home.publish_progress.set_visible(false);
+    reload.github_home.publish_progress.set_fraction(0.0);
+    reload.github_home.publish_push.set_sensitive(true);
+    reload.push.set_enabled(true);
+}
+
 pub(crate) fn execute_push(
     reload: &HistoryReload,
     path: &std::path::Path,
     remotes: &[git::RemoteInfo],
     remote_name: &str,
 ) {
+    if reload.push_inflight.get() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
     let url = remotes
         .iter()
         .find(|remote| remote.name == remote_name)
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
-    match git::push_current_branch(path, auth.as_ref()) {
-        Ok((remote, dst)) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Pushed to {remote} ({dst}).")));
-            reload_history_scope(path, reload);
-        }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
-    }
+    let path = path.to_path_buf();
+    let (progress_tx, progress_rx) = std::sync::mpsc::channel();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    begin_push_progress(reload);
+    std::thread::spawn(move || {
+        let result =
+            git::push_current_branch_with_progress(&path, auth.as_ref(), Some(&progress_tx))
+                .map_err(|err| err.to_string());
+        drop(progress_tx);
+        let _ = done_tx.send(result);
+    });
+    let progress_rx = Rc::new(RefCell::new(progress_rx));
+    let done_rx = Rc::new(RefCell::new(done_rx));
+    glib::timeout_add_local(
+        std::time::Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
+                    apply_push_progress(&reload, progress);
+                }
+                match done_rx.borrow_mut().try_recv() {
+                    Ok(result) => {
+                        while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
+                            apply_push_progress(&reload, progress);
+                        }
+                        finish_push_progress(&reload);
+                        match result {
+                            Ok((remote, dst)) => {
+                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Pushed to {remote} ({dst})."
+                                )));
+                                if let Some(path) = reload.opened_repo.borrow().clone() {
+                                    reload_history_scope(&path, &reload);
+                                    sync_github_publish_bar(
+                                        &reload,
+                                        reload.changes.last.borrow().as_ref(),
+                                    );
+                                }
+                            }
+                            Err(err) => reload
+                                .overlay
+                                .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
+                        }
+                        glib::ControlFlow::Break
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        finish_push_progress(&reload);
+                        glib::ControlFlow::Break
+                    }
+                }
+            }
+        ),
+    );
 }
 
 pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {

@@ -1402,6 +1402,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
     assert!(WINDOW.contains("github_publish_push_visible"));
     assert!(WINDOW.contains("github_publish_identity_copy"));
+    assert!(WINDOW.contains("change-github-push-progress"));
+    assert!(WINDOW.contains("fn begin_push_progress"));
+    assert!(WINDOW.contains("push_current_branch_with_progress"));
+    assert!(WINDOW.contains("std::thread::spawn"));
     let restore = WINDOW
         .find("pub(crate) fn restore_change_preview")
         .expect("restore_change_preview");

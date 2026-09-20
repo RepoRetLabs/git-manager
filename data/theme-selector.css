@@ -116,6 +116,11 @@ statuspage.github-account-page.unpublished image {
   color: @accent_color;
 }
 
+progressbar.change-github-push-progress {
+  min-width: 220px;
+  margin-top: 8px;
+}
+
 .preview-after {
   border-left: 1px solid @borders;
 }

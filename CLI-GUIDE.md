@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.115"
+version: "0.1.116"
 status: current
 audience:
   - developers
@@ -110,7 +110,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
-| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional description, no README), origin if missing, then push in that confirm. Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. |
+| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional description, no README), origin if missing, then push in that confirm. Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. While the push runs, the GitHub account page shows a progress bar and Push is disabled. |
 | **Open Repository…** / **Close Repository** | No | Close does not quit |
 | **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
 
@@ -142,6 +142,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.116 | Push shows a progress bar while content uploads (2026-09-19) |
 | 0.1.115 | GitHub mark symbolic recolors to text / accent blue (2026-09-19) |
 | 0.1.114 | GitHub mark matches heading text; accent blue when unpublished (2026-09-19) |
 | 0.1.113 | GitHub Push always in slide-down; suggested-action blue when unpublished (2026-09-19) |

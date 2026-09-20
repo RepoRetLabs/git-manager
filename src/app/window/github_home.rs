@@ -73,9 +73,19 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
+    let publish_progress = gtk::ProgressBar::builder()
+        .show_text(true)
+        .text("Pushing…")
+        .pulse_step(0.08)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["change-github-push-progress"])
+        .build();
+    publish_progress.update_property(&[gtk::accessible::Property::Label("Push progress")]);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Center);
     account_actions.append(&publish_push);
+    account_actions.append(&publish_progress);
     let account_page = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
         .icon_name("github-symbolic")
@@ -191,6 +201,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sidebar,
         account_page,
         publish_push,
+        publish_progress,
         sign_in,
         login_label,
         repo_label,
