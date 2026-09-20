@@ -131,6 +131,14 @@ label.change-github-create-name-hint {
   min-width: 0;
 }
 
+image.change-github-create-name-ok {
+  color: @success_color;
+}
+
+image.change-github-create-name-bad {
+  color: @error_color;
+}
+
 label.change-github-about {
   min-width: 0;
 }

@@ -1397,10 +1397,16 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("fn github_about_edit_width"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));
+    assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 800"));
+    assert!(WINDOW.contains("follows_content_size(false)"));
     assert!(WINDOW.contains("title(\"About\")"));
     assert!(!WINDOW.contains("title(\"Description\")"));
     assert!(WINDOW.contains("apply_github_create_name_status"));
     assert!(WINDOW.contains("repo_name_exists"));
+    assert!(WINDOW.contains("github_publish_name_ok_icon"));
+    assert!(WINDOW.contains("github_publish_name_bad_icon"));
+    assert!(WINDOW.contains("GITHUB_CREATE_NAME_LOOKUP_MS"));
+    assert!(WINDOW.contains("name_row.add_suffix(&name_icon)"));
     assert!(WINDOW.contains("fn github_about_edit_view_max_height"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));
@@ -1425,6 +1431,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("scrolledwindow.github-account-scroll"));
     assert!(CSS.contains("label.change-github-about"));
     assert!(CSS.contains("label.change-github-create-name-hint"));
+    assert!(CSS.contains("image.change-github-create-name-ok"));
+    assert!(CSS.contains("image.change-github-create-name-bad"));
+    assert!(CSS.contains("@success_color"));
+    assert!(CSS.contains("@error_color"));
     assert!(CSS.contains("min-width: 0"));
     assert!(CSS.contains("scrolledwindow.change-github-about-edit-scroll"));
     assert!(!CSS.contains("scrolledwindow.change-github-about {"));

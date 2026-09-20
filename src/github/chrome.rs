@@ -630,6 +630,66 @@ pub fn github_publish_name_status_copy(
     }
 }
 
+/// Debounce before `GET /repos/{owner}/{name}` while typing in Create.
+pub const GITHUB_CREATE_NAME_LOOKUP_MS: u64 = 280;
+
+/// Suffix icon on the Create Name row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubPublishNameMark {
+    /// Hide the suffix.
+    None,
+    /// Green check: name is free on the account.
+    Ok,
+    /// Red X: invalid or already used.
+    Bad,
+}
+
+/// `emblem-ok-symbolic` (success color).
+#[must_use]
+pub fn github_publish_name_ok_icon() -> &'static str {
+    "emblem-ok-symbolic"
+}
+
+/// `dialog-error-symbolic` (error color).
+#[must_use]
+pub fn github_publish_name_bad_icon() -> &'static str {
+    "dialog-error-symbolic"
+}
+
+/// Local status plus optional remote taken (`None` = not fetched yet).
+#[must_use]
+pub fn github_publish_name_mark(
+    status: GithubPublishNameStatus,
+    remote_taken: Option<bool>,
+) -> GithubPublishNameMark {
+    match status {
+        GithubPublishNameStatus::Empty => GithubPublishNameMark::None,
+        GithubPublishNameStatus::Invalid | GithubPublishNameStatus::Taken => {
+            GithubPublishNameMark::Bad
+        }
+        GithubPublishNameStatus::Available => match remote_taken {
+            Some(true) => GithubPublishNameMark::Bad,
+            Some(false) => GithubPublishNameMark::Ok,
+            None => GithubPublishNameMark::None,
+        },
+    }
+}
+
+/// Create is enabled only after a free-name GET (or cache-taken is already blocked).
+#[must_use]
+pub fn github_publish_name_confirmed(
+    status: GithubPublishNameStatus,
+    remote_taken: Option<bool>,
+) -> bool {
+    status == GithubPublishNameStatus::Available && remote_taken == Some(false)
+}
+
+/// True when the name is a path segment and not in the local cache (needs GET).
+#[must_use]
+pub fn github_publish_name_needs_lookup(status: GithubPublishNameStatus) -> bool {
+    status == GithubPublishNameStatus::Available
+}
+
 /// Copy when `login/name` already exists.
 #[must_use]
 pub fn github_publish_name_taken_copy(name: &str) -> String {

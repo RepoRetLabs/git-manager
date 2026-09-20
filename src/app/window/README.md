@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.61"
+version: "1.0.62"
 status: current
 audience:
   - developers
@@ -32,7 +32,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot; Ctrl/Shift multi-select with N-files-selected empty editor; many-pick menu Copy/Paste/Delete/Properties; Properties dialog matches GNOME Files (icon header, preference groups) |
 | `files_changes.rs` | GitHub-tab unstaged/staged/conflicts lists, confirmed Discard all under Unstaged, Stashed files (slides up over the lists; Undo last commit hidden while open), stash save on the button, A/B Unstash/Keep and row Delete apply one path then the next row, per-file Unstash keep dialog stacked (not picker geometry); Undo last commit confirm dialog shows a message snapshot with Files | Stash lists to the right; signed-in username button always at the top slides down GitHub account contents (Undo last commit and Stashed hidden); username GitHub mark matches heading text and turns accent blue when unpublished (64px slide-down logo stays text color); **Push** always in that view, suggested-action blue when unpublished, disabled **All commits are Pushed** when current |
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
-| `github_home.rs` | GitHub-tab home, PR/issue paint, refresh; shared Create / Create-and-push dialog (About not Description; wider; Name duplicate caption plus confirm-time GET); username slide-down top-aligned inside the left pane width (64px github-symbolic, heading/text color), Create-and-push hint under the logo when there is no github.com remote, **About** as wrapping plain text plus **Edit** (growing text field; Save PATCHes GitHub description), Stars / Watching / Forks from `.git-mgr` then a background GET, Open from GitHub (above Push), and always-visible Push (suggested-action when unpublished; **All commits are Pushed** when current; no Sign out / Signed in as / repository line); Push progress bar |
+| `github_home.rs` | GitHub-tab home, PR/issue paint, refresh; shared Create / Create-and-push dialog (About not Description; 800px capped to the window; Name suffix green check / red X after a debounced worker GET); username slide-down top-aligned inside the left pane width (64px github-symbolic, heading/text color), Create-and-push hint under the logo when there is no github.com remote, **About** as wrapping plain text plus **Edit** (growing text field; Save PATCHes GitHub description), Stars / Watching / Forks from `.git-mgr` then a background GET, Open from GitHub (above Push), and always-visible Push (suggested-action when unpublished; **All commits are Pushed** when current; no Sign out / Signed in as / repository line); Push progress bar |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
 | `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk) |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |

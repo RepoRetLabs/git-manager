@@ -1805,6 +1805,47 @@ fn t15_cached_login_name_disables_create_until_renamed() {
         github_publish_name_status_copy(GithubPublishNameStatus::Available, "app-2"),
         None
     );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Taken, None),
+        GithubPublishNameMark::Bad
+    );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Invalid, None),
+        GithubPublishNameMark::Bad
+    );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Empty, None),
+        GithubPublishNameMark::None
+    );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Available, None),
+        GithubPublishNameMark::None
+    );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Available, Some(true)),
+        GithubPublishNameMark::Bad
+    );
+    assert_eq!(
+        github_publish_name_mark(GithubPublishNameStatus::Available, Some(false)),
+        GithubPublishNameMark::Ok
+    );
+    assert!(!github_publish_name_confirmed(
+        GithubPublishNameStatus::Available,
+        None
+    ));
+    assert!(github_publish_name_confirmed(
+        GithubPublishNameStatus::Available,
+        Some(false)
+    ));
+    assert!(github_publish_name_needs_lookup(
+        GithubPublishNameStatus::Available
+    ));
+    assert!(!github_publish_name_needs_lookup(
+        GithubPublishNameStatus::Taken
+    ));
+    assert_eq!(github_publish_name_ok_icon(), "emblem-ok-symbolic");
+    assert_eq!(github_publish_name_bad_icon(), "dialog-error-symbolic");
+    assert_eq!(GITHUB_CREATE_NAME_LOOKUP_MS, 280);
 }
 
 #[test]
