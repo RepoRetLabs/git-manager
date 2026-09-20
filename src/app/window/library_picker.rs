@@ -1,6 +1,8 @@
 //! library picker helpers for the window shell.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -13,14 +15,14 @@ use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
-use crate::github::{self};
+use crate::github::{self, TokenStore};
 use crate::identity::{APP_ICON_BUSY_SYMBOLIC, APP_ICON_SYMBOLIC};
 use crate::library;
 use crate::process;
 use crate::recents;
 use crate::settings::{self};
 
-use super::session::HistoryReload;
+use super::session::{GithubCatalogPane, HistoryReload};
 
 /// Adwaita ActionRow prefix size (`.normal-icons`). Folder-symbolic gets
 /// this as a direct prefix; the worktree app icon sits in a box.
@@ -473,8 +475,12 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-/// Catalog dialog width (Properties / Create family).
+/// Catalog list column width (Properties / Create family).
 pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
+/// About / Open / Clone preview column.
+pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 360;
+/// List plus preview.
+pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     sync_github_catalog_chrome(reload, signed_in);
@@ -543,7 +549,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     }
     hydrate_github_repos_from_disk(reload);
     let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
+        .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
         .build();
     let empty = gtk::Label::builder()
@@ -557,16 +563,26 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
         .hexpand(true)
+        .width_request(GITHUB_CATALOG_DIALOG_WIDTH)
         .min_content_height(240)
         .child(&list)
         .build();
+    let list_col = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    list_col.set_hexpand(true);
+    list_col.append(&empty);
+    list_col.append(&scroll);
+    let (preview, pane) = build_github_catalog_preview(reload);
+    let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    split.set_hexpand(true);
+    split.append(&list_col);
+    split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    split.append(&preview);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(12);
     body.set_margin_end(12);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
-    body.append(&empty);
-    body.append(&scroll);
+    body.append(&split);
     let refresh = gtk::Button::builder()
         .label("Refresh")
         .css_classes(["flat"])
@@ -580,7 +596,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     view.set_content(Some(&body));
     let dialog = adw::Dialog::builder()
         .title("GitHub repositories")
-        .content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
         .content_height(480)
         .follows_content_size(false)
         .child(&view)
@@ -592,8 +608,30 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true);
         }
     ));
+    list.connect_row_selected(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let slug = row.and_then(|row| {
+                row.downcast_ref::<adw::ActionRow>()
+                    .map(|r| r.title().to_string())
+            });
+            paint_github_catalog_preview(&reload, slug.as_deref());
+        }
+    ));
+    list.connect_row_activated(clone!(
+        #[strong]
+        reload,
+        move |_, row| {
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return;
+            };
+            activate_github_catalog_primary(&reload, action.title().as_str());
+        }
+    ));
     *reload.github_catalog_list.borrow_mut() = Some(list.clone());
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
+    *reload.github_catalog_pane.borrow_mut() = Some(pane);
     fill_github_catalog_rows(reload, &list, &empty);
     refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     dialog.connect_closed(clone!(
@@ -602,9 +640,144 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         move |_| {
             reload.github_catalog_list.borrow_mut().take();
             reload.github_catalog_empty.borrow_mut().take();
+            reload.github_catalog_pane.borrow_mut().take();
+            reload.github_catalog_selected.borrow_mut().take();
         }
     ));
     dialog.present(Some(&reload.overlay));
+}
+
+fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
+    let count = gtk::Label::builder()
+        .label("0")
+        .halign(gtk::Align::Center)
+        .css_classes(["heading", "change-github-stat-count"])
+        .build();
+    count.update_property(&[gtk::accessible::Property::Label(noun)]);
+    let caption = gtk::Label::builder()
+        .label(noun)
+        .halign(gtk::Align::Center)
+        .css_classes(["dim-label", "caption", "change-github-stat-noun"])
+        .build();
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    col.set_hexpand(true);
+    col.append(&count);
+    col.append(&caption);
+    (col, count)
+}
+
+fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCatalogPane) {
+    let logo = gtk::Image::from_icon_name("github-symbolic");
+    logo.set_pixel_size(64);
+    logo.add_css_class("change-github-account-logo");
+    logo.set_halign(gtk::Align::Center);
+    let title = gtk::Label::builder()
+        .label("Select a repository")
+        .halign(gtk::Align::Center)
+        .wrap(true)
+        .css_classes(["heading"])
+        .build();
+    let subtitle = gtk::Label::builder()
+        .label("")
+        .halign(gtk::Align::Center)
+        .css_classes(["dim-label"])
+        .build();
+    let about = gtk::Label::builder()
+        .label("No description")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .selectable(true)
+        .css_classes(["change-github-about", "dim-label"])
+        .build();
+    about.update_property(&[gtk::accessible::Property::Label("About")]);
+    let about_heading = gtk::Label::builder()
+        .label("About")
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let (stars_col, stars) = catalog_stat_column("Stars");
+    let (watching_col, watching) = catalog_stat_column("Watching");
+    let (forks_col, forks) = catalog_stat_column("Forks");
+    let stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    stats.set_hexpand(true);
+    stats.add_css_class("change-github-about-stats");
+    stats.append(&stars_col);
+    stats.append(&watching_col);
+    stats.append(&forks_col);
+    let open = gtk::Button::builder()
+        .label("Open")
+        .halign(gtk::Align::Fill)
+        .css_classes(["file-versions-text", "suggested-action"])
+        .sensitive(false)
+        .build();
+    let clone = gtk::Button::builder()
+        .label("Clone")
+        .halign(gtk::Align::Fill)
+        .css_classes(["file-versions-text", "suggested-action"])
+        .sensitive(false)
+        .build();
+    let on_github = gtk::Button::builder()
+        .label("Open on GitHub")
+        .halign(gtk::Align::Fill)
+        .has_frame(false)
+        .css_classes(["flat", "link", "change-github-open"])
+        .sensitive(false)
+        .build();
+    open.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
+                open_github_catalog_local(&reload, &slug);
+            }
+        }
+    ));
+    clone.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
+                confirm_github_clone(&reload, &slug);
+            }
+        }
+    ));
+    on_github.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
+                open_github_catalog_browser(&reload, &slug);
+            }
+        }
+    ));
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.set_hexpand(true);
+    page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
+    page.append(&logo);
+    page.append(&title);
+    page.append(&subtitle);
+    page.append(&about_heading);
+    page.append(&about);
+    page.append(&stats);
+    page.append(&open);
+    page.append(&clone);
+    page.append(&on_github);
+    let pane = GithubCatalogPane {
+        title,
+        subtitle,
+        about,
+        stars,
+        watching,
+        forks,
+        open,
+        clone,
+        on_github,
+    };
+    (page, pane)
 }
 
 pub(crate) fn fill_github_catalog_rows(
@@ -624,6 +797,7 @@ pub(crate) fn fill_github_catalog_rows(
         });
         empty.set_visible(true);
         list.set_visible(false);
+        paint_github_catalog_preview(reload, None);
         return;
     }
     empty.set_visible(false);
@@ -640,16 +814,29 @@ pub(crate) fn fill_github_catalog_rows(
             }
         }
     }
+    let mut locals = HashMap::new();
     for repo in &cache {
         let local_path = local_pairs.iter().find_map(|(path, loc)| {
             github::github_picker_is_cloned(repo, std::slice::from_ref(loc)).then(|| path.clone())
         });
+        if let Some(path) = local_path.as_ref() {
+            locals.insert(repo.slug().to_ascii_lowercase(), path.clone());
+        }
         list.append(&library_github_repo_row(reload, repo, local_path));
+    }
+    *reload.github_catalog_locals.borrow_mut() = locals;
+    let keep = reload
+        .github_catalog_selected
+        .borrow()
+        .clone()
+        .or_else(|| cache.first().map(github::GithubRemoteRepo::slug));
+    if let Some(slug) = keep {
+        select_github_catalog_slug(list, &slug);
     }
 }
 
 pub(crate) fn library_github_repo_row(
-    reload: &HistoryReload,
+    _reload: &HistoryReload,
     repo: &github::GithubRemoteRepo,
     local_path: Option<PathBuf>,
 ) -> adw::ActionRow {
@@ -657,7 +844,7 @@ pub(crate) fn library_github_repo_row(
     let row = adw::ActionRow::builder()
         .title(repo.slug())
         .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
-        .activatable(true)
+        .activatable(false)
         .build();
     if let Some(css) = github::github_catalog_row_css(cloned) {
         row.add_css_class(css);
@@ -665,27 +852,238 @@ pub(crate) fn library_github_repo_row(
     let icon = gtk::Image::from_icon_name("github-symbolic");
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
-    let slug = repo.slug();
-    row.connect_activated(clone!(
-        #[strong]
-        reload,
-        move |_| {
-            if let Some(path) = local_path.as_ref() {
-                let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
-                    return;
-                };
-                match library::open_from_library(&grant, path) {
-                    Ok(opened) => load_history(&opened, &reload),
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Could not open repository: {err}"
-                    ))),
-                }
-                return;
-            }
-            confirm_github_clone(&reload, &slug);
-        }
-    ));
     row
+}
+
+fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        if row
+            .downcast_ref::<adw::ActionRow>()
+            .is_some_and(|action| action.title().eq_ignore_ascii_case(slug))
+        {
+            list.select_row(Some(&row));
+            return;
+        }
+        i += 1;
+    }
+    if let Some(row) = list.row_at_index(0) {
+        list.select_row(Some(&row));
+    }
+}
+
+fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
+        *reload.github_catalog_selected.borrow_mut() = None;
+        pane.title.set_text("Select a repository");
+        pane.subtitle.set_text("");
+        pane.about.set_text("No description");
+        pane.about.add_css_class("dim-label");
+        pane.stars.set_text("0");
+        pane.watching.set_text("0");
+        pane.forks.set_text("0");
+        pane.open.set_sensitive(false);
+        pane.clone.set_sensitive(false);
+        pane.on_github.set_sensitive(false);
+        return;
+    };
+    *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
+    let key = slug.to_ascii_lowercase();
+    let local = reload.github_catalog_locals.borrow().get(&key).cloned();
+    let cloned = local.is_some();
+    let private = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .find(|repo| repo.slug().eq_ignore_ascii_case(slug))
+        .is_some_and(|repo| repo.private);
+    pane.title.set_text(slug);
+    pane.subtitle
+        .set_text(&github::github_catalog_row_subtitle(private, cloned));
+    pane.open.set_visible(cloned);
+    pane.open.set_sensitive(cloned);
+    pane.clone.set_visible(!cloned);
+    pane.clone.set_sensitive(!cloned);
+    pane.on_github.set_sensitive(true);
+    if let Some(path) = local.as_ref() {
+        if let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) {
+            if let Some(about) = github::load_repo_about_cache(path, &repo) {
+                reload
+                    .github_catalog_about
+                    .borrow_mut()
+                    .insert(key.clone(), about);
+            }
+        }
+    }
+    if let Some(about) = reload.github_catalog_about.borrow().get(&key).cloned() {
+        paint_github_catalog_about(&pane, &about);
+    } else {
+        pane.about.set_text("No description");
+        pane.about.add_css_class("dim-label");
+        pane.stars.set_text("0");
+        pane.watching.set_text("0");
+        pane.forks.set_text("0");
+    }
+    refresh_github_catalog_about(reload, slug);
+}
+
+fn paint_github_catalog_about(pane: &GithubCatalogPane, about: &github::GithubRepoAbout) {
+    if about.description.is_empty() {
+        pane.about.set_text("No description");
+        pane.about.add_css_class("dim-label");
+    } else {
+        pane.about.set_text(&about.description);
+        pane.about.remove_css_class("dim-label");
+    }
+    pane.stars.set_text(&about.stars.to_string());
+    pane.watching.set_text(&about.watching.to_string());
+    pane.forks.set_text(&about.forks.to_string());
+}
+
+fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
+    if !github::github_get_repo_about_is_allowed(github::GithubNetworkReason::FirstEnter) {
+        return;
+    }
+    let key = slug.to_ascii_lowercase();
+    if reload.github_catalog_about_fetched.borrow().contains(&key) {
+        return;
+    }
+    let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
+        return;
+    };
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        _ => return,
+    };
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let access_token = tokens.access_token;
+    let gen = reload.github_catalog_about_gen.get().saturating_add(1);
+    reload.github_catalog_about_gen.set(gen);
+    reload.github_catalog_about_inflight.set(true);
+    let fetch_slug = slug.to_string();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let result = client.get_repo_about(&transport, &access_token, &repo);
+        let _ = tx.send(result);
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok(result) => {
+                    apply_github_catalog_about(&reload, gen, &fetch_slug, result);
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if gen == reload.github_catalog_about_gen.get() {
+                        reload.github_catalog_about_inflight.set(false);
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_catalog_about(
+    reload: &HistoryReload,
+    gen: u64,
+    slug: &str,
+    result: Result<github::GithubRepoAbout, github::GitHubError>,
+) {
+    if gen != reload.github_catalog_about_gen.get() {
+        return;
+    }
+    reload.github_catalog_about_inflight.set(false);
+    let Ok(about) = result else {
+        return;
+    };
+    let key = slug.to_ascii_lowercase();
+    reload
+        .github_catalog_about_fetched
+        .borrow_mut()
+        .insert(key.clone());
+    if let Some(path) = reload.github_catalog_locals.borrow().get(&key) {
+        if let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) {
+            let _ = github::store_repo_about_cache(path, &repo, &about);
+        }
+    }
+    reload
+        .github_catalog_about
+        .borrow_mut()
+        .insert(key, about.clone());
+    if reload
+        .github_catalog_selected
+        .borrow()
+        .as_deref()
+        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug))
+    {
+        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+            paint_github_catalog_about(&pane, &about);
+        }
+    }
+}
+
+fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
+    let key = slug.to_ascii_lowercase();
+    if reload.github_catalog_locals.borrow().contains_key(&key) {
+        open_github_catalog_local(reload, slug);
+    } else {
+        confirm_github_clone(reload, slug);
+    }
+}
+
+fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
+    let key = slug.to_ascii_lowercase();
+    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
+        return;
+    };
+    let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        return;
+    };
+    match library::open_from_library(&grant, &path) {
+        Ok(opened) => load_history(&opened, reload),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not open repository: {err}"
+        ))),
+    }
+}
+
+fn open_github_catalog_browser(reload: &HistoryReload, slug: &str) {
+    let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
+        return;
+    };
+    match github::github_repo_page_url(&repo) {
+        Ok(uri) => {
+            let parent = overlay_window(&reload.overlay);
+            gtk::UriLauncher::new(&uri).launch(
+                parent.as_ref(),
+                gio::Cancellable::NONE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move |result| {
+                        if let Err(err) = result {
+                            reload.overlay.add_toast(adw::Toast::new(&format!(
+                                "Could not open GitHub: {err}"
+                            )));
+                        }
+                    }
+                ),
+            );
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
 }
 
 pub(crate) fn library_worktree_row(

@@ -176,8 +176,9 @@ pub fn github_list_issues_is_allowed(reason: GithubNetworkReason) -> bool {
     github_list_pulls_is_allowed(reason)
 }
 
-/// Account-page About (`GET /repos/…`) runs on first open of the slide-down
-/// or an explicit Refresh, not tab enter or a timer.
+/// Account-page About (`GET /repos/…`) runs on first open of the slide-down,
+/// first select of a Ctrl+Shift+O catalog row, or an explicit Refresh. Not
+/// tab enter, picker open, or a timer.
 #[must_use]
 pub fn github_get_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(

@@ -255,6 +255,13 @@ pub(crate) struct HistoryReload {
     pub(crate) github_repos_network_ok: Rc<Cell<bool>>,
     pub(crate) github_catalog_list: Rc<RefCell<Option<gtk::ListBox>>>,
     pub(crate) github_catalog_empty: Rc<RefCell<Option<gtk::Label>>>,
+    pub(crate) github_catalog_pane: Rc<RefCell<Option<GithubCatalogPane>>>,
+    pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
+    pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
+    pub(crate) github_catalog_about: Rc<RefCell<HashMap<String, github::GithubRepoAbout>>>,
+    pub(crate) github_catalog_about_fetched: Rc<RefCell<HashSet<String>>>,
+    pub(crate) github_catalog_about_gen: Rc<Cell<u64>>,
+    pub(crate) github_catalog_about_inflight: Rc<Cell<bool>>,
     pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
     pub(crate) github_pulls_loaded: Rc<Cell<bool>>,
     pub(crate) github_pulls_repo: Rc<RefCell<Option<String>>>,
@@ -289,6 +296,20 @@ pub(crate) struct HistoryReload {
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
+}
+
+/// Ctrl+Shift+O catalog marketplace preview (About + Open/Clone).
+#[derive(Clone)]
+pub(crate) struct GithubCatalogPane {
+    pub(crate) title: gtk::Label,
+    pub(crate) subtitle: gtk::Label,
+    pub(crate) about: gtk::Label,
+    pub(crate) stars: gtk::Label,
+    pub(crate) watching: gtk::Label,
+    pub(crate) forks: gtk::Label,
+    pub(crate) open: gtk::Button,
+    pub(crate) clone: gtk::Button,
+    pub(crate) on_github: gtk::Button,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
