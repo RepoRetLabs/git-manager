@@ -1,6 +1,5 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
-use super::*;
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};

@@ -1,7 +1,7 @@
 ---
 title: "warn-hygiene-v1 — order of operations"
 description: Owns the evaluation of git-mgr release unused warnings, locked keep versus cfg(test) classes, kit Domain A/B security check, QA T1–T20, and phased surgical cleanup.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -296,16 +296,16 @@ Defer per-phase implementation detail until that phase is `active`.
 
 ### Active phase brief
 
-### P1
+### P2
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Release `git-mgr` emits 7 unused-import diagnostics. Two are `pub(crate)` re-exports tests use via `super::`. |
-| **Issue** | Noise hides real unused. Blind `cargo fix --bin git-mgr` would break `split_display_lines` tests. |
-| **Fix** | Delete true unused `use` (`align`, `remote` PathBuf, `resolve` if unused, `editor` `MdInline`). Put `#[cfg(test)]` on `git/mod.rs` `split_display_lines` re-export and the named `github/mod.rs` `pub(crate) use` items that tests need. |
-| **Allow** | `src/git/align.rs`, `src/git/remote.rs`, `src/git/resolve.rs`, `src/git/mod.rs`, `src/worktree/editor.rs`, `src/github/mod.rs`; tests those imports satisfy |
-| **Deny** | `#[cfg(test)]` on `refresh_tokens`; deleting deny-list variants; `src/app/window/` layout; certification files |
-| **Exit** | T1–T4, T6–T8, T12. Class I diagnostics gone. |
+| **Current state** | Class I imports are gone. Release `git-mgr` still emits **57** rustc `dead_code` warnings (test-only helpers plus keep-set). |
+| **Issue** | Test-only full walks and copy helpers compile into the bin. Source oracles grep those names in the same leaf. |
+| **Fix** | `#[cfg(test)]` on class **T** items in the **same file**. Do not move files. Update `WINDOW` / `WALK` / `PROCESS` oracles in the same change set only if a grep string would vanish (it should not). |
+| **Allow** | Class T leaves: `src/git/walk.rs`, `src/git/stash.rs`, `src/app/window/files_changes.rs`, `src/app/window/sidebar.rs`, `src/github/{chrome,oauth,repo,about,secret}.rs`, `src/tools/{pane,process}.rs`, `src/worktree/{policy,mgr,workdir}.rs`; matching `*_tests.rs` / `src/git/tests.rs` / `src/github/tests.rs` / oracles |
+| **Deny** | Class K/U: `GithubNetworkReason` deny variants, `github_picker_open_uses_transport`, `StashKeepAll::Newest`, `GitHubError::BadRefreshToken`, `refresh_tokens` / parse_refresh_* / `GitHubClient::{client_id,is_configured,refresh_tokens}`, GTK `account_page` / `stash_wrap`. No `src/lib.rs`. No certification pair. |
+| **Exit** | T1–T4, T9, T11, T13–T15. Class T diagnostics gone; class K may remain. History UI still uses `load_*_page`. |
 
 ---
 
@@ -357,4 +357,5 @@ Rollback: revert the phase commit. P0 is docs-only.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | P1: unused imports gone; cfg(test) re-exports; P2 brief (2026-09-20) |
 | 1.0.0 | P0: classify 64 `git-mgr` release unused warnings; lock I/T/K/U; security and load eval (2026-09-20) |

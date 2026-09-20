@@ -2,7 +2,7 @@
 
 use super::*;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use auth_git2::GitAuthenticator;
 

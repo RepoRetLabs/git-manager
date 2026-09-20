@@ -86,6 +86,7 @@ pub use stash::*;
 pub use status::*;
 pub use walk::*;
 
+#[cfg(test)]
 pub(crate) use align::split_display_lines;
 pub(crate) use conflict::{
     blob_from_index, blob_mode, buffer_index_entry, head_text, index_text, merge_head_oid,

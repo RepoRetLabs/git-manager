@@ -18,7 +18,7 @@ use gtk::prelude::{
 use sourceview5::prelude::*;
 
 use crate::chrome;
-use crate::markdown::{self, MdInline};
+use crate::markdown;
 use crate::pane;
 use crate::settings::{
     self, KEY_SCROLL_SYNC, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,

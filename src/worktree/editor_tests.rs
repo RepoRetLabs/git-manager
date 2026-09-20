@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::*;
+use crate::markdown::MdInline;
 
 #[test]
 fn t29_fence_lang_key_matches_id_name_and_globs() {

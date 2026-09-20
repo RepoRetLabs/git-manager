@@ -1,7 +1,5 @@
 //! Local git2 leaf. Shared types live in `mod.rs` unless noted.
 
-use super::*;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlignKind {
     Removed,

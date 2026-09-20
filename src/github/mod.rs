@@ -56,11 +56,15 @@ pub use secret::*;
 pub(crate) use chrome::{
     github_numbered_item_ok, github_path_segment, github_query_page_url, looks_like_oauth_token,
 };
+#[cfg(test)]
+pub(crate) use oauth::github_user_agent;
 pub(crate) use oauth::{
-    github_user_agent, json_array, json_object, optional_string, parse_token_set, require_bool,
-    require_string, require_u64, sanitize_error_text,
+    json_array, json_object, optional_string, parse_token_set, require_bool, require_string,
+    require_u64, sanitize_error_text,
 };
-pub(crate) use repo::{github_viewer_private_repos_body, parse_user_repo_value};
+#[cfg(test)]
+pub(crate) use repo::github_viewer_private_repos_body;
+pub(crate) use repo::parse_user_repo_value;
 
 /// Exact `verification_uri` GitHub must return. Any other URI is a protocol error.
 pub const ALLOWED_VERIFICATION_URI: &str = "https://github.com/login/device";
