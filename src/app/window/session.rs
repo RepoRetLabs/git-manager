@@ -282,6 +282,7 @@ pub(crate) struct GitHubHomePane {
     pub(crate) sidebar: gtk::Box,
     /// GitHub-tab username slide-down (sign-in identity). Later features land here.
     pub(crate) account_page: gtk::Box,
+    pub(crate) account_scroll: gtk::ScrolledWindow,
     pub(crate) account_logo: gtk::Image,
     pub(crate) publish_push: gtk::Button,
     pub(crate) publish_progress: gtk::ProgressBar,

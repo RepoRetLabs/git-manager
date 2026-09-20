@@ -6,7 +6,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, EditableExt, WidgetExt};
+use gtk::prelude::{ButtonExt, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -135,6 +135,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .hexpand(true)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .xalign(0.0)
         .selectable(true)
         .css_classes(["change-github-about", "dim-label"])
@@ -153,14 +154,13 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let about_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
     about_box.set_halign(gtk::Align::Fill);
     about_box.set_hexpand(true);
-    about_box.set_width_request(280);
     about_box.add_css_class("change-github-about-box");
     about_box.set_visible(false);
     about_box.append(&about_header);
     about_box.append(&about_text);
     about_box.append(&about_stats);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    account_actions.set_halign(gtk::Align::Center);
+    account_actions.set_halign(gtk::Align::Fill);
     account_actions.set_valign(gtk::Align::Start);
     account_actions.set_hexpand(true);
     account_actions.append(&about_box);
@@ -179,6 +179,15 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.add_css_class("github-account-page");
     account_page.append(&account_logo);
     account_page.append(&account_actions);
+    let account_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .hexpand(true)
+        .vexpand(true)
+        .propagate_natural_width(false)
+        .css_classes(["github-account-scroll"])
+        .child(&account_page)
+        .build();
     let login_label = gtk::Label::builder()
         .halign(gtk::Align::Start)
         .wrap(true)
@@ -287,6 +296,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         content,
         sidebar,
         account_page,
+        account_scroll,
         account_logo,
         publish_push,
         publish_progress,
@@ -605,6 +615,46 @@ pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::Githu
     }
 }
 
+const ABOUT_EDIT_PREF_WIDTH: i32 = 520;
+const ABOUT_EDIT_PREF_HEIGHT: i32 = 280;
+const ABOUT_EDIT_MIN_HEIGHT: i32 = 160;
+const ABOUT_EDIT_MARGIN: i32 = 48;
+const ABOUT_EDIT_FALLBACK_WIDTH: i32 = 800;
+const ABOUT_EDIT_FALLBACK_HEIGHT: i32 = 600;
+
+/// Preferred About editor width, never larger than the window minus a margin.
+#[must_use]
+pub(crate) fn github_about_edit_width(window_width: i32) -> i32 {
+    ABOUT_EDIT_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
+}
+
+/// Text view grows with the description until this cap (window minus a margin).
+#[must_use]
+pub(crate) fn github_about_edit_view_max_height(window_height: i32) -> i32 {
+    let inner = window_height.saturating_sub(ABOUT_EDIT_MARGIN).max(1);
+    ABOUT_EDIT_PREF_HEIGHT.min(inner).max(ABOUT_EDIT_MIN_HEIGHT)
+}
+
+fn github_about_edit_host_size(overlay: &adw::ToastOverlay) -> (i32, i32) {
+    let Some(win) = overlay_window(overlay) else {
+        return (ABOUT_EDIT_FALLBACK_WIDTH, ABOUT_EDIT_FALLBACK_HEIGHT);
+    };
+    let width = win.width();
+    let height = win.height();
+    (
+        if width > 0 {
+            width
+        } else {
+            ABOUT_EDIT_FALLBACK_WIDTH
+        },
+        if height > 0 {
+            height
+        } else {
+            ABOUT_EDIT_FALLBACK_HEIGHT
+        },
+    )
+}
+
 pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
     if github::github_mode_enter_uses_transport() {
         return;
@@ -624,18 +674,44 @@ pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
         .as_ref()
         .map(|about| about.description.clone())
         .unwrap_or_default();
-    let description_row = adw::EntryRow::builder().title("About").build();
-    description_row.set_text(&current);
-    let fields = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+    let (host_w, host_h) = github_about_edit_host_size(&reload.overlay);
+    let width = github_about_edit_width(host_w);
+    let view_max = github_about_edit_view_max_height(host_h);
+    let about_view = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .hexpand(true)
+        .vexpand(true)
+        .top_margin(8)
+        .bottom_margin(8)
+        .left_margin(8)
+        .right_margin(8)
+        .css_classes(["change-github-about-edit-view"])
         .build();
-    fields.append(&description_row);
+    about_view.update_property(&[gtk::accessible::Property::Label("About")]);
+    about_view.buffer().set_text(&current);
+    let about_ph = composer_placeholder("Tell people about this repository");
+    let about_host = composer_field_overlay(&about_view, &about_ph);
+    bind_composer_placeholder(&about_view, &about_ph);
+    let about_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .propagate_natural_width(true)
+        .min_content_height(ABOUT_EDIT_MIN_HEIGHT)
+        .max_content_height(view_max)
+        .hexpand(true)
+        .vexpand(true)
+        .css_classes(["card", "change-github-about-edit-scroll"])
+        .child(&about_host)
+        .build();
     let dialog = adw::AlertDialog::builder()
         .heading("Edit About")
         .body("This updates the GitHub repository description.")
+        .content_width(width)
+        .follows_content_size(true)
         .build();
-    dialog.set_extra_child(Some(&fields));
+    dialog.set_extra_child(Some(&about_scroll));
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("save", "Save");
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -647,12 +723,12 @@ pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
             #[strong]
             reload,
             #[strong]
-            description_row,
+            about_view,
             move |_, response| {
                 if response != "save" {
                     return;
                 }
-                commit_github_about(&reload, description_row.text().as_str());
+                commit_github_about(&reload, &composer_buffer_text(&about_view));
             }
         ),
     );
@@ -1731,5 +1807,30 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod about_edit_size_tests {
+    use super::{
+        github_about_edit_view_max_height, github_about_edit_width, ABOUT_EDIT_MARGIN,
+        ABOUT_EDIT_MIN_HEIGHT, ABOUT_EDIT_PREF_HEIGHT, ABOUT_EDIT_PREF_WIDTH,
+    };
+
+    #[test]
+    fn about_edit_width_follows_window_and_caps() {
+        assert_eq!(github_about_edit_width(2000), ABOUT_EDIT_PREF_WIDTH);
+        assert_eq!(github_about_edit_width(400), 400 - ABOUT_EDIT_MARGIN);
+        assert_eq!(github_about_edit_width(10), 1);
+    }
+
+    #[test]
+    fn about_edit_view_height_grows_within_window() {
+        assert_eq!(
+            github_about_edit_view_max_height(2000),
+            ABOUT_EDIT_PREF_HEIGHT
+        );
+        assert!(github_about_edit_view_max_height(180) >= ABOUT_EDIT_MIN_HEIGHT);
+        assert_eq!(github_about_edit_view_max_height(10), ABOUT_EDIT_MIN_HEIGHT);
     }
 }

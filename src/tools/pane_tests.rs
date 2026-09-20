@@ -1391,6 +1391,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("label(\"About\")"));
     assert!(WINDOW.contains("document-edit-symbolic"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
+    assert!(WINDOW.contains("fn github_about_edit_width"));
+    assert!(WINDOW.contains("fn github_about_edit_view_max_height"));
+    assert!(WINDOW.contains("propagate_natural_height(true)"));
+    assert!(WINDOW.contains("change-github-about-edit-view"));
+    assert!(WINDOW.contains("NaturalWrapMode::None"));
+    assert!(WINDOW.contains("account_scroll"));
+    assert!(!WINDOW.contains("about_box.set_width_request(280)"));
+    assert!(WINDOW.contains(".add_named(&github_home.account_scroll"));
     assert!(WINDOW.contains("github_stat_column(\"Stars\")"));
     assert!(WINDOW.contains("github_stat_column(\"Watching\")"));
     assert!(WINDOW.contains("github_stat_column(\"Forks\")"));
@@ -1398,10 +1406,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn commit_github_about"));
     assert!(WINDOW.contains("github_get_repo_about_is_allowed"));
     assert!(WINDOW.contains("GithubNetworkReason::UserConfirm"));
-    assert!(!WINDOW.contains("change-github-about-view"));
+    assert!(!WINDOW.contains("css_classes([\"change-github-about-view\"])"));
     assert!(CSS.contains("-gtk-icon-size: 64px"));
     assert!(CSS.contains("box.github-account-page"));
-    assert!(!CSS.contains("scrolledwindow.change-github-about"));
+    assert!(CSS.contains("scrolledwindow.github-account-scroll"));
+    assert!(CSS.contains("label.change-github-about"));
+    assert!(CSS.contains("min-width: 0"));
+    assert!(CSS.contains("scrolledwindow.change-github-about-edit-scroll"));
+    assert!(!CSS.contains("scrolledwindow.change-github-about {"));
     let mark = CSS
         .find("image.change-github-mark {")
         .expect("change-github-mark rule");

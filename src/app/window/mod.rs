@@ -244,7 +244,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let changes = build_changes_pane(&scrolled, &changes_pending);
     changes
         .stash_files_stack
-        .add_named(&github_home.account_page, Some("github"));
+        .add_named(&github_home.account_scroll, Some("github"));
     let conflicts = build_conflicts_pane();
     let sidebar_stack = gtk::Stack::new();
     sidebar_stack.add_named(&changes.lists, Some("changes"));
