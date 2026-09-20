@@ -321,7 +321,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) clone: gtk::Button,
     pub(crate) on_github: gtk::Button,
     pub(crate) refresh: gtk::Button,
-    pub(crate) refresh_bar: gtk::ProgressBar,
+    pub(crate) refresh_spin: gtk::Spinner,
+    pub(crate) refresh_label: gtk::Label,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.
