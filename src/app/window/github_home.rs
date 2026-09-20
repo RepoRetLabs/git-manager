@@ -1673,6 +1673,9 @@ fn apply_github_create_name_status(
         name_icon,
         github::github_publish_name_mark(status, remote_taken),
     );
+    name_icon.set_tooltip_text(
+        github::github_publish_name_taken_tooltip(status, remote_taken, name.as_str()).as_deref(),
+    );
     name_spin.set_visible(waiting || pending);
     if waiting || pending {
         name_spin.start();
@@ -1685,13 +1688,8 @@ fn apply_github_create_name_status(
             name_hint.set_visible(true);
         }
         None => {
-            if remote_taken == Some(true) {
-                name_hint.set_text(&github::github_publish_name_taken_copy(name.as_str()));
-                name_hint.set_visible(true);
-            } else {
-                name_hint.set_text("");
-                name_hint.set_visible(false);
-            }
+            name_hint.set_text("");
+            name_hint.set_visible(false);
         }
     }
 }

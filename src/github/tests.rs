@@ -1798,8 +1798,21 @@ fn t15_cached_login_name_disables_create_until_renamed() {
         GithubPublishNameStatus::Available
     );
     assert_eq!(
-        github_publish_name_status_copy(GithubPublishNameStatus::Taken, "app").as_deref(),
+        github_publish_name_status_copy(GithubPublishNameStatus::Taken, "app"),
+        None
+    );
+    assert_eq!(
+        github_publish_name_taken_tooltip(GithubPublishNameStatus::Taken, None, "app").as_deref(),
         Some("A repository named app already exists.")
+    );
+    assert_eq!(
+        github_publish_name_taken_tooltip(GithubPublishNameStatus::Available, Some(true), "app")
+            .as_deref(),
+        Some("A repository named app already exists.")
+    );
+    assert_eq!(
+        github_publish_name_taken_tooltip(GithubPublishNameStatus::Available, Some(false), "app-2"),
+        None
     );
     assert_eq!(
         github_publish_name_status_copy(GithubPublishNameStatus::Available, "app-2"),

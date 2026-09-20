@@ -614,19 +614,32 @@ pub fn github_publish_name_status(
     }
 }
 
-/// Caption under Name. `None` when the name is usable.
+/// Caption under Name. Duplicate names use the icon tooltip, not this caption.
 #[must_use]
 pub fn github_publish_name_status_copy(
     status: GithubPublishNameStatus,
-    name: &str,
+    _name: &str,
 ) -> Option<String> {
     match status {
         GithubPublishNameStatus::Empty => Some("Enter a repository name.".to_string()),
         GithubPublishNameStatus::Invalid => {
             Some("Use letters, numbers, '.', '-', or '_'.".to_string())
         }
-        GithubPublishNameStatus::Taken => Some(github_publish_name_taken_copy(name)),
-        GithubPublishNameStatus::Available => None,
+        GithubPublishNameStatus::Taken | GithubPublishNameStatus::Available => None,
+    }
+}
+
+/// Tooltip on the Name suffix when the name is already used.
+#[must_use]
+pub fn github_publish_name_taken_tooltip(
+    status: GithubPublishNameStatus,
+    remote_taken: Option<bool>,
+    name: &str,
+) -> Option<String> {
+    if status == GithubPublishNameStatus::Taken || remote_taken == Some(true) {
+        Some(github_publish_name_taken_copy(name))
+    } else {
+        None
     }
 }
 
