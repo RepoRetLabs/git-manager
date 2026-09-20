@@ -3,6 +3,7 @@
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use auth_git2::GitAuthenticator;
 
@@ -304,7 +305,65 @@ pub fn init_repository(path: &Path, name: &str, email: &str) -> Result<PathBuf, 
 /// Clone `url` into `dest` using `auth-git2`. Does not write a GitHub OAuth
 /// token into the remote URL. Refuses an existing dest. Checkout disables
 /// smudge/clean filters.
+#[allow(dead_code)] // tests call this wrapper
 pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> {
+    clone_repository_with_progress(url, dest, None)
+}
+
+/// Object or checkout counts for one clone progress tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CloneProgress {
+    pub current: usize,
+    pub total: usize,
+}
+
+/// Fraction for a clone progress bar. `0` total stays `0.0` (pulse instead).
+#[must_use]
+pub fn clone_progress_fraction(progress: CloneProgress) -> f64 {
+    if progress.total == 0 {
+        0.0
+    } else {
+        (progress.current as f64 / progress.total as f64).clamp(0.0, 1.0)
+    }
+}
+
+#[must_use]
+pub fn clone_progress_copy(progress: CloneProgress) -> String {
+    if progress.total == 0 {
+        "Cloning…".to_string()
+    } else {
+        format!("Cloning {}/{}", progress.current, progress.total)
+    }
+}
+
+/// Remaining-time caption from elapsed time and completed fraction.
+#[must_use]
+pub fn clone_eta_copy(elapsed: Duration, fraction: f64) -> String {
+    if !fraction.is_finite() || fraction < 0.02 {
+        return "Estimating time…".to_string();
+    }
+    let remaining = elapsed.as_secs_f64() * (1.0 - fraction) / fraction;
+    let secs = remaining.max(0.0).round() as u64;
+    if secs < 5 {
+        "About a few seconds left".to_string()
+    } else if secs < 60 {
+        format!("About {secs} seconds left")
+    } else {
+        let minutes = secs.div_ceil(60);
+        if minutes == 1 {
+            "About 1 minute left".to_string()
+        } else {
+            format!("About {minutes} minutes left")
+        }
+    }
+}
+
+/// Same as [`clone_repository`], reporting object/checkout counts when `progress` is set.
+pub fn clone_repository_with_progress(
+    url: &str,
+    dest: &Path,
+    progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+) -> Result<PathBuf, git2::Error> {
     if url.is_empty() {
         return Err(git2::Error::from_str("clone URL is empty"));
     }
@@ -317,10 +376,26 @@ pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> 
     let mut fetch_options = git2::FetchOptions::new();
     let mut remote_callbacks = git2::RemoteCallbacks::new();
     remote_callbacks.credentials(auth.credentials(&git_config));
+    if let Some(tx) = progress {
+        let fetch_tx = tx.clone();
+        remote_callbacks.transfer_progress(move |stats| {
+            let _ = fetch_tx.send(CloneProgress {
+                current: stats.received_objects(),
+                total: stats.total_objects(),
+            });
+            true
+        });
+    }
     fetch_options.remote_callbacks(remote_callbacks);
     repo_builder.fetch_options(fetch_options);
     let mut checkout = git2::build::CheckoutBuilder::new();
     checkout.disable_filters(true);
+    if let Some(tx) = progress {
+        let checkout_tx = tx.clone();
+        checkout.progress(move |_path, current, total| {
+            let _ = checkout_tx.send(CloneProgress { current, total });
+        });
+    }
     repo_builder.with_checkout(checkout);
     match repo_builder.clone(url, dest) {
         Ok(_) => Ok(dest.to_path_buf()),

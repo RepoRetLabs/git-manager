@@ -714,6 +714,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_repos_inflight: Rc::new(Cell::new(false)),
         github_repos_fetch_gen: Rc::new(Cell::new(0)),
         github_repos_network_ok: Rc::new(Cell::new(false)),
+        github_clone_inflight: Rc::new(Cell::new(false)),
         github_catalog_list: Rc::new(RefCell::new(None)),
         github_catalog_empty: Rc::new(RefCell::new(None)),
         github_catalog_pane: Rc::new(RefCell::new(None)),

@@ -1399,6 +1399,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(!WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
+    assert!(WINDOW.contains("github_clone_confirm_body"));
+    assert!(WINDOW.contains("clone_repository_with_progress"));
+    assert!(WINDOW.contains("clone_eta_copy"));
+    assert!(!WINDOW.contains("This uses Git credentials"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));
     assert!(WINDOW.contains("!widget.has_css_class(\"library-github-catalog\")"));

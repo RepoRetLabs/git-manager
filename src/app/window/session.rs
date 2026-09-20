@@ -253,6 +253,7 @@ pub(crate) struct HistoryReload {
     pub(crate) github_repos_inflight: Rc<Cell<bool>>,
     pub(crate) github_repos_fetch_gen: Rc<Cell<u64>>,
     pub(crate) github_repos_network_ok: Rc<Cell<bool>>,
+    pub(crate) github_clone_inflight: Rc<Cell<bool>>,
     pub(crate) github_catalog_list: Rc<RefCell<Option<gtk::ListBox>>>,
     pub(crate) github_catalog_empty: Rc<RefCell<Option<gtk::Label>>>,
     pub(crate) github_catalog_pane: Rc<RefCell<Option<GithubCatalogPane>>>,

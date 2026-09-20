@@ -295,6 +295,12 @@ pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
     }
 }
 
+/// Clone confirm body. Destination only; no credentials copy.
+#[must_use]
+pub fn github_clone_confirm_body(dest_display: &str) -> String {
+    format!("This will clone a copy into {dest_display}.")
+}
+
 /// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
 #[cfg(test)]
 #[must_use]

@@ -2025,6 +2025,46 @@ fn clone_repository_from_file_url() {
 }
 
 #[test]
+fn clone_progress_fraction_and_eta_copy() {
+    assert_eq!(
+        clone_progress_fraction(CloneProgress {
+            current: 0,
+            total: 0
+        }),
+        0.0
+    );
+    assert_eq!(
+        clone_progress_fraction(CloneProgress {
+            current: 25,
+            total: 100
+        }),
+        0.25
+    );
+    assert_eq!(
+        clone_progress_copy(CloneProgress {
+            current: 0,
+            total: 0
+        }),
+        "Cloning…"
+    );
+    assert_eq!(
+        clone_progress_copy(CloneProgress {
+            current: 2,
+            total: 10
+        }),
+        "Cloning 2/10"
+    );
+    assert_eq!(
+        clone_eta_copy(std::time::Duration::from_secs(1), 0.0),
+        "Estimating time…"
+    );
+    assert_eq!(
+        clone_eta_copy(std::time::Duration::from_secs(10), 0.5),
+        "About 10 seconds left"
+    );
+}
+
+#[test]
 fn add_origin_refuses_existing_and_userinfo() {
     let tmp = tempfile::tempdir().expect("tmp");
     drop(init_repo(tmp.path()));

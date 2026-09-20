@@ -3,8 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::gio;
@@ -1665,10 +1666,9 @@ pub(crate) fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
     };
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Clone {}?", repo.slug()))
-        .body(format!(
-            "Clone into {}. This uses Git credentials, not the GitHub sign-in token.",
-            recents::display_path(&dest)
-        ))
+        .body(github::github_clone_confirm_body(&recents::display_path(
+            &dest,
+        )))
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("clone", "Clone");
@@ -1684,30 +1684,155 @@ pub(crate) fn confirm_github_clone(reload: &HistoryReload, slug: &str) {
                 if response != "clone" {
                     return;
                 }
-                do_github_clone(&reload, &url, &dest);
+                do_github_clone(&reload, &repo.slug(), &url, &dest);
             }
         ),
     );
     dialog.present(Some(&reload.overlay));
 }
 
-pub(crate) fn do_github_clone(reload: &HistoryReload, url: &str, dest: &Path) {
+pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, dest: &Path) {
     if !github::github_clone_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    match git::clone_repository(url, dest) {
-        Ok(path) => {
-            fill_library(reload);
-            load_history(&path, reload);
-            reload.overlay.add_toast(adw::Toast::new(&format!(
-                "Cloned {}",
-                recents::basename_label(&path)
-            )));
-        }
-        Err(err) => reload
+    if reload.github_clone_inflight.get() {
+        reload
             .overlay
-            .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
+            .add_toast(adw::Toast::new("A clone is already in progress."));
+        return;
     }
+    reload.github_clone_inflight.set(true);
+    let bar = gtk::ProgressBar::builder()
+        .show_text(true)
+        .text("Cloning…")
+        .hexpand(true)
+        .build();
+    bar.update_property(&[gtk::accessible::Property::Label("Clone progress")]);
+    let progress = adw::AlertDialog::builder()
+        .heading(format!("Cloning {slug}"))
+        .body(github::github_clone_confirm_body(&recents::display_path(
+            dest,
+        )))
+        .build();
+    progress.set_extra_child(Some(&bar));
+    progress.set_can_close(false);
+    progress.present(Some(&reload.overlay));
+    let url = url.to_string();
+    let dest = dest.to_path_buf();
+    let (tick_tx, tick_rx) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = git::clone_repository_with_progress(&url, &dest, Some(&tick_tx))
+            .map_err(|err| err.to_string());
+        let _ = done_tx.send(result);
+    });
+    let started = Rc::new(Cell::new(None::<Instant>));
+    let determinate = Rc::new(Cell::new(false));
+    let pulse = Rc::new(RefCell::new(None::<glib::SourceId>));
+    let pulse_id = glib::timeout_add_local(
+        Duration::from_millis(100),
+        clone!(
+            #[strong]
+            bar,
+            #[strong]
+            determinate,
+            move || {
+                if !determinate.get() {
+                    bar.pulse();
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    *pulse.borrow_mut() = Some(pulse_id);
+    let tick_rx = RefCell::new(tick_rx);
+    let done_rx = RefCell::new(done_rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            bar,
+            #[strong]
+            progress,
+            #[strong]
+            started,
+            #[strong]
+            determinate,
+            #[strong]
+            pulse,
+            move || {
+                while let Ok(tick) = tick_rx.borrow_mut().try_recv() {
+                    apply_clone_progress(&bar, &started, &determinate, tick);
+                }
+                match done_rx.borrow_mut().try_recv() {
+                    Ok(result) => {
+                        if let Some(id) = pulse.borrow_mut().take() {
+                            id.remove();
+                        }
+                        progress.set_can_close(true);
+                        progress.close();
+                        reload.github_clone_inflight.set(false);
+                        match result {
+                            Ok(path) => {
+                                fill_library(&reload);
+                                load_history(&path, &reload);
+                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Cloned {}",
+                                    recents::basename_label(&path)
+                                )));
+                            }
+                            Err(err) => reload
+                                .overlay
+                                .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
+                        }
+                        glib::ControlFlow::Break
+                    }
+                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        if let Some(id) = pulse.borrow_mut().take() {
+                            id.remove();
+                        }
+                        progress.set_can_close(true);
+                        progress.close();
+                        reload.github_clone_inflight.set(false);
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Could not clone: the clone worker stopped.",
+                        ));
+                        glib::ControlFlow::Break
+                    }
+                }
+            }
+        ),
+    );
+}
+
+fn apply_clone_progress(
+    bar: &gtk::ProgressBar,
+    started: &Rc<Cell<Option<Instant>>>,
+    determinate: &Rc<Cell<bool>>,
+    tick: git::CloneProgress,
+) {
+    if started.get().is_none() {
+        started.set(Some(Instant::now()));
+    }
+    let fraction = git::clone_progress_fraction(tick);
+    let mut text = git::clone_progress_copy(tick);
+    if fraction > 0.0 {
+        determinate.set(true);
+        bar.set_fraction(fraction);
+        if let Some(start) = started.get() {
+            text = format!(
+                "{text} · {}",
+                git::clone_eta_copy(start.elapsed(), fraction)
+            );
+        }
+    } else {
+        bar.set_text(Some(&text));
+        return;
+    }
+    bar.set_text(Some(&text));
 }
 
 pub(crate) fn github_open_has_origin(reload: &HistoryReload) -> bool {

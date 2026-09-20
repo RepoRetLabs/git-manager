@@ -1315,6 +1315,14 @@ fn t10_catalog_row_copy_open_vs_clone() {
 }
 
 #[test]
+fn github_clone_confirm_body_is_dest_only() {
+    let body = github_clone_confirm_body("~/code/app");
+    assert_eq!(body, "This will clone a copy into ~/code/app.");
+    assert!(!body.to_ascii_lowercase().contains("token"));
+    assert!(!body.to_ascii_lowercase().contains("credential"));
+}
+
+#[test]
 fn t10_picker_clone_is_user_confirm() {
     assert!(github_clone_is_allowed(GithubNetworkReason::UserConfirm));
     assert!(!github_clone_is_allowed(GithubNetworkReason::PickerOpen));
