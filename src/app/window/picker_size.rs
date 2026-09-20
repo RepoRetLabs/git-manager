@@ -1418,6 +1418,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         "successful clone must not rebuild the catalog list: {finish_body}"
     );
     assert!(WINDOW.contains("gtk::gdk::Key::Return"));
+    assert!(WINDOW.contains("fn catalog_list_nudge"));
+    assert!(WINDOW.contains("gtk::gdk::Key::Up"));
+    assert!(WINDOW.contains("PropagationPhase::Capture"));
     assert!(!WINDOW.contains("This uses Git credentials"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));

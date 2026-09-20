@@ -11,7 +11,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, Cast, EditableExt, ObjectExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, EditableExt, EventControllerExt, ObjectExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -630,12 +630,16 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         }
     ));
     let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     keys.connect_key_pressed(clone!(
         #[strong]
         reload,
         #[strong]
         list,
         move |_, key, _, _| {
+            if catalog_list_nudge(&list, key) {
+                return glib::Propagation::Stop;
+            }
             if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
                 return glib::Propagation::Proceed;
             }
@@ -649,8 +653,9 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             glib::Propagation::Stop
         }
     ));
-    list.add_controller(keys);
+    dialog.add_controller(keys);
     list.set_can_focus(true);
+    scroll.set_can_focus(false);
     *reload.github_catalog_list.borrow_mut() = Some(list.clone());
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
@@ -669,7 +674,40 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         }
     ));
     dialog.present(Some(&reload.overlay));
-    list.grab_focus();
+    glib::idle_add_local_once(clone!(
+        #[strong]
+        list,
+        move || {
+            list.grab_focus();
+        }
+    ));
+}
+
+fn catalog_list_nudge(list: &gtk::ListBox, key: gtk::gdk::Key) -> bool {
+    let delta = match key {
+        gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => -1,
+        gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => 1,
+        gtk::gdk::Key::Page_Up => -8,
+        gtk::gdk::Key::Page_Down => 8,
+        gtk::gdk::Key::Home => i32::MIN / 2,
+        gtk::gdk::Key::End => i32::MAX / 2,
+        _ => return false,
+    };
+    let mut count = 0;
+    while list.row_at_index(count).is_some() {
+        count += 1;
+    }
+    if count == 0 {
+        return false;
+    }
+    let current = list.selected_row().map(|row| row.index()).unwrap_or(0);
+    let next = (current + delta).clamp(0, count - 1);
+    let Some(row) = list.row_at_index(next) else {
+        return false;
+    };
+    list.select_row(Some(&row));
+    row.grab_focus();
+    true
 }
 
 fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
