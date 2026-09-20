@@ -1175,6 +1175,10 @@ fn primary_menu_open_repository_toggles_list() {
     assert!(WINDOW.contains("\"_Open Repository\""));
     assert!(WINDOW.contains("\"win.open-repository-list\""));
     assert!(WINDOW.contains("\"<Control>o\""));
+    assert!(WINDOW.contains("\"win.github-catalog\""));
+    assert!(WINDOW.contains("\"<Control><Shift>o\""));
+    assert!(WINDOW.contains("github::AccountChrome::CATALOG_LABEL"));
+    assert!(!WINDOW.contains("signed_in_label(&login)"));
     assert!(!WINDOW.contains("_Open Repository…"));
     assert!(!WINDOW.contains("_Close Repository"));
     assert!(!WINDOW.contains("Some(\"_Fetch\")"));
@@ -1187,6 +1191,8 @@ fn primary_menu_open_repository_toggles_list() {
 #[test]
 fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
     const CHROME: &str = include_str!("../app/chrome.rs");
+    assert!(CHROME.contains("GitHub repositories"));
+    assert!(CHROME.contains("<Ctrl><Shift>o"));
     assert!(CHROME.contains("New file"));
     assert!(CHROME.contains("<Ctrl>n"));
     assert!(CHROME.contains("New folder"));

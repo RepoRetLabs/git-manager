@@ -118,10 +118,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let library_github_button = gtk::Button::builder()
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
+        .action_name("win.github-catalog")
         .css_classes(["file-versions-text", "library-github-catalog"])
         .build();
     library_github_button.set_child(Some(&library_github_content));
-    library_github_button.set_tooltip_text(Some("GitHub repositories"));
+    library_github_button.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+        "GitHub repositories",
+        "<Control><Shift>o",
+    )));
     library_github_button
         .update_property(&[gtk::accessible::Property::Label("GitHub repositories")]);
     library_github_button.set_visible(false);
@@ -526,6 +530,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let show_github = gio::SimpleAction::new("show-github", None);
     show_github.set_enabled(false);
     // Parked GitHub-section action (nav-v1). Kept so GitHubHomePane buttons stay wired.
+    let github_catalog = gio::SimpleAction::new("github-catalog", None);
+    github_catalog.set_enabled(false);
     let github_open_repo = gio::SimpleAction::new("github-open-repo", None);
     github_open_repo.set_enabled(false);
     let github_compare = gio::SimpleAction::new("github-compare", None);
@@ -697,6 +703,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_github_tab: session::new_disabled_action("show-github-tab"),
         show_history_tab: session::new_disabled_action("show-history-tab"),
         show_github_account: session::new_disabled_action("show-github-account"),
+        github_catalog: github_catalog.clone(),
         github_open_repo: github_open_repo.clone(),
         github_compare: github_compare.clone(),
         github_new_pr: github_new_pr.clone(),

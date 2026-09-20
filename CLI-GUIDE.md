@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.149"
+version: "0.1.150"
 status: current
 audience:
   - developers
@@ -109,6 +109,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
+| **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
 | **Open Repository** | No | Same as **Ctrl+O**: toggle the HeaderBar repository list |
 | **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
 
@@ -119,6 +120,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Files / GitHub / History tab |
 | Ctrl+Shift+G | GitHub tab and signed-in account slide-down |
 | Ctrl+O | Toggle repository list |
+| Ctrl+Shift+O | GitHub repositories catalog (signed in) |
 | F9 / Ctrl+[ | Toggle left sidebar |
 | F4 / Ctrl+] | Toggle Tools pane |
 | Ctrl+Shift+} | Open Tools maximized / restore half width |
@@ -143,6 +145,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.150 | Ctrl+Shift+O / primary menu GitHub opens the catalog; replaces Signed in as (2026-09-20) |
 | 0.1.149 | Ctrl+O highlights the first repository so Enter opens it (2026-09-20) |
 | 0.1.148 | Ctrl+O GitHub catalog paints `.git-mgr/github/repos.json` then lists off the UI thread (2026-09-20) |
 | 0.1.147 | Ctrl+O GitHub mark sits left of status; row cache is `.git-mgr/library.json` (2026-09-20) |

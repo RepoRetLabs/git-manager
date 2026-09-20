@@ -1385,6 +1385,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("icon_name(\"github-symbolic\")"));
     assert!(WINDOW.contains("label(\"GitHub\")"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
+    assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
     assert!(!WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));

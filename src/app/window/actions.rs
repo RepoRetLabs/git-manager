@@ -10,6 +10,7 @@ use gtk::glib::clone;
 use gtk::prelude::{Cast, WidgetExt};
 
 use super::*;
+use crate::chrome;
 use crate::github::{self};
 use crate::settings::{self};
 
@@ -92,9 +93,12 @@ pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Setting
                 Some("win.github-sign-in"),
             );
         }
-        github::AccountChrome::SignedIn { login } => {
-            let label = github::AccountChrome::signed_in_label(&login).replace('_', "__");
-            menu.append_item(&gio::MenuItem::new(Some(&label), None));
+        github::AccountChrome::SignedIn { .. } => {
+            menu.append_item(&chrome::accel_item(
+                &format!("_{}", github::AccountChrome::CATALOG_LABEL),
+                "win.github-catalog",
+                "<Control><Shift>o",
+            ));
             menu.append(
                 Some(&format!("_{}", github::AccountChrome::SIGN_OUT_LABEL)),
                 Some("win.github-sign-out"),

@@ -423,10 +423,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             confirm_github_clone(&reload, action.title().as_str());
         }
     ));
-    reload.library_github_button.connect_clicked(clone!(
+    reload.github_catalog.connect_activate(clone!(
         #[strong]
         reload,
-        move |_| present_github_catalog(&reload)
+        move |_, _| present_github_catalog(&reload)
     ));
     reload.changes.subject.buffer().connect_changed(clone!(
         #[strong]
@@ -861,6 +861,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.show_github_tab);
     window.add_action(&reload.show_history_tab);
     window.add_action(&reload.show_github_account);
+    window.add_action(&reload.github_catalog);
     window.add_action(&reload.github_open_repo);
     window.add_action(&reload.github_compare);
     window.add_action(&reload.github_new_pr);

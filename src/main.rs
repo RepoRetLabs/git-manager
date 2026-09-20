@@ -70,6 +70,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.tree-new-file", &["<Control>n"]);
     app.set_accels_for_action("win.tree-new-folder", &["<Control><Shift>n"]);
     app.set_accels_for_action("win.open-repository-list", &["<Control>o"]);
+    app.set_accels_for_action("win.github-catalog", &["<Control><Shift>o"]);
     app.set_accels_for_action("win.show-files-tab", &["<Control>1"]);
     app.set_accels_for_action("win.show-github-tab", &["<Control>2"]);
     app.set_accels_for_action("win.show-history-tab", &["<Control>3"]);

@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.87"
+version: "1.0.88"
 status: current
 audience:
   - developers
@@ -26,7 +26,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 |------|----------|
 | `mod.rs` | `present` / `spawn_window`; `WINDOW_ORACLE` concat for tests |
 | `session.rs` | `HistoryReload` and pane structs; disabled window-action helper (`toggle-tools-expanded`) |
-| `actions.rs` | Open, toast, fullscreen actions |
+| `actions.rs` | Open, toast, fullscreen actions; primary-menu GitHub catalog (Ctrl+Shift+O) replaces Signed in as … |
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm; restore subject/comment after undo |
 | `sidebar.rs` | Files \| GitHub \| History tab row and stack |
 | `files_tree.rs` | Files-tab tree GTK (open, keys, drop; visiting/open folder icons); per-repo view snapshot; switching worktree (Ctrl+O) closes the GitHub account slide-down and Stashed files so GitHub shows Unstaged/Staged; Ctrl+1/2/3 Files/GitHub/History; Ctrl+Shift+G GitHub account slide-down; Ctrl/Shift multi-select with N-files-selected empty editor; many-pick menu Copy/Paste/Delete/Properties; Properties dialog matches GNOME Files (icon header, preference groups, 400px); opening a tree file restores Tools from maximize to half width; markdown while Tools is open stores Split and displays Viewer; Versions closes when the tree selection is no longer that file |

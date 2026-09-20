@@ -36,6 +36,8 @@ impl AccountChrome {
     pub const SIGN_IN_LABEL: &'static str = "Sign in with GitHub";
     /// Menu label when signed in.
     pub const SIGN_OUT_LABEL: &'static str = "Sign out";
+    /// Primary-menu / catalog button label (replaces “Signed in as …”).
+    pub const CATALOG_LABEL: &'static str = "GitHub";
 
     /// “Signed in as {login}”. `login` is not a secret.
     #[must_use]
