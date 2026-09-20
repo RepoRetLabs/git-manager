@@ -147,30 +147,25 @@ pub fn list_plain_dirs_under(root: &Path) -> WorktreeList {
     WorktreeList { paths, truncated }
 }
 
-/// Ctrl+O keyboard sections: repositories, GitHub (uncloned), folders, then
-/// Change Repo Folder.
+/// Ctrl+O keyboard sections: repositories (optional GitHub catalog button),
+/// folders, then Change Repo Folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickerNavSection {
     Repositories,
-    GitHub,
     Folders,
     ChangeFolder,
 }
 
-/// Visible-section order for picker navigation (T9).
+/// Visible-section order for picker navigation (T8).
 #[must_use]
 pub fn picker_nav_sections(
     has_repos: bool,
-    has_github: bool,
     has_folders: bool,
     choose_visible: bool,
 ) -> Vec<PickerNavSection> {
     let mut out = Vec::new();
     if has_repos {
         out.push(PickerNavSection::Repositories);
-    }
-    if has_github {
-        out.push(PickerNavSection::GitHub);
     }
     if has_folders {
         out.push(PickerNavSection::Folders);
@@ -893,7 +888,7 @@ mod tests {
     #[test]
     fn picker_nav_sections_repos_then_folders_then_choose() {
         assert_eq!(
-            picker_nav_sections(true, false, true, true),
+            picker_nav_sections(true, true, true),
             vec![
                 PickerNavSection::Repositories,
                 PickerNavSection::Folders,
@@ -901,32 +896,23 @@ mod tests {
             ]
         );
         assert_eq!(
-            picker_nav_sections(false, false, true, true),
+            picker_nav_sections(false, true, true),
             vec![PickerNavSection::Folders, PickerNavSection::ChangeFolder,]
         );
         assert_eq!(
-            picker_nav_sections(true, false, false, true),
+            picker_nav_sections(true, false, true),
             vec![
                 PickerNavSection::Repositories,
                 PickerNavSection::ChangeFolder,
             ]
         );
-        assert_eq!(picker_nav_sections(false, false, false, false), Vec::new());
+        assert_eq!(picker_nav_sections(false, false, false), Vec::new());
     }
 
     #[test]
-    fn t9_picker_nav_sections_github_between_repos_and_folders() {
+    fn t9_picker_nav_sections_has_no_github_overlay() {
         assert_eq!(
-            picker_nav_sections(true, true, true, true),
-            vec![
-                PickerNavSection::Repositories,
-                PickerNavSection::GitHub,
-                PickerNavSection::Folders,
-                PickerNavSection::ChangeFolder,
-            ]
-        );
-        assert_eq!(
-            picker_nav_sections(true, false, true, true),
+            picker_nav_sections(true, true, true),
             vec![
                 PickerNavSection::Repositories,
                 PickerNavSection::Folders,
@@ -934,8 +920,8 @@ mod tests {
             ]
         );
         assert_eq!(
-            picker_nav_sections(false, true, false, true),
-            vec![PickerNavSection::GitHub, PickerNavSection::ChangeFolder,]
+            picker_nav_sections(false, false, true),
+            vec![PickerNavSection::ChangeFolder,]
         );
     }
 

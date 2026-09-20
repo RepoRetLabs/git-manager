@@ -108,8 +108,27 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let library_heading = gtk::Label::builder()
         .label("Repositories")
         .halign(gtk::Align::Start)
+        .hexpand(true)
         .css_classes(["heading"])
         .build();
+    let library_github_content = adw::ButtonContent::builder()
+        .icon_name("github-symbolic")
+        .label("GitHub")
+        .build();
+    let library_github_button = gtk::Button::builder()
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    library_github_button.set_child(Some(&library_github_content));
+    library_github_button.set_tooltip_text(Some("GitHub repositories"));
+    library_github_button
+        .update_property(&[gtk::accessible::Property::Label("GitHub repositories")]);
+    library_github_button.set_visible(false);
+    let library_heading_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    library_heading_row.set_hexpand(true);
+    library_heading_row.append(&library_heading);
+    library_heading_row.append(&library_github_button);
     let library_choose = gtk::Button::builder()
         .label("Change Repo Folder")
         .halign(gtk::Align::Center)
@@ -125,24 +144,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .wrap(true)
         .css_classes(["dim-label"])
         .build();
-    let library_github_heading = gtk::Label::builder()
-        .label("GitHub")
-        .halign(gtk::Align::Start)
-        .css_classes(["heading"])
-        .build();
-    library_github_heading.set_visible(false);
-    let library_github = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    library_github.set_can_focus(true);
-    library_github.set_visible(false);
-    let library_github_items = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    library_github_items.set_can_focus(true);
-    library_github_items.set_visible(false);
     let library_folders_heading = gtk::Label::builder()
         .label("Folders")
         .halign(gtk::Align::Start)
@@ -157,12 +158,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     library_folders.set_visible(false);
     let library_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     library_section.set_hexpand(true);
-    library_section.append(&library_heading);
+    library_section.append(&library_heading_row);
     library_section.append(&library_list);
     library_section.append(&library_empty);
-    library_section.append(&library_github_heading);
-    library_section.append(&library_github);
-    library_section.append(&library_github_items);
     library_section.append(&library_folders_heading);
     library_section.append(&library_folders);
     library_section.append(&library_choose);
@@ -194,14 +192,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     picker_panel.set_accessible_role(gtk::AccessibleRole::Group);
     picker_panel.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
         library_heading.upcast_ref(),
-        library_github_heading.upcast_ref(),
         library_folders_heading.upcast_ref(),
     ])]);
     picker_panel.append(&picker_scroll);
     library_heading.set_accessible_role(gtk::AccessibleRole::Heading);
     library_heading.update_property(&[gtk::accessible::Property::Level(2)]);
-    library_github_heading.set_accessible_role(gtk::AccessibleRole::Heading);
-    library_github_heading.update_property(&[gtk::accessible::Property::Level(2)]);
     library_folders_heading.set_accessible_role(gtk::AccessibleRole::Heading);
     library_folders_heading.update_property(&[gtk::accessible::Property::Level(2)]);
     let empty = adw::StatusPage::builder()
@@ -614,9 +609,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         account_menu: account_menu.clone(),
         github_sign_in_busy: Rc::new(Cell::new(false)),
         library_list: library_list.clone(),
-        library_github: library_github.clone(),
-        library_github_items: library_github_items.clone(),
-        library_github_heading: library_github_heading.clone(),
+        library_github_button: library_github_button.clone(),
         library_folders: library_folders.clone(),
         library_folders_heading: library_folders_heading.clone(),
         library_choose: library_choose.clone(),
@@ -627,7 +620,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_session_dots: Rc::new(RefCell::new(Vec::new())),
         library_complete_dots: Rc::new(RefCell::new(Vec::new())),
         library_github_marks: Rc::new(RefCell::new(Vec::new())),
-        github_picker_loaded: Rc::new(Cell::new(false)),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
         repo_views: Rc::new(RefCell::new(HashMap::new())),

@@ -197,12 +197,6 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     while let Some(row) = reload.library_list.row_at_index(0) {
         reload.library_list.remove(&row);
     }
-    while let Some(row) = reload.library_github.row_at_index(0) {
-        reload.library_github.remove(&row);
-    }
-    while let Some(row) = reload.library_github_items.row_at_index(0) {
-        reload.library_github_items.remove(&row);
-    }
     while let Some(row) = reload.library_folders.row_at_index(0) {
         reload.library_folders.remove(&row);
     }
@@ -210,18 +204,20 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     reload.library_session_dots.borrow_mut().clear();
     reload.library_complete_dots.borrow_mut().clear();
     reload.library_github_marks.borrow_mut().clear();
-    reload.github_picker_loaded.set(false);
     reload.library_monitors.borrow_mut().clear();
     if let Some(id) = reload.library_hint_debounce.borrow_mut().take() {
         id.remove();
     }
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
     let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
         reload.library_choose.set_visible(true);
         reload.library_empty.set_visible(false);
         reload.library_list.set_visible(false);
-        reload.library_github.set_visible(false);
-        reload.library_github_items.set_visible(false);
-        reload.library_github_heading.set_visible(false);
+        reload
+            .library_github_button
+            .set_visible(github::github_catalog_button_visible(signed_in));
         reload.library_folders.set_visible(false);
         reload.library_folders_heading.set_visible(false);
         if reload.picker_open.get() {
@@ -238,9 +234,6 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
             .overlay
             .add_toast(adw::Toast::new("Project list was truncated."));
     }
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
     let mut pending: Vec<PickerSort> = listed
         .paths
         .iter()
@@ -474,98 +467,130 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
+/// Catalog dialog width (Properties / Create family).
+pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
+
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
-    while let Some(row) = reload.library_github.row_at_index(0) {
-        reload.library_github.remove(&row);
-    }
-    if !signed_in {
-        reload.library_github.set_visible(false);
-        reload.library_github_items.set_visible(false);
-        reload.library_github_heading.set_visible(false);
-        return;
-    }
-    reload.library_github_items.set_visible(false);
-    let cached = reload.github_repos.borrow().len();
-    let subtitle = if cached == 0 {
-        "Expand to list repositories on GitHub.".to_string()
-    } else {
-        format!(
-            "Expand to list {cached} GitHub repositor{}.",
-            if cached == 1 { "y" } else { "ies" }
-        )
-    };
-    let expander = adw::ExpanderRow::builder()
-        .title("GitHub")
-        .subtitle(subtitle)
-        .expanded(!github::github_picker_group_starts_collapsed())
-        .build();
-    expander.add_prefix(&gtk::Image::from_icon_name("web-browser-symbolic"));
-    expander.connect_notify_local(
-        Some("expanded"),
-        clone!(
-            #[strong]
-            reload,
-            move |expander, _| {
-                if !expander.is_expanded() {
-                    reload.library_github_items.set_visible(false);
-                    return;
-                }
-                load_github_picker_group(&reload, expander);
-            }
-        ),
-    );
-    reload.library_github.append(&expander);
-    reload.library_github.set_visible(true);
-    reload.library_github_heading.set_visible(false);
+    reload
+        .library_github_button
+        .set_visible(github::github_catalog_button_visible(signed_in));
+    paint_library_github_marks(reload);
 }
 
-pub(crate) fn load_github_picker_group(reload: &HistoryReload, expander: &adw::ExpanderRow) {
-    if reload.github_picker_loaded.get() {
-        reload.library_github_items.set_visible(true);
-        if reload.picker_open.get() {
-            size_picker_dropdown(reload);
-            picker_sync_cursor(reload);
-        }
-        return;
-    }
-    if reload.github_repos.borrow().is_empty() {
-        refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
-    }
-    reload.github_picker_loaded.set(true);
+pub(crate) fn paint_library_github_marks(reload: &HistoryReload) {
     let cache = reload.github_repos.borrow().clone();
-    if cache.is_empty() {
-        expander.set_subtitle("No GitHub repositories listed. Try Refresh in the GitHub pane.");
-        reload.library_github_items.set_visible(false);
-        return;
-    }
-    let mut local_pairs: Vec<(PathBuf, github::GithubRepoRef)> = Vec::new();
+    let read_remotes = github::github_picker_should_read_remotes(&cache);
     for (path, mark) in reload.library_github_marks.borrow().iter() {
-        let local = if github::github_picker_should_read_remotes(&cache) {
+        let local = if read_remotes {
             library_github_ref(path)
         } else {
             None
         };
         mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
-        if let Some(remote) = local {
-            local_pairs.push((path.clone(), remote));
-        }
     }
-    while let Some(row) = reload.library_github_items.row_at_index(0) {
-        reload.library_github_items.remove(&row);
+}
+
+pub(crate) fn present_github_catalog(reload: &HistoryReload) {
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
+    if !github::github_catalog_button_visible(signed_in) {
+        return;
+    }
+    if reload.github_repos.borrow().is_empty() {
+        refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
+    }
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let empty = gtk::Label::builder()
+        .label("Refresh to list repositories on GitHub.")
+        .wrap(true)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .build();
+    fill_github_catalog_rows(reload, &list, &empty);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(240)
+        .child(&list)
+        .build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    body.set_margin_start(12);
+    body.set_margin_end(12);
+    body.set_margin_top(12);
+    body.set_margin_bottom(12);
+    body.append(&empty);
+    body.append(&scroll);
+    let refresh = gtk::Button::builder()
+        .label("Refresh")
+        .css_classes(["flat"])
+        .build();
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(true);
+    header.set_title_widget(Some(&adw::WindowTitle::new("GitHub repositories", "")));
+    header.pack_start(&refresh);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&body));
+    let dialog = adw::Dialog::builder()
+        .title("GitHub repositories")
+        .content_width(GITHUB_CATALOG_DIALOG_WIDTH)
+        .content_height(480)
+        .follows_content_size(false)
+        .child(&view)
+        .build();
+    refresh.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        list,
+        #[strong]
+        empty,
+        move |_| {
+            refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, false);
+            fill_github_catalog_rows(&reload, &list, &empty);
+            fill_library(&reload);
+        }
+    ));
+    dialog.present(Some(&reload.overlay));
+}
+
+pub(crate) fn fill_github_catalog_rows(
+    reload: &HistoryReload,
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+    let cache = reload.github_repos.borrow().clone();
+    if cache.is_empty() {
+        empty.set_visible(true);
+        list.set_visible(false);
+        return;
+    }
+    empty.set_visible(false);
+    list.set_visible(true);
+    let mut local_pairs: Vec<(PathBuf, github::GithubRepoRef)> = Vec::new();
+    if github::github_picker_should_read_remotes(&cache) {
+        for (path, mark) in reload.library_github_marks.borrow().iter() {
+            let local = library_github_ref(path);
+            mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
+            if let Some(remote) = local {
+                local_pairs.push((path.clone(), remote));
+            }
+        }
     }
     for repo in &cache {
         let local_path = local_pairs.iter().find_map(|(path, loc)| {
             github::github_picker_is_cloned(repo, std::slice::from_ref(loc)).then(|| path.clone())
         });
-        reload
-            .library_github_items
-            .append(&library_github_repo_row(reload, repo, local_path));
-    }
-    reload.library_github_items.set_visible(true);
-    expander.set_subtitle("");
-    if reload.picker_open.get() {
-        size_picker_dropdown(reload);
-        picker_sync_cursor(reload);
+        list.append(&library_github_repo_row(reload, repo, local_path));
     }
 }
 
@@ -574,18 +599,16 @@ pub(crate) fn library_github_repo_row(
     repo: &github::GithubRemoteRepo,
     local_path: Option<PathBuf>,
 ) -> adw::ActionRow {
-    let visibility = if repo.private { "Private" } else { "Public" };
-    let subtitle = if local_path.is_some() {
-        format!("{visibility} · Open")
-    } else {
-        format!("{visibility} · Clone")
-    };
+    let cloned = local_path.is_some();
     let row = adw::ActionRow::builder()
         .title(repo.slug())
-        .subtitle(subtitle)
+        .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
         .activatable(true)
         .build();
-    let icon = gtk::Image::from_icon_name("web-browser-symbolic");
+    if let Some(css) = github::github_catalog_row_css(cloned) {
+        row.add_css_class(css);
+    }
+    let icon = gtk::Image::from_icon_name("github-symbolic");
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
     let slug = repo.slug();
@@ -641,7 +664,7 @@ pub(crate) fn library_worktree_row(
     prefixes.set_overflow(gtk::Overflow::Visible);
     prefixes.append(&complete_dot);
     prefixes.append(&halo);
-    let mark = gtk::Image::from_icon_name("web-browser-symbolic");
+    let mark = gtk::Image::from_icon_name("github-symbolic");
     mark.set_valign(gtk::Align::Center);
     mark.set_tooltip_text(Some("GitHub repository"));
     mark.update_property(&[gtk::accessible::Property::Label("GitHub repository")]);

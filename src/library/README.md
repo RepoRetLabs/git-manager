@@ -1,7 +1,7 @@
 ---
 title: "src/library/"
-description: Catalog of the projects-folder worktree list, recents, and Ctrl+O needs-work status icons. Open when changing library listing; not a sandbox.
-version: "1.0.3"
+description: Catalog of the projects-folder worktree list, recents, Ctrl+O needs-work status icons, and picker keyboard sections. Open when changing library listing; not a sandbox.
+version: "1.0.4"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../SECURITY.md
   - ../app/window/README.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-20"
 ---
 
 # src/library/
@@ -24,7 +24,7 @@ Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a s
 
 | File | Function |
 |------|----------|
-| `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open; `NeedsWorkHint` icon/color for Ctrl+O (row map, not hidden suffix) |
+| `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open; `NeedsWorkHint` icon/color for Ctrl+O (row map, not hidden suffix); picker nav sections Repositories / Folders / Change Repo Folder |
 | `recents.rs` | Recent repository **paths** in GSettings (not contents or tokens) |
 
 ## When to add a sibling

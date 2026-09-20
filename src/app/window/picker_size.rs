@@ -1379,6 +1379,23 @@ fn picker_and_tools_css_is_gtk_legal() {
 }
 
 #[test]
+fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const PICKER: &str = include_str!("library_picker.rs");
+    assert!(WINDOW.contains("icon_name(\"github-symbolic\")"));
+    assert!(WINDOW.contains("label(\"GitHub\")"));
+    assert!(WINDOW.contains("fn present_github_catalog"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
+    assert!(PICKER.contains("github_catalog_row_subtitle"));
+    assert!(PICKER.contains("github_catalog_row_css"));
+    assert!(!PICKER.contains(".title(\"GitHub\")"));
+    assert!(!PICKER.contains("pull_upstream"));
+    assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    assert!(CSS.contains("row.library-github-cloned"));
+}
+
+#[test]
 fn tools_busy_uses_tiocgpgrp_like_gnome_terminal() {
     const PROCESS: &str = include_str!("../../tools/process.rs");
     assert!(PROCESS.contains("TIOCGPGRP"));

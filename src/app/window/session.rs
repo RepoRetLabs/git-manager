@@ -137,9 +137,7 @@ pub(crate) struct HistoryReload {
     pub(crate) account_menu: gio::Menu,
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,
-    pub(crate) library_github: gtk::ListBox,
-    pub(crate) library_github_items: gtk::ListBox,
-    pub(crate) library_github_heading: gtk::Label,
+    pub(crate) library_github_button: gtk::Button,
     pub(crate) library_folders: gtk::ListBox,
     pub(crate) library_folders_heading: gtk::Label,
     pub(crate) library_choose: gtk::Button,
@@ -150,7 +148,6 @@ pub(crate) struct HistoryReload {
     pub(crate) library_session_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_complete_dots: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
     pub(crate) library_github_marks: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>,
-    pub(crate) github_picker_loaded: Rc<Cell<bool>>,
     pub(crate) settings: Option<gio::Settings>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
     /// Last Files | GitHub | History place per worktree (this window).

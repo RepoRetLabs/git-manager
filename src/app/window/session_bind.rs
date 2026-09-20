@@ -423,15 +423,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             confirm_github_clone(&reload, action.title().as_str());
         }
     ));
-    reload.library_github.connect_row_activated(clone!(
+    reload.library_github_button.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_, row| {
-            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
-                return;
-            };
-            confirm_github_clone(&reload, action.title().as_str());
-        }
+        move |_| present_github_catalog(&reload)
     ));
     reload.changes.subject.buffer().connect_changed(clone!(
         #[strong]

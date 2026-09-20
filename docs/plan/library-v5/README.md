@@ -28,7 +28,7 @@ last_updated: "2026-09-20"
 |-------|--------|
 | **Program id** | `library-v5` |
 | **Status** | `active` |
-| **Next phase** | S2 |
+| **Next phase** | archive |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [README.md](../../../README.md) · [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) · `data/git-mgr.1` · catalogs `src/app/window/README.md` · `src/github/README.md` · `src/library/README.md` |
 
 ## Contents of this annex

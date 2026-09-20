@@ -621,6 +621,10 @@ button.flat.circular.preview-hunk-toggle:checked {
 }
 
 /* Ctrl+O repository rows: local status (clean / uncommitted / no commits). */
+.boxed-list > row.library-github-cloned {
+  background-color: alpha(@accent_color, 0.12);
+}
+
 image.library-status.success {
   color: @success_color;
 }

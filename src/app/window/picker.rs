@@ -475,8 +475,8 @@ pub(crate) fn picker_activate_cursor(reload: &HistoryReload) {
     let Some(target) = targets.get(index) else {
         return;
     };
-    if target.downcast_ref::<gtk::Button>().is_some() {
-        reload.library_choose.emit_clicked();
+    if let Some(button) = target.downcast_ref::<gtk::Button>() {
+        button.emit_clicked();
         return;
     }
     if let Some(expander) = target.downcast_ref::<adw::ExpanderRow>() {
@@ -606,18 +606,16 @@ pub(crate) fn click_closes_picker(
 pub(crate) fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
     let mut out = Vec::new();
     for section in library::picker_nav_sections(
-        reload.library_list.is_visible(),
-        reload.library_github.is_visible(),
+        reload.library_list.is_visible() || reload.library_github_button.is_visible(),
         reload.library_folders.is_visible(),
         reload.library_choose.is_visible(),
     ) {
         match section {
             library::PickerNavSection::Repositories => {
+                if reload.library_github_button.is_visible() {
+                    out.push(reload.library_github_button.clone().upcast());
+                }
                 append_picker_list_nav_targets(&reload.library_list, &mut out);
-            }
-            library::PickerNavSection::GitHub => {
-                append_picker_list_nav_targets(&reload.library_github, &mut out);
-                append_picker_list_nav_targets(&reload.library_github_items, &mut out);
             }
             library::PickerNavSection::Folders => {
                 append_picker_list_nav_targets(&reload.library_folders, &mut out);

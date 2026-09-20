@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.252.0"
+version: "1.253.0"
 status: current
 audience:
   - ai-agents
@@ -48,13 +48,14 @@ last_updated: "2026-09-20"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex + board | `done` | `23e3ce6` | Annex + board |
-| S1 | Protocol helpers; FirstEnter = catalog open; T1–T6 T9 | `done` | — | SHA on next board edit |
-| S2 | Repositories heading GitHub button; remove expander; nav T7–T8 | `active` | — | Overlay only |
-| S3 | Catalog dialog, clone/open/highlight, L4 T10–T12 | `open` | — | Same-change-set CLI-GUIDE / SECURITY / CHANGELOG |
+| S1 | Protocol helpers; FirstEnter = catalog open; T1–T6 T9 | `done` | `7ea8d8f` | Catalog helpers |
+| S2 | Repositories heading GitHub button; remove expander; nav T7–T8 | `done` | — | Same commit as S3 |
+| S3 | Catalog dialog, clone/open/highlight, L4 T10–T12 | `done` | — | SHA on next board edit |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. SHA —.
+- 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. SHA —.
+- 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. `7ea8d8f`.
 - 2026-09-20 Registered **library-v5**. S0 annex `23e3ce6`; S1 was active.
 - 2026-09-20 **warn-hygiene-v1 complete.** P5 archive. P0 `74c548e`, P1 `a9cba77`, P2 `ea7a184`, P3 `ff2a228`, P4 `ecf6e85`. P5 SHA —.
 - 2026-09-20 **warn-hygiene-v1 P4** SECURITY: GUI does not POST refresh. `ecf6e85`.

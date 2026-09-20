@@ -20,6 +20,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Ctrl+O no longer uses a collapsed **GitHub** expander between Repositories and Folders. When you are signed in, a **GitHub** button sits on the right of the Repositories heading and opens a catalog of GitHub repositories. Already-cloned matches are highlighted and open locally; others confirm clone into the projects folder. Opening the overlay still does not contact GitHub.
 - Files **Versions** keeps the Files tree width and the Before/After header height. **Close** and **Open** are 34px tall like the other header buttons. The version dropdown shrinks instead of widening the panes.
 - The primary menu (F10 / hamburger) **Open Repository** (Ctrl+O) opens the HeaderBar repository list. It no longer includes **Recent**, **New Window**, **Fetch**, **Push**, **Close Repository**, or the folder-chooser **Open Repository…**. **Push** stays on the signed-in GitHub account page. Recents still order the Ctrl+O list. Empty GitHub **Open Repository…** still opens a folder chooser.
 - Workboard **warn-hygiene-v1** complete: annex archived at [`docs/plan/archive/warn-hygiene-v1/`](docs/plan/archive/warn-hygiene-v1/). Release `git-mgr` unused warnings 0. GUI does not silently refresh GitHub tokens. History stays paged. No GUI/CLI change.
