@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.253.0"
+version: "1.254.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** library-v5  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,27 +34,14 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program — library-v5
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Replace the Ctrl+O GitHub expander with a signed-in GitHub button on the Repositories heading that opens a catalog dialog (clone uncloned into the projects folder; highlight and Open local matches) |
-| **L4 docs to update** | CLI-GUIDE.md · SECURITY.md · CHANGELOG.md · README.md · PLAN-CONCEPT.md · `data/git-mgr.1` · `src/app/window/README.md` · `src/github/README.md` · `src/library/README.md` |
-| **Optional annex** | [docs/plan/library-v5/](./plan/library-v5/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | `23e3ce6` | Annex + board |
-| S1 | Protocol helpers; FirstEnter = catalog open; T1–T6 T9 | `done` | `7ea8d8f` | Catalog helpers |
-| S2 | Repositories heading GitHub button; remove expander; nav T7–T8 | `done` | — | Same commit as S3 |
-| S3 | Catalog dialog, clone/open/highlight, L4 T10–T12 | `done` | — | SHA on next board edit |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. SHA —.
+- 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
+- 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. `5c29a30`.
 - 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. `7ea8d8f`.
 - 2026-09-20 Registered **library-v5**. S0 annex `23e3ce6`; S1 was active.
 - 2026-09-20 **warn-hygiene-v1 complete.** P5 archive. P0 `74c548e`, P1 `a9cba77`, P2 `ea7a184`, P3 `ff2a228`, P4 `ecf6e85`. P5 SHA —.
@@ -93,11 +80,11 @@ last_updated: "2026-09-20"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-v5 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-v5](./plan/archive/library-v5/) |
 | warn-hygiene-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · annex [archive/warn-hygiene-v1](./plan/archive/warn-hygiene-v1/) |
 | github-about-cache-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [git-mgr-dir.md](./project_build/git-mgr-dir.md) |
 | github-account-about-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) |
 | github-publish-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-publish-v1](./plan/archive/github-publish-v1/) |
-| kit-hygiene-v1 | 2026-09-18 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [kit/RULES.md](../kit/RULES.md) · [data/README.md](../data/README.md) |
 
 
 ---

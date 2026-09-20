@@ -1,7 +1,7 @@
 ---
 title: "library-v5 — order of operations"
 description: Owns goals, QA contracts, and the phased order of operations for a signed-in Ctrl+O GitHub catalog button on the Repositories heading.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-20"
 ---
 
 # library-v5 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — opening Ctrl+O still does not open sockets. Listing GitHub repos is explicit (button → catalog). Clone is confirmed `auth-git2` into the projects grant.
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — opening Ctrl+O still does not open sockets. Listing GitHub repos is explicit (button → catalog). Clone is confirmed `auth-git2` into the projects grant.
 
 library-v4 shipped a collapsed `AdwExpanderRow` titled GitHub between Repositories and Folders. That nested dropdown is the failure mode this program replaces.
 
@@ -213,4 +213,5 @@ Python Nautilus gates only if that surface is touched (it is not).
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | Archived after S0–S3 (2026-09-20) |
 | 1.0.0 | S0: catalog-button map + QA T1–T12 (2026-09-20) |
