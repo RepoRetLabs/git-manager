@@ -268,6 +268,7 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_update_gen: Rc<Cell<u64>>,
     pub(crate) github_catalog_update_inflight: Rc<Cell<bool>>,
     pub(crate) github_catalog_primary: Rc<RefCell<github::GithubCatalogPrimary>>,
+    pub(crate) github_catalog_refresh_pulse: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
     pub(crate) github_pulls_loaded: Rc<Cell<bool>>,
     pub(crate) github_pulls_repo: Rc<RefCell<Option<String>>>,
@@ -319,6 +320,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) open: gtk::Button,
     pub(crate) clone: gtk::Button,
     pub(crate) on_github: gtk::Button,
+    pub(crate) refresh: gtk::Button,
+    pub(crate) refresh_bar: gtk::ProgressBar,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.

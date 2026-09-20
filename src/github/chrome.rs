@@ -358,6 +358,8 @@ pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 pub const GITHUB_CATALOG_PULL: &str = "Pull";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
+pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
+pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
 
 #[must_use]
 pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {

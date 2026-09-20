@@ -1478,6 +1478,7 @@ pub(crate) fn refresh_github_repos(
     let gen = reload.github_repos_fetch_gen.get().saturating_add(1);
     reload.github_repos_fetch_gen.set(gen);
     reload.github_repos_inflight.set(true);
+    begin_github_catalog_refresh_progress(reload);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let transport = github::Soup3Transport::new();
@@ -1500,6 +1501,7 @@ pub(crate) fn refresh_github_repos(
                 Err(mpsc::TryRecvError::Disconnected) => {
                     if gen == reload.github_repos_fetch_gen.get() {
                         reload.github_repos_inflight.set(false);
+                        finish_github_catalog_refresh_progress(&reload);
                     }
                     glib::ControlFlow::Break
                 }
@@ -1519,6 +1521,7 @@ fn apply_github_repos_fetch(
         return;
     }
     reload.github_repos_inflight.set(false);
+    finish_github_catalog_refresh_progress(reload);
     match result {
         Ok(listed) => {
             let n = listed.repos.len();

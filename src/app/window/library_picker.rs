@@ -576,22 +576,40 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     list_col.set_hexpand(true);
     list_col.append(&empty);
     list_col.append(&scroll);
-    let (preview, pane) = build_github_catalog_preview(reload);
+    let refresh = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_REFRESH)
+        .css_classes(["flat"])
+        .build();
+    let refresh_bar = gtk::ProgressBar::builder()
+        .show_text(true)
+        .text(github::GITHUB_CATALOG_REFRESHING)
+        .pulse_step(0.08)
+        .hexpand(true)
+        .valign(gtk::Align::Start)
+        .visible(false)
+        .css_classes(["change-github-push-progress"])
+        .build();
+    refresh_bar.update_property(&[gtk::accessible::Property::Label(
+        github::GITHUB_CATALOG_REFRESHING,
+    )]);
+    let (preview, pane) =
+        build_github_catalog_preview(reload, refresh.clone(), refresh_bar.clone());
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     split.set_hexpand(true);
     split.append(&list_col);
     split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     split.append(&preview);
+    let host = gtk::Overlay::new();
+    host.set_hexpand(true);
+    host.set_vexpand(true);
+    host.set_child(Some(&split));
+    host.add_overlay(&refresh_bar);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(12);
     body.set_margin_end(12);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
-    body.append(&split);
-    let refresh = gtk::Button::builder()
-        .label("Refresh")
-        .css_classes(["flat"])
-        .build();
+    body.append(&host);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
     header.set_title_widget(Some(&adw::WindowTitle::new("GitHub repositories", "")));
@@ -686,6 +704,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
                 .github_catalog_about_inflight_slug
                 .borrow_mut()
                 .take();
+            finish_github_catalog_refresh_progress(&reload);
         }
     ));
     dialog.present(Some(&reload.overlay));
@@ -699,6 +718,50 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             }
         }
     ));
+}
+
+pub(crate) fn begin_github_catalog_refresh_progress(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    pane.refresh.set_sensitive(false);
+    pane.refresh_bar
+        .set_text(Some(github::GITHUB_CATALOG_REFRESHING));
+    pane.refresh_bar.set_fraction(0.0);
+    pane.refresh_bar.set_visible(true);
+    pane.refresh_bar.pulse();
+    if let Some(id) = reload.github_catalog_refresh_pulse.borrow_mut().take() {
+        id.remove();
+    }
+    let pulse = glib::timeout_add_local(
+        Duration::from_millis(100),
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                if !reload.github_repos_inflight.get() {
+                    return glib::ControlFlow::Break;
+                }
+                if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                    pane.refresh_bar.pulse();
+                }
+                glib::ControlFlow::Continue
+            }
+        ),
+    );
+    *reload.github_catalog_refresh_pulse.borrow_mut() = Some(pulse);
+}
+
+pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
+    if let Some(id) = reload.github_catalog_refresh_pulse.borrow_mut().take() {
+        id.remove();
+    }
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    pane.refresh.set_sensitive(true);
+    pane.refresh_bar.set_visible(false);
+    pane.refresh_bar.set_fraction(0.0);
 }
 
 fn catalog_list_nudge(
@@ -771,7 +834,11 @@ fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
     (col, count)
 }
 
-fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCatalogPane) {
+fn build_github_catalog_preview(
+    reload: &HistoryReload,
+    refresh: gtk::Button,
+    refresh_bar: gtk::ProgressBar,
+) -> (gtk::Box, GithubCatalogPane) {
     let logo = gtk::Image::from_icon_name("github-symbolic");
     logo.set_pixel_size(64);
     logo.add_css_class("change-github-account-logo");
@@ -932,6 +999,8 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
         open,
         clone,
         on_github,
+        refresh,
+        refresh_bar,
     };
     (page, pane)
 }
