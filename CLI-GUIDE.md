@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.151"
+version: "0.1.152"
 status: current
 audience:
   - developers
@@ -108,7 +108,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 
 | Verb | Network? | Notes |
 |------|----------|--------|
-| **Open Repository** | No | First item. Same as **Ctrl+O**: toggle the HeaderBar repository list |
+| **Open Repository** | No | Below Light / Dark / Follow System. Same as **Ctrl+O**: toggle the HeaderBar repository list |
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
 | **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
 | **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
@@ -145,6 +145,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.152 | Primary menu Open Repository sits below Light / Dark / Follow System (2026-09-20) |
 | 0.1.151 | Primary menu Open Repository is the first item (2026-09-20) |
 | 0.1.150 | Ctrl+Shift+O / primary menu GitHub opens the catalog; replaces Signed in as (2026-09-20) |
 | 0.1.149 | Ctrl+O highlights the first repository so Enter opens it (2026-09-20) |

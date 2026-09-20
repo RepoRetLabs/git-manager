@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.90"
+version: "1.0.91"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `present` / `spawn_window`; primary menu **Open Repository** first; `WINDOW_ORACLE` concat for tests |
+| `mod.rs` | `present` / `spawn_window`; primary menu theme then **Open Repository**; `WINDOW_ORACLE` concat for tests |
 | `session.rs` | `HistoryReload` and pane structs; disabled window-action helper (`toggle-tools-expanded`) |
 | `actions.rs` | Open, toast, fullscreen actions; primary-menu GitHub catalog (Ctrl+Shift+O) replaces Signed in as … |
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm; restore subject/comment after undo |

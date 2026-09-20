@@ -1181,9 +1181,12 @@ fn primary_menu_open_repository_toggles_list() {
     let theme_sec = WINDOW
         .find("menu.append_section(None, &theme_section)")
         .expect("theme section");
+    let account_sec = WINDOW
+        .find("menu.append_section(None, &account_menu)")
+        .expect("account section");
     assert!(
-        file_sec < theme_sec,
-        "Open Repository must be the first primary-menu section"
+        theme_sec < file_sec && file_sec < account_sec,
+        "Open Repository must sit below theme and above GitHub account"
     );
     assert!(WINDOW.contains("\"win.github-catalog\""));
     assert!(WINDOW.contains("\"<Control><Shift>o\""));
