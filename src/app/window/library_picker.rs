@@ -222,9 +222,7 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
         reload.library_choose.set_visible(true);
         reload.library_empty.set_visible(false);
         reload.library_list.set_visible(false);
-        reload
-            .library_github_button
-            .set_visible(github::github_catalog_button_visible(signed_in));
+        sync_github_catalog_chrome(reload, signed_in);
         reload.library_folders.set_visible(false);
         reload.library_folders_heading.set_visible(false);
         if reload.picker_open.get() {
@@ -479,12 +477,17 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
-    reload
-        .library_github_button
-        .set_visible(github::github_catalog_button_visible(signed_in));
+    sync_github_catalog_chrome(reload, signed_in);
     if signed_in {
         hydrate_github_repos_from_disk(reload);
     }
+}
+
+/// Heading button and `win.github-catalog` share signed-in enablement (T4).
+pub(crate) fn sync_github_catalog_chrome(reload: &HistoryReload, signed_in: bool) {
+    let show = github::github_catalog_button_visible(signed_in);
+    reload.github_catalog.set_enabled(show);
+    reload.library_github_button.set_visible(show);
 }
 
 pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {

@@ -1386,6 +1386,15 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("label(\"GitHub\")"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
     assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
+    assert!(PICKER.contains("fn sync_github_catalog_chrome"));
+    let fill = PICKER
+        .find("pub(crate) fn fill_library_github")
+        .expect("fill_library_github");
+    let fill_body = &PICKER[fill..fill + 280];
+    assert!(
+        fill_body.contains("sync_github_catalog_chrome(reload, signed_in)"),
+        "catalog action must enable with the heading button: {fill_body}"
+    );
     assert!(!WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
