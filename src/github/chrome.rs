@@ -116,7 +116,7 @@ pub fn github_picker_open_uses_transport() -> bool {
 pub enum GithubNetworkReason {
     /// User confirmed Clone, Create, or Push in a dialog (T10, T11, T17).
     UserConfirm,
-    /// User invoked Fetch from the menu, or Push diagnostic fetch (T5, T17).
+    /// User invoked Fetch, or Push diagnostic fetch (T5, T17).
     UserAction,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,

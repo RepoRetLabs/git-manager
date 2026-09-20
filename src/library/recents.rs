@@ -1,8 +1,7 @@
 //! Recently opened repository paths in GSettings.
 //!
 //! Absolute local filesystem paths only. Never contents, diffs, or credentials.
-//! Used to order the projects panel (last opened first) and the primary-menu
-//! Recent section. Not Restore Session.
+//! Used to order the projects panel (last opened first). Not Restore Session.
 
 use std::path::Path;
 

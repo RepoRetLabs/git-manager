@@ -1153,7 +1153,7 @@ pub(crate) fn apply_sidebar_mode(
     sync_changes_file_actions(reload);
 }
 
-/// Repo-only HeaderBar chrome and Fetch/Push. Hidden until a worktree is open.
+/// Repo-only HeaderBar chrome. Hidden until a worktree is open.
 pub(crate) fn repo_chrome_visible(repo_open: bool) -> bool {
     repo_open
 }

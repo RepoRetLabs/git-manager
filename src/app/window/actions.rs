@@ -1,7 +1,7 @@
 //! window actions (open, toast, fullscreen).
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -11,7 +11,6 @@ use gtk::prelude::{Cast, WidgetExt};
 
 use super::*;
 use crate::github::{self};
-use crate::recents;
 use crate::settings::{self};
 
 pub(crate) fn widget_has_css_ancestor(widget: &gtk::Widget, class: &str) -> bool {
@@ -82,19 +81,6 @@ pub(crate) fn pick_repository(window: &adw::ApplicationWindow, reload: &HistoryR
 
 pub(crate) fn is_dialog_dismissed(err: &glib::Error) -> bool {
     err.matches(gtk::DialogError::Dismissed) || err.matches(gtk::DialogError::Cancelled)
-}
-
-pub(crate) fn fill_recent_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
-    menu.remove_all();
-    for path in recents::load(settings) {
-        let label = recents::display_path(Path::new(&path)).replace('_', "__");
-        let item = gio::MenuItem::new(Some(&label), None);
-        item.set_action_and_target_value(
-            Some("win.open-repository-path"),
-            Some(&path.to_variant()),
-        );
-        menu.append_item(&item);
-    }
 }
 
 pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {

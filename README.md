@@ -41,7 +41,7 @@ Working identity (never `org.gnome.*`):
 | Stash work | Stage files, then Stash. Expand a stash to review files; Unstash or Delete | **GitHub** tab |
 | Stage or discard a hunk | After header on the GitHub-tab preview | **GitHub** tab Before/After |
 | Edit a change in Files | GitHub-tab row opens the Files editor | **GitHub** tab **Edit in Files** |
-| Fetch or push | Explicit menu actions | Primary menu ([SECURITY.md](./SECURITY.md)) |
+| Push | Explicit GitHub-tab action | GitHub account ([SECURITY.md](./SECURITY.md)) |
 | Sign in with GitHub | Device flow; tokens in libsecret | Primary menu |
 | Open from Files | Right-click a worktree | Optional `git-manager-nautilus` |
 | Vendor `.deb` | `/usr/bin/git-mgr` | `./packaging/debian/build-deb.sh` |

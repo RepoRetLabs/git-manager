@@ -134,7 +134,6 @@ pub(crate) struct HistoryReload {
     pub(crate) picker_target_h: Rc<Cell<i32>>,
     pub(crate) picker_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     pub(crate) picker_anim_gen: Rc<Cell<u32>>,
-    pub(crate) recent_menu: gio::Menu,
     pub(crate) account_menu: gio::Menu,
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,

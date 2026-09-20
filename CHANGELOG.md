@@ -20,6 +20,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The primary menu (F10 / hamburger) **Open Repository** (Ctrl+O) opens the HeaderBar repository list. It no longer includes **Recent**, **New Window**, **Fetch**, **Push**, **Close Repository**, or the folder-chooser **Open Repository…**. **Push** stays on the signed-in GitHub account page. Recents still order the Ctrl+O list. Empty GitHub **Open Repository…** still opens a folder chooser.
 - Workboard **warn-hygiene-v1** complete: annex archived at [`docs/plan/archive/warn-hygiene-v1/`](docs/plan/archive/warn-hygiene-v1/). Release `git-mgr` unused warnings 0. GUI does not silently refresh GitHub tokens. History stays paged. No GUI/CLI change.
 - Files **Versions** stays on only while that file is selected. Clicking another file or clearing the tree selection closes it. Older/Newer and the date-sorted dropdown sit on the left of Before. **Commit message**, **Copy into current file**, and framed **Close** (same control as After **Open**) sit on the right of Before. Copy uses Adwaita `application-exit-symbolic`; Commit message uses `help-about-symbolic`.
 - Files tab **Properties** is a fixed 400px-wide dialog (one-third narrower than 600px). Values still use the remaining row width and ellipsize; they do not wrap into a second column.

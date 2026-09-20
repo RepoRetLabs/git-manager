@@ -175,7 +175,6 @@ pub(crate) fn collect_nested_action_rows(widget: &gtk::Widget, out: &mut Vec<gtk
 }
 
 pub(crate) fn refresh_recent_ui(reload: &HistoryReload) {
-    fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
     fill_library(reload);
 }
 

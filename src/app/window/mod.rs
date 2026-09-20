@@ -96,7 +96,7 @@ pub fn present(app: &adw::Application, files: &[gio::File]) {
     spawn_window(app, files);
 }
 
-/// Primary-menu New Window (no Ctrl+N; that creates a Repository file).
+/// Extra window (`app.new-window`; no menu item or Ctrl+N).
 pub fn open_new_window(app: &adw::Application) {
     spawn_window(app, &[]);
 }
@@ -438,23 +438,14 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     menu.append_section(None, &account_menu);
 
     let file_section = gio::Menu::new();
-    file_section.append(Some("_Open Repository…"), Some("win.open-repository"));
-    let close_item = gio::MenuItem::new(Some("_Close Repository"), Some("win.close-repository"));
-    close_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-    file_section.append_item(&close_item);
-    let fetch_item = gio::MenuItem::new(Some("_Fetch"), Some("win.fetch"));
-    fetch_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-    file_section.append_item(&fetch_item);
-    let push_item = gio::MenuItem::new(Some("_Push"), Some("win.push"));
-    push_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-    file_section.append_item(&push_item);
+    file_section.append_item(&chrome::accel_item(
+        "_Open Repository",
+        "win.open-repository-list",
+        "<Control>o",
+    ));
     menu.append_section(None, &file_section);
-    let recent_menu = gio::Menu::new();
-    fill_recent_menu(&recent_menu, settings.as_ref());
-    menu.append_section(Some("Recent"), &recent_menu);
 
     let window_section = gio::Menu::new();
-    window_section.append(Some("_New Window"), Some("app.new-window"));
     let fullscreen_item = chrome::accel_item("_Fullscreen", "win.fullscreen", "F11");
     fullscreen_item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     window_section.append_item(&fullscreen_item);
@@ -620,7 +611,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_target_h: Rc::new(Cell::new(1)),
         picker_anim: Rc::new(RefCell::new(None)),
         picker_anim_gen: Rc::new(Cell::new(0)),
-        recent_menu: recent_menu.clone(),
         account_menu: account_menu.clone(),
         github_sign_in_busy: Rc::new(Cell::new(false)),
         library_list: library_list.clone(),

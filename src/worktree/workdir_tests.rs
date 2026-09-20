@@ -1170,6 +1170,21 @@ fn t12_new_window_is_not_ctrl_n() {
 }
 
 #[test]
+fn primary_menu_open_repository_toggles_list() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("\"_Open Repository\""));
+    assert!(WINDOW.contains("\"win.open-repository-list\""));
+    assert!(WINDOW.contains("\"<Control>o\""));
+    assert!(!WINDOW.contains("_Open Repository…"));
+    assert!(!WINDOW.contains("_Close Repository"));
+    assert!(!WINDOW.contains("Some(\"_Fetch\")"));
+    assert!(!WINDOW.contains("Some(\"_Push\")"));
+    assert!(!WINDOW.contains("Some(\"Recent\")"));
+    assert!(!WINDOW.contains("_New Window"));
+    assert!(!WINDOW.contains("fill_recent_menu"));
+}
+
+#[test]
 fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
     const CHROME: &str = include_str!("../app/chrome.rs");
     assert!(CHROME.contains("New file"));

@@ -579,8 +579,6 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
     if workdir::session_switch_rebuilds_library(isolate, reload.picker_open.get()) {
         reload.library_monitors.borrow_mut().clear();
         refresh_recent_ui(reload);
-    } else {
-        fill_recent_menu(&reload.recent_menu, reload.settings.as_ref());
     }
     fill_branch_dropdown(&branches, selected.as_deref(), reload);
     if need_history {
