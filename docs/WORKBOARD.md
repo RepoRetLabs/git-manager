@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.254.0"
+version: "1.255.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** none  
+**Primary program:** library-github-pulse-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,25 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — Ctrl+O GitHub-mark pulse
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Opening Ctrl+O, a worker checks local Pull/Push need and pulses GitHub marks in the system accent |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
+| **Optional annex** | [plan/library-github-pulse-v1](./plan/library-github-pulse-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + board | `active` | — | No product Rust |
+| S1 | Helper, CSS pulse, paint, tests, L4 | `open` | — | T1–T5; no sockets on picker open |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **library-github-pulse-v1**. S0 is active.
 - 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
 - 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. `5c29a30`.
 - 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. `7ea8d8f`.
