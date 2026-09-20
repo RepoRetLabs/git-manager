@@ -1521,6 +1521,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(dirty_body.contains("follows_content_size(false)"));
     assert!(dirty_body.contains("GITHUB_CATALOG_PULL_DIRTY_WIDTH"));
     assert!(dirty_body.contains("undo_path_list"));
+    assert!(dirty_body.contains("title-2"));
+    assert!(dirty_body.contains("set_default_widget"));
+    assert!(dirty_body.contains("open.grab_focus()"));
     assert!(
         !dirty_body.contains("github_catalog_pull_conflicts_paths"),
         "Cannot pull files must be a list like Undo last commit: {dirty_body}"

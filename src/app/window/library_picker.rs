@@ -1736,7 +1736,7 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
         .label(github::GITHUB_CATALOG_PULL_DIRTY_HEADING)
         .justify(gtk::Justification::Center)
         .wrap(true)
-        .css_classes(["heading"])
+        .css_classes(["title-2"])
         .build();
     let body = gtk::Label::builder()
         .label(github::github_catalog_pull_dirty_body())
@@ -1779,6 +1779,7 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
         .presentation_mode(adw::DialogPresentationMode::Floating)
         .child(&page)
         .build();
+    dialog.set_default_widget(Some(&open));
     cancel.connect_clicked(clone!(
         #[strong]
         dialog,
@@ -1798,6 +1799,13 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
         }
     ));
     dialog.present(Some(&reload.overlay));
+    glib::idle_add_local_once(clone!(
+        #[strong]
+        open,
+        move || {
+            let _ = open.grab_focus();
+        }
+    ));
 }
 
 fn present_github_catalog_pull_assist(
