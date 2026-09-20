@@ -576,8 +576,12 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     list_col.set_hexpand(true);
     list_col.append(&empty);
     list_col.append(&scroll);
+    let refresh_icon = gtk::Image::from_icon_name(github::GITHUB_CATALOG_REFRESH_ICON);
+    refresh_icon.set_pixel_size(16);
+    refresh_icon.set_valign(gtk::Align::Center);
     let refresh_spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
+        .halign(gtk::Align::Center)
         .width_request(16)
         .height_request(16)
         .opacity(0.0)
@@ -585,12 +589,17 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     refresh_spin.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_REFRESHING,
     )]);
+    let refresh_mark = gtk::Overlay::new();
+    refresh_mark.set_valign(gtk::Align::Center);
+    refresh_mark.set_size_request(16, 16);
+    refresh_mark.set_child(Some(&refresh_icon));
+    refresh_mark.add_overlay(&refresh_spin);
     let refresh_label = gtk::Label::builder()
         .label(github::GITHUB_CATALOG_REFRESH)
         .build();
     let refresh_inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     refresh_inner.set_valign(gtk::Align::Center);
-    refresh_inner.append(&refresh_spin);
+    refresh_inner.append(&refresh_mark);
     refresh_inner.append(&refresh_label);
     let refresh = gtk::Button::builder()
         .child(&refresh_inner)
@@ -602,6 +611,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     let (preview, pane) = build_github_catalog_preview(
         reload,
         refresh.clone(),
+        refresh_icon.clone(),
         refresh_spin.clone(),
         refresh_label.clone(),
     );
@@ -737,6 +747,7 @@ pub(crate) fn begin_github_catalog_refresh_progress(reload: &HistoryReload) {
         .update_property(&[gtk::accessible::Property::Label(
             github::GITHUB_CATALOG_REFRESHING,
         )]);
+    pane.refresh_icon.set_opacity(0.0);
     pane.refresh_spin.set_opacity(1.0);
     pane.refresh_spin.start();
 }
@@ -750,6 +761,7 @@ pub(crate) fn finish_github_catalog_refresh_progress(reload: &HistoryReload) {
     };
     pane.refresh_spin.stop();
     pane.refresh_spin.set_opacity(0.0);
+    pane.refresh_icon.set_opacity(1.0);
     pane.refresh_label.set_text(github::GITHUB_CATALOG_REFRESH);
     pane.refresh
         .update_property(&[gtk::accessible::Property::Label(
@@ -831,6 +843,7 @@ fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
 fn build_github_catalog_preview(
     reload: &HistoryReload,
     refresh: gtk::Button,
+    refresh_icon: gtk::Image,
     refresh_spin: gtk::Spinner,
     refresh_label: gtk::Label,
 ) -> (gtk::Box, GithubCatalogPane) {
@@ -997,6 +1010,7 @@ fn build_github_catalog_preview(
         clone,
         on_github,
         refresh,
+        refresh_icon,
         refresh_spin,
         refresh_label,
     };

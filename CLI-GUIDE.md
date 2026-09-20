@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.170"
+version: "0.1.171"
 status: current
 audience:
   - developers
@@ -145,6 +145,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.171 | Catalog Refresh has view-refresh-symbolic left of the label (2026-09-20) |
 | 0.1.170 | Catalog About is not the initial focus; Refresh animates in the header button (2026-09-20) |
 | 0.1.169 | Catalog Cannot pull lists files like Undo last commit (2026-09-20) |
 | 0.1.168 | Catalog Cannot pull dialog is 75% wider (2026-09-20) |

@@ -321,6 +321,7 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) clone: gtk::Button,
     pub(crate) on_github: gtk::Button,
     pub(crate) refresh: gtk::Button,
+    pub(crate) refresh_icon: gtk::Image,
     pub(crate) refresh_spin: gtk::Spinner,
     pub(crate) refresh_label: gtk::Label,
 }

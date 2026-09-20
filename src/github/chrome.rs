@@ -360,6 +360,7 @@ pub const GITHUB_CATALOG_PULL: &str = "Pull";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
+pub const GITHUB_CATALOG_REFRESH_ICON: &str = "view-refresh-symbolic";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
 pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";

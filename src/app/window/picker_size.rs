@@ -1461,6 +1461,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("GITHUB_CATALOG_REFRESHING"));
     assert!(WINDOW.contains("fn begin_github_catalog_refresh_progress"));
     assert!(WINDOW.contains("refresh_spin.start()"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_REFRESH_ICON"));
+    assert!(PICKER.contains("GITHUB_CATALOG_REFRESH_ICON"));
     assert!(PICKER.contains(".focusable(false)"));
     assert!(!PICKER.contains("host.add_overlay(&refresh_bar)"));
     assert!(WINDOW.contains("gtk::Spinner"));

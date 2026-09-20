@@ -1381,6 +1381,7 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(GITHUB_CATALOG_PULL_COMPLETE, "Pull complete.");
     assert_eq!(GITHUB_CATALOG_REFRESH, "Refresh");
     assert_eq!(GITHUB_CATALOG_REFRESHING, "Refreshing…");
+    assert_eq!(GITHUB_CATALOG_REFRESH_ICON, "view-refresh-symbolic");
     assert!(github_catalog_pull_conflicts_body().contains("Ours"));
     assert_eq!(GITHUB_CATALOG_PULL_RESOLVE, "Resolve conflicts");
     assert_eq!(
