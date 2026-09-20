@@ -127,6 +127,10 @@ label.change-github-missing-repo {
   min-width: 0;
 }
 
+label.change-github-create-name-hint {
+  min-width: 0;
+}
+
 label.change-github-about {
   min-width: 0;
 }

@@ -767,11 +767,18 @@ const ABOUT_EDIT_MIN_HEIGHT: i32 = 160;
 const ABOUT_EDIT_MARGIN: i32 = 48;
 const ABOUT_EDIT_FALLBACK_WIDTH: i32 = 800;
 const ABOUT_EDIT_FALLBACK_HEIGHT: i32 = 600;
+const CREATE_DIALOG_PREF_WIDTH: i32 = 600;
 
 /// Preferred About editor width, never larger than the window minus a margin.
 #[must_use]
 pub(crate) fn github_about_edit_width(window_width: i32) -> i32 {
     ABOUT_EDIT_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
+}
+
+/// Create GitHub repository dialog width, never larger than the window minus a margin.
+#[must_use]
+pub(crate) fn github_create_dialog_width(window_width: i32) -> i32 {
+    CREATE_DIALOG_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
 }
 
 /// Text view grows with the description until this cap (window minus a margin).
@@ -1604,6 +1611,37 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
     present_github_create(reload, GithubCreateMode::Standalone, "");
 }
 
+fn apply_github_create_name_status(
+    dialog: &adw::AlertDialog,
+    confirm_id: &str,
+    name_row: &adw::EntryRow,
+    name_hint: &gtk::Label,
+    login: &str,
+    cache: &[github::GithubRemoteRepo],
+) {
+    let name = name_row.text();
+    let status = github::github_publish_name_status(name.as_str(), login, cache);
+    dialog.set_response_enabled(
+        confirm_id,
+        status == github::GithubPublishNameStatus::Available,
+    );
+    if status == github::GithubPublishNameStatus::Available {
+        name_row.remove_css_class("error");
+    } else {
+        name_row.add_css_class("error");
+    }
+    match github::github_publish_name_status_copy(status, name.as_str()) {
+        Some(copy) => {
+            name_hint.set_text(&copy);
+            name_hint.set_visible(true);
+        }
+        None => {
+            name_hint.set_text("");
+            name_hint.set_visible(false);
+        }
+    }
+}
+
 pub(crate) fn present_github_create(
     reload: &HistoryReload,
     mode: GithubCreateMode,
@@ -1632,7 +1670,7 @@ pub(crate) fn present_github_create(
         .subtitle(login.trim())
         .build();
     owner_row.set_visible(!login.trim().is_empty());
-    let description_row = adw::EntryRow::builder().title("Description").build();
+    let about_row = adw::EntryRow::builder().title("About").build();
     let private_row = adw::SwitchRow::builder()
         .title("Private")
         .active(github::github_publish_private_default())
@@ -1675,20 +1713,36 @@ pub(crate) fn present_github_create(
         .build();
     fields.append(&name_row);
     fields.append(&owner_row);
-    fields.append(&description_row);
+    fields.append(&about_row);
     fields.append(&private_row);
     fields.append(&origin_row);
     fields.append(&folder_row);
+    let name_hint = gtk::Label::builder()
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .css_classes(["dim-label", "caption", "change-github-create-name-hint"])
+        .build();
+    let extra = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    extra.set_hexpand(true);
+    extra.append(&fields);
+    extra.append(&name_hint);
     let body = if create_and_push {
         "Creates an empty repository on github.com (no README), sets origin if needed, and pushes. This is not a force push."
     } else {
         "Creates an empty repository on github.com (no README, no force)."
     };
+    let (host_w, _) = github_about_edit_host_size(&reload.overlay);
     let dialog = adw::AlertDialog::builder()
         .heading("Create GitHub repository")
         .body(body)
+        .content_width(github_create_dialog_width(host_w))
+        .follows_content_size(true)
         .build();
-    dialog.set_extra_child(Some(&fields));
+    dialog.set_extra_child(Some(&extra));
     dialog.add_response("cancel", "Cancel");
     let confirm_id = if create_and_push {
         "create-and-push"
@@ -1704,21 +1758,19 @@ pub(crate) fn present_github_create(
     dialog.set_response_appearance(confirm_id, adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    dialog.set_response_enabled(
-        confirm_id,
-        github::github_publish_create_enabled(name_row.text().trim(), &login, &cache),
-    );
+    apply_github_create_name_status(&dialog, confirm_id, &name_row, &name_hint, &login, &cache);
     name_row.connect_changed(clone!(
         #[strong]
         dialog,
+        #[strong]
+        name_hint,
         #[strong]
         login,
         #[strong]
         cache,
         move |name_row| {
-            dialog.set_response_enabled(
-                confirm_id,
-                github::github_publish_create_enabled(name_row.text().trim(), &login, &cache),
+            apply_github_create_name_status(
+                &dialog, confirm_id, name_row, &name_hint, &login, &cache,
             );
         }
     ));
@@ -1731,7 +1783,7 @@ pub(crate) fn present_github_create(
             #[strong]
             name_row,
             #[strong]
-            description_row,
+            about_row,
             #[strong]
             private_row,
             #[strong]
@@ -1743,7 +1795,7 @@ pub(crate) fn present_github_create(
                     return;
                 }
                 let name = name_row.text().as_str().trim().to_string();
-                let description = description_row.text().as_str().trim().to_string();
+                let description = github::github_clamp_repo_description(about_row.text().as_str());
                 let description = if description.is_empty() {
                     None
                 } else {
@@ -1798,6 +1850,50 @@ pub(crate) fn do_github_create(
     };
     let transport = github::Soup3Transport::new();
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if github::github_publish_name_taken(login.trim(), name, &reload.github_repos.borrow()) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+                name,
+            )));
+        return;
+    }
+    if !login.trim().is_empty()
+        && github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm)
+    {
+        let repo = github::GithubRepoRef {
+            owner: login.trim().to_string(),
+            name: name.to_string(),
+        };
+        match client.repo_name_exists(&transport, &tokens.access_token, &repo) {
+            Ok(true) => {
+                reload.github_repos.borrow_mut().insert(
+                    0,
+                    github::GithubRemoteRepo {
+                        owner: repo.owner,
+                        name: repo.name.clone(),
+                        clone_url: format!("https://github.com/{}/{}.git", login.trim(), name),
+                        private: true,
+                    },
+                );
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+                        name,
+                    )));
+                return;
+            }
+            Ok(false) => {}
+            Err(github::GitHubError::SessionInvalid) => {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "GitHub session is invalid. Sign out and Sign in again.",
+                ));
+                return;
+            }
+            Err(_) => {}
+        }
+    }
     let created = match client.create_user_repo(
         &transport,
         &tokens.access_token,
@@ -1961,8 +2057,9 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
 #[cfg(test)]
 mod about_edit_size_tests {
     use super::{
-        github_about_edit_view_max_height, github_about_edit_width, ABOUT_EDIT_MARGIN,
-        ABOUT_EDIT_MIN_HEIGHT, ABOUT_EDIT_PREF_HEIGHT, ABOUT_EDIT_PREF_WIDTH,
+        github_about_edit_view_max_height, github_about_edit_width, github_create_dialog_width,
+        ABOUT_EDIT_MARGIN, ABOUT_EDIT_MIN_HEIGHT, ABOUT_EDIT_PREF_HEIGHT, ABOUT_EDIT_PREF_WIDTH,
+        CREATE_DIALOG_PREF_WIDTH,
     };
 
     #[test]
@@ -1980,5 +2077,12 @@ mod about_edit_size_tests {
         );
         assert!(github_about_edit_view_max_height(180) >= ABOUT_EDIT_MIN_HEIGHT);
         assert_eq!(github_about_edit_view_max_height(10), ABOUT_EDIT_MIN_HEIGHT);
+    }
+
+    #[test]
+    fn create_dialog_width_follows_window_and_caps() {
+        assert_eq!(github_create_dialog_width(2000), CREATE_DIALOG_PREF_WIDTH);
+        assert_eq!(github_create_dialog_width(400), 400 - ABOUT_EDIT_MARGIN);
+        assert_eq!(github_create_dialog_width(10), 1);
     }
 }

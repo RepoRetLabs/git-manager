@@ -35,7 +35,10 @@ pub fn github_create_repo_body(
         "private": private,
         "auto_init": false,
     });
-    if let Some(description) = description.map(str::trim).filter(|text| !text.is_empty()) {
+    if let Some(description) = description
+        .map(github_clamp_repo_description)
+        .filter(|text| !text.is_empty())
+    {
         body["description"] = serde_json::json!(description);
     }
     Ok(body.to_string())

@@ -1781,6 +1781,56 @@ fn t15_cached_login_name_disables_create_until_renamed() {
     assert!(!github_publish_create_enabled("app", "octocat", &cache));
     assert!(github_publish_create_enabled("app-2", "octocat", &cache));
     assert!(!github_publish_name_taken("octocat", "app", &[]));
+    assert_eq!(
+        github_publish_name_status("app", "octocat", &cache),
+        GithubPublishNameStatus::Taken
+    );
+    assert_eq!(
+        github_publish_name_status("", "octocat", &cache),
+        GithubPublishNameStatus::Empty
+    );
+    assert_eq!(
+        github_publish_name_status("a/b", "octocat", &cache),
+        GithubPublishNameStatus::Invalid
+    );
+    assert_eq!(
+        github_publish_name_status("app-2", "octocat", &cache),
+        GithubPublishNameStatus::Available
+    );
+    assert_eq!(
+        github_publish_name_status_copy(GithubPublishNameStatus::Taken, "app").as_deref(),
+        Some("A repository named app already exists.")
+    );
+    assert_eq!(
+        github_publish_name_status_copy(GithubPublishNameStatus::Available, "app-2"),
+        None
+    );
+}
+
+#[test]
+fn t15b_create_name_exists_get_is_confirm_only() {
+    assert!(github_check_repo_name_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_check_repo_name_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_check_repo_name_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_check_repo_name_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    let taken = MockTransport::json(200, &about_json("Hi", 1, 0, 0));
+    assert!(
+        github_repo_name_exists(&taken, FIXTURE_ACCESS, &picker_local("acme", "app"))
+            .expect("exists")
+    );
+    let free = MockTransport::json(404, r#"{"message":"Not Found"}"#);
+    assert!(
+        !github_repo_name_exists(&free, FIXTURE_ACCESS, &picker_local("acme", "app"))
+            .expect("missing")
+    );
 }
 
 #[test]

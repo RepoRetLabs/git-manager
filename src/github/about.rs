@@ -36,6 +36,28 @@ pub fn github_repo_about_stats_copy(about: &GithubRepoAbout) -> (String, String,
     )
 }
 
+/// Whether `GET /repos/{owner}/{name}` found a repository (200 vs 404).
+pub fn github_repo_name_exists(
+    transport: &impl GitHubTransport,
+    access_token: &str,
+    repo: &GithubRepoRef,
+) -> Result<bool, GitHubError> {
+    if access_token.is_empty() {
+        return Err(GitHubError::MissingField("access_token"));
+    }
+    let url = github_repo_about_api_url(repo)?;
+    let response = transport.get_bearer(&url, access_token)?;
+    match response.status {
+        200 => Ok(true),
+        404 => Ok(false),
+        401 => Err(GitHubError::SessionInvalid),
+        other => match parse_github_error_message(&response.body) {
+            Ok(message) => Err(GitHubError::ApiMessage(message)),
+            Err(_) => Err(GitHubError::HttpStatus(other)),
+        },
+    }
+}
+
 /// `GET /repos/…` with a bearer access token.
 pub fn get_repo_about(
     transport: &impl GitHubTransport,

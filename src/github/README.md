@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, create-repo JSON, and Create-and-push helpers. Open when changing protocol; not window chrome.
-version: "1.1.6"
+version: "1.1.7"
 status: current
 audience:
   - developers
@@ -29,12 +29,12 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `oauth.rs` | Device flow, `GitHubClient`, `Soup3Transport`, JSON helpers |
 | `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
 | `repo.rs` | List/merge user, installation, and GraphQL private repos |
-| `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks |
+| `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks; Create Name exists (`GET` 200 vs 404) |
 | `cache.rs` | Worktree `.git-mgr/github/about.json` (public About only; never tokens) |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
-| `chrome.rs` | Account copy, picker match, `PublishNeed` / after-create / name-taken, Create-and-push slide-down hint, About network allow, browser URIs, Sign out |
+| `chrome.rs` | Account copy, picker match, `PublishNeed` / after-create / name-taken status copy, Create-and-push slide-down hint, About network allow, Create Name GET allow, browser URIs, Sign out |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

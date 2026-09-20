@@ -186,6 +186,12 @@ pub fn github_update_repo_about_is_allowed(reason: GithubNetworkReason) -> bool 
     reason == GithubNetworkReason::UserConfirm
 }
 
+/// `GET /repos/{owner}/{name}` to refuse a duplicate Create name. Confirm only.
+#[must_use]
+pub fn github_check_repo_name_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
 /// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).
 #[must_use]
 pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -576,10 +582,64 @@ pub fn github_publish_name_taken(login: &str, name: &str, cache: &[GithubRemoteR
         .any(|repo| repo.owner.eq_ignore_ascii_case(login) && repo.name.eq_ignore_ascii_case(name))
 }
 
+/// Why Create is disabled, or [`GithubPublishNameStatus::Available`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubPublishNameStatus {
+    /// Name is empty or whitespace.
+    Empty,
+    /// Not a GitHub path segment.
+    Invalid,
+    /// `login/name` is already in the cached list.
+    Taken,
+    /// Path segment and not in the cache.
+    Available,
+}
+
+/// Classify the Create dialog Name field from the cached GitHub list only.
+#[must_use]
+pub fn github_publish_name_status(
+    name: &str,
+    login: &str,
+    cache: &[GithubRemoteRepo],
+) -> GithubPublishNameStatus {
+    let name = name.trim();
+    if name.is_empty() {
+        GithubPublishNameStatus::Empty
+    } else if !github_path_segment(name) {
+        GithubPublishNameStatus::Invalid
+    } else if github_publish_name_taken(login, name, cache) {
+        GithubPublishNameStatus::Taken
+    } else {
+        GithubPublishNameStatus::Available
+    }
+}
+
+/// Caption under Name. `None` when the name is usable.
+#[must_use]
+pub fn github_publish_name_status_copy(
+    status: GithubPublishNameStatus,
+    name: &str,
+) -> Option<String> {
+    match status {
+        GithubPublishNameStatus::Empty => Some("Enter a repository name.".to_string()),
+        GithubPublishNameStatus::Invalid => {
+            Some("Use letters, numbers, '.', '-', or '_'.".to_string())
+        }
+        GithubPublishNameStatus::Taken => Some(github_publish_name_taken_copy(name)),
+        GithubPublishNameStatus::Available => None,
+    }
+}
+
+/// Copy when `login/name` already exists.
+#[must_use]
+pub fn github_publish_name_taken_copy(name: &str) -> String {
+    format!("A repository named {} already exists.", name.trim())
+}
+
 /// Create / Create-and-push is enabled when the name is a path segment and not taken (T8, T15).
 #[must_use]
 pub fn github_publish_create_enabled(name: &str, login: &str, cache: &[GithubRemoteRepo]) -> bool {
-    github_path_segment(name.trim()) && !github_publish_name_taken(login, name, cache)
+    github_publish_name_status(name, login, cache) == GithubPublishNameStatus::Available
 }
 
 /// What to do after a 201 create. Standalone never pushes (T18).

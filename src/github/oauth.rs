@@ -109,6 +109,15 @@ impl GitHubClient {
         get_repo_about(transport, access_token, repo)
     }
 
+    pub fn repo_name_exists(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        repo: &GithubRepoRef,
+    ) -> Result<bool, GitHubError> {
+        github_repo_name_exists(transport, access_token, repo)
+    }
+
     pub fn update_repo_about(
         &self,
         transport: &impl GitHubTransport,
