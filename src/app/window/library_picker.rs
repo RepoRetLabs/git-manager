@@ -632,6 +632,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     *reload.github_catalog_list.borrow_mut() = Some(list.clone());
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
+    *reload.github_catalog_dialog.borrow_mut() = Some(dialog.clone());
     fill_github_catalog_rows(reload, &list, &empty);
     refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     dialog.connect_closed(clone!(
@@ -641,6 +642,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             reload.github_catalog_list.borrow_mut().take();
             reload.github_catalog_empty.borrow_mut().take();
             reload.github_catalog_pane.borrow_mut().take();
+            reload.github_catalog_dialog.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
         }
     ));
@@ -836,7 +838,7 @@ pub(crate) fn fill_github_catalog_rows(
 }
 
 pub(crate) fn library_github_repo_row(
-    _reload: &HistoryReload,
+    reload: &HistoryReload,
     repo: &github::GithubRemoteRepo,
     local_path: Option<PathBuf>,
 ) -> adw::ActionRow {
@@ -846,12 +848,35 @@ pub(crate) fn library_github_repo_row(
         .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
         .activatable(false)
         .build();
-    if let Some(css) = github::github_catalog_row_css(cloned) {
-        row.add_css_class(css);
-    }
     let icon = gtk::Image::from_icon_name("github-symbolic");
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
+    let suffix_name = github::github_catalog_row_suffix_icon(cloned);
+    if cloned {
+        let mark = gtk::Image::from_icon_name(suffix_name);
+        mark.set_valign(gtk::Align::Center);
+        mark.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
+        mark.update_property(&[gtk::accessible::Property::Label(
+            github::GITHUB_CATALOG_ON_DEVICE,
+        )]);
+        row.add_suffix(&mark);
+    } else {
+        let download = gtk::Button::builder()
+            .icon_name(suffix_name)
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular"])
+            .tooltip_text("Clone")
+            .build();
+        download.update_property(&[gtk::accessible::Property::Label("Clone")]);
+        let slug = repo.slug();
+        download.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| confirm_github_clone(&reload, &slug)
+        ));
+        row.add_suffix(&download);
+    }
     row
 }
 
@@ -1052,10 +1077,19 @@ fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
         return;
     };
     match library::open_from_library(&grant, &path) {
-        Ok(opened) => load_history(&opened, reload),
+        Ok(opened) => {
+            close_github_catalog(reload);
+            load_history(&opened, reload);
+        }
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
             "Could not open repository: {err}"
         ))),
+    }
+}
+
+fn close_github_catalog(reload: &HistoryReload) {
+    if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+        dialog.close();
     }
 }
 

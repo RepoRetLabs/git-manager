@@ -1305,10 +1305,13 @@ fn t10_catalog_row_copy_open_vs_clone() {
         "Private · Cloud stored"
     );
     assert_eq!(
-        github_catalog_row_css(true),
-        Some(GITHUB_CATALOG_CLONED_CSS)
+        github_catalog_row_suffix_icon(true),
+        GITHUB_CATALOG_ON_DEVICE_ICON
     );
-    assert_eq!(github_catalog_row_css(false), None);
+    assert_eq!(
+        github_catalog_row_suffix_icon(false),
+        GITHUB_CATALOG_CLOUD_ICON
+    );
 }
 
 #[test]

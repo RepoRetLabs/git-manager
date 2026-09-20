@@ -717,6 +717,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_catalog_list: Rc::new(RefCell::new(None)),
         github_catalog_empty: Rc::new(RefCell::new(None)),
         github_catalog_pane: Rc::new(RefCell::new(None)),
+        github_catalog_dialog: Rc::new(RefCell::new(None)),
         github_catalog_locals: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_selected: Rc::new(RefCell::new(None)),
         github_catalog_about: Rc::new(RefCell::new(HashMap::new())),

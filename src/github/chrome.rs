@@ -282,12 +282,17 @@ pub fn github_catalog_row_subtitle(private: bool, cloned: bool) -> String {
     format!("{visibility} · {place}")
 }
 
-/// CSS class on cloned catalog rows. None when the slug is not local (T10).
-pub const GITHUB_CATALOG_CLONED_CSS: &str = "library-github-cloned";
+/// Far-right catalog suffix: on device vs download to clone (T10).
+pub const GITHUB_CATALOG_ON_DEVICE_ICON: &str = "object-select-symbolic";
+pub const GITHUB_CATALOG_CLOUD_ICON: &str = "folder-download-symbolic";
 
 #[must_use]
-pub fn github_catalog_row_css(cloned: bool) -> Option<&'static str> {
-    cloned.then_some(GITHUB_CATALOG_CLONED_CSS)
+pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
+    if cloned {
+        GITHUB_CATALOG_ON_DEVICE_ICON
+    } else {
+        GITHUB_CATALOG_CLOUD_ICON
+    }
 }
 
 /// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
