@@ -122,10 +122,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .css_classes(["file-versions-text", "library-github-catalog"])
         .build();
     library_github_button.set_child(Some(&library_github_content));
-    library_github_button.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
-        "GitHub repositories",
-        "<Control><Shift>o",
-    )));
+    library_github_button.set_tooltip_text(Some("GitHub repositories (Ctrl+Shift+O)"));
     library_github_button
         .update_property(&[gtk::accessible::Property::Label("GitHub repositories")]);
     library_github_button.set_visible(false);

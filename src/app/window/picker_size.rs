@@ -1386,6 +1386,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("label(\"GitHub\")"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
     assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
+    assert!(WINDOW.contains("GitHub repositories (Ctrl+Shift+O)"));
+    assert!(!WINDOW.contains("Shift+Ctrl+O"));
     assert!(PICKER.contains("fn sync_github_catalog_chrome"));
     let fill = PICKER
         .find("pub(crate) fn fill_library_github")

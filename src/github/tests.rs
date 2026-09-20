@@ -1296,8 +1296,14 @@ fn t4_picker_github_catalog_button_follows_sign_in() {
 
 #[test]
 fn t10_catalog_row_copy_open_vs_clone() {
-    assert_eq!(github_catalog_row_subtitle(false, true), "Public · Open");
-    assert_eq!(github_catalog_row_subtitle(true, false), "Private · Clone");
+    assert_eq!(
+        github_catalog_row_subtitle(false, true),
+        "Public · On device"
+    );
+    assert_eq!(
+        github_catalog_row_subtitle(true, false),
+        "Private · Cloud stored"
+    );
     assert_eq!(
         github_catalog_row_css(true),
         Some(GITHUB_CATALOG_CLONED_CSS)

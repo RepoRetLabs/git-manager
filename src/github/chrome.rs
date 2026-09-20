@@ -267,15 +267,19 @@ pub fn github_catalog_button_visible(signed_in: bool) -> bool {
     signed_in
 }
 
-/// Catalog row subtitle: visibility plus Open (cloned) or Clone (T10).
+/// Catalog row subtitle: visibility plus local state (T10). Not the Open/Clone verbs.
+pub const GITHUB_CATALOG_ON_DEVICE: &str = "On device";
+pub const GITHUB_CATALOG_CLOUD_STORED: &str = "Cloud stored";
+
 #[must_use]
 pub fn github_catalog_row_subtitle(private: bool, cloned: bool) -> String {
     let visibility = if private { "Private" } else { "Public" };
-    if cloned {
-        format!("{visibility} · Open")
+    let place = if cloned {
+        GITHUB_CATALOG_ON_DEVICE
     } else {
-        format!("{visibility} · Clone")
-    }
+        GITHUB_CATALOG_CLOUD_STORED
+    };
+    format!("{visibility} · {place}")
 }
 
 /// CSS class on cloned catalog rows. None when the slug is not local (T10).
