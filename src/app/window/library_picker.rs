@@ -629,6 +629,28 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             activate_github_catalog_primary(&reload, action.title().as_str());
         }
     ));
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        list,
+        move |_, key, _, _| {
+            if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
+                return glib::Propagation::Proceed;
+            }
+            let Some(row) = list.selected_row() else {
+                return glib::Propagation::Proceed;
+            };
+            let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+                return glib::Propagation::Proceed;
+            };
+            activate_github_catalog_primary(&reload, action.title().as_str());
+            glib::Propagation::Stop
+        }
+    ));
+    list.add_controller(keys);
+    list.set_can_focus(true);
     *reload.github_catalog_list.borrow_mut() = Some(list.clone());
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
@@ -647,6 +669,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         }
     ));
     dialog.present(Some(&reload.overlay));
+    list.grab_focus();
 }
 
 fn catalog_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
@@ -787,6 +810,7 @@ pub(crate) fn fill_github_catalog_rows(
     list: &gtk::ListBox,
     empty: &gtk::Label,
 ) {
+    let keep = reload.github_catalog_selected.borrow().clone();
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
     }
@@ -827,11 +851,7 @@ pub(crate) fn fill_github_catalog_rows(
         list.append(&library_github_repo_row(reload, repo, local_path));
     }
     *reload.github_catalog_locals.borrow_mut() = locals;
-    let keep = reload
-        .github_catalog_selected
-        .borrow()
-        .clone()
-        .or_else(|| cache.first().map(github::GithubRemoteRepo::slug));
+    let keep = keep.or_else(|| cache.first().map(github::GithubRemoteRepo::slug));
     if let Some(slug) = keep {
         select_github_catalog_slug(list, &slug);
     }
@@ -879,6 +899,60 @@ pub(crate) fn library_github_repo_row(
     row
 }
 
+pub(crate) fn paint_github_catalog_row_cloned(
+    reload: &HistoryReload,
+    list: &gtk::ListBox,
+    slug: &str,
+) {
+    let private = reload
+        .github_repos
+        .borrow()
+        .iter()
+        .find(|repo| repo.slug().eq_ignore_ascii_case(slug))
+        .is_some_and(|repo| repo.private);
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+            i += 1;
+            continue;
+        };
+        if !action.title().eq_ignore_ascii_case(slug) {
+            i += 1;
+            continue;
+        }
+        action.set_subtitle(&github::github_catalog_row_subtitle(private, true));
+        if let Some(suffix) = catalog_row_suffix_button(action) {
+            suffix.set_icon_name(github::GITHUB_CATALOG_ON_DEVICE_ICON);
+            suffix.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
+            suffix.update_property(&[gtk::accessible::Property::Label(
+                github::GITHUB_CATALOG_ON_DEVICE,
+            )]);
+            suffix.set_can_target(false);
+            suffix.set_focusable(false);
+        }
+        return;
+    }
+}
+
+fn catalog_row_suffix_button(row: &adw::ActionRow) -> Option<gtk::Button> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+        if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
+            if button.has_css_class("circular") {
+                return Some(button);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(row.upcast_ref())
+}
+
 fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
@@ -896,7 +970,7 @@ fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
     }
 }
 
-fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
+pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };

@@ -1842,11 +1842,16 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
 
 fn finish_github_clone_ok(reload: &HistoryReload, path: &Path) {
     fill_library(reload);
-    if let (Some(list), Some(empty)) = (
-        reload.github_catalog_list.borrow().clone(),
-        reload.github_catalog_empty.borrow().clone(),
-    ) {
-        fill_github_catalog_rows(reload, &list, &empty);
+    let slug = reload.github_catalog_selected.borrow().clone();
+    if let Some(slug) = slug {
+        reload
+            .github_catalog_locals
+            .borrow_mut()
+            .insert(slug.to_ascii_lowercase(), path.to_path_buf());
+        if let Some(list) = reload.github_catalog_list.borrow().clone() {
+            paint_github_catalog_row_cloned(reload, &list, &slug);
+        }
+        paint_github_catalog_preview(reload, Some(&slug));
     }
     load_history(path, reload);
     reload.overlay.add_toast(adw::Toast::new(&format!(

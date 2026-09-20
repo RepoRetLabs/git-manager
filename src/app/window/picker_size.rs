@@ -1408,11 +1408,16 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let finish = WINDOW
         .find("fn finish_github_clone_ok")
         .expect("finish clone");
-    let finish_body = &WINDOW[finish..finish + 420];
+    let finish_body = &WINDOW[finish..finish + 520];
     assert!(
-        finish_body.contains("fill_github_catalog_rows"),
-        "successful clone must rebuild catalog rows: {finish_body}"
+        finish_body.contains("paint_github_catalog_row_cloned"),
+        "successful clone must keep the selected row: {finish_body}"
     );
+    assert!(
+        !finish_body.contains("fill_github_catalog_rows"),
+        "successful clone must not rebuild the catalog list: {finish_body}"
+    );
+    assert!(WINDOW.contains("gtk::gdk::Key::Return"));
     assert!(!WINDOW.contains("This uses Git credentials"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));
