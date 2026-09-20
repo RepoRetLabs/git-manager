@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -42,6 +42,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
   library.json
   github/
     about.json
+    repos.json
 ```
 
 | Path | Function | Writer |
@@ -50,6 +51,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
+| `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
 
 When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../SECURITY.md) if the trust class changes.
 
@@ -72,5 +74,6 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Ctrl+O GitHub catalog `github/repos.json` (2026-09-20) |
 | 1.0.1 | Ctrl+O `library.json` row snapshot (2026-09-20) |
 | 1.0.0 | GitHub About cache; reserved name; Files/status skip (2026-09-19) |

@@ -482,6 +482,9 @@ pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     reload
         .library_github_button
         .set_visible(github::github_catalog_button_visible(signed_in));
+    if signed_in {
+        hydrate_github_repos_from_disk(reload);
+    }
 }
 
 pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
@@ -535,9 +538,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     if !github::github_catalog_button_visible(signed_in) {
         return;
     }
-    if reload.github_repos.borrow().is_empty() {
-        refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
-    }
+    hydrate_github_repos_from_disk(reload);
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
@@ -549,7 +550,6 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         .xalign(0.0)
         .css_classes(["dim-label"])
         .build();
-    fill_github_catalog_rows(reload, &list, &empty);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
@@ -585,14 +585,20 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     refresh.connect_clicked(clone!(
         #[strong]
         reload,
-        #[strong]
-        list,
-        #[strong]
-        empty,
         move |_| {
-            refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, false);
-            fill_github_catalog_rows(&reload, &list, &empty);
-            fill_library(&reload);
+            refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true);
+        }
+    ));
+    *reload.github_catalog_list.borrow_mut() = Some(list.clone());
+    *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
+    fill_github_catalog_rows(reload, &list, &empty);
+    refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
+    dialog.connect_closed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.github_catalog_list.borrow_mut().take();
+            reload.github_catalog_empty.borrow_mut().take();
         }
     ));
     dialog.present(Some(&reload.overlay));
@@ -608,6 +614,11 @@ pub(crate) fn fill_github_catalog_rows(
     }
     let cache = reload.github_repos.borrow().clone();
     if cache.is_empty() {
+        empty.set_text(if reload.github_repos_inflight.get() {
+            "Listing GitHub repositories…"
+        } else {
+            "Refresh to list repositories on GitHub."
+        });
         empty.set_visible(true);
         list.set_visible(false);
         return;
@@ -617,7 +628,9 @@ pub(crate) fn fill_github_catalog_rows(
     let mut local_pairs: Vec<(PathBuf, github::GithubRepoRef)> = Vec::new();
     if github::github_picker_should_read_remotes(&cache) {
         for (path, mark) in reload.library_github_marks.borrow().iter() {
-            let local = library_github_ref(path);
+            let local = library::cache::load_library_row_cache(path)
+                .and_then(|snap| snap.github_ref())
+                .or_else(|| library_github_ref(path));
             mark.set_visible(github::github_picker_badge(local.as_ref(), &cache));
             if let Some(remote) = local {
                 local_pairs.push((path.clone(), remote));

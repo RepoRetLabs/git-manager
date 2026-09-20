@@ -963,6 +963,7 @@ pub(crate) fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) 
     if !signed_in {
         reload.github_repos.borrow_mut().clear();
         reload.github_installation_count.set(0);
+        reload.github_repos_network_ok.set(false);
         fill_library(reload);
     }
     paint_github_repo_list(reload, signed_in);
@@ -1390,6 +1391,54 @@ pub(crate) fn paint_github_repo_list(reload: &HistoryReload, signed_in: bool) {
     }
 }
 
+pub(crate) fn hydrate_github_repos_from_disk(reload: &HistoryReload) {
+    if !reload.github_repos.borrow().is_empty() {
+        return;
+    }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let login = login.trim();
+    if login.is_empty() {
+        return;
+    }
+    for workdir in github_repos_cache_workdirs(reload) {
+        if let Some(listed) = github::load_github_repos_cache(&workdir, login) {
+            reload
+                .github_installation_count
+                .set(listed.installation_count);
+            *reload.github_repos.borrow_mut() = listed.repos;
+            return;
+        }
+    }
+}
+
+fn github_repos_cache_workdirs(reload: &HistoryReload) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    if let Some(open) = reload.opened_repo.borrow().clone() {
+        out.push(open);
+    }
+    if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
+        let opened = crate::recents::load(reload.settings.as_ref());
+        for path in library::list_worktrees_ordered(&grant, 1, &opened).paths {
+            if !out.iter().any(|have| have == &path) {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+fn store_github_repos_list_cache(reload: &HistoryReload, list: &github::GithubRepoList) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let login = login.trim();
+    if login.is_empty() {
+        return;
+    }
+    let Some(workdir) = github_repos_cache_workdirs(reload).into_iter().next() else {
+        return;
+    };
+    let _ = github::store_github_repos_cache(&workdir, login, list);
+}
+
 pub(crate) fn refresh_github_repos(
     reload: &HistoryReload,
     reason: github::GithubNetworkReason,
@@ -1401,8 +1450,10 @@ pub(crate) fn refresh_github_repos(
     if !github::github_list_repos_is_allowed(reason) {
         return;
     }
-    if reason == github::GithubNetworkReason::FirstEnter && !reload.github_repos.borrow().is_empty()
-    {
+    if reload.github_repos_inflight.get() {
+        return;
+    }
+    if reason == github::GithubNetworkReason::FirstEnter && reload.github_repos_network_ok.get() {
         return;
     }
     let store = github::LibsecretTokenStore::new();
@@ -1419,28 +1470,89 @@ pub(crate) fn refresh_github_repos(
             return;
         }
     };
-    let transport = github::Soup3Transport::new();
-    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
-    match client.list_user_repos(&transport, &tokens.access_token) {
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let access_token = tokens.access_token;
+    let gen = reload.github_repos_fetch_gen.get().saturating_add(1);
+    reload.github_repos_fetch_gen.set(gen);
+    reload.github_repos_inflight.set(true);
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let result = client.list_user_repos(&transport, &access_token);
+        let _ = tx.send(result);
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok(result) => {
+                    apply_github_repos_fetch(&reload, gen, reason, rebuild_picker, result);
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if gen == reload.github_repos_fetch_gen.get() {
+                        reload.github_repos_inflight.set(false);
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_repos_fetch(
+    reload: &HistoryReload,
+    gen: u64,
+    reason: github::GithubNetworkReason,
+    rebuild_picker: bool,
+    result: Result<github::GithubRepoList, github::GitHubError>,
+) {
+    if gen != reload.github_repos_fetch_gen.get() {
+        return;
+    }
+    reload.github_repos_inflight.set(false);
+    match result {
         Ok(listed) => {
             let n = listed.repos.len();
             let hint = github::github_private_list_hint(&listed);
+            let unchanged = github::github_repo_lists_match(&reload.github_repos.borrow(), &listed.repos);
             reload
                 .github_installation_count
                 .set(listed.installation_count);
-            *reload.github_repos.borrow_mut() = listed.repos;
-            paint_github_repo_list(reload, true);
-            if rebuild_picker {
-                fill_library(reload);
+            if !unchanged {
+                *reload.github_repos.borrow_mut() = listed.repos.clone();
+                paint_github_repo_list(reload, true);
+                if let (Some(list), Some(empty)) = (
+                    reload.github_catalog_list.borrow().clone(),
+                    reload.github_catalog_empty.borrow().clone(),
+                ) {
+                    fill_github_catalog_rows(reload, &list, &empty);
+                }
+                if rebuild_picker {
+                    fill_library(reload);
+                } else {
+                    paint_library_from_cache(reload);
+                    schedule_library_hints(reload);
+                }
             }
+            store_github_repos_list_cache(reload, &listed);
+            reload.github_repos_network_ok.set(true);
+            let had_cache = unchanged && reason == github::GithubNetworkReason::FirstEnter;
             if let Some(hint) = hint {
-                reload.overlay.add_toast(adw::Toast::new(
-                    github::github_private_list_hint_text(hint),
-                ));
+                if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
+                    reload.overlay.add_toast(adw::Toast::new(
+                        github::github_private_list_hint_text(hint),
+                    ));
+                }
                 if reason == github::GithubNetworkReason::UserRefresh {
                     prompt_github_private_install(reload, hint);
                 }
-            } else {
+            } else if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
                 reload.overlay.add_toast(adw::Toast::new(&format!(
                     "Listed {n} GitHub repositor{}",
                     if n == 1 { "y" } else { "ies" }
@@ -1453,7 +1565,11 @@ pub(crate) fn refresh_github_repos(
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
         )),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+        Err(err) => {
+            if reload.github_repos.borrow().is_empty() {
+                reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            }
+        }
     }
 }
 

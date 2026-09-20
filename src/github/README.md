@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.13"
+version: "1.1.14"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
 | `repo.rs` | List/merge user, installation, and GraphQL private repos; optional `pushed_at` Unix seconds |
 | `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks; Create Name exists (`GET` 200 vs 404) |
-| `cache.rs` | Worktree `.git-mgr/github/about.json` (public About only; never tokens). Ctrl+O row cache is `src/library/cache.rs` |
+| `cache.rs` | Worktree `.git-mgr/github/about.json` (public About only; never tokens) and `.git-mgr/github/repos.json` (catalog list for the signed-in login; never tokens). Ctrl+O row cache is `src/library/cache.rs` |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |

@@ -17,6 +17,8 @@
 //! signed-in account **About** (`GET` / `PATCH /repos/…` description plus
 //! Stars / Watching / Forks) are explicit (T8–T15, about T20–T25). About JSON
 //! may be cached under `{workdir}/.git-mgr/github/about.json` (never tokens).
+//! The Ctrl+O catalog list may be cached under
+//! `{workdir}/.git-mgr/github/repos.json` (never tokens).
 //! Repository list merges `GET /user/repos` (all and
 //! private) with installation repositories and GraphQL
 //! `viewer.repositories(privacy:PRIVATE)` so GitHub App user tokens still

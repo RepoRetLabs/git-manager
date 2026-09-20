@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.147"
+version: "0.1.148"
 status: current
 audience:
   - developers
@@ -68,7 +68,7 @@ Opening, walking history, and live UI refresh do **not** use the network ([SECUR
 
 | Verb | Behavior |
 |------|----------|
-| Path button / **Ctrl+O** / primary menu **Open Repository** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then **Folders** then **Change Repo Folder**. When you are signed in, a **GitHub** button (GitHub mark plus the word GitHub) sits on the right of the Repositories heading and opens a catalog of GitHub repositories. Rows already cloned under the projects folder are highlighted and **Open**; others confirm **Clone** into that folder. Opening the list does not contact GitHub; opening the catalog may list (including private). **Create repository** (Private default, optional About; Name shows `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken — taken copy is the icon tooltip; does not push) and PR / issue lists stay on the GitHub tab. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) spins a notched ring like a dial. A GitHub mark (when the row matches the signed-in list) sits on the right of the row, immediately left of the local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Status and the GitHub mark paint from `{workdir}/.git-mgr/library.json` then refresh off the UI thread (local git only). Tooltips keep the caption |
+| Path button / **Ctrl+O** / primary menu **Open Repository** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then **Folders** then **Change Repo Folder**. When you are signed in, a **GitHub** button (GitHub mark plus the word GitHub) sits on the right of the Repositories heading and opens a catalog of GitHub repositories. Rows already cloned under the projects folder are highlighted and **Open**; others confirm **Clone** into that folder. Opening the list does not contact GitHub. Opening the catalog paints the last list from `{workdir}/.git-mgr/github/repos.json` immediately, then lists in the background (including private); **Refresh** lists again. Rows only rebuild when the list changed. **Create repository** (Private default, optional About; Name shows `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken — taken copy is the icon tooltip; does not push) and PR / issue lists stay on the GitHub tab. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) spins a notched ring like a dial. A GitHub mark (when the row matches the signed-in list) sits on the right of the row, immediately left of the local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Status and the GitHub mark paint from `{workdir}/.git-mgr/library.json` then refresh off the UI thread (local git only). Tooltips keep the caption |
 | **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
 | Empty GitHub **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
 | GNOME Files | Optional `git-manager-nautilus` package: right-click a worktree → Open in Git Manager |
@@ -143,6 +143,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.148 | Ctrl+O GitHub catalog paints `.git-mgr/github/repos.json` then lists off the UI thread (2026-09-20) |
 | 0.1.147 | Ctrl+O GitHub mark sits left of status; row cache is `.git-mgr/library.json` (2026-09-20) |
 | 0.1.146 | Ctrl+O GitHub is a heading button and catalog dialog, not an expander (2026-09-20) |
 | 0.1.145 | Primary menu Open Repository is Ctrl+O list; drop Recent, New Window, Fetch, Push, Close (2026-09-20) |
