@@ -408,7 +408,7 @@ pub(crate) fn show_tree_properties(reload: &HistoryReload) {
     present_path_properties(reload, &sheet, infos.first());
 }
 
-const PROPERTIES_DIALOG_WIDTH: i32 = 600;
+const PROPERTIES_DIALOG_WIDTH: i32 = 400;
 const PROPERTIES_ICON_PX: i32 = 64;
 
 fn properties_value_label(value: &str) -> gtk::Label {

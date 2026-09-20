@@ -19,6 +19,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tab **Properties** is a fixed 400px-wide dialog (one-third narrower than 600px). Values still use the remaining row width and ellipsize; they do not wrap into a second column.
 - GitHub account slide-down overlays **Undo last commit** and **Stashed** instead of clipping those controls away. The sliding page is filled with the sidebar background so the animation is not transparent.
 - Switching repository (Ctrl+O) closes the GitHub account slide-down (and Stashed files) so the GitHub tab shows Unstaged/Staged for the new worktree.
 
