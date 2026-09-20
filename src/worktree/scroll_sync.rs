@@ -4,7 +4,8 @@
 //! `0` means the document start (`from`) or end (`to`). Both `0` is a
 //! document-height ratio fallback for files with no headings.
 //! Wired to Editor/Viewer in S3. Covering Tools does not live-pair; record
-//! and [`restore_peer`] apply the last span when the other pane shows.
+//! at rest and [`restore_peer`] apply the last span when the other pane shows.
+//! [`restore_uncover`] places both Split panes after Tools closes.
 
 #![allow(dead_code)]
 
@@ -119,6 +120,7 @@ pub enum RestoreTarget {
     None,
     Viewer,
     Editor,
+    Both,
 }
 
 /// Covering Split with Viewer on top still records Viewer; tucked Editor pulses are layout.
@@ -148,6 +150,24 @@ pub fn restore_peer(
         ScrollDriver::Viewer if showing_editor => RestoreTarget::Editor,
         ScrollDriver::Editor if showing_viewer => RestoreTarget::Viewer,
         _ => RestoreTarget::None,
+    }
+}
+
+/// Closing Tools changes Viewer wrap width; re-place the stored span on both panes.
+#[must_use]
+pub fn restore_uncover(
+    scroll_sync: bool,
+    showing_viewer: bool,
+    showing_editor: bool,
+) -> RestoreTarget {
+    if !scroll_sync {
+        return RestoreTarget::None;
+    }
+    match (showing_viewer, showing_editor) {
+        (true, true) => RestoreTarget::Both,
+        (true, false) => RestoreTarget::Viewer,
+        (false, true) => RestoreTarget::Editor,
+        (false, false) => RestoreTarget::None,
     }
 }
 
@@ -600,5 +620,14 @@ mod tests {
             restore_peer(true, ScrollDriver::Viewer, false, false),
             RestoreTarget::None
         );
+    }
+
+    #[test]
+    fn t23_restore_uncover_places_both_split_panes() {
+        assert_eq!(restore_uncover(false, true, true), RestoreTarget::None);
+        assert_eq!(restore_uncover(true, true, true), RestoreTarget::Both);
+        assert_eq!(restore_uncover(true, true, false), RestoreTarget::Viewer);
+        assert_eq!(restore_uncover(true, false, true), RestoreTarget::Editor);
+        assert_eq!(restore_uncover(true, false, false), RestoreTarget::None);
     }
 }

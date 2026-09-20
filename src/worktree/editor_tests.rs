@@ -488,6 +488,7 @@ fn t30_sync_only_in_split_without_tools_overlay() {
     let body = &EDITOR[live..live + 280];
     assert!(body.contains("MdViewMode::Split"));
     assert!(body.contains("tools_overlay"));
+    assert!(body.contains("covering_split"));
     assert!(EDITOR.contains("fn push_scroll_sync"));
     assert!(EDITOR.contains("if !self.scroll_sync_live()"));
 }
@@ -497,10 +498,13 @@ fn t66_covering_and_mode_restore_last_scroll_span() {
     const EDITOR: &str = include_str!("editor.rs");
     const SYNC: &str = include_str!("scroll_sync.rs");
     assert!(SYNC.contains("fn restore_peer"));
+    assert!(SYNC.contains("fn restore_uncover"));
     assert!(SYNC.contains("fn records_viewer_scroll"));
     assert!(SYNC.contains("fn records_editor_scroll"));
     assert!(EDITOR.contains("fn restore_scroll_sync"));
+    assert!(EDITOR.contains("fn restore_scroll_after_uncover"));
     assert!(EDITOR.contains("last_driver"));
+    assert!(EDITOR.contains("tools_slide_at_rest"));
     let flush_editor = EDITOR.find("fn flush_editor_scroll").expect("editor flush");
     let editor_body = &EDITOR[flush_editor..EDITOR.find("fn prefer_caret").expect("caret")];
     assert!(editor_body.contains("records_editor_scroll"));
@@ -526,7 +530,8 @@ fn t66_covering_and_mode_restore_last_scroll_span() {
         .expect("progress");
     let progress_body =
         &EDITOR[progress..EDITOR.find("fn snap_index_tools_collapsed").expect("snap")];
-    assert!(progress_body.contains("restore_scroll_sync"));
+    assert!(progress_body.contains("restore_scroll_after_uncover"));
+    assert!(!progress_body.contains("self.restore_scroll_sync()"));
 }
 
 #[test]

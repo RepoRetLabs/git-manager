@@ -27,7 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - History no longer paints empty rows while scrolling. Older pages keep the viewport first index (they do not shift the window by overscan again), instantiate the next slice without rebuilding the rows already shown, and spacer rows keep their height without looking like blank commits.
-- Files markdown Split still does not live-pair while Tools is covering or while Viewer-only / Editor-only. The visible pane keeps the heading span; closing Tools or switching Viewer / Editor / Split applies it so the other pane stays aligned.
+- Files markdown Split still does not live-pair while Tools is covering or while Viewer-only / Editor-only. Closing Tools no longer live-pairs or records heading spans mid-spring; it reapplies the stored span to both Split panes after rest so wrap-width change does not desync Viewer and Editor. Switching Viewer / Editor / Split still restores the other visible pane.
 
 ### [0.3.0] - 2026-09-18
 

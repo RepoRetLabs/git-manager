@@ -901,6 +901,7 @@ impl EditorPane {
         self.scroll_sync.get()
             && self.md_view.get() == MdViewMode::Split
             && !self.tools_overlay.get()
+            && !self.covering_split.get()
             && self.preview_visible()
             && self.editor_visible()
     }
@@ -932,6 +933,9 @@ impl EditorPane {
 
     fn flush_editor_scroll(&self) {
         if self.scroll_lock.get() {
+            return;
+        }
+        if !pane::tools_slide_at_rest(self.index_tools_progress.get()) {
             return;
         }
         let lines = self.heading_line_numbers();
@@ -988,6 +992,9 @@ impl EditorPane {
         if self.scroll_lock.get() || !self.preview_visible() {
             return;
         }
+        if !pane::tools_slide_at_rest(self.index_tools_progress.get()) {
+            return;
+        }
         let points = self.viewer_heading_points();
         let anchor =
             preview_scroll::preview_scroll_anchor(&self.md_nav.md_scroll, &self.md_box, &points);
@@ -1035,42 +1042,61 @@ impl EditorPane {
     }
 
     fn restore_scroll_sync(&self) {
-        if !self.scroll_sync.get() {
-            return;
-        }
-        let gen = self.restore_gen.get().wrapping_add(1);
-        self.restore_gen.set(gen);
-        self.schedule_restore_scroll(gen, SCROLL_PLACE_TRIES);
+        self.begin_restore_scroll(false);
     }
 
-    fn schedule_restore_scroll(&self, gen: u32, tries: u8) {
+    fn restore_scroll_after_uncover(&self) {
+        self.md_nav.y_cache.replace(None);
+        self.viewer_ignore.set(2);
+        self.begin_restore_scroll(true);
+    }
+
+    fn begin_restore_scroll(&self, uncover: bool) {
+        if !self.scroll_sync.get() {
+            self.scroll_lock.set(false);
+            return;
+        }
+        self.scroll_lock.set(true);
+        let gen = self.restore_gen.get().wrapping_add(1);
+        self.restore_gen.set(gen);
+        self.schedule_restore_scroll(gen, SCROLL_PLACE_TRIES, uncover);
+    }
+
+    fn schedule_restore_scroll(&self, gen: u32, tries: u8, uncover: bool) {
         let pane = self.clone();
         glib::idle_add_local_once(move || {
             if pane.restore_gen.get() != gen {
                 return;
             }
-            let target = scroll_sync::restore_peer(
-                pane.scroll_sync.get(),
-                pane.last_driver.get(),
-                pane.preview_visible(),
-                pane.editor_visible(),
-            );
+            let target = if uncover {
+                scroll_sync::restore_uncover(
+                    pane.scroll_sync.get(),
+                    pane.preview_visible(),
+                    pane.editor_visible(),
+                )
+            } else {
+                scroll_sync::restore_peer(
+                    pane.scroll_sync.get(),
+                    pane.last_driver.get(),
+                    pane.preview_visible(),
+                    pane.editor_visible(),
+                )
+            };
             if target == RestoreTarget::None {
+                pane.scroll_lock.set(false);
                 return;
             }
-            let editor = target == RestoreTarget::Editor;
-            let ready = if editor {
-                pane.view.visible_rect().height() > 0
-            } else {
-                pane.md_nav.md_scroll.vadjustment().page_size() > 0.0
-            };
-            if !ready && tries > 0 {
-                pane.schedule_restore_scroll(gen, tries.saturating_sub(1));
+            let need_editor = matches!(target, RestoreTarget::Editor | RestoreTarget::Both);
+            let need_viewer = matches!(target, RestoreTarget::Viewer | RestoreTarget::Both);
+            let editor_ready = !need_editor || pane.view.visible_rect().height() > 0;
+            let viewer_ready =
+                !need_viewer || pane.md_nav.md_scroll.vadjustment().page_size() > 0.0;
+            if !(editor_ready && viewer_ready) && tries > 0 {
+                pane.schedule_restore_scroll(gen, tries.saturating_sub(1), uncover);
                 return;
             }
             let anchor = pane.last_anchor.get();
-            if editor {
-                pane.scroll_lock.set(true);
+            if need_editor {
                 if let Some(adj) = pane.view.vadjustment() {
                     editor_scroll::apply_anchor_to_editor(
                         &pane.view,
@@ -1079,10 +1105,19 @@ impl EditorPane {
                         anchor,
                     );
                 }
-                pane.scroll_lock.set(false);
-            } else {
-                pane.apply_anchor_to_viewer(anchor);
             }
+            if need_viewer {
+                pane.viewer_ignore.set(2);
+                let points = pane.viewer_heading_points();
+                preview_scroll::apply_anchor_to_preview(
+                    &pane.md_nav.md_scroll,
+                    &pane.md_box,
+                    &points,
+                    anchor,
+                );
+            }
+            pane.md_index.follow_heading(anchor.current_heading());
+            pane.scroll_lock.set(false);
         });
     }
 
@@ -1835,7 +1870,7 @@ impl EditorPane {
     }
 
     fn sync_md_view_buttons(&self) {
-        let shown = if self.tools_overlay.get() && self.covering_split.get() {
+        let shown = if self.covering_split.get() {
             if self.covering_editor_front.get() {
                 MdViewMode::Editor
             } else {
@@ -1869,22 +1904,28 @@ impl EditorPane {
     }
 
     pub(crate) fn set_tools_progress(&self, progress: f64) {
+        self.index_tools_progress.set(progress);
         let follow_tuck = !(self.tools_overlay.get()
             && self.covering_split.get()
             && self.covering_editor_front.get());
         if follow_tuck {
             self.md_split_layout.set_progress(progress);
         }
-        if progress < 0.001 && !self.tools_overlay.get() && self.covering_split.get() {
+        if progress < pane::TOOLS_SLIDE_REST_EPS
+            && !self.tools_overlay.get()
+            && self.covering_split.get()
+        {
+            self.scroll_lock.set(true);
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
             self.md_view.set(MdViewMode::Split);
             self.md_nav.md_scroll.set_visible(true);
             self.file_scroll.set_visible(true);
+            self.split_btn.set_sensitive(true);
             self.restack_covering_split(false);
             self.md_split_layout.layout_changed();
             self.sync_md_view_buttons();
-            self.restore_scroll_sync();
+            self.restore_scroll_after_uncover();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.
@@ -1894,7 +1935,6 @@ impl EditorPane {
             0.0
         };
         self.chrome_slide.set_progress(chrome);
-        self.index_tools_progress.set(progress);
         self.sync_index_visible();
     }
 
@@ -1922,7 +1962,8 @@ impl EditorPane {
             self.covering_editor_front.set(false);
             self.sync_md_view_buttons();
         }
-        self.split_btn.set_sensitive(!open);
+        self.split_btn
+            .set_sensitive(!open && !self.covering_split.get());
         if !open && self.covering_split.get() {
             self.sync_md_view_buttons();
         }

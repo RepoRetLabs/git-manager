@@ -1133,7 +1133,7 @@ fn t52_markdown_view_modes_are_icons_split_default() {
     assert!(EDITOR.contains("document-edit-symbolic"));
     assert!(EDITOR.contains("MdViewMode::Split"));
     assert!(EDITOR.contains("fn on_tools_overlay"));
-    assert!(EDITOR.contains("split_btn.set_sensitive(!open)"));
+    assert!(EDITOR.contains("set_sensitive(!open && !self.covering_split.get())"));
     assert!(EDITOR.contains("covering_split"));
     assert!(EDITOR.contains("holds_preview_static"));
     assert!(WINDOW.contains("editor.on_tools_overlay(want_show)"));
@@ -1342,7 +1342,7 @@ fn t61_covering_split_close_restores_split() {
     assert!(progress_body.contains("md_scroll.set_visible(true)"));
     assert!(progress_body.contains("file_scroll.set_visible(true)"));
     assert!(progress_body.contains("restack_covering_split(false)"));
-    assert!(progress_body.contains("restore_scroll_sync"));
+    assert!(progress_body.contains("restore_scroll_after_uncover"));
     assert!(cover_body.contains("restore_scroll_sync"));
     assert!(!progress_body.contains("md_scroll.set_visible(false)"));
     assert!(!progress_body.contains("file_scroll.set_visible(false)"));
@@ -1365,7 +1365,7 @@ fn t58_covering_split_selects_viewer_before_disable() {
     let cover = body.find("covering_split.set(true)").expect("cover");
     let sync = body.find("sync_md_view_buttons").expect("sync chrome");
     let sensitive = body
-        .find("split_btn.set_sensitive(!open)")
+        .find("set_sensitive(!open && !self.covering_split.get())")
         .expect("sensitive");
     assert!(
         cover < sync && sync < sensitive,
@@ -1375,7 +1375,8 @@ fn t58_covering_split_selects_viewer_before_disable() {
     assert!(!body.contains("MdViewMode::Editor"));
     let sync_at = EDITOR.find("fn sync_md_view_buttons").expect("sync fn");
     let sync_body = &EDITOR[sync_at..EDITOR.find("holds_preview_static").expect("static")];
-    assert!(sync_body.contains("tools_overlay.get() && self.covering_split.get()"));
+    assert!(sync_body.contains("covering_split.get()"));
+    assert!(!sync_body.contains("tools_overlay.get() && self.covering_split.get()"));
     assert!(sync_body.contains("MdViewMode::Preview"));
 }
 
@@ -1407,7 +1408,7 @@ fn t60_covering_split_header_uses_preview_slide_inset() {
         .find("pub(crate) fn on_tools_overlay")
         .expect("overlay");
     let overlay_body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
-    assert!(overlay_body.contains("split_btn.set_sensitive(!open)"));
+    assert!(overlay_body.contains("set_sensitive(!open && !self.covering_split.get())"));
     assert!(!overlay_body.contains("set_visible"));
     assert!(WINDOW.contains("PreviewSlideLayout::inset()"));
     assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));

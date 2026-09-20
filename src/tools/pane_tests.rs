@@ -77,6 +77,17 @@ fn tools_reset_expanded_only_on_unload() {
 }
 
 #[test]
+fn tools_slide_at_rest_only_at_stops() {
+    assert!(tools_slide_at_rest(0.0));
+    assert!(tools_slide_at_rest(TOOLS_SLIDE_HALF));
+    assert!(tools_slide_at_rest(TOOLS_SLIDE_FULL));
+    assert!(tools_slide_at_rest(0.0005));
+    assert!(!tools_slide_at_rest(0.5));
+    assert!(!tools_slide_at_rest(1.5));
+    assert!(tools_slide_at_rest(f64::NAN));
+}
+
+#[test]
 fn tools_half_width_is_half_content() {
     assert_eq!(TOOLS_FRACTION, 0.5);
     assert_eq!(tools_half_width(1000), 500);

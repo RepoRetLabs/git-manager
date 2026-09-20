@@ -22,6 +22,19 @@ pub const TOOLS_MAX: f64 = 8192.0;
 pub const TOOLS_SLIDE_HALF: f64 = 1.0;
 /// Slide progress: pair is fully off (full-width overlay).
 pub const TOOLS_SLIDE_FULL: f64 = 2.0;
+/// Rest stops (closed / half / full). Mid-spring frames are not rest.
+pub const TOOLS_SLIDE_REST_EPS: f64 = 0.001;
+
+/// User scroll may record a heading span only at a Tools rest stop.
+#[must_use]
+pub fn tools_slide_at_rest(progress: f64) -> bool {
+    if !progress.is_finite() {
+        return true;
+    }
+    (progress - 0.0).abs() < TOOLS_SLIDE_REST_EPS
+        || (progress - TOOLS_SLIDE_HALF).abs() < TOOLS_SLIDE_REST_EPS
+        || (progress - TOOLS_SLIDE_FULL).abs() < TOOLS_SLIDE_REST_EPS
+}
 
 #[must_use]
 pub fn tools_pane_show_sidebar(mode: ToolsPaneMode) -> bool {

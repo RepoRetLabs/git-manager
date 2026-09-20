@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.15"
+version: "1.0.16"
 status: current
 audience:
   - developers
@@ -29,11 +29,11 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; markdown+Tools stores Split and displays Viewer |
+| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; markdown+Tools stores Split and displays Viewer; Tools close restores stored scroll span on both Split panes |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack |
 | `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing |
 | `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit) |
-| `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet) |
+| `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
 | `preview_scroll.rs` | Preview widget heading Y cache and ALIGN apply |
