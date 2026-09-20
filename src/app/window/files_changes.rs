@@ -1309,6 +1309,25 @@ pub(crate) fn github_publish_push_suggested(ahead: usize) -> bool {
     ahead > 0
 }
 
+fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
+    if unpublished {
+        reload
+            .changes
+            .github_account_mark
+            .add_css_class("unpublished");
+        reload.github_home.account_page.add_css_class("unpublished");
+    } else {
+        reload
+            .changes
+            .github_account_mark
+            .remove_css_class("unpublished");
+        reload
+            .github_home
+            .account_page
+            .remove_css_class("unpublished");
+    }
+}
+
 /// GitHub-tab username bar. Signed in only.
 #[must_use]
 pub(crate) fn github_publish_bar_visible(
@@ -1363,10 +1382,7 @@ pub(crate) fn sync_github_publish_bar(
             .github_home
             .publish_push
             .remove_css_class("suggested-action");
-        reload
-            .changes
-            .github_account_mark
-            .remove_css_class("unpublished");
+        paint_github_mark_unpublished(reload, false);
         return;
     }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
@@ -1374,17 +1390,7 @@ pub(crate) fn sync_github_publish_bar(
         .changes
         .publish_label
         .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
-    if github_publish_push_suggested(ahead) {
-        reload
-            .changes
-            .github_account_mark
-            .add_css_class("unpublished");
-    } else {
-        reload
-            .changes
-            .github_account_mark
-            .remove_css_class("unpublished");
-    }
+    paint_github_mark_unpublished(reload, github_publish_push_suggested(ahead));
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {

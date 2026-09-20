@@ -97,14 +97,23 @@ label.header-repo-path {
   min-width: 0;
 }
 
-/* Official GitHub Mark. Regular style keeps the Invertocat; color follows heading text. */
-.change-github-mark {
-  -gtk-icon-style: regular;
+/* GitHub Mark is a symbolic. Do not set -gtk-icon-style: regular — that paints
+   the file fill and ignores color (black Invertocat on dark UI). */
+image.change-github-mark {
   color: @theme_fg_color;
 }
 
-.change-github-mark.unpublished {
-  color: @accent_bg_color;
+image.change-github-mark.unpublished {
+  color: @accent_color;
+}
+
+statuspage.github-account-page image {
+  color: @theme_fg_color;
+  opacity: 1;
+}
+
+statuspage.github-account-page.unpublished image {
+  color: @accent_color;
 }
 
 .preview-after {

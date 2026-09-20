@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.15"
+version: "1.0.16"
 status: current
 audience:
   - developers
@@ -43,6 +43,7 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
+| 1.0.16 | `github-symbolic` uses currentColor so CSS can recolor (2026-09-19) |
 | 1.0.15 | Official GitHub Mark `github.svg` (Invertocat; regular, not flattened) (2026-09-19) |
 | 1.0.14 | GitHub-tab Push identity `github-symbolic` (Octicons mark-github-16) (2026-09-19) |
 | 1.0.13 | Stashed files Unstash `document-revert-symbolic` (2026-09-14) |

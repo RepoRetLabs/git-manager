@@ -1371,9 +1371,24 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("staying_on_commits"));
     assert!(WINDOW.contains("github_publish_bar_visible"));
     assert!(WINDOW.contains("from_icon_name(\"github-symbolic\")"));
-    assert!(WINDOW.contains(".icon_name(\"github\")"));
+    assert!(WINDOW.contains(".icon_name(\"github-symbolic\")"));
     assert!(WINDOW.contains("github_account_mark"));
+    assert!(WINDOW.contains("fn paint_github_mark_unpublished"));
     assert!(WINDOW.contains("add_css_class(\"unpublished\")"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert!(CSS.contains("image.change-github-mark"));
+    assert!(CSS.contains("image.change-github-mark.unpublished"));
+    assert!(CSS.contains("statuspage.github-account-page image"));
+    let mark = CSS
+        .find("image.change-github-mark {")
+        .expect("change-github-mark rule");
+    let mark_block = &CSS[mark..mark + 120];
+    assert!(
+        !mark_block.contains("-gtk-icon-style: regular"),
+        "regular style paints the file fill and ignores color: {mark_block}"
+    );
+    assert!(mark_block.contains("@theme_fg_color"));
+    assert!(CSS.contains("color: @accent_color"));
     assert!(WINDOW.contains("change-github-push"));
     assert!(WINDOW.contains("github_publish_push_suggested"));
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
