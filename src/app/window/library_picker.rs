@@ -789,23 +789,30 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
         .build();
     let about = gtk::Label::builder()
         .label("No description")
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::Fill)
         .hexpand(true)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
         .xalign(0.0)
         .selectable(true)
         .css_classes(["change-github-about", "dim-label"])
         .build();
     about.update_property(&[gtk::accessible::Property::Label("About")]);
+    let about_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    about_box.set_halign(gtk::Align::Fill);
+    about_box.set_hexpand(true);
+    about_box.add_css_class("change-github-about-box");
+    about_box.append(&about);
     let about_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .vexpand(true)
         .hexpand(true)
         .min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
+        .propagate_natural_width(false)
         .propagate_natural_height(false)
-        .child(&about)
+        .child(&about_box)
         .build();
     let about_heading = gtk::Label::builder()
         .label("About")

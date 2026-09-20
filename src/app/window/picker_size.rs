@@ -1448,6 +1448,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("upsert_github_catalog_about_cache"));
     assert!(WINDOW.contains("Loading About"));
     assert!(WINDOW.contains("EllipsizeMode::End"));
+    assert!(PICKER.contains("natural_wrap_mode(gtk::NaturalWrapMode::None)"));
+    assert!(PICKER.contains("about_box.add_css_class(\"change-github-about-box\")"));
     assert!(WINDOW.contains("SelectionMode::Single"));
     assert!(WINDOW.contains("Select a repository"));
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
