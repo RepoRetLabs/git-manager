@@ -121,6 +121,109 @@ pub fn fetch_remote(
     git_authenticator(https_auth).fetch(&repo, &mut remote, &[], None)
 }
 
+/// Advertised remote tip for `branch` (`ls-remote`). Does not update refs.
+pub fn ls_remote_branch_oid(
+    path: &Path,
+    remote: &str,
+    branch: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<git2::Oid, git2::Error> {
+    let repo = open_repository(path)?;
+    let mut remote = repo.find_remote(remote)?;
+    let authenticator = git_authenticator(https_auth);
+    let git_config = repo.config()?;
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(authenticator.credentials(&git_config));
+    let connection = remote.connect_auth(git2::Direction::Fetch, Some(callbacks), None)?;
+    let want = format!("refs/heads/{branch}");
+    let list = connection.list()?;
+    list.iter()
+        .find(|head| head.name() == want)
+        .or_else(|| list.iter().find(|head| head.name() == "HEAD"))
+        .map(git2::RemoteHead::oid)
+        .ok_or_else(|| git2::Error::from_str("remote branch not found"))
+}
+
+/// Whether a cloned catalog row needs Fetch, Pull, or is current.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CatalogUpdateNeed {
+    Current,
+    Fetch,
+    Pull,
+}
+
+/// Classify HEAD vs tracking vs advertised remote tip.
+///
+/// `ahead_behind` is `graph_ahead_behind(head, remote)` when tracking already
+/// matches that remote oid. Does not fetch.
+#[must_use]
+pub fn catalog_update_need(
+    head: Option<git2::Oid>,
+    tracking: Option<git2::Oid>,
+    remote: Option<git2::Oid>,
+    ahead_behind: Option<(usize, usize)>,
+) -> CatalogUpdateNeed {
+    let Some(remote) = remote else {
+        return CatalogUpdateNeed::Current;
+    };
+    if head == Some(remote) {
+        return CatalogUpdateNeed::Current;
+    }
+    if tracking != Some(remote) {
+        return CatalogUpdateNeed::Fetch;
+    }
+    match ahead_behind {
+        Some((_, 0)) | None => CatalogUpdateNeed::Current,
+        Some((_, _)) => CatalogUpdateNeed::Pull,
+    }
+}
+
+/// `ls-remote` plus local graph. Does not fetch, merge, or checkout.
+pub fn catalog_update_need_for_path(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<CatalogUpdateNeed, git2::Error> {
+    let repo = open_repository(path)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(err) if is_unborn_or_missing_head(&err) => {
+            return Ok(CatalogUpdateNeed::Current);
+        }
+        Err(err) => return Err(err),
+    };
+    if repo.head_detached()? || !head.is_branch() {
+        return Ok(CatalogUpdateNeed::Current);
+    }
+    let Some(head_oid) = head.target() else {
+        return Ok(CatalogUpdateNeed::Current);
+    };
+    let branch = head
+        .shorthand()
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
+        .to_string();
+    drop(head);
+    let remotes = remotes_of(&repo)?;
+    let Some(remote_name) = default_remote_name(&remotes).map(str::to_owned) else {
+        return Ok(CatalogUpdateNeed::Current);
+    };
+    let tracking = upstream_tracking_oid(&repo, &branch)?;
+    drop(repo);
+    let remote_oid = ls_remote_branch_oid(path, &remote_name, &branch, https_auth)?;
+    let ahead_behind = if tracking == Some(remote_oid) {
+        let repo = open_repository(path)?;
+        repo.graph_ahead_behind(head_oid, remote_oid).ok()
+    } else {
+        None
+    };
+    Ok(catalog_update_need(
+        Some(head_oid),
+        tracking,
+        Some(remote_oid),
+        ahead_behind,
+    ))
+}
+
 /// Pack or transfer counts for one Push progress tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PushProgress {

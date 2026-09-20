@@ -264,6 +264,9 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_about_fetched: Rc<RefCell<HashSet<String>>>,
     pub(crate) github_catalog_about_gen: Rc<Cell<u64>>,
     pub(crate) github_catalog_about_inflight: Rc<Cell<bool>>,
+    pub(crate) github_catalog_update_gen: Rc<Cell<u64>>,
+    pub(crate) github_catalog_update_inflight: Rc<Cell<bool>>,
+    pub(crate) github_catalog_primary: Rc<RefCell<github::GithubCatalogPrimary>>,
     pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
     pub(crate) github_pulls_loaded: Rc<Cell<bool>>,
     pub(crate) github_pulls_repo: Rc<RefCell<Option<String>>>,
@@ -300,7 +303,7 @@ pub(crate) struct HistoryReload {
     pub(crate) refresh_pending: Rc<Cell<bool>>,
 }
 
-/// Ctrl+Shift+O catalog marketplace preview (About + Open/Clone).
+/// Ctrl+Shift+O catalog marketplace preview (About + Open/Fetch/Pull/Clone).
 #[derive(Clone)]
 pub(crate) struct GithubCatalogPane {
     pub(crate) title: gtk::Label,
@@ -309,6 +312,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) stars: gtk::Label,
     pub(crate) watching: gtk::Label,
     pub(crate) forks: gtk::Label,
+    pub(crate) check_spin: gtk::Spinner,
+    pub(crate) open_row: gtk::Box,
     pub(crate) open: gtk::Button,
     pub(crate) clone: gtk::Button,
     pub(crate) on_github: gtk::Button,

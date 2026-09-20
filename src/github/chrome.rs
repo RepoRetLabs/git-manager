@@ -209,6 +209,16 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
+/// Catalog `ls-remote` on selecting a cloned row (UserAction / FirstEnter).
+/// Not picker open, tab enter, timers, or FileMonitor.
+#[must_use]
+pub fn github_catalog_update_check_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserAction | GithubNetworkReason::FirstEnter
+    )
+}
+
 /// Push diagnostic fetch is explicit only (T5). Not on open, timer, or mode enter.
 #[must_use]
 pub fn github_push_diagnostic_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -292,6 +302,45 @@ pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
         GITHUB_CATALOG_ON_DEVICE_ICON
     } else {
         GITHUB_CATALOG_CLOUD_ICON
+    }
+}
+
+/// Primary catalog preview control (cloned rows). Clone stays a separate button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubCatalogPrimary {
+    None,
+    Checking,
+    Open,
+    Clone,
+    Fetch,
+    Pull,
+}
+
+pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
+pub const GITHUB_CATALOG_OPEN: &str = "Open";
+pub const GITHUB_CATALOG_CLONE: &str = "Clone";
+pub const GITHUB_CATALOG_FETCH: &str = "Fetch";
+pub const GITHUB_CATALOG_PULL: &str = "Pull";
+
+#[must_use]
+pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {
+    match primary {
+        GithubCatalogPrimary::Checking => GITHUB_CATALOG_CHECKING,
+        GithubCatalogPrimary::Open | GithubCatalogPrimary::None => GITHUB_CATALOG_OPEN,
+        GithubCatalogPrimary::Clone => GITHUB_CATALOG_CLONE,
+        GithubCatalogPrimary::Fetch => GITHUB_CATALOG_FETCH,
+        GithubCatalogPrimary::Pull => GITHUB_CATALOG_PULL,
+    }
+}
+
+#[must_use]
+pub fn github_catalog_primary_from_need(
+    need: crate::git::CatalogUpdateNeed,
+) -> GithubCatalogPrimary {
+    match need {
+        crate::git::CatalogUpdateNeed::Current => GithubCatalogPrimary::Open,
+        crate::git::CatalogUpdateNeed::Fetch => GithubCatalogPrimary::Fetch,
+        crate::git::CatalogUpdateNeed::Pull => GithubCatalogPrimary::Pull,
     }
 }
 

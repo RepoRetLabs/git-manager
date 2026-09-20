@@ -1315,6 +1315,45 @@ fn t10_catalog_row_copy_open_vs_clone() {
 }
 
 #[test]
+fn t10b_catalog_update_check_is_row_select_not_open() {
+    assert!(github_catalog_update_check_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(github_catalog_update_check_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_catalog_update_check_is_allowed(
+        GithubNetworkReason::PickerOpen
+    ));
+    assert!(!github_catalog_update_check_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_catalog_update_check_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_catalog_update_check_is_allowed(
+        GithubNetworkReason::OpenRepo
+    ));
+    assert!(!github_picker_open_uses_transport());
+    assert_eq!(
+        github_catalog_primary_label(GithubCatalogPrimary::Checking),
+        GITHUB_CATALOG_CHECKING
+    );
+    assert_eq!(
+        github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Fetch),
+        GithubCatalogPrimary::Fetch
+    );
+    assert_eq!(
+        github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Pull),
+        GithubCatalogPrimary::Pull
+    );
+    assert_eq!(
+        github_catalog_primary_from_need(crate::git::CatalogUpdateNeed::Current),
+        GithubCatalogPrimary::Open
+    );
+}
+
+#[test]
 fn github_clone_confirm_body_is_dest_only() {
     let body = github_clone_confirm_body("~/code/app");
     assert_eq!(body, "This will clone a copy into ~/code/app.");

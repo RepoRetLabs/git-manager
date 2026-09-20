@@ -1446,8 +1446,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("Select a repository"));
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
     assert!(WINDOW.contains("fn refresh_github_catalog_about"));
-    assert!(WINDOW.contains(".label(\"Open\")"));
-    assert!(WINDOW.contains(".label(\"Clone\")"));
+    assert!(WINDOW.contains("fn refresh_github_catalog_update"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_OPEN"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_CLONE"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
+    assert!(WINDOW.contains("gtk::Spinner"));
     assert!(PICKER.contains("github_catalog_row_subtitle"));
     assert!(PICKER.contains("github_catalog_row_suffix_icon"));
     assert!(PICKER.contains("GITHUB_CATALOG_ON_DEVICE"));
@@ -1457,12 +1460,26 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(CHROME.contains("object-select-symbolic"));
     assert!(CHROME.contains("folder-download-symbolic"));
+    assert!(CHROME.contains("github_catalog_update_check_is_allowed"));
+    assert!(CHROME.contains("Checking for updates"));
     assert!(PICKER.contains("suffixes.append(&mark)"));
     assert!(PICKER.contains("suffixes.append(&hint)"));
     assert!(PICKER.contains("snapshot_library_row"));
     assert!(!PICKER.contains("prefixes.append(&mark)"));
     assert!(!PICKER.contains(".title(\"GitHub\")"));
-    assert!(!PICKER.contains("pull_upstream"));
+    let present = PICKER
+        .find("pub(crate) fn present_github_catalog")
+        .expect("present catalog");
+    let present_end = PICKER[present..]
+        .find("fn catalog_list_nudge")
+        .expect("nudge after present");
+    let present_body = &PICKER[present..present + present_end];
+    assert!(
+        !present_body.contains("pull_upstream"),
+        "opening the catalog must not pull: {present_body}"
+    );
+    assert!(PICKER.contains("git::pull_upstream"));
+    assert!(PICKER.contains("git::catalog_update_need_for_path"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(!CSS.contains("row.library-github-cloned"));

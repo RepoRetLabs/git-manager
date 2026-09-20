@@ -2297,6 +2297,63 @@ fn t9_pull_refuses_dirty_or_conflicted() {
 }
 
 #[test]
+fn catalog_update_need_fetch_pull_current() {
+    let a = git2::Oid::from_bytes(&[1; 20]).expect("a");
+    let b = git2::Oid::from_bytes(&[2; 20]).expect("b");
+    assert_eq!(
+        catalog_update_need(Some(a), Some(a), None, None),
+        CatalogUpdateNeed::Current
+    );
+    assert_eq!(
+        catalog_update_need(Some(a), Some(a), Some(a), None),
+        CatalogUpdateNeed::Current
+    );
+    assert_eq!(
+        catalog_update_need(Some(a), Some(a), Some(b), None),
+        CatalogUpdateNeed::Fetch
+    );
+    assert_eq!(
+        catalog_update_need(Some(a), Some(b), Some(b), Some((1, 0))),
+        CatalogUpdateNeed::Current
+    );
+    assert_eq!(
+        catalog_update_need(Some(a), Some(b), Some(b), Some((0, 1))),
+        CatalogUpdateNeed::Pull
+    );
+    assert_eq!(
+        catalog_update_need(Some(a), Some(b), Some(b), Some((1, 1))),
+        CatalogUpdateNeed::Pull
+    );
+}
+
+#[test]
+fn catalog_ls_remote_need_matches_origin() {
+    let (origin, _parent, dest) = clone_fixture();
+    assert_eq!(
+        catalog_update_need_for_path(&dest, None).expect("even"),
+        CatalogUpdateNeed::Current
+    );
+
+    extra_commit(&dest, "local ahead", "ahead\n", 1_800_000_700);
+    assert_eq!(
+        catalog_update_need_for_path(&dest, None).expect("ahead"),
+        CatalogUpdateNeed::Current
+    );
+
+    extra_commit(origin.path(), "origin newer", "newer\n", 1_800_000_760);
+    assert_eq!(
+        catalog_update_need_for_path(&dest, None).expect("stale tracking"),
+        CatalogUpdateNeed::Fetch
+    );
+
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(
+        catalog_update_need_for_path(&dest, None).expect("behind after fetch"),
+        CatalogUpdateNeed::Pull
+    );
+}
+
+#[test]
 fn t10_t11_pull_merges_without_push() {
     let (origin, _parent, dest) = clone_fixture();
     extra_commit(origin.path(), "origin behind", "behind\n", 1_800_000_460);

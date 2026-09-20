@@ -15,6 +15,9 @@
 //! Conflicts mode writes a confirmed resolution as data. Fetch and push run
 //! only from explicit UI via
 //! `auth-git2` (Push may report pack/transfer counts). Never fetch from open or from file monitors. No hooks.
+//! [`ls_remote_branch_oid`] advertises a remote branch tip without updating refs.
+//! [`catalog_update_need`] / [`catalog_update_need_for_path`] decide Fetch vs Pull
+//! vs current for a cloned Ctrl+Shift+O catalog row.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
 //! (credential helper / SSH agent). Confirmed HTTPS github.com clone, Fetch,

@@ -27,7 +27,8 @@
 //! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
 //! Clone still does not use the token. Opening Ctrl+O does not use
 //! [`GitHubTransport`] ([`github_picker_open_uses_transport`]). First open of
-//! the Ctrl+O GitHub catalog may list (`FirstEnter`). Picker match
+//! the Ctrl+O GitHub catalog may list (`FirstEnter`). Selecting a cloned
+//! catalog row may `ls-remote` (`UserAction`; not picker open). Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
 //! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local
 //! remotes, login, and HEAD-born only (publish T1–T6).
