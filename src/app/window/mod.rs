@@ -118,7 +118,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let library_github_button = gtk::Button::builder()
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
-        .css_classes(["pill", "library-github-catalog"])
+        .css_classes(["file-versions-text", "library-github-catalog"])
         .build();
     library_github_button.set_child(Some(&library_github_content));
     library_github_button.set_tooltip_text(Some("GitHub repositories"));

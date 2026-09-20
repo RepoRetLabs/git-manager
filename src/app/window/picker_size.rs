@@ -1384,7 +1384,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     const PICKER: &str = include_str!("library_picker.rs");
     assert!(WINDOW.contains("icon_name(\"github-symbolic\")"));
     assert!(WINDOW.contains("label(\"GitHub\")"));
-    assert!(WINDOW.contains("\"pill\", \"library-github-catalog\""));
+    assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
+    assert!(!WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));
