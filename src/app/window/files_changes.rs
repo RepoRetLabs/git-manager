@@ -1316,15 +1316,10 @@ fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
             .changes
             .github_account_mark
             .add_css_class("unpublished");
-        reload.github_home.account_logo.add_css_class("unpublished");
     } else {
         reload
             .changes
             .github_account_mark
-            .remove_css_class("unpublished");
-        reload
-            .github_home
-            .account_logo
             .remove_css_class("unpublished");
     }
 }
@@ -1362,7 +1357,7 @@ pub(crate) fn github_publish_identity_copy(login: &str, slug: Option<&str>) -> S
 
 pub(crate) fn sync_github_publish_bar(
     reload: &HistoryReload,
-    _status: Option<&git::WorktreeStatus>,
+    status: Option<&git::WorktreeStatus>,
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
@@ -1383,6 +1378,7 @@ pub(crate) fn sync_github_publish_bar(
             .github_home
             .publish_push
             .remove_css_class("suggested-action");
+        reload.github_home.missing_repo.set_visible(false);
         paint_github_mark_unpublished(reload, false);
         return;
     }
@@ -1392,6 +1388,10 @@ pub(crate) fn sync_github_publish_bar(
         .publish_label
         .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
     paint_github_mark_unpublished(reload, github_publish_push_suggested(ahead));
+    reload
+        .github_home
+        .missing_repo
+        .set_visible(github_home_create_hint_visible(reload, signed_in, status));
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {

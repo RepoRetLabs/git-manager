@@ -174,6 +174,21 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_logo.set_pixel_size(64);
     account_logo.add_css_class("change-github-account-logo");
     account_logo.set_halign(gtk::Align::Center);
+    let missing_repo = gtk::Label::builder()
+        .label(github::github_account_create_hint())
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .justify(gtk::Justification::Center)
+        .xalign(0.5)
+        .visible(false)
+        .css_classes(["dim-label", "change-github-missing-repo"])
+        .build();
+    missing_repo.update_property(&[gtk::accessible::Property::Label(
+        github::github_account_create_hint(),
+    )]);
     let account_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     account_page.set_valign(gtk::Align::Start);
     account_page.set_halign(gtk::Align::Fill);
@@ -181,6 +196,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
     account_page.append(&account_logo);
+    account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -300,7 +316,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sidebar,
         account_page,
         account_scroll,
-        account_logo,
+        missing_repo,
         publish_push,
         publish_progress,
         about_box,
@@ -331,6 +347,40 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         issues_empty,
         issues_list,
     }
+}
+
+pub(crate) fn github_home_create_hint_visible(
+    reload: &HistoryReload,
+    signed_in: bool,
+    status: Option<&git::WorktreeStatus>,
+) -> bool {
+    if !signed_in {
+        return false;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Ok(remotes) = git::list_remotes(&path) else {
+        return false;
+    };
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow();
+    let head_born = status.is_some_and(|status| !status.unborn && !status.detached);
+    let basename = recents::basename_label(&path);
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    github::github_account_create_hint_visible(
+        github::github_publish_plan(
+            pairs.iter().copied(),
+            &login,
+            &cache,
+            Some(basename.as_str()),
+            head_born,
+        )
+        .need,
+    )
 }
 
 pub(crate) fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {

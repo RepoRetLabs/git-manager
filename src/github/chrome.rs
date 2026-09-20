@@ -539,6 +539,18 @@ pub fn github_create_and_push_is_allowed(reason: GithubNetworkReason) -> bool {
     github_create_repo_is_allowed(reason)
 }
 
+/// Account-page copy when Push will create a github.com repository.
+#[must_use]
+pub fn github_account_create_hint() -> &'static str {
+    "No GitHub repository has been created. Click Push to create one and upload these commits."
+}
+
+/// Hint sits between the slide-down logo and Push only for Create-and-push.
+#[must_use]
+pub fn github_account_create_hint_visible(need: PublishNeed) -> bool {
+    need == PublishNeed::CreateAndPush
+}
+
 /// True only for [`PublishNeed::CreateAndPush`]. Sign-in and refuse paths must not POST (T13).
 #[must_use]
 pub fn github_publish_may_post(need: PublishNeed) -> bool {

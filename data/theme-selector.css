@@ -123,8 +123,8 @@ image.change-github-account-logo {
   min-height: 64px;
 }
 
-image.change-github-account-logo.unpublished {
-  color: @accent_color;
+label.change-github-missing-repo {
+  min-width: 0;
 }
 
 label.change-github-about {

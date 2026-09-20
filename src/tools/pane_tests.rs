@@ -1378,11 +1378,15 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_account_mark"));
     assert!(WINDOW.contains("fn paint_github_mark_unpublished"));
     assert!(WINDOW.contains("add_css_class(\"unpublished\")"));
+    assert!(!WINDOW.contains("account_logo.add_css_class(\"unpublished\")"));
+    assert!(WINDOW.contains("github_account_create_hint"));
+    assert!(WINDOW.contains("account_page.append(&missing_repo)"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains("image.change-github-mark"));
     assert!(CSS.contains("image.change-github-mark.unpublished"));
     assert!(CSS.contains("image.change-github-account-logo"));
-    assert!(CSS.contains("image.change-github-account-logo.unpublished"));
+    assert!(!CSS.contains("image.change-github-account-logo.unpublished"));
+    assert!(CSS.contains("label.change-github-missing-repo"));
     assert!(WINDOW.contains("set_valign(gtk::Align::Start)"));
     assert!(WINDOW.contains("Open from GitHub"));
     assert!(WINDOW.contains("account_actions.append(&about_box)"));
