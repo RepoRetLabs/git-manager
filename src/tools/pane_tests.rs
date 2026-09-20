@@ -1353,15 +1353,16 @@ fn github_tab_stash_is_confirmed() {
     let open_body = &WINDOW[open..open + 2200];
     assert!(open_body.contains("sync_composer_visible"));
     assert!(open_body.contains("sync_undo_commit_visible"));
-    assert!(open_body.contains("stash_files_stack_transition"));
+    assert!(open_body.contains("paint_stash_files_cover"));
+    assert!(open_body.contains("paint_github_account_cover"));
     let undo_sync = WINDOW
         .find("pub(crate) fn sync_undo_commit_visible")
         .expect("sync_undo_commit_visible");
     let undo_body = &WINDOW[undo_sync..undo_sync + 900];
     assert!(undo_body.contains("undo_commit_visible"));
     assert!(undo_body.contains("stash_files_view_open"));
-    assert!(undo_body.contains("github_account_view_open"));
-    assert!(undo_body.contains("stash_files.set_visible"));
+    assert!(!undo_body.contains("github_account_view_open"));
+    assert!(!undo_body.contains("stash_files.set_visible"));
     assert!(undo_body.contains("undo_bar.set_visible"));
     let layout = WINDOW
         .find("pub(crate) fn sync_changes_layout")
@@ -1433,6 +1434,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("NaturalWrapMode::None"));
     assert!(WINDOW.contains("account_scroll"));
     assert!(!WINDOW.contains("about_box.set_width_request(280)"));
+    assert!(WINDOW.contains("github_cover_stack"));
+    assert!(WINDOW.contains("github_body.append(&undo_bar)"));
+    assert!(!WINDOW.contains("commits_page.append(&undo_bar)"));
     assert!(WINDOW.contains(".add_named(&github_home.account_scroll"));
     assert!(WINDOW.contains("github_stat_column(\"Stars\")"));
     assert!(WINDOW.contains("github_stat_column(\"Watching\")"));
@@ -1449,6 +1453,12 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("-gtk-icon-size: 64px"));
     assert!(CSS.contains("box.github-account-page"));
     assert!(CSS.contains("scrolledwindow.github-account-scroll"));
+    assert!(CSS.contains("stack.github-account-cover"));
+    let github_scroll_css = CSS
+        .find("scrolledwindow.github-account-scroll,")
+        .expect("github-account-scroll fill rule");
+    let github_fill = &CSS[github_scroll_css..github_scroll_css + 400];
+    assert!(github_fill.contains("background-color: @sidebar_bg_color"));
     assert!(CSS.contains("label.change-github-about"));
     assert!(CSS.contains("row.entry.change-github-create-field"));
     assert!(CSS.contains(".edit-icon"));
@@ -1476,7 +1486,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
     assert!(WINDOW.contains("change-github-account"));
     assert!(WINDOW.contains("github_account_view_open"));
-    assert!(WINDOW.contains("github_tab_cover_child"));
+    assert!(WINDOW.contains("github_account_cover_child"));
+    assert!(WINDOW.contains("stash_files_cover_child"));
     assert!(WINDOW.contains("OverDownUp"));
     assert!(WINDOW.contains("publish_bar.append(&github_account)"));
     assert!(!WINDOW.contains("publish_bar.append(&publish_push)"));

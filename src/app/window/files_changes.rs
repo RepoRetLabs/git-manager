@@ -526,12 +526,27 @@ pub(crate) fn build_changes_pane(
     publish_bar.set_valign(gtk::Align::Center);
     publish_bar.set_visible(false);
     publish_bar.append(&github_account);
+    // Outer stack covers this column so Undo last commit / Stashed stay laid out.
+    let github_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    github_body.set_vexpand(true);
+    github_body.set_hexpand(true);
+    github_body.append(&stash_files_stack);
+    github_body.append(&undo_bar);
+    let github_cover_stack = gtk::Stack::new();
+    github_cover_stack.add_css_class("github-account-cover");
+    github_cover_stack.set_vexpand(true);
+    github_cover_stack.set_hexpand(true);
+    github_cover_stack.set_hhomogeneous(false);
+    github_cover_stack.set_vhomogeneous(true);
+    github_cover_stack.set_transition_duration(STASH_FILES_TRANSITION_MS);
+    github_cover_stack.set_transition_type(github_account_stack_transition(true));
+    github_cover_stack.add_named(&github_body, Some("body"));
+    github_cover_stack.set_visible_child_name("body");
     let commits_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     commits_page.set_vexpand(true);
     commits_page.set_hexpand(true);
     commits_page.append(&publish_bar);
-    commits_page.append(&stash_files_stack);
-    commits_page.append(&undo_bar);
+    commits_page.append(&github_cover_stack);
 
     let history_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     history_page.set_vexpand(true);
@@ -584,6 +599,7 @@ pub(crate) fn build_changes_pane(
         stash_files_count,
         stash_files_count_clean,
         stash_files_stack,
+        github_cover_stack,
         stash_files_open: Rc::new(Cell::new(false)),
         stash_files_bound: Rc::new(Cell::new(false)),
         stash_files_syncing: Rc::new(Cell::new(false)),
@@ -1277,14 +1293,43 @@ pub(crate) fn github_account_stack_transition(animate: bool) -> gtk::StackTransi
 }
 
 #[must_use]
-pub(crate) fn github_tab_cover_child(stash_open: bool, account_open: bool) -> &'static str {
-    if account_open {
-        "github"
-    } else if stash_open {
+pub(crate) fn stash_files_cover_child(stash_open: bool) -> &'static str {
+    if stash_open {
         "stashed"
     } else {
         "changes"
     }
+}
+
+#[must_use]
+pub(crate) fn github_account_cover_child(account_open: bool) -> &'static str {
+    if account_open {
+        "github"
+    } else {
+        "body"
+    }
+}
+
+fn paint_stash_files_cover(reload: &HistoryReload, animate: bool) {
+    reload
+        .changes
+        .stash_files_stack
+        .set_transition_type(stash_files_stack_transition(animate));
+    reload
+        .changes
+        .stash_files_stack
+        .set_visible_child_name(stash_files_cover_child(stash_files_view_open(reload)));
+}
+
+fn paint_github_account_cover(reload: &HistoryReload, animate: bool) {
+    reload
+        .changes
+        .github_cover_stack
+        .set_transition_type(github_account_stack_transition(animate));
+    reload
+        .changes
+        .github_cover_stack
+        .set_visible_child_name(github_account_cover_child(github_account_view_open(reload)));
 }
 
 #[must_use]
@@ -1421,20 +1466,12 @@ pub(crate) fn sync_undo_commit_visible(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
 ) {
-    let account_open = github_account_view_open(reload);
     let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
     let has_status = status.is_some();
-    let show_undo = undo_commit_visible(
-        stash_files_view_open(reload) || account_open,
-        conflicted,
-        has_status,
-    );
-    let show_bar = has_status && !account_open;
-    reload.changes.undo_bar.set_visible(show_bar);
+    let show_undo = undo_commit_visible(stash_files_view_open(reload), conflicted, has_status);
+    reload.changes.undo_bar.set_visible(has_status);
     reload.changes.undo_commit.set_visible(show_undo);
     reload.changes.undo_commit_clean.set_visible(show_undo);
-    reload.changes.stash_files.set_visible(!account_open);
-    reload.changes.stash_files_clean.set_visible(!account_open);
 }
 
 pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) {
@@ -1592,14 +1629,8 @@ fn set_stash_files_open(reload: &HistoryReload, on: bool) {
         reload.changes.github_account_syncing.set(false);
     }
     let animate = reload.opened_repo.borrow().is_some();
-    reload
-        .changes
-        .stash_files_stack
-        .set_transition_type(stash_files_stack_transition(animate));
-    reload
-        .changes
-        .stash_files_stack
-        .set_visible_child_name(github_tab_cover_child(on, github_account_view_open(reload)));
+    paint_stash_files_cover(reload, animate);
+    paint_github_account_cover(reload, animate);
     if on {
         reload.preview.clear_hunk_chrome();
     } else {
@@ -1660,14 +1691,8 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
         reload.changes.stash_files_syncing.set(false);
     }
     let animate = reload.opened_repo.borrow().is_some();
-    reload
-        .changes
-        .stash_files_stack
-        .set_transition_type(github_account_stack_transition(animate));
-    reload
-        .changes
-        .stash_files_stack
-        .set_visible_child_name(github_tab_cover_child(stash_files_view_open(reload), on));
+    paint_stash_files_cover(reload, animate);
+    paint_github_account_cover(reload, animate);
     if on {
         reload.preview.clear_hunk_chrome();
         sync_github_home(reload);
@@ -3931,9 +3956,10 @@ mod discard_copy_tests {
         assert!(!github_publish_push_suggested(0));
         assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
         assert!(!undo_commit_visible(true, false, true));
-        assert_eq!(github_tab_cover_child(false, true), "github");
-        assert_eq!(github_tab_cover_child(true, false), "stashed");
-        assert_eq!(github_tab_cover_child(false, false), "changes");
+        assert_eq!(stash_files_cover_child(true), "stashed");
+        assert_eq!(stash_files_cover_child(false), "changes");
+        assert_eq!(github_account_cover_child(true), "github");
+        assert_eq!(github_account_cover_child(false), "body");
         assert_eq!(
             github_account_stack_transition(true),
             gtk::StackTransitionType::OverDownUp

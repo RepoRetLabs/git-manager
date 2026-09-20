@@ -107,6 +107,16 @@ image.change-github-mark.unpublished {
   color: @accent_color;
 }
 
+/* Opaque fill so OverDownUp does not show Unstaged/Staged through the
+   slide-down. `--sidebar-bg-color` is often unset; use the Adwaita name. */
+scrolledwindow.github-account-scroll,
+scrolledwindow.github-account-scroll overlay,
+scrolledwindow.github-account-scroll viewport,
+stack.github-account-cover,
+box.github-account-page {
+  background-color: @sidebar_bg_color;
+}
+
 scrolledwindow.github-account-scroll {
   min-width: 0;
 }

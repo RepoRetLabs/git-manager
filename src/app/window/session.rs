@@ -374,6 +374,7 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_files_count: gtk::Label,
     pub(crate) stash_files_count_clean: gtk::Label,
     pub(crate) stash_files_stack: gtk::Stack,
+    pub(crate) github_cover_stack: gtk::Stack,
     pub(crate) stash_files_open: Rc<Cell<bool>>,
     pub(crate) stash_files_bound: Rc<Cell<bool>>,
     pub(crate) stash_files_syncing: Rc<Cell<bool>>,
