@@ -4,7 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -1715,15 +1716,37 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
         )))
         .build();
     progress.set_extra_child(Some(&bar));
-    progress.set_can_close(false);
+    progress.add_response("cancel", "Cancel");
+    progress.set_close_response("cancel");
+    progress.set_default_response(Some("cancel"));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    progress.connect_response(
+        Some("cancel"),
+        clone!(
+            #[strong]
+            cancelled,
+            move |_, _| {
+                cancelled.store(true, Ordering::SeqCst);
+            }
+        ),
+    );
     progress.present(Some(&reload.overlay));
     let url = url.to_string();
     let dest = dest.to_path_buf();
+    let auth =
+        super::github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserConfirm);
     let (tick_tx, tick_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
+    let cancelled_worker = cancelled.clone();
     std::thread::spawn(move || {
-        let result = git::clone_repository_with_progress(&url, &dest, Some(&tick_tx))
-            .map_err(|err| err.to_string());
+        let result = git::clone_repository_with_progress(
+            &url,
+            &dest,
+            auth.as_ref(),
+            Some(&tick_tx),
+            Some(&cancelled_worker),
+        )
+        .map_err(|err| err.to_string());
         let _ = done_tx.send(result);
     });
     let started = Rc::new(Cell::new(None::<Instant>));
@@ -1762,6 +1785,8 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
             determinate,
             #[strong]
             pulse,
+            #[strong]
+            cancelled,
             move || {
                 while let Ok(tick) = tick_rx.borrow_mut().try_recv() {
                     apply_clone_progress(&bar, &started, &determinate, tick);
@@ -1771,9 +1796,19 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                         if let Some(id) = pulse.borrow_mut().take() {
                             id.remove();
                         }
-                        progress.set_can_close(true);
                         progress.close();
                         reload.github_clone_inflight.set(false);
+                        if cancelled.load(Ordering::SeqCst)
+                            || result
+                                .as_ref()
+                                .err()
+                                .is_some_and(|err| err.contains("cancelled"))
+                        {
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new("Clone cancelled."));
+                            return glib::ControlFlow::Break;
+                        }
                         match result {
                             Ok(path) => {
                                 fill_library(&reload);
@@ -1794,12 +1829,17 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                         if let Some(id) = pulse.borrow_mut().take() {
                             id.remove();
                         }
-                        progress.set_can_close(true);
                         progress.close();
                         reload.github_clone_inflight.set(false);
-                        reload.overlay.add_toast(adw::Toast::new(
-                            "Could not clone: the clone worker stopped.",
-                        ));
+                        if cancelled.load(Ordering::SeqCst) {
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new("Clone cancelled."));
+                        } else {
+                            reload.overlay.add_toast(adw::Toast::new(
+                                "Could not clone: the clone worker stopped.",
+                            ));
+                        }
                         glib::ControlFlow::Break
                     }
                 }

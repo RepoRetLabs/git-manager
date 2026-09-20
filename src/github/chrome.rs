@@ -200,7 +200,7 @@ pub fn github_check_repo_name_is_allowed(reason: GithubNetworkReason) -> bool {
     reason == GithubNetworkReason::UserConfirm
 }
 
-/// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).
+/// Fetch/Push/confirmed Clone may use OAuth git HTTPS only from explicit UI (T17).
 #[must_use]
 pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(

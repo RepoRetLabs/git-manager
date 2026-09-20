@@ -3,9 +3,8 @@
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-
-use auth_git2::GitAuthenticator;
 
 #[derive(Debug)]
 pub struct ResolveError {
@@ -307,7 +306,7 @@ pub fn init_repository(path: &Path, name: &str, email: &str) -> Result<PathBuf, 
 /// smudge/clean filters.
 #[allow(dead_code)] // tests call this wrapper
 pub fn clone_repository(url: &str, dest: &Path) -> Result<PathBuf, git2::Error> {
-    clone_repository_with_progress(url, dest, None)
+    clone_repository_with_progress(url, dest, None, None, None)
 }
 
 /// Object or checkout counts for one clone progress tick.
@@ -358,11 +357,14 @@ pub fn clone_eta_copy(elapsed: Duration, fraction: f64) -> String {
     }
 }
 
-/// Same as [`clone_repository`], reporting object/checkout counts when `progress` is set.
+/// Same as [`clone_repository`], with optional HTTPS OAuth, progress ticks,
+/// and a cancel flag. Does not write the token into the remote URL.
 pub fn clone_repository_with_progress(
     url: &str,
     dest: &Path,
+    https_auth: Option<&super::HttpsPlaintextAuth>,
     progress: Option<&std::sync::mpsc::Sender<CloneProgress>>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<PathBuf, git2::Error> {
     if url.is_empty() {
         return Err(git2::Error::from_str("clone URL is empty"));
@@ -370,15 +372,27 @@ pub fn clone_repository_with_progress(
     if dest.exists() {
         return Err(git2::Error::from_str("destination already exists"));
     }
-    let auth = GitAuthenticator::new();
+    if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+        return Err(git2::Error::from_str("clone cancelled"));
+    }
+    let authenticator = super::git_authenticator(https_auth);
     let git_config = git2::Config::open_default()?;
     let mut repo_builder = git2::build::RepoBuilder::new();
     let mut fetch_options = git2::FetchOptions::new();
     let mut remote_callbacks = git2::RemoteCallbacks::new();
-    remote_callbacks.credentials(auth.credentials(&git_config));
+    let mut creds = authenticator.credentials(&git_config);
+    remote_callbacks.credentials(move |url, username, allowed| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err(git2::Error::from_str("clone cancelled"));
+        }
+        creds(url, username, allowed)
+    });
     if let Some(tx) = progress {
         let fetch_tx = tx.clone();
         remote_callbacks.transfer_progress(move |stats| {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                return false;
+            }
             let _ = fetch_tx.send(CloneProgress {
                 current: stats.received_objects(),
                 total: stats.total_objects(),
@@ -398,7 +412,13 @@ pub fn clone_repository_with_progress(
     }
     repo_builder.with_checkout(checkout);
     match repo_builder.clone(url, dest) {
-        Ok(_) => Ok(dest.to_path_buf()),
+        Ok(_) => {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                let _ = fs::remove_dir_all(dest);
+                return Err(git2::Error::from_str("clone cancelled"));
+            }
+            Ok(dest.to_path_buf())
+        }
         Err(err) => {
             if dest.exists() {
                 let _ = fs::remove_dir_all(dest);

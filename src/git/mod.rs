@@ -17,9 +17,9 @@
 //! `auth-git2` (Push may report pack/transfer counts). Never fetch from open or from file monitors. No hooks.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
-//! (credential helper / SSH agent). Fetch/Push may use optional
-//! [`HttpsPlaintextAuth`] for HTTPS github.com; the token is not written to
-//! git config. SSH remotes still use the SSH agent.
+//! (credential helper / SSH agent). Confirmed HTTPS github.com clone, Fetch,
+//! and Push may use optional [`HttpsPlaintextAuth`]; the token is not written
+//! to git config. SSH remotes still use the SSH agent.
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
 //! fetch, push, or merge. [`unpublished_ahead_count`] is that ahead length
 //! (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into

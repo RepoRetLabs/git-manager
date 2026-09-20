@@ -101,7 +101,7 @@ impl fmt::Display for HttpsPlaintextAuth {
     }
 }
 
-fn git_authenticator(https_auth: Option<&HttpsPlaintextAuth>) -> GitAuthenticator {
+pub(crate) fn git_authenticator(https_auth: Option<&HttpsPlaintextAuth>) -> GitAuthenticator {
     let mut auth = GitAuthenticator::new();
     if let Some(creds) = https_auth {
         auth = auth.add_plaintext_credentials(creds.domain(), creds.username(), creds.password());

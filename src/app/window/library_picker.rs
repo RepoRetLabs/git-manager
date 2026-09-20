@@ -1087,7 +1087,8 @@ fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
 }
 
 fn close_github_catalog(reload: &HistoryReload) {
-    if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+    let dialog = reload.github_catalog_dialog.borrow_mut().take();
+    if let Some(dialog) = dialog {
         dialog.close();
     }
 }
