@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.66"
+version: "1.0.67"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/workboard.md
   - ../concept/PLAN-CONCEPT.md
   - ./archive/README.md
-last_updated: "2026-09-19"
+last_updated: "2026-09-20"
 ---
 
 # docs/plan/
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [warn-hygiene-v1](./warn-hygiene-v1/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [warn-hygiene-v1](./warn-hygiene-v1/) | active | `git-mgr` release unused warnings: imports, test-only cfg, keep-set, kit Domain A/B. |
 | [archive/github-publish-v1](./archive/github-publish-v1/) | done | Dynamic Push create-if-missing; express GitHub create. Archaeology. |
 | [archive/history-list-v1](./archive/history-list-v1/) | done | History windowed rows, paged walk, View-all oid membership. Archaeology. |
 | [archive/stash-ui-v1](./archive/stash-ui-v1/) | done | Stashed files list identity, one-file Unstash dialog, one-path apply. Archaeology. |

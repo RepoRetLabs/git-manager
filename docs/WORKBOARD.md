@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.244.0"
+version: "1.245.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-19"
+last_updated: "2026-09-20"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-19  
-**Primary program:** none  
+**Updated:** 2026-09-20  
+**Primary program:** warn-hygiene-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,29 @@ last_updated: "2026-09-19"
 
 ---
 
-## Active program
+## Active program — warn-hygiene-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Cut `git-mgr` release unused warnings without deleting tests or trust catalogs; keep Domain A/B green |
+| **L4 docs to update** | [CHANGELOG.md](../CHANGELOG.md); [SECURITY.md](../SECURITY.md) only if token refresh is promised |
+| **Optional annex** | [docs/plan/warn-hygiene-v1/](./plan/warn-hygiene-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` (git2 unsound warnings allowed). Not Domain A/B: rustc unused count |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| P0 | Lock warning classes I/T/K/U + annex | `done` | — | Parent fills SHA on next board edit |
+| P1 | Unused imports + cfg(test) re-exports tests reach via `super::` | `active` | — | No `cargo fix --bin`; T12 |
+| P2 | `#[cfg(test)]` test-only helpers on the same leaf | `open` | — | History stays paged; oracles same change set |
+| P3 | Keep-set allows (deny-list enums, GTK holds, refresh API) | `open` | — | Do not delete `OpenRepo` / `refresh_tokens` |
+| P4 | Security follow-through; GUI token refresh stays deferred | `open` | — | No silent GitHub HTTP; no vendored libgit2 |
+| P5 | Verify + archive annex | `open` | — | T1–T4, T18–T19 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **warn-hygiene-v1**. P0 annex + classes I/T/K/U; P1 `active`.
 - 2026-09-19 **github-about-cache-v1 complete.** `.git-mgr/github/about.json`; About GET off the UI thread (this ship).
 - 2026-09-19 **github-account-about-v1 complete.** Slide-down About + Stars/Watching/Forks; half-size mark.
 - 2026-09-19 **github-publish-v1 complete.** Dynamic Push Create-and-push; annex [archive/github-publish-v1](./plan/archive/github-publish-v1/).
