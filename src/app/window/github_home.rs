@@ -1796,32 +1796,24 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                         if let Some(id) = pulse.borrow_mut().take() {
                             id.remove();
                         }
-                        progress.close();
                         reload.github_clone_inflight.set(false);
-                        if cancelled.load(Ordering::SeqCst)
-                            || result
-                                .as_ref()
-                                .err()
-                                .is_some_and(|err| err.contains("cancelled"))
-                        {
-                            reload
-                                .overlay
-                                .add_toast(adw::Toast::new("Clone cancelled."));
-                            return glib::ControlFlow::Break;
-                        }
                         match result {
                             Ok(path) => {
-                                fill_library(&reload);
-                                load_history(&path, &reload);
-                                reload.overlay.add_toast(adw::Toast::new(&format!(
-                                    "Cloned {}",
-                                    recents::basename_label(&path)
-                                )));
+                                finish_github_clone_ok(&reload, &path);
+                            }
+                            Err(err)
+                                if cancelled.load(Ordering::SeqCst)
+                                    || err.contains("cancelled") =>
+                            {
+                                reload
+                                    .overlay
+                                    .add_toast(adw::Toast::new("Clone cancelled."));
                             }
                             Err(err) => reload
                                 .overlay
                                 .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),
                         }
+                        progress.close();
                         glib::ControlFlow::Break
                     }
                     Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
@@ -1846,6 +1838,21 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
             }
         ),
     );
+}
+
+fn finish_github_clone_ok(reload: &HistoryReload, path: &Path) {
+    fill_library(reload);
+    if let (Some(list), Some(empty)) = (
+        reload.github_catalog_list.borrow().clone(),
+        reload.github_catalog_empty.borrow().clone(),
+    ) {
+        fill_github_catalog_rows(reload, &list, &empty);
+    }
+    load_history(path, reload);
+    reload.overlay.add_toast(adw::Toast::new(&format!(
+        "Cloned {}",
+        recents::basename_label(path)
+    )));
 }
 
 fn apply_clone_progress(

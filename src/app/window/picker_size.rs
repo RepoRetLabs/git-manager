@@ -1404,6 +1404,15 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("add_response(\"cancel\", \"Cancel\")"));
     assert!(WINDOW.contains("github_https_auth_for_fetch_push"));
     assert!(WINDOW.contains("clone_eta_copy"));
+    assert!(WINDOW.contains("fn finish_github_clone_ok"));
+    let finish = WINDOW
+        .find("fn finish_github_clone_ok")
+        .expect("finish clone");
+    let finish_body = &WINDOW[finish..finish + 420];
+    assert!(
+        finish_body.contains("fill_github_catalog_rows"),
+        "successful clone must rebuild catalog rows: {finish_body}"
+    );
     assert!(!WINDOW.contains("This uses Git credentials"));
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));
