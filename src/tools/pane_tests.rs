@@ -1370,7 +1370,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(!layout_body.contains("composer.set_visible(true)"));
     assert!(WINDOW.contains("staying_on_commits"));
     assert!(WINDOW.contains("github_publish_bar_visible"));
-    assert!(WINDOW.contains("github-symbolic"));
+    assert!(WINDOW.contains("from_icon_name(\"github\")"));
+    assert!(WINDOW.contains(".icon_name(\"github\")"));
+    assert!(!WINDOW.contains("github-symbolic"));
     assert!(WINDOW.contains("change-github-push"));
     assert!(WINDOW.contains("github_publish_push_suggested"));
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));

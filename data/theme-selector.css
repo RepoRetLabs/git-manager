@@ -97,6 +97,12 @@ label.header-repo-path {
   min-width: 0;
 }
 
+/* Official GitHub Mark. Regular style keeps the Invertocat; symbolic flattening does not. */
+.change-github-mark {
+  -gtk-icon-style: regular;
+  color: @theme_fg_color;
+}
+
 .preview-after {
   border-left: 1px solid @borders;
 }

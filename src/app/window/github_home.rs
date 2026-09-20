@@ -78,7 +78,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_actions.append(&publish_push);
     let account_page = adw::StatusPage::builder()
         .title(github::AccountChrome::SIGN_IN_LABEL)
-        .icon_name("github-symbolic")
+        .icon_name("github")
         .build();
     account_page.set_child(Some(&account_actions));
     let login_label = gtk::Label::builder()

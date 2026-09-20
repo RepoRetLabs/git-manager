@@ -28,10 +28,11 @@ Copyright: 2026 Git Manager contributors
 License: GPL-3+
 Comment: Original Files Versions Changes glyph. Not Adwaita.
 
-Files: data/icons/hicolor/scalable/actions/github-symbolic.svg
+Files: data/icons/hicolor/scalable/actions/github.svg
+ data/icons/hicolor/scalable/actions/github-symbolic.svg
 Copyright: GitHub, Inc.
 License: MIT
-Comment: Primer Octicons mark-github-16. Recolorable symbolic. GitHub is a trademark of GitHub, Inc.
+Comment: Official GitHub Mark (Invertocat). Recolorable. GitHub is a trademark of GitHub, Inc.
 
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify

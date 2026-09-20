@@ -27,7 +27,7 @@ use crate::workdir;
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview};
 
 fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label) {
-    let mark = gtk::Image::from_icon_name("github-symbolic");
+    let mark = gtk::Image::from_icon_name("github");
     mark.set_pixel_size(16);
     mark.set_valign(gtk::Align::Center);
     mark.add_css_class("change-github-mark");
