@@ -207,6 +207,31 @@ pub fn tools_overlay_lock_width(progress: f64, content_width: i32) -> i32 {
     (f64::from(half) + extra).round() as i32
 }
 
+/// Close spring: 0 is gone, 1 is half, 2 is full. Open rest still uses lock width.
+#[must_use]
+pub fn tools_overlay_close_width(progress: f64, content_width: i32) -> i32 {
+    if content_width <= 0 {
+        return 1;
+    }
+    if progress <= 1.0 {
+        let half = tools_half_width(content_width);
+        return (f64::from(half) * progress.clamp(0.0, 1.0))
+            .round()
+            .max(1.0) as i32;
+    }
+    tools_overlay_lock_width(progress, content_width)
+}
+
+/// Keep driving overlay width after mode is Hidden until the close spring rests.
+#[must_use]
+pub fn tools_overlay_width_follows_progress(mode: ToolsPaneMode, progress: f64) -> bool {
+    match mode {
+        ToolsPaneMode::Temporary => true,
+        ToolsPaneMode::Hidden => progress > TOOLS_SLIDE_REST_EPS,
+        ToolsPaneMode::Persistent => false,
+    }
+}
+
 /// Whether cover progress is the full-preview overlay (not half).
 #[must_use]
 pub fn tools_cover_is_full(cover_progress: f64) -> bool {
@@ -232,7 +257,18 @@ pub fn tools_sidebar_extent(
             };
             (TOOLS_MIN, max, TOOLS_FRACTION)
         }
-        ToolsPaneMode::Hidden => tools_width_preset(),
+        ToolsPaneMode::Hidden => {
+            if cover_progress > TOOLS_SLIDE_REST_EPS {
+                let max = if tools_cover_is_full(cover_progress) {
+                    TOOLS_MAX
+                } else {
+                    f64::from(tools_overlay_close_width(cover_progress, content_width))
+                };
+                (TOOLS_MIN, max, TOOLS_FRACTION)
+            } else {
+                tools_width_preset()
+            }
+        }
     }
 }
 
@@ -241,7 +277,13 @@ pub fn tools_sidebar_extent(
 #[must_use]
 pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress: f64) -> u64 {
     let tag = match mode {
-        ToolsPaneMode::Hidden => 0_u64,
+        ToolsPaneMode::Hidden => {
+            if cover_progress > TOOLS_SLIDE_REST_EPS {
+                4
+            } else {
+                0
+            }
+        }
         ToolsPaneMode::Temporary => {
             if tools_cover_is_full(cover_progress) {
                 3
@@ -253,6 +295,8 @@ pub fn tools_extent_sig(mode: ToolsPaneMode, content_width: i32, cover_progress:
     };
     let width = if mode == ToolsPaneMode::Persistent || tools_cover_is_full(cover_progress) {
         0
+    } else if mode == ToolsPaneMode::Hidden {
+        tools_overlay_close_width(cover_progress, content_width).max(0) as u64
     } else {
         tools_overlay_lock_width(cover_progress, content_width).max(0) as u64
     };

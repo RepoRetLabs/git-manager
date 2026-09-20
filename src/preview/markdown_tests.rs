@@ -1370,8 +1370,8 @@ fn t61_covering_split_close_restores_split() {
     assert!(progress_body.contains("md_view.set(MdViewMode::Split)"));
     assert!(progress_body.contains("md_scroll.set_visible(true)"));
     assert!(progress_body.contains("file_scroll.set_visible(true)"));
-    assert!(progress_body.contains("restack_covering_split(false)"));
-    assert!(progress_body.contains("restore_scroll_after_uncover"));
+    assert!(!progress_body.contains("restack_covering_split(false)"));
+    assert!(!progress_body.contains("restore_scroll_after_uncover"));
     assert!(!cover_body.contains("restore_scroll_sync"));
     assert!(!progress_body.contains("md_scroll.set_visible(false)"));
     assert!(!progress_body.contains("file_scroll.set_visible(false)"));
@@ -1407,6 +1407,8 @@ fn t58_covering_split_selects_viewer_before_disable() {
     assert!(sync_body.contains("covering_split.get()"));
     assert!(!sync_body.contains("tools_overlay.get() && self.covering_split.get()"));
     assert!(sync_body.contains("MdViewMode::Preview"));
+    assert!(sync_body.contains("MdViewMode::Split"));
+    assert!(sync_body.contains("tools_overlay.get()"));
 }
 
 #[test]

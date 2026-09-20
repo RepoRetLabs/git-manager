@@ -31,6 +31,7 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
     let split = &reload.tools_split;
     let want_show = pane::tools_pane_show_sidebar(mode);
     let want_collapsed = pane::tools_pane_collapsed(mode);
+    let animates = pane::tools_preview_slide_animates(prev, mode);
     if want_show {
         ensure_tools_terminal_tab(reload);
         // Pin first: collapsing otherwise hides the sidebar, then
@@ -39,6 +40,13 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
         if split.is_collapsed() != want_collapsed {
             split.set_collapsed(want_collapsed);
         }
+        if !split.shows_sidebar() {
+            split.set_show_sidebar(true);
+        }
+    } else if animates {
+        // Keep the overlay mapped and shrink it with the spring so markdown
+        // Split untucks in the same motion. Hide when progress rests at 0.
+        split.set_pin_sidebar(true);
         if !split.shows_sidebar() {
             split.set_show_sidebar(true);
         }
@@ -65,7 +73,6 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
         .preview
         .set_after_only(pane::tools_preview_after_only(mode));
     reload.editor.on_tools_overlay(want_show);
-    let animates = pane::tools_preview_slide_animates(prev, mode);
     reload.preview.play_preview_slide(
         pane::tools_preview_slide_to(mode, reload.tools_expanded.get()),
         animates,
@@ -79,6 +86,9 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
         tools_split_enable_content(split, mode);
         let focus = reload.clone();
         glib::idle_add_local_once(move || grab_tools_terminal_focus(&focus));
+    } else if animates {
+        start_tools_width_sync(reload);
+        sync_tools_pane_width(reload);
     } else {
         reload.tools_extent_sig.set(0);
     }
@@ -88,14 +98,16 @@ pub(crate) fn apply_tools_pane_mode(reload: &HistoryReload, mode: ToolsPaneMode)
 
 pub(crate) fn sync_tools_pane_width(reload: &HistoryReload) {
     let mode = reload.tools_mode.get();
-    if !pane::tools_pane_show_sidebar(mode) {
+    let progress = reload.preview.slide_progress.get();
+    if !pane::tools_overlay_width_follows_progress(mode, progress)
+        && !pane::tools_pane_show_sidebar(mode)
+    {
         return;
     }
     let total = reload.tools_split.width();
     if total <= 0 {
         return;
     }
-    let progress = reload.preview.slide_progress.get();
     let sig = pane::tools_extent_sig(mode, total, progress);
     if sig == reload.tools_extent_sig.get() {
         return;
@@ -115,8 +127,17 @@ pub(crate) fn start_tools_width_sync(reload: &HistoryReload) {
     reload.tools_split.add_tick_callback(clone!(
         #[strong]
         reload,
-        move |_, _| {
-            if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
+        move |split, _| {
+            let progress = reload.preview.slide_progress.get();
+            let hiding = !pane::tools_pane_show_sidebar(reload.tools_mode.get());
+            if hiding && progress < pane::TOOLS_SLIDE_REST_EPS {
+                if split.shows_sidebar() {
+                    split.set_show_sidebar(false);
+                }
+                if !split.is_collapsed() {
+                    split.set_collapsed(true);
+                }
+                split.set_pin_sidebar(false);
                 reload.tools_width_tick.set(false);
                 reload.tools_extent_sig.set(0);
                 return glib::ControlFlow::Break;

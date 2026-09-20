@@ -133,6 +133,21 @@ fn tools_sidebar_extent_overlay_locks_half_dock_uses_fraction() {
         tools_extent_sig(ToolsPaneMode::Temporary, 800, 1.0),
         tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0)
     );
+    assert_eq!(tools_overlay_close_width(1.0, 1000), 500);
+    assert_eq!(tools_overlay_close_width(0.5, 1000), 250);
+    assert_eq!(tools_overlay_close_width(0.0, 1000), 1);
+    assert!(tools_overlay_width_follows_progress(
+        ToolsPaneMode::Hidden,
+        0.5
+    ));
+    assert!(!tools_overlay_width_follows_progress(
+        ToolsPaneMode::Hidden,
+        0.0
+    ));
+    assert_eq!(
+        tools_sidebar_extent(ToolsPaneMode::Hidden, 1000, 0.5),
+        (TOOLS_MIN, 250.0, 0.5)
+    );
     assert_ne!(
         tools_extent_sig(ToolsPaneMode::Temporary, 1000, 1.0),
         tools_extent_sig(ToolsPaneMode::Temporary, 1000, 2.0)

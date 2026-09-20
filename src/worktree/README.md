@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.17"
+version: "1.0.18"
 status: current
 audience:
   - developers
@@ -29,7 +29,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…` |
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; markdown+Tools stores Split and displays Viewer; Tools close restores stored scroll span on both Split panes; Preview scroll follows the stacked Editor so mode switch does not snap |
+| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; markdown+Tools stores Split and displays Viewer; Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack |
 | `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing; Preview/Editor stack both panes full-width |
 | `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit) |

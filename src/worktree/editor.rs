@@ -1909,7 +1909,9 @@ impl EditorPane {
 
     fn sync_md_view_buttons(&self) {
         let shown = if self.covering_split.get() {
-            if self.covering_editor_front.get() {
+            if !self.tools_overlay.get() {
+                MdViewMode::Split
+            } else if self.covering_editor_front.get() {
                 MdViewMode::Editor
             } else {
                 MdViewMode::Preview
@@ -1953,17 +1955,16 @@ impl EditorPane {
             && !self.tools_overlay.get()
             && self.covering_split.get()
         {
-            self.scroll_lock.set(true);
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
             self.md_view.set(MdViewMode::Split);
             self.md_nav.md_scroll.set_visible(true);
             self.file_scroll.set_visible(true);
             self.split_btn.set_sensitive(true);
-            self.restack_covering_split(false);
-            self.md_split_layout.layout_changed();
+            self.file_scroll.set_can_target(true);
+            self.md_nav.md_scroll.set_can_target(true);
             self.sync_md_view_buttons();
-            self.restore_scroll_after_uncover();
+            self.sync_md_split_pane_rule();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.

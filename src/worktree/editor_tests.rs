@@ -533,7 +533,7 @@ fn t66_covering_and_mode_restore_last_scroll_span() {
         .expect("progress");
     let progress_body =
         &EDITOR[progress..EDITOR.find("fn snap_index_tools_collapsed").expect("snap")];
-    assert!(progress_body.contains("restore_scroll_after_uncover"));
+    assert!(!progress_body.contains("restore_scroll_after_uncover"));
     assert!(!progress_body.contains("self.restore_scroll_sync()"));
 }
 
