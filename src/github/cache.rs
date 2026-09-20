@@ -6,6 +6,7 @@
 use super::*;
 use crate::worktree::mgr;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,12 @@ pub const GITHUB_REPOS_CACHE_VERSION: u64 = 1;
 
 /// Path under [mgr::GIT_MGR_DIR] for the signed-in catalog list.
 pub const GITHUB_REPOS_CACHE_REL: &str = "github/repos.json";
+
+/// Cache document version for `{workdir}/.git-mgr/github/catalog-about.json`.
+pub const GITHUB_CATALOG_ABOUT_CACHE_VERSION: u64 = 1;
+
+/// Path under [mgr::GIT_MGR_DIR] for catalog About (all listed repos).
+pub const GITHUB_CATALOG_ABOUT_CACHE_REL: &str = "github/catalog-about.json";
 
 /// `{workdir}/.git-mgr/github/about.json`.
 #[must_use]
@@ -245,6 +252,156 @@ pub fn store_github_repos_cache(
     fs::rename(&tmp, &dest)
 }
 
+/// `{workdir}/.git-mgr/github/catalog-about.json`.
+#[must_use]
+pub fn github_catalog_about_cache_path(workdir: &Path) -> PathBuf {
+    mgr::mgr_root(workdir).join(GITHUB_CATALOG_ABOUT_CACHE_REL)
+}
+
+fn catalog_about_entry_json(about: &GithubRepoAbout) -> Value {
+    serde_json::json!({
+        "description": github_clamp_repo_description(&about.description),
+        "stars": about.stars,
+        "watching": about.watching,
+        "forks": about.forks,
+    })
+}
+
+fn parse_catalog_about_entry(value: &Value) -> Option<GithubRepoAbout> {
+    let row = value.as_object()?;
+    let description = optional_string(row, "description").unwrap_or_default();
+    if looks_like_oauth_token(&description) {
+        return None;
+    }
+    Some(GithubRepoAbout {
+        description: github_clamp_repo_description(&description),
+        stars: cache_u64(row, "stars")?,
+        watching: cache_u64(row, "watching").unwrap_or(0),
+        forks: cache_u64(row, "forks")?,
+    })
+}
+
+/// JSON for [store_github_catalog_about_cache]. Public About only; never tokens.
+#[must_use]
+pub fn github_catalog_about_cache_body(
+    login: &str,
+    abouts: &HashMap<String, GithubRepoAbout>,
+) -> String {
+    let mut repos = serde_json::Map::new();
+    for (slug, about) in abouts {
+        let key = slug.trim().to_ascii_lowercase();
+        if key.is_empty() || looks_like_oauth_token(&key) {
+            continue;
+        }
+        repos.insert(key, catalog_about_entry_json(about));
+    }
+    serde_json::json!({
+        "version": GITHUB_CATALOG_ABOUT_CACHE_VERSION,
+        "login": login.trim(),
+        "repos": repos,
+    })
+    .to_string()
+}
+
+/// Parse catalog About. `login` must match (ASCII case-insensitive).
+#[must_use]
+pub fn parse_github_catalog_about_cache(
+    body: &str,
+    login: &str,
+) -> Option<HashMap<String, GithubRepoAbout>> {
+    let login = login.trim();
+    if login.is_empty() {
+        return None;
+    }
+    let map = json_object(body).ok()?;
+    let version = cache_u64(&map, "version")?;
+    if version != GITHUB_CATALOG_ABOUT_CACHE_VERSION {
+        return None;
+    }
+    let stored = optional_string(&map, "login")?;
+    if !stored.eq_ignore_ascii_case(login) || looks_like_oauth_token(&stored) {
+        return None;
+    }
+    let rows = map.get("repos")?.as_object()?;
+    let cap = USER_REPOS_PER_PAGE * USER_REPOS_MAX_PAGES as usize;
+    if rows.len() > cap {
+        return None;
+    }
+    let mut out = HashMap::new();
+    for (slug, value) in rows {
+        let key = slug.trim().to_ascii_lowercase();
+        if key.is_empty() || looks_like_oauth_token(&key) || !key.contains('/') {
+            return None;
+        }
+        let about = parse_catalog_about_entry(value)?;
+        out.insert(key, about);
+    }
+    Some(out)
+}
+
+/// Load catalog About. Missing, oversized, or mismatched files are `None`.
+#[must_use]
+pub fn load_github_catalog_about_cache(
+    workdir: &Path,
+    login: &str,
+) -> Option<HashMap<String, GithubRepoAbout>> {
+    let path = github_catalog_about_cache_path(workdir);
+    let meta = fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > REPOS_CACHE_MAX_BYTES {
+        return None;
+    }
+    parse_github_catalog_about_cache(&fs::read_to_string(&path).ok()?, login)
+}
+
+/// Write `{workdir}/.git-mgr/github/catalog-about.json` (create dirs; atomic rename).
+pub fn store_github_catalog_about_cache(
+    workdir: &Path,
+    login: &str,
+    abouts: &HashMap<String, GithubRepoAbout>,
+) -> io::Result<()> {
+    let dest = github_catalog_about_cache_path(workdir);
+    let Some(parent) = dest.parent() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid catalog About cache path",
+        ));
+    };
+    fs::create_dir_all(parent)?;
+    let body = github_catalog_about_cache_body(login, abouts);
+    if body.len() as u64 > REPOS_CACHE_MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "catalog About cache too large",
+        ));
+    }
+    let tmp = dest.with_extension("json.tmp");
+    {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(body.as_bytes())?;
+        file.sync_all()?;
+    }
+    fs::rename(&tmp, &dest)
+}
+
+/// Insert or replace one slug in the catalog About cache.
+pub fn upsert_github_catalog_about_cache(
+    workdir: &Path,
+    login: &str,
+    slug: &str,
+    about: &GithubRepoAbout,
+) -> io::Result<()> {
+    let key = slug.trim().to_ascii_lowercase();
+    if key.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "empty catalog About slug",
+        ));
+    }
+    let mut abouts = load_github_catalog_about_cache(workdir, login).unwrap_or_default();
+    abouts.insert(key, about.clone());
+    store_github_catalog_about_cache(workdir, login, &abouts)
+}
+
 /// Same catalog rows (slug, visibility, clone URL, `pushed_at`).
 #[must_use]
 pub fn github_repo_lists_match(left: &[GithubRemoteRepo], right: &[GithubRemoteRepo]) -> bool {
@@ -309,5 +466,61 @@ mod repos_cache_tests {
         assert!(path.ends_with(".git-mgr/github/repos.json"));
         let loaded = load_github_repos_cache(tmp.path(), "alice").expect("load");
         assert_eq!(loaded.repos[0].slug(), "acme/app");
+    }
+}
+
+#[cfg(test)]
+mod catalog_about_cache_tests {
+    use super::*;
+
+    fn sample_about() -> GithubRepoAbout {
+        GithubRepoAbout {
+            description: "A library".into(),
+            stars: 12,
+            watching: 3,
+            forks: 1,
+        }
+    }
+
+    #[test]
+    fn catalog_about_cache_roundtrip_and_rejects_other_login() {
+        let mut abouts = HashMap::new();
+        abouts.insert("acme/app".into(), sample_about());
+        let body = github_catalog_about_cache_body("alice", &abouts);
+        assert!(body.contains("\"version\":1"));
+        assert!(!body.contains("access_token"));
+        let parsed = parse_github_catalog_about_cache(&body, "Alice").expect("parse");
+        assert_eq!(parsed.get("acme/app").expect("row"), &sample_about());
+        assert!(parse_github_catalog_about_cache(&body, "bob").is_none());
+        assert!(parse_github_catalog_about_cache(
+            "{\"version\":9,\"login\":\"alice\",\"repos\":{}}",
+            "alice"
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn upsert_catalog_about_cache_writes_under_git_mgr() {
+        let tmp = tempfile::TempDir::new().expect("tmp");
+        upsert_github_catalog_about_cache(tmp.path(), "alice", "Acme/App", &sample_about())
+            .expect("upsert");
+        let path = github_catalog_about_cache_path(tmp.path());
+        assert!(path.ends_with(".git-mgr/github/catalog-about.json"));
+        let loaded = load_github_catalog_about_cache(tmp.path(), "alice").expect("load");
+        assert_eq!(loaded.get("acme/app").expect("row"), &sample_about());
+        let extra = GithubRepoAbout {
+            description: "Other".into(),
+            stars: 0,
+            watching: 0,
+            forks: 0,
+        };
+        upsert_github_catalog_about_cache(tmp.path(), "alice", "acme/other", &extra)
+            .expect("merge");
+        let merged = load_github_catalog_about_cache(tmp.path(), "alice").expect("merged");
+        assert_eq!(merged.len(), 2);
+        assert_eq!(
+            merged.get("acme/app").expect("kept").description,
+            "A library"
+        );
     }
 }

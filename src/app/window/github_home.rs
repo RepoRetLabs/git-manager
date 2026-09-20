@@ -1414,7 +1414,7 @@ pub(crate) fn hydrate_github_repos_from_disk(reload: &HistoryReload) {
     }
 }
 
-fn github_repos_cache_workdirs(reload: &HistoryReload) -> Vec<std::path::PathBuf> {
+pub(crate) fn github_repos_cache_workdirs(reload: &HistoryReload) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     if let Some(open) = reload.opened_repo.borrow().clone() {
         out.push(open);

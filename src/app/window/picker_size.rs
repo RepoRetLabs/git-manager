@@ -1443,6 +1443,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
     assert!(WINDOW.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
     assert!(WINDOW.contains("GITHUB_CATALOG_SPLIT_WIDTH"));
+    assert!(WINDOW.contains("GITHUB_CATALOG_ABOUT_MIN_HEIGHT"));
+    assert!(WINDOW.contains("hydrate_github_catalog_about_from_disk"));
+    assert!(WINDOW.contains("upsert_github_catalog_about_cache"));
+    assert!(WINDOW.contains("Loading About"));
+    assert!(WINDOW.contains("EllipsizeMode::End"));
     assert!(WINDOW.contains("SelectionMode::Single"));
     assert!(WINDOW.contains("Select a repository"));
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));

@@ -483,6 +483,8 @@ pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
 pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 360;
 /// List plus preview.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
+/// About pane min height so long descriptions scroll instead of growing the dialog.
+pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = 72;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     sync_github_catalog_chrome(reload, signed_in);
@@ -550,6 +552,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         return;
     }
     hydrate_github_repos_from_disk(reload);
+    hydrate_github_catalog_about_from_disk(reload);
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
@@ -679,6 +682,10 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             reload.github_catalog_update_gen.set(gen);
             reload.github_catalog_update_inflight.set(false);
             *reload.github_catalog_primary.borrow_mut() = github::GithubCatalogPrimary::None;
+            reload
+                .github_catalog_about_inflight_slug
+                .borrow_mut()
+                .take();
         }
     ));
     dialog.present(Some(&reload.overlay));
@@ -769,12 +776,15 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
     let title = gtk::Label::builder()
         .label("Select a repository")
         .halign(gtk::Align::Center)
-        .wrap(true)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
         .build();
     let subtitle = gtk::Label::builder()
         .label("")
         .halign(gtk::Align::Center)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dim-label"])
         .build();
     let about = gtk::Label::builder()
@@ -788,12 +798,33 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
         .css_classes(["change-github-about", "dim-label"])
         .build();
     about.update_property(&[gtk::accessible::Property::Label("About")]);
+    let about_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .vexpand(true)
+        .hexpand(true)
+        .min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
+        .propagate_natural_height(false)
+        .child(&about)
+        .build();
     let about_heading = gtk::Label::builder()
         .label("About")
         .halign(gtk::Align::Start)
+        .hexpand(true)
         .xalign(0.0)
         .css_classes(["heading"])
         .build();
+    let about_spin = gtk::Spinner::builder()
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .width_request(16)
+        .height_request(16)
+        .opacity(0.0)
+        .build();
+    about_spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
+    let about_head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    about_head.append(&about_heading);
+    about_head.append(&about_spin);
     let (stars_col, stars) = catalog_stat_column("Stars");
     let (watching_col, watching) = catalog_stat_column("Watching");
     let (forks_col, forks) = catalog_stat_column("Forks");
@@ -860,13 +891,16 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
         }
     ));
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    page.set_hexpand(true);
+    page.set_hexpand(false);
+    page.set_vexpand(true);
+    page.set_halign(gtk::Align::Fill);
+    page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     page.append(&logo);
     page.append(&title);
     page.append(&subtitle);
-    page.append(&about_heading);
-    page.append(&about);
+    page.append(&about_head);
+    page.append(&about_scroll);
     let open_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     open_row.set_hexpand(true);
     open_row.append(&check_spin);
@@ -879,6 +913,7 @@ fn build_github_catalog_preview(reload: &HistoryReload) -> (gtk::Box, GithubCata
         title,
         subtitle,
         about,
+        about_spin,
         stars,
         watching,
         forks,
@@ -1069,6 +1104,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.stars.set_text("0");
         pane.watching.set_text("0");
         pane.forks.set_text("0");
+        set_github_catalog_about_loading(&pane, false);
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
         pane.open_row.set_visible(false);
         pane.clone.set_visible(false);
@@ -1106,11 +1142,16 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
                     .github_catalog_about
                     .borrow_mut()
                     .insert(key.clone(), about);
+                reload
+                    .github_catalog_about_fetched
+                    .borrow_mut()
+                    .insert(key.clone());
             }
         }
     }
     if let Some(about) = reload.github_catalog_about.borrow().get(&key).cloned() {
         paint_github_catalog_about(&pane, &about);
+        set_github_catalog_about_loading(&pane, false);
     } else {
         pane.about.set_text("No description");
         pane.about.add_css_class("dim-label");
@@ -1119,6 +1160,51 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.forks.set_text("0");
     }
     refresh_github_catalog_about(reload, slug);
+}
+
+fn set_github_catalog_about_loading(pane: &GithubCatalogPane, loading: bool) {
+    pane.about_spin.set_opacity(if loading { 1.0 } else { 0.0 });
+    if loading {
+        pane.about_spin.start();
+    } else {
+        pane.about_spin.stop();
+    }
+}
+
+fn hydrate_github_catalog_about_from_disk(reload: &HistoryReload) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let login = login.trim();
+    if login.is_empty() {
+        return;
+    }
+    for workdir in github_repos_cache_workdirs(reload) {
+        let Some(map) = github::load_github_catalog_about_cache(&workdir, login) else {
+            continue;
+        };
+        let mut abouts = reload.github_catalog_about.borrow_mut();
+        let mut fetched = reload.github_catalog_about_fetched.borrow_mut();
+        for (slug, about) in map {
+            abouts.entry(slug.clone()).or_insert(about);
+            fetched.insert(slug);
+        }
+        return;
+    }
+}
+
+fn persist_github_catalog_about(
+    reload: &HistoryReload,
+    slug: &str,
+    about: &github::GithubRepoAbout,
+) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let login = login.trim();
+    if login.is_empty() {
+        return;
+    }
+    let Some(workdir) = github_repos_cache_workdirs(reload).into_iter().next() else {
+        return;
+    };
+    let _ = github::upsert_github_catalog_about_cache(&workdir, login, slug, about);
 }
 
 fn paint_github_catalog_about(pane: &GithubCatalogPane, about: &github::GithubRepoAbout) {
@@ -1139,7 +1225,23 @@ fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
         return;
     }
     let key = slug.to_ascii_lowercase();
-    if reload.github_catalog_about_fetched.borrow().contains(&key) {
+    if reload.github_catalog_about_fetched.borrow().contains(&key)
+        || reload.github_catalog_about.borrow().contains_key(&key)
+    {
+        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+            set_github_catalog_about_loading(&pane, false);
+        }
+        return;
+    }
+    if reload
+        .github_catalog_about_inflight_slug
+        .borrow()
+        .as_deref()
+        .is_some_and(|inflight| inflight == key)
+    {
+        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+            set_github_catalog_about_loading(&pane, true);
+        }
         return;
     }
     let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
@@ -1155,6 +1257,10 @@ fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
     let gen = reload.github_catalog_about_gen.get().saturating_add(1);
     reload.github_catalog_about_gen.set(gen);
     reload.github_catalog_about_inflight.set(true);
+    *reload.github_catalog_about_inflight_slug.borrow_mut() = Some(key.clone());
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        set_github_catalog_about_loading(&pane, true);
+    }
     let fetch_slug = slug.to_string();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -1176,14 +1282,33 @@ fn refresh_github_catalog_about(reload: &HistoryReload, slug: &str) {
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    if gen == reload.github_catalog_about_gen.get() {
-                        reload.github_catalog_about_inflight.set(false);
-                    }
+                    finish_github_catalog_about_inflight(&reload, gen, &fetch_slug);
                     glib::ControlFlow::Break
                 }
             }
         ),
     );
+}
+
+fn finish_github_catalog_about_inflight(reload: &HistoryReload, gen: u64, slug: &str) {
+    if gen != reload.github_catalog_about_gen.get() {
+        return;
+    }
+    reload.github_catalog_about_inflight.set(false);
+    reload
+        .github_catalog_about_inflight_slug
+        .borrow_mut()
+        .take();
+    if reload
+        .github_catalog_selected
+        .borrow()
+        .as_deref()
+        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug))
+    {
+        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+            set_github_catalog_about_loading(&pane, false);
+        }
+    }
 }
 
 fn apply_github_catalog_about(
@@ -1192,14 +1317,27 @@ fn apply_github_catalog_about(
     slug: &str,
     result: Result<github::GithubRepoAbout, github::GitHubError>,
 ) {
-    if gen != reload.github_catalog_about_gen.get() {
-        return;
+    let key = slug.to_ascii_lowercase();
+    let selected = reload
+        .github_catalog_selected
+        .borrow()
+        .as_deref()
+        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug));
+    if gen == reload.github_catalog_about_gen.get() {
+        reload.github_catalog_about_inflight.set(false);
+        reload
+            .github_catalog_about_inflight_slug
+            .borrow_mut()
+            .take();
     }
-    reload.github_catalog_about_inflight.set(false);
     let Ok(about) = result else {
+        if selected {
+            if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                set_github_catalog_about_loading(&pane, false);
+            }
+        }
         return;
     };
-    let key = slug.to_ascii_lowercase();
     reload
         .github_catalog_about_fetched
         .borrow_mut()
@@ -1209,18 +1347,15 @@ fn apply_github_catalog_about(
             let _ = github::store_repo_about_cache(path, &repo, &about);
         }
     }
+    persist_github_catalog_about(reload, &key, &about);
     reload
         .github_catalog_about
         .borrow_mut()
         .insert(key, about.clone());
-    if reload
-        .github_catalog_selected
-        .borrow()
-        .as_deref()
-        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug))
-    {
+    if selected {
         if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
             paint_github_catalog_about(&pane, &about);
+            set_github_catalog_about_loading(&pane, false);
         }
     }
 }
