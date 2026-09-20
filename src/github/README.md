@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.22"
+version: "1.1.23"
 status: current
 audience:
   - developers
@@ -34,7 +34,7 @@ GitHub protocol. No sockets except through injected `GitHubTransport`. Continuit
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
-| `chrome.rs` | Account copy (primary-menu GitHub catalog label; Sign in / Sign out), picker match, Ctrl+O catalog button visibility, On device / Cloud stored row copy, suffix icon names (`object-select-symbolic` / `folder-download-symbolic`), catalog primary labels (Checking for updates / Open / Pull; Pull complete), clone confirm body (destination only), `PublishNeed` / after-create / name-taken status, Create Name `selection-mode-symbolic` / `action-unavailable-symbolic` marks (taken/invalid copy is icon tooltip), Create-and-push slide-down hint, About network allow (slide-down or catalog select), catalog `ls-remote` allow (cloned row select), Create Name GET allow, browser URIs, Sign out |
+| `chrome.rs` | Account copy (primary-menu GitHub catalog label; Sign in / Sign out), picker match, Ctrl+O catalog button visibility, catalog initial slug (keep / opened worktree / first), On device / Cloud stored row copy, suffix icon names (`object-select-symbolic` / `folder-download-symbolic`), catalog primary labels (Checking for updates / Open / Pull; Pull complete), clone confirm body (destination only), `PublishNeed` / after-create / name-taken status, Create Name `selection-mode-symbolic` / `action-unavailable-symbolic` marks (taken/invalid copy is icon tooltip), Create-and-push slide-down hint, About network allow (slide-down or catalog select), catalog `ls-remote` allow (cloned row select), Create Name GET allow, browser URIs, Sign out |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 
 ## When to add a sibling

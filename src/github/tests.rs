@@ -1295,6 +1295,37 @@ fn t4_picker_github_catalog_button_follows_sign_in() {
 }
 
 #[test]
+fn t10c_catalog_opens_on_listed_worktree() {
+    let listed = vec![picker_remote("acme", "other"), picker_remote("acme", "app")];
+    let opened = picker_local("acme", "app");
+    assert_eq!(
+        github_catalog_slug_for_opened(Some(&opened), &listed).as_deref(),
+        Some("acme/app")
+    );
+    assert_eq!(
+        github_catalog_slug_for_opened(Some(&picker_local("acme", "missing")), &listed),
+        None
+    );
+    assert_eq!(github_catalog_slug_for_opened(None, &listed), None);
+    assert_eq!(
+        github_catalog_initial_slug(None, Some("acme/app"), &listed).as_deref(),
+        Some("acme/app")
+    );
+    assert_eq!(
+        github_catalog_initial_slug(Some("acme/other"), Some("acme/app"), &listed).as_deref(),
+        Some("acme/other")
+    );
+    assert_eq!(
+        github_catalog_initial_slug(None, None, &listed).as_deref(),
+        Some("acme/other")
+    );
+    assert_eq!(
+        github_catalog_initial_slug(Some("acme/gone"), Some("acme/app"), &listed).as_deref(),
+        Some("acme/app")
+    );
+}
+
+#[test]
 fn t10_catalog_row_copy_open_vs_clone() {
     assert_eq!(
         github_catalog_row_subtitle(false, true),

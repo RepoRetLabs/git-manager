@@ -693,7 +693,10 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         #[strong]
         list,
         move || {
-            list.grab_focus();
+            catalog_focus_selected_row(&list);
+            if list.selected_row().is_none() {
+                list.grab_focus();
+            }
         }
     ));
 }
@@ -979,10 +982,20 @@ pub(crate) fn fill_github_catalog_rows(
         list.append(&library_github_repo_row(reload, repo, local_path));
     }
     *reload.github_catalog_locals.borrow_mut() = locals;
-    let keep = keep.or_else(|| cache.first().map(github::GithubRemoteRepo::slug));
-    if let Some(slug) = keep {
+    let opened = github_catalog_opened_slug(reload);
+    if let Some(slug) =
+        github::github_catalog_initial_slug(keep.as_deref(), opened.as_deref(), &cache)
+    {
         select_github_catalog_slug(list, &slug);
     }
+}
+
+fn github_catalog_opened_slug(reload: &HistoryReload) -> Option<String> {
+    let path = reload.opened_repo.borrow().clone()?;
+    let local = library::cache::load_library_row_cache(&path)
+        .and_then(|snap| snap.github_ref())
+        .or_else(|| library_github_ref(&path));
+    github::github_catalog_slug_for_opened(local.as_ref(), &reload.github_repos.borrow())
 }
 
 pub(crate) fn library_github_repo_row(
@@ -1089,12 +1102,29 @@ fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
             .is_some_and(|action| action.title().eq_ignore_ascii_case(slug))
         {
             list.select_row(Some(&row));
+            catalog_focus_selected_row(list);
             return;
         }
         i += 1;
     }
     if let Some(row) = list.row_at_index(0) {
         list.select_row(Some(&row));
+        catalog_focus_selected_row(list);
+    }
+}
+
+fn catalog_focus_selected_row(list: &gtk::ListBox) {
+    let Some(row) = list.selected_row() else {
+        return;
+    };
+    row.grab_focus();
+    let mut parent = row.parent();
+    while let Some(node) = parent {
+        if let Ok(scroll) = node.clone().downcast::<gtk::ScrolledWindow>() {
+            catalog_ensure_row_visible(&scroll, row.upcast_ref());
+            return;
+        }
+        parent = node.parent();
     }
 }
 

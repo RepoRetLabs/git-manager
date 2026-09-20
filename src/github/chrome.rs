@@ -271,6 +271,44 @@ pub fn github_picker_is_cloned(repo: &GithubRemoteRepo, local: &[GithubRepoRef])
     local.iter().any(|loc| github_picker_slug_eq(loc, repo))
 }
 
+/// Catalog slug for the opened worktree when it is listed.
+#[must_use]
+pub fn github_catalog_slug_for_opened(
+    local: Option<&GithubRepoRef>,
+    remotes: &[GithubRemoteRepo],
+) -> Option<String> {
+    let local = local?;
+    remotes
+        .iter()
+        .find(|repo| github_picker_slug_eq(local, repo))
+        .map(GithubRemoteRepo::slug)
+}
+
+/// Row to select when filling the catalog: keep, else opened, else first.
+#[must_use]
+pub fn github_catalog_initial_slug(
+    keep: Option<&str>,
+    opened: Option<&str>,
+    remotes: &[GithubRemoteRepo],
+) -> Option<String> {
+    let listed = |slug: &str| {
+        remotes
+            .iter()
+            .any(|repo| repo.slug().eq_ignore_ascii_case(slug))
+    };
+    if let Some(slug) = keep.map(str::trim).filter(|slug| !slug.is_empty()) {
+        if listed(slug) {
+            return Some(slug.to_string());
+        }
+    }
+    if let Some(slug) = opened.map(str::trim).filter(|slug| !slug.is_empty()) {
+        if listed(slug) {
+            return Some(slug.to_string());
+        }
+    }
+    remotes.first().map(GithubRemoteRepo::slug)
+}
+
 /// Signed-in Ctrl+O Repositories heading shows the GitHub catalog button (T4).
 #[must_use]
 pub fn github_catalog_button_visible(signed_in: bool) -> bool {
