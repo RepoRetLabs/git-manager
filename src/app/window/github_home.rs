@@ -6,7 +6,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, EditableExt, WidgetExt};
+use gtk::prelude::{ButtonExt, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -16,6 +16,25 @@ use crate::recents;
 use crate::settings::{self};
 
 use super::session::{GitHubHomePane, HistoryReload};
+fn github_stat_column(noun: &str) -> (gtk::Box, gtk::Label) {
+    let count = gtk::Label::builder()
+        .label("0")
+        .halign(gtk::Align::Center)
+        .css_classes(["heading", "change-github-stat-count"])
+        .build();
+    count.update_property(&[gtk::accessible::Property::Label(noun)]);
+    let caption = gtk::Label::builder()
+        .label(noun)
+        .halign(gtk::Align::Center)
+        .css_classes(["dim-label", "caption", "change-github-stat-noun"])
+        .build();
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    col.set_hexpand(true);
+    col.append(&count);
+    col.append(&caption);
+    (col, count)
+}
+
 pub(crate) fn github_home_action_button(label: &str, action: &str) -> gtk::Button {
     gtk::Button::builder()
         .label(label)
@@ -92,8 +111,57 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
+    let about_heading = gtk::Label::builder()
+        .label("About")
+        .halign(gtk::Align::Start)
+        .css_classes(["heading"])
+        .build();
+    let about_view = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .hexpand(true)
+        .top_margin(6)
+        .bottom_margin(6)
+        .left_margin(8)
+        .right_margin(8)
+        .css_classes(["change-github-about-view"])
+        .build();
+    about_view.update_property(&[gtk::accessible::Property::Label("About")]);
+    let about_ph = composer_placeholder("Tell people about this repository");
+    let about_host = composer_field_overlay(&about_view, &about_ph);
+    bind_composer_placeholder(&about_view, &about_ph);
+    let about_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .min_content_height(72)
+        .max_content_height(120)
+        .hexpand(true)
+        .child(&about_host)
+        .css_classes(["card", "change-github-about"])
+        .build();
+    let (stars_col, about_stars) = github_stat_column("Stars");
+    let (watching_col, about_watching) = github_stat_column("Watching");
+    let (forks_col, about_forks) = github_stat_column("Forks");
+    let about_stats = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    about_stats.set_halign(gtk::Align::Fill);
+    about_stats.set_hexpand(true);
+    about_stats.add_css_class("change-github-about-stats");
+    about_stats.append(&stars_col);
+    about_stats.append(&watching_col);
+    about_stats.append(&forks_col);
+    let about_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    about_box.set_halign(gtk::Align::Fill);
+    about_box.set_hexpand(true);
+    about_box.set_width_request(280);
+    about_box.add_css_class("change-github-about-box");
+    about_box.set_visible(false);
+    about_box.append(&about_heading);
+    about_box.append(&about_scroll);
+    about_box.append(&about_stats);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Center);
+    account_actions.append(&about_box);
     account_actions.append(&open_from_github);
     account_actions.append(&publish_push);
     account_actions.append(&publish_progress);
@@ -214,6 +282,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_page,
         publish_push,
         publish_progress,
+        about_box,
+        about_view,
+        about_stars,
+        about_watching,
+        about_forks,
         open_from_github,
         sign_in,
         login_label,
@@ -371,6 +444,7 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
             reload.github_home.sign_in.set_visible(true);
             reload.github_home.account_page.set_title("");
             reload.github_home.account_page.set_description(None);
+            clear_github_about(reload);
             reload.github_home.login_label.set_visible(false);
             if let Some(line) = repo_line {
                 reload.github_home.repo_label.set_text(&line);
@@ -398,10 +472,230 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
             sync_github_clone_chrome(reload, true);
             sync_github_pulls_chrome(reload, true);
             sync_github_issues_chrome(reload, true);
+            sync_github_about_chrome(reload, true);
         }
     }
     paint_github_pull_detail(reload);
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+}
+
+fn github_about_buffer_text(view: &gtk::TextView) -> String {
+    github::github_clamp_repo_description(&composer_buffer_text(view))
+}
+
+pub(crate) fn clear_github_about(reload: &HistoryReload) {
+    reload.github_about.borrow_mut().take();
+    reload.github_about_loaded.set(false);
+    *reload.github_about_repo.borrow_mut() = None;
+    reload.github_about_dirty.set(false);
+    paint_github_about(reload, None);
+}
+
+pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) {
+    bind_github_about(reload);
+    let repo = github_home_repo(reload);
+    let show = signed_in && repo.is_some();
+    let slug = repo.as_ref().map(github::GithubRepoRef::slug);
+    let stale = slug.as_deref() != reload.github_about_repo.borrow().as_deref();
+    if !show || stale {
+        if reload.github_about_dirty.get() && !stale {
+            commit_github_about(reload);
+        }
+        reload.github_about.borrow_mut().take();
+        reload.github_about_loaded.set(false);
+        *reload.github_about_repo.borrow_mut() = slug.clone();
+        reload.github_about_dirty.set(false);
+    }
+    paint_github_about(reload, if show { Some(()) } else { None });
+    if show && github_account_view_open(reload) {
+        refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
+    }
+}
+
+pub(crate) fn paint_github_about(reload: &HistoryReload, show: Option<()>) {
+    let show = show.is_some();
+    reload.github_home.about_box.set_visible(show);
+    reload.github_home.about_view.set_sensitive(show);
+    if !show {
+        reload.github_about_syncing.set(true);
+        reload.github_home.about_view.buffer().set_text("");
+        reload.github_home.about_stars.set_text("0");
+        reload.github_home.about_watching.set_text("0");
+        reload.github_home.about_forks.set_text("0");
+        reload.github_about_syncing.set(false);
+        return;
+    }
+    let about = reload.github_about.borrow().clone();
+    let Some(about) = about else {
+        if !reload.github_about_dirty.get() {
+            reload.github_about_syncing.set(true);
+            reload.github_home.about_view.buffer().set_text("");
+            reload.github_about_syncing.set(false);
+        }
+        reload.github_home.about_stars.set_text("0");
+        reload.github_home.about_watching.set_text("0");
+        reload.github_home.about_forks.set_text("0");
+        return;
+    };
+    if !reload.github_about_dirty.get() {
+        reload.github_about_syncing.set(true);
+        reload
+            .github_home
+            .about_view
+            .buffer()
+            .set_text(&about.description);
+        reload.github_about_syncing.set(false);
+    }
+    reload
+        .github_home
+        .about_stars
+        .set_text(&about.stars.to_string());
+    reload
+        .github_home
+        .about_watching
+        .set_text(&about.watching.to_string());
+    reload
+        .github_home
+        .about_forks
+        .set_text(&about.forks.to_string());
+}
+
+pub(crate) fn refresh_github_about(reload: &HistoryReload, reason: github::GithubNetworkReason) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_get_repo_about_is_allowed(reason) {
+        return;
+    }
+    let Some(repo) = github_home_repo(reload) else {
+        paint_github_about(reload, None);
+        return;
+    };
+    if reason == github::GithubNetworkReason::FirstEnter
+        && reload.github_about_loaded.get()
+        && reload.github_about_repo.borrow().as_deref() == Some(repo.slug().as_str())
+    {
+        paint_github_about(reload, Some(()));
+        return;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Sign in with GitHub to load About."));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    match client.get_repo_about(&transport, &tokens.access_token, &repo) {
+        Ok(about) => {
+            *reload.github_about.borrow_mut() = Some(about);
+            reload.github_about_loaded.set(true);
+            *reload.github_about_repo.borrow_mut() = Some(repo.slug());
+            paint_github_about(reload, Some(()));
+        }
+        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub session is invalid. Sign out and Sign in again.",
+        )),
+        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
+        )),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+pub(crate) fn commit_github_about(reload: &HistoryReload) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserAction) {
+        return;
+    }
+    if !reload.github_about_dirty.get() {
+        return;
+    }
+    let Some(repo) = github_home_repo(reload) else {
+        return;
+    };
+    let description = github_about_buffer_text(&reload.github_home.about_view);
+    if let Some(current) = reload.github_about.borrow().as_ref() {
+        if current.description == description {
+            reload.github_about_dirty.set(false);
+            return;
+        }
+    }
+    let store = github::LibsecretTokenStore::new();
+    let tokens = match store.load() {
+        Ok(Some(tokens)) => tokens,
+        Ok(None) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Sign in with GitHub to edit About."));
+            return;
+        }
+        Err(err) => {
+            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+            return;
+        }
+    };
+    let transport = github::Soup3Transport::new();
+    let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
+    match client.update_repo_about(&transport, &tokens.access_token, &repo, &description) {
+        Ok(about) => {
+            *reload.github_about.borrow_mut() = Some(about);
+            reload.github_about_loaded.set(true);
+            *reload.github_about_repo.borrow_mut() = Some(repo.slug());
+            reload.github_about_dirty.set(false);
+            paint_github_about(reload, Some(()));
+        }
+        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub session is invalid. Sign out and Sign in again.",
+        )),
+        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
+            "GitHub needs Administration (write) to edit About. Update the App, then Sign out and Sign in.",
+        )),
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn bind_github_about(reload: &HistoryReload) {
+    if reload.github_about_bound.get() {
+        return;
+    }
+    reload.github_about_bound.set(true);
+    reload
+        .github_home
+        .about_view
+        .buffer()
+        .connect_changed(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                if reload.github_about_syncing.get() {
+                    return;
+                }
+                reload.github_about_dirty.set(true);
+            }
+        ));
+    reload
+        .github_home
+        .about_view
+        .connect_has_focus_notify(clone!(
+            #[strong]
+            reload,
+            move |view| {
+                if !view.has_focus() {
+                    commit_github_about(&reload);
+                }
+            }
+        ));
 }
 
 pub(crate) fn sync_github_clone_chrome(reload: &HistoryReload, signed_in: bool) {
@@ -1394,6 +1688,7 @@ pub(crate) fn github_poll_delay(seconds: u64) -> Duration {
 }
 
 pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
+    commit_github_about(reload);
     let login = settings::load_github_login(reload.settings.as_ref());
     let mut store = github::LibsecretTokenStore::new();
     match github::sign_out_session(&mut store, reload.settings.as_ref()) {

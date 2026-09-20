@@ -13,8 +13,10 @@
 //! [`parse_user_repos`])
 //! do not open a browser. Entering GitHub mode does not use
 //! [`GitHubTransport`] ([`github_mode_enter_uses_transport`]).
-//! Listing, cloning, creating, and listing pull requests and issues are
-//! explicit (T8–T15). Repository list merges `GET /user/repos` (all and
+//! Listing, cloning, creating, listing pull requests and issues, and the
+//! signed-in account **About** (`GET` / `PATCH /repos/…` description plus
+//! Stars / Watching / Forks) are explicit (T8–T15, about T20–T25). Repository
+//! list merges `GET /user/repos` (all and
 //! private) with installation repositories and GraphQL
 //! `viewer.repositories(privacy:PRIVATE)` so GitHub App user tokens still
 //! surface private repos; extra list endpoints fail open. Fetch/Push may use
@@ -30,6 +32,7 @@
 
 use std::fmt;
 
+mod about;
 mod chrome;
 mod clone;
 mod issue;
@@ -38,6 +41,7 @@ mod pull;
 mod repo;
 mod secret;
 
+pub use about::*;
 pub use chrome::*;
 pub use clone::*;
 pub use issue::*;
@@ -115,6 +119,9 @@ pub const USER_INSTALLATIONS_MAX_PAGES: u32 = 5;
 
 /// Create a repository for the signed-in user (transport POST JSON target).
 pub const USER_REPOS_CREATE_URL: &str = "https://api.github.com/user/repos";
+
+/// GitHub repository description character limit (`PATCH /repos/…`).
+pub const REPO_DESCRIPTION_MAX: usize = 350;
 
 /// Public test client id. Not a secret.
 pub const TEST_CLIENT_ID: &str = "Iv1.test";
@@ -232,6 +239,13 @@ pub trait GitHubTransport {
     fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError>;
 
     fn post_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError>;
+
+    fn patch_json_bearer(
         &self,
         url: &str,
         access_token: &str,

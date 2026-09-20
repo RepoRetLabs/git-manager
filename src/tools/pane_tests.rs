@@ -1381,12 +1381,22 @@ fn github_tab_stash_is_confirmed() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains("image.change-github-mark"));
     assert!(CSS.contains("image.change-github-mark.unpublished"));
-    assert!(CSS.contains("statuspage.github-account-page image"));
+    assert!(CSS.contains("statuspage.github-account-page > scrolledwindow > clamp > box > image"));
     assert!(WINDOW.contains("account_page.set_title(\"\")"));
     assert!(!WINDOW.contains("account_page.set_title(&title)"));
     assert!(WINDOW.contains("Open from GitHub"));
+    assert!(WINDOW.contains("account_actions.append(&about_box)"));
     assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
     assert!(WINDOW.contains("open_from_github"));
+    assert!(WINDOW.contains("label(\"About\")"));
+    assert!(WINDOW.contains("github_stat_column(\"Stars\")"));
+    assert!(WINDOW.contains("github_stat_column(\"Watching\")"));
+    assert!(WINDOW.contains("github_stat_column(\"Forks\")"));
+    assert!(WINDOW.contains("fn refresh_github_about"));
+    assert!(WINDOW.contains("fn commit_github_about"));
+    assert!(WINDOW.contains("github_get_repo_about_is_allowed"));
+    assert!(CSS.contains("-gtk-icon-size: 64px"));
+    assert!(CSS.contains("scrolledwindow.change-github-about"));
     assert!(CSS.contains("statuspage.github-account-page label.title"));
     let mark = CSS
         .find("image.change-github-mark {")

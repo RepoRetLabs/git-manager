@@ -169,6 +169,23 @@ pub fn github_list_issues_is_allowed(reason: GithubNetworkReason) -> bool {
     github_list_pulls_is_allowed(reason)
 }
 
+/// Account-page About (`GET /repos/…`) runs on first open of the slide-down
+/// or an explicit Refresh, not tab enter or a timer.
+#[must_use]
+pub fn github_get_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
+}
+
+/// About description `PATCH` runs when the field loses focus after an edit
+/// (no second dialog). Not on open, timer, or mode enter.
+#[must_use]
+pub fn github_update_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserAction
+}
+
 /// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).
 #[must_use]
 pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -339,6 +356,19 @@ pub struct GithubRemoteRepo {
     pub name: String,
     pub clone_url: String,
     pub private: bool,
+}
+
+/// GitHub About on the signed-in account page (`GET` / `PATCH /repos/…`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubRepoAbout {
+    /// Repository description. Empty when GitHub sent null or omitted it.
+    pub description: String,
+    /// `stargazers_count`.
+    pub stars: u64,
+    /// `subscribers_count` (Watching). Not `watchers_count`.
+    pub watching: u64,
+    /// `forks_count`.
+    pub forks: u64,
 }
 
 /// Merged repository list plus how many App installations the token saw.

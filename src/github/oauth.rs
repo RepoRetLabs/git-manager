@@ -99,6 +99,25 @@ impl GitHubClient {
     ) -> Result<Vec<GithubIssue>, GitHubError> {
         list_repo_issues(transport, access_token, repo)
     }
+
+    pub fn get_repo_about(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        repo: &GithubRepoRef,
+    ) -> Result<GithubRepoAbout, GitHubError> {
+        get_repo_about(transport, access_token, repo)
+    }
+
+    pub fn update_repo_about(
+        &self,
+        transport: &impl GitHubTransport,
+        access_token: &str,
+        repo: &GithubRepoRef,
+        description: &str,
+    ) -> Result<GithubRepoAbout, GitHubError> {
+        update_repo_about(transport, access_token, repo, description)
+    }
 }
 
 pub struct Soup3Transport {
@@ -122,6 +141,29 @@ impl Soup3Transport {
         let status = u16::try_from(msg.status_code()).unwrap_or(0);
         let body = String::from_utf8_lossy(bytes.as_ref()).into_owned();
         Ok(TransportResponse { status, body })
+    }
+
+    fn json_bearer(
+        &self,
+        method: &str,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError> {
+        let msg = soup::Message::new(method, url)
+            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+        let Some(headers) = msg.request_headers() else {
+            return Err(GitHubError::Transport("missing request headers".into()));
+        };
+        headers.replace("Accept", ACCEPT_GITHUB_JSON);
+        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
+        let authorization = format!("Bearer {access_token}");
+        headers.replace("Authorization", &authorization);
+        msg.set_request_body_from_bytes(
+            Some("application/json"),
+            Some(&glib::Bytes::from(body.as_bytes())),
+        );
+        self.send_message(&msg)
     }
 }
 
@@ -170,20 +212,16 @@ impl GitHubTransport for Soup3Transport {
         access_token: &str,
         body: &str,
     ) -> Result<TransportResponse, GitHubError> {
-        let msg = soup::Message::new("POST", url)
-            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
-        let Some(headers) = msg.request_headers() else {
-            return Err(GitHubError::Transport("missing request headers".into()));
-        };
-        headers.replace("Accept", ACCEPT_GITHUB_JSON);
-        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
-        let authorization = format!("Bearer {access_token}");
-        headers.replace("Authorization", &authorization);
-        msg.set_request_body_from_bytes(
-            Some("application/json"),
-            Some(&glib::Bytes::from(body.as_bytes())),
-        );
-        self.send_message(&msg)
+        self.json_bearer("POST", url, access_token, body)
+    }
+
+    fn patch_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError> {
+        self.json_bearer("PATCH", url, access_token, body)
     }
 }
 

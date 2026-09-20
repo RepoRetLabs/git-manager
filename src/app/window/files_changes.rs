@@ -1671,6 +1671,8 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     if on {
         reload.preview.clear_hunk_chrome();
         sync_github_home(reload);
+    } else {
+        commit_github_about(reload);
     }
     let status = reload.changes.last.borrow();
     sync_composer_visible(reload, status.as_ref());

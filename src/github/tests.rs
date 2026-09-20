@@ -24,11 +24,18 @@ struct RecordedJsonPost {
     body: String,
 }
 
+struct RecordedJsonPatch {
+    url: String,
+    access_token: String,
+    body: String,
+}
+
 struct MockTransport {
     responses: RefCell<VecDeque<Result<TransportResponse, GitHubError>>>,
     posts: RefCell<Vec<RecordedPost>>,
     gets: RefCell<Vec<RecordedGet>>,
     json_posts: RefCell<Vec<RecordedJsonPost>>,
+    json_patches: RefCell<Vec<RecordedJsonPatch>>,
 }
 
 impl MockTransport {
@@ -38,6 +45,7 @@ impl MockTransport {
             posts: RefCell::new(Vec::new()),
             gets: RefCell::new(Vec::new()),
             json_posts: RefCell::new(Vec::new()),
+            json_patches: RefCell::new(Vec::new()),
         }
     }
 
@@ -95,6 +103,23 @@ impl GitHubTransport for MockTransport {
         body: &str,
     ) -> Result<TransportResponse, GitHubError> {
         self.json_posts.borrow_mut().push(RecordedJsonPost {
+            url: url.to_string(),
+            access_token: access_token.to_string(),
+            body: body.to_string(),
+        });
+        self.responses
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or(Err(GitHubError::Transport("no scripted response".into())))
+    }
+
+    fn patch_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+        body: &str,
+    ) -> Result<TransportResponse, GitHubError> {
+        self.json_patches.borrow_mut().push(RecordedJsonPatch {
             url: url.to_string(),
             access_token: access_token.to_string(),
             body: body.to_string(),
@@ -1783,4 +1808,133 @@ fn t19_push_action_has_no_force() {
     match PushAction::ConfirmPush {
         PushAction::SkipEven | PushAction::ConfirmPush | PushAction::PauseForPull => {}
     }
+}
+
+fn about_json(description: &str, stars: u64, watching: u64, forks: u64) -> String {
+    format!(
+        r#"{{"description":"{description}","stargazers_count":{stars},"subscribers_count":{watching},"watchers_count":{stars},"forks_count":{forks}}}"#
+    )
+}
+
+#[test]
+fn t20_repo_about_url_allowlists_segments() {
+    let repo = picker_local("acme", "app");
+    assert_eq!(
+        github_repo_about_api_url(&repo).expect("url"),
+        "https://api.github.com/repos/acme/app"
+    );
+    let bad = GithubRepoRef {
+        owner: "acme/evil".into(),
+        name: "app".into(),
+    };
+    assert!(github_repo_about_api_url(&bad).is_err());
+}
+
+#[test]
+fn t21_repo_about_parse_uses_subscribers_not_watchers() {
+    let parsed = parse_repo_about(&about_json("A library", 12, 3, 1)).expect("about");
+    assert_eq!(parsed.description, "A library");
+    assert_eq!(parsed.stars, 12);
+    assert_eq!(parsed.watching, 3);
+    assert_eq!(parsed.forks, 1);
+    let (stars, watching, forks) = github_repo_about_stats_copy(&parsed);
+    assert_eq!(stars, "12 Stars");
+    assert_eq!(watching, "3 Watching");
+    assert_eq!(forks, "1 Forks");
+    let no_watchers = parse_repo_about(
+        r#"{"description":null,"stargazers_count":0,"watchers_count":9,"forks_count":2}"#,
+    )
+    .expect("null description");
+    assert!(no_watchers.description.is_empty());
+    assert_eq!(no_watchers.watching, 0);
+    assert_eq!(no_watchers.forks, 2);
+}
+
+#[test]
+fn t22_get_repo_about_not_on_mode_enter() {
+    assert!(github_get_repo_about_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(github_get_repo_about_is_allowed(
+        GithubNetworkReason::UserRefresh
+    ));
+    assert!(!github_get_repo_about_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_get_repo_about_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_get_repo_about_is_allowed(
+        GithubNetworkReason::OpenRepo
+    ));
+    assert!(!github_get_repo_about_is_allowed(
+        GithubNetworkReason::PickerOpen
+    ));
+    assert!(!github_mode_enter_uses_transport());
+    let transport = MockTransport::json(200, &about_json("Hi", 1, 0, 0));
+    let about =
+        get_repo_about(&transport, FIXTURE_ACCESS, &picker_local("acme", "app")).expect("get");
+    assert_eq!(about.description, "Hi");
+    assert_eq!(
+        transport.gets.borrow()[0].url,
+        "https://api.github.com/repos/acme/app"
+    );
+}
+
+#[test]
+fn t23_update_repo_about_patch_description_only() {
+    let body = github_update_repo_about_body("  A library  ");
+    assert!(body.contains("\"description\":\"A library\""));
+    assert!(!body.contains("private"));
+    assert!(!body.contains("name"));
+    let clear = github_update_repo_about_body("   ");
+    assert!(clear.contains("\"description\":\"\""));
+    let transport = MockTransport::json(200, &about_json("A library", 12, 3, 1));
+    let about = update_repo_about(
+        &transport,
+        FIXTURE_ACCESS,
+        &picker_local("acme", "app"),
+        "A library",
+    )
+    .expect("patch");
+    assert_eq!(about.description, "A library");
+    let patches = transport.json_patches.borrow();
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0].url, "https://api.github.com/repos/acme/app");
+    assert_eq!(patches[0].access_token, FIXTURE_ACCESS);
+    assert!(patches[0].body.contains("\"description\":\"A library\""));
+}
+
+#[test]
+fn t24_update_repo_about_not_on_timer() {
+    assert!(github_update_repo_about_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(!github_update_repo_about_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_update_repo_about_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_update_repo_about_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_update_repo_about_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_update_repo_about_is_allowed(
+        GithubNetworkReason::OpenRepo
+    ));
+}
+
+#[test]
+fn t25_repo_about_description_clamped() {
+    let long = "x".repeat(REPO_DESCRIPTION_MAX + 8);
+    let clamped = github_clamp_repo_description(&long);
+    assert_eq!(clamped.chars().count(), REPO_DESCRIPTION_MAX);
+    let body = github_update_repo_about_body(&long);
+    assert!(body.contains(&format!(
+        "\"description\":\"{}\"",
+        "x".repeat(REPO_DESCRIPTION_MAX)
+    )));
 }

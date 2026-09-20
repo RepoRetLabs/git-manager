@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
-description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, PublishNeed classify, create-repo JSON, and Create-and-push helpers. Open when changing protocol; not window chrome.
-version: "1.1.3"
+description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH, PublishNeed classify, create-repo JSON, and Create-and-push helpers. Open when changing protocol; not window chrome.
+version: "1.1.4"
 status: current
 audience:
   - developers
@@ -18,20 +18,21 @@ last_updated: "2026-09-19"
 
 GitHub protocol. No sockets except through injected `GitHubTransport`. Continuity: [continuity.md](../../docs/project_build/continuity.md). Callers still use `crate::github::*`.
 
-**Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
+**Related:** [files.md](../../kit/rules/files.md) · [continuity.md](../../docs/project_build/continuity.md) · [SECURITY.md](../../SECURITY.md)
 
 ## Files
 
 | File | Function |
 |------|----------|
-| `mod.rs` | Error, transport/token traits, device/token types; re-exports leaves |
+| `mod.rs` | Error, transport/token traits (`PATCH` JSON bearer), device/token types; re-exports leaves |
 | `oauth.rs` | Device flow, `GitHubClient`, `Soup3Transport`, JSON helpers |
 | `secret.rs` | `LibsecretTokenStore` and `MemoryTokenStore` |
 | `repo.rs` | List/merge user, installation, and GraphQL private repos |
+| `about.rs` | Account About: `GET` / `PATCH /repos/…` description, Stars / Watching (`subscribers_count`) / Forks |
 | `pull.rs` | Open pull-request list/parse |
 | `issue.rs` | Open issue list/parse (skips pull_request items) |
 | `clone.rs` | Allowlisted clone URL, create-repo POST (`description` when non-empty, `auto_init: false`), origin URL |
-| `chrome.rs` | Account copy, picker match, `PublishNeed` / after-create / name-taken, browser URIs, Sign out |
+| `chrome.rs` | Account copy, picker match, `PublishNeed` / after-create / name-taken, About network allow, browser URIs, Sign out |
 | `tests.rs` | Protocol tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
