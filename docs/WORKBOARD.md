@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.247.0"
+version: "1.248.0"
 status: current
 audience:
   - ai-agents
@@ -49,14 +49,15 @@ last_updated: "2026-09-20"
 |----|------|--------|--------|-------|
 | P0 | Lock warning classes I/T/K/U + annex | `done` | `74c548e` | Classes locked |
 | P1 | Unused imports + cfg(test) re-exports tests reach via `super::` | `done` | `a9cba77` | Class I gone |
-| P2 | `#[cfg(test)]` test-only helpers on the same leaf | `done` | — | Parent fills SHA on next board edit |
-| P3 | Keep-set allows (deny-list enums, GTK holds, refresh API) | `active` | — | Do not delete `OpenRepo` / `refresh_tokens` |
-| P4 | Security follow-through; GUI token refresh stays deferred | `open` | — | No silent GitHub HTTP; no vendored libgit2 |
+| P2 | `#[cfg(test)]` test-only helpers on the same leaf | `done` | `ea7a184` | 12 class K remained |
+| P3 | Keep-set allows (deny-list enums, GTK holds, refresh API) | `done` | — | Parent fills SHA on next board edit |
+| P4 | Security follow-through; GUI token refresh stays deferred | `active` | — | No silent GitHub HTTP; no vendored libgit2 |
 | P5 | Verify + archive annex | `open` | — | T1–T4, T18–T19 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **warn-hygiene-v1 P2** cfg(test) class T helpers; 12 class K remain. P3 `active`.
+- 2026-09-20 **warn-hygiene-v1 P3** keep-set allows; release `git-mgr` unused warnings 0. P4 `active`.
+- 2026-09-20 **warn-hygiene-v1 P2** cfg(test) class T helpers `ea7a184`.
 - 2026-09-20 **warn-hygiene-v1 P1** unused imports + cfg(test) re-exports `a9cba77`.
 - 2026-09-20 Registered **warn-hygiene-v1**. P0 annex + classes I/T/K/U `74c548e`.
 - 2026-09-19 **github-about-cache-v1 complete.** `.git-mgr/github/about.json`; About GET off the UI thread (this ship).

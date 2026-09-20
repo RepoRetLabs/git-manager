@@ -85,6 +85,8 @@ impl StashPopPreview {
 /// Bulk keep rule for every diverging path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StashKeepAll {
+    /// Policy used by tests; product Unstash-all uses Stashed / Current.
+    #[allow(dead_code)] // keep-set: tests construct Newest; UI uses Stashed/Current
     Newest,
     Current,
     Stashed,

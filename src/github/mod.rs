@@ -138,6 +138,7 @@ pub const TEST_CLIENT_ID: &str = "Iv1.test";
 pub const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 /// Refresh grant. Posted as `grant_type` on refresh. No `client_secret`.
+#[allow(dead_code)] // token refresh API
 pub const REFRESH_GRANT_TYPE: &str = "refresh_token";
 
 /// `Accept` on OAuth device-code and token URLs.
@@ -193,6 +194,7 @@ pub enum GitHubError {
     /// Body was not the expected JSON object.
     Json(String),
     /// `error: bad_refresh_token` on refresh.
+    #[allow(dead_code)] // token refresh API
     BadRefreshToken,
     /// Other OAuth `error` code from GitHub.
     OAuthError(String),

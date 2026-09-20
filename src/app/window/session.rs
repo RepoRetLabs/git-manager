@@ -295,6 +295,7 @@ pub(crate) struct GitHubHomePane {
     #[allow(dead_code)]
     pub(crate) sidebar: gtk::Box,
     /// GitHub-tab username slide-down (sign-in identity). Later features land here.
+    #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_page: gtk::Box,
     pub(crate) account_scroll: gtk::ScrolledWindow,
     pub(crate) missing_repo: gtk::Label,
@@ -375,6 +376,7 @@ pub(crate) struct ChangesPane {
     pub(crate) unstaged_wrap: gtk::Box,
     pub(crate) staged_wrap: gtk::Box,
     pub(crate) conflicts_wrap: gtk::Box,
+    #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) stash_wrap: gtk::Box,
     pub(crate) stash_save: gtk::Button,
     pub(crate) stash_pop_all: gtk::Button,

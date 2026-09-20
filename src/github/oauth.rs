@@ -22,12 +22,14 @@ impl GitHubClient {
     }
 
     #[must_use]
+    #[allow(dead_code)] // token refresh API
     pub fn client_id(&self) -> &str {
         &self.client_id
     }
 
     /// `false` when Sign in must stay hidden.
     #[must_use]
+    #[allow(dead_code)] // token refresh API
     pub fn is_configured(&self) -> bool {
         !self.client_id.is_empty()
     }
@@ -47,6 +49,7 @@ impl GitHubClient {
         exchange_device_code(transport, &self.client_id, device_code)
     }
 
+    #[allow(dead_code)] // token refresh API
     pub fn refresh_tokens(
         &self,
         transport: &impl GitHubTransport,
@@ -356,6 +359,7 @@ pub fn parse_poll_response(body: &str) -> Result<PollStatus, GitHubError> {
 }
 
 /// `POST` `grant_type=refresh_token`, `client_id`, `refresh_token`. No secret.
+#[allow(dead_code)] // token refresh API
 pub fn refresh_tokens(
     transport: &impl GitHubTransport,
     client_id: &str,
@@ -379,6 +383,7 @@ pub fn refresh_tokens(
 }
 
 /// Parse a refresh-token JSON body.
+#[allow(dead_code)] // token refresh API
 pub fn parse_refresh_response(body: &str) -> Result<TokenSet, GitHubError> {
     parse_refresh_map(&json_object(body)?)
 }
@@ -450,11 +455,13 @@ fn parse_poll_map(map: &Map<String, Value>) -> Result<PollStatus, GitHubError> {
     Ok(PollStatus::Success(parse_token_set(map)?))
 }
 
+#[allow(dead_code)] // token refresh API
 fn parse_refresh_status_or_http(status: u16, body: &str) -> Result<TokenSet, GitHubError> {
     let map = json_object_or_status(status, body)?;
     parse_refresh_map(&map)
 }
 
+#[allow(dead_code)] // token refresh API
 fn parse_refresh_map(map: &Map<String, Value>) -> Result<TokenSet, GitHubError> {
     if let Some(code) = oauth_error_name(map) {
         return match code {

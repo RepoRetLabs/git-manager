@@ -106,6 +106,7 @@ pub fn github_mode_enter_uses_transport() -> bool {
 /// Opening Ctrl+O paints from the in-memory GitHub list only. Never
 /// `GET /user/repos`, clone, or fetch (T8).
 #[must_use]
+#[allow(dead_code)] // deny catalog: SECURITY forbids sockets on picker open
 pub fn github_picker_open_uses_transport() -> bool {
     false
 }
@@ -122,12 +123,16 @@ pub enum GithubNetworkReason {
     /// First click on the Pull requests row when the list is empty (T14).
     FirstEnter,
     /// Opening a local repository.
+    #[allow(dead_code)] // deny catalog: tests construct; product must never allow
     OpenRepo,
     /// GFileMonitor / idle timer.
+    #[allow(dead_code)] // deny catalog: tests construct; product must never allow
     Timer,
     /// Switching to GitHub mode.
+    #[allow(dead_code)] // deny catalog: tests construct; product must never allow
     ModeEnter,
     /// Opening the Ctrl+O repository picker (library-v3 T8).
+    #[allow(dead_code)] // deny catalog: tests construct; product must never allow
     PickerOpen,
 }
 
