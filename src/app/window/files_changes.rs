@@ -1296,10 +1296,16 @@ pub(crate) fn github_account_bar_visible(signed_in: bool) -> bool {
     signed_in
 }
 
-/// Push inside the username slide-down. Signed in, clean tree, unpublished.
+/// Push inside the username slide-down. Signed in only.
 #[must_use]
-pub(crate) fn github_publish_push_visible(signed_in: bool, clean: bool, ahead: usize) -> bool {
-    signed_in && clean && ahead > 0
+pub(crate) fn github_publish_push_visible(signed_in: bool) -> bool {
+    signed_in
+}
+
+/// Adwaita suggested-action (system blue) when unpublished commits exist.
+#[must_use]
+pub(crate) fn github_publish_push_suggested(ahead: usize) -> bool {
+    ahead > 0
 }
 
 /// GitHub-tab username bar. Signed in only.
@@ -1316,7 +1322,7 @@ pub(crate) fn github_publish_bar_visible(
 #[must_use]
 pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     match ahead {
-        0 => String::new(),
+        0 => "Push".to_string(),
         1 => "Push 1 Commit".to_string(),
         n if n > git::UNPUBLISHED_AHEAD_CAP => {
             format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
@@ -1335,11 +1341,10 @@ pub(crate) fn github_publish_identity_copy(login: &str, slug: Option<&str>) -> S
 
 pub(crate) fn sync_github_publish_bar(
     reload: &HistoryReload,
-    status: Option<&git::WorktreeStatus>,
+    _status: Option<&git::WorktreeStatus>,
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
-    let clean = status.is_some_and(|status| status.is_clean() && !status.has_conflicts());
     let ahead = reload
         .opened_repo
         .borrow()
@@ -1353,6 +1358,10 @@ pub(crate) fn sync_github_publish_bar(
             set_github_account_open(reload, false);
         }
         reload.github_home.publish_push.set_visible(false);
+        reload
+            .github_home
+            .publish_push
+            .remove_css_class("suggested-action");
         return;
     }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
@@ -1360,7 +1369,7 @@ pub(crate) fn sync_github_publish_bar(
         .changes
         .publish_label
         .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
-    let show_push = github_publish_push_visible(signed_in, clean, ahead);
+    let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {
         let push = github_publish_bar_copy(ahead);
@@ -1369,6 +1378,17 @@ pub(crate) fn sync_github_publish_bar(
             .github_home
             .publish_push
             .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
+        if github_publish_push_suggested(ahead) {
+            reload
+                .github_home
+                .publish_push
+                .add_css_class("suggested-action");
+        } else {
+            reload
+                .github_home
+                .publish_push
+                .remove_css_class("suggested-action");
+        }
     }
 }
 
@@ -3872,10 +3892,11 @@ mod discard_copy_tests {
         assert!(!github_account_bar_visible(false));
         assert!(github_publish_bar_visible(true, false, true, 0));
         assert!(!github_publish_bar_visible(false, true, false, 3));
-        assert!(github_publish_push_visible(true, true, 1));
-        assert!(!github_publish_push_visible(false, true, 3));
-        assert!(!github_publish_push_visible(true, false, 3));
-        assert!(!github_publish_push_visible(true, true, 0));
+        assert!(github_publish_push_visible(true));
+        assert!(!github_publish_push_visible(false));
+        assert!(github_publish_push_suggested(1));
+        assert!(!github_publish_push_suggested(0));
+        assert_eq!(github_publish_bar_copy(0), "Push");
         assert_eq!(github_tab_cover_child(false, true), "github");
         assert_eq!(github_tab_cover_child(true, false), "stashed");
         assert_eq!(github_tab_cover_child(false, false), "changes");

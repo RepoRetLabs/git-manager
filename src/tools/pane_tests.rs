@@ -1372,6 +1372,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_publish_bar_visible"));
     assert!(WINDOW.contains("github-symbolic"));
     assert!(WINDOW.contains("change-github-push"));
+    assert!(WINDOW.contains("github_publish_push_suggested"));
+    assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
     assert!(WINDOW.contains("change-github-account"));
     assert!(WINDOW.contains("github_account_view_open"));
     assert!(WINDOW.contains("github_tab_cover_child"));

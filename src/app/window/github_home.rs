@@ -68,8 +68,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .action_name("win.push")
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "heading", "change-github-push"])
+        .css_classes(["pill", "heading", "change-github-push"])
         .tooltip_text("Push unpublished commits")
         .visible(false)
         .build();
