@@ -852,31 +852,30 @@ pub(crate) fn library_github_repo_row(
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
     let suffix_name = github::github_catalog_row_suffix_icon(cloned);
+    let suffix = gtk::Button::builder()
+        .icon_name(suffix_name)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
     if cloned {
-        let mark = gtk::Image::from_icon_name(suffix_name);
-        mark.set_valign(gtk::Align::Center);
-        mark.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
-        mark.update_property(&[gtk::accessible::Property::Label(
+        suffix.set_tooltip_text(Some(github::GITHUB_CATALOG_ON_DEVICE));
+        suffix.update_property(&[gtk::accessible::Property::Label(
             github::GITHUB_CATALOG_ON_DEVICE,
         )]);
-        row.add_suffix(&mark);
+        suffix.set_can_target(false);
+        suffix.set_focusable(false);
     } else {
-        let download = gtk::Button::builder()
-            .icon_name(suffix_name)
-            .has_frame(false)
-            .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular"])
-            .tooltip_text("Clone")
-            .build();
-        download.update_property(&[gtk::accessible::Property::Label("Clone")]);
+        suffix.set_tooltip_text(Some("Clone"));
+        suffix.update_property(&[gtk::accessible::Property::Label("Clone")]);
         let slug = repo.slug();
-        download.connect_clicked(clone!(
+        suffix.connect_clicked(clone!(
             #[strong]
             reload,
             move |_| confirm_github_clone(&reload, &slug)
         ));
-        row.add_suffix(&download);
     }
+    row.add_suffix(&suffix);
     row
 }
 

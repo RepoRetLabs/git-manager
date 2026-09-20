@@ -1428,6 +1428,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_row_subtitle"));
     assert!(PICKER.contains("github_catalog_row_suffix_icon"));
     assert!(PICKER.contains("GITHUB_CATALOG_ON_DEVICE"));
+    assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
     assert!(PICKER.contains("fn close_github_catalog"));
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(CHROME.contains("object-select-symbolic"));
