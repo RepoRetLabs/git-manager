@@ -1648,7 +1648,16 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("first_changed_file_version"));
     assert!(WINDOW.contains("EllipsizeMode::None"));
     assert!(WINDOW.contains("window-close-symbolic"));
-    assert!(WINDOW.contains("dialog-information-symbolic"));
+    assert!(WINDOW.contains("editor::versions_commit_message_icon()"));
+    assert!(WINDOW.contains("editor::versions_copy_icon()"));
+    assert!(!WINDOW.contains("dialog-information-symbolic"));
+    assert!(!WINDOW.contains("edit-copy-symbolic"));
+    assert!(WINDOW.contains("version_bar.set_hexpand(false)"));
+    assert!(WINDOW.contains("version_bar.set_halign(gtk::Align::Start)"));
+    assert!(WINDOW.contains("Some(version_bar.upcast_ref())"));
+    assert!(!WINDOW.contains("before_trailing.append(&version_bar)"));
+    assert!(WINDOW.contains("fn close_file_versions"));
+    assert!(WINDOW.contains("versions_stays_open"));
     assert!(WINDOW.contains("load_commit_preview"));
     assert!(WINDOW.contains("if reload.editor.versions.is_active()"));
     let open = WINDOW
@@ -1677,6 +1686,21 @@ fn files_tab_versions_lists_path_commits() {
     assert!(WINDOW.contains("set_versions_active(true)"));
     assert!(WINDOW.contains("\"Versions\""));
     assert!(WINDOW.contains("add(\"versions\""));
+    let select = WINDOW
+        .find("pub(crate) fn select_tree_path_apply")
+        .expect("select_tree_path_apply");
+    let select_end = WINDOW[select..]
+        .find("pub(crate) fn toggle_tree_dir")
+        .expect("toggle_tree_dir");
+    let select_body = &WINDOW[select..select + select_end];
+    assert!(select_body.contains("versions_stays_open"));
+    assert!(select_body.contains("close_file_versions"));
+    assert!(!select_body.contains("enter_file_versions"));
+    let deselect = WINDOW
+        .find("pub(crate) fn deselect_tree_editor")
+        .expect("deselect_tree_editor");
+    let deselect_body = &WINDOW[deselect..deselect + 500];
+    assert!(deselect_body.contains("close_file_versions"));
 }
 
 #[test]
@@ -1731,7 +1755,7 @@ fn files_tab_restore_version_is_confirmed() {
     assert!(WINDOW.contains("git::restore_path_from_commit"));
     assert!(WINDOW.contains("fn confirm_restore_file_version"));
     assert!(WINDOW.contains("file-versions-restore"));
-    assert!(WINDOW.contains("edit-copy-symbolic"));
+    assert!(WINDOW.contains("editor::versions_copy_icon()"));
     assert!(WINDOW.contains("Copy into current file"));
     assert!(WINDOW.contains("set_default_response(Some(\"cancel\"))"));
     assert!(WINDOW.contains("if response != \"copy\""));

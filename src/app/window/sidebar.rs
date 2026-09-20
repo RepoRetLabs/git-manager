@@ -1212,7 +1212,7 @@ pub(crate) fn handle_tree_sidebar_key(
                 return glib::Propagation::Stop;
             }
             if reload.editor.versions.is_active() {
-                reload.editor.set_versions_active(false);
+                close_file_versions(reload);
                 return glib::Propagation::Stop;
             }
             request_leave_editor(reload, PendingLeave::EscapeDeselect);

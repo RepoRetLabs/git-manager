@@ -434,7 +434,7 @@ impl PreviewPane {
             #[strong]
             reload,
             move |_| {
-                reload.editor.set_versions_active(false);
+                close_file_versions(&reload);
             }
         ));
         self.version_restore.connect_clicked(clone!(
@@ -607,8 +607,8 @@ pub(crate) fn build_preview_pane(
     ));
     let hunk = build_hunk_nav();
     let version_dropdown = gtk::DropDown::builder()
-        .hexpand(true)
-        .halign(gtk::Align::Fill)
+        .hexpand(false)
+        .halign(gtk::Align::Start)
         .valign(gtk::Align::Center)
         .width_request(VERSION_DROPDOWN_WIDTH)
         .tooltip_text("Jump to a version")
@@ -619,9 +619,10 @@ pub(crate) fn build_preview_pane(
     bind_wide_version_popup(&version_dropdown);
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
-    let version_message = hunk_icon_button("dialog-information-symbolic", "Commit message");
+    let version_message =
+        hunk_icon_button(editor::versions_commit_message_icon(), "Commit message");
     let version_close = hunk_icon_button("window-close-symbolic", "Close versions");
-    let version_restore = hunk_icon_button("edit-copy-symbolic", "Copy into current file");
+    let version_restore = hunk_icon_button(editor::versions_copy_icon(), "Copy into current file");
     version_restore.add_css_class("file-versions-restore");
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);
@@ -650,8 +651,8 @@ pub(crate) fn build_preview_pane(
     ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");
-    version_bar.set_hexpand(true);
-    version_bar.set_halign(gtk::Align::Fill);
+    version_bar.set_hexpand(false);
+    version_bar.set_halign(gtk::Align::Start);
     version_bar.set_valign(gtk::Align::Center);
     version_bar.set_overflow(gtk::Overflow::Hidden);
     version_bar.set_visible(false);
@@ -709,7 +710,6 @@ pub(crate) fn build_preview_pane(
     unstash_only.update_property(&[gtk::accessible::Property::Label("Unstash this file")]);
     let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     before_trailing.set_valign(gtk::Align::Center);
-    before_trailing.append(&version_bar);
     before_trailing.append(&keep_stashed);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);
@@ -719,7 +719,7 @@ pub(crate) fn build_preview_pane(
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
         &before_scroll,
-        None,
+        Some(version_bar.upcast_ref()),
         Some(before_trailing.upcast_ref()),
     );
     let (after_col, after_header, after_title) = labeled_pane(

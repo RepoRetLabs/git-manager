@@ -1422,9 +1422,8 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
     let picks = reload.changes.tree_picks.borrow().clone();
     match picks.as_slice() {
         [] => {
+            close_file_versions(reload);
             reload.content_host.set_visible_child_name("editor");
-            reload.editor.set_versions_active(false);
-            reload.preview.version_bar.set_visible(false);
             reload
                 .editor
                 .show_none(&tree_picks_empty_title(0), tree_picks_empty_body(0));
@@ -1432,8 +1431,7 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
         [only] => select_tree_path_apply(reload, only, false),
         picks => {
             let n = picks.len();
-            reload.editor.set_versions_active(false);
-            reload.preview.version_bar.set_visible(false);
+            close_file_versions(reload);
             reload.content_host.set_visible_child_name("editor");
             reload
                 .editor
@@ -1452,12 +1450,14 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         .is_some_and(|row| row.node.is_dir);
     reload.changes.tree_cursor.replace(Some(rel.to_path_buf()));
     reload.changes.tree_picks.replace(vec![rel.to_path_buf()]);
+    let same_file = reload.editor.current_rel().as_deref() == Some(rel);
     if is_dir {
         reload.changes.tree_current.replace(Some(rel.to_path_buf()));
         highlight_tree_place(reload);
         if activate {
             toggle_tree_dir(reload, rel);
         }
+        close_file_versions(reload);
         reload.content_host.set_visible_child_name("editor");
         reload.editor.show_none(
             "Folder",
@@ -1467,6 +1467,11 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
     }
     reload.changes.tree_current.replace(Some(rel.to_path_buf()));
     highlight_tree_place(reload);
+    if !editor::versions_stays_open(same_file, true) {
+        close_file_versions(reload);
+    } else if reload.editor.versions.is_active() {
+        return;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
@@ -1475,9 +1480,6 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         Err(err) => reload
             .overlay
             .add_toast(adw::Toast::new(&format!("Could not open file: {err}"))),
-    }
-    if reload.editor.versions.is_active() {
-        enter_file_versions(reload);
     }
 }
 
@@ -1552,6 +1554,11 @@ pub(crate) fn open_file_versions(reload: &HistoryReload) {
     } else {
         leave_file_versions(reload);
     }
+}
+
+pub(crate) fn close_file_versions(reload: &HistoryReload) {
+    reload.editor.set_versions_active(false);
+    leave_file_versions(reload);
 }
 
 fn enter_file_versions(reload: &HistoryReload) {
@@ -1798,6 +1805,7 @@ pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     reload.changes.tree_current.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     highlight_tree_place(reload);
+    close_file_versions(reload);
     reload.content_host.set_visible_child_name("editor");
     reload
         .editor

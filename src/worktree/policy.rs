@@ -84,6 +84,24 @@ pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {
     has_file && !is_dir
 }
 
+/// Versions stays on only while that same sole file remains selected.
+#[must_use]
+pub fn versions_stays_open(same_file: bool, sole_file: bool) -> bool {
+    same_file && sole_file
+}
+
+/// Adwaita symbolic for Versions **Commit message**.
+#[must_use]
+pub fn versions_commit_message_icon() -> &'static str {
+    "help-about-symbolic"
+}
+
+/// Adwaita symbolic for **Copy into current file**.
+#[must_use]
+pub fn versions_copy_icon() -> &'static str {
+    "application-exit-symbolic"
+}
+
 /// Versions left pane has no Then heading; the commit list is the place.
 #[must_use]
 pub fn time_machine_shows_then_title() -> bool {

@@ -333,6 +333,12 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(!file_versions_sensitive(false, false));
     assert!(!file_versions_sensitive(true, true));
     assert!(!file_versions_sensitive(false, true));
+    assert!(versions_stays_open(true, true));
+    assert!(!versions_stays_open(false, true));
+    assert!(!versions_stays_open(true, false));
+    assert!(!versions_stays_open(false, false));
+    assert_eq!(versions_commit_message_icon(), "help-about-symbolic");
+    assert_eq!(versions_copy_icon(), "application-exit-symbolic");
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));
