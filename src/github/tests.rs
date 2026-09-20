@@ -1908,10 +1908,10 @@ fn t23_update_repo_about_patch_description_only() {
 #[test]
 fn t24_update_repo_about_not_on_timer() {
     assert!(github_update_repo_about_is_allowed(
-        GithubNetworkReason::UserAction
+        GithubNetworkReason::UserConfirm
     ));
     assert!(!github_update_repo_about_is_allowed(
-        GithubNetworkReason::UserConfirm
+        GithubNetworkReason::UserAction
     ));
     assert!(!github_update_repo_about_is_allowed(
         GithubNetworkReason::FirstEnter

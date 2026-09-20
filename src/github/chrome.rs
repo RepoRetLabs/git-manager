@@ -179,11 +179,11 @@ pub fn github_get_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
-/// About description `PATCH` runs when the field loses focus after an edit
-/// (no second dialog). Not on open, timer, or mode enter.
+/// About description `PATCH` runs after Edit → Save (UserConfirm). Not on
+/// open, timer, or mode enter.
 #[must_use]
 pub fn github_update_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
-    reason == GithubNetworkReason::UserAction
+    reason == GithubNetworkReason::UserConfirm
 }
 
 /// Fetch/Push may use OAuth git HTTPS only from explicit UI (T17).

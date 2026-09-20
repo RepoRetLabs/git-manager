@@ -251,8 +251,6 @@ pub(crate) struct HistoryReload {
     pub(crate) github_about: Rc<RefCell<Option<github::GithubRepoAbout>>>,
     pub(crate) github_about_loaded: Rc<Cell<bool>>,
     pub(crate) github_about_repo: Rc<RefCell<Option<String>>>,
-    pub(crate) github_about_dirty: Rc<Cell<bool>>,
-    pub(crate) github_about_syncing: Rc<Cell<bool>>,
     pub(crate) github_about_bound: Rc<Cell<bool>>,
     pub(crate) github_home: GitHubHomePane,
     /// Set when Enter on the History switcher opens History so the next
@@ -283,11 +281,13 @@ pub(crate) struct GitHubHomePane {
     #[allow(dead_code)]
     pub(crate) sidebar: gtk::Box,
     /// GitHub-tab username slide-down (sign-in identity). Later features land here.
-    pub(crate) account_page: adw::StatusPage,
+    pub(crate) account_page: gtk::Box,
+    pub(crate) account_logo: gtk::Image,
     pub(crate) publish_push: gtk::Button,
     pub(crate) publish_progress: gtk::ProgressBar,
     pub(crate) about_box: gtk::Box,
-    pub(crate) about_view: gtk::TextView,
+    pub(crate) about_text: gtk::Label,
+    pub(crate) about_edit: gtk::Button,
     pub(crate) about_stars: gtk::Label,
     pub(crate) about_watching: gtk::Label,
     pub(crate) about_forks: gtk::Label,

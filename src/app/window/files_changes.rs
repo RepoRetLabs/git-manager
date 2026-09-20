@@ -1316,7 +1316,7 @@ fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
             .changes
             .github_account_mark
             .add_css_class("unpublished");
-        reload.github_home.account_page.add_css_class("unpublished");
+        reload.github_home.account_logo.add_css_class("unpublished");
     } else {
         reload
             .changes
@@ -1324,7 +1324,7 @@ fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
             .remove_css_class("unpublished");
         reload
             .github_home
-            .account_page
+            .account_logo
             .remove_css_class("unpublished");
     }
 }
@@ -1671,8 +1671,6 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     if on {
         reload.preview.clear_hunk_chrome();
         sync_github_home(reload);
-    } else {
-        commit_github_about(reload);
     }
     let status = reload.changes.last.borrow();
     sync_composer_visible(reload, status.as_ref());

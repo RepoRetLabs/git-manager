@@ -107,35 +107,28 @@ image.change-github-mark.unpublished {
   color: @accent_color;
 }
 
-statuspage.github-account-page > scrolledwindow > clamp > box > image {
+box.github-account-page {
+  padding: 12px 16px 16px;
+}
+
+image.change-github-account-logo {
   color: @theme_fg_color;
-  opacity: 1;
   -gtk-icon-size: 64px;
   min-width: 64px;
   min-height: 64px;
-  margin-bottom: 12px;
 }
 
-scrolledwindow.change-github-about {
+image.change-github-account-logo.unpublished {
+  color: @accent_color;
+}
+
+label.change-github-about {
   min-width: 260px;
-  min-height: 72px;
 }
 
 box.change-github-about-stats {
   margin-top: 4px;
   margin-bottom: 8px;
-}
-
-statuspage.github-account-page label.title,
-statuspage.github-account-page label.description {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-}
-
-statuspage.github-account-page.unpublished image {
-  color: @accent_color;
 }
 
 progressbar.change-github-push-progress {

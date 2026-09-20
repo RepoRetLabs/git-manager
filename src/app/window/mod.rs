@@ -729,8 +729,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_about: Rc::new(RefCell::new(None)),
         github_about_loaded: Rc::new(Cell::new(false)),
         github_about_repo: Rc::new(RefCell::new(None)),
-        github_about_dirty: Rc::new(Cell::new(false)),
-        github_about_syncing: Rc::new(Cell::new(false)),
         github_about_bound: Rc::new(Cell::new(false)),
         github_home: github_home.clone(),
         history_nav_fresh: Rc::new(Cell::new(false)),
