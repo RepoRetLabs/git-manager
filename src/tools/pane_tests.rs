@@ -1381,6 +1381,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("statuspage.github-account-page image"));
     assert!(WINDOW.contains("account_page.set_title(\"\")"));
     assert!(!WINDOW.contains("account_page.set_title(&title)"));
+    assert!(WINDOW.contains("Open from GitHub"));
+    assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
+    assert!(WINDOW.contains("open_from_github"));
     assert!(CSS.contains("statuspage.github-account-page label.title"));
     let mark = CSS
         .find("image.change-github-mark {")

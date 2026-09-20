@@ -82,8 +82,19 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .css_classes(["change-github-push-progress"])
         .build();
     publish_progress.update_property(&[gtk::accessible::Property::Label("Push progress")]);
+    let open_from_github = gtk::Button::builder()
+        .label("Open from GitHub")
+        .action_name("win.github-open-repo")
+        .halign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "link", "change-github-open"])
+        .tooltip_text("Open this repository on GitHub")
+        .visible(false)
+        .build();
+    open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Center);
+    account_actions.append(&open_from_github);
     account_actions.append(&publish_push);
     account_actions.append(&publish_progress);
     let account_page = adw::StatusPage::builder()
@@ -203,6 +214,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_page,
         publish_push,
         publish_progress,
+        open_from_github,
         sign_in,
         login_label,
         repo_label,
@@ -271,6 +283,10 @@ pub(crate) fn sync_github_browser_actions(
     reload.github_compare.set_enabled(chrome.show_compare);
     reload.github_new_pr.set_enabled(chrome.show_new_pr);
     reload.github_home.open_repo.set_visible(chrome.show_open);
+    reload
+        .github_home
+        .open_from_github
+        .set_visible(chrome.show_open);
     reload.github_home.compare.set_visible(chrome.show_compare);
     reload.github_home.new_pr.set_visible(chrome.show_new_pr);
 }

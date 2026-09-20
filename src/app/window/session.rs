@@ -280,6 +280,7 @@ pub(crate) struct GitHubHomePane {
     pub(crate) account_page: adw::StatusPage,
     pub(crate) publish_push: gtk::Button,
     pub(crate) publish_progress: gtk::ProgressBar,
+    pub(crate) open_from_github: gtk::Button,
     pub(crate) sign_in: gtk::Button,
     pub(crate) login_label: gtk::Label,
     pub(crate) repo_label: gtk::Label,
