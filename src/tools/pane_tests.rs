@@ -1637,8 +1637,15 @@ fn files_tab_versions_lists_path_commits() {
     assert!(labeled_body.contains("header.append(adjacent)"));
     assert!(!WINDOW.contains("\"Now\""));
     assert!(WINDOW.contains("file-versions-dropdown"));
-    assert!(WINDOW.contains("VERSION_DROPDOWN_WIDTH"));
+    assert!(!WINDOW.contains("VERSION_DROPDOWN_WIDTH"));
     assert!(WINDOW.contains("VERSION_DROPDOWN_POPUP_WIDTH"));
+    assert!(!WINDOW.contains("width_request(VERSION_DROPDOWN_WIDTH)"));
+    assert!(WINDOW.contains("file-versions-text"));
+    assert!(WINDOW.contains("file-versions-tool"));
+    assert!(WINDOW.contains("preview-pane-header"));
+    assert!(WINDOW.contains("preview-before"));
+    assert!(WINDOW.contains("preview-split"));
+    assert!(WINDOW.contains("header.set_margin_top(2)"));
     assert!(WINDOW.contains("fn version_dropdown_factory"));
     assert!(WINDOW.contains("fn widen_version_dropdown_popup"));
     assert!(WINDOW.contains("fn bind_wide_version_popup"));

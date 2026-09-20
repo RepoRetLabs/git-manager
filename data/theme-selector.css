@@ -188,6 +188,14 @@ scrolledwindow.change-github-about-edit-scroll {
   min-height: 160px;
 }
 
+grid.preview-split,
+.preview-before,
+.preview-after,
+.preview-before > scrolledwindow,
+.preview-after > scrolledwindow {
+  min-width: 0;
+}
+
 .preview-after {
   border-left: 1px solid @borders;
 }
@@ -856,6 +864,28 @@ button.flat.circular.md-index-toggle:checked {
 
 .file-versions-bar {
   min-width: 0;
+}
+
+dropdown.file-versions-dropdown {
+  min-width: 0;
+  min-height: 34px;
+}
+
+button.file-versions-text {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+button.flat.circular.file-versions-tool {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+
+.preview-pane-header {
+  min-width: 0;
+  min-height: 38px;
 }
 
 button.flat.circular.file-versions {

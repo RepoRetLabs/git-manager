@@ -445,7 +445,6 @@ impl PreviewPane {
     }
 }
 
-const VERSION_DROPDOWN_WIDTH: i32 = 220;
 const VERSION_DROPDOWN_POPUP_WIDTH: i32 = 480;
 
 fn version_dropdown_factory(compact: bool) -> gtk::SignalListItemFactory {
@@ -530,7 +529,7 @@ fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
         .valign(gtk::Align::Center)
         .has_frame(false)
         .tooltip_text(tooltip)
-        .css_classes(["flat"])
+        .css_classes(["flat", "circular", "file-versions-tool"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
     button
@@ -597,6 +596,7 @@ pub(crate) fn build_preview_pane(
         .valign(gtk::Align::Center)
         .sensitive(false)
         .tooltip_text("Open this file in the default application")
+        .css_classes(["file-versions-text"])
         .build();
     open_button.connect_clicked(clone!(
         #[strong]
@@ -607,10 +607,9 @@ pub(crate) fn build_preview_pane(
     ));
     let hunk = build_hunk_nav();
     let version_dropdown = gtk::DropDown::builder()
-        .hexpand(false)
-        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .valign(gtk::Align::Center)
-        .width_request(VERSION_DROPDOWN_WIDTH)
         .tooltip_text("Jump to a version")
         .build();
     version_dropdown.add_css_class("file-versions-dropdown");
@@ -627,6 +626,7 @@ pub(crate) fn build_preview_pane(
         .label(editor::versions_close_label())
         .valign(gtk::Align::Center)
         .tooltip_text("Close versions")
+        .css_classes(["file-versions-text"])
         .build();
     version_close.update_property(&[gtk::accessible::Property::Label(
         editor::versions_close_label().into(),
@@ -760,8 +760,10 @@ pub(crate) fn build_preview_pane(
         &after_scroll,
         &align,
     );
+    before_col.add_css_class("preview-before");
     after_col.add_css_class("preview-after");
     let preview_page = gtk::Grid::new();
+    preview_page.add_css_class("preview-split");
     preview_page.set_column_homogeneous(true);
     preview_page.set_hexpand(true);
     preview_page.set_vexpand(true);
@@ -925,10 +927,12 @@ pub(crate) fn labeled_pane(
         .css_classes(["heading"])
         .build();
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.add_css_class("preview-pane-header");
     header.set_hexpand(true);
+    header.set_valign(gtk::Align::Center);
     header.set_margin_start(8);
     header.set_margin_end(8);
-    header.set_margin_top(8);
+    header.set_margin_top(2);
     header.set_margin_bottom(4);
     header.append(&label);
     if let Some(adjacent) = adjacent {

@@ -376,6 +376,33 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
     assert!(CSS.contains(".file-versions-bar"));
+    assert!(CSS.contains("dropdown.file-versions-dropdown"));
+    assert!(CSS.contains("button.file-versions-text"));
+    assert!(CSS.contains("button.flat.circular.file-versions-tool"));
+    assert!(CSS.contains(".preview-pane-header"));
+    let dropdown = {
+        let start = CSS
+            .find("dropdown.file-versions-dropdown {")
+            .expect("dropdown css");
+        &CSS[start..start + 120]
+    };
+    assert!(dropdown.contains("min-width: 0"));
+    assert!(dropdown.contains("min-height: 34px"));
+    assert!(!dropdown.contains("max-width"));
+    let text_btn = {
+        let start = CSS
+            .find("button.file-versions-text {")
+            .expect("text btn css");
+        &CSS[start..start + 100]
+    };
+    assert!(text_btn.contains("min-height: 34px"));
+    assert!(text_btn.contains("padding-top: 0"));
+    let header = {
+        let start = CSS.find(".preview-pane-header {").expect("header css");
+        &CSS[start..start + 80]
+    };
+    assert!(header.contains("min-height: 38px"));
+    assert!(header.contains("min-width: 0"));
 }
 
 #[test]
