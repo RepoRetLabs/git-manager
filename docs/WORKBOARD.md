@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.250.0"
+version: "1.251.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** none  
+**Primary program:** library-v5  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,27 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — library-v5
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Replace the Ctrl+O GitHub expander with a signed-in GitHub button on the Repositories heading that opens a catalog dialog (clone uncloned into the projects folder; highlight and Open local matches) |
+| **L4 docs to update** | CLI-GUIDE.md · SECURITY.md · CHANGELOG.md · README.md · PLAN-CONCEPT.md · `data/git-mgr.1` · `src/app/window/README.md` · `src/github/README.md` · `src/library/README.md` |
+| **Optional annex** | [docs/plan/library-v5/](./plan/library-v5/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + board | `done` | — | SHA on next board edit |
+| S1 | Protocol helpers; FirstEnter = catalog open; T1–T6 T9 | `active` | — | No GTK |
+| S2 | Repositories heading GitHub button; remove expander; nav T7–T8 | `open` | — | Overlay only |
+| S3 | Catalog dialog, clone/open/highlight, L4 T10–T12 | `open` | — | Same-change-set CLI-GUIDE / SECURITY / CHANGELOG |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **library-v5**. S0 annex; S1 active.
 - 2026-09-20 **warn-hygiene-v1 complete.** P5 archive. P0 `74c548e`, P1 `a9cba77`, P2 `ea7a184`, P3 `ff2a228`, P4 `ecf6e85`. P5 SHA —.
 - 2026-09-20 **warn-hygiene-v1 P4** SECURITY: GUI does not POST refresh. `ecf6e85`.
 - 2026-09-20 **warn-hygiene-v1 P3** keep-set allows `ff2a228`; release unused 0.
