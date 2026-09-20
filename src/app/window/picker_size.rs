@@ -1401,6 +1401,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("row.library-github-cloned"));
+    assert!(CSS.contains("button.library-github-catalog {"));
+    assert!(CSS.contains("min-height: 34px"));
     assert!(CSS.contains("button.library-github-catalog image"));
     assert!(CSS.contains("image.library-github-mark"));
     assert!(CSS.contains("color: @theme_fg_color"));

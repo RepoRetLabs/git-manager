@@ -103,7 +103,13 @@ image.change-github-mark {
   color: @theme_fg_color;
 }
 
-/* Ctrl+O GitHub catalog button: Invertocat follows heading text, not accent. */
+/* Ctrl+O GitHub catalog button: same 34px height as Versions Close / Open. */
+button.library-github-catalog {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 button.library-github-catalog image {
   color: @theme_fg_color;
 }
