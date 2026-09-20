@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.256.0"
+version: "1.257.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** library-github-pulse-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,26 +34,15 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program — Ctrl+O GitHub-mark pulse
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Opening Ctrl+O, a worker checks local Pull/Push need and pulses GitHub marks in the system accent |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
-| **Optional annex** | [plan/library-github-pulse-v1](./plan/library-github-pulse-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | `9a58cdf` | No product Rust |
-| S1 | Helper, CSS pulse, paint, tests, L4 | `active` | — | T1–T5; no sockets on picker open |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **library-github-pulse-v1 S0** annex + board. `9a58cdf`. S1 is active.
-- 2026-09-20 Registered **library-github-pulse-v1**. S0 is active.
+- 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
+- 2026-09-20 **library-github-pulse-v1 S1** helper, CSS pulse, paint, L4. `a28a95a`.
+- 2026-09-20 **library-github-pulse-v1 S0** annex + board. `9a58cdf`.
 - 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
 - 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. `5c29a30`.
 - 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. `7ea8d8f`.
@@ -66,13 +55,6 @@ last_updated: "2026-09-20"
 - 2026-09-20 Registered **warn-hygiene-v1**. P0 annex + classes I/T/K/U `74c548e`.
 - 2026-09-19 **github-about-cache-v1 complete.** `.git-mgr/github/about.json`; About GET off the UI thread (this ship).
 - 2026-09-19 **github-account-about-v1 complete.** Slide-down About + Stars/Watching/Forks; half-size mark.
-- 2026-09-19 **github-publish-v1 complete.** Dynamic Push Create-and-push; annex [archive/github-publish-v1](./plan/archive/github-publish-v1/).
-- 2026-09-19 **github-publish-v1 S2** create JSON description + T7–T8 `6ba45b9`.
-- 2026-09-19 **github-publish-v1 S1** `PublishNeed` + T1–T6 `a9d9dce`.
-- 2026-09-19 Registered **github-publish-v1**. S0 annex + T1–T19 `b83d3d8`.
-- 2026-09-18 **kit-hygiene-v1 complete.** Portable cert gitignore `e5ac981`; package 0.3.0 + Unstash L4 + `data/README.md` (this ship).
-- 2026-09-18 **kit-hygiene-v1 P1** portable cert gitignore restored; hub overlay kept (`e5ac981`).
-- 2026-09-18 Registered **kit-hygiene-v1**. P0 `735496a`. No annex.
 
 ---
 
@@ -94,11 +76,11 @@ last_updated: "2026-09-20"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| library-github-pulse-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-github-pulse-v1](./plan/archive/library-github-pulse-v1/) |
 | library-v5 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-v5](./plan/archive/library-v5/) |
 | warn-hygiene-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · annex [archive/warn-hygiene-v1](./plan/archive/warn-hygiene-v1/) |
 | github-about-cache-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [git-mgr-dir.md](./project_build/git-mgr-dir.md) |
 | github-account-about-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) |
-| github-publish-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-publish-v1](./plan/archive/github-publish-v1/) |
 
 
 ---
