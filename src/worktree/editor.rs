@@ -948,11 +948,17 @@ impl EditorPane {
         let record = scroll_sync::records_editor_scroll(
             self.covering_split.get(),
             self.covering_editor_front.get(),
-        );
-        if !self.scroll_sync_live() {
-            if record {
+        ) && self.md_view.get() != MdViewMode::Preview;
+        let live = self.scroll_sync_live();
+        if !live {
+            if record && anchor != self.last_anchor.get() {
                 self.last_anchor.set(anchor);
                 self.last_driver.set(ScrollDriver::Editor);
+                if scroll_sync::follow_stacked_peer(self.scroll_sync.get(), live, record)
+                    && self.preview_visible()
+                {
+                    self.apply_anchor_to_viewer(anchor);
+                }
             }
             return;
         }
@@ -1002,11 +1008,17 @@ impl EditorPane {
         let record = scroll_sync::records_viewer_scroll(
             self.covering_split.get(),
             self.covering_editor_front.get(),
-        );
-        if !self.scroll_sync_live() {
-            if record {
+        ) && self.md_view.get() != MdViewMode::Editor;
+        let live = self.scroll_sync_live();
+        if !live {
+            if record && anchor != self.last_anchor.get() {
                 self.last_anchor.set(anchor);
                 self.last_driver.set(ScrollDriver::Viewer);
+                if scroll_sync::follow_stacked_peer(self.scroll_sync.get(), live, record)
+                    && self.editor_visible()
+                {
+                    self.apply_anchor_to_editor(anchor);
+                }
             }
             return;
         }
@@ -1014,6 +1026,10 @@ impl EditorPane {
             return;
         }
         self.last_driver.set(ScrollDriver::Viewer);
+        self.apply_anchor_to_editor(anchor);
+    }
+
+    fn apply_anchor_to_editor(&self, anchor: ScrollAnchor) {
         self.scroll_lock.set(true);
         if let Some(adj) = self.view.vadjustment() {
             editor_scroll::apply_anchor_to_editor(
@@ -1796,11 +1812,23 @@ impl EditorPane {
         if mode == MdViewMode::Editor {
             self.covering_split.set(false);
         }
-        let preview = mode != MdViewMode::Editor;
-        let editor = mode != MdViewMode::Preview || self.covering_split.get();
+        let covering = self.covering_split.get();
+        let prev = self.md_view.get();
+        let stack = md_split_stack_full(mode, covering);
+        let was_stack = md_split_stack_full(prev, covering);
+        let preview = mode != MdViewMode::Editor || stack;
+        let editor = mode != MdViewMode::Preview || stack;
         self.md_view.set(mode);
         self.md_nav.md_scroll.set_visible(preview);
         self.file_scroll.set_visible(editor);
+        self.md_split_layout.set_stack_full(stack);
+        if stack {
+            self.restack_covering_split(mode == MdViewMode::Editor);
+        }
+        self.file_scroll.set_can_target(mode != MdViewMode::Preview);
+        self.md_nav
+            .md_scroll
+            .set_can_target(mode != MdViewMode::Editor);
         if preview {
             let text = self.buffer_text();
             if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
@@ -1819,11 +1847,18 @@ impl EditorPane {
         self.sync_index_visible();
         self.sync_md_view_buttons();
         self.sync_md_split_pane_rule();
-        self.restore_scroll_sync();
+        if stack != was_stack {
+            self.restore_scroll_after_uncover();
+        } else if !stack {
+            self.restore_scroll_sync();
+        }
     }
 
     fn sync_md_split_pane_rule(&self) {
-        if self.md_nav.md_scroll.is_visible() && self.file_scroll.is_visible() {
+        if self.md_nav.md_scroll.is_visible()
+            && self.file_scroll.is_visible()
+            && !self.md_split_layout.stack_full()
+        {
             self.md_nav.md_scroll.add_css_class("pane-rule-start");
         } else {
             self.md_nav.md_scroll.remove_css_class("pane-rule-start");
@@ -1839,11 +1874,15 @@ impl EditorPane {
             MdViewMode::Editor => {
                 self.covering_editor_front.set(true);
                 self.restack_covering_split(true);
+                self.file_scroll.set_can_target(true);
+                self.md_nav.md_scroll.set_can_target(false);
                 self.view.grab_focus();
             }
             MdViewMode::Preview | MdViewMode::Split => {
                 self.covering_editor_front.set(false);
                 self.restack_covering_split(false);
+                self.file_scroll.set_can_target(false);
+                self.md_nav.md_scroll.set_can_target(true);
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -1855,7 +1894,6 @@ impl EditorPane {
         self.sync_index_visible();
         self.sync_md_view_buttons();
         self.sync_md_split_pane_rule();
-        self.restore_scroll_sync();
     }
 
     fn restack_covering_split(&self, editor_on_top: bool) {

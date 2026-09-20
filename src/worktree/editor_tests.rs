@@ -519,12 +519,15 @@ fn t66_covering_and_mode_restore_last_scroll_span() {
         .expect("set_md_view");
     let set_body = &EDITOR[set_view..EDITOR.find("fn set_covering_split_view").expect("cover fn")];
     assert!(set_body.contains("restore_scroll_sync"));
+    assert!(set_body.contains("md_split_stack_full"));
+    assert!(set_body.contains("set_stack_full"));
     assert!(!set_body.contains("push_scroll_sync"));
+    assert!(EDITOR.contains("follow_stacked_peer"));
     let cover = EDITOR
         .find("fn set_covering_split_view")
         .expect("covering view");
     let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
-    assert!(cover_body.contains("restore_scroll_sync"));
+    assert!(!cover_body.contains("restore_scroll_sync"));
     let progress = EDITOR
         .find("pub(crate) fn set_tools_progress")
         .expect("progress");

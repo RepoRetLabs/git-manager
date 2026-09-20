@@ -153,6 +153,12 @@ pub fn restore_peer(
     }
 }
 
+/// Preview/Editor stack: keep the hidden peer on the recorded span (no snap on mode switch).
+#[must_use]
+pub fn follow_stacked_peer(scroll_sync: bool, live: bool, record: bool) -> bool {
+    scroll_sync && !live && record
+}
+
 /// Closing Tools changes Viewer wrap width; re-place the stored span on both panes.
 #[must_use]
 pub fn restore_uncover(
@@ -629,5 +635,13 @@ mod tests {
         assert_eq!(restore_uncover(true, true, false), RestoreTarget::Viewer);
         assert_eq!(restore_uncover(true, false, true), RestoreTarget::Editor);
         assert_eq!(restore_uncover(true, false, false), RestoreTarget::None);
+    }
+
+    #[test]
+    fn t24_follow_stacked_peer_when_not_live() {
+        assert!(follow_stacked_peer(true, false, true));
+        assert!(!follow_stacked_peer(true, true, true));
+        assert!(!follow_stacked_peer(false, false, true));
+        assert!(!follow_stacked_peer(true, false, false));
     }
 }

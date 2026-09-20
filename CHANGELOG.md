@@ -28,6 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 - History no longer paints empty rows while scrolling. Older pages keep the viewport first index (they do not shift the window by overscan again), instantiate the next slice without rebuilding the rows already shown, and spacer rows keep their height without looking like blank commits.
 - Files markdown Split still does not live-pair while Tools is covering or while Viewer-only / Editor-only. Closing Tools no longer live-pairs or records heading spans mid-spring; it reapplies the stored span to both Split panes after rest so wrap-width change does not desync Viewer and Editor. Switching Viewer / Editor / Split still restores the other visible pane.
+- Files markdown Viewer keeps the Editor pane at the same heading while you scroll Preview (full-width stack under Viewer). Switching to Editor no longer waits on an idle restore, so the caret place does not skip or snap.
 
 ### [0.3.0] - 2026-09-18
 

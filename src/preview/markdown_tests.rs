@@ -1174,6 +1174,35 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
 }
 
 #[test]
+fn t86_preview_editor_stack_full_width_for_scroll_follow() {
+    assert!(crate::editor::md_split_stack_full(
+        crate::editor::MdViewMode::Preview,
+        false
+    ));
+    assert!(crate::editor::md_split_stack_full(
+        crate::editor::MdViewMode::Editor,
+        false
+    ));
+    assert!(!crate::editor::md_split_stack_full(
+        crate::editor::MdViewMode::Split,
+        false
+    ));
+    assert!(!crate::editor::md_split_stack_full(
+        crate::editor::MdViewMode::Preview,
+        true
+    ));
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    assert!(EDITOR.contains("set_stack_full(stack)"));
+    assert!(EDITOR.contains("follow_stacked_peer"));
+    assert!(EDITOR.contains("fn apply_anchor_to_editor"));
+}
+
+#[test]
 fn t53_split_editor_tucks_under_viewer() {
     assert_eq!(crate::editor::md_split_editor_x(0.0, 1000), 500);
     assert_eq!(crate::editor::md_split_editor_x(1.0, 1000), 0);
@@ -1343,7 +1372,7 @@ fn t61_covering_split_close_restores_split() {
     assert!(progress_body.contains("file_scroll.set_visible(true)"));
     assert!(progress_body.contains("restack_covering_split(false)"));
     assert!(progress_body.contains("restore_scroll_after_uncover"));
-    assert!(cover_body.contains("restore_scroll_sync"));
+    assert!(!cover_body.contains("restore_scroll_sync"));
     assert!(!progress_body.contains("md_scroll.set_visible(false)"));
     assert!(!progress_body.contains("file_scroll.set_visible(false)"));
     assert!(progress_body.contains("tools_overlay.get()"));

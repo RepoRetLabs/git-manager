@@ -20,6 +20,12 @@ pub(crate) fn md_open_covers_as_preview(tools_overlay: bool) -> bool {
     tools_overlay
 }
 
+/// Preview and Editor keep both panes mapped at full width so scroll can follow.
+#[must_use]
+pub(crate) fn md_split_stack_full(mode: MdViewMode, covering_split: bool) -> bool {
+    !covering_split && matches!(mode, MdViewMode::Preview | MdViewMode::Editor)
+}
+
 /// Split half-width used to park Viewer while Editor tucks underneath.
 #[must_use]
 pub(crate) fn md_split_half_width(width: i32) -> i32 {
@@ -49,6 +55,7 @@ mod md_split_layout {
     #[derive(Default)]
     pub struct MdSplitLayout {
         pub progress: Cell<f64>,
+        pub stack_full: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -103,6 +110,11 @@ mod md_split_layout {
                     only.allocate(width, height, baseline, None);
                 }
                 (Some(editor), Some(preview)) => {
+                    if self.stack_full.get() {
+                        preview.allocate(width, height, baseline, None);
+                        editor.allocate(width, height, baseline, None);
+                        return;
+                    }
                     let half = md_split_half_width(width);
                     let progress = self.progress.get();
                     let editor_x = md_split_editor_x(progress, width);
@@ -140,6 +152,20 @@ glib::wrapper! {
 impl MdSplitLayout {
     pub(crate) fn new() -> Self {
         glib::Object::new()
+    }
+
+    pub(crate) fn set_stack_full(&self, stack: bool) {
+        let imp = self.imp();
+        if imp.stack_full.get() == stack {
+            return;
+        }
+        imp.stack_full.set(stack);
+        self.layout_changed();
+    }
+
+    #[must_use]
+    pub(crate) fn stack_full(&self) -> bool {
+        self.imp().stack_full.get()
     }
 
     pub(crate) fn set_progress(&self, progress: f64) {
