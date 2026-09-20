@@ -1390,6 +1390,20 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("hydrate_github_repos_from_disk"));
     assert!(WINDOW.contains("fn apply_github_repos_fetch"));
     assert!(WINDOW.contains("!widget.has_css_class(\"library-github-catalog\")"));
+    let nav = WINDOW
+        .find("library::PickerNavSection::Repositories =>")
+        .expect("Repositories nav");
+    let nav_body = &WINDOW[nav..nav + 420];
+    let repos = nav_body
+        .find("append_picker_list_nav_targets(&reload.library_list")
+        .expect("repos first");
+    let github = nav_body
+        .find("library_github_button")
+        .expect("github after repos");
+    assert!(
+        repos < github,
+        "Ctrl+O keyboard cursor must start on the first repository, not the GitHub button: {nav_body}"
+    );
     assert!(WINDOW.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
     assert!(PICKER.contains("github_catalog_row_subtitle"));
     assert!(PICKER.contains("github_catalog_row_css"));

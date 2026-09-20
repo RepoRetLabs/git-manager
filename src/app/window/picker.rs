@@ -612,10 +612,10 @@ pub(crate) fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Wid
     ) {
         match section {
             library::PickerNavSection::Repositories => {
+                append_picker_list_nav_targets(&reload.library_list, &mut out);
                 if reload.library_github_button.is_visible() {
                     out.push(reload.library_github_button.clone().upcast());
                 }
-                append_picker_list_nav_targets(&reload.library_list, &mut out);
             }
             library::PickerNavSection::Folders => {
                 append_picker_list_nav_targets(&reload.library_folders, &mut out);
