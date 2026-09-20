@@ -1703,6 +1703,148 @@ fn apply_github_create_name_status(
     }
 }
 
+fn begin_github_create_name_lookup(
+    dialog: &adw::AlertDialog,
+    confirm_id: &'static str,
+    name_row: &adw::EntryRow,
+    name_icon: &gtk::Image,
+    name_spin: &gtk::Spinner,
+    login: String,
+    cache: &Rc<RefCell<Vec<github::GithubRemoteRepo>>>,
+    remote: &Rc<RefCell<HashMap<String, bool>>>,
+    failed: &Rc<RefCell<HashSet<String>>>,
+    lookup_gen: &Rc<Cell<u64>>,
+    reload: &HistoryReload,
+    access_token: &Rc<Option<String>>,
+    client_id: &Rc<String>,
+    name: String,
+    gen: u64,
+) {
+    if gen != lookup_gen.get() || name_row.text().as_str().trim() != name {
+        return;
+    }
+    if !github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    let Some(access_token) = access_token.as_ref().clone() else {
+        return;
+    };
+    let key = name.to_ascii_lowercase();
+    let repo = github::GithubRepoRef {
+        owner: login.trim().to_string(),
+        name: name.clone(),
+    };
+    let (tx, rx) = mpsc::channel();
+    let client_id = client_id.as_ref().clone();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let result = client.repo_name_exists(&transport, &access_token, &repo);
+        let _ = tx.send(result);
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            dialog,
+            #[strong]
+            name_row,
+            #[strong]
+            name_icon,
+            #[strong]
+            name_spin,
+            #[strong]
+            login,
+            #[strong]
+            cache,
+            #[strong]
+            remote,
+            #[strong]
+            failed,
+            #[strong]
+            lookup_gen,
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok(result) => {
+                    if gen != lookup_gen.get() || name_row.text().as_str().trim() != name {
+                        return glib::ControlFlow::Break;
+                    }
+                    match result {
+                        Ok(taken) => {
+                            remote.borrow_mut().insert(key.clone(), taken);
+                            if taken {
+                                remember_taken_github_name(&reload, &login, &name);
+                                cache.borrow_mut().insert(
+                                    0,
+                                    github::GithubRemoteRepo {
+                                        owner: login.trim().to_string(),
+                                        name: name.clone(),
+                                        clone_url: format!(
+                                            "https://github.com/{}/{}.git",
+                                            login.trim(),
+                                            name
+                                        ),
+                                        private: true,
+                                    },
+                                );
+                            }
+                            apply_github_create_name_status(
+                                &dialog,
+                                confirm_id,
+                                &name_row,
+                                &name_icon,
+                                &name_spin,
+                                &login,
+                                &cache.borrow(),
+                                Some(taken),
+                                true,
+                                false,
+                            );
+                        }
+                        Err(_) => {
+                            failed.borrow_mut().insert(key.clone());
+                            apply_github_create_name_status(
+                                &dialog,
+                                confirm_id,
+                                &name_row,
+                                &name_icon,
+                                &name_spin,
+                                &login,
+                                &cache.borrow(),
+                                None,
+                                false,
+                                false,
+                            );
+                        }
+                    }
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if gen == lookup_gen.get() {
+                        failed.borrow_mut().insert(key.clone());
+                        apply_github_create_name_status(
+                            &dialog,
+                            confirm_id,
+                            &name_row,
+                            &name_icon,
+                            &name_spin,
+                            &login,
+                            &cache.borrow(),
+                            None,
+                            false,
+                            false,
+                        );
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
 fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
     let login = login.trim();
     if login.is_empty() || name.trim().is_empty() {
@@ -1745,9 +1887,6 @@ pub(crate) fn present_github_create(
         .title("Name")
         .show_apply_button(false)
         .build();
-    if !suggested_name.is_empty() {
-        name_row.set_text(suggested_name);
-    }
     let name_spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
         .width_request(16)
@@ -1847,7 +1986,7 @@ pub(crate) fn present_github_create(
         .build();
     dialog.set_extra_child(Some(&extra));
     dialog.add_response("cancel", "Cancel");
-    let confirm_id = if create_and_push {
+    let confirm_id: &'static str = if create_and_push {
         "create-and-push"
     } else {
         "create"
@@ -1951,6 +2090,26 @@ pub(crate) fn present_github_create(
                 true,
                 true,
             );
+            if delay_ms == 0 {
+                begin_github_create_name_lookup(
+                    &dialog,
+                    confirm_id,
+                    name_row,
+                    &name_icon,
+                    &name_spin,
+                    login.clone(),
+                    &cache,
+                    &remote,
+                    &failed,
+                    &lookup_gen,
+                    &reload,
+                    &access_token,
+                    &client_id,
+                    name,
+                    gen,
+                );
+                return;
+            }
             let id = glib::timeout_add_local_once(
                 Duration::from_millis(delay_ms),
                 clone!(
@@ -1982,136 +2141,22 @@ pub(crate) fn present_github_create(
                     client_id,
                     move || {
                         debounce.borrow_mut().take();
-                        if gen != lookup_gen.get() {
-                            return;
-                        }
-                        if name_row.text().as_str().trim() != name {
-                            return;
-                        }
-                        if !github::github_check_repo_name_is_allowed(
-                            github::GithubNetworkReason::UserConfirm,
-                        ) {
-                            return;
-                        }
-                        let Some(access_token) = access_token.as_ref().clone() else {
-                            return;
-                        };
-                        let repo = github::GithubRepoRef {
-                            owner: login.trim().to_string(),
-                            name: name.clone(),
-                        };
-                        let (tx, rx) = mpsc::channel();
-                        let client_id = client_id.as_ref().clone();
-                        std::thread::spawn(move || {
-                            let transport = github::Soup3Transport::new();
-                            let client = github::GitHubClient::new(client_id);
-                            let result = client.repo_name_exists(&transport, &access_token, &repo);
-                            let _ = tx.send(result);
-                        });
-                        let rx = RefCell::new(rx);
-                        glib::timeout_add_local(
-                            Duration::from_millis(50),
-                            clone!(
-                                #[strong]
-                                dialog,
-                                #[strong]
-                                name_row,
-                                #[strong]
-                                name_icon,
-                                #[strong]
-                                name_spin,
-                                #[strong]
-                                login,
-                                #[strong]
-                                cache,
-                                #[strong]
-                                remote,
-                                #[strong]
-                                failed,
-                                #[strong]
-                                lookup_gen,
-                                #[strong]
-                                reload,
-                                move || match rx.borrow_mut().try_recv() {
-                                    Ok(result) => {
-                                        if gen != lookup_gen.get()
-                                            || name_row.text().as_str().trim() != name
-                                        {
-                                            return glib::ControlFlow::Break;
-                                        }
-                                        match result {
-                                            Ok(taken) => {
-                                                remote.borrow_mut().insert(key.clone(), taken);
-                                                if taken {
-                                                    remember_taken_github_name(
-                                                        &reload, &login, &name,
-                                                    );
-                                                    cache.borrow_mut().insert(
-                                                        0,
-                                                        github::GithubRemoteRepo {
-                                                            owner: login.trim().to_string(),
-                                                            name: name.clone(),
-                                                            clone_url: format!(
-                                                                "https://github.com/{}/{}.git",
-                                                                login.trim(),
-                                                                name
-                                                            ),
-                                                            private: true,
-                                                        },
-                                                    );
-                                                }
-                                                apply_github_create_name_status(
-                                                    &dialog,
-                                                    confirm_id,
-                                                    &name_row,
-                                                    &name_icon,
-                                                    &name_spin,
-                                                    &login,
-                                                    &cache.borrow(),
-                                                    Some(taken),
-                                                    true,
-                                                    false,
-                                                );
-                                            }
-                                            Err(_) => {
-                                                failed.borrow_mut().insert(key.clone());
-                                                apply_github_create_name_status(
-                                                    &dialog,
-                                                    confirm_id,
-                                                    &name_row,
-                                                    &name_icon,
-                                                    &name_spin,
-                                                    &login,
-                                                    &cache.borrow(),
-                                                    None,
-                                                    false,
-                                                    false,
-                                                );
-                                            }
-                                        }
-                                        glib::ControlFlow::Break
-                                    }
-                                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                                    Err(mpsc::TryRecvError::Disconnected) => {
-                                        if gen == lookup_gen.get() {
-                                            failed.borrow_mut().insert(key.clone());
-                                            apply_github_create_name_status(
-                                                &dialog,
-                                                confirm_id,
-                                                &name_row,
-                                                &name_icon,
-                                                &name_spin,
-                                                &login,
-                                                &cache.borrow(),
-                                                None,
-                                                false,
-                                                false,
-                                            );
-                                        }
-                                        glib::ControlFlow::Break
-                                    }
-                                }
-                            ),
+                        begin_github_create_name_lookup(
+                            &dialog,
+                            confirm_id,
+                            &name_row,
+                            &name_icon,
+                            &name_spin,
+                            login,
+                            &cache,
+                            &remote,
+                            &failed,
+                            &lookup_gen,
+                            &reload,
+                            &access_token,
+                            &client_id,
+                            name,
+                            gen,
                         );
                     }
                 ),
@@ -2119,7 +2164,22 @@ pub(crate) fn present_github_create(
             *debounce.borrow_mut() = Some(id);
         }
     ));
-    name_row.changed();
+    if suggested_name.is_empty() {
+        apply_github_create_name_status(
+            &dialog,
+            confirm_id,
+            &name_row,
+            &name_icon,
+            &name_spin,
+            &login,
+            &cache.borrow(),
+            None,
+            can_lookup,
+            false,
+        );
+    } else {
+        name_row.set_text(suggested_name);
+    }
     let keep_origin = matches!(mode, GithubCreateMode::CreateAndPush { keep_origin: true });
     dialog.connect_response(
         None,

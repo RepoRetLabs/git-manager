@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.131"
+version: "0.1.132"
 status: current
 audience:
   - developers
@@ -110,7 +110,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
-| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional About, Name must not already exist on the account — `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken with tooltip **A repository named … already exists**, after a background lookup, no README), origin if missing, then push in that confirm. The Create dialog prefers 400px, capped to the window. Name is checked as soon as the dialog opens. Status icons stay in a reserved slot so typing does not resize the dialog. The Name row does not show Adwaita’s `document-edit-symbolic` pencil. Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. While the push runs, the GitHub account page shows a progress bar and Push is disabled. |
+| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional About, Name must not already exist on the account — `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken with tooltip **A repository named … already exists**, after a background lookup, no README), origin if missing, then push in that confirm. The Create dialog prefers 400px, capped to the window. Name is filled after the changed handler is connected, so the GitHub lookup starts immediately on a worker when the dialog opens. Status icons stay in a reserved slot so typing does not resize the dialog. The Name row does not show Adwaita’s `document-edit-symbolic` pencil. Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. While the push runs, the GitHub account page shows a progress bar and Push is disabled. |
 | **Open Repository…** / **Close Repository** | No | Close does not quit |
 | **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
 
@@ -142,6 +142,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.132 | Create Name lookup starts as soon as the dialog fills the suggested name (2026-09-19) |
 | 0.1.131 | Create Name hides Adwaita document-edit pencil (2026-09-19) |
 | 0.1.130 | Create dialog: no Name edit icon; Name lookup on open; tighter actions (2026-09-19) |
 | 0.1.129 | Create dialog layout stays put while typing (2026-09-19) |
