@@ -1843,8 +1843,11 @@ fn t15_cached_login_name_disables_create_until_renamed() {
     assert!(!github_publish_name_needs_lookup(
         GithubPublishNameStatus::Taken
     ));
-    assert_eq!(github_publish_name_ok_icon(), "emblem-ok-symbolic");
-    assert_eq!(github_publish_name_bad_icon(), "dialog-error-symbolic");
+    assert_eq!(github_publish_name_ok_icon(), "selection-mode-symbolic");
+    assert_eq!(
+        github_publish_name_bad_icon(),
+        "action-unavailable-symbolic"
+    );
     assert_eq!(GITHUB_CREATE_NAME_LOOKUP_MS, 280);
 }
 

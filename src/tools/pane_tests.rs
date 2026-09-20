@@ -1397,7 +1397,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("fn github_about_edit_width"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));
-    assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 800"));
+    assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 400"));
     assert!(WINDOW.contains("follows_content_size(false)"));
     assert!(WINDOW.contains("title(\"About\")"));
     assert!(!WINDOW.contains("title(\"Description\")"));

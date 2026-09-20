@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.126"
+version: "0.1.127"
 status: current
 audience:
   - developers
@@ -68,7 +68,7 @@ Opening, walking history, and live UI refresh do **not** use the network ([SECUR
 
 | Verb | Behavior |
 |------|----------|
-| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) spins a notched ring like a dial. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** (Private default, optional About; Name shows a green check or red X after a background lookup; does not push) / PR and issue lists stay on that expander |
+| Path button / **Ctrl+O** | Overlay: **Repositories** (first-level worktrees under the projects folder, last-opened then mtime) then, when signed in, a collapsed **GitHub** expander then **Folders** then **Change Repo Folder**. Worktree rows use the application symbolic (a recolorable ring) on the left; an active Tools terminal turns the ring accent blue. A command running in that PTY (GNOME Terminal `TIOCGPGRP` check) spins a notched ring like a dial. They also show a local status icon: green `selection-mode-symbolic` (clean), yellow `help-about-symbolic` (uncommitted or conflicts), red `mail-mark-junk-symbolic` (no commits). Tooltips keep the caption. Opening the list does not contact GitHub. Expand GitHub to Refresh the remote list (including private). **Clone** / **Create repository** (Private default, optional About; Name shows `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken, after a background lookup; does not push) / PR and issue lists stay on that expander |
 | **Initiate Git** | On a Folder: Name and Email → local `user.name` / `user.email` in that repo only |
 | Primary menu **Open Repository…** | Folder chooser (any local path; not limited to the projects folder) |
 | Primary menu **Close Repository** | Empty canvas; window stays |
@@ -110,7 +110,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
-| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional About, Name must not already exist on the account — green check or red X after a background lookup, no README), origin if missing, then push in that confirm. The Create dialog is wide (800px, capped to the window). Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. While the push runs, the GitHub account page shows a progress bar and Push is disabled. |
+| **Fetch** / **Push** | Explicit only | `auth-git2`. Push fetches first; may **Pull** (merge into HEAD, no auto-push). With no remotes (signed in, a local commit), Push opens **Create and push**: empty github.com repo (Private default, optional About, Name must not already exist on the account — `selection-mode-symbolic` when free or `action-unavailable-symbolic` when taken, after a background lookup, no README), origin if missing, then push in that confirm. The Create dialog prefers 400px, capped to the window. Not a force push. A github.com origin that 404s under your login uses the same dialog and keeps origin. Signed out: Sign in. While the push runs, the GitHub account page shows a progress bar and Push is disabled. |
 | **Open Repository…** / **Close Repository** | No | Close does not quit |
 | **Preferences** | No | Display (line numbers, line-change-only, **Synchronize scrolling**, **Show Index**), wrap, projects folder, public GitHub App client ID |
 
@@ -142,6 +142,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.127 | Create Name uses selection-mode / action-unavailable symbolics; dialog 400px (2026-09-19) |
 | 0.1.126 | Create Name live check/X icons on a worker; dialog 800px (2026-09-19) |
 | 0.1.125 | Create GitHub repository dialog: About (not Description), wider, Name duplicate check (2026-09-19) |
 | 0.1.124 | GitHub slide-down 64px mark stays text color; Create-and-push hint under the logo (2026-09-19) |

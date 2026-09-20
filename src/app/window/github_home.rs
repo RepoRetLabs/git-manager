@@ -768,7 +768,7 @@ const ABOUT_EDIT_MIN_HEIGHT: i32 = 160;
 const ABOUT_EDIT_MARGIN: i32 = 48;
 const ABOUT_EDIT_FALLBACK_WIDTH: i32 = 800;
 const ABOUT_EDIT_FALLBACK_HEIGHT: i32 = 600;
-const CREATE_DIALOG_PREF_WIDTH: i32 = 800;
+const CREATE_DIALOG_PREF_WIDTH: i32 = 400;
 
 /// Preferred About editor width, never larger than the window minus a margin.
 #[must_use]

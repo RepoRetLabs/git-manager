@@ -638,22 +638,22 @@ pub const GITHUB_CREATE_NAME_LOOKUP_MS: u64 = 280;
 pub enum GithubPublishNameMark {
     /// Hide the suffix.
     None,
-    /// Green check: name is free on the account.
+    /// Free name: `selection-mode-symbolic` (success color).
     Ok,
-    /// Red X: invalid or already used.
+    /// Invalid or already used: `action-unavailable-symbolic` (error color).
     Bad,
 }
 
-/// `emblem-ok-symbolic` (success color).
+/// Adwaita `selection-mode-symbolic` (success color).
 #[must_use]
 pub fn github_publish_name_ok_icon() -> &'static str {
-    "emblem-ok-symbolic"
+    "selection-mode-symbolic"
 }
 
-/// `dialog-error-symbolic` (error color).
+/// Adwaita `action-unavailable-symbolic` (error color).
 #[must_use]
 pub fn github_publish_name_bad_icon() -> &'static str {
-    "dialog-error-symbolic"
+    "action-unavailable-symbolic"
 }
 
 /// Local status plus optional remote taken (`None` = not fetched yet).
