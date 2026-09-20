@@ -339,6 +339,7 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(!versions_stays_open(false, false));
     assert_eq!(versions_commit_message_icon(), "help-about-symbolic");
     assert_eq!(versions_copy_icon(), "application-exit-symbolic");
+    assert_eq!(versions_close_label(), "Close");
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));

@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.78"
+version: "1.0.79"
 status: current
 audience:
   - developers
@@ -39,7 +39,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets; accent ring session + left complete-dot + status icons |
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
-| `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep, stash-only Unstash on the visible Stashed header, hunk-separator gap, line-height (hunk nav is hunk_nav.rs); Versions Older/Newer/dropdown pack on the left of Before; Copy `application-exit-symbolic`, Commit message `help-about-symbolic` |
+| `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep, stash-only Unstash on the visible Stashed header, hunk-separator gap, line-height (hunk nav is hunk_nav.rs); Versions Older/Newer/dropdown pack on the left of Before; Commit message, Copy, and framed Close pack on the right; Copy `application-exit-symbolic`, Commit message `help-about-symbolic` |
 | `repo_watch.rs` | FileMonitor live refresh, confirm-commit, and Push (`PublishNeed` / Create-and-push); push runs on a worker with a GitHub-tab progress bar |
 | `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound; Ctrl+Shift+} opens Tools maximized (toggles half when already covering); file-preview restore to half width; close translates the overlay at rest width |
 | `session_bind.rs` | Signal connect after `HistoryReload` is built; Files/GitHub/History tab and GitHub account actions; Tools maximize action |

@@ -621,9 +621,19 @@ pub(crate) fn build_preview_pane(
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message =
         hunk_icon_button(editor::versions_commit_message_icon(), "Commit message");
-    let version_close = hunk_icon_button("window-close-symbolic", "Close versions");
     let version_restore = hunk_icon_button(editor::versions_copy_icon(), "Copy into current file");
     version_restore.add_css_class("file-versions-restore");
+    let version_close = gtk::Button::builder()
+        .label(editor::versions_close_label())
+        .valign(gtk::Align::Center)
+        .tooltip_text("Close versions")
+        .build();
+    version_close.update_property(&[gtk::accessible::Property::Label(
+        editor::versions_close_label().into(),
+    )]);
+    let header_text_buttons = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    header_text_buttons.add_widget(&open_button);
+    header_text_buttons.add_widget(&version_close);
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);
     let version_message_body = gtk::Label::builder()
@@ -659,9 +669,17 @@ pub(crate) fn build_preview_pane(
     version_bar.append(&version_prev);
     version_bar.append(&version_dropdown);
     version_bar.append(&version_next);
-    version_bar.append(&version_message);
-    version_bar.append(&version_restore);
-    version_bar.append(&version_close);
+    let version_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    version_actions.add_css_class("file-versions-actions");
+    version_actions.set_valign(gtk::Align::Center);
+    version_actions.set_visible(false);
+    version_actions.append(&version_message);
+    version_actions.append(&version_restore);
+    version_actions.append(&version_close);
+    version_bar
+        .bind_property("visible", &version_actions, "visible")
+        .sync_create()
+        .build();
     let change_only_icon = gtk::Image::from_icon_name(editor::line_change_only_check_icon());
     change_only_icon.set_pixel_size(16);
     let change_only = gtk::ToggleButton::builder()
@@ -710,6 +728,7 @@ pub(crate) fn build_preview_pane(
     unstash_only.update_property(&[gtk::accessible::Property::Label("Unstash this file")]);
     let before_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     before_trailing.set_valign(gtk::Align::Center);
+    before_trailing.append(&version_actions);
     before_trailing.append(&keep_stashed);
     let after_trailing = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     after_trailing.set_valign(gtk::Align::Center);

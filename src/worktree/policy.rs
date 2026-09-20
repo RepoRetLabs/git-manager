@@ -102,6 +102,12 @@ pub fn versions_copy_icon() -> &'static str {
     "application-exit-symbolic"
 }
 
+/// Framed Versions **Close** (same control style as After **Open**).
+#[must_use]
+pub fn versions_close_label() -> &'static str {
+    "Close"
+}
+
 /// Versions left pane has no Then heading; the commit list is the place.
 #[must_use]
 pub fn time_machine_shows_then_title() -> bool {

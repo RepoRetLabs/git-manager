@@ -20,7 +20,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- Files **Versions** stays on only while that file is selected. Clicking another file or clearing the tree selection closes it. Older/Newer and the date-sorted dropdown sit on the left of Before. **Copy into current file** uses Adwaita `application-exit-symbolic`; **Commit message** uses `help-about-symbolic`.
+- Files **Versions** stays on only while that file is selected. Clicking another file or clearing the tree selection closes it. Older/Newer and the date-sorted dropdown sit on the left of Before. **Commit message**, **Copy into current file**, and framed **Close** (same control as After **Open**) sit on the right of Before. Copy uses Adwaita `application-exit-symbolic`; Commit message uses `help-about-symbolic`.
 - Files tab **Properties** is a fixed 400px-wide dialog (one-third narrower than 600px). Values still use the remaining row width and ellipsize; they do not wrap into a second column.
 - GitHub account slide-down overlays **Undo last commit** and **Stashed** instead of clipping those controls away. The sliding page is filled with the sidebar background so the animation is not transparent.
 - Switching repository (Ctrl+O) closes the GitHub account slide-down (and Stashed files) so the GitHub tab shows Unstaged/Staged for the new worktree.
