@@ -426,6 +426,20 @@ fn t12_replace_rows_windows_instead_of_appending_all() {
     const SIDE: &str = include_str!("sidebar.rs");
     assert!(HIST.contains("fn apply_history_window"));
     assert!(HIST.contains("history_window_range"));
+    assert!(HIST.contains("fn history_first_visible"));
+    assert!(HIST.contains("history_viewport_covers"));
+    let page_event = HIST
+        .find("pub(crate) fn apply_history_page_event")
+        .expect("apply_history_page_event");
+    let page_fn = &HIST[page_event..page_event + 2400];
+    assert!(
+        page_fn.contains("history_first_visible(reload)"),
+        "next page must keep the scroll first index, not window.start: {page_fn}"
+    );
+    assert!(
+        !page_fn.contains("history_window.get().0"),
+        "next page must not pass window.start as first_visible: {page_fn}"
+    );
     assert!(
         !HIST.contains("for commit in commits {\n        let row = commit_expander"),
         "replace_rows must not append an expander for every stored commit"

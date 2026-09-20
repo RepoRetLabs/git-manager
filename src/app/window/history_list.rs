@@ -197,9 +197,9 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
                 reload.history_cursor.set(cursor);
                 apply_history_window(
                     reload,
-                    reload.history_window.get().0,
+                    history_first_visible(reload),
                     history_visible_count(reload),
-                    true,
+                    false,
                 );
             }
             reload.history_exhausted.set(page.exhausted);
@@ -421,6 +421,37 @@ fn history_visible_count(reload: &HistoryReload) -> usize {
     }
 }
 
+/// First stored index at the top of the viewport from a scroll offset.
+#[must_use]
+pub(crate) fn history_first_visible_index(scroll_value: f64, row_px: f64) -> usize {
+    if row_px <= 0.0 {
+        0
+    } else {
+        (scroll_value / row_px).floor().max(0.0) as usize
+    }
+}
+
+fn history_first_visible(reload: &HistoryReload) -> usize {
+    let row = history_row_px(reload) as f64;
+    history_scrolled(reload)
+        .map(|scroll| history_first_visible_index(scroll.vadjustment().value(), row))
+        .unwrap_or(0)
+}
+
+/// True when the painted expander window still covers the viewport.
+#[must_use]
+pub(crate) fn history_viewport_covers(
+    first_visible: usize,
+    visible_count: usize,
+    window: (usize, usize),
+) -> bool {
+    if window.0 >= window.1 {
+        return false;
+    }
+    let vis_end = first_visible.saturating_add(visible_count.max(1));
+    first_visible >= window.0 && vis_end <= window.1
+}
+
 fn bind_history_scroll(reload: &HistoryReload) {
     if reload.history_scroll_bound.get() {
         return;
@@ -440,7 +471,7 @@ fn bind_history_scroll(reload: &HistoryReload) {
             if row <= 0.0 {
                 return;
             }
-            let first = (adj.value() / row).floor().max(0.0) as usize;
+            let first = history_first_visible_index(adj.value(), row);
             let vis = (adj.page_size() / row).ceil().max(1.0) as usize;
             apply_history_window(&reload, first, vis, false);
             maybe_request_history_more(&reload);
@@ -449,13 +480,101 @@ fn bind_history_scroll(reload: &HistoryReload) {
 }
 
 fn history_spacer_row(px: i32) -> gtk::ListBoxRow {
+    let px = px.max(0);
+    let filler = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    filler.set_height_request(px);
     let row = gtk::ListBoxRow::builder()
         .activatable(false)
         .selectable(false)
         .css_classes(["history-spacer"])
+        .child(&filler)
         .build();
-    row.set_height_request(px.max(0));
+    row.set_focusable(false);
+    row.set_height_request(px);
     row
+}
+
+fn history_trailing_spacer(list: &gtk::ListBox) -> Option<gtk::ListBoxRow> {
+    list.last_child()
+        .and_then(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
+        .filter(|row| row.has_css_class("history-spacer"))
+}
+
+fn set_spacer_px(row: &gtk::ListBoxRow, px: i32) {
+    let px = px.max(0);
+    row.set_height_request(px);
+    if let Some(child) = row.child() {
+        child.set_height_request(px);
+    }
+}
+
+fn history_sync_end_spacer(reload: &HistoryReload, end: usize, stored_len: usize) {
+    let bot_px = stored_len.saturating_sub(end) as i32 * history_row_px(reload);
+    match history_trailing_spacer(&reload.list) {
+        Some(row) if bot_px > 0 => set_spacer_px(&row, bot_px),
+        Some(row) => reload.list.remove(&row),
+        None if bot_px > 0 => reload.list.append(&history_spacer_row(bot_px)),
+        None => {}
+    }
+}
+
+fn history_append_window_rows(reload: &HistoryReload, from: usize, to: usize) {
+    let slice: Vec<CommitInfo> = {
+        let stored = reload.stored.borrow();
+        if from >= to || to > stored.len() {
+            return;
+        }
+        stored[from..to].to_vec()
+    };
+    if let Some(spacer) = history_trailing_spacer(&reload.list) {
+        reload.list.remove(&spacer);
+    }
+    let open = reload.history_open.get();
+    for (offset, commit) in slice.iter().enumerate() {
+        let stored_index = from + offset;
+        let row = commit_expander(commit, stored_index, reload);
+        if open == Some(stored_index) {
+            row.set_expanded(true);
+        }
+        reload.list.append(&row);
+        reload.expanders.borrow_mut().push(row);
+    }
+}
+
+fn restore_history_scroll_value(reload: &HistoryReload, value: f64) {
+    let Some(scroll) = history_scrolled(reload) else {
+        return;
+    };
+    let adj = scroll.vadjustment();
+    let page = adj.page_size();
+    let max = (adj.upper() - page).max(0.0);
+    reload.history_window_lock.set(true);
+    adj.set_value(value.clamp(0.0, max));
+    reload.history_window_lock.set(false);
+}
+
+fn queue_history_row_measure(reload: &HistoryReload) {
+    if reload.history_row_height.get() > 8 {
+        return;
+    }
+    let reload = reload.clone();
+    glib::idle_add_local_once(move || {
+        let live = reload
+            .expanders
+            .borrow()
+            .first()
+            .map(gtk::prelude::WidgetExt::height)
+            .unwrap_or(0);
+        if live > 8 {
+            reload.history_row_height.set(live);
+            apply_history_window(
+                &reload,
+                history_first_visible(&reload),
+                history_visible_count(&reload),
+                true,
+            );
+        }
+    });
 }
 
 pub(crate) fn apply_history_window(
@@ -467,7 +586,29 @@ pub(crate) fn apply_history_window(
     let stored_len = reload.stored.borrow().len();
     let range = history_window_range(first_visible, visible_count, HISTORY_OVERSCAN, stored_len);
     let current = reload.history_window.get();
+    if !force && history_viewport_covers(first_visible, visible_count, current) {
+        if current.0 == range.start && range.end > current.1 {
+            history_append_window_rows(reload, current.1, range.end);
+            reload.history_window.set((current.0, range.end));
+        }
+        history_sync_end_spacer(reload, reload.history_window.get().1, stored_len);
+        return;
+    }
+    if !force
+        && current.0 == range.start
+        && current.1 <= range.end
+        && current.1 > current.0
+        && !reload.expanders.borrow().is_empty()
+    {
+        if current.1 < range.end {
+            history_append_window_rows(reload, current.1, range.end);
+        }
+        history_sync_end_spacer(reload, range.end, stored_len);
+        reload.history_window.set((range.start, range.end));
+        return;
+    }
     if !force && current == (range.start, range.end) {
+        history_sync_end_spacer(reload, range.end, stored_len);
         return;
     }
     let slice: Vec<CommitInfo> = reload.stored.borrow()[range.clone()].to_vec();
@@ -500,9 +641,18 @@ pub(crate) fn apply_history_window(
     }
     reload.history_window.set((range.start, range.end));
     if let Some(adj) = adj {
-        adj.set_value(value);
+        let total = (stored_len as f64) * (row_h as f64);
+        let page = adj.page_size();
+        adj.set_upper(total.max(page));
+        adj.set_value(value.clamp(0.0, (adj.upper() - page).max(0.0)));
     }
     reload.history_window_lock.set(false);
+    restore_history_scroll_value(reload, value);
+    let reload_idle = reload.clone();
+    glib::idle_add_local_once(move || {
+        restore_history_scroll_value(&reload_idle, value);
+    });
+    queue_history_row_measure(reload);
 }
 
 pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
@@ -995,8 +1145,9 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        history_concat_page, history_expander_subtitle, history_oids_match_prefix,
-        history_page_is_current, history_window_range,
+        history_concat_page, history_expander_subtitle, history_first_visible_index,
+        history_oids_match_prefix, history_page_is_current, history_viewport_covers,
+        history_window_range,
     };
     use crate::git;
 
@@ -1019,6 +1170,38 @@ mod tests {
         assert_eq!(history_window_range(50, 10, 24, 100), 26..84);
         assert_eq!(history_window_range(90, 10, 24, 100), 66..100);
         assert_eq!(history_window_range(0, 0, 24, 10), 0..10);
+    }
+
+    #[test]
+    fn t9_page_append_keeps_scroll_first_visible() {
+        let first = 50;
+        let vis = 10;
+        let overscan = 24;
+        let range = history_window_range(first, vis, overscan, 256);
+        assert_eq!(range, 26..84);
+        let kept = history_window_range(first, vis, overscan, 512);
+        assert_eq!(kept, 26..84);
+        let shifted = history_window_range(range.start, vis, overscan, 512);
+        assert_eq!(shifted, 2..60);
+        assert_ne!(kept, shifted);
+    }
+
+    #[test]
+    fn t9_history_first_visible_index_from_scroll() {
+        assert_eq!(history_first_visible_index(0.0, 48.0), 0);
+        assert_eq!(history_first_visible_index(47.9, 48.0), 0);
+        assert_eq!(history_first_visible_index(48.0, 48.0), 1);
+        assert_eq!(history_first_visible_index(480.0, 48.0), 10);
+        assert_eq!(history_first_visible_index(100.0, 0.0), 0);
+    }
+
+    #[test]
+    fn t9_history_viewport_covers_instantiated_window() {
+        assert!(!history_viewport_covers(0, 10, (0, 0)));
+        assert!(history_viewport_covers(50, 10, (26, 84)));
+        assert!(!history_viewport_covers(80, 10, (26, 84)));
+        assert!(history_viewport_covers(0, 10, (0, 34)));
+        assert!(!history_viewport_covers(0, 10, (26, 84)));
     }
 
     #[test]

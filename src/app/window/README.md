@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.0.71"
+version: "1.0.72"
 status: current
 audience:
   - developers
@@ -34,7 +34,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `changes_menu.rs` | GitHub/Stashed multi-select (Ctrl/Shift click), N-files-selected empty preview, and right-click Stage/Unstage/Discard/Stash/Unstash (keep dialog on many)/Delete/Edit |
 | `github_home.rs` | GitHub-tab home, PR/issue paint, refresh; shared Create / Create-and-push dialog (About not Description; 400px capped to the window; Name `document-edit-symbolic` pencil hidden; Name lookup starts on open (set_text after connect_changed) then debounce while typing; reserved Name suffix slots; `selection-mode-symbolic` / `action-unavailable-symbolic`; taken/invalid copy is the icon tooltip); username slide-down top-aligned inside the left pane width (64px github-symbolic, heading/text color), Create-and-push hint under the logo when there is no github.com remote, **About** as wrapping plain text plus **Edit** (growing text field; Save PATCHes GitHub description), Stars / Watching / Forks from `.git-mgr` then a background GET, Open from GitHub (above Push), and always-visible Push (suggested-action when unpublished; **All commits are Pushed** when current; no Sign out / Signed in as / repository line); Push progress bar |
 | `github_auth.rs` | Sign in / Sign out chrome on the window |
-| `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk) |
+| `history_list.rs` | History-tab commit expander list (lazy `ensure_history_rows`; windowed `AdwExpanderRow`s; paged worker walk; next page keeps the viewport first index and appends rows) |
 | `hunk_nav.rs` | Opt-in GitHub hunk staging toggle and floating Prev/Next/Stage nav |
 | `library_picker.rs` | Ctrl+O Repositories / GitHub / Folders overlay widgets; accent ring session + left complete-dot + status icons |
 | `picker.rs` | Picker CSS, geometry, open/close/size, nav |

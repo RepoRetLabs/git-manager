@@ -239,6 +239,25 @@ list.boxed-list.history-list > row:last-child.expander:not(:checked) row.header 
   border-bottom: none;
 }
 
+/* Windowing spacers must occupy height without looking like empty commits. */
+list.boxed-list.history-list > row.history-spacer,
+list.boxed-list.history-list > row.history-spacer:hover,
+list.boxed-list.history-list > row.history-spacer:selected {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+list.boxed-list.history-list > row.history-spacer > box {
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  border: none;
+}
+
 /* 4px side inset so a 12px open radius is not clipped; 1px between rows.
    2px border matches the fill until a commit is open (accent, no layout shift). */
 list.boxed-list.history-list > row.expander > box {
