@@ -10,7 +10,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{ButtonExt, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
+use gtk::prelude::{ButtonExt, Cast, EditableExt, TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -1612,6 +1612,31 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
     present_github_create(reload, GithubCreateMode::Standalone, "");
 }
 
+/// Hide Adwaita EntryRow's `document-edit-symbolic` (class `edit-icon`).
+fn hide_entry_row_edit_icon(row: &adw::EntryRow) {
+    fn walk(widget: &gtk::Widget) {
+        if let Some(image) = widget.downcast_ref::<gtk::Image>() {
+            let edit = image.has_css_class("edit-icon")
+                || image.icon_name().as_deref() == Some("document-edit-symbolic");
+            if edit {
+                image.set_visible(false);
+                image.connect_visible_notify(|image| {
+                    if image.is_visible() {
+                        image.set_visible(false);
+                    }
+                });
+                return;
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            walk(&node);
+            child = node.next_sibling();
+        }
+    }
+    walk(row.upcast_ref());
+}
+
 fn paint_github_create_name_mark(icon: &gtk::Image, mark: github::GithubPublishNameMark) {
     match mark {
         github::GithubPublishNameMark::None => {
@@ -1742,6 +1767,7 @@ pub(crate) fn present_github_create(
     name_row.add_css_class("change-github-create-field");
     name_row.add_suffix(&name_spin);
     name_row.add_suffix(&name_icon);
+    hide_entry_row_edit_icon(&name_row);
     let owner_row = adw::ActionRow::builder()
         .title("Owner")
         .subtitle(login.trim())

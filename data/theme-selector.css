@@ -133,12 +133,12 @@ entryrow.change-github-create-field {
   min-width: 0;
 }
 
-entryrow.change-github-create-field image.edit-icon {
-  opacity: 0;
+row.entry.change-github-create-field > box.header > .editable-area > .edit-icon {
   min-width: 0;
   min-height: 0;
-  margin: 0;
   padding: 0;
+  margin: 0;
+  opacity: 0;
 }
 
 image.change-github-create-name-mark,
