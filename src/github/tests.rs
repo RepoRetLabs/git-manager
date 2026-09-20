@@ -1278,8 +1278,21 @@ fn t3_picker_expand_may_list_open_must_not() {
 }
 
 #[test]
-fn t4_picker_github_group_starts_collapsed() {
-    assert!(github_picker_group_starts_collapsed());
+fn t4_picker_github_catalog_button_follows_sign_in() {
+    assert!(github_catalog_button_visible(true));
+    assert!(!github_catalog_button_visible(false));
+    assert!(!github_picker_open_uses_transport());
+}
+
+#[test]
+fn t10_catalog_row_copy_open_vs_clone() {
+    assert_eq!(github_catalog_row_subtitle(false, true), "Public · Open");
+    assert_eq!(github_catalog_row_subtitle(true, false), "Private · Clone");
+    assert_eq!(
+        github_catalog_row_css(true),
+        Some(GITHUB_CATALOG_CLONED_CSS)
+    );
+    assert_eq!(github_catalog_row_css(false), None);
 }
 
 #[test]

@@ -143,8 +143,8 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
 }
 
 /// Repository list (`GET /user/repos`, installation repositories, and
-/// GraphQL private viewer repositories) runs on pane Refresh or first expand
-/// of the Ctrl+O GitHub group, not on picker open or mode enter.
+/// GraphQL private viewer repositories) runs on pane Refresh or first open
+/// of the Ctrl+O GitHub catalog, not on picker open or mode enter.
 #[must_use]
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
@@ -258,10 +258,40 @@ pub fn github_picker_is_cloned(repo: &GithubRemoteRepo, local: &[GithubRepoRef])
     local.iter().any(|loc| github_picker_slug_eq(loc, repo))
 }
 
-/// Ctrl+O GitHub group starts collapsed (library-v4 T4).
+/// Ctrl+O GitHub group starts collapsed (library-v4 T4). Removed in S2.
 #[must_use]
+#[allow(dead_code)] // S2 deletes the expander call site
 pub fn github_picker_group_starts_collapsed() -> bool {
     true
+}
+
+/// Signed-in Ctrl+O Repositories heading shows the GitHub catalog button (T4).
+#[must_use]
+#[allow(dead_code)] // S2 overlay button
+pub fn github_catalog_button_visible(signed_in: bool) -> bool {
+    signed_in
+}
+
+/// Catalog row subtitle: visibility plus Open (cloned) or Clone (T10).
+#[must_use]
+#[allow(dead_code)] // S3 catalog rows
+pub fn github_catalog_row_subtitle(private: bool, cloned: bool) -> String {
+    let visibility = if private { "Private" } else { "Public" };
+    if cloned {
+        format!("{visibility} · Open")
+    } else {
+        format!("{visibility} · Clone")
+    }
+}
+
+/// CSS class on cloned catalog rows. None when the slug is not local (T10).
+#[allow(dead_code)] // S3 catalog rows
+pub const GITHUB_CATALOG_CLONED_CSS: &str = "library-github-cloned";
+
+#[must_use]
+#[allow(dead_code)] // S3 catalog rows
+pub fn github_catalog_row_css(cloned: bool) -> Option<&'static str> {
+    cloned.then_some(GITHUB_CATALOG_CLONED_CSS)
 }
 
 /// `GET /user/repos` URL for one page. Page 1 is [`USER_REPOS_URL`].
