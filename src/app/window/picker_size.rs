@@ -1503,6 +1503,19 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_RESOLVE"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_DIRTY_HEADING"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_DIRTY_WIDTH"));
+    let dirty = PICKER
+        .find("fn present_github_catalog_pull_dirty")
+        .expect("dirty dialog");
+    let dirty_end = PICKER[dirty..]
+        .find("fn present_github_catalog_pull_assist")
+        .expect("assist after dirty");
+    let dirty_body = &PICKER[dirty..dirty + dirty_end];
+    assert!(
+        dirty_body.contains("adw::Dialog::builder()"),
+        "Cannot pull must not use AlertDialog (it caps width at ~300sp): {dirty_body}"
+    );
+    assert!(dirty_body.contains("follows_content_size(false)"));
+    assert!(dirty_body.contains("GITHUB_CATALOG_PULL_DIRTY_WIDTH"));
     assert!(CHROME.contains("Pull left conflicts"));
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));

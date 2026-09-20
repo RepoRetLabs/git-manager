@@ -1707,7 +1707,6 @@ fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, sl
         &paths,
         "resolve",
         github::GITHUB_CATALOG_PULL_RESOLVE,
-        github::GITHUB_CATALOG_PULL_ASSIST_WIDTH,
     );
 }
 
@@ -1721,16 +1720,82 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    present_github_catalog_pull_assist(
+    let heading = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_PULL_DIRTY_HEADING)
+        .justify(gtk::Justification::Center)
+        .wrap(true)
+        .css_classes(["heading"])
+        .build();
+    let body = gtk::Label::builder()
+        .label(github::github_catalog_pull_dirty_body())
+        .justify(gtk::Justification::Center)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .hexpand(true)
+        .build();
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.set_margin_start(24);
+    page.set_margin_end(24);
+    page.set_margin_top(24);
+    page.set_margin_bottom(24);
+    page.set_hexpand(true);
+    page.append(&heading);
+    page.append(&body);
+    if !paths.is_empty() {
+        let list = gtk::Label::builder()
+            .label(github::github_catalog_pull_conflicts_paths(
+                &paths,
+                github::GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP,
+            ))
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .justify(gtk::Justification::Center)
+            .hexpand(true)
+            .selectable(true)
+            .css_classes(["dim-label"])
+            .build();
+        page.append(&list);
+    }
+    let open = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_PULL_OPEN)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .css_classes(["suggested-action", "pill"])
+        .build();
+    let cancel = gtk::Button::builder()
+        .label("Cancel")
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
+        .css_classes(["pill"])
+        .build();
+    page.append(&open);
+    page.append(&cancel);
+    let dialog = adw::Dialog::builder()
+        .title(github::GITHUB_CATALOG_PULL_DIRTY_HEADING)
+        .content_width(github::GITHUB_CATALOG_PULL_DIRTY_WIDTH)
+        .follows_content_size(false)
+        .presentation_mode(adw::DialogPresentationMode::Floating)
+        .child(&page)
+        .build();
+    cancel.connect_clicked(clone!(
+        #[strong]
+        dialog,
+        move |_| {
+            dialog.close();
+        }
+    ));
+    let slug = slug.to_string();
+    open.connect_clicked(clone!(
+        #[strong]
         reload,
-        slug,
-        github::GITHUB_CATALOG_PULL_DIRTY_HEADING,
-        github::github_catalog_pull_dirty_body(),
-        &paths,
-        "open",
-        github::GITHUB_CATALOG_PULL_OPEN,
-        github::GITHUB_CATALOG_PULL_DIRTY_WIDTH,
-    );
+        #[strong]
+        dialog,
+        move |_| {
+            dialog.close();
+            open_github_catalog_local(&reload, &slug);
+        }
+    ));
+    dialog.present(Some(&reload.overlay));
 }
 
 fn present_github_catalog_pull_assist(
@@ -1741,17 +1806,15 @@ fn present_github_catalog_pull_assist(
     paths: &[String],
     action: &'static str,
     action_label: &str,
-    content_width: i32,
 ) {
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body(body)
         .prefer_wide_layout(false)
         .presentation_mode(adw::DialogPresentationMode::Floating)
-        .content_width(content_width)
+        .content_width(github::GITHUB_CATALOG_PULL_ASSIST_WIDTH)
         .build();
     if !paths.is_empty() {
-        let wrap_chars = ((content_width * 40) / github::GITHUB_CATALOG_PULL_ASSIST_WIDTH).max(40);
         let list = gtk::Label::builder()
             .label(github::github_catalog_pull_conflicts_paths(
                 paths,
@@ -1760,7 +1823,7 @@ fn present_github_catalog_pull_assist(
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .justify(gtk::Justification::Center)
-            .max_width_chars(wrap_chars)
+            .max_width_chars(40)
             .selectable(true)
             .css_classes(["dim-label"])
             .build();
