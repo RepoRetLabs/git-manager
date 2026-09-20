@@ -365,6 +365,10 @@ pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
 pub const GITHUB_CATALOG_PULL_OPEN: &str = "Open repository";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP: usize = 8;
+/// Catalog Pull conflict dialog width.
+pub const GITHUB_CATALOG_PULL_ASSIST_WIDTH: i32 = 360;
+/// Cannot pull dialog: 75% wider than [`GITHUB_CATALOG_PULL_ASSIST_WIDTH`].
+pub const GITHUB_CATALOG_PULL_DIRTY_WIDTH: i32 = GITHUB_CATALOG_PULL_ASSIST_WIDTH * 7 / 4;
 
 /// Catalog Pull conflict assist. Paths are listed in extra chrome, not here.
 #[must_use]

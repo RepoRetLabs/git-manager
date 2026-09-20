@@ -1,7 +1,7 @@
 ---
 title: "src/github/"
 description: Catalog of GitHub device-flow OAuth, libsecret, REST/GraphQL noun leaves, repo About GET/PATCH and .git-mgr About cache, PublishNeed classify, create-repo JSON, Create-and-push helpers, and Ctrl+O catalog match copy. Open when changing protocol; not window chrome.
-version: "1.1.26"
+version: "1.1.27"
 status: current
 audience:
   - developers

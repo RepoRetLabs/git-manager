@@ -1707,6 +1707,7 @@ fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, sl
         &paths,
         "resolve",
         github::GITHUB_CATALOG_PULL_RESOLVE,
+        github::GITHUB_CATALOG_PULL_ASSIST_WIDTH,
     );
 }
 
@@ -1728,6 +1729,7 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
         &paths,
         "open",
         github::GITHUB_CATALOG_PULL_OPEN,
+        github::GITHUB_CATALOG_PULL_DIRTY_WIDTH,
     );
 }
 
@@ -1739,15 +1741,17 @@ fn present_github_catalog_pull_assist(
     paths: &[String],
     action: &'static str,
     action_label: &str,
+    content_width: i32,
 ) {
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body(body)
         .prefer_wide_layout(false)
         .presentation_mode(adw::DialogPresentationMode::Floating)
-        .content_width(360)
+        .content_width(content_width)
         .build();
     if !paths.is_empty() {
+        let wrap_chars = ((content_width * 40) / github::GITHUB_CATALOG_PULL_ASSIST_WIDTH).max(40);
         let list = gtk::Label::builder()
             .label(github::github_catalog_pull_conflicts_paths(
                 paths,
@@ -1756,7 +1760,7 @@ fn present_github_catalog_pull_assist(
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .justify(gtk::Justification::Center)
-            .max_width_chars(40)
+            .max_width_chars(wrap_chars)
             .selectable(true)
             .css_classes(["dim-label"])
             .build();
