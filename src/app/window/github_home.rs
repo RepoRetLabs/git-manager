@@ -1614,14 +1614,16 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
 
 fn paint_github_create_name_mark(icon: &gtk::Image, mark: github::GithubPublishNameMark) {
     match mark {
-        github::GithubPublishNameMark::None => icon.set_visible(false),
+        github::GithubPublishNameMark::None => {
+            icon.set_opacity(0.0);
+        }
         github::GithubPublishNameMark::Ok => {
             icon.set_icon_name(Some(github::github_publish_name_ok_icon()));
             icon.remove_css_class("error");
             icon.remove_css_class("change-github-create-name-bad");
             icon.add_css_class("success");
             icon.add_css_class("change-github-create-name-ok");
-            icon.set_visible(true);
+            icon.set_opacity(1.0);
         }
         github::GithubPublishNameMark::Bad => {
             icon.set_icon_name(Some(github::github_publish_name_bad_icon()));
@@ -1629,7 +1631,7 @@ fn paint_github_create_name_mark(icon: &gtk::Image, mark: github::GithubPublishN
             icon.remove_css_class("change-github-create-name-ok");
             icon.add_css_class("error");
             icon.add_css_class("change-github-create-name-bad");
-            icon.set_visible(true);
+            icon.set_opacity(1.0);
         }
     }
 }
@@ -1661,14 +1663,6 @@ fn apply_github_create_name_status(
         false
     };
     dialog.set_response_enabled(confirm_id, enabled);
-    if matches!(
-        github::github_publish_name_mark(status, remote_taken),
-        github::GithubPublishNameMark::Bad
-    ) {
-        name_row.add_css_class("error");
-    } else {
-        name_row.remove_css_class("error");
-    }
     paint_github_create_name_mark(
         name_icon,
         github::github_publish_name_mark(status, remote_taken),
@@ -1676,22 +1670,18 @@ fn apply_github_create_name_status(
     name_icon.set_tooltip_text(
         github::github_publish_name_taken_tooltip(status, remote_taken, name.as_str()).as_deref(),
     );
-    name_spin.set_visible(waiting || pending);
-    if waiting || pending {
+    let checking = waiting || pending;
+    name_spin.set_opacity(if checking { 1.0 } else { 0.0 });
+    if checking {
         name_spin.start();
     } else {
         name_spin.stop();
     }
-    match github::github_publish_name_status_copy(status, name.as_str()) {
-        Some(copy) => {
-            name_hint.set_text(&copy);
-            name_hint.set_visible(true);
-        }
-        None => {
-            name_hint.set_text("");
-            name_hint.set_visible(false);
-        }
-    }
+    name_hint.set_text(
+        github::github_publish_name_status_copy(status, name.as_str())
+            .as_deref()
+            .unwrap_or("\u{00a0}"),
+    );
 }
 
 fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
@@ -1738,15 +1728,21 @@ pub(crate) fn present_github_create(
     }
     let name_spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
-        .visible(false)
+        .width_request(16)
+        .height_request(16)
+        .opacity(0.0)
+        .css_classes(["change-github-create-name-spin"])
         .build();
     name_spin.update_property(&[gtk::accessible::Property::Label("Checking name")]);
     let name_icon = gtk::Image::builder()
+        .icon_name(github::github_publish_name_ok_icon())
+        .pixel_size(16)
         .valign(gtk::Align::Center)
-        .visible(false)
+        .opacity(0.0)
         .css_classes(["change-github-create-name-mark"])
         .build();
     name_icon.update_property(&[gtk::accessible::Property::Label("Name status")]);
+    name_row.add_css_class("change-github-create-field");
     name_row.add_suffix(&name_spin);
     name_row.add_suffix(&name_icon);
     let owner_row = adw::ActionRow::builder()
@@ -1754,7 +1750,10 @@ pub(crate) fn present_github_create(
         .subtitle(login.trim())
         .build();
     owner_row.set_visible(!login.trim().is_empty());
-    let about_row = adw::EntryRow::builder().title("About").build();
+    let about_row = adw::EntryRow::builder()
+        .title("About")
+        .css_classes(["change-github-create-field"])
+        .build();
     let private_row = adw::SwitchRow::builder()
         .title("Private")
         .active(github::github_publish_private_default())
@@ -1793,7 +1792,8 @@ pub(crate) fn present_github_create(
     }
     let fields = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .hexpand(true)
+        .css_classes(["boxed-list", "change-github-create-fields"])
         .build();
     fields.append(&name_row);
     fields.append(&owner_row);
@@ -1802,16 +1802,21 @@ pub(crate) fn present_github_create(
     fields.append(&origin_row);
     fields.append(&folder_row);
     let name_hint = gtk::Label::builder()
+        .label("\u{00a0}")
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .halign(gtk::Align::Start)
         .hexpand(true)
         .xalign(0.0)
         .css_classes(["dim-label", "caption", "change-github-create-name-hint"])
         .build();
     let extra = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    extra.add_css_class("change-github-create-extra");
     extra.set_hexpand(true);
+    extra.set_overflow(gtk::Overflow::Hidden);
     extra.append(&fields);
     extra.append(&name_hint);
     let body = if create_and_push {

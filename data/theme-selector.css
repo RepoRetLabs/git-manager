@@ -127,8 +127,21 @@ label.change-github-missing-repo {
   min-width: 0;
 }
 
+box.change-github-create-extra,
+list.change-github-create-fields,
+entryrow.change-github-create-field {
+  min-width: 0;
+}
+
 label.change-github-create-name-hint {
   min-width: 0;
+  min-height: 2.6em;
+}
+
+image.change-github-create-name-mark,
+spinner.change-github-create-name-spin {
+  min-width: 16px;
+  min-height: 16px;
 }
 
 image.change-github-create-name-ok {

@@ -1409,6 +1409,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("name_row.add_suffix(&name_icon)"));
     assert!(WINDOW.contains("github_publish_name_taken_tooltip"));
     assert!(WINDOW.contains("name_icon.set_tooltip_text"));
+    assert!(WINDOW.contains("Overflow::Hidden"));
+    assert!(WINDOW.contains("name_spin.set_opacity"));
+    assert!(WINDOW.contains("icon.set_opacity"));
     assert!(WINDOW.contains("fn github_about_edit_view_max_height"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));
@@ -1433,6 +1436,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("scrolledwindow.github-account-scroll"));
     assert!(CSS.contains("label.change-github-about"));
     assert!(CSS.contains("label.change-github-create-name-hint"));
+    assert!(CSS.contains("min-height: 2.6em"));
+    assert!(CSS.contains("spinner.change-github-create-name-spin"));
+    assert!(CSS.contains("list.change-github-create-fields"));
     assert!(CSS.contains("image.change-github-create-name-ok"));
     assert!(CSS.contains("image.change-github-create-name-bad"));
     assert!(CSS.contains("@success_color"));
