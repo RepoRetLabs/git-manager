@@ -1,7 +1,7 @@
 ---
 title: "preview-crates-v1 — program annex"
 description: Owns the preview-crates-v1 annex index (replace poppler-glib and pixbuf decode with image, resvg, and hayro). Open only while the workboard Optional annex field points here.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-09-20"
 |-------|--------|
 | **Program id** | `preview-crates-v1` |
 | **Status** | `active` |
-| **Next phase** | S3 — SVG via resvg |
+| **Next phase** | S4 — PDF via hayro; drop poppler |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 
 ## Contents of this annex

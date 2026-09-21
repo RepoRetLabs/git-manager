@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.272.0"
+version: "1.273.0"
 status: current
 audience:
   - ai-agents
@@ -50,12 +50,13 @@ last_updated: "2026-09-20"
 | S0 | Register annex + board | `done` | `e9ce10e` | Annex + board |
 | S1 | Declare image/resvg/hayro; rust-version 1.92 | `done` | `c6ecd44` | T1–T3; lockfile image 0.25.10, resvg 0.48.1, hayro 0.7.1 |
 | S2 | Raster via `image` → MemoryTexture | `done` | `6688681` | T4–T5; MemoryFormat R8g8b8a8 |
-| S3 | SVG via resvg | `active` | — | T6–T7 |
-| S4 | PDF via hayro; drop poppler meson/debian; L4 | `open` | — | T8–T10 |
+| S3 | SVG via resvg | `done` | `2bc07ce` | T6–T7 |
+| S4 | PDF via hayro; drop poppler meson/debian; L4 | `active` | — | T8–T10 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **preview-crates-v1 S2** raster via image crate. `6688681`. S3 active.
+- 2026-09-20 **preview-crates-v1 S3** SVG via resvg. `2bc07ce`. S4 active.
+- 2026-09-20 **preview-crates-v1 S2** raster via image crate. `6688681`.
 - 2026-09-20 **preview-crates-v1 S1** declare image/resvg/hayro; rust-version 1.92. `c6ecd44`.
 - 2026-09-20 Registered **preview-crates-v1**. S0 annex `e9ce10e`.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.

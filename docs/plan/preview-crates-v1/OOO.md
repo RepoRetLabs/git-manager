@@ -1,7 +1,7 @@
 ---
 title: "preview-crates-v1 — order of operations"
 description: Owns goals, locked Rust-crate decode model, QA contracts, and phased order of operations to replace poppler-glib FFI and pixbuf SVG/raster with image, resvg, and hayro.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -203,20 +203,20 @@ Done  Archive annex
 
 Raster: `image::load_from_memory` → `MemoryTexture` `R8g8b8a8`. Markdown raster uses `paint::texture_from_media_bytes`.
 
-### S3 brief *(active)*
+### S3 *(done `2bc07ce`)*
+
+SVG: resvg/usvg; no PixbufLoader; markdown uses `texture_from_media_bytes`.
+
+### S4 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `svg_texture` uses `PixbufLoader` `image/svg+xml`. Markdown SVG still `Texture::from_bytes`. `svg_external_denied` exists. |
-| **Issue** | SVG decode is still librsvg. |
-| **Fix** | `usvg::Tree::from_data` + `resvg::render` into `tiny-skia` pixmap at `svg_output_size`. No `resources_dir`. Omit if `svg_external_denied` **before** parse. `MemoryTexture` `R8g8b8a8` like raster. Markdown SVG through `texture_from_media_bytes`. No `PixbufLoader`. Leave PDF/poppler. T6–T7. |
-| **Allow** | `src/preview/paint.rs`, `paint_tests.rs`, `src/worktree/md_preview.rs` SVG path, markdown/paint tests, catalogs |
-| **Deny** | hayro; pdf.rs delete; meson; workboard |
-| **Exit** | T6–T7; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
-
-### S4 brief
-
-Fill when S4 is `active`.
+| **Current state** | `pdf.rs` is poppler-glib `extern "C"`. meson `dependency('poppler-glib')`. debian `libpoppler-glib8t64`. Raster/SVG already crates. |
+| **Issue** | PDF is still C FFI. |
+| **Fix** | Rewrite `first_page_texture` with `hayro`: `Pdf::new`, first page, `render` with scale from `pdf_page_pixel_size` / `RenderSettings`. `InterpreterSettings::default()`. Fail closed. `MemoryTexture` `R8g8b8a8`. No `extern "C"`, no poppler, no cairo page render. Delete meson poppler line and debian Depends. T8–T10 L4. Minimal PDF fixture if hayro accepts a tiny generated file; else oracle + fail-closed garbage bytes. |
+| **Allow** | `src/preview/{paint.rs,pdf.rs,mod.rs,media.rs comments,tests}`, meson.build, packaging/debian/control, CLI-GUIDE, SECURITY, CHANGELOG, catalogs |
+| **Deny** | WebKit; workboard; full rewrites of editor/preview_host |
+| **Exit** | T8–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
 ---
 
@@ -257,6 +257,7 @@ Fill when S4 is `active`.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3 done; S4 brief filled (hayro PDF; drop poppler) (2026-09-20) |
 | 1.0.2 | S2 done; S3 brief filled (resvg SVG) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (image raster) (2026-09-20) |
 | 1.0.0 | Register S0: image / resvg / hayro replace poppler (2026-09-20) |
