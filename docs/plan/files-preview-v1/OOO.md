@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -322,18 +322,22 @@ Defer per-phase implementation detail until that phase is `active`. Parent fills
 
 Protocol shipped: `src/preview/media.rs` (`preview_kind`, `jail_preview_src`, caps, `svg_external_denied`). `undo_commit_visible(..., tip_unpublished)` with production still passing `true`. `path_done_dot_align_end()`.
 
-### S2 brief *(active)*
+### S2 *(done `7f04306`)*
+
+Jailed-byte markdown images (`Texture::from_bytes`); 16ms Preview rebuild on edit; fence `line-height: 1`.
+
+### S3 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `md_inlines_widget` uses `gtk::Picture::for_filename` after `resolve_md_image`. `buf.connect_changed` does **not** rebuild Preview (only `sync_dirty` / scroll-sync); Split stays empty/stale until close/reopen. Fence CSS `line-height: 1.25`; `md_fence_min_content_height` adds `pixels_above/below`. |
-| **Issue** | Markdown images are TOCTOU/filename loads; new/edited `.md` Split Preview does not update; extra fence line gaps (worse on ANSI-looking fences). |
-| **Fix** | Paint `![](src)` from jailed capped bytes (use S1 `media` helpers; deny HTTP and `svg_external_denied`). Debounce/rebuild Preview on buffer change while preview is visible; `show_file` of a new `.md` must fill. Fence `line-height: 1` and no extra SourceView pixels-inside/above/below. T9–T12. |
-| **Allow** | `src/preview/markdown.rs`, `src/worktree/{md_preview.rs,editor.rs,editor_tests.rs}`, `src/preview/markdown_tests.rs`, `data/theme-selector.css` (fence rules only), worktree/preview READMEs. May **call** `crate::preview::media` (do not redesign `media.rs`). |
-| **Deny** | PDF crate; poppler; Files tree paste; picker dots; undo chrome; workboard; WebKit; full-file rewrites |
-| **Exit** | T9–T12; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | Files `paint_worktree_file` sends NUL/non-UTF-8 to `show_binary`. GitHub/History `preview_host::show_sides` does the same when `FileSides.binary`. Markdown images already use jailed bytes. No PDF. |
+| **Issue** | jpg/png/bmp/svg/pdf look like opaque binary; no shared media page; PDF not rendered. |
+| **Fix** | Classify with `preview_kind` before the binary StatusPage. Shared paint helper: Raster/Svg from capped jailed bytes (SVG `svg_external_denied` omit). PDF: first page cairo via distro **poppler-glib** (meson `dependency('poppler-glib')` + debian Depends). Caps from S1. T13–T16. |
+| **Allow** | `src/preview/` (paint/pdf helpers + tests + README), `src/worktree/{editor.rs,workdir.rs,editor_tests.rs,workdir_tests.rs}` load/show path, `src/app/window/{preview_host.rs,files_tree.rs}` and GitHub/History file-show call sites (`files_changes.rs` / `history_list.rs` only as needed), `meson.build`, `packaging/debian/control`, catalogs, CLI-GUIDE/SECURITY/CHANGELOG **media** rows, window/worktree READMEs |
+| **Deny** | WebKit; Files paste/deselect/drop CSS; picker dots; undo chrome hide; workboard; full-file rewrites |
+| **Exit** | T13–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S3–S6 briefs
+### S4–S6 briefs
 
 Fill when that row becomes `active` on the board (same fields: current state · issue · fix · allow · deny · exit).
 
@@ -390,5 +394,6 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 done; S3 brief filled (Files/GitHub/History media + poppler) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (live Preview rebuild, jailed-byte images) (2026-09-20) |
 | 1.0.0 | Register S0: media preview, Files paste/deselect, badge chrome, published Undo hide (2026-09-20) |
