@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v1 — order of operations"
 description: Owns goals, locked chrome and paste/drag models, QA contracts, and phased order of operations for path done-dot baseline, Files drag/paste, markdown Preview images, and Tools-open covering Preview.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -308,6 +308,17 @@ Fill **only** the `active` phase (and the next `open` needed to start it) before
 | **Allow** | `src/worktree/workdir.rs`, `src/worktree/workdir_tests.rs`, `src/worktree/README.md`, `src/app/window/files_tree.rs`, `src/app/window/files_changes.rs`, `src/app/window/README.md`, `CLI-GUIDE.md`, `CHANGELOG.md` |
 | **Deny** | DnD hover timer (S5), markdown, path overlay, `certification/`, `.git-mgr/`, workboard |
 | **Exit** | OS Paste enabled; empty dest root; tests; declared Rust gates; L4. Child does not edit the workboard. |
+
+### S5
+
+| Field | Value |
+|-------|--------|
+| **Current state** | List `DropTarget` COPY; whole-list `files-drop-target` CSS; dest from `tree_drop_dest(y)` only on drop. No per-folder selected hover, no 1 s expand, no insertion marker. |
+| **Issue** | Drag over a folder does not highlight like selection, does not auto-expand, and drop placement is unclear. |
+| **Fix** | Folder row uses `selected` CSS while the pointer is over it; 1000 ms hold expands; insertion marker shows `paste_dest` for that y. COPY jail unchanged. |
+| **Allow** | `src/app/window/files_tree.rs`, `src/worktree/workdir.rs`, `src/worktree/workdir_tests.rs`, `src/app/window/README.md`, `src/worktree/README.md`, `data/theme-selector.css`, `CLI-GUIDE.md`, `CHANGELOG.md` |
+| **Deny** | Path overlay, markdown parse, `certification/`, `.git-mgr/`, workboard, auto-open files |
+| **Exit** | Hover/expand/marker; tests; declared Rust gates; L4. Child does not edit the workboard. |
 
 ---
 
