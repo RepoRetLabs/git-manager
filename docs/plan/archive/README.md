@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/archive/"
 description: Index of archived Git Manager program annexes. Not the live workboard.
-version: "1.0.34"
+version: "1.0.35"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../../kit/rules/workboard.md
   - ../../../CHANGELOG.md
   - ../README.md
-last_updated: "2026-09-20"
+last_updated: "2026-09-21"
 ---
 
 # docs/plan/archive/
@@ -29,6 +29,7 @@ This folder is **archaeology only**. Active work is [docs/WORKBOARD.md](../../WO
 
 | Pack | Ended | Read instead (L4) |
 |------|-------|-------------------|
+| [files-ux-v1](./files-ux-v1/) | 2026-09-21 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) |
 | [preview-crates-v1](./preview-crates-v1/) | 2026-09-20 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |
 | [files-preview-v1](./files-preview-v1/) | 2026-09-20 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |
 | [github-sync-v1](./github-sync-v1/) | 2026-09-20 | [CHANGELOG.md](../../../CHANGELOG.md) · [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) |

@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-21"
 ---
 
 # files-ux-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests and fixtures a phase ships are contracts (same change set). `cargo test --all-targets` is required on product edits and is not Domain A/B.
 
 Untrusted bytes stay **data**. Preview is GTK widgets / crate rasters — **not WebKit**. Markdown `![](…)` is jailed worktree only. Files paste/drop copies into the jail; destinations never land under `.git` or `.git-mgr`.
@@ -367,4 +367,5 @@ Rollback: revert the phase commit. Do not rewrite shared `main` history.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S4/S5 briefs; program archived (2026-09-21) |
 | 1.0.0 | Open annex: path done-dot baseline, Files drag/paste, markdown images, Tools-open Preview (2026-09-21) |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.279.0"
+version: "1.280.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-21"
 # Workboard
 
 **Updated:** 2026-09-21  
-**Primary program:** files-ux-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,33 +34,13 @@ last_updated: "2026-09-21"
 
 ---
 
-## Active program — files-ux-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Path done-dot on the path-text baseline; Files drag hover/expand/marker and OS Paste; markdown Preview titled images; Tools-open covering Preview |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) only if jail/paste trust copy changes |
-| **Optional annex** | [docs/plan/files-ux-v1](./plan/files-ux-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + OOO | `done` | `2642365` | Annex + indexes |
-| S1 | Path done-dot on the path-text baseline | `done` | `2728dc5` | End + valign Center; Item 1 |
-| S2 | Markdown Preview titled images | `done` | `23c3209` | `![alt](src "title")`; Issue 1 |
-| S3 | Tools-open markdown displays Preview | `done` | `7f708b5` | Store Split; show Viewer; Issue 2 |
-| S4 | Files OS Paste menu + empty dest root | `done` | `95d7b1c` | Enable OS clipboard; deselect → root; Item 3 |
-| S5 | Files drag hover, 1 s expand, placement marker | `active` | — | After S4 dest helpers; Item 2 |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-21 **files-ux-v1 S4** OS Paste enable + empty dest root. `95d7b1c`. S5 active.
-- 2026-09-21 **files-ux-v1 S3** covering Preview full-width Viewer. `7f708b5`.
-- 2026-09-21 **files-ux-v1 S2** titled markdown images + picture height. `23c3209`.
-- 2026-09-21 **files-ux-v1 S1** path done-dot valign Center. `2728dc5`.
-- 2026-09-21 Registered **files-ux-v1**. S0 `2642365`; S1 was active.
+- 2026-09-21 **files-ux-v1 complete.** Path done-dot baseline, Files drag/paste, markdown titled images, Tools-open Preview. S0 `2642365`, S1 `2728dc5`, S2 `23c3209`, S3 `7f708b5`, S4 `95d7b1c`, S5 `f618c19`. Archive this ship.
 - 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
@@ -97,11 +77,11 @@ last_updated: "2026-09-21"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| files-ux-v1 | 2026-09-21 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/files-ux-v1](./plan/archive/files-ux-v1/) |
 | preview-crates-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/preview-crates-v1](./plan/archive/preview-crates-v1/) |
 | files-preview-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/files-preview-v1](./plan/archive/files-preview-v1/) |
 | github-sync-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-sync-v1](./plan/archive/github-sync-v1/) |
 | library-github-pulse-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-github-pulse-v1](./plan/archive/library-github-pulse-v1/) |
-| library-v5 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-v5](./plan/archive/library-v5/) |
 
 
 ---
