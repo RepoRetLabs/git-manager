@@ -1168,12 +1168,24 @@ fn library_worktree_row_uses_application_icon() {
         "session state must not overlay a dot in the ring hole"
     );
     assert!(
-        body.contains("session_complete_dot()"),
-        "unviewed-complete gets a record dot left of the icon"
+        !body.contains("session_complete_dot()"),
+        "Ctrl+O rows keep icon glow only (no prefix complete-dot)"
     );
     assert!(
-        body.contains("prefixes.append(&complete_dot)"),
-        "complete dot sits left of the ring, not in the hole"
+        !body.contains("prefixes.append(&complete_dot)"),
+        "Ctrl+O rows must not prefix a complete-dot left of the ring"
+    );
+    assert!(
+        !body.contains("library_complete_dots"),
+        "Ctrl+O complete-dot bookkeeping is unused"
+    );
+    assert!(
+        !WINDOW.contains("library_complete_dots"),
+        "library_complete_dots field and sync are gone"
+    );
+    assert!(
+        body.contains("row.add_prefix(&halo)"),
+        "worktree prefix is the glowing icon, not a complete-dot + icon box"
     );
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
@@ -1287,6 +1299,34 @@ fn library_worktree_row_uses_application_icon() {
         !BUSY.contains("fill-rule=\"evenodd\""),
         "busy dial is an open ring (notch), not a closed evenodd hole"
     );
+}
+
+#[test]
+fn path_done_dot_aligns_end_on_path_host() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const PROCESS: &str = include_str!("../../tools/process.rs");
+    let start = WINDOW.find("let path_done_dot =").expect("path_done_dot");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("path_host.add_overlay(&path_done_dot)")
+        .unwrap_or(rest.len());
+    let body = &rest[..end];
+    assert!(
+        body.contains("path_done_dot_align_end()"),
+        "path-done-dot halign must use the End helper: {body}"
+    );
+    assert!(
+        body.contains("gtk::Align::End"),
+        "path-done-dot sits on the right of the path control: {body}"
+    );
+    assert!(
+        !body.contains("set_halign(gtk::Align::Center)"),
+        "path-done-dot must not stay centered on the path: {body}"
+    );
+    assert!(PROCESS.contains("pub const fn path_done_dot_align_end"));
+    assert!(crate::process::path_done_dot_align_end());
+    const CSS: &str = include_str!("../../../data/theme-selector.css");
+    assert!(CSS.contains("image.path-done-dot"));
 }
 
 #[test]

@@ -592,7 +592,6 @@ pub fn path_done_dot_visible(unseen: usize) -> bool {
 
 /// Path-done-dot sits on the right of the path control (`Align::End`).
 #[must_use]
-#[allow(dead_code)]
 pub const fn path_done_dot_align_end() -> bool {
     true
 }

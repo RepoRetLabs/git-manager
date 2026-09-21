@@ -137,11 +137,6 @@ pub(crate) fn sync_library_session_dots(reload: &HistoryReload) {
         let done = reload.tools_unseen_complete.borrow().contains(path);
         paint_library_session(icon, session, running, done);
     }
-    for (path, dot) in reload.library_complete_dots.borrow().iter() {
-        let running = busy.iter().any(|repo| repo == path);
-        let done = reload.tools_unseen_complete.borrow().contains(path);
-        paint_session_complete_dot(dot, done, running);
-    }
 }
 
 pub(crate) fn point_in_rect(x: f64, y: f64, rx: f32, ry: f32, rw: f32, rh: f32) -> bool {
@@ -207,7 +202,6 @@ pub(crate) fn fill_library(reload: &HistoryReload) {
     }
     reload.library_hints.borrow_mut().clear();
     reload.library_session_dots.borrow_mut().clear();
-    reload.library_complete_dots.borrow_mut().clear();
     reload.library_github_marks.borrow_mut().clear();
     reload.library_monitors.borrow_mut().clear();
     reload
@@ -2032,7 +2026,6 @@ pub(crate) fn library_worktree_row(
         .build();
     let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     let halo = library_session_halo(&repo_icon);
-    let complete_dot = session_complete_dot();
     let has_session = collect_tools_session_repos(reload)
         .iter()
         .any(|repo| repo == path);
@@ -2041,13 +2034,7 @@ pub(crate) fn library_worktree_row(
         .any(|repo| repo == path);
     let done = reload.tools_unseen_complete.borrow().contains(path);
     paint_library_session(&repo_icon, has_session, busy, done);
-    paint_session_complete_dot(&complete_dot, done, busy);
-    let prefixes = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    prefixes.set_valign(gtk::Align::Center);
-    prefixes.set_overflow(gtk::Overflow::Visible);
-    prefixes.append(&complete_dot);
-    prefixes.append(&halo);
-    row.add_prefix(&prefixes);
+    row.add_prefix(&halo);
     let mark = gtk::Image::from_icon_name("github-symbolic");
     mark.add_css_class("library-github-mark");
     mark.set_valign(gtk::Align::Center);
@@ -2058,10 +2045,6 @@ pub(crate) fn library_worktree_row(
         .library_session_dots
         .borrow_mut()
         .push((path.to_path_buf(), repo_icon));
-    reload
-        .library_complete_dots
-        .borrow_mut()
-        .push((path.to_path_buf(), complete_dot));
     let hint = gtk::Image::from_icon_name("selection-mode-symbolic");
     hint.add_css_class("library-status");
     hint.set_valign(gtk::Align::Center);

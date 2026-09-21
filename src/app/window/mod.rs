@@ -76,6 +76,7 @@ use crate::editor;
 use crate::git::{self, CommitInfo};
 use crate::identity::{APP_ICON_SYMBOLIC, APP_NAME};
 use crate::pane::{self, ToolsPaneMode};
+use crate::process;
 use crate::settings::{self};
 use crate::slide::{wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
@@ -382,7 +383,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_done_dot.add_css_class("changes-pending-dot");
     path_done_dot.add_css_class("path-done-dot");
     path_done_dot.set_pixel_size(8);
-    path_done_dot.set_halign(gtk::Align::Center);
+    path_done_dot.set_halign(if process::path_done_dot_align_end() {
+        gtk::Align::End
+    } else {
+        gtk::Align::Center
+    });
     path_done_dot.set_valign(gtk::Align::Start);
     path_done_dot.set_margin_top(2);
     path_done_dot.set_can_target(false);
@@ -623,7 +628,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         library_cache_poll: Rc::new(RefCell::new(None)),
         library_hints: Rc::new(RefCell::new(Vec::new())),
         library_session_dots: Rc::new(RefCell::new(Vec::new())),
-        library_complete_dots: Rc::new(RefCell::new(Vec::new())),
         library_github_marks: Rc::new(RefCell::new(Vec::new())),
         settings: settings.clone(),
         opened_repo: opened_repo.clone(),
