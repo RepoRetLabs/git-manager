@@ -1,7 +1,7 @@
 ---
 title: "src/tools/"
-description: Catalog of the Tools overlay (AdwOverlaySplitView, VTE tabs, PTY busy probe, path-done-dot End/Center helpers, shared slide layout). Open when changing the pane; not Git network.
-version: "1.0.14"
+description: Catalog of the Tools overlay (AdwOverlaySplitView, VTE tabs, PTY busy probe, path-done-dot hug helpers, shared slide layout). Open when changing the pane; not Git network.
+version: "1.0.15"
 status: current
 audience:
   - developers
@@ -27,7 +27,7 @@ User-opened Tools pane. The app does not start a PTY until the user opens it.
 | `mod.rs` | Segment mods |
 | `pane.rs` | Overlay vs dock, tab model, close-tab confirm gate, maximize shortcut (`Ctrl+Shift+}` opens covering), file-preview half-width restore, Tools slide rest stops, close translates at rest width, spawn helpers (VTE is `terminal.rs`) |
 | `pane_tests.rs` | Tools pane mode/slide tests (`#[cfg(test)]`) |
-| `process.rs` | Busy check: Grok turn via `systemd-inhibit`; else timer/CPU/I/O; task-complete notify gate; path-done-dot End and Center valign helpers |
+| `process.rs` | Busy check: Grok turn via `systemd-inhibit`; else timer/CPU/I/O; task-complete notify gate; path-done-dot hug helpers (`path_done_dot_hugs_path_text`, End after the path text, Center valign, `path_label_max_width_px`) |
 | `terminal.rs` | VTE `$SHELL` in the worktree; records the shell pid; GNOME Terminal context menu |
 | `slide.rs` | Shared clip/translate layout + clamped overlay spring (Preview fill-span, chrome, Index overlay) |
 

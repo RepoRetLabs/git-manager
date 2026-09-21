@@ -348,12 +348,35 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let path_label = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
         .single_line_mode(true)
-        .hexpand(true)
-        .halign(gtk::Align::Center)
-        .xalign(0.5)
-        .justify(gtk::Justification::Center)
+        .hexpand(!process::path_done_dot_hugs_path_text())
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
         .css_classes(["heading", "header-repo-path"])
         .build();
+    let path_done_dot = gtk::Image::from_icon_name("media-record-symbolic");
+    path_done_dot.add_css_class("changes-pending-dot");
+    path_done_dot.add_css_class("path-done-dot");
+    path_done_dot.set_pixel_size(process::PATH_DONE_DOT_PX);
+    path_done_dot.set_halign(if process::path_done_dot_align_end() {
+        gtk::Align::End
+    } else {
+        gtk::Align::Center
+    });
+    path_done_dot.set_valign(if process::path_done_dot_valign_center() {
+        gtk::Align::Center
+    } else {
+        gtk::Align::Fill
+    });
+    path_done_dot.set_can_target(false);
+    path_done_dot.set_visible(false);
+    path_done_dot.set_tooltip_text(Some("Unviewed completed task"));
+    path_done_dot.update_property(&[gtk::accessible::Property::Label("Unviewed completed task")]);
+    let path_cluster = gtk::Box::new(gtk::Orientation::Horizontal, process::PATH_DONE_DOT_GAP_PX);
+    path_cluster.set_hexpand(!process::path_done_dot_hugs_path_text());
+    path_cluster.set_halign(gtk::Align::Center);
+    path_cluster.set_valign(gtk::Align::Center);
+    path_cluster.append(&path_label);
+    path_cluster.append(&path_done_dot);
     let path_button = gtk::ToggleButton::builder()
         .has_frame(false)
         .hexpand(false)
@@ -362,7 +385,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .width_request(PATH_BUTTON_WIDTH_PX)
         .css_classes(["flat", "header-repo-path"])
         .focus_on_click(false)
-        .child(&path_label)
+        .child(&path_cluster)
         .build();
     let path_hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     path_hint.add_css_class(PATH_BUTTON_HINT_CLASS);
@@ -379,25 +402,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     path_host.set_halign(gtk::Align::Center);
     path_host.set_child(Some(&path_button));
     path_host.add_overlay(&path_hint);
-    let path_done_dot = gtk::Image::from_icon_name("media-record-symbolic");
-    path_done_dot.add_css_class("changes-pending-dot");
-    path_done_dot.add_css_class("path-done-dot");
-    path_done_dot.set_pixel_size(8);
-    path_done_dot.set_halign(if process::path_done_dot_align_end() {
-        gtk::Align::End
-    } else {
-        gtk::Align::Center
-    });
-    path_done_dot.set_valign(if process::path_done_dot_valign_center() {
-        gtk::Align::Center
-    } else {
-        gtk::Align::Fill
-    });
-    path_done_dot.set_can_target(false);
-    path_done_dot.set_visible(false);
-    path_done_dot.set_tooltip_text(Some("Unviewed completed task"));
-    path_done_dot.update_property(&[gtk::accessible::Property::Label("Unviewed completed task")]);
-    path_host.add_overlay(&path_done_dot);
     let path_hint_anim = {
         let ring = path_hint.clone();
         let target = adw::CallbackAnimationTarget::new(move |value| {

@@ -1302,14 +1302,40 @@ fn library_worktree_row_uses_application_icon() {
 }
 
 #[test]
-fn path_done_dot_aligns_end_on_path_host() {
+fn path_done_dot_hugs_path_text() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     const PROCESS: &str = include_str!("../../tools/process.rs");
+    assert!(
+        WINDOW.contains("let path_cluster = gtk::Box::new(gtk::Orientation::Horizontal, process::PATH_DONE_DOT_GAP_PX)"),
+        "path button child must be a hugging cluster"
+    );
+    assert!(
+        WINDOW.contains("path_done_dot_hugs_path_text()"),
+        "spawn must use the hug helper so the cluster does not hexpand"
+    );
+    assert!(
+        WINDOW.contains("path_cluster.append(&path_label)"),
+        "path glyphs come first in the cluster"
+    );
+    assert!(
+        WINDOW.contains("path_cluster.append(&path_done_dot)"),
+        "done-dot sits after the path glyphs"
+    );
+    assert!(
+        WINDOW.contains(".child(&path_cluster)"),
+        "path_button child is the cluster, not the label alone"
+    );
+    assert!(
+        !WINDOW.contains("path_host.add_overlay(&path_done_dot)"),
+        "done-dot must not overlay path_host"
+    );
+    assert!(
+        WINDOW.contains("path_host.add_overlay(&path_hint)"),
+        "path hint overlay stays on path_host"
+    );
     let start = WINDOW.find("let path_done_dot =").expect("path_done_dot");
     let rest = &WINDOW[start..];
-    let end = rest
-        .find("path_host.add_overlay(&path_done_dot)")
-        .unwrap_or(rest.len());
+    let end = rest.find("let path_cluster =").unwrap_or(rest.len());
     let body = &rest[..end];
     assert!(
         body.contains("path_done_dot_align_end()"),
@@ -1317,7 +1343,7 @@ fn path_done_dot_aligns_end_on_path_host() {
     );
     assert!(
         body.contains("gtk::Align::End"),
-        "path-done-dot sits on the right of the path control: {body}"
+        "path-done-dot sits after the path text: {body}"
     );
     assert!(
         !body.contains("set_halign(gtk::Align::Center)"),
@@ -1341,8 +1367,16 @@ fn path_done_dot_aligns_end_on_path_host() {
     );
     assert!(PROCESS.contains("pub const fn path_done_dot_align_end"));
     assert!(PROCESS.contains("pub const fn path_done_dot_valign_center"));
+    assert!(PROCESS.contains("pub const fn path_done_dot_hugs_path_text"));
+    assert!(PROCESS.contains("fn path_label_max_width_px"));
     assert!(crate::process::path_done_dot_align_end());
     assert!(crate::process::path_done_dot_valign_center());
+    assert!(crate::process::path_done_dot_hugs_path_text());
+    assert_eq!(crate::process::path_label_max_width_px(240, 0), 240);
+    assert_eq!(crate::process::path_label_max_width_px(240, 1), 226);
+    assert!(WINDOW.contains("path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen)"));
+    assert!(WINDOW.contains("set_width_request(-1)"));
+    assert!(WINDOW.contains("set_max_width_chars"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.path-done-dot"));
 }

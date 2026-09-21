@@ -495,10 +495,31 @@ pub(crate) fn picker_anim_playing(reload: &HistoryReload) -> bool {
         .is_some_and(|anim| anim.state() == adw::AnimationState::Playing)
 }
 
+fn path_label_max_width_chars(label: &gtk::Label, max_px: i32) -> i32 {
+    if max_px <= 0 {
+        return 0;
+    }
+    let ctx = label.pango_context();
+    let metrics = ctx.metrics(ctx.font_description().as_ref(), None);
+    let char_pango = metrics
+        .approximate_char_width()
+        .max(metrics.approximate_digit_width())
+        .max(1);
+    let char_px = ((char_pango + gtk::pango::SCALE - 1) / gtk::pango::SCALE).max(1);
+    (max_px / char_px).max(0)
+}
+
 /// Header path button: open worktree, else grant, else a prompt.
 pub(crate) fn sync_path_done_dot(reload: &HistoryReload) {
-    let on = process::path_done_dot_visible(reload.tools_unseen_complete.borrow().len());
-    reload.path_done_dot.set_visible(on);
+    let unseen = reload.tools_unseen_complete.borrow().len();
+    reload
+        .path_done_dot
+        .set_visible(process::path_done_dot_visible(unseen));
+    let max_px = process::path_label_max_width_px(PATH_BUTTON_WIDTH_PX, unseen);
+    reload.path_label.set_width_request(-1);
+    reload
+        .path_label
+        .set_max_width_chars(path_label_max_width_chars(&reload.path_label, max_px));
 }
 
 pub(crate) fn update_path_button(reload: &HistoryReload) {

@@ -590,7 +590,13 @@ pub fn path_done_dot_visible(unseen: usize) -> bool {
     unseen > 0
 }
 
-/// Path-done-dot sits on the right of the path control (`Align::End`).
+/// Path-done-dot pixel size (`media-record-symbolic`).
+pub const PATH_DONE_DOT_PX: i32 = 8;
+
+/// Gap between path glyphs and the done-dot in the HeaderBar cluster.
+pub const PATH_DONE_DOT_GAP_PX: i32 = 6;
+
+/// Path-done-dot sits after the path text (`Align::End` of the cluster).
 #[must_use]
 pub const fn path_done_dot_align_end() -> bool {
     true
@@ -600,6 +606,22 @@ pub const fn path_done_dot_align_end() -> bool {
 #[must_use]
 pub const fn path_done_dot_valign_center() -> bool {
     true
+}
+
+/// Path-done-dot is a cluster sibling of the path glyphs, not a `path_host` overlay.
+#[must_use]
+pub const fn path_done_dot_hugs_path_text() -> bool {
+    true
+}
+
+/// Max path-label width inside the 240px button so a visible dot still ellipsizes.
+#[must_use]
+pub fn path_label_max_width_px(button_width: i32, unseen: usize) -> i32 {
+    if path_done_dot_visible(unseen) {
+        (button_width - PATH_DONE_DOT_PX - PATH_DONE_DOT_GAP_PX).max(0)
+    } else {
+        button_width
+    }
 }
 
 /// Accent dot left of a session icon: unviewed complete, not currently running.
@@ -813,6 +835,12 @@ mod tests {
         assert!(!path_done_dot_visible(0));
         assert!(path_done_dot_align_end());
         assert!(path_done_dot_valign_center());
+        assert!(path_done_dot_hugs_path_text());
+        assert_eq!(PATH_DONE_DOT_PX, 8);
+        assert_eq!(PATH_DONE_DOT_GAP_PX, 6);
+        assert_eq!(path_label_max_width_px(240, 0), 240);
+        assert_eq!(path_label_max_width_px(240, 1), 226);
+        assert_eq!(path_label_max_width_px(10, 1), 0);
         assert!(session_complete_dot_visible(true, false));
         assert!(!session_complete_dot_visible(true, true));
         assert!(!session_complete_dot_visible(false, false));
