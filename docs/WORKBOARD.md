@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.263.0"
+version: "1.264.0"
 status: current
 audience:
   - ai-agents
@@ -47,9 +47,9 @@ last_updated: "2026-09-20"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | — | Parent fills SHA after this commit |
-| S1 | GTK-free `preview_kind` / jail / caps; `undo_commit_visible(unpublished)`; path-done-dot End helper | `active` | — | T1–T8; no GTK paint |
-| S2 | Markdown images; new-file Split fill; fence line-height | `open` | — | T9–T12 |
+| S0 | Register annex + board | `done` | `8f74faa` | Annex + board |
+| S1 | GTK-free `preview_kind` / jail / caps; `undo_commit_visible(unpublished)`; path-done-dot End helper | `done` | `44698da` | T1–T8; production undo still passes `true` |
+| S2 | Markdown images; new-file Split fill; fence line-height | `active` | — | T9–T12 |
 | S3 | Files/GitHub/History jpg/png/bmp/svg/pdf | `open` | — | T13–T16; poppler-glib |
 | S4 | OS paste (uri-list + folders); empty-list deselect; drop outline wrap | `open` | — | T17–T20 |
 | S5 | Path done-dot right; remove Ctrl+O prefix complete-dot | `open` | — | T21–T22; keep icon glow |
@@ -57,7 +57,8 @@ last_updated: "2026-09-20"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 Registered **files-preview-v1**. S0 annex; S1 active (protocol).
+- 2026-09-20 **files-preview-v1 S1** GTK-free media protocol T1–T8. `44698da`. S2 active.
+- 2026-09-20 Registered **files-preview-v1**. S0 annex `8f74faa`.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
 - 2026-09-20 **github-sync-v1 S2** catalog pull assist continue. `990ba1f`.

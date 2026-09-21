@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -318,27 +318,20 @@ Done  Archive annex
 
 Defer per-phase implementation detail until that phase is `active`. Parent fills the brief below before spawn.
 
-### S1 brief *(active)*
+### S1 *(done `44698da`)*
+
+Protocol shipped: `src/preview/media.rs` (`preview_kind`, `jail_preview_src`, caps, `svg_external_denied`). `undo_commit_visible(..., tip_unpublished)` with production still passing `true`. `path_done_dot_align_end()`.
+
+### S2 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | No shared `PreviewKind`. Images in markdown use `Picture::for_filename`. `load_file` NUL → binary. `undo_commit_visible` ignores unpublished. Path-done-dot is centered. |
-| **Issue** | Later GTK phases cannot share jail/caps/undo/badge rules without copying. |
-| **Fix** | Add GTK-free `src/preview/` media protocol (kind, jail, caps, SVG deny-network). Extend `undo_commit_visible(..., tip_unpublished)`. Add path-done-dot **End** helper. T1–T8. Do **not** paint widgets or add poppler yet. |
-| **Allow** | `src/preview/` (new leaf + tests + `mod.rs` + README), `src/app/window/files_changes.rs` (pure `undo_commit_visible` + existing unit tests only), `src/tools/process.rs` (dot-side helper + tests), matching directory-index READMEs |
-| **Deny** | GTK Picture/PDF widgets; CSS; meson poppler; workboard; CLI-GUIDE/SECURITY/CHANGELOG behavior claims; full-file rewrites |
-| **Exit** | T1–T8 green; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`. Return files touched, tests added, gates. Do not edit `docs/WORKBOARD.md`. |
-
-### S2 brief *(fill when activated)*
-
-| Field | Value |
-|-------|--------|
-| **Current state** | S1 helpers exist. Preview still uses filename Picture; new `.md` Split may skip fill; fence `line-height: 1.25`. |
-| **Issue** | Markdown images missing/unsafe; Split Preview dead after create; extra fence gaps. |
-| **Fix** | Jailed-byte images; force Preview fill on markdown open; fence line-height 1. T9–T12. |
-| **Allow** | See allow table |
-| **Deny** | PDF crate; Files paste; workboard |
-| **Exit** | T9–T12 + declared Rust gates |
+| **Current state** | `md_inlines_widget` uses `gtk::Picture::for_filename` after `resolve_md_image`. `buf.connect_changed` does **not** rebuild Preview (only `sync_dirty` / scroll-sync); Split stays empty/stale until close/reopen. Fence CSS `line-height: 1.25`; `md_fence_min_content_height` adds `pixels_above/below`. |
+| **Issue** | Markdown images are TOCTOU/filename loads; new/edited `.md` Split Preview does not update; extra fence line gaps (worse on ANSI-looking fences). |
+| **Fix** | Paint `![](src)` from jailed capped bytes (use S1 `media` helpers; deny HTTP and `svg_external_denied`). Debounce/rebuild Preview on buffer change while preview is visible; `show_file` of a new `.md` must fill. Fence `line-height: 1` and no extra SourceView pixels-inside/above/below. T9–T12. |
+| **Allow** | `src/preview/markdown.rs`, `src/worktree/{md_preview.rs,editor.rs,editor_tests.rs}`, `src/preview/markdown_tests.rs`, `data/theme-selector.css` (fence rules only), worktree/preview READMEs. May **call** `crate::preview::media` (do not redesign `media.rs`). |
+| **Deny** | PDF crate; poppler; Files tree paste; picker dots; undo chrome; workboard; WebKit; full-file rewrites |
+| **Exit** | T9–T12; `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
 ### S3–S6 briefs
 
@@ -397,4 +390,5 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 done; S2 brief filled (live Preview rebuild, jailed-byte images) (2026-09-20) |
 | 1.0.0 | Register S0: media preview, Files paste/deselect, badge chrome, published Undo hide (2026-09-20) |
