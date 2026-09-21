@@ -680,6 +680,11 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
     box_.upcast()
 }
 
+/// `-1` leaves GTK height_request unset (not native texture pixels).
+pub(crate) fn md_image_height_request(_intrinsic_h: i32) -> i32 {
+    -1
+}
+
 fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::Picture> {
     let abs = md_jailed_image_path(workdir, file_rel, src)?;
     let bytes = md_read_capped_image_bytes(&abs)?;
@@ -699,8 +704,9 @@ fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::P
     picture.set_halign(gtk::Align::Start);
     picture.set_hexpand(true);
     picture.set_vexpand(false);
-    let height = texture.intrinsic_height();
-    if height > 0 {
+    picture.add_css_class("repo-md-img");
+    let height = md_image_height_request(texture.intrinsic_height());
+    if height >= 0 {
         picture.set_height_request(height);
     }
     Some(picture)

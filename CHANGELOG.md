@@ -48,6 +48,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Markdown Preview images use the same block spacing as prose (they no longer reserve native pixel height).
 - Files right-click **Paste** is enabled when the OS clipboard has a FileList or `text/uri-list` (Nautilus copy), not only after in-app Copy. After deselecting the tree (empty list), Paste lands in the worktree root.
 - Opening a markdown file while Tools is open still stores Split, but the covering layout is full-width Viewer (the Editor is not a visible Split column). Closing Tools still restores Split.
 - Files markdown Preview paints `![alt](./file.jpg "title")` from the dest path (the title is not the file) and gives the jailed texture a visible height. `http(s)` / `file:` / `data:` / HTML `<img>` stay omitted.

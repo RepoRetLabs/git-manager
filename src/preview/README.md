@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.15"
+version: "1.0.16"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `preview_view.rs` | Before/After view with hunk-separator paint |
 | `line_gutter.rs` | Line numbers that skip zero-height collapsed rows |
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough, heading `line`); GTK-free parse; image dest keeps the path when a CommonMark title is present; image resolve jails in-tree `..` and worktree-root `/` |
-| `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`) |
+| `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
 | `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, pinch, image dest/pan, stacked PDF page offsets |

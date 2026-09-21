@@ -2185,6 +2185,15 @@ fn t19_image_src_dotdot_absolute_git_http_omitted() {
 }
 
 #[test]
+fn md_image_height_request_is_unset() {
+    assert_eq!(crate::editor::md_image_height_request(0), -1);
+    assert_eq!(crate::editor::md_image_height_request(1), -1);
+    assert_eq!(crate::editor::md_image_height_request(480), -1);
+    assert_eq!(crate::editor::md_image_height_request(4096), -1);
+    assert_eq!(crate::editor::md_image_height_request(-1), -1);
+}
+
+#[test]
 fn t9_markdown_image_paints_from_jailed_bytes() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
@@ -2206,10 +2215,39 @@ fn t9_markdown_image_paints_from_jailed_bytes() {
     assert!(body.contains("ContentFit::ScaleDown"));
     assert!(body.contains("set_hexpand(true)"));
     assert!(body.contains("set_can_shrink(true)"));
-    assert!(body.contains("intrinsic_height"));
-    assert!(body.contains("set_height_request(height)"));
+    assert!(body.contains("md_image_height_request"));
+    assert!(body.contains("repo-md-img"));
+    assert!(
+        body.contains("md_image_height_request(texture.intrinsic_height())"),
+        "height policy must go through md_image_height_request: {body}"
+    );
+    assert!(
+        !body.contains("set_height_request(texture.intrinsic_height())"),
+        "must not pin Picture min-height to native pixels: {body}"
+    );
     assert!(!body.contains("for_filename"));
     assert!(!EDITOR.contains("Picture::for_filename"));
+}
+
+#[test]
+fn t9_markdown_image_css_hugs_block_gap() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let img = css_rule(CSS, ".repo-md-img {");
+    assert!(img.contains("padding: 0"), "no extra image pad: {img}");
+    assert!(
+        img.contains("margin: 0"),
+        "block gap stays on .repo-md > *: {img}"
+    );
+    assert!(
+        !img.contains("padding-top") && !img.contains("padding-bottom"),
+        "no extra vertical chrome: {img}"
+    );
+    assert!(
+        !img.contains("margin-top") && !img.contains("margin-bottom"),
+        "do not double the 0.9em prose gap: {img}"
+    );
+    let blocks = css_rule(CSS, ".repo-md > * {");
+    assert!(blocks.contains("margin-top: 0.9em"));
 }
 
 #[test]
