@@ -238,15 +238,79 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(!show_body.contains("is binary and is not shown as text"));
 }
 
+fn table_row<'a>(doc: &'a str, label: &str) -> &'a str {
+    let needle = format!("| **{label}** |");
+    let start = doc.find(&needle).unwrap_or_else(|| panic!("{label}"));
+    doc[start..].lines().next().expect("row")
+}
+
+fn changelog_unreleased(doc: &str) -> &str {
+    let start = doc.find("### [Unreleased]").expect("Unreleased");
+    let rest = &doc[start..];
+    let skip = "### [Unreleased]".len();
+    match rest[skip..].find("\n### [") {
+        Some(rel) => &rest[..skip + rel],
+        None => rest,
+    }
+}
+
 #[test]
-fn t16_poppler_glib_no_webkit_crate() {
+fn t8_pdf_uses_hayro_not_poppler_ffi() {
+    const PDF: &str = include_str!("pdf.rs");
+    const CARGO: &str = include_str!("../../Cargo.toml");
+    assert!(PDF.contains("hayro"));
+    assert!(PDF.contains("hayro::render") || PDF.contains("render("));
+    assert!(PDF.contains("Pdf::new"));
+    assert!(PDF.contains("InterpreterSettings"));
+    assert!(PDF.contains("RenderSettings"));
+    assert!(PDF.contains("MemoryFormat::R8g8b8a8"));
+    assert!(!PDF.contains("extern \"C\""));
+    assert!(!PDF.contains("unsafe"));
+    assert!(!PDF.to_ascii_lowercase().contains("poppler"));
+    assert!(!PDF.to_ascii_lowercase().contains("webkit"));
+    assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
+}
+
+#[test]
+fn t9_meson_debian_drop_poppler() {
     const MESON: &str = include_str!("../../meson.build");
     const DEB: &str = include_str!("../../packaging/debian/control");
-    const CARGO: &str = include_str!("../../Cargo.toml");
-    const PDF: &str = include_str!("pdf.rs");
-    assert!(MESON.contains("dependency('poppler-glib')"));
-    assert!(DEB.contains("libpoppler-glib8t64"));
-    assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
-    assert!(PDF.contains("poppler_page_render"));
-    assert!(!PDF.to_ascii_lowercase().contains("webkit"));
+    assert!(!MESON.contains("poppler-glib"));
+    assert!(!MESON.to_ascii_lowercase().contains("poppler"));
+    assert!(!DEB.contains("libpoppler-glib8t64"));
+    assert!(!DEB.to_ascii_lowercase().contains("poppler"));
+}
+
+#[test]
+fn t10_l4_crates_not_poppler_no_webkit() {
+    const SECURITY: &str = include_str!("../../SECURITY.md");
+    const GUIDE: &str = include_str!("../../CLI-GUIDE.md");
+    const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
+    let untrusted = table_row(SECURITY, "Untrusted content");
+    let libraries = table_row(SECURITY, "Libraries");
+    let unreleased = changelog_unreleased(CHANGELOG);
+    for (name, text) in [
+        ("untrusted", untrusted),
+        ("libraries", libraries),
+        ("unreleased", unreleased),
+        ("cli-guide", GUIDE),
+    ] {
+        assert!(
+            !text.to_ascii_lowercase().contains("poppler"),
+            "{name} still names poppler"
+        );
+    }
+    assert!(untrusted.contains("hayro"));
+    assert!(untrusted.contains("`image`") || untrusted.contains("image"));
+    assert!(untrusted.contains("resvg"));
+    assert!(untrusted.to_ascii_lowercase().contains("webkit"));
+    assert!(libraries.contains("hayro"));
+    assert!(libraries.contains("image") || libraries.contains("`image`"));
+    assert!(libraries.contains("resvg"));
+    assert!(GUIDE.to_ascii_lowercase().contains("hayro"));
+    assert!(!GUIDE.to_ascii_lowercase().contains("webkit"));
+    assert!(unreleased.contains("hayro"));
+    assert!(unreleased.contains("resvg"));
+    assert!(unreleased.contains("`image`") || unreleased.contains("image"));
+    assert!(unreleased.to_ascii_lowercase().contains("webkit"));
 }

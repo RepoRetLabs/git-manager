@@ -1,5 +1,5 @@
 //! GTK-free media kind, jail, and caps for Files/GitHub/History preview.
-//! Paint lives in `paint.rs`; PDF cairo in `pdf.rs`. Untrusted bytes are data.
+//! Paint lives in `paint.rs`; PDF hayro in `pdf.rs`. Untrusted bytes are data.
 
 #![allow(dead_code)]
 

@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (GUI does not POST GitHub token refresh), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.100"
+version: "0.1.101"
 status: current
 audience:
   - security
@@ -59,7 +59,7 @@ UI verbs: [CLI-GUIDE.md](./CLI-GUIDE.md). Unique trust rules:
 | **Writes** | Browse is read-only. Restore, commit, conflict result, Files-tab create/delete/rename, editor Save, Files-tab confirmed copy of a Versions blob into the current worktree file (unstaged; not History Restore), GitHub-tab discard unstaged (one path or confirmed **Discard all**; worktree ← index, or unlink untracked; staged stay), GitHub-tab discard hunk (worktree bytes for that hunk; other unsaved edits in the file are kept), GitHub-tab confirmed soft undo of the last unpublished commit (Ahead or no upstream; hidden when Even/Behind/Diverged or classify fails; local git2 classify, no sockets; not a force-reset of github.com; files stay staged; overlapping uncommitted files on those paths are stashed first; not History Restore), Initiate Git, clone, create-repo, Create-and-push (one confirm: create, origin if missing, push; not a force push), Push, and Pull are **confirmed**. GitHub-tab **Stash all** and **Stash this file** write on the control (no second dialog; staged paths only). GitHub-tab **About** `PATCH`es the github.com repository description from **Edit** → **Save** (Administration write). Stash pop (duplicate paths keep newest unless the user picks current/stashed/review each), one-path unstash (writes that jailed path only; drops the stash when it was the last remaining file), and one-path stash drop (siblings stay; last path drops that stash) are **confirmed**. Files-tab OS paste and drop copy files and folders from `FileList` and `text/uri-list` into that jailed dest (copy, not move; dest symlink escape is refused). Destinations canonicalize inside the open worktree (or projects grant) and never under `.git` or `.git-mgr`. Bytes as data (no smudge/clean, no hooks). No autosave; editor Discard/Find-Replace do not write disk. No silent reset/commit/checkout/fetch/push/pull/clone/init; no amend. When stash, commit, Pull merge, or clone would sign a Git object and the worktree has no `user.name`, the app may write **local** `user.name` / `user.email` from GSettings identity or Git’s default config. If neither is on file, the Initiate Git Name/Email form is shown and writes only after Save. Never global Git config. The app may silently write `{workdir}/.git-mgr/github/about.json` after a successful About GET or PATCH (public description and star/watch/fork counts only; never tokens), `{workdir}/.git-mgr/github/catalog-about.json` after a successful catalog About GET (same public fields, keyed by slug for the signed-in login; never tokens), `{workdir}/.git-mgr/github/repos.json` after an explicit catalog list (public owner/name/clone URL/`pushed_at` only; never tokens), and `{workdir}/.git-mgr/library.json` after a local Ctrl+O row snapshot (never tokens). Files listing and GitHub status omit `.git-mgr`. Layout: [git-mgr-dir.md](./docs/project_build/git-mgr-dir.md). |
 | **Open file** | After-bar **Open** launches the desktop handler for the **worktree** path. No blob dump, no hooks. |
 | **Tools terminal** | User-opened VTE PTY (`$SHELL` in the worktree). The app does not run hooks to start it. The user’s shell may network; that is not silent app network. Close Repository destroys PTYs. Closing a tab ends that PTY (confirmed if a command is running; not `kill`). Busy/idle is **UI-only**. Probe is read-only on the app PTY master (`TIOCGPGRP`) and `/proc/<pid>/` for that shell’s descendant tree (numeric pids 2..=PID_MAX, size-capped reads). No `kill`, no `/proc` exec, no cmdline execution. Grok turn = argv basename `systemd-inhibit` + `--who=grok` + `--why=agent turn in progress`. Task-complete notice is the repo basename only (no cmdline); sound is `/usr/share/sounds/freedesktop/stereo/complete.oga` if present. |
-| **Untrusted content** | Messages, diffs, conflict text, markdown preview, and Files/GitHub/History images/PDF pages are **data**. GtkSourceView / GTK widgets / cairo rasters — **not WebKit**. Image and PDF bytes load only after a worktree jail (or a commit blob for History). No `http(s):` / `file:` / `data:` / `javascript:` from SVG; external SVG hrefs are omitted. PDF is first-page poppler-glib cairo (no JS). Caps: 20 MiB images, 30 MiB PDF, 8192 decode pixels. `GtkPicture::for_filename` is not the jail. gitdir files are path resolve only. |
+| **Untrusted content** | Messages, diffs, conflict text, markdown preview, and Files/GitHub/History images/PDF pages are **data**. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Image and PDF bytes load only after a worktree jail (or a commit blob for History). No `http(s):` / `file:` / `data:` / `javascript:` from SVG; external SVG hrefs are omitted. Raster is `image` (jpeg/png/bmp); SVG is `resvg` / `usvg` (no `resources_dir`). PDF is first-page **hayro** (no JS, fail closed on encrypt/parse/empty). Caps: 20 MiB images, 30 MiB PDF, 8192 decode pixels. `GtkPicture::for_filename` is not the jail. gitdir files are path resolve only. |
 | **Projects folder** | GSettings path grant for the in-app library. `stat` of `.git` only. Not a sandbox. Open / CLI / Files can still open a repo outside it. |
 
 Kit baseline for privilege / network / secrets: [security.md](./kit/rules/security.md#security-baseline). Distro shared libraries (libgit2, GTK) receive Debian security updates — [debian-os-policy.md](./docs/resources/debian-os-policy.md).
@@ -86,7 +86,7 @@ Kit baseline for privilege / network / secrets: [security.md](./kit/rules/securi
 | Item | Expectation |
 |------|-------------|
 | **Version / host** | Linux (Debian 13), GTK 4 + libadwaita |
-| **Libraries** | Distro libgit2, GTK stack, libvte-2.91-gtk4, `libsoup-3.0-0` + glib-networking, `libsecret-1-0`, and `libpoppler-glib8t64` (PDF first page) |
+| **Libraries** | Distro libgit2, GTK stack, libvte-2.91-gtk4, `libsoup-3.0-0` + glib-networking, `libsecret-1-0`. Preview decode is Rust crates (`image`, `resvg`, `hayro`). |
 
 ---
 
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.101 | Untrusted content + Libraries: PDF first page via hayro; raster/SVG `image`/`resvg`; not poppler-glib / WebKit (2026-09-20) |
 | 0.1.100 | Writes: GitHub Undo last commit hidden when published; classify is local git2 (2026-09-20) |
 | 0.1.99 | Writes: Files OS paste/drop (FileList and text/uri-list) stays jailed; dest symlink escape refused (2026-09-20) |
 | 0.1.98 | Untrusted content: jailed image/PDF preview (poppler-glib cairo; no WebKit; no SVG network) (2026-09-20) |

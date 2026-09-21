@@ -143,3 +143,68 @@ fn media_kind_match_covers_pdf() {
         PreviewKind::Raster | PreviewKind::Svg | PreviewKind::Pdf => {}
     }
 }
+
+#[test]
+fn t8_pdf_source_is_hayro() {
+    const PDF: &str = include_str!("pdf.rs");
+    assert!(PDF.contains("hayro"));
+    assert!(!PDF.contains("extern \"C\""));
+    assert!(!PDF.to_ascii_lowercase().contains("poppler"));
+}
+
+fn push_pdf_obj(body: &mut Vec<u8>, n: usize, payload: &[u8]) -> u32 {
+    let offset = u32::try_from(body.len()).expect("offset");
+    body.extend_from_slice(format!("{n} 0 obj\n").as_bytes());
+    body.extend_from_slice(payload);
+    body.extend_from_slice(b"\nendobj\n");
+    offset
+}
+
+fn tiny_red_pdf() -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(b"%PDF-1.4\n");
+    let o1 = push_pdf_obj(&mut body, 1, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let o2 = push_pdf_obj(&mut body, 2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    let o3 = push_pdf_obj(
+        &mut body,
+        3,
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Contents 4 0 R /Resources << >> >>",
+    );
+    let stream = b"1 0 0 rg 0 0 72 72 re f\n";
+    let o4 = u32::try_from(body.len()).expect("stream offset");
+    body.extend_from_slice(b"4 0 obj\n");
+    body.extend_from_slice(format!("<< /Length {} >>\nstream\n", stream.len()).as_bytes());
+    body.extend_from_slice(stream);
+    body.extend_from_slice(b"endstream\nendobj\n");
+    let xref_start = body.len();
+    body.extend_from_slice(b"xref\n0 5\n");
+    body.extend_from_slice(b"0000000000 65535 f \n");
+    for off in [o1, o2, o3, o4] {
+        body.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    body.extend_from_slice(
+        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n").as_bytes(),
+    );
+    body
+}
+
+#[test]
+fn pdf_garbage_bytes_are_none() {
+    assert!(crate::preview::pdf::first_page_texture(b"not a pdf").is_none());
+    assert!(crate::preview::pdf::first_page_texture(b"%PDF-1.4\ngarbage").is_none());
+    let oversize = vec![0u8; usize::try_from(crate::preview::media::PDF_BYTES_MAX).unwrap() + 1];
+    assert!(crate::preview::pdf::first_page_texture(&oversize).is_none());
+}
+
+#[gtk::test]
+fn pdf_tiny_hayro_fixture_is_some() {
+    let pdf = tiny_red_pdf();
+    let tex = crate::preview::pdf::first_page_texture(&pdf).expect("hayro first page");
+    assert!(tex.width() > 0);
+    assert!(tex.height() > 0);
+    let px = rgba8_pixel(&tex);
+    assert!(
+        px[0] > px[2].saturating_add(80),
+        "pdf red fill must stay red, not BGR-swizzled: {px:?}"
+    );
+}

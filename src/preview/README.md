@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF still poppler. Open when changing preview paint; not WebKit.
-version: "1.0.7"
+description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
+version: "1.0.8"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-20"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / cairo — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF still poppler-glib. `hayro` remains declared for a later phase (`rust-version` 1.92).
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF first page rasterizes with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92).
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -30,10 +30,10 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough, heading `line`); GTK-free parse; image resolve jails in-tree `..` and worktree-root `/` |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`) |
 | `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers |
-| `media_tests.rs` | Media kind/jail/caps/SVG policy and T13–T16 oracles (`#[cfg(test)]`) |
-| `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` → `MemoryTexture`; PDF poppler; not `Picture::for_filename`) |
-| `paint_tests.rs` | Paint helper oracles (`#[cfg(test)]`) |
-| `pdf.rs` | First-page PDF cairo via distro poppler-glib (no JS) |
+| `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
+| `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`) |
+| `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
+| `pdf.rs` | First-page PDF via hayro (no JS; fail closed) |
 
 ## When to add a sibling
 
