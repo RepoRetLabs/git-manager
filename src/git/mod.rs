@@ -20,7 +20,8 @@
 //! cloned Ctrl+Shift+O catalog row needs Pull (fetch+merge) vs current.
 //! [`fetch_and_pull_upstream`] fetches then [`pull_upstream`] in one call.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
-//! `user.email` only. [`clone_repository`] is an explicit clone via `auth-git2`
+//! `user.email` only. [`ensure_local_git_identity`] writes those keys only when
+//! `repo.signature()` is missing (GitHub clones). [`clone_repository`] is an explicit clone via `auth-git2`
 //! (credential helper / SSH agent). Confirmed HTTPS github.com clone, Fetch,
 //! and Push may use optional [`HttpsPlaintextAuth`]; the token is not written
 //! to git config. SSH remotes still use the SSH agent.

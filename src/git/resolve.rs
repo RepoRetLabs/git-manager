@@ -276,6 +276,24 @@ pub fn default_git_identity() -> (String, String) {
     )
 }
 
+/// Write **local** `user.name` / `user.email` when `repo.signature()` is missing.
+///
+/// Does not overwrite an existing identity. Does not write global Git config.
+pub fn ensure_local_git_identity(path: &Path, name: &str, email: &str) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    if repo.signature().is_ok() {
+        return Ok(());
+    }
+    let Some((name, email)) = normalize_git_identity(name, email) else {
+        return Err(git2::Error::from_str("name and email are required"));
+    };
+    let config = repo.config()?;
+    let mut local = config.open_level(git2::ConfigLevel::Local)?;
+    local.set_str("user.name", &name)?;
+    local.set_str("user.email", &email)?;
+    Ok(())
+}
+
 /// Create a Git worktree at an existing directory.
 ///
 /// Writes **local** `user.name` / `user.email` only. Does not copy template

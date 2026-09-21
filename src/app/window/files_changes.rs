@@ -2177,6 +2177,12 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
                 if response != "undo" {
                     return;
                 }
+                if let Err(err) = ensure_worktree_git_identity(&reload, &repo) {
+                    reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not undo last commit: {err}"
+                    )));
+                    return;
+                }
                 match git::soft_undo_last_commit(&repo) {
                     Ok(preview) => {
                         set_composer_message(
@@ -2601,10 +2607,45 @@ pub(crate) fn unstash_selected_files(
     present_stash_batch_conflict_dialog(reload, previews, false, trigger);
 }
 
+/// Local `user.name` / `user.email` so stash, commit, and merge can sign.
+///
+/// GitHub clones often have no identity. Prefer GSettings, then Git default
+/// config, then `{login}@users.noreply.github.com`. Never writes global config.
+pub(crate) fn ensure_worktree_git_identity(
+    reload: &HistoryReload,
+    path: &Path,
+) -> Result<(), String> {
+    let repo = git::open_repository(path).map_err(|err| err.to_string())?;
+    if repo.signature().is_ok() {
+        return Ok(());
+    }
+    let (gs_name, gs_email) = settings::load_git_identity(reload.settings.as_ref());
+    if git::git_identity_ready(&gs_name, &gs_email) {
+        return git::ensure_local_git_identity(path, &gs_name, &gs_email)
+            .map_err(|err| err.to_string());
+    }
+    let (def_name, def_email) = git::default_git_identity();
+    if git::git_identity_ready(&def_name, &def_email) {
+        return git::ensure_local_git_identity(path, &def_name, &def_email)
+            .map_err(|err| err.to_string());
+    }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if let Some((name, email)) = github::github_noreply_identity(&login) {
+        return git::ensure_local_git_identity(path, &name, &email).map_err(|err| err.to_string());
+    }
+    Err("Set user.name and user.email in Git.".to_string())
+}
+
 fn stash_save_staged(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}")));
+        return;
+    }
     match git::stash_save(&repo, "") {
         Ok(_) => refresh_changes(reload),
         Err(err) => reload
@@ -2617,6 +2658,12 @@ fn stash_save_one_path(reload: &HistoryReload, path: &str) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}")));
+        return;
+    }
     match git::stash_save_path(&repo, Path::new(path), "") {
         Ok(_) => refresh_changes(reload),
         Err(err) => reload

@@ -38,6 +38,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Stash (and commit / Pull merge) on a GitHub clone no longer fails with `config value 'user.name' was not found`. If the worktree has no Git identity, the app writes **local** `user.name` / `user.email` from remembered Initiate Git values, Git’s default config, or the signed-in login (`login@users.noreply.github.com`). It does not write global Git config.
 - Ctrl+O GitHub marks no longer turn accent and pulse just because GitHub `pushed_at` is later than HEAD (that is true after a normal push). Color and animation run only when the local tracking graph is ahead (Push) or behind (Pull).
 - History no longer paints empty rows while scrolling. Older pages keep the viewport first index (they do not shift the window by overscan again), instantiate the next slice without rebuilding the rows already shown, and spacer rows keep their height without looking like blank commits.
 - Files markdown Split still does not live-pair while Tools is covering or while Viewer-only / Editor-only. Closing Tools no longer live-pairs or records heading spans mid-spring; it reapplies the stored span to both Split panes after rest so wrap-width change does not desync Viewer and Editor. Switching Viewer / Editor / Split still restores the other visible pane.

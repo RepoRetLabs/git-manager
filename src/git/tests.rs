@@ -2520,6 +2520,40 @@ fn push_progress_fraction_and_copy() {
 }
 
 #[test]
+fn ensure_local_git_identity_is_noop_when_signature_exists() {
+    let tmp = tempfile::tempdir().expect("temp");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    ensure_local_git_identity(tmp.path(), "Other", "other@example.test").expect("ensure");
+    let repo = open_repository(tmp.path()).expect("open");
+    let cfg = repo.config().expect("cfg");
+    let local = cfg.open_level(git2::ConfigLevel::Local).expect("local");
+    assert_eq!(local.get_string("user.name").expect("name"), "M1 Tester");
+}
+
+#[test]
+fn ensure_local_git_identity_writes_when_signature_missing() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(build_fixture(tmp.path()));
+    let repo = open_repository(tmp.path()).expect("open");
+    if repo.signature().is_ok() {
+        return;
+    }
+    drop(repo);
+    ensure_local_git_identity(tmp.path(), "Stash Tester", "stash@example.test").expect("ensure");
+    let repo = open_repository(tmp.path()).expect("open");
+    repo.signature().expect("signature");
+    let cfg = repo.config().expect("cfg");
+    let local = cfg.open_level(git2::ConfigLevel::Local).expect("local");
+    assert_eq!(local.get_string("user.name").expect("name"), "Stash Tester");
+    assert_eq!(
+        local.get_string("user.email").expect("email"),
+        "stash@example.test"
+    );
+}
+
+#[test]
 fn git_identity_ready_requires_name_and_email() {
     assert!(!git_identity_ready("", "a@b.test"));
     assert!(!git_identity_ready("Ada", ""));

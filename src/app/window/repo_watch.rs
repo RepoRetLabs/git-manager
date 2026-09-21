@@ -374,6 +374,12 @@ fn run_github_sync_pull(reload: &HistoryReload, path: &Path, remotes: &[git::Rem
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
+    if let Err(err) = ensure_worktree_git_identity(reload, path) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+        return;
+    }
     if reload.push_inflight.get() {
         reload
             .overlay
@@ -846,6 +852,12 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
             reload,
             move |_, response| {
                 if response != "commit" {
+                    return;
+                }
+                if let Err(err) = ensure_worktree_git_identity(&reload, &path) {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not commit: {err}")));
                     return;
                 }
                 match git::commit_index(&path, &message) {

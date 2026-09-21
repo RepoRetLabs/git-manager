@@ -1242,14 +1242,16 @@ fn github_tab_stash_is_confirmed() {
     let save = WINDOW
         .find("fn stash_save_staged")
         .expect("stash_save_staged");
-    let save_body = &WINDOW[save..save + 500];
+    let save_body = &WINDOW[save..save + 900];
+    assert!(save_body.contains("ensure_worktree_git_identity"));
     assert!(save_body.contains("git::stash_save"));
     assert!(!save_body.contains("AlertDialog"));
     assert!(!save_body.contains("add_response"));
     let save_path = WINDOW
         .find("fn stash_save_one_path")
         .expect("stash_save_one_path");
-    let save_path_body = &WINDOW[save_path..save_path + 500];
+    let save_path_body = &WINDOW[save_path..save_path + 900];
+    assert!(save_path_body.contains("ensure_worktree_git_identity"));
     assert!(save_path_body.contains("git::stash_save_path"));
     assert!(!save_path_body.contains("AlertDialog"));
     assert!(!save_path_body.contains("add_response"));
@@ -1817,7 +1819,7 @@ fn github_tab_undo_last_commit_is_confirmed() {
     let undo = WINDOW
         .find("fn confirm_undo_last_commit")
         .expect("confirm_undo_last_commit");
-    let dialog = &WINDOW[undo..undo + 2200];
+    let dialog = &WINDOW[undo..undo + 2800];
     assert!(dialog.contains("if response != \"undo\""));
     assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
     assert!(dialog.contains("git::soft_undo_last_commit"));

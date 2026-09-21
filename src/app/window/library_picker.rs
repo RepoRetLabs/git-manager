@@ -1639,6 +1639,12 @@ fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
     };
+    if let Err(err) = ensure_worktree_git_identity(reload, &path) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+        return;
+    }
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {

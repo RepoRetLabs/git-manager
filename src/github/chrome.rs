@@ -46,6 +46,19 @@ impl AccountChrome {
     }
 }
 
+/// Local Git identity from a signed-in login (`login@users.noreply.github.com`).
+///
+/// Used when a clone has no `user.name` so stash/commit/merge can sign.
+#[must_use]
+pub fn github_noreply_identity(login: &str) -> Option<(String, String)> {
+    let login = login.trim();
+    if login.is_empty() {
+        return None;
+    }
+    let email = format!("{login}@users.noreply.github.com");
+    crate::git::normalize_git_identity(login, &email)
+}
+
 /// Empty / whitespace → [`AccountChrome::SignedOut`]. Non-empty trimmed → signed in.
 #[must_use]
 pub fn account_chrome(login: &str) -> AccountChrome {

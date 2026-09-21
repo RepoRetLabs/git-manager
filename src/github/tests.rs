@@ -509,6 +509,16 @@ fn t12_account_chrome_signed_out_and_signed_in() {
 }
 
 #[test]
+fn github_noreply_identity_from_login() {
+    assert_eq!(
+        github_noreply_identity("octocat"),
+        Some(("octocat".into(), "octocat@users.noreply.github.com".into()))
+    );
+    assert!(github_noreply_identity("").is_none());
+    assert!(github_noreply_identity("  ").is_none());
+}
+
+#[test]
 fn t13_sign_out_session_clears_store_and_login() {
     let mut store = MemoryTokenStore::new();
     store

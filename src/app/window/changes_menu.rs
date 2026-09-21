@@ -697,6 +697,12 @@ fn stash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}")));
+        return;
+    }
     let mut err = None;
     for pick in picks {
         let ChangePick::File { path, .. } = pick else {
