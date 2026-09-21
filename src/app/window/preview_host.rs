@@ -19,10 +19,13 @@ use super::*;
 use crate::editor;
 use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
+use crate::preview::media;
+use crate::preview::paint;
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
+use crate::workdir;
 
 use super::session::{HistoryReload, PreviewAlign, PreviewPane};
 impl PreviewPane {
@@ -36,6 +39,7 @@ impl PreviewPane {
         }
         self.before_buf.set_text("");
         self.after_buf.set_text("");
+        paint::clear_media_picture(&self.media_picture);
         self.current_path.borrow_mut().take();
         self.last_sides.borrow_mut().take();
         self.open_button.set_sensitive(false);
@@ -50,16 +54,31 @@ impl PreviewPane {
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
+        paint::clear_media_picture(&self.media_picture);
         self.binary
             .set_description(Some(&format!("{path} is binary and is not shown as text.")));
         self.stack.set_visible_child_name("binary");
     }
 
+    pub(crate) fn stage_media_blob(&self, blob: Option<Vec<u8>>) {
+        *self.media_blob.borrow_mut() = blob;
+    }
+
     pub(crate) fn show_sides(&self, sides: &FileSides) {
+        let blob = self.media_blob.borrow_mut().take();
+        self.show_sides_with_bytes(sides, blob.as_deref());
+    }
+
+    pub(crate) fn show_sides_with_bytes(&self, sides: &FileSides, blob: Option<&[u8]>) {
         self.hide_hunk_nav();
         *self.last_sides.borrow_mut() = Some(sides.clone());
         *self.current_path.borrow_mut() = Some(sides.path.clone());
         self.refresh_open_button();
+        if media::preview_kind(Path::new(&sides.path), blob).is_some()
+            && self.try_show_media(&sides.path, blob)
+        {
+            return;
+        }
         if sides.binary {
             self.show_binary(&sides.path);
             return;
@@ -91,6 +110,39 @@ impl PreviewPane {
         if !self.after_only.get() {
             schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
         }
+    }
+
+    fn try_show_media(&self, path: &str, blob: Option<&[u8]>) -> bool {
+        let rel = Path::new(path);
+        let kind = match media::preview_kind(rel, blob) {
+            Some(kind) => kind,
+            None => return false,
+        };
+        let cap = media::media_byte_cap(kind);
+        let bytes = if let Some(blob) = blob {
+            if u64::try_from(blob.len()).unwrap_or(u64::MAX) > cap {
+                return false;
+            }
+            blob.to_vec()
+        } else {
+            let repo = self.opened_repo.borrow();
+            let Some(workdir) = repo.as_deref() else {
+                return false;
+            };
+            match workdir::load_capped_bytes(workdir, rel, cap) {
+                Ok(Some(bytes)) => bytes,
+                _ => return false,
+            }
+        };
+        let Some(texture) = paint::texture_from_media_bytes(kind, &bytes) else {
+            return false;
+        };
+        self.clear_hunk_chrome();
+        self.before_buf.set_text("");
+        self.after_buf.set_text("");
+        paint::set_media_texture(&self.media_picture, &texture);
+        self.stack.set_visible_child_name("media");
+        true
     }
 
     /// History paints A/B on file click. Changes idle refresh must not
@@ -145,6 +197,7 @@ impl PreviewPane {
         self.preview_slide.set_progress(progress);
         self.empty_slide.set_progress(progress);
         self.binary_slide.set_progress(progress);
+        self.media_slide.set_progress(progress);
         for slide in self.extra_slides.borrow().iter() {
             slide.set_progress(progress);
         }
@@ -787,15 +840,27 @@ pub(crate) fn build_preview_pane(
         .description("This path is binary and is not shown as text.")
         .icon_name("folder-documents-symbolic")
         .build();
+    let media_picture = paint::media_picture();
+    let media_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .overlay_scrolling(true)
+        .hexpand(true)
+        .vexpand(true)
+        .child(&media_picture)
+        .build();
     let empty_slide = PreviewSlideLayout::inset();
     let binary_slide = PreviewSlideLayout::inset();
+    let media_slide = PreviewSlideLayout::inset();
     let empty_clip = wrap_preview_idle(&empty, &empty_slide);
     let binary_clip = wrap_preview_idle(&binary, &binary_slide);
+    let media_clip = wrap_preview_idle(&media_scroll, &media_slide);
 
     let stack = gtk::Stack::new();
     stack.add_named(&empty_clip, Some("none"));
     stack.add_named(&preview_clip, Some("preview"));
     stack.add_named(&binary_clip, Some("binary"));
+    stack.add_named(&media_clip, Some("media"));
     stack.set_visible_child_name("none");
     stack.set_hexpand(true);
     stack.set_vexpand(true);
@@ -808,6 +873,7 @@ pub(crate) fn build_preview_pane(
         before_view,
         after_view,
         binary,
+        media_picture,
         align,
         opened_repo,
         open_button,
@@ -835,6 +901,7 @@ pub(crate) fn build_preview_pane(
         change_only_syncing: Rc::new(Cell::new(false)),
         current_path,
         last_sides: Rc::new(RefCell::new(None)),
+        media_blob: Rc::new(RefCell::new(None)),
         line_change_only: Rc::new(Cell::new(
             settings
                 .map(|settings| settings.boolean(KEY_LINE_CHANGE_ONLY))
@@ -845,6 +912,7 @@ pub(crate) fn build_preview_pane(
         preview_slide,
         empty_slide,
         binary_slide,
+        media_slide,
         preview_grid: preview_page,
         after_only: Rc::new(Cell::new(false)),
         slide_progress: Rc::new(Cell::new(0.0)),

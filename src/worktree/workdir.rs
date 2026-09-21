@@ -1358,6 +1358,27 @@ pub fn load_file(workdir: &Path, rel: &Path) -> Result<WorktreeFile, WorkdirErro
     }
 }
 
+/// Jailed file bytes up to `cap`. `None` when the file is larger than `cap`.
+pub fn load_capped_bytes(
+    workdir: &Path,
+    rel: &Path,
+    cap: u64,
+) -> Result<Option<Vec<u8>>, WorkdirError> {
+    let abs = jail_abs(workdir, rel)?;
+    if abs.is_dir() {
+        return Err(WorkdirError::NotFound);
+    }
+    let len = fs::metadata(&abs).map(|meta| meta.len()).unwrap_or(0);
+    if len > cap {
+        return Ok(None);
+    }
+    let bytes = fs::read(&abs).map_err(io_err)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > cap {
+        return Ok(None);
+    }
+    Ok(Some(bytes))
+}
+
 /// `./<rel>` with `/` separators. `./` is the open worktree root.
 pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirError> {
     rel_is_safe(rel)?;

@@ -920,6 +920,8 @@ pub(crate) fn file_row(
             }
             match git::load_file_sides(&repo_path, &commit_id, &path) {
                 Ok(sides) => {
+                    let blob = git::load_commit_blob_bytes(&repo_path, &commit_id, &path).ok();
+                    reload.preview.stage_media_blob(blob);
                     restore_tools_half_for_file_preview(&reload);
                     reload.preview.show_sides(&sides);
                     reload.preview.present_hunk_toggle(false, sides.binary);

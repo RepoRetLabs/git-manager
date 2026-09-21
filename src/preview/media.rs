@@ -1,5 +1,5 @@
 //! GTK-free media kind, jail, and caps for Files/GitHub/History preview.
-//! Paint and poppler stay later phases. Untrusted bytes are data; never execute.
+//! Paint lives in `paint.rs`; PDF cairo in `pdf.rs`. Untrusted bytes are data.
 
 #![allow(dead_code)]
 
@@ -13,9 +13,9 @@ pub const IMAGE_BYTES_MAX: u64 = 20 * 1024 * 1024;
 pub const PDF_BYTES_MAX: u64 = 30 * 1024 * 1024;
 /// Decode pixel cap on width or height.
 pub const DECODE_PIXEL_MAX: u32 = 8192;
-/// SVG raster long-edge cap (constant only this phase).
+/// SVG raster long-edge cap.
 pub const SVG_RASTER_LONG_EDGE_MAX: u32 = 4096;
-/// PDF pages decoded for preview (constant only this phase).
+/// PDF pages decoded for preview.
 pub const PDF_PREVIEW_PAGES: u32 = 1;
 
 /// Media classifier result. Text / Markdown / Binary stay other owners.
@@ -173,6 +173,58 @@ pub fn decode_pixels_allowed(width: u32, height: u32) -> bool {
 #[must_use]
 pub fn svg_raster_edge_allowed(long_edge: u32) -> bool {
     long_edge > 0 && long_edge <= SVG_RASTER_LONG_EDGE_MAX
+}
+
+/// Scale SVG raster output to the long-edge cap. `None` when the size is unusable.
+#[must_use]
+pub fn svg_output_size(width: u32, height: u32) -> Option<(u32, u32)> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let long = width.max(height);
+    let (mut out_w, mut out_h) = (width, height);
+    if long > SVG_RASTER_LONG_EDGE_MAX {
+        let scale = f64::from(SVG_RASTER_LONG_EDGE_MAX) / f64::from(long);
+        out_w = ((f64::from(width) * scale).round() as u32).max(1);
+        out_h = ((f64::from(height) * scale).round() as u32).max(1);
+    }
+    if !decode_pixels_allowed(out_w, out_h) || !svg_raster_edge_allowed(out_w.max(out_h)) {
+        return None;
+    }
+    Some((out_w, out_h))
+}
+
+/// PDF page size in points → preview pixels at 96 dpi, capped.
+#[must_use]
+pub fn pdf_page_pixel_size(width_pt: f64, height_pt: f64) -> Option<(i32, i32)> {
+    if !(width_pt > 0.0 && height_pt > 0.0) || !width_pt.is_finite() || !height_pt.is_finite() {
+        return None;
+    }
+    const DPI: f64 = 96.0;
+    let mut width = width_pt * (DPI / 72.0);
+    let mut height = height_pt * (DPI / 72.0);
+    let long = width.max(height);
+    let cap = f64::from(DECODE_PIXEL_MAX);
+    if long > cap {
+        let scale = cap / long;
+        width *= scale;
+        height *= scale;
+    }
+    let width = width.round() as i32;
+    let height = height.round() as i32;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let Ok(w) = u32::try_from(width) else {
+        return None;
+    };
+    let Ok(h) = u32::try_from(height) else {
+        return None;
+    };
+    if !decode_pixels_allowed(w, h) {
+        return None;
+    }
+    Some((width, height))
 }
 
 /// External href / network in SVG markup. Local fragment refs stay allowed.

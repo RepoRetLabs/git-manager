@@ -29,6 +29,9 @@ dependency('libgit2')
 dependency('gtksourceview-5', version: '>= 5.16')
 dependency('libsoup-3.0')
 dependency('libsecret-1')
+# Distro poppler-glib (Debian 13 runtime: libpoppler-glib8t64). First-page PDF
+# cairo; Cargo links the SONAME. Not WebKit.
+dependency('poppler-glib')
 
 conf = configuration_data()
 conf.set('app_id', application_id)

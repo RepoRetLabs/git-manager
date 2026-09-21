@@ -20,6 +20,8 @@ use sourceview5::prelude::*;
 use crate::chrome;
 use crate::markdown;
 use crate::pane;
+use crate::preview::media::PreviewKind;
+use crate::preview::paint;
 use crate::settings::{
     self, KEY_SCROLL_SYNC, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
 };
@@ -56,6 +58,7 @@ pub(crate) struct EditorPane {
     pages: gtk::Stack,
     empty: adw::StatusPage,
     binary: adw::StatusPage,
+    media_picture: gtk::Picture,
     header: gtk::Label,
     header_row: gtk::Overlay,
     header_path: Rc<RefCell<String>>,
@@ -545,6 +548,15 @@ impl EditorPane {
             .description("This path is binary and is not shown as text.")
             .icon_name("folder-documents-symbolic")
             .build();
+        let media_picture = paint::media_picture();
+        let media_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            .overlay_scrolling(true)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&media_picture)
+            .build();
         let md_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         md_box.add_css_class("repo-md");
         md_box.set_hexpand(true);
@@ -611,6 +623,7 @@ impl EditorPane {
         pages.add_named(&empty, Some("none"));
         pages.add_named(&work_page, Some("work"));
         pages.add_named(&binary, Some("binary"));
+        pages.add_named(&media_scroll, Some("media"));
         pages.set_visible_child_name("none");
         pages.set_hexpand(true);
         pages.set_vexpand(true);
@@ -650,6 +663,7 @@ impl EditorPane {
             pages,
             empty,
             binary,
+            media_picture,
             header,
             header_row,
             header_path,
@@ -1651,6 +1665,7 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         clear_box(&self.md_box);
+        paint::clear_media_picture(&self.media_picture);
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
         self.sync_file_versions(false, false);
@@ -1676,9 +1691,40 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         clear_box(&self.md_box);
+        paint::clear_media_picture(&self.media_picture);
         self.pages.set_visible_child_name("binary");
         self.sync_file_versions(false, false);
         self.sync_file_nav();
+    }
+
+    pub(crate) fn show_media(
+        &self,
+        rel: &Path,
+        display_path: &str,
+        abs_tooltip: Option<&str>,
+        kind: PreviewKind,
+        bytes: &[u8],
+    ) -> bool {
+        let Some(texture) = paint::texture_from_media_bytes(kind, bytes) else {
+            return false;
+        };
+        self.hide_find();
+        self.clear_buffer();
+        self.set_editable_view(false);
+        self.set_path_header(display_path, abs_tooltip);
+        self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        paint::set_media_texture(&self.media_picture, &texture);
+        self.md_mode.set_visible(false);
+        self.md_mode_sizer.set_visible(false);
+        self.md_workdir.replace(None);
+        self.md_painted.replace(None);
+        self.md_index.set_headings(Vec::new());
+        self.sync_index_visible();
+        clear_box(&self.md_box);
+        self.pages.set_visible_child_name("media");
+        self.sync_file_versions(true, false);
+        self.sync_file_nav();
+        true
     }
 
     pub(crate) fn show_file(
@@ -1704,6 +1750,7 @@ impl EditorPane {
             editor_scroll_ancestor_to_top(&self.view);
         }
         self.set_editable_view(true);
+        paint::clear_media_picture(&self.media_picture);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.md_workdir

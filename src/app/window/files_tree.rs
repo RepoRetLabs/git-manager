@@ -18,6 +18,7 @@ use super::*;
 use crate::editor;
 use crate::git::{self};
 use crate::pane::{self, ToolsPaneMode};
+use crate::preview::media;
 use crate::settings;
 use crate::workdir;
 
@@ -1524,6 +1525,22 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
     let tooltip = workdir::jail_abs(repo, &file.rel)
         .ok()
         .map(|path| path.to_string_lossy().into_owned());
+    if let Some(kind) = media::preview_kind(&file.rel, None) {
+        let cap = media::media_byte_cap(kind);
+        if let Ok(Some(bytes)) = workdir::load_capped_bytes(repo, &file.rel, cap) {
+            if reload
+                .editor
+                .show_media(&file.rel, &display, tooltip.as_deref(), kind, &bytes)
+            {
+                return;
+            }
+        }
+        let message = format!("{display} is binary and is not shown as text.");
+        reload
+            .editor
+            .show_binary(&file.rel, &display, tooltip.as_deref(), &message);
+        return;
+    }
     if let Some(text) = file.text.as_deref() {
         reload.editor.show_file(
             &file.rel,

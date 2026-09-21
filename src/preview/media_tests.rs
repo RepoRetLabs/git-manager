@@ -163,3 +163,90 @@ fn t5_svg_policy_denies_external_href() {
         r#"<svg><rect style="fill:url(https://example.com/x)"/></svg>"#
     ));
 }
+
+#[test]
+fn t15_svg_pdf_caps_and_traversal_deny() {
+    assert_eq!(svg_output_size(8192, 4096), Some((4096, 2048)));
+    assert_eq!(svg_output_size(100, 50), Some((100, 50)));
+    assert!(svg_output_size(0, 10).is_none());
+    assert!(pdf_page_pixel_size(72.0, 72.0).is_some());
+    let huge = pdf_page_pixel_size(f64::from(DECODE_PIXEL_MAX) * 10.0, 72.0).expect("cap");
+    assert!(huge.0 as u32 <= DECODE_PIXEL_MAX);
+    assert!(pdf_page_pixel_size(0.0, 10.0).is_none());
+    let tmp = tree();
+    let root = tmp.path();
+    assert_eq!(
+        jail_preview_src(root, "../escape.pdf"),
+        Err(MediaDeny::Outside)
+    );
+    assert_eq!(
+        jail_preview_src(root, ".git/secret.png"),
+        Err(MediaDeny::GitDir)
+    );
+    assert_eq!(
+        media_load_kind(PreviewKind::Svg, IMAGE_BYTES_MAX + 1),
+        Err(MediaDeny::Oversize)
+    );
+    assert_eq!(
+        media_load_kind(PreviewKind::Pdf, PDF_BYTES_MAX + 1),
+        Err(MediaDeny::Oversize)
+    );
+}
+
+#[test]
+fn t13_files_github_history_use_preview_kind() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const EDITOR: &str = include_str!("../worktree/editor.rs");
+    let paint = WINDOW
+        .find("fn paint_worktree_file")
+        .expect("paint_worktree_file");
+    let paint_body = &WINDOW[paint..paint + 1600];
+    assert!(paint_body.contains("preview_kind"));
+    assert!(paint_body.contains("show_media"));
+    assert!(
+        paint_body.find("preview_kind").expect("kind")
+            < paint_body.find("show_binary").expect("binary after kind")
+    );
+    let sides = WINDOW
+        .find("fn show_sides_with_bytes")
+        .expect("show_sides_with_bytes");
+    let sides_body = &WINDOW[sides..sides + 1200];
+    assert!(sides_body.contains("preview_kind"));
+    assert!(
+        sides_body.find("preview_kind").expect("kind")
+            < sides_body.find("show_binary").expect("binary fallback")
+    );
+    assert!(WINDOW.contains("load_commit_blob_bytes"));
+    assert!(WINDOW.contains("stage_media_blob"));
+    assert!(EDITOR.contains("set_visible_child_name(\"media\")"));
+}
+
+#[test]
+fn t14_raster_opens_media_not_binary_copy() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const EDITOR: &str = include_str!("../worktree/editor.rs");
+    let paint = WINDOW
+        .find("fn paint_worktree_file")
+        .expect("paint_worktree_file");
+    let paint_body = &WINDOW[paint..paint + 1600];
+    assert!(paint_body.contains("preview_kind"));
+    assert!(paint_body.contains("show_media"));
+    assert!(EDITOR.contains("pages.add_named(&media_scroll, Some(\"media\"))"));
+    let show = EDITOR.find("pub(crate) fn show_media").expect("show_media");
+    let show_body = &EDITOR[show..show + 1200];
+    assert!(show_body.contains("set_visible_child_name(\"media\")"));
+    assert!(!show_body.contains("is binary and is not shown as text"));
+}
+
+#[test]
+fn t16_poppler_glib_no_webkit_crate() {
+    const MESON: &str = include_str!("../../meson.build");
+    const DEB: &str = include_str!("../../packaging/debian/control");
+    const CARGO: &str = include_str!("../../Cargo.toml");
+    const PDF: &str = include_str!("pdf.rs");
+    assert!(MESON.contains("dependency('poppler-glib')"));
+    assert!(DEB.contains("libpoppler-glib8t64"));
+    assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
+    assert!(PDF.contains("poppler_page_render"));
+    assert!(!PDF.to_ascii_lowercase().contains("webkit"));
+}
