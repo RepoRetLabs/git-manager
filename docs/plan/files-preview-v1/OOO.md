@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.2"
+version: "1.0.3"
 status: current
 audience:
   - ai-agents
@@ -326,18 +326,22 @@ Protocol shipped: `src/preview/media.rs` (`preview_kind`, `jail_preview_src`, ca
 
 Jailed-byte markdown images (`Texture::from_bytes`); 16ms Preview rebuild on edit; fence `line-height: 1`.
 
-### S3 brief *(active)*
+### S3 *(done `ad5ef6d`)*
+
+Shared `paint.rs` media page; PDF first-page FFI (`pdf.rs`); meson `poppler-glib`; debian `libpoppler-glib8t64`.
+
+### S4 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | Files `paint_worktree_file` sends NUL/non-UTF-8 to `show_binary`. GitHub/History `preview_host::show_sides` does the same when `FileSides.binary`. Markdown images already use jailed bytes. No PDF. |
-| **Issue** | jpg/png/bmp/svg/pdf look like opaque binary; no shared media page; PDF not rendered. |
-| **Fix** | Classify with `preview_kind` before the binary StatusPage. Shared paint helper: Raster/Svg from capped jailed bytes (SVG `svg_external_denied` omit). PDF: first page cairo via distro **poppler-glib** (meson `dependency('poppler-glib')` + debian Depends). Caps from S1. T13–T16. |
-| **Allow** | `src/preview/` (paint/pdf helpers + tests + README), `src/worktree/{editor.rs,workdir.rs,editor_tests.rs,workdir_tests.rs}` load/show path, `src/app/window/{preview_host.rs,files_tree.rs}` and GitHub/History file-show call sites (`files_changes.rs` / `history_list.rs` only as needed), `meson.build`, `packaging/debian/control`, catalogs, CLI-GUIDE/SECURITY/CHANGELOG **media** rows, window/worktree READMEs |
-| **Deny** | WebKit; Files paste/deselect/drop CSS; picker dots; undo chrome hide; workboard; full-file rewrites |
-| **Exit** | T13–T16; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | `tree_paste` prefers in-app `clipboard` then `FileList` async. `paste_external` already copies directories. DropTarget is FileList COPY with **no** enter/leave CSS. `deselect_tree_editor` exists (Escape), not empty-list click. |
+| **Issue** | OS Nautilus paste often offers `text/uri-list`; empty Files list click does not deselect; drop outline stops halfway. |
+| **Fix** | Accept FileList **and** `text/uri-list` for paste and drop; keep `paste_external` jail (T18). Primary click on empty Files **list** (not a row, not outside the list) calls `deselect_tree_editor`. Drop highlight CSS class on the Files list **host** wrapping the full allocation. T17–T20. Do not steal editor/terminal Ctrl+V globally. |
+| **Allow** | `src/app/window/files_tree.rs`, `src/worktree/workdir.rs` paste helpers, `src/worktree/workdir_tests.rs`, `data/theme-selector.css` (drop outline only), window/worktree READMEs, CLI-GUIDE Files paste/deselect, SECURITY writes (external paste jail), CHANGELOG |
+| **Deny** | Media decode; undo chrome; picker dots; workboard; WebKit; full-file rewrites |
+| **Exit** | T17–T20; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S4–S6 briefs
+### S5–S6 briefs
 
 Fill when that row becomes `active` on the board (same fields: current state · issue · fix · allow · deny · exit).
 
@@ -394,6 +398,7 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.3 | S3 done; S4 brief filled (paste/uri-list, deselect, drop wrap) (2026-09-20) |
 | 1.0.2 | S2 done; S3 brief filled (Files/GitHub/History media + poppler) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (live Preview rebuild, jailed-byte images) (2026-09-20) |
 | 1.0.0 | Register S0: media preview, Files paste/deselect, badge chrome, published Undo hide (2026-09-20) |
