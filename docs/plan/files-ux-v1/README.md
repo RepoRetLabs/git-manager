@@ -28,7 +28,7 @@ last_updated: "2026-09-21"
 |-------|--------|
 | **Program id** | `files-ux-v1` |
 | **Status** | `active` |
-| **Next phase** | S4 — Files OS Paste menu + empty dest root |
+| **Next phase** | S5 — Files drag hover, 1 s expand, placement marker |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) only if jail/paste trust copy changes |
 
 ## Contents of this annex

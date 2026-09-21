@@ -51,12 +51,13 @@ last_updated: "2026-09-21"
 | S1 | Path done-dot on the path-text baseline | `done` | `2728dc5` | End + valign Center; Item 1 |
 | S2 | Markdown Preview titled images | `done` | `23c3209` | `![alt](src "title")`; Issue 1 |
 | S3 | Tools-open markdown displays Preview | `done` | `7f708b5` | Store Split; show Viewer; Issue 2 |
-| S4 | Files OS Paste menu + empty dest root | `active` | — | Enable OS clipboard; deselect → root; Item 3 |
-| S5 | Files drag hover, 1 s expand, placement marker | `open` | — | After S4 dest helpers; Item 2 |
+| S4 | Files OS Paste menu + empty dest root | `done` | `95d7b1c` | Enable OS clipboard; deselect → root; Item 3 |
+| S5 | Files drag hover, 1 s expand, placement marker | `active` | — | After S4 dest helpers; Item 2 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-21 **files-ux-v1 S3** covering Preview full-width Viewer. `7f708b5`. S4 active.
+- 2026-09-21 **files-ux-v1 S4** OS Paste enable + empty dest root. `95d7b1c`. S5 active.
+- 2026-09-21 **files-ux-v1 S3** covering Preview full-width Viewer. `7f708b5`.
 - 2026-09-21 **files-ux-v1 S2** titled markdown images + picture height. `23c3209`.
 - 2026-09-21 **files-ux-v1 S1** path done-dot valign Center. `2728dc5`.
 - 2026-09-21 Registered **files-ux-v1**. S0 `2642365`; S1 was active.
