@@ -238,6 +238,8 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("turn_page"));
     assert!(VIEW.contains("nudge_zoom"));
     assert!(VIEW.contains("GestureZoom"));
+    assert!(VIEW.contains("pane_contain"));
+    assert!(VIEW.contains("ContentFit::ScaleDown"));
     assert!(VIEW.contains("pages_box"));
     assert!(VIEW.contains("page_at_center"));
     assert!(VIEW.contains("pinch_apply"));

@@ -36,6 +36,7 @@ fn t2_page_index_and_chrome() {
 #[test]
 fn t3_fit_fill_scales() {
     assert!((contain_scale(200.0, 100.0, 100.0, 100.0) - 0.5).abs() < 1e-9);
+    assert!((contain_scale(100.0, 200.0, 100.0, 100.0) - 0.5).abs() < 1e-9);
     assert!((cover_scale(200.0, 100.0, 100.0, 100.0) - 1.0).abs() < 1e-9);
     assert_eq!(fit_displayed_scale(50.0, 50.0, 200.0, 200.0), 1.0);
     assert!((fit_displayed_scale(400.0, 200.0, 200.0, 200.0) - 0.5).abs() < 1e-9);

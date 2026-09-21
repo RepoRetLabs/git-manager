@@ -482,6 +482,16 @@ impl MediaView {
         self.kind.get() == Some(PreviewKind::Pdf) && self.pages.get() > 1
     }
 
+    /// Single image (or one-page PDF): Fit is contain in the pane (longest
+    /// constraining side), like GtkPicture ScaleDown — not height-only.
+    fn pane_contain(&self) -> bool {
+        self.layout.get() == MediaLayout::Fit && !self.is_pdf_stack()
+    }
+
+    fn pane_cover(&self) -> bool {
+        self.layout.get() == MediaLayout::Fill && !self.is_pdf_stack()
+    }
+
     fn fit_scale(&self) -> f64 {
         let Some((tw, th)) = self.first_tex_size() else {
             return 1.0;
@@ -626,11 +636,30 @@ impl MediaView {
         } else {
             z
         };
-        self.pages_box.set_vexpand(false);
+        if self.pane_contain() || self.pane_cover() {
+            self.scroll
+                .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
+            self.pages_box.set_hexpand(true);
+            self.pages_box.set_vexpand(true);
+            self.pages_box.set_size_request(-1, -1);
+        } else {
+            self.scroll
+                .set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+            self.pages_box.set_hexpand(false);
+            self.pages_box.set_vexpand(false);
+        }
         self.apply_page_sizes();
         let (cw, ch) = self.content_size(z);
         let upper_x = cw.max(vw);
         let upper_y = ch.max(vh);
+        if self.pane_contain() || self.pane_cover() {
+            hadj.configure(0.0, 0.0, vw, vw * 0.1, vw * 0.9, vw);
+            vadj.configure(0.0, 0.0, vh, vh * 0.1, vh * 0.9, vh);
+            self.pending_scroll.set(None);
+            self.sync_chrome();
+            self.syncing.set(false);
+            return;
+        }
         if reset_scroll {
             let y = offset_for_page(self.page.get(), &self.page_heights(), PAGE_GAP * z);
             hadj.configure(0.0, 0.0, upper_x, vw * 0.1, vw * 0.9, vw);
@@ -693,15 +722,40 @@ impl MediaView {
     }
 
     fn apply_page_sizes(&self) {
+        let contain = self.pane_contain();
+        let cover = self.pane_cover();
         let z = self.displayed_scale();
-        self.pages_box
-            .set_spacing((PAGE_GAP * z).round().max(0.0) as i32);
+        self.pages_box.set_spacing(if contain || cover {
+            0
+        } else {
+            (PAGE_GAP * z).round().max(0.0) as i32
+        });
         let pictures = self.pictures.borrow();
         let n = pictures.len();
         for i in 0..n {
             let Some(picture) = pictures.get(i) else {
                 continue;
             };
+            if contain {
+                picture.set_can_shrink(true);
+                picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                picture.set_hexpand(true);
+                picture.set_vexpand(true);
+                picture.set_halign(gtk::Align::Center);
+                picture.set_valign(gtk::Align::Center);
+                picture.set_size_request(-1, -1);
+                continue;
+            }
+            if cover {
+                picture.set_can_shrink(true);
+                picture.set_content_fit(gtk::ContentFit::Cover);
+                picture.set_hexpand(true);
+                picture.set_vexpand(true);
+                picture.set_halign(gtk::Align::Fill);
+                picture.set_valign(gtk::Align::Fill);
+                picture.set_size_request(-1, -1);
+                continue;
+            }
             let Some((tw, th)) = self.tex_size_at(i).or_else(|| self.first_tex_size()) else {
                 continue;
             };
@@ -714,9 +768,13 @@ impl MediaView {
             picture.set_valign(gtk::Align::Start);
             picture.set_size_request(w, h);
         }
-        let (cw, ch) = self.content_size(z);
-        self.pages_box
-            .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
+        if contain || cover {
+            self.pages_box.set_size_request(-1, -1);
+        } else {
+            let (cw, ch) = self.content_size(z);
+            self.pages_box
+                .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
+        }
     }
 
     fn sync_chrome(&self) {
