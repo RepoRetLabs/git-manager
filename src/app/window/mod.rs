@@ -388,8 +388,11 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     } else {
         gtk::Align::Center
     });
-    path_done_dot.set_valign(gtk::Align::Start);
-    path_done_dot.set_margin_top(2);
+    path_done_dot.set_valign(if process::path_done_dot_valign_center() {
+        gtk::Align::Center
+    } else {
+        gtk::Align::Fill
+    });
     path_done_dot.set_can_target(false);
     path_done_dot.set_visible(false);
     path_done_dot.set_tooltip_text(Some("Unviewed completed task"));

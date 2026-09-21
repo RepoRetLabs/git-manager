@@ -1323,8 +1323,26 @@ fn path_done_dot_aligns_end_on_path_host() {
         !body.contains("set_halign(gtk::Align::Center)"),
         "path-done-dot must not stay centered on the path: {body}"
     );
+    assert!(
+        body.contains("path_done_dot_valign_center()"),
+        "path-done-dot valign must use the Center helper: {body}"
+    );
+    assert!(
+        body.contains("set_valign") && body.contains("gtk::Align::Center"),
+        "path-done-dot sits on the same line as the path text: {body}"
+    );
+    assert!(
+        !body.contains("gtk::Align::Start"),
+        "path-done-dot must not park on the header cap: {body}"
+    );
+    assert!(
+        !body.contains("set_margin_top(2)"),
+        "path-done-dot must not use a top margin to fake the baseline: {body}"
+    );
     assert!(PROCESS.contains("pub const fn path_done_dot_align_end"));
+    assert!(PROCESS.contains("pub const fn path_done_dot_valign_center"));
     assert!(crate::process::path_done_dot_align_end());
+    assert!(crate::process::path_done_dot_valign_center());
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.path-done-dot"));
 }

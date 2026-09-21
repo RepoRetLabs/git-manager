@@ -596,6 +596,12 @@ pub const fn path_done_dot_align_end() -> bool {
     true
 }
 
+/// Path-done-dot sits on the path-text baseline (`Align::Center`), not the header cap.
+#[must_use]
+pub const fn path_done_dot_valign_center() -> bool {
+    true
+}
+
 /// Accent dot left of a session icon: unviewed complete, not currently running.
 #[must_use]
 pub fn session_complete_dot_visible(done: bool, busy: bool) -> bool {
@@ -806,6 +812,7 @@ mod tests {
         assert!(path_done_dot_visible(1));
         assert!(!path_done_dot_visible(0));
         assert!(path_done_dot_align_end());
+        assert!(path_done_dot_valign_center());
         assert!(session_complete_dot_visible(true, false));
         assert!(!session_complete_dot_visible(true, true));
         assert!(!session_complete_dot_visible(false, false));
