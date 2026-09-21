@@ -1,7 +1,7 @@
 ---
 title: "preview-crates-v1 — order of operations"
 description: Owns goals, locked Rust-crate decode model, QA contracts, and phased order of operations to replace poppler-glib FFI and pixbuf SVG/raster with image, resvg, and hayro.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -195,18 +195,22 @@ S4  PDF via hayro; delete poppler FFI + meson/debian; L4
 Done  Archive annex
 ```
 
-### S1 brief *(active)*
+### S1 *(done `c6ecd44`)*
+
+`image` 0.25.10, `resvg` 0.48.1, `hayro` 0.7.1; `rust-version` 1.92.
+
+### S2 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `Cargo.toml` rust-version 1.83; no image/resvg/hayro. Paint uses pixbuf + poppler FFI. |
-| **Issue** | Crates are undeclared; hayro will not build on 1.83. |
-| **Fix** | Add workspace deps as locked above; bump rust-version to 1.92; `cargo generate-lockfile` / update lock. T1–T3. Do not change paint yet. |
-| **Allow** | `Cargo.toml`, `Cargo.lock`, CHANGELOG (rust-version / declared crates), `src/preview/README.md` (catalog mention only) |
-| **Deny** | paint.rs behavior; pdf.rs delete; meson; debian; workboard; WebKit |
-| **Exit** | T1–T3; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | `paint.rs` `raster_texture` uses `gdk::Texture::from_bytes`. Markdown `md_image_picture` does the same. SVG/PDF still pixbuf/poppler. |
+| **Issue** | Raster decode is still C pixbuf. |
+| **Fix** | Decode jpg/png/bmp with `image` (capped bytes) → RGBA8 → `gdk::MemoryTexture`. Route markdown raster through `texture_from_media_bytes` or the same helper. Leave SVG/PDF branches unchanged. T4–T5. Tiny PNG/JPEG fixtures in tests. |
+| **Allow** | `src/preview/paint.rs`, `paint_tests.rs`, `src/worktree/md_preview.rs` (raster path), `src/preview/markdown_tests.rs` if they pin `from_bytes`, catalogs |
+| **Deny** | SVG/PDF decoder change; poppler delete; meson; workboard |
+| **Exit** | T4–T5; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S2–S4 briefs
+### S3–S4 briefs
 
 Fill when that row is `active`.
 
@@ -249,4 +253,5 @@ Fill when that row is `active`.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 done; S2 brief filled (image raster) (2026-09-20) |
 | 1.0.0 | Register S0: image / resvg / hayro replace poppler (2026-09-20) |
