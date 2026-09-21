@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
-description: Index of Git Manager research notes (Windows port friction). Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.0"
+description: Index of Git Manager research notes (Windows port friction, including Tools ConPTY/PowerShell). Open when adding an investigation; not L4 and not the workboard.
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -12,7 +12,7 @@ related:
   - ../../kit/rules/ai-docs-workspace.md
   - ../WORKBOARD.md
   - ../concept/PLAN-CONCEPT.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-20"
 ---
 
 # docs/research/
@@ -34,7 +34,7 @@ Investigations, spikes, and findings. **Not** kit law and **not** product contra
 
 | File | Function |
 |------|----------|
-| [windows-port.md](./windows-port.md) | Windows payload-OS friction and optional portability habits (not a program) |
+| [windows-port.md](./windows-port.md) | Windows payload-OS friction, GTK vs native, and Tools ConPTY/PowerShell vs VTE (not a program) |
 
 ## When to add a sibling
 
@@ -46,4 +46,5 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | windows-port function cell: ConPTY/PowerShell vs VTE (2026-09-20) |
 | 1.0.0 | Scaffold; Windows port note (2026-09-18) |
