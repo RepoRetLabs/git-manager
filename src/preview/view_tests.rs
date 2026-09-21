@@ -126,3 +126,42 @@ fn t7_padded_fit_zoom_keeps_cursor() {
     let x = zoom_scroll_padded(0.0, 100.0, 50.0, 1.0, 2.0, 0.0);
     assert!((x - 0.0).abs() < 1e-9);
 }
+
+#[test]
+fn t8_image_dest_centered_and_pinch_does_not_jump_left() {
+    // Portrait contained in a square: must be centered, not top-left.
+    let (x, y, w, h) = image_dest_rect(100.0, 200.0, 200.0, 200.0, MediaLayout::Fit, 1.0, 9.0, 9.0);
+    assert!((x - 50.0).abs() < 1e-9);
+    assert!((y - 0.0).abs() < 1e-9);
+    assert!((w - 100.0).abs() < 1e-9);
+    assert!((h - 200.0).abs() < 1e-9);
+    // Landscape: vertical letterbox.
+    let (x, y, w, h) = image_dest_rect(200.0, 100.0, 200.0, 200.0, MediaLayout::Fit, 1.0, 0.0, 0.0);
+    assert!((x - 0.0).abs() < 1e-9);
+    assert!((y - 50.0).abs() < 1e-9);
+    assert!((w - 200.0).abs() < 1e-9);
+    assert!((h - 100.0).abs() < 1e-9);
+    // First pinch frame from Fit: dest still smaller than the pane → pan stays 0.
+    let pan = image_zoom_pan(100.0, 200.0, 1.0, 1.01, 0.0, 100.0);
+    assert!((pan - 0.0).abs() < 1e-9);
+    let (x, _, w, _) = image_dest_rect(
+        100.0,
+        200.0,
+        200.0,
+        200.0,
+        MediaLayout::Zoom,
+        1.01,
+        pan,
+        0.0,
+    );
+    assert!((w - 101.0).abs() < 1e-9);
+    assert!((x - axis_pad(200.0, 101.0)).abs() < 1e-9);
+    // Past the pane: 3× about center keeps the image center under the cursor.
+    let pan = image_zoom_pan(100.0, 200.0, 1.0, 3.0, 0.0, 100.0);
+    assert!((pan - 50.0).abs() < 1e-9);
+    let (x, _, w, _) =
+        image_dest_rect(100.0, 200.0, 200.0, 200.0, MediaLayout::Zoom, 3.0, pan, 0.0);
+    assert!((w - 300.0).abs() < 1e-9);
+    assert!((x - (-50.0)).abs() < 1e-9);
+    assert!((image_center_pan(200.0, 100.0, 1.0) - 50.0).abs() < 1e-9);
+}

@@ -233,14 +233,15 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(paint_body.contains("show_media"));
     assert!(EDITOR.contains("pages.add_named(&media.root, Some(\"media\"))"));
     const VIEW: &str = include_str!("media_view.rs");
+    const CANVAS: &str = include_str!("canvas.rs");
     assert!(VIEW.contains("MediaLayout::Fit"));
     assert!(VIEW.contains("MediaLayout::Fill"));
     assert!(VIEW.contains("turn_page"));
     assert!(VIEW.contains("nudge_zoom"));
     assert!(VIEW.contains("GestureZoom"));
-    assert!(VIEW.contains("image_pads"));
-    assert!(VIEW.contains("zoom_scroll_padded"));
-    assert!(VIEW.contains("ContentFit::Cover"));
+    assert!(VIEW.contains("MediaCanvas"));
+    assert!(VIEW.contains("image_zoom_pan"));
+    assert!(VIEW.contains("image_dest_rect") || CANVAS.contains("image_dest_rect"));
     assert!(VIEW.contains("pages_box"));
     assert!(VIEW.contains("page_at_center"));
     assert!(VIEW.contains("pinch_apply"));

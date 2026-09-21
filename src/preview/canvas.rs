@@ -1,0 +1,124 @@
+//! Single-image canvas: snapshot dest from the live allocation (not size_request).
+
+use std::cell::{Cell, RefCell};
+
+use gtk::gdk;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use super::view::{image_dest_rect, MediaLayout};
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct MediaCanvas {
+        pub texture: RefCell<Option<gdk::Texture>>,
+        pub layout: Cell<MediaLayout>,
+        pub zoom: Cell<f64>,
+        pub pan_x: Cell<f64>,
+        pub pan_y: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for MediaCanvas {
+        const NAME: &'static str = "GitManagerMediaCanvas";
+        type Type = super::MediaCanvas;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for MediaCanvas {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.zoom.set(1.0);
+            let obj = self.obj();
+            obj.set_hexpand(true);
+            obj.set_vexpand(true);
+            obj.set_overflow(gtk::Overflow::Hidden);
+            obj.set_focusable(false);
+        }
+    }
+
+    impl WidgetImpl for MediaCanvas {
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let obj = self.obj();
+            let vw = f64::from(obj.width());
+            let vh = f64::from(obj.height());
+            if vw <= 0.0 || vh <= 0.0 {
+                return;
+            }
+            let Some(texture) = self.texture.borrow().clone() else {
+                return;
+            };
+            let tw = f64::from(texture.intrinsic_width());
+            let th = f64::from(texture.intrinsic_height());
+            if tw <= 0.0 || th <= 0.0 {
+                return;
+            }
+            let (x, y, dw, dh) = image_dest_rect(
+                tw,
+                th,
+                vw,
+                vh,
+                self.layout.get(),
+                self.zoom.get(),
+                self.pan_x.get(),
+                self.pan_y.get(),
+            );
+            snapshot.push_clip(&gtk::graphene::Rect::new(0.0, 0.0, vw as f32, vh as f32));
+            snapshot.append_texture(
+                &texture,
+                &gtk::graphene::Rect::new(x as f32, y as f32, dw as f32, dh as f32),
+            );
+            snapshot.pop();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct MediaCanvas(ObjectSubclass<imp::MediaCanvas>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl MediaCanvas {
+    #[must_use]
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    pub fn set_texture(&self, texture: Option<gdk::Texture>) {
+        self.imp().texture.replace(texture);
+        self.queue_draw();
+    }
+
+    pub fn set_view(&self, layout: MediaLayout, zoom: f64, pan_x: f64, pan_y: f64) {
+        let imp = self.imp();
+        imp.layout.set(layout);
+        imp.zoom.set(zoom);
+        imp.pan_x.set(pan_x);
+        imp.pan_y.set(pan_y);
+        self.queue_draw();
+    }
+
+    #[must_use]
+    pub fn pan(&self) -> (f64, f64) {
+        let imp = self.imp();
+        (imp.pan_x.get(), imp.pan_y.get())
+    }
+
+    #[must_use]
+    pub fn viewport(&self) -> (f64, f64) {
+        (
+            f64::from(self.width().max(1)),
+            f64::from(self.height().max(1)),
+        )
+    }
+}
+
+impl Default for MediaCanvas {
+    fn default() -> Self {
+        Self::new()
+    }
+}

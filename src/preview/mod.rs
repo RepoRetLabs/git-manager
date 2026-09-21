@@ -1,5 +1,6 @@
 //! History Before/After preview (GtkSourceView; not WebKit) and jailed media kind/paint/chrome.
 
+pub(crate) mod canvas;
 pub(crate) mod line_gutter;
 pub(crate) mod markdown;
 pub(crate) mod media;

@@ -5,9 +5,10 @@
 use super::media::PreviewKind;
 
 /// How the texture is laid out in the viewport.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MediaLayout {
     /// Contain; do not upscale. Default.
+    #[default]
     Fit,
     /// Cover the viewport (GtkPicture Cover).
     Fill,
@@ -176,6 +177,105 @@ pub fn pinch_apply(base_zoom: f64, scale_delta: f64) -> f64 {
 #[must_use]
 pub fn axis_pad(view: f64, content: f64) -> f64 {
     (view - content).max(0.0) * 0.5
+}
+
+/// Dest origin on one axis: center when the image is smaller than the viewport.
+#[must_use]
+pub fn image_axis_origin(view: f64, dest: f64, pan: f64) -> f64 {
+    if dest <= view {
+        axis_pad(view, dest)
+    } else {
+        let max = (dest - view).max(0.0);
+        let pan = if pan.is_finite() {
+            pan.clamp(0.0, max)
+        } else {
+            0.0
+        };
+        -pan
+    }
+}
+
+/// Viewport-space dest rect `(x, y, w, h)` for a single image.
+/// Fit/Fill ignore pan and center (contain / cover). Zoom uses pan when larger.
+#[must_use]
+pub fn image_dest_rect(
+    tex_w: f64,
+    tex_h: f64,
+    view_w: f64,
+    view_h: f64,
+    layout: MediaLayout,
+    zoom: f64,
+    pan_x: f64,
+    pan_y: f64,
+) -> (f64, f64, f64, f64) {
+    if tex_w <= 0.0 || tex_h <= 0.0 || view_w <= 0.0 || view_h <= 0.0 {
+        return (0.0, 0.0, view_w.max(0.0), view_h.max(0.0));
+    }
+    let (dw, dh) = match layout {
+        MediaLayout::Fit => {
+            let s = fit_displayed_scale(tex_w, tex_h, view_w, view_h);
+            (tex_w * s, tex_h * s)
+        }
+        MediaLayout::Fill => {
+            let s = cover_scale(tex_w, tex_h, view_w, view_h);
+            (tex_w * s, tex_h * s)
+        }
+        MediaLayout::Zoom => {
+            let s = clamp_zoom(zoom);
+            (tex_w * s, tex_h * s)
+        }
+    };
+    (
+        image_axis_origin(view_w, dw, pan_x),
+        image_axis_origin(view_h, dh, pan_y),
+        dw,
+        dh,
+    )
+}
+
+/// Pan after a uniform zoom about a viewport `cursor` on one axis.
+#[must_use]
+pub fn image_zoom_pan(
+    tex: f64,
+    view: f64,
+    old_zoom: f64,
+    new_zoom: f64,
+    old_pan: f64,
+    cursor: f64,
+) -> f64 {
+    let old_z = if old_zoom.is_finite() && old_zoom > 0.0 {
+        old_zoom
+    } else {
+        1.0
+    };
+    let new_z = if new_zoom.is_finite() && new_zoom > 0.0 {
+        new_zoom
+    } else {
+        old_z
+    };
+    let old_d = tex.max(0.0) * old_z;
+    let new_d = tex.max(0.0) * new_z;
+    let old_x = image_axis_origin(view, old_d, old_pan);
+    let img = cursor - old_x;
+    let new_img = img * (new_z / old_z);
+    let new_x = cursor - new_img;
+    if new_d <= view {
+        0.0
+    } else {
+        (-new_x).clamp(0.0, new_d - view)
+    }
+}
+
+/// Cover crop pan so the overflow is centered in the viewport.
+#[must_use]
+pub fn image_center_pan(tex: f64, view: f64, zoom: f64) -> f64 {
+    let dest = tex.max(0.0)
+        * if zoom.is_finite() && zoom > 0.0 {
+            zoom
+        } else {
+            1.0
+        };
+    ((dest - view).max(0.0)) * 0.5
 }
 
 /// Keep the image point under `cursor` (viewport) fixed while zoom and pad change.
