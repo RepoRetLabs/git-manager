@@ -1,7 +1,10 @@
 //! files tree helpers for the window shell.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
@@ -224,6 +227,10 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
     let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
     drop.set_types(&[gtk::gdk::FileList::static_type(), String::static_type()]);
     drop.set_preload(true);
+    let drop_track = Rc::new(RefCell::new(TreeDropTrack {
+        folder: None,
+        timer: None,
+    }));
     drop.connect_accept(|_, gdk_drop| {
         let formats = gdk_drop.formats();
         formats.contains_type(gtk::gdk::FileList::static_type())
@@ -232,30 +239,40 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
     drop.connect_enter(clone!(
         #[strong]
         reload,
-        move |_, _, _| {
+        #[strong]
+        drop_track,
+        move |_, _x, y| {
             set_files_drop_highlight(&reload, true);
+            update_tree_drop_hover(&reload, &drop_track, y);
             gtk::gdk::DragAction::COPY
         }
     ));
     drop.connect_motion(clone!(
         #[strong]
         reload,
-        move |_, _, _| {
+        #[strong]
+        drop_track,
+        move |_, _x, y| {
             set_files_drop_highlight(&reload, true);
+            update_tree_drop_hover(&reload, &drop_track, y);
             gtk::gdk::DragAction::COPY
         }
     ));
     drop.connect_leave(clone!(
         #[strong]
         reload,
-        move |_| set_files_drop_highlight(&reload, false)
+        #[strong]
+        drop_track,
+        move |_| clear_tree_drop_hover(&reload, &drop_track)
     ));
     drop.connect_drop(clone!(
         #[strong]
         reload,
+        #[strong]
+        drop_track,
         move |_, value, _x, y| {
-            set_files_drop_highlight(&reload, false);
             let dest = tree_drop_dest(&reload, y);
+            clear_tree_drop_hover(&reload, &drop_track);
             paste_drop_value(&reload, value, &dest)
         }
     ));
@@ -2047,14 +2064,7 @@ pub(crate) fn current_paste_dest(reload: &HistoryReload) -> PathBuf {
 }
 
 pub(crate) fn tree_drop_dest(reload: &HistoryReload, y: f64) -> PathBuf {
-    if let Some(row) = reload.changes.files.row_at_y(y as i32) {
-        if let Some(rel) = change_row_path(&row) {
-            let path = PathBuf::from(rel);
-            let is_dir = current_tree_is_dir(reload, &path);
-            return workdir::paste_dest(Some(&path), is_dir);
-        }
-    }
-    PathBuf::new()
+    workdir::tree_drop_hover_dest(&tree_drop_hover_at(reload, y))
 }
 
 pub(crate) fn tree_copy(reload: &HistoryReload) {
@@ -2190,6 +2200,115 @@ fn paste_abs_paths(reload: &HistoryReload, paths: &[PathBuf], dest: &Path) {
     }
     refresh_changes(reload);
     refresh_tree(reload);
+}
+
+struct TreeDropTrack {
+    folder: Option<PathBuf>,
+    timer: Option<glib::SourceId>,
+}
+
+fn tree_drop_hover_at(reload: &HistoryReload, y: f64) -> workdir::TreeDropHover {
+    if let Some(row) = reload.changes.files.row_at_y(y as i32) {
+        if let Some(rel) = change_row_path(&row) {
+            let path = PathBuf::from(rel);
+            let is_dir = current_tree_is_dir(reload, &path);
+            return workdir::tree_drop_hover(Some(&path), is_dir);
+        }
+    }
+    workdir::tree_drop_hover(None, false)
+}
+
+fn update_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>, y: f64) {
+    let hover = tree_drop_hover_at(reload, y);
+    apply_tree_drop_visuals(reload, Some(&hover));
+    let folder = workdir::tree_drop_expand_folder(&hover).map(Path::to_path_buf);
+    arm_tree_drop_expand(reload, track, folder);
+}
+
+fn clear_tree_drop_hover(reload: &HistoryReload, track: &Rc<RefCell<TreeDropTrack>>) {
+    cancel_tree_drop_expand(track);
+    apply_tree_drop_visuals(reload, None);
+    set_files_drop_highlight(reload, false);
+}
+
+fn cancel_tree_drop_expand(track: &Rc<RefCell<TreeDropTrack>>) {
+    let mut track = track.borrow_mut();
+    if let Some(id) = track.timer.take() {
+        id.remove();
+    }
+    track.folder = None;
+}
+
+fn arm_tree_drop_expand(
+    reload: &HistoryReload,
+    track: &Rc<RefCell<TreeDropTrack>>,
+    folder: Option<PathBuf>,
+) {
+    let held = track.borrow().folder.clone();
+    if !workdir::tree_drop_expand_resets(held.as_deref(), folder.as_deref()) {
+        return;
+    }
+    cancel_tree_drop_expand(track);
+    track.borrow_mut().folder = folder.clone();
+    let Some(path) = folder else {
+        return;
+    };
+    let queued = reload.clone();
+    let fired = track.clone();
+    let id = glib::timeout_add_local(
+        Duration::from_millis(workdir::TREE_DROP_EXPAND_MS),
+        move || {
+            fired.borrow_mut().timer = None;
+            let held = fired.borrow().folder.clone();
+            if workdir::tree_drop_expand_holds(held.as_deref(), Some(path.as_path())) {
+                expand_tree_drop_folder(&queued, &path);
+            }
+            glib::ControlFlow::Break
+        },
+    );
+    track.borrow_mut().timer = Some(id);
+}
+
+fn expand_tree_drop_folder(reload: &HistoryReload, path: &Path) {
+    if !current_tree_is_dir(reload, path) {
+        return;
+    }
+    reload
+        .changes
+        .expanded
+        .borrow_mut()
+        .insert(path.to_path_buf());
+    apply_tree_rows(reload);
+    apply_tree_drop_visuals(
+        reload,
+        Some(&workdir::TreeDropHover::Folder(path.to_path_buf())),
+    );
+}
+
+fn apply_tree_drop_visuals(reload: &HistoryReload, hover: Option<&workdir::TreeDropHover>) {
+    let list = &reload.changes.files;
+    list.remove_css_class(workdir::FILES_DROP_INSERT_END_CLASS);
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        row.remove_css_class(workdir::FILES_DROP_HOVER_CLASS);
+        row.remove_css_class(workdir::FILES_DROP_INSERT_CLASS);
+        if let (Some(hover), Some(rel)) = (hover, change_row_path(&row)) {
+            let rel = Path::new(&rel);
+            match hover {
+                workdir::TreeDropHover::Folder(path) if rel == path.as_path() => {
+                    row.add_css_class(workdir::FILES_DROP_HOVER_CLASS);
+                }
+                workdir::TreeDropHover::InsertFile(path) if rel == path.as_path() => {
+                    row.add_css_class(workdir::FILES_DROP_INSERT_CLASS);
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    if matches!(hover, Some(workdir::TreeDropHover::InsertEnd)) {
+        list.add_css_class(workdir::FILES_DROP_INSERT_END_CLASS);
+    }
 }
 
 fn set_files_drop_highlight(reload: &HistoryReload, on: bool) {

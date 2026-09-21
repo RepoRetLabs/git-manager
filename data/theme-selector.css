@@ -772,11 +772,30 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   color: @accent_fg_color;
 }
 
+list.repo-tree > row.commit-file.drop-hover {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+list.repo-tree > row.commit-file.drop-hover .commit-file-name {
+  color: @accent_fg_color;
+}
+
 /* Files drop: wrap the full list allocation (not the half-height system outline). */
 list.repo-tree.files-drop-target {
   outline: 2px solid @accent_bg_color;
   outline-offset: -2px;
   background-color: alpha(@accent_bg_color, 0.12);
+}
+
+/* 2px dest edge: file parent (row) or worktree root (list end). */
+list.repo-tree > row.commit-file.files-drop-insert {
+  box-shadow: inset 0 -2px 0 0 @accent_bg_color;
+}
+list.repo-tree > row.commit-file.selected.files-drop-insert {
+  box-shadow: inset 0 -2px 0 0 @accent_fg_color;
+}
+list.repo-tree.files-drop-insert-end {
+  box-shadow: inset 0 -2px 0 0 @accent_bg_color;
 }
 
 .media-chrome {

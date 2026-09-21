@@ -463,6 +463,109 @@ fn t20_files_drop_highlight_wraps_list_host() {
 }
 
 #[test]
+fn t21_files_drop_hover_expands_folder_and_marks_insert() {
+    assert_eq!(TREE_DROP_EXPAND_MS, 1000);
+    assert_eq!(FILES_DROP_HOVER_CLASS, "drop-hover");
+    assert_eq!(FILES_DROP_INSERT_CLASS, "files-drop-insert");
+    assert_eq!(FILES_DROP_INSERT_END_CLASS, "files-drop-insert-end");
+    let folder = tree_drop_hover(Some(Path::new("src")), true);
+    let file = tree_drop_hover(Some(Path::new("src/main.rs")), false);
+    let root_file = tree_drop_hover(Some(Path::new("README.md")), false);
+    let gap = tree_drop_hover(None, false);
+    assert_eq!(folder, TreeDropHover::Folder(PathBuf::from("src")));
+    assert_eq!(
+        file,
+        TreeDropHover::InsertFile(PathBuf::from("src/main.rs"))
+    );
+    assert_eq!(gap, TreeDropHover::InsertEnd);
+    assert_eq!(
+        tree_drop_hover_dest(&folder),
+        paste_dest(Some(Path::new("src")), true)
+    );
+    assert_eq!(
+        tree_drop_hover_dest(&file),
+        paste_dest(Some(Path::new("src/main.rs")), false)
+    );
+    assert_eq!(
+        tree_drop_hover_dest(&root_file),
+        paste_dest(Some(Path::new("README.md")), false)
+    );
+    assert_eq!(tree_drop_hover_dest(&gap), paste_dest(None, false));
+    assert_eq!(tree_drop_expand_folder(&folder), Some(Path::new("src")));
+    assert_eq!(tree_drop_expand_folder(&file), None);
+    assert_eq!(tree_drop_expand_folder(&gap), None);
+    assert!(tree_drop_expand_holds(
+        Some(Path::new("src")),
+        Some(Path::new("src"))
+    ));
+    assert!(!tree_drop_expand_holds(
+        Some(Path::new("src")),
+        Some(Path::new("lib"))
+    ));
+    assert!(!tree_drop_expand_holds(Some(Path::new("src")), None));
+    assert!(!tree_drop_expand_resets(
+        Some(Path::new("src")),
+        Some(Path::new("src"))
+    ));
+    assert!(tree_drop_expand_resets(
+        Some(Path::new("src")),
+        Some(Path::new("lib"))
+    ));
+    assert!(tree_drop_expand_resets(Some(Path::new("src")), None));
+    assert!(tree_drop_expand_resets(None, Some(Path::new("src"))));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW.find("fn wire_repo_tree").expect("wire_repo_tree");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("fn wire_tree_context_menu")
+        .expect("wire_tree_context_menu");
+    let body = &rest[..end];
+    assert!(body.contains("update_tree_drop_hover"));
+    assert!(body.contains("update_tree_drop_hover(&reload, &drop_track, y)"));
+    assert!(body.contains("clear_tree_drop_hover"));
+    assert!(body.contains("connect_motion"));
+    assert!(body.contains("connect_leave"));
+    assert!(!body.contains("move |_, _, _|"));
+    let dest = WINDOW.find("fn tree_drop_dest").expect("tree_drop_dest");
+    let dest_end = WINDOW[dest..]
+        .find("fn tree_copy")
+        .expect("tree_copy after tree_drop_dest");
+    let dest_body = &WINDOW[dest..dest + dest_end];
+    assert!(dest_body.contains("tree_drop_hover_dest"));
+    assert!(dest_body.contains("tree_drop_hover_at"));
+    let hover = WINDOW
+        .find("fn update_tree_drop_hover")
+        .expect("update_tree_drop_hover");
+    let hover_end = WINDOW[hover..]
+        .find("fn set_files_drop_highlight")
+        .expect("set_files_drop_highlight after hover");
+    let hover_body = &WINDOW[hover..hover + hover_end];
+    assert!(hover_body.contains("TREE_DROP_EXPAND_MS"));
+    assert!(hover_body.contains("timeout_add_local"));
+    assert!(hover_body.contains("cancel_tree_drop_expand"));
+    assert!(hover_body.contains("apply_tree_rows"));
+    assert!(hover_body.contains("FILES_DROP_HOVER_CLASS"));
+    assert!(hover_body.contains("FILES_DROP_INSERT_CLASS"));
+    assert!(hover_body.contains("FILES_DROP_INSERT_END_CLASS"));
+    assert!(
+        !hover_body.contains("select_tree_path"),
+        "drop hover must not auto-open files"
+    );
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let hover_sel = "list.repo-tree > row.commit-file.drop-hover {";
+    let hover_at = CSS.find(hover_sel).expect("drop-hover css");
+    let hover_css = &CSS[hover_at..hover_at + 160];
+    assert!(hover_css.contains("background-color: @accent_bg_color"));
+    assert!(hover_css.contains("color: @accent_fg_color"));
+    let insert = "list.repo-tree > row.commit-file.files-drop-insert {";
+    let insert_at = CSS.find(insert).expect("insert css");
+    let insert_css = &CSS[insert_at..insert_at + 120];
+    assert!(insert_css.contains("2px"));
+    assert!(insert_css.contains("@accent_bg_color"));
+    assert!(CSS.contains("list.repo-tree.files-drop-insert-end {"));
+}
+
+#[test]
 fn t11_unique_name_uses_numbered_suffix() {
     let tmp = tree();
     assert_eq!(unique_name(tmp.path(), "README.md"), "README (1).md");

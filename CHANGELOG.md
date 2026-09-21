@@ -23,6 +23,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - GitHub **Stashed files** slides up over Unstaged/Staged from the Stashed control. **Undo last commit** is hidden while that view is open; click Stashed again to return.
 - GitHub tab confirmed **Discard all** under Unstaged (right-aligned; every unstaged path; staged files stay). Same as row Discard: worktree ← index, or delete untracked. The index is not changed.
 - Files markdown Preview worktree links keep a **Back** control (left of Index; Alt+Left; mouse Back). It returns to the previous file and its scroll place. Heading `#fragment` clicks still scroll this Preview. Tree clicks are not recorded. Dirty leave still asks Save / Discard / Cancel.
+- Files-tab **drag-and-drop**: dragging over a folder uses the selected row style; holding **1 second** expands that folder. A **2px** insertion line shows where a copy would land (that file’s parent, or the list end for the worktree root). Drop is still copy into the jailed dest (not move; files are not auto-opened).
 
 #### Changed
 
@@ -39,6 +40,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files tab **Properties** is a fixed 400px-wide dialog (one-third narrower than 600px). Values still use the remaining row width and ellipsize; they do not wrap into a second column.
 - GitHub account slide-down overlays **Undo last commit** and **Stashed** instead of clipping those controls away. The sliding page is filled with the sidebar background so the animation is not transparent.
 - Switching repository (Ctrl+O) closes the GitHub account slide-down (and Stashed files) so the GitHub tab shows Unstaged/Staged for the new worktree.
+- Files-tab drop still outlines the full list; folder hover is the primary drop affordance, with an insertion marker on file rows and at the list end.
 
 #### Security
 

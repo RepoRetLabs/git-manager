@@ -565,6 +565,64 @@ pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {
     }
 }
 
+/// Hold this long over a folder during COPY drag before it expands.
+pub const TREE_DROP_EXPAND_MS: u64 = 1000;
+
+/// Pointer place while a COPY drag is over the Files list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TreeDropHover {
+    /// Folder row: selected-style highlight; expand after [`TREE_DROP_EXPAND_MS`].
+    Folder(PathBuf),
+    /// File row: insertion marker on that row; dest is the file's parent.
+    InsertFile(PathBuf),
+    /// Gap / list end: list-end marker; dest is worktree root.
+    InsertEnd,
+}
+
+/// Folder vs file vs empty-list dest for a COPY drag at that row.
+#[must_use]
+pub fn tree_drop_hover(rel: Option<&Path>, is_dir: bool) -> TreeDropHover {
+    match rel {
+        Some(path) if is_dir => TreeDropHover::Folder(path.to_path_buf()),
+        Some(path) => TreeDropHover::InsertFile(path.to_path_buf()),
+        None => TreeDropHover::InsertEnd,
+    }
+}
+
+/// Jailed COPY dest for [`tree_drop_hover`] (same rules as [`paste_dest`]).
+#[must_use]
+pub fn tree_drop_hover_dest(hover: &TreeDropHover) -> PathBuf {
+    match hover {
+        TreeDropHover::Folder(rel) => paste_dest(Some(rel), true),
+        TreeDropHover::InsertFile(rel) => paste_dest(Some(rel), false),
+        TreeDropHover::InsertEnd => paste_dest(None, false),
+    }
+}
+
+/// Folder to expand after the hold; files and gaps never auto-open.
+#[must_use]
+pub fn tree_drop_expand_folder(hover: &TreeDropHover) -> Option<&Path> {
+    match hover {
+        TreeDropHover::Folder(rel) => Some(rel.as_path()),
+        TreeDropHover::InsertFile(_) | TreeDropHover::InsertEnd => None,
+    }
+}
+
+/// Restart the expand timer when the folder dest identity changes.
+#[must_use]
+pub fn tree_drop_expand_resets(held: Option<&Path>, current: Option<&Path>) -> bool {
+    held != current
+}
+
+/// Expand only while the pointer still names that same folder dest.
+#[must_use]
+pub fn tree_drop_expand_holds(held: Option<&Path>, current: Option<&Path>) -> bool {
+    match (held, current) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// Rel for paste dest: `current`, else first pick. Empty selection is root
 /// even if a keyboard cursor still points at a folder.
 #[must_use]
@@ -580,6 +638,15 @@ pub const URI_LIST_MIME: &str = "text/uri-list";
 
 /// CSS class on the Files list host while a file drop is over it.
 pub const FILES_DROP_TARGET_CLASS: &str = "files-drop-target";
+
+/// Folder under a COPY drag; same paint as click-selected (`selected`).
+pub const FILES_DROP_HOVER_CLASS: &str = "drop-hover";
+
+/// Insertion marker on a file row (copy into that file's parent).
+pub const FILES_DROP_INSERT_CLASS: &str = "files-drop-insert";
+
+/// Insertion marker at the list end (copy into the worktree root).
+pub const FILES_DROP_INSERT_END_CLASS: &str = "files-drop-insert-end";
 
 /// Primary click on the Files list deselects only when it did not hit a row.
 #[must_use]
