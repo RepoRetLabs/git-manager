@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, markdown IR (heading source lines), and collapsed-row gutters. Open when changing preview paint; not WebKit.
-version: "1.0.1"
+description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, markdown IR (heading source lines), and collapsed-row gutters. Open when changing preview paint; not WebKit.
+version: "1.0.2"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-09-11"
+last_updated: "2026-09-20"
 ---
 
 # src/preview/
@@ -29,6 +29,8 @@ History Before/After and markdown IR. GtkSourceView / GTK widgets — **not WebK
 | `line_gutter.rs` | Line numbers that skip zero-height collapsed rows |
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough, heading `line`); GTK-free parse |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`) |
+| `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny (no paint) |
+| `media_tests.rs` | Media kind/jail/caps/SVG policy tests (`#[cfg(test)]`) |
 
 ## When to add a sibling
 

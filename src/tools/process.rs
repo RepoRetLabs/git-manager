@@ -590,6 +590,13 @@ pub fn path_done_dot_visible(unseen: usize) -> bool {
     unseen > 0
 }
 
+/// Path-done-dot sits on the right of the path control (`Align::End`).
+#[must_use]
+#[allow(dead_code)]
+pub const fn path_done_dot_align_end() -> bool {
+    true
+}
+
 /// Accent dot left of a session icon: unviewed complete, not currently running.
 #[must_use]
 pub fn session_complete_dot_visible(done: bool, busy: bool) -> bool {
@@ -799,6 +806,7 @@ mod tests {
         ));
         assert!(path_done_dot_visible(1));
         assert!(!path_done_dot_visible(0));
+        assert!(path_done_dot_align_end());
         assert!(session_complete_dot_visible(true, false));
         assert!(!session_complete_dot_visible(true, true));
         assert!(!session_complete_dot_visible(false, false));

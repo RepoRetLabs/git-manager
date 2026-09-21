@@ -1353,8 +1353,13 @@ fn paint_github_account_cover(reload: &HistoryReload, animate: bool) {
 }
 
 #[must_use]
-pub(crate) fn undo_commit_visible(stash_open: bool, conflicted: bool, has_status: bool) -> bool {
-    has_status && !stash_open && !conflicted
+pub(crate) fn undo_commit_visible(
+    stash_open: bool,
+    conflicted: bool,
+    has_status: bool,
+    tip_unpublished: bool,
+) -> bool {
+    has_status && !stash_open && !conflicted && tip_unpublished
 }
 
 /// GitHub-tab username control. Signed in only.
@@ -1575,7 +1580,8 @@ pub(crate) fn sync_undo_commit_visible(
 ) {
     let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
     let has_status = status.is_some();
-    let show_undo = undo_commit_visible(stash_files_view_open(reload), conflicted, has_status);
+    let show_undo =
+        undo_commit_visible(stash_files_view_open(reload), conflicted, has_status, true);
     reload.changes.undo_bar.set_visible(has_status);
     reload.changes.undo_commit.set_visible(show_undo);
     reload.changes.undo_commit_clean.set_visible(show_undo);
@@ -4157,10 +4163,11 @@ mod discard_copy_tests {
             stash_files_stack_transition(false),
             gtk::StackTransitionType::None
         );
-        assert!(undo_commit_visible(false, false, true));
-        assert!(!undo_commit_visible(true, false, true));
-        assert!(!undo_commit_visible(false, true, true));
-        assert!(!undo_commit_visible(false, false, false));
+        assert!(undo_commit_visible(false, false, true, true));
+        assert!(!undo_commit_visible(true, false, true, true));
+        assert!(!undo_commit_visible(false, true, true, true));
+        assert!(!undo_commit_visible(false, false, false, true));
+        assert!(!undo_commit_visible(false, false, true, false));
         assert!(github_account_bar_visible(true));
         assert!(!github_account_bar_visible(false));
         assert!(github_publish_bar_visible(true, false, true, 0));
@@ -4175,7 +4182,7 @@ mod discard_copy_tests {
         ));
         assert!(!github_sync_primary_suggested(github::GithubSyncNeed::Idle));
         assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
-        assert!(!undo_commit_visible(true, false, true));
+        assert!(!undo_commit_visible(true, false, true, true));
         assert_eq!(stash_files_cover_child(true), "stashed");
         assert_eq!(stash_files_cover_child(false), "changes");
         assert_eq!(github_account_cover_child(true), "github");

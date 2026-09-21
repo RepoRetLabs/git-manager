@@ -1,7 +1,7 @@
 ---
 title: "src/ (git-manager)"
 description: Directory index of programming source under src/ (one README per navigable child). Open when adding a segment or module.
-version: "1.1.1"
+version: "1.1.2"
 status: current
 audience:
   - developers
@@ -12,7 +12,7 @@ related:
   - ../kit/rules/architecture.md
   - ../docs/project_build/src-map.md
   - ../docs/WORKBOARD.md
-last_updated: "2026-09-16"
+last_updated: "2026-09-20"
 ---
 
 # src/ (git-manager)
@@ -30,7 +30,7 @@ Programming source home ([files.md](../kit/rules/files.md)). Every navigable dir
 | [git/](./git/README.md) | Local git2 walk, status, restore, commit, conflicts, discard, hunk, stash, reset, fetch/push |
 | [github/](./github/README.md) | Device-flow Sign in, REST/GraphQL, libsecret |
 | [worktree/](./worktree/README.md) | Jailed file tree and single-pane Files editor |
-| [preview/](./preview/README.md) | Before/After SourceView, markdown IR, line gutter |
+| [preview/](./preview/README.md) | Before/After SourceView, GTK-free media kind/jail, markdown IR, line gutter |
 | [tools/](./tools/README.md) | Tools overlay, VTE tabs, slide layout |
 | [library/](./library/README.md) | Projects-folder listing, recents, clone dest |
 | [build/](./build/README.md) | `cargo.sh`, `certify.py`, `run-dev.sh` (verb scripts allowed) |
