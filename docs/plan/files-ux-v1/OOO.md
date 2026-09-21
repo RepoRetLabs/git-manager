@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v1 — order of operations"
 description: Owns goals, locked chrome and paste/drag models, QA contracts, and phased order of operations for path done-dot baseline, Files drag/paste, markdown Preview images, and Tools-open covering Preview.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents

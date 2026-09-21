@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.276.0"
+version: "1.277.0"
 status: current
 audience:
   - ai-agents
@@ -49,14 +49,15 @@ last_updated: "2026-09-21"
 |----|------|--------|--------|-------|
 | S0 | Register annex + OOO | `done` | `2642365` | Annex + indexes |
 | S1 | Path done-dot on the path-text baseline | `done` | `2728dc5` | End + valign Center; Item 1 |
-| S2 | Markdown Preview titled images | `active` | — | `![alt](src "title")`; Issue 1 |
-| S3 | Tools-open markdown displays Preview | `open` | — | Store Split; show Viewer; Issue 2 |
+| S2 | Markdown Preview titled images | `done` | `23c3209` | `![alt](src "title")`; Issue 1 |
+| S3 | Tools-open markdown displays Preview | `active` | — | Store Split; show Viewer; Issue 2 |
 | S4 | Files OS Paste menu + empty dest root | `open` | — | Enable OS clipboard; deselect → root; Item 3 |
 | S5 | Files drag hover, 1 s expand, placement marker | `open` | — | After S4 dest helpers; Item 2 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-21 **files-ux-v1 S1** path done-dot valign Center. `2728dc5`. S2 active.
+- 2026-09-21 **files-ux-v1 S2** titled markdown images + picture height. `23c3209`. S3 active.
+- 2026-09-21 **files-ux-v1 S1** path done-dot valign Center. `2728dc5`.
 - 2026-09-21 Registered **files-ux-v1**. S0 `2642365`; S1 was active.
 - 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
