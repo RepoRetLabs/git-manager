@@ -155,9 +155,6 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
     if github::github_mode_enter_uses_transport() {
         return;
     }
-    if !github::github_push_diagnostic_is_allowed(github::GithubNetworkReason::UserAction) {
-        return;
-    }
     let Some(path) = reload.opened_repo.borrow().clone() else {
         reload
             .overlay
@@ -175,8 +172,9 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
     };
     let login = settings::load_github_login(reload.settings.as_ref());
     let cache = reload.github_repos.borrow().clone();
-    let head_born = git::load_status(&path)
-        .ok()
+    let status = git::load_status(&path).ok();
+    let head_born = status
+        .as_ref()
         .is_some_and(|status| !status.unborn && !status.detached);
     let basename = recents::basename_label(&path);
     let pairs: Vec<(&str, &str)> = remotes
@@ -218,13 +216,55 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         }
         github::PublishNeed::PushExisting => {}
     }
+    let (ahead, behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
+    let has_conflicts = status
+        .as_ref()
+        .is_some_and(git::WorktreeStatus::has_conflicts);
+    let dirty = status.as_ref().is_some_and(|status| !status.is_clean());
+    let catalog_need = github_sync_catalog_need_for_open(reload);
+    let need =
+        github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, catalog_need);
+    match need {
+        github::GithubSyncNeed::CreateAndPush => {
+            present_github_create(
+                reload,
+                GithubCreateMode::CreateAndPush { keep_origin: false },
+                &plan.suggested_name,
+            );
+        }
+        github::GithubSyncNeed::Conflicts => present_github_sync_conflicts(reload, &path),
+        github::GithubSyncNeed::PullDirty => present_github_sync_pull_dirty(reload, &path),
+        github::GithubSyncNeed::Pull => run_github_sync_pull(reload, &path, &remotes),
+        github::GithubSyncNeed::Idle => {}
+        github::GithubSyncNeed::Push { .. } => confirm_push_existing(
+            reload,
+            &path,
+            &remotes,
+            &login,
+            head_born,
+            &plan.suggested_name,
+        ),
+    }
+}
+
+fn confirm_push_existing(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+    login: &str,
+    head_born: bool,
+    suggested_name: &str,
+) {
+    if !github::github_push_diagnostic_is_allowed(github::GithubNetworkReason::UserAction) {
+        return;
+    }
     if remotes.is_empty() {
         reload
             .overlay
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     }
-    let remote_name = git::default_remote_name(&remotes)
+    let remote_name = git::default_remote_name(remotes)
         .unwrap_or("origin")
         .to_string();
     let url = remotes
@@ -233,7 +273,7 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
-    if let Err(err) = git::fetch_remote(&path, &remote_name, auth.as_ref()) {
+    if let Err(err) = git::fetch_remote(path, &remote_name, auth.as_ref()) {
         let message = err.to_string();
         let github = github::github_repo_from_remotes(
             remotes
@@ -243,14 +283,14 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
         );
         let own_missing = github.as_ref().is_some_and(|repo| {
             !login.is_empty()
-                && repo.owner.eq_ignore_ascii_case(&login)
+                && repo.owner.eq_ignore_ascii_case(login)
                 && github::github_fetch_error_is_missing_repo(&message)
         });
         if own_missing && head_born {
             present_github_create(
                 reload,
                 GithubCreateMode::CreateAndPush { keep_origin: true },
-                &plan.suggested_name,
+                suggested_name,
             );
             return;
         }
@@ -259,8 +299,8 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
             .add_toast(adw::Toast::new(&format!("Could not fetch: {message}")));
         return;
     }
-    reload_history_scope(&path, reload);
-    let readiness = match git::classify_push_readiness(&path) {
+    reload_history_scope(path, reload);
+    let readiness = match git::classify_push_readiness(path) {
         Ok(readiness) => readiness,
         Err(err) => {
             reload.overlay.add_toast(adw::Toast::new(&format!(
@@ -275,9 +315,143 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
                 "Already up to date with {remote_name}."
             )));
         }
-        git::PushAction::ConfirmPush => present_push_confirm(reload, &path, &remotes, &remote_name),
+        git::PushAction::ConfirmPush => present_push_confirm(reload, path, remotes, &remote_name),
         git::PushAction::PauseForPull => {
-            present_push_pause(reload, &path, &remote_name, &readiness)
+            let status = git::load_status(path).ok();
+            if status
+                .as_ref()
+                .is_some_and(git::WorktreeStatus::has_conflicts)
+            {
+                present_github_sync_conflicts(reload, path);
+            } else if status.as_ref().is_some_and(|status| !status.is_clean()) {
+                present_github_sync_pull_dirty(reload, path);
+            } else if github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm)
+            {
+                run_github_sync_pull(reload, path, remotes);
+            } else {
+                present_push_pause(reload, path, &remote_name, &readiness);
+            }
+        }
+    }
+}
+
+fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
+    let files = git::load_conflicts(path).unwrap_or_default();
+    let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
+    present_github_catalog_pull_assist(
+        reload,
+        github::GITHUB_CATALOG_PULL_CONFLICTS_HEADING,
+        github::github_catalog_pull_conflicts_body(),
+        &paths,
+        "resolve",
+        github::GITHUB_CATALOG_PULL_RESOLVE,
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                set_github_account_open(&reload, false);
+            }
+        ),
+    );
+}
+
+fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
+    present_github_catalog_pull_dirty(
+        reload,
+        path,
+        github::GITHUB_SYNC_REVIEW_CHANGES,
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                set_github_account_open(&reload, false);
+            }
+        ),
+    );
+}
+
+fn run_github_sync_pull(reload: &HistoryReload, path: &Path, remotes: &[git::RemoteInfo]) {
+    if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    if reload.push_inflight.get() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
+    let Some(name) = git::default_remote_name(remotes).map(str::to_owned) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("No remotes configured."));
+        return;
+    };
+    let url = remotes
+        .iter()
+        .find(|remote| remote.name == name)
+        .map(|remote| remote.url.as_str())
+        .unwrap_or("");
+    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
+    let path = path.to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel();
+    begin_push_progress(reload, "Pulling…");
+    std::thread::spawn(move || {
+        let result = git::fetch_and_pull_upstream(&path, &name, auth.as_ref())
+            .map_err(|err| err.to_string());
+        let _ = tx.send((path, result));
+    });
+    let rx = Rc::new(RefCell::new(rx));
+    glib::timeout_add_local(
+        std::time::Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok((path, result)) => {
+                    apply_github_sync_pull(&reload, &path, result);
+                    glib::ControlFlow::Break
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    finish_push_progress(&reload);
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_sync_pull(
+    reload: &HistoryReload,
+    path: &Path,
+    result: Result<git::PullResult, String>,
+) {
+    finish_push_progress(reload);
+    match result {
+        Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
+            *reload.github_home.sync_catalog_need.borrow_mut() =
+                Some((path.to_path_buf(), git::CatalogUpdateNeed::Current));
+            reload_history_scope(path, reload);
+            sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+        }
+        Ok(git::PullResult::Conflicts) => {
+            present_github_sync_conflicts(reload, path);
+            reload_history_scope(path, reload);
+        }
+        Err(err) => {
+            if github::github_catalog_pull_error_is_merge_in_progress(&err) {
+                present_github_sync_conflicts(reload, path);
+            } else if github::github_catalog_pull_error_is_dirty(&err) {
+                present_github_sync_pull_dirty(reload, path);
+            } else {
+                reload
+                    .overlay
+                    .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+            }
+            reload_history_scope(path, reload);
         }
     }
 }
@@ -386,14 +560,14 @@ pub(crate) fn present_push_pause(
     dialog.present(Some(&reload.overlay));
 }
 
-fn begin_push_progress(reload: &HistoryReload) {
+fn begin_push_progress(reload: &HistoryReload, text: &str) {
     reload.push_inflight.set(true);
     reload.push_determinate.set(false);
     reload.push.set_enabled(false);
     reload.github_home.publish_push.set_sensitive(false);
     let bar = &reload.github_home.publish_progress;
     bar.set_fraction(0.0);
-    bar.set_text(Some("Pushing…"));
+    bar.set_text(Some(text));
     bar.set_visible(true);
     bar.pulse();
     stop_push_pulse(reload);
@@ -464,7 +638,7 @@ pub(crate) fn execute_push(
     let path = path.to_path_buf();
     let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    begin_push_progress(reload);
+    begin_push_progress(reload, "Pushing…");
     std::thread::spawn(move || {
         let result =
             git::push_current_branch_with_progress(&path, auth.as_ref(), Some(&progress_tx))

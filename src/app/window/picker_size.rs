@@ -1651,3 +1651,92 @@ fn history_expander_disables_markup_before_subtitle() {
         "escape + use-markup false shows &amp;: {body}"
     );
 }
+
+#[test]
+fn github_sync_account_primary_t11_t14() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    const FILES: &str = include_str!("files_changes.rs");
+    const HOME: &str = include_str!("github_home.rs");
+    const WATCH: &str = include_str!("repo_watch.rs");
+    const TREE: &str = include_str!("files_tree.rs");
+    const CHROME: &str = include_str!("../../github/chrome.rs");
+    assert!(FILES.contains("github_sync_plan"));
+    assert!(FILES.contains("github_sync_primary_label"));
+    assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
+    assert!(CHROME.contains("Checking for updates"));
+    assert!(CHROME.contains("\"Pull\""));
+    assert!(CHROME.contains("All commits are Pushed"));
+    assert!(FILES.contains("All commits are Pushed"));
+    assert!(HOME.contains("publish_row.append(&publish_push)"));
+    assert!(HOME.contains("account_actions.append(&publish_row)"));
+    assert!(!HOME.contains("account_actions.append(&publish_pull)"));
+    assert!(!HOME.contains("github_home_action_button(\"Pull\""));
+    let open = FILES
+        .find("pub(crate) fn set_github_account_open")
+        .expect("set_github_account_open");
+    let open_end = FILES[open..]
+        .find("\nfn bind_github_account")
+        .expect("bind after open");
+    let open_body = &FILES[open..open + open_end];
+    assert!(
+        open_body.contains("refresh_github_sync_check"),
+        "cover open starts the account check: {open_body}"
+    );
+    let check = HOME
+        .find("pub(crate) fn refresh_github_sync_check")
+        .expect("refresh_github_sync_check");
+    let check_end = HOME[check..]
+        .find("\nfn apply_github_sync_check")
+        .expect("apply after refresh");
+    let check_body = &HOME[check..check + check_end];
+    assert!(check_body.contains("git::catalog_update_need_for_path"));
+    assert!(check_body.contains("std::thread::spawn"));
+    assert!(check_body.contains("GithubNetworkReason::FirstEnter"));
+    assert!(!check_body.contains("GithubNetworkReason::ModeEnter"));
+    let tab = TREE.find("fn apply_github_tab").expect("apply_github_tab");
+    let tab_end = TREE[tab..]
+        .find("\nfn apply_github_account")
+        .expect("account after tab");
+    let tab_body = &TREE[tab..tab + tab_end];
+    assert!(tab_body.contains("set_github_account_open(reload, false)"));
+    assert!(
+        !tab_body.contains("catalog_update_need_for_path"),
+        "Ctrl+2 must not ls-remote: {tab_body}"
+    );
+    assert!(
+        !tab_body.contains("refresh_github_sync_check"),
+        "Ctrl+2 must not start the account check: {tab_body}"
+    );
+    assert!(
+        !WINDOW.contains("activate_github_tab(&reload);\n            refresh_github_sync_check")
+    );
+    let apply = WATCH
+        .find("fn apply_github_sync_pull")
+        .expect("apply_github_sync_pull");
+    let apply_end = WATCH[apply..]
+        .find("\npub(crate) fn present_push_confirm")
+        .unwrap_or(WATCH.len() - apply);
+    let apply_body = &WATCH[apply..apply + apply_end];
+    assert!(
+        apply_body.contains("GITHUB_CATALOG_PULL_COMPLETE"),
+        "Pull success toasts Pull complete: {apply_body}"
+    );
+    assert!(
+        !apply_body.contains("push_current_branch"),
+        "Pull success must not auto-push: {apply_body}"
+    );
+    let push = WATCH
+        .find("fn confirm_push_existing")
+        .expect("confirm_push_existing");
+    let push_end = WATCH[push..]
+        .find("\nfn present_github_sync_conflicts")
+        .expect("conflicts after push existing");
+    let push_body = &WATCH[push..push + push_end];
+    assert!(
+        push_body.contains("present_push_confirm"),
+        "Push need still confirms: {push_body}"
+    );
+    assert!(!push_body.contains("force"));
+    assert!(WATCH.contains("git::push_action(&readiness)"));
+    assert!(!WATCH.contains("PushAction::Force"));
+}

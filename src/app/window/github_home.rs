@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -98,6 +98,19 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
+    let check_spin = gtk::Spinner::builder()
+        .valign(gtk::Align::Center)
+        .width_request(16)
+        .height_request(16)
+        .visible(false)
+        .build();
+    check_spin.update_property(&[gtk::accessible::Property::Label(
+        github::GITHUB_CATALOG_CHECKING,
+    )]);
+    let publish_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    publish_row.set_halign(gtk::Align::Center);
+    publish_row.append(&check_spin);
+    publish_row.append(&publish_push);
     let publish_progress = gtk::ProgressBar::builder()
         .show_text(true)
         .text("Pushing…")
@@ -171,7 +184,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_actions.set_hexpand(true);
     account_actions.append(&about_box);
     account_actions.append(&open_from_github);
-    account_actions.append(&publish_push);
+    account_actions.append(&publish_row);
     account_actions.append(&publish_progress);
     let account_logo = gtk::Image::from_icon_name("github-symbolic");
     account_logo.set_pixel_size(64);
@@ -321,6 +334,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_scroll,
         missing_repo,
         publish_push,
+        check_spin,
+        sync_catalog_need: Rc::new(RefCell::new(None)),
+        sync_check_gen: Rc::new(Cell::new(0)),
+        sync_check_inflight: Rc::new(Cell::new(false)),
+        sync_checked_path: Rc::new(RefCell::new(None)),
         publish_progress,
         about_box,
         about_text,
@@ -547,6 +565,101 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
         }
     }
     paint_github_pull_detail(reload);
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+}
+
+/// Cover open / Ctrl+Shift+G. Not GitHub tab enter (ModeEnter).
+pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
+    if github::github_mode_enter_uses_transport() {
+        return;
+    }
+    if !github::github_sync_check_is_allowed(github::GithubNetworkReason::FirstEnter) {
+        return;
+    }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    if login.trim().is_empty() {
+        return;
+    }
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let (_publish, need, _ahead) =
+        github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
+    if need == github::GithubSyncNeed::CreateAndPush {
+        return;
+    }
+    if reload
+        .github_home
+        .sync_checked_path
+        .borrow()
+        .as_ref()
+        .is_some_and(|checked| checked == &path)
+    {
+        return;
+    }
+    if reload.github_home.sync_check_inflight.get() {
+        return;
+    }
+    let remotes = git::list_remotes(&path).unwrap_or_default();
+    let url = git::default_remote_name(&remotes)
+        .and_then(|name| {
+            remotes
+                .iter()
+                .find(|remote| remote.name == name)
+                .map(|remote| remote.url.clone())
+        })
+        .unwrap_or_default();
+    let auth = github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserAction);
+    let gen = reload.github_home.sync_check_gen.get().saturating_add(1);
+    reload.github_home.sync_check_gen.set(gen);
+    reload.github_home.sync_check_inflight.set(true);
+    *reload.github_home.sync_checked_path.borrow_mut() = Some(path.clone());
+    sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result =
+            git::catalog_update_need_for_path(&path, auth.as_ref()).map_err(|err| err.to_string());
+        let _ = tx.send((path, result));
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok((path, result)) => {
+                    apply_github_sync_check(&reload, gen, path, result);
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if gen == reload.github_home.sync_check_gen.get() {
+                        reload.github_home.sync_check_inflight.set(false);
+                        sync_github_publish_bar(&reload, reload.changes.last.borrow().as_ref());
+                    }
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_sync_check(
+    reload: &HistoryReload,
+    gen: u64,
+    path: PathBuf,
+    result: Result<git::CatalogUpdateNeed, String>,
+) {
+    if gen != reload.github_home.sync_check_gen.get() {
+        return;
+    }
+    reload.github_home.sync_check_inflight.set(false);
+    if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
+        if let Ok(need) = result {
+            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path, need));
+        }
+    }
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
 

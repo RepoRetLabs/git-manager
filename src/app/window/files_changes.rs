@@ -1402,6 +1402,7 @@ pub(crate) fn github_publish_bar_visible(
 }
 
 #[must_use]
+#[cfg(test)]
 pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     match ahead {
         0 => "All commits are Pushed".to_string(),
@@ -1411,6 +1412,69 @@ pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
         }
         n => format!("Push {n} Commits"),
     }
+}
+
+#[must_use]
+pub(crate) fn github_sync_primary_suggested(need: github::GithubSyncNeed) -> bool {
+    matches!(
+        need,
+        github::GithubSyncNeed::CreateAndPush
+            | github::GithubSyncNeed::Conflicts
+            | github::GithubSyncNeed::PullDirty
+            | github::GithubSyncNeed::Pull
+            | github::GithubSyncNeed::Push { .. }
+    )
+}
+
+#[must_use]
+pub(crate) fn github_sync_catalog_need_for_open(
+    reload: &HistoryReload,
+) -> Option<git::CatalogUpdateNeed> {
+    let open = reload.opened_repo.borrow();
+    let path = open.as_ref()?;
+    reload
+        .github_home
+        .sync_catalog_need
+        .borrow()
+        .as_ref()
+        .and_then(|(stored, need)| (stored == path).then_some(*need))
+}
+
+#[must_use]
+pub(crate) fn github_account_sync_facts(
+    reload: &HistoryReload,
+    status: Option<&git::WorktreeStatus>,
+) -> (github::PublishNeed, github::GithubSyncNeed, usize) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return (
+            github::PublishNeed::SignInFirst,
+            github::GithubSyncNeed::Idle,
+            0,
+        );
+    };
+    let remotes = git::list_remotes(&path).unwrap_or_default();
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow();
+    let head_born = status.is_some_and(|status| !status.unborn && !status.detached);
+    let basename = recents::basename_label(&path);
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    let publish = github::github_publish_plan(
+        pairs.iter().copied(),
+        &login,
+        &cache,
+        Some(basename.as_str()),
+        head_born,
+    )
+    .need;
+    let (ahead, behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
+    let has_conflicts = status.is_some_and(git::WorktreeStatus::has_conflicts);
+    let dirty = status.is_some_and(|status| !status.is_clean());
+    let catalog_need = github_sync_catalog_need_for_open(reload);
+    let need = github::github_sync_plan(publish, has_conflicts, dirty, ahead, behind, catalog_need);
+    (publish, need, ahead)
 }
 
 #[must_use]
@@ -1427,12 +1491,7 @@ pub(crate) fn sync_github_publish_bar(
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
-    let ahead = reload
-        .opened_repo
-        .borrow()
-        .as_ref()
-        .and_then(|path| git::unpublished_ahead_count(path))
-        .unwrap_or(0);
+    let (_publish, need, ahead) = github_account_sync_facts(reload, status);
     let show_bar = github_account_bar_visible(signed_in);
     reload.changes.publish_bar.set_visible(show_bar);
     if !show_bar {
@@ -1445,6 +1504,7 @@ pub(crate) fn sync_github_publish_bar(
             .publish_push
             .remove_css_class("suggested-action");
         reload.github_home.missing_repo.set_visible(false);
+        paint_github_sync_check_spin(reload, false);
         paint_github_mark_unpublished(reload, false);
         return;
     }
@@ -1453,7 +1513,13 @@ pub(crate) fn sync_github_publish_bar(
         .changes
         .publish_label
         .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
-    paint_github_mark_unpublished(reload, github_publish_push_suggested(ahead));
+    let unpublished = reload
+        .opened_repo
+        .borrow()
+        .as_ref()
+        .and_then(|path| git::unpublished_ahead_count(path))
+        .unwrap_or(0);
+    paint_github_mark_unpublished(reload, github_publish_push_suggested(unpublished));
     reload
         .github_home
         .missing_repo
@@ -1461,15 +1527,24 @@ pub(crate) fn sync_github_publish_bar(
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {
-        let push = github_publish_bar_copy(ahead);
+        let checking = reload.github_home.sync_check_inflight.get()
+            && github_account_view_open(reload)
+            && need != github::GithubSyncNeed::CreateAndPush;
+        paint_github_sync_check_spin(reload, checking);
+        let push = if checking {
+            github::GITHUB_CATALOG_CHECKING.to_string()
+        } else {
+            github::github_sync_primary_label(need, ahead)
+        };
         reload.github_home.publish_push.set_label(&push);
         reload
             .github_home
             .publish_push
             .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
-        let can_push = github_publish_push_suggested(ahead) && !reload.push_inflight.get();
-        reload.github_home.publish_push.set_sensitive(can_push);
-        if github_publish_push_suggested(ahead) {
+        let suggested = github_sync_primary_suggested(need);
+        let can_click = suggested && !reload.push_inflight.get() && !checking;
+        reload.github_home.publish_push.set_sensitive(can_click);
+        if suggested && !checking {
             reload
                 .github_home
                 .publish_push
@@ -1480,6 +1555,17 @@ pub(crate) fn sync_github_publish_bar(
                 .publish_push
                 .remove_css_class("suggested-action");
         }
+    } else {
+        paint_github_sync_check_spin(reload, false);
+    }
+}
+
+fn paint_github_sync_check_spin(reload: &HistoryReload, checking: bool) {
+    reload.github_home.check_spin.set_visible(checking);
+    if checking {
+        reload.github_home.check_spin.start();
+    } else {
+        reload.github_home.check_spin.stop();
     }
 }
 
@@ -1722,6 +1808,9 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     sync_composer_visible(reload, status.as_ref());
     sync_undo_commit_visible(reload, status.as_ref());
     sync_github_publish_bar(reload, status.as_ref());
+    if on {
+        refresh_github_sync_check(reload);
+    }
     if !on {
         if let Some(status) = reload.changes.last.borrow().as_ref() {
             sync_changes_layout(reload, status, false);
@@ -3977,6 +4066,11 @@ mod discard_copy_tests {
         assert!(!github_publish_push_visible(false));
         assert!(github_publish_push_suggested(1));
         assert!(!github_publish_push_suggested(0));
+        assert!(github_sync_primary_suggested(github::GithubSyncNeed::Pull));
+        assert!(github_sync_primary_suggested(
+            github::GithubSyncNeed::Push { ahead: 2 }
+        ));
+        assert!(!github_sync_primary_suggested(github::GithubSyncNeed::Idle));
         assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
         assert!(!undo_commit_visible(true, false, true));
         assert_eq!(stash_files_cover_child(true), "stashed");

@@ -339,6 +339,12 @@ pub(crate) struct GitHubHomePane {
     pub(crate) account_scroll: gtk::ScrolledWindow,
     pub(crate) missing_repo: gtk::Label,
     pub(crate) publish_push: gtk::Button,
+    pub(crate) check_spin: gtk::Spinner,
+    /// Last `ls-remote` classify for the open worktree (account primary).
+    pub(crate) sync_catalog_need: Rc<RefCell<Option<(PathBuf, git::CatalogUpdateNeed)>>>,
+    pub(crate) sync_check_gen: Rc<Cell<u64>>,
+    pub(crate) sync_check_inflight: Rc<Cell<bool>>,
+    pub(crate) sync_checked_path: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) publish_progress: gtk::ProgressBar,
     pub(crate) about_box: gtk::Box,
     pub(crate) about_text: gtk::Label,
