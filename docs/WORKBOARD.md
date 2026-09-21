@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.266.0"
+version: "1.267.0"
 status: current
 audience:
   - ai-agents
@@ -51,13 +51,14 @@ last_updated: "2026-09-20"
 | S1 | GTK-free `preview_kind` / jail / caps; `undo_commit_visible(unpublished)`; path-done-dot End helper | `done` | `44698da` | T1–T8; production undo still passes `true` |
 | S2 | Markdown images; new-file Split fill; fence line-height | `done` | `7f04306` | T9–T12 |
 | S3 | Files/GitHub/History jpg/png/bmp/svg/pdf | `done` | `ad5ef6d` | T13–T16; poppler FFI + meson |
-| S4 | OS paste (uri-list + folders); empty-list deselect; drop outline wrap | `active` | — | T17–T20 |
-| S5 | Path done-dot right; remove Ctrl+O prefix complete-dot | `open` | — | T21–T22; keep icon glow |
+| S4 | OS paste (uri-list + folders); empty-list deselect; drop outline wrap | `done` | `418d270` | T17–T20 |
+| S5 | Path done-dot right; remove Ctrl+O prefix complete-dot | `active` | — | T21–T22; keep icon glow |
 | S6 | Hide published Undo last commit; remaining L4 | `open` | — | T23–T25 |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **files-preview-v1 S3** jailed image/PDF preview. `ad5ef6d`. S4 active.
+- 2026-09-20 **files-preview-v1 S4** uri-list paste, empty-list deselect, drop wrap. `418d270`. S5 active.
+- 2026-09-20 **files-preview-v1 S3** jailed image/PDF preview. `ad5ef6d`.
 - 2026-09-20 **files-preview-v1 S2** jailed markdown images, Split fill, fence line-height. `7f04306`.
 - 2026-09-20 **files-preview-v1 S1** GTK-free media protocol T1–T8. `44698da`.
 - 2026-09-20 Registered **files-preview-v1**. S0 annex `8f74faa`.

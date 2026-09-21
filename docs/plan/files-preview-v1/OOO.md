@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -330,20 +330,24 @@ Jailed-byte markdown images (`Texture::from_bytes`); 16ms Preview rebuild on edi
 
 Shared `paint.rs` media page; PDF first-page FFI (`pdf.rs`); meson `poppler-glib`; debian `libpoppler-glib8t64`.
 
-### S4 brief *(active)*
+### S4 *(done `418d270`)*
+
+uri-list paste/drop; empty-list deselect; `files-drop-target` full-allocation outline.
+
+### S5 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `tree_paste` prefers in-app `clipboard` then `FileList` async. `paste_external` already copies directories. DropTarget is FileList COPY with **no** enter/leave CSS. `deselect_tree_editor` exists (Escape), not empty-list click. |
-| **Issue** | OS Nautilus paste often offers `text/uri-list`; empty Files list click does not deselect; drop outline stops halfway. |
-| **Fix** | Accept FileList **and** `text/uri-list` for paste and drop; keep `paste_external` jail (T18). Primary click on empty Files **list** (not a row, not outside the list) calls `deselect_tree_editor`. Drop highlight CSS class on the Files list **host** wrapping the full allocation. T17–T20. Do not steal editor/terminal Ctrl+V globally. |
-| **Allow** | `src/app/window/files_tree.rs`, `src/worktree/workdir.rs` paste helpers, `src/worktree/workdir_tests.rs`, `data/theme-selector.css` (drop outline only), window/worktree READMEs, CLI-GUIDE Files paste/deselect, SECURITY writes (external paste jail), CHANGELOG |
-| **Deny** | Media decode; undo chrome; picker dots; workboard; WebKit; full-file rewrites |
-| **Exit** | T17–T20; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | HeaderBar `path_done_dot` overlay: `halign Center`, `valign Start`. `path_done_dot_align_end()` already returns true (S1) but is unused. Ctrl+O rows prefix `session_complete_dot` **and** `library-session-done` glow on the app icon. |
+| **Issue** | Completion dot sits on the path, not the right; Ctrl+O has a redundant left dot next to the glowing icon. |
+| **Fix** | Set `path_done_dot` `halign` from `path_done_dot_align_end()` (End / right of the path control). Remove the prefix complete-dot from `library_worktree_row` / `library_complete_dots` sync. Keep `library-session-done` icon animation unchanged. T21–T22. |
+| **Allow** | `src/app/window/{mod.rs,picker.rs,library_picker.rs,picker_size.rs}`, `src/tools/process.rs` if tests live there, `data/theme-selector.css` (path-done-dot / library prefix only), CLI-GUIDE Tools/Ctrl+O badge copy, CHANGELOG, window README |
+| **Deny** | Undo chrome; preview decode; Files paste; workboard; full-file rewrites |
+| **Exit** | T21–T22; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S5–S6 briefs
+### S6 brief
 
-Fill when that row becomes `active` on the board (same fields: current state · issue · fix · allow · deny · exit).
+Fill when that row becomes `active` on the board.
 
 ---
 
@@ -398,6 +402,7 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S4 done; S5 brief filled (path-done-dot End; drop Ctrl+O prefix dot) (2026-09-20) |
 | 1.0.3 | S3 done; S4 brief filled (paste/uri-list, deselect, drop wrap) (2026-09-20) |
 | 1.0.2 | S2 done; S3 brief filled (Files/GitHub/History media + poppler) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (live Preview rebuild, jailed-byte images) (2026-09-20) |
