@@ -1,4 +1,4 @@
-//! Files/GitHub/History media page: Fit/Fill/Zoom and PDF page chrome.
+//! Files/GitHub/History media page: Fit/Fill/Zoom, pinch, stacked PDF scroll.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -13,14 +13,16 @@ use super::media::PreviewKind;
 use super::paint;
 use super::pdf;
 use super::view::{
-    cover_scale, fit_displayed_scale, next_page, page_can_next, page_can_prev, page_label,
-    pdf_chrome_visible, prev_page, zoom_in_from, zoom_out_from, zoom_request, MediaLayout,
+    self, cover_scale, fit_displayed_scale, lazy_range, next_page, offset_for_page, page_at_center,
+    page_can_next, page_can_prev, page_label, pdf_chrome_visible, pinch_apply, preserve_scroll,
+    prev_page, stack_fill_scale, stack_fit_scale, zoom_in_from, zoom_out_from, zoom_request,
+    MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
 };
 
 #[derive(Clone)]
 pub struct MediaView {
     pub root: gtk::Overlay,
-    picture: gtk::Picture,
+    pages_box: gtk::Box,
     scroll: gtk::ScrolledWindow,
     fit: gtk::ToggleButton,
     fill: gtk::ToggleButton,
@@ -36,21 +38,28 @@ pub struct MediaView {
     pages: Rc<Cell<u32>>,
     layout: Rc<Cell<MediaLayout>>,
     zoom: Rc<Cell<f64>>,
-    texture: Rc<RefCell<Option<gdk::Texture>>>,
+    pinch_base: Rc<Cell<f64>>,
+    pictures: Rc<RefCell<Vec<gtk::Picture>>>,
+    textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
+    gen: Rc<Cell<u32>>,
+    idle_queued: Rc<Cell<bool>>,
     syncing: Rc<Cell<bool>>,
 }
 
 impl MediaView {
     #[must_use]
     pub fn new() -> Self {
-        let picture = paint::media_picture();
+        let pages_box = gtk::Box::new(gtk::Orientation::Vertical, PAGE_GAP as i32);
+        pages_box.set_halign(gtk::Align::Center);
+        pages_box.set_hexpand(true);
+        pages_box.set_vexpand(false);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .overlay_scrolling(true)
             .hexpand(true)
             .vexpand(true)
-            .child(&picture)
+            .child(&pages_box)
             .build();
         let fit = chrome_toggle("zoom-fit-best-symbolic", "Fit to window", "Fit");
         let fill = chrome_toggle("view-fullscreen-symbolic", "Fill window", "Fill");
@@ -95,7 +104,7 @@ impl MediaView {
         root.add_overlay(&chrome);
         let view = Self {
             root,
-            picture,
+            pages_box,
             scroll,
             fit,
             fill,
@@ -111,7 +120,11 @@ impl MediaView {
             pages: Rc::new(Cell::new(0)),
             layout: Rc::new(Cell::new(MediaLayout::Fit)),
             zoom: Rc::new(Cell::new(1.0)),
-            texture: Rc::new(RefCell::new(None)),
+            pinch_base: Rc::new(Cell::new(1.0)),
+            pictures: Rc::new(RefCell::new(Vec::new())),
+            textures: Rc::new(RefCell::new(Vec::new())),
+            gen: Rc::new(Cell::new(0)),
+            idle_queued: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
         };
         view.bind();
@@ -127,7 +140,7 @@ impl MediaView {
                     return;
                 }
                 view.layout.set(MediaLayout::Fit);
-                view.apply_layout();
+                view.apply_layout(true);
             }
         ));
         self.fill.connect_clicked(clone!(
@@ -138,7 +151,7 @@ impl MediaView {
                     return;
                 }
                 view.layout.set(MediaLayout::Fill);
-                view.apply_layout();
+                view.apply_layout(true);
             }
         ));
         self.zoom_in.connect_clicked(clone!(
@@ -161,8 +174,8 @@ impl MediaView {
             self,
             move |_| view.turn_page(true)
         ));
-        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
-        scroll.connect_scroll(clone!(
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        wheel.connect_scroll(clone!(
             #[strong(rename_to = view)]
             self,
             move |ctl, _dx, dy| {
@@ -178,7 +191,35 @@ impl MediaView {
                 glib::Propagation::Stop
             }
         ));
-        self.scroll.add_controller(scroll);
+        self.scroll.add_controller(wheel);
+        let pinch = gtk::GestureZoom::new();
+        pinch.connect_begin(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, _| view.pinch_base.set(view.displayed_scale())
+        ));
+        pinch.connect_scale_changed(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, delta| {
+                let z = pinch_apply(view.pinch_base.get(), delta);
+                view.layout.set(MediaLayout::Zoom);
+                view.zoom.set(z);
+                view.apply_layout(false);
+            }
+        ));
+        pinch.connect_end(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_, _| {
+                let fit = view.fit_scale();
+                if view.zoom.get() <= fit + 0.001 {
+                    view.layout.set(MediaLayout::Fit);
+                    view.apply_layout(false);
+                }
+            }
+        ));
+        self.pages_box.add_controller(pinch);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(clone!(
             #[strong(rename_to = view)]
@@ -203,7 +244,7 @@ impl MediaView {
                     }
                     gdk::Key::_0 | gdk::Key::KP_0 => {
                         view.layout.set(MediaLayout::Fit);
-                        view.apply_layout();
+                        view.apply_layout(true);
                         glib::Propagation::Stop
                     }
                     _ => glib::Propagation::Proceed,
@@ -219,22 +260,27 @@ impl MediaView {
                 self,
                 move |_, _| {
                     if view.layout.get() != MediaLayout::Zoom {
-                        view.apply_layout();
+                        view.apply_layout(false);
                     }
                 }
             ),
         );
+        self.scroll.vadjustment().connect_value_changed(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_| view.on_scroll()
+        ));
     }
 
     pub fn clear(&self) {
+        self.gen.set(self.gen.get().wrapping_add(1));
         self.bytes.replace(None);
         self.kind.set(None);
         self.page.set(0);
         self.pages.set(0);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
-        self.texture.replace(None);
-        paint::clear_media_picture(&self.picture);
+        self.clear_pages();
         self.sync_chrome();
     }
 
@@ -244,21 +290,51 @@ impl MediaView {
         } else {
             1
         };
+        self.gen.set(self.gen.get().wrapping_add(1));
         self.bytes.replace(Some(bytes.to_vec()));
         self.kind.set(Some(kind));
         self.page.set(0);
         self.pages.set(pages);
         self.layout.set(MediaLayout::Fit);
         self.zoom.set(1.0);
-        if !self.reload_texture() {
+        self.build_pages(pages.max(1));
+        if !self.raster_page(0) {
             self.clear();
             return false;
         }
-        self.apply_layout();
+        self.apply_layout(true);
+        self.queue_neighbors();
         true
     }
 
-    fn reload_texture(&self) -> bool {
+    fn clear_pages(&self) {
+        while let Some(child) = self.pages_box.first_child() {
+            self.pages_box.remove(&child);
+        }
+        self.pictures.borrow_mut().clear();
+        self.textures.borrow_mut().clear();
+    }
+
+    fn build_pages(&self, count: u32) {
+        self.clear_pages();
+        let n = count.max(1) as usize;
+        let mut pictures = Vec::with_capacity(n);
+        let mut textures = Vec::with_capacity(n);
+        for _ in 0..n {
+            let picture = paint::media_picture();
+            picture.set_hexpand(false);
+            picture.set_vexpand(false);
+            picture.set_halign(gtk::Align::Center);
+            picture.set_valign(gtk::Align::Start);
+            self.pages_box.append(&picture);
+            pictures.push(picture);
+            textures.push(None);
+        }
+        self.pictures.replace(pictures);
+        self.textures.replace(textures);
+    }
+
+    fn raster_page(&self, index: u32) -> bool {
         let bytes = self.bytes.borrow();
         let Some(bytes) = bytes.as_deref() else {
             return false;
@@ -266,28 +342,82 @@ impl MediaView {
         let Some(kind) = self.kind.get() else {
             return false;
         };
+        let i = index as usize;
+        {
+            let textures = self.textures.borrow();
+            if textures.get(i).is_some_and(Option::is_some) {
+                return true;
+            }
+        }
         let texture = if kind == PreviewKind::Pdf {
-            pdf::page_texture(bytes, self.page.get())
+            pdf::page_texture(bytes, index)
         } else {
             paint::texture_from_media_bytes(kind, bytes)
         };
         let Some(texture) = texture else {
             return false;
         };
-        paint::set_media_texture(&self.picture, &texture);
-        self.texture.replace(Some(texture));
+        let pictures = self.pictures.borrow();
+        let Some(picture) = pictures.get(i) else {
+            return false;
+        };
+        paint::set_media_texture(picture, &texture);
+        if let Some(slot) = self.textures.borrow_mut().get_mut(i) {
+            *slot = Some(texture);
+        }
         true
     }
 
-    fn viewport(&self) -> (f64, f64) {
-        let w = f64::from(self.scroll.width().max(1));
-        let h = f64::from(self.scroll.height().max(1));
-        (w, h)
+    fn queue_neighbors(&self) {
+        if self.idle_queued.get() {
+            return;
+        }
+        self.idle_queued.set(true);
+        let gen = self.gen.get();
+        let current = self.page.get();
+        let count = self.pages.get();
+        let (lo, hi) = lazy_range(current, count, LAZY_PAGE_RADIUS);
+        let view = self.clone();
+        glib::idle_add_local(move || {
+            view.idle_queued.set(false);
+            if view.gen.get() != gen {
+                return glib::ControlFlow::Break;
+            }
+            for i in lo..hi {
+                if i == current {
+                    continue;
+                }
+                let _ = view.raster_page(i);
+            }
+            view.drop_far_pages(lo, hi);
+            view.apply_page_sizes();
+            glib::ControlFlow::Break
+        });
     }
 
-    fn tex_size(&self) -> Option<(f64, f64)> {
-        let tex = self.texture.borrow();
-        let tex = tex.as_ref()?;
+    fn drop_far_pages(&self, lo: u32, hi: u32) {
+        let pictures = self.pictures.borrow();
+        let mut textures = self.textures.borrow_mut();
+        for (i, slot) in textures.iter_mut().enumerate() {
+            let idx = i as u32;
+            if (idx < lo || idx >= hi) && slot.take().is_some() {
+                if let Some(picture) = pictures.get(i) {
+                    paint::clear_media_picture(picture);
+                }
+            }
+        }
+    }
+
+    fn viewport(&self) -> (f64, f64) {
+        (
+            f64::from(self.scroll.width().max(1)),
+            f64::from(self.scroll.height().max(1)),
+        )
+    }
+
+    fn first_tex_size(&self) -> Option<(f64, f64)> {
+        let textures = self.textures.borrow();
+        let tex = textures.iter().flatten().next()?;
         let w = f64::from(tex.intrinsic_width());
         let h = f64::from(tex.intrinsic_height());
         if w <= 0.0 || h <= 0.0 {
@@ -297,13 +427,63 @@ impl MediaView {
         }
     }
 
+    fn tex_size_at(&self, index: usize) -> Option<(f64, f64)> {
+        let textures = self.textures.borrow();
+        let tex = textures.get(index)?.as_ref()?;
+        let w = f64::from(tex.intrinsic_width());
+        let h = f64::from(tex.intrinsic_height());
+        if w <= 0.0 || h <= 0.0 {
+            None
+        } else {
+            Some((w, h))
+        }
+    }
+
+    fn is_pdf_stack(&self) -> bool {
+        self.kind.get() == Some(PreviewKind::Pdf) && self.pages.get() > 1
+    }
+
+    fn fit_scale(&self) -> f64 {
+        let Some((tw, th)) = self.first_tex_size() else {
+            return 1.0;
+        };
+        let (vw, vh) = self.viewport();
+        if self.is_pdf_stack() {
+            stack_fit_scale(tw, vw)
+        } else {
+            fit_displayed_scale(tw, th, vw, vh)
+        }
+    }
+
+    fn displayed_scale(&self) -> f64 {
+        match self.layout.get() {
+            MediaLayout::Fit => self.fit_scale(),
+            MediaLayout::Fill => {
+                let Some((tw, th)) = self.first_tex_size() else {
+                    return 1.0;
+                };
+                let (vw, vh) = self.viewport();
+                if self.is_pdf_stack() {
+                    stack_fill_scale(tw, vw)
+                } else {
+                    cover_scale(tw, th, vw, vh)
+                }
+            }
+            MediaLayout::Zoom => self.zoom.get(),
+        }
+    }
+
     fn nudge_zoom(&self, zoom_in: bool) {
-        let Some((tw, th)) = self.tex_size() else {
+        let Some((tw, th)) = self.first_tex_size() else {
             return;
         };
         let (vw, vh) = self.viewport();
-        let fit = fit_displayed_scale(tw, th, vw, vh);
-        let fill = cover_scale(tw, th, vw, vh);
+        let fit = self.fit_scale();
+        let fill = if self.is_pdf_stack() {
+            stack_fill_scale(tw, vw)
+        } else {
+            cover_scale(tw, th, vw, vh)
+        };
         let (layout, zoom) = if zoom_in {
             zoom_in_from(self.layout.get(), self.zoom.get(), fit, fill)
         } else {
@@ -311,7 +491,7 @@ impl MediaView {
         };
         self.layout.set(layout);
         self.zoom.set(zoom);
-        self.apply_layout();
+        self.apply_layout(false);
     }
 
     fn turn_page(&self, forward: bool) {
@@ -326,47 +506,132 @@ impl MediaView {
             return;
         }
         self.page.set(next);
-        if self.reload_texture() {
-            self.apply_layout();
+        let _ = self.raster_page(next);
+        self.scroll_to_page(next);
+        self.queue_neighbors();
+        self.sync_chrome();
+    }
+
+    fn scroll_to_page(&self, index: u32) {
+        let heights = self.page_heights();
+        let y = offset_for_page(index, &heights, PAGE_GAP);
+        self.scroll.vadjustment().set_value(y);
+    }
+
+    fn page_heights(&self) -> Vec<f64> {
+        let n = self.pictures.borrow().len();
+        let mut out = Vec::with_capacity(n);
+        let fallback = self
+            .first_tex_size()
+            .map(|(tw, th)| {
+                let scale = self.page_scale(tw, th);
+                th * scale
+            })
+            .unwrap_or(1.0);
+        for i in 0..n {
+            let h = self
+                .tex_size_at(i)
+                .map(|(tw, th)| th * self.page_scale(tw, th))
+                .unwrap_or(fallback);
+            out.push(h.max(1.0));
+        }
+        out
+    }
+
+    fn page_scale(&self, tw: f64, th: f64) -> f64 {
+        let (vw, vh) = self.viewport();
+        match self.layout.get() {
+            MediaLayout::Fit if self.is_pdf_stack() => stack_fit_scale(tw, vw),
+            MediaLayout::Fit => fit_displayed_scale(tw, th, vw, vh),
+            MediaLayout::Fill if self.is_pdf_stack() => stack_fill_scale(tw, vw),
+            MediaLayout::Fill => cover_scale(tw, th, vw, vh),
+            MediaLayout::Zoom => view::clamp_zoom(self.zoom.get()),
         }
     }
 
-    fn apply_layout(&self) {
+    fn on_scroll(&self) {
+        if !self.is_pdf_stack() || self.syncing.get() {
+            return;
+        }
+        let heights = self.page_heights();
+        let adj = self.scroll.vadjustment();
+        let next = page_at_center(adj.value(), adj.page_size(), &heights, PAGE_GAP);
+        if next != self.page.get() {
+            self.page.set(next);
+            let _ = self.raster_page(next);
+            self.queue_neighbors();
+            self.sync_chrome();
+        }
+    }
+
+    fn apply_layout(&self, reset_scroll: bool) {
         self.syncing.set(true);
-        match self.layout.get() {
-            MediaLayout::Fit => {
-                self.picture.set_can_shrink(true);
-                self.picture.set_content_fit(gtk::ContentFit::ScaleDown);
-                self.picture.set_hexpand(true);
-                self.picture.set_vexpand(true);
-                self.picture.set_halign(gtk::Align::Center);
-                self.picture.set_valign(gtk::Align::Center);
-                self.picture.set_size_request(-1, -1);
-            }
-            MediaLayout::Fill => {
-                self.picture.set_can_shrink(true);
-                self.picture.set_content_fit(gtk::ContentFit::Cover);
-                self.picture.set_hexpand(true);
-                self.picture.set_vexpand(true);
-                self.picture.set_halign(gtk::Align::Fill);
-                self.picture.set_valign(gtk::Align::Fill);
-                self.picture.set_size_request(-1, -1);
-            }
-            MediaLayout::Zoom => {
-                if let Some((tw, th)) = self.tex_size() {
-                    let (w, h) = zoom_request(tw, th, self.zoom.get());
-                    self.picture.set_can_shrink(false);
-                    self.picture.set_content_fit(gtk::ContentFit::Fill);
-                    self.picture.set_hexpand(false);
-                    self.picture.set_vexpand(false);
-                    self.picture.set_halign(gtk::Align::Center);
-                    self.picture.set_valign(gtk::Align::Start);
-                    self.picture.set_size_request(w, h);
-                }
-            }
+        let adj = self.scroll.vadjustment();
+        let old_value = adj.value();
+        let old_upper = adj.upper();
+        let old_page = adj.page_size();
+        self.pages_box.set_vexpand(!self.is_pdf_stack());
+        self.apply_page_sizes();
+        if reset_scroll {
+            adj.set_value(offset_for_page(
+                self.page.get(),
+                &self.page_heights(),
+                PAGE_GAP,
+            ));
+        } else {
+            let new_upper = adj.upper();
+            let new_page = adj.page_size();
+            adj.set_value(preserve_scroll(
+                old_value, old_upper, old_page, new_upper, new_page,
+            ));
         }
         self.sync_chrome();
         self.syncing.set(false);
+    }
+
+    fn apply_page_sizes(&self) {
+        let pictures = self.pictures.borrow();
+        let n = pictures.len();
+        let stacked = self.is_pdf_stack();
+        for i in 0..n {
+            let Some(picture) = pictures.get(i) else {
+                continue;
+            };
+            let Some((tw, th)) = self.tex_size_at(i).or_else(|| self.first_tex_size()) else {
+                continue;
+            };
+            let scale = self.page_scale(tw, th);
+            match self.layout.get() {
+                MediaLayout::Fit if !stacked => {
+                    picture.set_can_shrink(true);
+                    picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                    picture.set_hexpand(true);
+                    picture.set_vexpand(true);
+                    picture.set_halign(gtk::Align::Center);
+                    picture.set_valign(gtk::Align::Center);
+                    picture.set_size_request(-1, -1);
+                }
+                MediaLayout::Fill if !stacked => {
+                    picture.set_can_shrink(true);
+                    picture.set_content_fit(gtk::ContentFit::Cover);
+                    picture.set_hexpand(true);
+                    picture.set_vexpand(true);
+                    picture.set_halign(gtk::Align::Fill);
+                    picture.set_valign(gtk::Align::Fill);
+                    picture.set_size_request(-1, -1);
+                }
+                _ => {
+                    let (w, h) = zoom_request(tw, th, scale);
+                    picture.set_can_shrink(false);
+                    picture.set_content_fit(gtk::ContentFit::Fill);
+                    picture.set_hexpand(false);
+                    picture.set_vexpand(false);
+                    picture.set_halign(gtk::Align::Center);
+                    picture.set_valign(gtk::Align::Start);
+                    picture.set_size_request(w, h);
+                }
+            }
+        }
     }
 
     fn sync_chrome(&self) {
@@ -381,7 +646,7 @@ impl MediaView {
         self.page_label.set_label(&page_label(index, pages));
         self.page_prev.set_sensitive(page_can_prev(index));
         self.page_next.set_sensitive(page_can_next(index, pages));
-        let has = self.texture.borrow().is_some();
+        let has = self.textures.borrow().iter().any(Option::is_some);
         self.fit.set_sensitive(has);
         self.fill.set_sensitive(has);
         self.zoom_in.set_sensitive(has);

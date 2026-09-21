@@ -16,6 +16,10 @@ pub enum MediaLayout {
 pub const ZOOM_MIN: f64 = 0.25;
 pub const ZOOM_MAX: f64 = 8.0;
 pub const ZOOM_STEP: f64 = 1.25;
+/// Gap between stacked PDF pages (px).
+pub const PAGE_GAP: f64 = 12.0;
+/// Raster this many pages on each side of the current page.
+pub const LAZY_PAGE_RADIUS: u32 = 2;
 
 #[must_use]
 pub fn clamp_zoom(zoom: f64) -> f64 {
@@ -142,6 +146,104 @@ pub fn zoom_out_from(layout: MediaLayout, zoom: f64, fit_scale: f64) -> (MediaLa
             }
         }
     }
+}
+
+/// Pinch: `base_zoom * scale_delta` (GTK GestureZoom).
+#[must_use]
+pub fn pinch_apply(base_zoom: f64, scale_delta: f64) -> f64 {
+    if !scale_delta.is_finite() || scale_delta <= 0.0 {
+        return clamp_zoom(base_zoom);
+    }
+    clamp_zoom(clamp_zoom(base_zoom) * scale_delta)
+}
+
+/// PDF stack Fit: page width ≤ viewport, no upscale.
+#[must_use]
+pub fn stack_fit_scale(tex_w: f64, view_w: f64) -> f64 {
+    if tex_w <= 0.0 || view_w <= 0.0 {
+        return 1.0;
+    }
+    let scale = view_w / tex_w;
+    if scale.is_finite() && scale > 0.0 {
+        scale.min(1.0)
+    } else {
+        1.0
+    }
+}
+
+/// PDF stack Fill: page width equals viewport (may upscale).
+#[must_use]
+pub fn stack_fill_scale(tex_w: f64, view_w: f64) -> f64 {
+    if tex_w <= 0.0 || view_w <= 0.0 {
+        return 1.0;
+    }
+    let scale = view_w / tex_w;
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// Inclusive start, exclusive end.
+#[must_use]
+pub fn lazy_range(current: u32, count: u32, radius: u32) -> (u32, u32) {
+    if count == 0 {
+        return (0, 0);
+    }
+    let start = current.saturating_sub(radius);
+    let end = current.saturating_add(radius).saturating_add(1).min(count);
+    (start, end)
+}
+
+#[must_use]
+pub fn offset_for_page(index: u32, heights: &[f64], gap: f64) -> f64 {
+    let mut y = 0.0;
+    let n = index as usize;
+    for (i, h) in heights.iter().enumerate() {
+        if i >= n {
+            break;
+        }
+        y += h.max(0.0) + gap.max(0.0);
+    }
+    y
+}
+
+/// Page whose vertical span contains the viewport center.
+#[must_use]
+pub fn page_at_center(scroll_y: f64, view_h: f64, heights: &[f64], gap: f64) -> u32 {
+    if heights.is_empty() {
+        return 0;
+    }
+    let center = scroll_y.max(0.0) + (view_h.max(0.0) * 0.5);
+    let mut y = 0.0;
+    let last = heights.len() - 1;
+    for (i, h) in heights.iter().enumerate() {
+        let bottom = y + h.max(0.0);
+        if center < bottom || i == last {
+            return i as u32;
+        }
+        y = bottom + gap.max(0.0);
+    }
+    last as u32
+}
+
+#[must_use]
+pub fn preserve_scroll(
+    value: f64,
+    upper: f64,
+    page_size: f64,
+    new_upper: f64,
+    new_page: f64,
+) -> f64 {
+    let span = (upper - page_size).max(0.0);
+    let frac = if span <= 0.0 {
+        0.0
+    } else {
+        (value / span).clamp(0.0, 1.0)
+    };
+    let new_span = (new_upper - new_page).max(0.0);
+    frac * new_span
 }
 
 #[must_use]

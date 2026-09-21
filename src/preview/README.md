@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.9"
+version: "1.0.10"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-20"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom and PDF Previous/Next live in `media_view.rs` (layout math in `view.rs`).
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`).
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
@@ -31,9 +31,9 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`) |
 | `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
-| `view.rs` | GTK-free Fit/Fill/Zoom scales and PDF page index |
+| `view.rs` | GTK-free Fit/Fill/Zoom scales, pinch, stacked PDF page offsets |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
-| `media_view.rs` | GTK media page chrome (Fit/Fill/Zoom, PDF Previous/Next) |
+| `media_view.rs` | GTK media page chrome (Fit/Fill/Zoom, pinch, stacked PDF scroll) |
 | `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`) |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed) |

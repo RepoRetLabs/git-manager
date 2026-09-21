@@ -54,3 +54,27 @@ fn t4_zoom_in_out_from_fit() {
     assert_eq!(layout, MediaLayout::Zoom);
     assert!(z > 1.0);
 }
+
+#[test]
+fn t5_pinch_and_stack_scroll() {
+    assert!((pinch_apply(1.0, 2.0) - 2.0).abs() < 1e-9);
+    assert_eq!(pinch_apply(1.0, 0.0), 1.0);
+    assert_eq!(pinch_apply(1.0, f64::NAN), 1.0);
+    assert_eq!(pinch_apply(8.0, 2.0), ZOOM_MAX);
+    assert_eq!(stack_fit_scale(200.0, 100.0), 0.5);
+    assert_eq!(stack_fit_scale(50.0, 100.0), 1.0);
+    assert_eq!(stack_fill_scale(50.0, 100.0), 2.0);
+    assert_eq!(lazy_range(0, 10, 2), (0, 3));
+    assert_eq!(lazy_range(5, 10, 2), (3, 8));
+    assert_eq!(lazy_range(9, 10, 2), (7, 10));
+    assert_eq!(lazy_range(0, 0, 2), (0, 0));
+    let heights = [100.0, 100.0, 100.0];
+    assert_eq!(offset_for_page(0, &heights, 10.0), 0.0);
+    assert_eq!(offset_for_page(1, &heights, 10.0), 110.0);
+    assert_eq!(offset_for_page(2, &heights, 10.0), 220.0);
+    assert_eq!(page_at_center(0.0, 100.0, &heights, 10.0), 0);
+    assert_eq!(page_at_center(110.0, 100.0, &heights, 10.0), 1);
+    assert_eq!(page_at_center(250.0, 80.0, &heights, 10.0), 2);
+    assert_eq!(preserve_scroll(50.0, 200.0, 100.0, 400.0, 100.0), 150.0);
+    assert_eq!(preserve_scroll(0.0, 100.0, 100.0, 400.0, 100.0), 0.0);
+}
