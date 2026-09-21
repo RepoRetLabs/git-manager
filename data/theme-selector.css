@@ -779,6 +779,21 @@ list.repo-tree.files-drop-target {
   background-color: alpha(@accent_bg_color, 0.12);
 }
 
+.media-chrome {
+  margin: 8px;
+}
+
+.media-chrome-bar {
+  background-color: alpha(@window_bg_color, 0.92);
+  border-radius: 999px;
+  padding: 4px 8px;
+}
+
+.media-page-label {
+  min-width: 4em;
+  padding: 0 6px;
+}
+
 /* Same size/weight as expander subtitle (short id · author · time). */
 .boxed-list > row.expander list > row.commit-message-row {
   background-color: @view_bg_color;

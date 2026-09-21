@@ -13,6 +13,7 @@ use crate::editor;
 use crate::git::{self, CommitInfo, CommitWalkPage, FileSides};
 use crate::github::{self};
 use crate::pane::ToolsPaneMode;
+use crate::preview::media_view::MediaView;
 use crate::preview_view::PreviewDiffView;
 use crate::slide::PreviewSlideLayout;
 use crate::workdir;
@@ -35,7 +36,7 @@ pub(crate) struct PreviewPane {
     pub(crate) before_view: PreviewDiffView,
     pub(crate) after_view: PreviewDiffView,
     pub(crate) binary: adw::StatusPage,
-    pub(crate) media_picture: gtk::Picture,
+    pub(crate) media: MediaView,
     pub(crate) align: Rc<PreviewAlign>,
     pub(crate) opened_repo: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) open_button: gtk::Button,

@@ -1,0 +1,56 @@
+use super::*;
+use crate::preview::media::PreviewKind;
+
+#[test]
+fn t1_zoom_clamps_and_steps() {
+    assert_eq!(clamp_zoom(1.0), 1.0);
+    assert_eq!(clamp_zoom(0.0), ZOOM_MIN);
+    assert_eq!(clamp_zoom(f64::NAN), 1.0);
+    assert_eq!(clamp_zoom(100.0), ZOOM_MAX);
+    assert!((zoom_in(1.0) - ZOOM_STEP).abs() < 1e-9);
+    assert!((zoom_out(ZOOM_STEP) - 1.0).abs() < 1e-9);
+    assert_eq!(zoom_out(ZOOM_MIN), ZOOM_MIN);
+    assert_eq!(zoom_in(ZOOM_MAX), ZOOM_MAX);
+}
+
+#[test]
+fn t2_page_index_and_chrome() {
+    assert_eq!(clamp_page(0, 0), 0);
+    assert_eq!(clamp_page(9, 3), 2);
+    assert!(!page_can_prev(0));
+    assert!(page_can_prev(1));
+    assert!(!page_can_next(0, 1));
+    assert!(page_can_next(0, 2));
+    assert!(!page_can_next(1, 2));
+    assert_eq!(prev_page(0), 0);
+    assert_eq!(prev_page(2), 1);
+    assert_eq!(next_page(0, 3), 1);
+    assert_eq!(next_page(2, 3), 2);
+    assert!(!pdf_chrome_visible(PreviewKind::Raster, 8));
+    assert!(!pdf_chrome_visible(PreviewKind::Pdf, 1));
+    assert!(pdf_chrome_visible(PreviewKind::Pdf, 2));
+    assert_eq!(page_label(0, 4), "1 / 4");
+    assert_eq!(page_label(0, 0), "0 / 0");
+}
+
+#[test]
+fn t3_fit_fill_scales() {
+    assert!((contain_scale(200.0, 100.0, 100.0, 100.0) - 0.5).abs() < 1e-9);
+    assert!((cover_scale(200.0, 100.0, 100.0, 100.0) - 1.0).abs() < 1e-9);
+    assert_eq!(fit_displayed_scale(50.0, 50.0, 200.0, 200.0), 1.0);
+    assert!((fit_displayed_scale(400.0, 200.0, 200.0, 200.0) - 0.5).abs() < 1e-9);
+    assert_eq!(contain_scale(0.0, 10.0, 10.0, 10.0), 1.0);
+    assert_eq!(zoom_request(100.0, 50.0, 2.0), (200, 100));
+}
+
+#[test]
+fn t4_zoom_in_out_from_fit() {
+    let (layout, z) = zoom_in_from(MediaLayout::Fit, 1.0, 0.5, 1.0);
+    assert_eq!(layout, MediaLayout::Zoom);
+    assert!((z - 0.5 * ZOOM_STEP).abs() < 1e-9);
+    let (layout, _) = zoom_out_from(MediaLayout::Zoom, 0.5 * ZOOM_STEP, 0.5);
+    assert_eq!(layout, MediaLayout::Fit);
+    let (layout, z) = zoom_out_from(MediaLayout::Zoom, 2.0, 0.5);
+    assert_eq!(layout, MediaLayout::Zoom);
+    assert!(z > 1.0);
+}

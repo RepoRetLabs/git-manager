@@ -20,7 +20,6 @@ use crate::editor;
 use crate::git::{self, AlignKind, FileSides};
 use crate::pane::{self};
 use crate::preview::media;
-use crate::preview::paint;
 use crate::preview_view::{PreviewDiffView, HUNK_RULE_PX};
 use crate::settings::{KEY_LINE_CHANGE_ONLY, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
@@ -39,7 +38,7 @@ impl PreviewPane {
         }
         self.before_buf.set_text("");
         self.after_buf.set_text("");
-        paint::clear_media_picture(&self.media_picture);
+        self.media.clear();
         self.current_path.borrow_mut().take();
         self.last_sides.borrow_mut().take();
         self.open_button.set_sensitive(false);
@@ -54,7 +53,7 @@ impl PreviewPane {
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
-        paint::clear_media_picture(&self.media_picture);
+        self.media.clear();
         self.binary
             .set_description(Some(&format!("{path} is binary and is not shown as text.")));
         self.stack.set_visible_child_name("binary");
@@ -134,13 +133,12 @@ impl PreviewPane {
                 _ => return false,
             }
         };
-        let Some(texture) = paint::texture_from_media_bytes(kind, &bytes) else {
+        if !self.media.show(kind, &bytes) {
             return false;
-        };
+        }
         self.clear_hunk_chrome();
         self.before_buf.set_text("");
         self.after_buf.set_text("");
-        paint::set_media_texture(&self.media_picture, &texture);
         self.stack.set_visible_child_name("media");
         true
     }
@@ -840,21 +838,13 @@ pub(crate) fn build_preview_pane(
         .description("This path is binary and is not shown as text.")
         .icon_name("folder-documents-symbolic")
         .build();
-    let media_picture = paint::media_picture();
-    let media_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .overlay_scrolling(true)
-        .hexpand(true)
-        .vexpand(true)
-        .child(&media_picture)
-        .build();
+    let media = crate::preview::media_view::MediaView::new();
     let empty_slide = PreviewSlideLayout::inset();
     let binary_slide = PreviewSlideLayout::inset();
     let media_slide = PreviewSlideLayout::inset();
     let empty_clip = wrap_preview_idle(&empty, &empty_slide);
     let binary_clip = wrap_preview_idle(&binary, &binary_slide);
-    let media_clip = wrap_preview_idle(&media_scroll, &media_slide);
+    let media_clip = wrap_preview_idle(&media.root, &media_slide);
 
     let stack = gtk::Stack::new();
     stack.add_named(&empty_clip, Some("none"));
@@ -873,7 +863,7 @@ pub(crate) fn build_preview_pane(
         before_view,
         after_view,
         binary,
-        media_picture,
+        media,
         align,
         opened_repo,
         open_button,

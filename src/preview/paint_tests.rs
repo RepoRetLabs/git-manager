@@ -135,6 +135,8 @@ fn t15_svg_external_and_caps_fail_closed() {
     assert!(PDF.contains("PDF_BYTES_MAX"));
     assert!(PDF.contains("pdf_page_pixel_size"));
     assert!(PDF.contains("PDF_PREVIEW_PAGES"));
+    assert!(PDF.contains("fn page_texture"));
+    assert!(PDF.contains("fn page_count"));
 }
 
 #[test]

@@ -231,7 +231,12 @@ fn t14_raster_opens_media_not_binary_copy() {
     let paint_body = &WINDOW[paint..paint + 1600];
     assert!(paint_body.contains("preview_kind"));
     assert!(paint_body.contains("show_media"));
-    assert!(EDITOR.contains("pages.add_named(&media_scroll, Some(\"media\"))"));
+    assert!(EDITOR.contains("pages.add_named(&media.root, Some(\"media\"))"));
+    const VIEW: &str = include_str!("media_view.rs");
+    assert!(VIEW.contains("MediaLayout::Fit"));
+    assert!(VIEW.contains("MediaLayout::Fill"));
+    assert!(VIEW.contains("turn_page"));
+    assert!(VIEW.contains("nudge_zoom"));
     let show = EDITOR.find("pub(crate) fn show_media").expect("show_media");
     let show_body = &EDITOR[show..show + 1200];
     assert!(show_body.contains("set_visible_child_name(\"media\")"));
