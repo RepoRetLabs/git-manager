@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.274.0"
+version: "1.275.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-20"
+last_updated: "2026-09-21"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-20  
-**Primary program:** none  
+**Updated:** 2026-09-21  
+**Primary program:** files-ux-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,29 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — files-ux-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Path done-dot on the path-text baseline; Files drag hover/expand/marker and OS Paste; markdown Preview titled images; Tools-open covering Preview |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) only if jail/paste trust copy changes |
+| **Optional annex** | [docs/plan/files-ux-v1](./plan/files-ux-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + OOO | `done` | — | Parent fills SHA on this commit |
+| S1 | Path done-dot on the path-text baseline | `active` | — | End + valign Center; Item 1 |
+| S2 | Markdown Preview titled images | `open` | — | `![alt](src "title")`; Issue 1 |
+| S3 | Tools-open markdown displays Preview | `open` | — | Store Split; show Viewer; Issue 2 |
+| S4 | Files OS Paste menu + empty dest root | `open` | — | Enable OS clipboard; deselect → root; Item 3 |
+| S5 | Files drag hover, 1 s expand, placement marker | `open` | — | After S4 dest helpers; Item 2 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-21 Registered **files-ux-v1**. S0 annex; S1 active.
 - 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
