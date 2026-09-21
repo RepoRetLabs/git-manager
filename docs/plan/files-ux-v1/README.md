@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v1 — program annex"
 description: Owns the open files-ux-v1 annex (path done-dot baseline, Files drag/paste, markdown Preview images, Tools-open covering Preview). Linked from the workboard Optional annex field.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-09-21"
 |-------|--------|
 | **Program id** | `files-ux-v1` |
 | **Status** | `active` |
-| **Next phase** | S1 — path done-dot on the path-text baseline |
+| **Next phase** | S2 — Markdown Preview titled images |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) only if jail/paste trust copy changes |
 
 ## Contents of this annex

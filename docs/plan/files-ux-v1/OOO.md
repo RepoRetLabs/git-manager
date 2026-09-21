@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v1 — order of operations"
 description: Owns goals, locked chrome and paste/drag models, QA contracts, and phased order of operations for path done-dot baseline, Files drag/paste, markdown Preview images, and Tools-open covering Preview.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -275,6 +275,28 @@ Fill **only** the `active` phase (and the next `open` needed to start it) before
 | **Allow** | `src/app/window/mod.rs`, `src/app/window/picker_size.rs`, `src/app/window/README.md`, `src/tools/process.rs`, `src/tools/README.md`, `data/theme-selector.css` (only if needed), `CLI-GUIDE.md`, `CHANGELOG.md` |
 | **Deny** | `files_tree.rs`, markdown, Tools overlay geometry, `certification/`, `.git-mgr/`, board (parent updates SHA) |
 | **Exit** | Dot is End + Center; tests; `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit`; L4 Unreleased; catalogs if Function cells change. Child returns files + gates; does not edit the workboard. |
+
+### S2
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `MdInline::Image { src, alt }` from pulldown `dest_url`. `resolve_md_image` + jailed capped bytes + `texture_from_media_bytes`. Tests cover `./a.png` without a title. Picture uses `ContentFit::ScaleDown` and hexpand with no height request. |
+| **Issue** | `![Sample](./IMAGE_1.jpg "Sample diagram")` does not display in Preview. |
+| **Fix** | Pin dest vs title in parse; resolve/jail the dest only; paint a non-zero-height paintable from jailed bytes. Remote/`file:`/`data:`/HTML `<img>` stay omitted. |
+| **Allow** | `src/preview/markdown.rs`, `src/preview/markdown_tests.rs`, `src/preview/README.md`, `src/worktree/md_preview.rs`, `src/worktree/README.md`, `CLI-GUIDE.md`, `CHANGELOG.md` |
+| **Deny** | Files tree, path overlay, Tools maximize, WebKit, `certification/`, `.git-mgr/`, workboard |
+| **Exit** | Titled image paints; tests; declared Rust gates; L4 Fixed. Child does not edit the workboard. |
+
+### S3
+
+| Field | Value |
+|-------|--------|
+| **Current state** | `md_open_covers_as_preview` + `apply_markdown_tools_preview` store Split and `set_covering_split_view(Preview)`. Wired from `show_file` and `present_worktree_file`. User still sees Split while Tools (Ctrl+]) is open. |
+| **Issue** | Clicking a markdown file with Tools open shows Split instead of Preview-only. |
+| **Fix** | Display covering Preview on tree-open while `tools_overlay`; keep stored Split; uncover restores Split. Do not show Editor beside Viewer while Tools covers. |
+| **Allow** | `src/worktree/editor.rs`, `src/worktree/md_split.rs`, `src/worktree/README.md`, `src/app/window/files_tree.rs` (cover call sites only), `src/preview/markdown_tests.rs` (oracles), `src/tools/pane_tests.rs` if WINDOW_ORACLE already names covering, `CLI-GUIDE.md`, `CHANGELOG.md` |
+| **Deny** | DnD/paste, path overlay, WebKit, `certification/`, `.git-mgr/`, workboard |
+| **Exit** | Tools-open markdown displays Preview; tests; declared Rust gates; L4. Child does not edit the workboard. |
 
 ---
 
