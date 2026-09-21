@@ -564,6 +564,93 @@ pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {
     }
 }
 
+/// Clipboard / drop MIME Nautilus uses when `GdkFileList` is absent.
+pub const URI_LIST_MIME: &str = "text/uri-list";
+
+/// CSS class on the Files list host while a file drop is over it.
+pub const FILES_DROP_TARGET_CLASS: &str = "files-drop-target";
+
+/// Primary click on the Files list deselects only when it did not hit a row.
+#[must_use]
+pub fn tree_empty_list_deselects(hit_row: bool) -> bool {
+    !hit_row
+}
+
+/// Local `file:` paths from a `text/uri-list` body. Comments, blanks, and
+/// non-file URIs are skipped.
+#[must_use]
+pub fn paths_from_uri_list(text: &str) -> Vec<PathBuf> {
+    text.lines().filter_map(file_uri_list_line).collect()
+}
+
+fn file_uri_list_line(line: &str) -> Option<PathBuf> {
+    let line = line.trim().trim_end_matches('\r').trim();
+    if line.is_empty() || line.starts_with('#') {
+        return None;
+    }
+    file_uri_to_path(line)
+}
+
+fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
+    let uri = uri.split_once('#').map_or(uri, |(head, _)| head);
+    let uri = uri.split_once('?').map_or(uri, |(head, _)| head);
+    let rest = uri.strip_prefix("file:")?;
+    let path = file_uri_path(rest)?;
+    let decoded = percent_decode_path(path)?;
+    if !decoded.starts_with('/') {
+        return None;
+    }
+    Some(PathBuf::from(decoded))
+}
+
+fn file_uri_path(rest: &str) -> Option<&str> {
+    if let Some(after) = rest.strip_prefix("//") {
+        if after.starts_with('/') {
+            return Some(after);
+        }
+        let local = after.strip_prefix("localhost")?;
+        if local.starts_with('/') {
+            Some(local)
+        } else {
+            None
+        }
+    } else if rest.starts_with('/') {
+        Some(rest)
+    } else {
+        None
+    }
+}
+
+fn percent_decode_path(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = hex_nibble(bytes[i + 1])?;
+            let lo = hex_nibble(bytes[i + 2])?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EditKey {
     C,

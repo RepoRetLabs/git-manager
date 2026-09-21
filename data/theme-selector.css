@@ -772,6 +772,13 @@ list.repo-tree > row.commit-file.selected .commit-file-name {
   color: @accent_fg_color;
 }
 
+/* Files drop: wrap the full list allocation (not the half-height system outline). */
+list.repo-tree.files-drop-target {
+  outline: 2px solid @accent_bg_color;
+  outline-offset: -2px;
+  background-color: alpha(@accent_bg_color, 0.12);
+}
+
 /* Same size/weight as expander subtitle (short id · author · time). */
 .boxed-list > row.expander list > row.commit-message-row {
   background-color: @view_bg_color;

@@ -346,6 +346,123 @@ fn t10_paste_external_jails_symlink_dest() {
 }
 
 #[test]
+fn t17_paths_from_uri_list_skips_non_file_and_copies_dirs() {
+    let tmp = tree();
+    let outside = tempfile::tempdir().expect("out");
+    fs::create_dir_all(outside.path().join("folder/sub")).expect("dir");
+    fs::write(outside.path().join("folder/a.txt"), "a\n").expect("a");
+    fs::write(outside.path().join("folder/sub/b.txt"), "b\n").expect("b");
+    let dest = paste_external(
+        tmp.path(),
+        Path::new(""),
+        &outside.path().join("folder"),
+        "folder",
+    )
+    .expect("paste dir");
+    assert_eq!(dest, PathBuf::from("folder"));
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("folder/a.txt")).expect("a"),
+        "a\n"
+    );
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("folder/sub/b.txt")).expect("b"),
+        "b\n"
+    );
+    let spaced = outside.path().join("my file.txt");
+    fs::write(&spaced, "s\n").expect("space");
+    let spaced_uri = spaced.to_string_lossy().replace(' ', "%20");
+    let list = format!(
+        "# comment\r\nfile://{spaced_uri}\r\nhttps://example.com/x\r\nfile://localhost{}\r\nmailto:a@b.c\r\n",
+        outside.path().join("folder").to_string_lossy()
+    );
+    let paths = paths_from_uri_list(&list);
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths[0], spaced);
+    assert_eq!(paths[1], outside.path().join("folder"));
+    assert!(paths_from_uri_list("file://host.example/tmp/x\n").is_empty());
+    assert!(paths_from_uri_list("").is_empty());
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let paste = WINDOW.find("fn tree_paste").expect("tree_paste");
+    let paste_end = WINDOW[paste..]
+        .find("fn prompt_tree_rename")
+        .expect("prompt_tree_rename");
+    let paste_body = &WINDOW[paste..paste + paste_end];
+    assert!(paste_body.contains("FileList"));
+    assert!(paste_body.contains("URI_LIST_MIME"));
+    assert!(paste_body.contains("paths_from_uri_list"));
+    assert!(paste_body.contains("paste_external"));
+    assert!(paste_body.contains("paste_gio_files"));
+    let drop = WINDOW.find("DropTarget::new").expect("DropTarget");
+    let drop_end = WINDOW[drop..]
+        .find("fn wire_tree_context_menu")
+        .expect("wire_tree_context_menu after drop");
+    let drop_body = &WINDOW[drop..drop + drop_end];
+    assert!(drop_body.contains("FileList::static_type()"));
+    assert!(drop_body.contains("URI_LIST_MIME"));
+    assert!(drop_body.contains("paste_drop_value"));
+}
+
+#[test]
+fn t19_empty_files_list_click_deselects_without_row() {
+    assert!(tree_empty_list_deselects(false));
+    assert!(!tree_empty_list_deselects(true));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW.find("fn wire_repo_tree").expect("wire_repo_tree");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("fn wire_tree_context_menu")
+        .expect("wire_tree_context_menu");
+    let body = &rest[..end];
+    assert!(body.contains("tree_empty_list_deselects"));
+    assert!(body.contains("deselect_tree_editor"));
+    assert!(body.contains("widget_is_list_row"));
+    assert!(body.contains("GestureClick"));
+    assert!(body.contains("files.add_controller(empty)"));
+    assert!(!body.contains("win.paste"));
+    let row = WINDOW.find("fn append_tree_row").expect("append_tree_row");
+    let row_end = WINDOW[row..]
+        .find("fn highlight_tree_place")
+        .expect("highlight_tree_place");
+    let row_body = &WINDOW[row..row + row_end];
+    assert!(row_body.contains("on_tree_row_click"));
+    assert!(!row_body.contains("deselect_tree_editor"));
+}
+
+#[test]
+fn t20_files_drop_highlight_wraps_list_host() {
+    assert_eq!(FILES_DROP_TARGET_CLASS, "files-drop-target");
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW.find("fn wire_repo_tree").expect("wire_repo_tree");
+    let rest = &WINDOW[start..];
+    let end = rest
+        .find("fn wire_tree_context_menu")
+        .expect("wire_tree_context_menu");
+    let body = &rest[..end];
+    assert!(body.contains("set_files_drop_highlight"));
+    assert!(body.contains("connect_enter"));
+    assert!(body.contains("connect_leave"));
+    assert!(body.contains("connect_motion"));
+    assert!(body.contains("set_preload"));
+    assert!(body.contains("files.set_vexpand(true)"));
+    assert!(body.contains("files.add_controller(drop)"));
+    let highlight = WINDOW
+        .find("fn set_files_drop_highlight")
+        .expect("set_files_drop_highlight");
+    let highlight_body = &WINDOW[highlight..highlight + 500];
+    assert!(highlight_body.contains("FILES_DROP_TARGET_CLASS"));
+    assert!(highlight_body.contains("add_css_class"));
+    assert!(highlight_body.contains("remove_css_class"));
+    assert!(highlight_body.contains(".files"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let sel = "list.repo-tree.files-drop-target {";
+    let at = CSS.find(sel).expect("files drop css");
+    let block = &CSS[at..at + 220];
+    assert!(block.contains("outline: 2px solid @accent_bg_color"));
+    assert!(block.contains("outline-offset: -2px"));
+    assert!(block.contains("alpha(@accent_bg_color"));
+}
+
+#[test]
 fn t11_unique_name_uses_numbered_suffix() {
     let tmp = tree();
     assert_eq!(unique_name(tmp.path(), "README.md"), "README (1).md");

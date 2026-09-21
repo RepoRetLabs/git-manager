@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use gtk::gio;
+use gtk::gio::prelude::InputStreamExt;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::{IsA, StaticType, ToValue};
@@ -220,23 +221,65 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
         reload,
         move |_| apply_tree_rows(&reload)
     ));
-    let drop = gtk::DropTarget::new(
-        gtk::gdk::FileList::static_type(),
-        gtk::gdk::DragAction::COPY,
-    );
+    let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
+    drop.set_types(&[gtk::gdk::FileList::static_type(), String::static_type()]);
+    drop.set_preload(true);
+    drop.connect_accept(|_, gdk_drop| {
+        let formats = gdk_drop.formats();
+        formats.contains_type(gtk::gdk::FileList::static_type())
+            || formats.contain_mime_type(workdir::URI_LIST_MIME)
+    });
+    drop.connect_enter(clone!(
+        #[strong]
+        reload,
+        move |_, _, _| {
+            set_files_drop_highlight(&reload, true);
+            gtk::gdk::DragAction::COPY
+        }
+    ));
+    drop.connect_motion(clone!(
+        #[strong]
+        reload,
+        move |_, _, _| {
+            set_files_drop_highlight(&reload, true);
+            gtk::gdk::DragAction::COPY
+        }
+    ));
+    drop.connect_leave(clone!(
+        #[strong]
+        reload,
+        move |_| set_files_drop_highlight(&reload, false)
+    ));
     drop.connect_drop(clone!(
         #[strong]
         reload,
         move |_, value, _x, y| {
-            let Ok(list) = value.get::<gtk::gdk::FileList>() else {
-                return false;
-            };
+            set_files_drop_highlight(&reload, false);
             let dest = tree_drop_dest(&reload, y);
-            paste_gio_files(&reload, &list.files(), &dest);
-            true
+            paste_drop_value(&reload, value, &dest)
         }
     ));
+    reload.changes.files.set_vexpand(true);
     reload.changes.files.add_controller(drop);
+    let empty = gtk::GestureClick::new();
+    empty.set_button(1);
+    empty.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |_, n_press, x, y| {
+            if n_press != 1 {
+                return;
+            }
+            let list = reload.changes.files.clone();
+            let hit_row = list
+                .pick(x, y, gtk::PickFlags::DEFAULT)
+                .is_some_and(widget_is_list_row);
+            if workdir::tree_empty_list_deselects(hit_row) {
+                deselect_tree_editor(&reload);
+            }
+        }
+    ));
+    reload.changes.files.add_controller(empty);
     wire_tree_context_menu(reload);
 }
 
@@ -2028,6 +2071,10 @@ pub(crate) fn tree_paste(reload: &HistoryReload) {
         refresh_tree(reload);
         return;
     }
+    paste_os_clipboard(reload, dest);
+}
+
+fn paste_os_clipboard(reload: &HistoryReload, dest: PathBuf) {
     let clipboard = reload.changes.files.clipboard();
     clipboard.read_value_async(
         gtk::gdk::FileList::static_type(),
@@ -2037,32 +2084,82 @@ pub(crate) fn tree_paste(reload: &HistoryReload) {
             #[strong]
             reload,
             move |result| {
-                let Ok(value) = result else {
-                    return;
-                };
-                let Ok(list) = value.get::<gtk::gdk::FileList>() else {
-                    return;
-                };
-                paste_gio_files(&reload, &list.files(), &dest);
+                if let Ok(value) = result {
+                    if let Ok(list) = value.get::<gtk::gdk::FileList>() {
+                        paste_gio_files(&reload, &list.files(), &dest);
+                        return;
+                    }
+                }
+                paste_os_uri_list(&reload, dest);
             }
         ),
     );
 }
 
+fn paste_os_uri_list(reload: &HistoryReload, dest: PathBuf) {
+    let clipboard = reload.changes.files.clipboard();
+    clipboard.read_async(
+        &[workdir::URI_LIST_MIME],
+        glib::Priority::DEFAULT,
+        None::<&gio::Cancellable>,
+        clone!(
+            #[strong]
+            reload,
+            move |result| {
+                let Ok((stream, _)) = result else {
+                    return;
+                };
+                stream.read_bytes_async(
+                    256 * 1024,
+                    glib::Priority::DEFAULT,
+                    None::<&gio::Cancellable>,
+                    clone!(
+                        #[strong]
+                        reload,
+                        move |result| {
+                            let Ok(bytes) = result else {
+                                return;
+                            };
+                            let Ok(text) = std::str::from_utf8(bytes.as_ref()) else {
+                                return;
+                            };
+                            paste_abs_paths(&reload, &workdir::paths_from_uri_list(text), &dest);
+                        }
+                    ),
+                );
+            }
+        ),
+    );
+}
+
+fn paste_drop_value(reload: &HistoryReload, value: &glib::Value, dest: &Path) -> bool {
+    if let Ok(list) = value.get::<gtk::gdk::FileList>() {
+        paste_gio_files(reload, &list.files(), dest);
+        return true;
+    }
+    if let Ok(text) = value.get::<String>() {
+        paste_abs_paths(reload, &workdir::paths_from_uri_list(&text), dest);
+        return true;
+    }
+    false
+}
+
 pub(crate) fn paste_gio_files(reload: &HistoryReload, files: &[gio::File], dest: &Path) {
+    let paths: Vec<PathBuf> = files.iter().filter_map(gio::File::path).collect();
+    paste_abs_paths(reload, &paths, dest);
+}
+
+fn paste_abs_paths(reload: &HistoryReload, paths: &[PathBuf], dest: &Path) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    for file in files {
-        let Some(src) = file.path() else {
-            continue;
-        };
+    for src in paths {
         let name = src
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("copy")
             .to_string();
-        if let Err(err) = workdir::paste_external(&repo, dest, &src, &name) {
+        if let Err(err) = workdir::paste_external(&repo, dest, src, &name) {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&format!("Could not drop: {err}")));
@@ -2070,6 +2167,24 @@ pub(crate) fn paste_gio_files(reload: &HistoryReload, files: &[gio::File], dest:
     }
     refresh_changes(reload);
     refresh_tree(reload);
+}
+
+fn set_files_drop_highlight(reload: &HistoryReload, on: bool) {
+    if on {
+        reload
+            .changes
+            .files
+            .add_css_class(workdir::FILES_DROP_TARGET_CLASS);
+    } else {
+        reload
+            .changes
+            .files
+            .remove_css_class(workdir::FILES_DROP_TARGET_CLASS);
+    }
+}
+
+fn widget_is_list_row(widget: gtk::Widget) -> bool {
+    widget.is::<gtk::ListBoxRow>() || widget.ancestor(gtk::ListBoxRow::static_type()).is_some()
 }
 
 pub(crate) fn prompt_tree_rename(reload: &HistoryReload) {
