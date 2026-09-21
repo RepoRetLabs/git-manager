@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.258.0"
+version: "1.259.0"
 status: current
 audience:
   - ai-agents
@@ -47,13 +47,14 @@ last_updated: "2026-09-20"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + board | `active` | — | No product Rust |
-| S1 | `github_sync_plan` + T1–T8 | `open` | — | Protocol only |
+| S0 | Register annex + board | `done` | `4b3dee0` | No product Rust |
+| S1 | `github_sync_plan` + T1–T8 | `active` | — | Protocol only |
 | S2 | Parameterize catalog pull assist continue | `open` | — | T9–T10 |
 | S3 | Account combined primary + check + L4 | `open` | — | T11–T15 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 **github-sync-v1 S0** annex + board. `4b3dee0`. S1 is active.
 - 2026-09-20 Registered **github-sync-v1**. S0 is active.
 - 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
 - 2026-09-20 **library-github-pulse-v1 S1** helper, CSS pulse, paint, L4. `a28a95a`.

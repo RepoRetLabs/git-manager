@@ -228,12 +228,15 @@ Done  Archive annex
 | **Deny** | Product Rust; L4 behavior claims |
 | **Exit** | Board Optional annex links here; S0 `done` |
 
-### S1 brief *(next; fill as active when S0 ships)*
+### S1 brief
 
 | Field | Value |
 |-------|--------|
+| **Current state** | Slide-down Push uses `PublishNeed` / `unpublished_ahead` only. Catalog has `CatalogUpdateNeed`. No combined classifier. |
+| **Issue** | Account primary cannot choose Pull vs Push vs Cannot pull without a socket-free plan. |
+| **Fix** | Add `GithubSyncNeed` + `github_sync_plan` + check/pull allowlists. T1–T8 in `src/github/tests.rs`. |
 | **Allow** | `src/github/chrome.rs`, `src/github/tests.rs`, `src/github/mod.rs` comments, `src/github/README.md` |
-| **Deny** | GTK; catalog Pull rewrite; auto-push |
+| **Deny** | GTK; catalog Pull rewrite; auto-push; `docs/WORKBOARD.md` |
 | **Exit** | T1–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
 ---
