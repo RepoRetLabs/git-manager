@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.262.0"
+version: "1.263.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** none  
+**Primary program:** files-preview-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,30 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — files-preview-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Jailed image/PDF preview (markdown + Files/GitHub/History), Files OS paste/deselect/drop wrap, task-complete chrome, hide published Undo last commit |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
+| **Optional annex** | [docs/plan/files-preview-v1/](./plan/files-preview-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + board | `done` | — | Parent fills SHA after this commit |
+| S1 | GTK-free `preview_kind` / jail / caps; `undo_commit_visible(unpublished)`; path-done-dot End helper | `active` | — | T1–T8; no GTK paint |
+| S2 | Markdown images; new-file Split fill; fence line-height | `open` | — | T9–T12 |
+| S3 | Files/GitHub/History jpg/png/bmp/svg/pdf | `open` | — | T13–T16; poppler-glib |
+| S4 | OS paste (uri-list + folders); empty-list deselect; drop outline wrap | `open` | — | T17–T20 |
+| S5 | Path done-dot right; remove Ctrl+O prefix complete-dot | `open` | — | T21–T22; keep icon glow |
+| S6 | Hide published Undo last commit; remaining L4 | `open` | — | T23–T25 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **files-preview-v1**. S0 annex; S1 active (protocol).
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
 - 2026-09-20 **github-sync-v1 S2** catalog pull assist continue. `990ba1f`.
