@@ -486,6 +486,45 @@ fn t12_paste_dest_folder_file_or_root() {
         paste_dest(Some(Path::new("README.md")), false),
         PathBuf::new()
     );
+    assert_eq!(paste_selection_rel(None, &[]), None);
+    let cursor_folder = vec![PathBuf::from("src")];
+    assert_eq!(
+        paste_dest(paste_selection_rel(None, &[]), true),
+        PathBuf::new(),
+        "empty current+picks is root even if a folder cursor remains unused"
+    );
+    assert_eq!(
+        paste_selection_rel(Some(Path::new("src")), &[]),
+        Some(Path::new("src"))
+    );
+    assert_eq!(
+        paste_selection_rel(None, &cursor_folder),
+        Some(Path::new("src"))
+    );
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let dest = WINDOW
+        .find("fn current_paste_dest")
+        .expect("current_paste_dest");
+    let dest_end = WINDOW[dest..]
+        .find("fn tree_drop_dest")
+        .expect("tree_drop_dest");
+    let dest_body = &WINDOW[dest..dest + dest_end];
+    assert!(dest_body.contains("paste_selection_rel"));
+    assert!(!dest_body.contains("current_tree_rel"));
+    assert!(
+        !dest_body.contains("tree_cursor"),
+        "paste dest after deselect must not use leftover cursor"
+    );
+    let deselect = WINDOW
+        .find("fn deselect_tree_editor")
+        .expect("deselect_tree_editor");
+    let deselect_body = &WINDOW[deselect..deselect + 500];
+    assert!(deselect_body.contains("tree_current.replace(None)"));
+    assert!(deselect_body.contains("tree_picks.replace"));
+    assert!(
+        !deselect_body.contains("tree_cursor.replace(None)"),
+        "keep cursor for keyboard nav; dest helper ignores it"
+    );
 }
 
 #[test]
@@ -1040,8 +1079,34 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
 
 #[test]
 fn t8_tree_menu_paste_sensitive_iff_clipboard() {
-    assert!(tree_menu_paste_sensitive(true));
-    assert!(!tree_menu_paste_sensitive(false));
+    assert!(tree_menu_paste_sensitive(true, false, false));
+    assert!(tree_menu_paste_sensitive(false, true, false));
+    assert!(tree_menu_paste_sensitive(false, false, true));
+    assert!(tree_menu_paste_sensitive(true, true, true));
+    assert!(!tree_menu_paste_sensitive(false, false, false));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let show = WINDOW
+        .find("fn show_tree_context")
+        .expect("show_tree_context");
+    let show_end = WINDOW[show..]
+        .find("fn current_tree_rel")
+        .expect("current_tree_rel after show_tree_context");
+    let show_body = &WINDOW[show..show + show_end];
+    assert!(
+        show_body.contains("sync_tree_paste_enabled"),
+        "context menu enable uses OS formats helper"
+    );
+    let sync = WINDOW
+        .find("fn sync_tree_paste_enabled")
+        .expect("sync_tree_paste_enabled");
+    let sync_end = WINDOW[sync..]
+        .find("fn current_paste_dest")
+        .expect("current_paste_dest after sync");
+    let sync_body = &WINDOW[sync..sync + sync_end];
+    assert!(sync_body.contains("formats()"));
+    assert!(sync_body.contains("FileList"));
+    assert!(sync_body.contains("URI_LIST_MIME"));
+    assert!(sync_body.contains("tree_menu_paste_sensitive"));
 }
 
 #[test]

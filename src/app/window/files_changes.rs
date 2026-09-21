@@ -731,11 +731,7 @@ pub(crate) fn show_tree_context(
             }
         }
     }
-    let has_clipboard = !reload.changes.clipboard.borrow().is_empty();
-    reload
-        .changes
-        .tree_paste
-        .set_enabled(workdir::tree_menu_paste_sensitive(has_clipboard));
+    sync_tree_paste_enabled(reload);
     let model = tree_menu_model(target);
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();

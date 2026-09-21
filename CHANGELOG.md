@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files right-click **Paste** is enabled when the OS clipboard has a FileList or `text/uri-list` (Nautilus copy), not only after in-app Copy. After deselecting the tree (empty list), Paste lands in the worktree root.
 - Opening a markdown file while Tools is open still stores Split, but the covering layout is full-width Viewer (the Editor is not a visible Split column). Closing Tools still restores Split.
 - Files markdown Preview paints `![alt](./file.jpg "title")` from the dest path (the title is not the file) and gives the jailed texture a visible height. `http(s)` / `file:` / `data:` / HTML `<img>` stay omitted.
 - Image preview paints a canvas dest from the **live allocation** (contain Fit is centered; pinch zooms that dest). It does not size_request a Picture from the top-left. Multi-page PDF Fit is still width-fit for stacked scroll.

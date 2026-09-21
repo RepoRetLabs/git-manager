@@ -304,6 +304,12 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
         move |_, _| handle_tree_menu(&reload, workdir::TreeMenuItem::Paste)
     ));
     group.add_action(&reload.changes.tree_paste);
+    reload.changes.files.clipboard().connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| sync_tree_paste_enabled(&reload)
+    ));
+    sync_tree_paste_enabled(reload);
     add("delete", workdir::TreeMenuItem::Delete);
     add("versions", workdir::TreeMenuItem::Versions);
     add("properties", workdir::TreeMenuItem::Properties);
@@ -2013,11 +2019,28 @@ pub(crate) fn handle_tree_edit(reload: &HistoryReload, edit: workdir::TreeEdit) 
     }
 }
 
+pub(crate) fn sync_tree_paste_enabled(reload: &HistoryReload) {
+    let internal = !reload.changes.clipboard.borrow().is_empty();
+    let formats = reload.changes.files.clipboard().formats();
+    let os_file_list = formats.contains_type(gtk::gdk::FileList::static_type());
+    let os_uri_list = formats.contain_mime_type(workdir::URI_LIST_MIME);
+    reload
+        .changes
+        .tree_paste
+        .set_enabled(workdir::tree_menu_paste_sensitive(
+            internal,
+            os_file_list,
+            os_uri_list,
+        ));
+}
+
 pub(crate) fn current_paste_dest(reload: &HistoryReload) -> PathBuf {
-    match current_tree_rel(reload) {
+    let current = reload.changes.tree_current.borrow().clone();
+    let picks = reload.changes.tree_picks.borrow().clone();
+    match workdir::paste_selection_rel(current.as_deref(), &picks) {
         Some(rel) => {
-            let is_dir = current_tree_is_dir(reload, &rel);
-            workdir::paste_dest(Some(&rel), is_dir)
+            let is_dir = current_tree_is_dir(reload, rel);
+            workdir::paste_dest(Some(rel), is_dir)
         }
         None => PathBuf::new(),
     }

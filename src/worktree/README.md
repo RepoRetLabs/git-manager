@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.29"
+version: "1.0.30"
 status: current
 audience:
   - developers
@@ -26,7 +26,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; `paste_external` copies files and folders; `paths_from_uri_list` skips non-file URIs; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…`; `load_capped_bytes` for jailed media |
+| `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; `paste_external` copies files and folders; `paths_from_uri_list` skips non-file URIs; `tree_menu_paste_sensitive` is internal or OS FileList/uri-list; `paste_selection_rel` ignores leftover cursor (empty selection is worktree root); per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…`; `load_capped_bytes` for jailed media |
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; media page for jpg/png/bmp/svg/pdf (Fit/Fill/Zoom, PDF pages); markdown+Tools stores Split and displays full-width Viewer; Split Preview rebuilds on buffer change while visible (16ms); Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |

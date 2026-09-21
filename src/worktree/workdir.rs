@@ -263,9 +263,10 @@ pub fn tree_menu_items(target: TreeMenuTarget) -> &'static [TreeMenuItem] {
     }
 }
 
+/// Paste is enabled when in-app copy **or** an OS file list / uri-list is present.
 #[must_use]
-pub fn tree_menu_paste_sensitive(has_clipboard: bool) -> bool {
-    has_clipboard
+pub fn tree_menu_paste_sensitive(internal: bool, os_file_list: bool, os_uri_list: bool) -> bool {
+    internal || os_file_list || os_uri_list
 }
 
 /// Existing jailed helpers — the menu does not add a write path.
@@ -562,6 +563,16 @@ pub fn paste_dest(selected: Option<&Path>, is_dir: bool) -> PathBuf {
         Some(rel) if is_dir => rel.to_path_buf(),
         Some(rel) => parent_rel(rel).unwrap_or_default(),
     }
+}
+
+/// Rel for paste dest: `current`, else first pick. Empty selection is root
+/// even if a keyboard cursor still points at a folder.
+#[must_use]
+pub fn paste_selection_rel<'a>(
+    current: Option<&'a Path>,
+    picks: &'a [PathBuf],
+) -> Option<&'a Path> {
+    current.or_else(|| picks.first().map(PathBuf::as_path))
 }
 
 /// Clipboard / drop MIME Nautilus uses when `GdkFileList` is absent.
