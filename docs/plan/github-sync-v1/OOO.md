@@ -250,6 +250,17 @@ Done  Archive annex
 | **Deny** | Account Pull wiring; auto-push; `docs/WORKBOARD.md`; full rewrite of library_picker.rs |
 | **Exit** | T9–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
+### S3 brief
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Classifier and parameterized assist exist. Slide-down still paints Push from ahead only; `win.push` is confirm_push. |
+| **Issue** | Ctrl+Shift+G does not check, Pull, or Cannot pull. |
+| **Fix** | Combined primary from `github_sync_plan`; ls-remote on cover open; dispatch Pull/Push/assist; L4 T11–T15. |
+| **Allow** | `src/app/window/{github_home.rs,files_changes.rs,repo_watch.rs,session.rs,picker_size.rs}`, `src/tools/pane_tests.rs` if WINDOW oracles live there, L4 CLI-GUIDE/SECURITY/CHANGELOG, window/github READMEs |
+| **Deny** | Second Pull button; auto-push; ModeEnter sockets; Ctrl+O pulse; workboard (parent); full rewrites |
+| **Exit** | T11–T15; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
 ---
 
 ## 8. Verification

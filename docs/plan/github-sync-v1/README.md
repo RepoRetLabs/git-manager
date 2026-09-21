@@ -28,7 +28,7 @@ last_updated: "2026-09-20"
 |-------|--------|
 | **Program id** | `github-sync-v1` |
 | **Status** | `active` |
-| **Next phase** | S2 — must match the board `active` or `blocked` row (same change set) |
+| **Next phase** | S3 — must match the board `active` or `blocked` row (same change set) |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 
 ## Contents of this annex
