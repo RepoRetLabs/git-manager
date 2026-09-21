@@ -77,4 +77,13 @@ fn t5_pinch_and_stack_scroll() {
     assert_eq!(page_at_center(250.0, 80.0, &heights, 10.0), 2);
     assert_eq!(preserve_scroll(50.0, 200.0, 100.0, 400.0, 100.0), 150.0);
     assert_eq!(preserve_scroll(0.0, 100.0, 100.0, 400.0, 100.0), 0.0);
+    assert_eq!(zoom_focus_scroll(80.0, 30.0, 2.0), 130.0);
+    assert_eq!(zoom_focus_scroll(80.0, 30.0, 0.5), 10.0);
+    let heights = [100.0, 100.0];
+    assert_eq!(remap_stack_pos(40.0, &heights, 10.0, 2.0), 80.0);
+    assert_eq!(remap_stack_pos(105.0, &heights, 10.0, 2.0), 205.0);
+    assert_eq!(remap_stack_pos(120.0, &heights, 10.0, 2.0), 230.0);
+    assert_eq!(clamp_scroll(-10.0, 500.0, 100.0), 0.0);
+    assert_eq!(clamp_scroll(50.0, 200.0, 100.0), 50.0);
+    assert_eq!(clamp_scroll(999.0, 200.0, 100.0), 100.0);
 }

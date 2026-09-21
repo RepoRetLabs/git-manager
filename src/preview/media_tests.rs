@@ -241,6 +241,9 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("pages_box"));
     assert!(VIEW.contains("page_at_center"));
     assert!(VIEW.contains("pinch_apply"));
+    assert!(VIEW.contains("bounding_box_center"));
+    assert!(VIEW.contains("zoom_focus_scroll"));
+    assert!(VIEW.contains("remap_stack_pos"));
     let show = EDITOR.find("pub(crate) fn show_media").expect("show_media");
     let show_body = &EDITOR[show..show + 1200];
     assert!(show_body.contains("set_visible_child_name(\"media\")"));

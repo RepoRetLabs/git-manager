@@ -13,10 +13,10 @@ use super::media::PreviewKind;
 use super::paint;
 use super::pdf;
 use super::view::{
-    self, cover_scale, fit_displayed_scale, lazy_range, next_page, offset_for_page, page_at_center,
-    page_can_next, page_can_prev, page_label, pdf_chrome_visible, pinch_apply, preserve_scroll,
-    prev_page, stack_fill_scale, stack_fit_scale, zoom_in_from, zoom_out_from, zoom_request,
-    MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
+    self, clamp_scroll, cover_scale, fit_displayed_scale, lazy_range, next_page, offset_for_page,
+    page_at_center, page_can_next, page_can_prev, page_label, pdf_chrome_visible, pinch_apply,
+    prev_page, remap_stack_pos, stack_fill_scale, stack_fit_scale, zoom_focus_scroll, zoom_in_from,
+    zoom_out_from, zoom_request, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
 };
 
 #[derive(Clone)]
@@ -140,7 +140,7 @@ impl MediaView {
                     return;
                 }
                 view.layout.set(MediaLayout::Fit);
-                view.apply_layout(true);
+                view.apply_layout(true, None, 1.0);
             }
         ));
         self.fill.connect_clicked(clone!(
@@ -151,18 +151,18 @@ impl MediaView {
                     return;
                 }
                 view.layout.set(MediaLayout::Fill);
-                view.apply_layout(true);
+                view.apply_layout(true, None, 1.0);
             }
         ));
         self.zoom_in.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_| view.nudge_zoom(true)
+            move |_| view.nudge_zoom(true, None)
         ));
         self.zoom_out.connect_clicked(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_| view.nudge_zoom(false)
+            move |_| view.nudge_zoom(false, None)
         ));
         self.page_prev.connect_clicked(clone!(
             #[strong(rename_to = view)]
@@ -183,10 +183,11 @@ impl MediaView {
                 if !state.contains(gdk::ModifierType::CONTROL_MASK) {
                     return glib::Propagation::Proceed;
                 }
+                let focus = view.pointer_in_pages(ctl);
                 if dy < 0.0 {
-                    view.nudge_zoom(true);
+                    view.nudge_zoom(true, focus);
                 } else if dy > 0.0 {
-                    view.nudge_zoom(false);
+                    view.nudge_zoom(false, focus);
                 }
                 glib::Propagation::Stop
             }
@@ -196,26 +197,38 @@ impl MediaView {
         pinch.connect_begin(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, _| view.pinch_base.set(view.displayed_scale())
+            move |_, _| {
+                let s = view.displayed_scale();
+                view.pinch_base.set(s);
+                if view.layout.get() != MediaLayout::Zoom {
+                    view.layout.set(MediaLayout::Zoom);
+                    view.zoom.set(s);
+                    view.apply_layout(false, None, s);
+                }
+            }
         ));
         pinch.connect_scale_changed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, delta| {
+            move |g, delta| {
+                let old = view.displayed_scale();
                 let z = pinch_apply(view.pinch_base.get(), delta);
+                let focus = g.bounding_box_center();
                 view.layout.set(MediaLayout::Zoom);
                 view.zoom.set(z);
-                view.apply_layout(false);
+                view.apply_layout(false, focus, old);
             }
         ));
         pinch.connect_end(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, _| {
+            move |g, _| {
                 let fit = view.fit_scale();
                 if view.zoom.get() <= fit + 0.001 {
+                    let old = view.displayed_scale();
+                    let focus = g.bounding_box_center();
                     view.layout.set(MediaLayout::Fit);
-                    view.apply_layout(false);
+                    view.apply_layout(false, focus, old);
                 }
             }
         ));
@@ -235,16 +248,16 @@ impl MediaView {
                         glib::Propagation::Stop
                     }
                     gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => {
-                        view.nudge_zoom(true);
+                        view.nudge_zoom(true, None);
                         glib::Propagation::Stop
                     }
                     gdk::Key::minus | gdk::Key::KP_Subtract => {
-                        view.nudge_zoom(false);
+                        view.nudge_zoom(false, None);
                         glib::Propagation::Stop
                     }
                     gdk::Key::_0 | gdk::Key::KP_0 => {
                         view.layout.set(MediaLayout::Fit);
-                        view.apply_layout(true);
+                        view.apply_layout(true, None, 1.0);
                         glib::Propagation::Stop
                     }
                     _ => glib::Propagation::Proceed,
@@ -260,7 +273,7 @@ impl MediaView {
                 self,
                 move |_, _| {
                     if view.layout.get() != MediaLayout::Zoom {
-                        view.apply_layout(false);
+                        view.apply_layout(false, None, view.displayed_scale());
                     }
                 }
             ),
@@ -302,7 +315,7 @@ impl MediaView {
             self.clear();
             return false;
         }
-        self.apply_layout(true);
+        self.apply_layout(true, None, 1.0);
         self.queue_neighbors();
         true
     }
@@ -473,11 +486,21 @@ impl MediaView {
         }
     }
 
-    fn nudge_zoom(&self, zoom_in: bool) {
+    fn pointer_in_pages(&self, ctl: &impl IsA<gtk::EventController>) -> Option<(f64, f64)> {
+        let widget = ctl.widget()?;
+        let event = ctl.current_event()?;
+        let (x, y) = event.position()?;
+        let p = gtk::graphene::Point::new(x as f32, y as f32);
+        let out = widget.compute_point(&self.pages_box, &p)?;
+        Some((f64::from(out.x()), f64::from(out.y())))
+    }
+
+    fn nudge_zoom(&self, zoom_in: bool, focus: Option<(f64, f64)>) {
         let Some((tw, th)) = self.first_tex_size() else {
             return;
         };
         let (vw, vh) = self.viewport();
+        let old = self.displayed_scale();
         let fit = self.fit_scale();
         let fill = if self.is_pdf_stack() {
             stack_fill_scale(tw, vw)
@@ -491,7 +514,7 @@ impl MediaView {
         };
         self.layout.set(layout);
         self.zoom.set(zoom);
-        self.apply_layout(false);
+        self.apply_layout(false, focus, old);
     }
 
     fn turn_page(&self, forward: bool) {
@@ -564,29 +587,55 @@ impl MediaView {
         }
     }
 
-    fn apply_layout(&self, reset_scroll: bool) {
+    fn apply_layout(&self, reset_scroll: bool, focus: Option<(f64, f64)>, old_scale: f64) {
         self.syncing.set(true);
-        let adj = self.scroll.vadjustment();
-        let old_value = adj.value();
-        let old_upper = adj.upper();
-        let old_page = adj.page_size();
+        let hadj = self.scroll.hadjustment();
+        let vadj = self.scroll.vadjustment();
+        let (fx, fy) = focus.unwrap_or_else(|| {
+            (
+                hadj.value() + hadj.page_size() * 0.5,
+                vadj.value() + vadj.page_size() * 0.5,
+            )
+        });
+        let view_x = fx - hadj.value();
+        let view_y = fy - vadj.value();
+        let old_heights = self.page_heights();
+        let old_scale = if old_scale.is_finite() && old_scale > 0.0 {
+            old_scale
+        } else {
+            1.0
+        };
         self.pages_box.set_vexpand(!self.is_pdf_stack());
         self.apply_page_sizes();
         if reset_scroll {
-            adj.set_value(offset_for_page(
+            vadj.set_value(offset_for_page(
                 self.page.get(),
                 &self.page_heights(),
                 PAGE_GAP,
             ));
         } else {
-            let new_upper = adj.upper();
-            let new_page = adj.page_size();
-            adj.set_value(preserve_scroll(
-                old_value, old_upper, old_page, new_upper, new_page,
-            ));
+            let ratio = self.displayed_scale() / old_scale;
+            let new_x = zoom_focus_scroll(fx, view_x, ratio);
+            let new_y = if self.is_pdf_stack() {
+                remap_stack_pos(fy, &old_heights, PAGE_GAP, ratio) - view_y
+            } else {
+                zoom_focus_scroll(fy, view_y, ratio)
+            };
+            self.pages_box.queue_resize();
+            self.set_scroll_later(new_x, new_y);
         }
         self.sync_chrome();
         self.syncing.set(false);
+    }
+
+    fn set_scroll_later(&self, x: f64, y: f64) {
+        let view = self.clone();
+        glib::idle_add_local_once(move || {
+            let hadj = view.scroll.hadjustment();
+            let vadj = view.scroll.vadjustment();
+            hadj.set_value(clamp_scroll(x, hadj.upper(), hadj.page_size()));
+            vadj.set_value(clamp_scroll(y, vadj.upper(), vadj.page_size()));
+        });
     }
 
     fn apply_page_sizes(&self) {

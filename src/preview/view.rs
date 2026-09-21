@@ -228,6 +228,57 @@ pub fn page_at_center(scroll_y: f64, view_h: f64, heights: &[f64], gap: f64) -> 
     last as u32
 }
 
+/// Keep `content` under the same viewport pixel after a uniform scale about origin.
+#[must_use]
+pub fn zoom_focus_scroll(content: f64, viewport: f64, ratio: f64) -> f64 {
+    let ratio = if ratio.is_finite() && ratio > 0.0 {
+        ratio
+    } else {
+        1.0
+    };
+    content * ratio - viewport
+}
+
+/// Map a stacked-page coordinate through a zoom. Page sizes scale; `gap` does not.
+#[must_use]
+pub fn remap_stack_pos(pos: f64, sizes: &[f64], gap: f64, ratio: f64) -> f64 {
+    let ratio = if ratio.is_finite() && ratio > 0.0 {
+        ratio
+    } else {
+        1.0
+    };
+    if sizes.is_empty() {
+        return pos * ratio;
+    }
+    let gap = gap.max(0.0);
+    let mut y = 0.0;
+    let mut new_y = 0.0;
+    let last = sizes.len() - 1;
+    for (i, h) in sizes.iter().enumerate() {
+        let h = h.max(0.0);
+        let bottom = y + h;
+        if pos <= bottom {
+            return new_y + (pos - y).max(0.0) * ratio;
+        }
+        if pos < bottom + gap || i == last {
+            return new_y + h * ratio + (pos - bottom).max(0.0);
+        }
+        y = bottom + gap;
+        new_y += h * ratio + gap;
+    }
+    pos * ratio
+}
+
+#[must_use]
+pub fn clamp_scroll(value: f64, upper: f64, page_size: f64) -> f64 {
+    let max = (upper - page_size).max(0.0);
+    if !value.is_finite() {
+        0.0
+    } else {
+        value.clamp(0.0, max)
+    }
+}
+
 #[must_use]
 pub fn preserve_scroll(
     value: f64,
