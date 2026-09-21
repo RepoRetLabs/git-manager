@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.269.0"
+version: "1.270.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** none  
+**Primary program:** preview-crates-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,28 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — preview-crates-v1
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Decode jailed preview bytes with `image` / `resvg` / `hayro`; drop poppler-glib FFI |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
+| **Optional annex** | [docs/plan/preview-crates-v1/](./plan/preview-crates-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + board | `done` | — | Parent fills SHA after this commit |
+| S1 | Declare image/resvg/hayro; rust-version 1.92 | `active` | — | T1–T3; no paint yet |
+| S2 | Raster via `image` → MemoryTexture | `open` | — | T4–T5 |
+| S3 | SVG via resvg | `open` | — | T6–T7 |
+| S4 | PDF via hayro; drop poppler meson/debian; L4 | `open` | — | T8–T10 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **preview-crates-v1**. S0 annex; S1 active (crates + rust-version).
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
