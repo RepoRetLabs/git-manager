@@ -1,7 +1,7 @@
 ---
 title: "preview-crates-v1 — order of operations"
 description: Owns goals, locked Rust-crate decode model, QA contracts, and phased order of operations to replace poppler-glib FFI and pixbuf SVG/raster with image, resvg, and hayro.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -199,20 +199,24 @@ Done  Archive annex
 
 `image` 0.25.10, `resvg` 0.48.1, `hayro` 0.7.1; `rust-version` 1.92.
 
-### S2 brief *(active)*
+### S2 *(done `6688681`)*
+
+Raster: `image::load_from_memory` → `MemoryTexture` `R8g8b8a8`. Markdown raster uses `paint::texture_from_media_bytes`.
+
+### S3 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | `paint.rs` `raster_texture` uses `gdk::Texture::from_bytes`. Markdown `md_image_picture` does the same. SVG/PDF still pixbuf/poppler. |
-| **Issue** | Raster decode is still C pixbuf. |
-| **Fix** | Decode jpg/png/bmp with `image` (capped bytes) → RGBA8 → `gdk::MemoryTexture`. Route markdown raster through `texture_from_media_bytes` or the same helper. Leave SVG/PDF branches unchanged. T4–T5. Tiny PNG/JPEG fixtures in tests. |
-| **Allow** | `src/preview/paint.rs`, `paint_tests.rs`, `src/worktree/md_preview.rs` (raster path), `src/preview/markdown_tests.rs` if they pin `from_bytes`, catalogs |
-| **Deny** | SVG/PDF decoder change; poppler delete; meson; workboard |
-| **Exit** | T4–T5; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | `svg_texture` uses `PixbufLoader` `image/svg+xml`. Markdown SVG still `Texture::from_bytes`. `svg_external_denied` exists. |
+| **Issue** | SVG decode is still librsvg. |
+| **Fix** | `usvg::Tree::from_data` + `resvg::render` into `tiny-skia` pixmap at `svg_output_size`. No `resources_dir`. Omit if `svg_external_denied` **before** parse. `MemoryTexture` `R8g8b8a8` like raster. Markdown SVG through `texture_from_media_bytes`. No `PixbufLoader`. Leave PDF/poppler. T6–T7. |
+| **Allow** | `src/preview/paint.rs`, `paint_tests.rs`, `src/worktree/md_preview.rs` SVG path, markdown/paint tests, catalogs |
+| **Deny** | hayro; pdf.rs delete; meson; workboard |
+| **Exit** | T6–T7; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S3–S4 briefs
+### S4 brief
 
-Fill when that row is `active`.
+Fill when S4 is `active`.
 
 ---
 
@@ -253,5 +257,6 @@ Fill when that row is `active`.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | S2 done; S3 brief filled (resvg SVG) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (image raster) (2026-09-20) |
 | 1.0.0 | Register S0: image / resvg / hayro replace poppler (2026-09-20) |
