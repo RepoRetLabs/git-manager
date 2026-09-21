@@ -165,3 +165,20 @@ fn t8_image_dest_centered_and_pinch_does_not_jump_left() {
     assert!((x - (-50.0)).abs() < 1e-9);
     assert!((image_center_pan(200.0, 100.0, 1.0) - 50.0).abs() < 1e-9);
 }
+
+#[test]
+fn t9_image_drag_and_kinetic_coast() {
+    assert_eq!(image_drag_pan(40.0, 10.0, 100.0), 30.0);
+    assert_eq!(image_drag_pan(5.0, 20.0, 100.0), 0.0);
+    assert_eq!(image_drag_pan(90.0, -20.0, 100.0), 100.0);
+    let (pan, vel, moving) = kinetic_step(0.0, 0.1, 0.016, 1000.0);
+    assert!((pan - 1.6).abs() < 1e-9);
+    assert!(vel > 0.0 && vel < 0.1);
+    assert!(moving);
+    let (pan, vel, moving) = kinetic_step(999.0, 1.0, 0.016, 1000.0);
+    assert_eq!(pan, 1000.0);
+    assert_eq!(vel, 0.0);
+    assert!(!moving);
+    let (_, _, moving) = kinetic_step(50.0, 0.001, 0.016, 1000.0);
+    assert!(!moving);
+}

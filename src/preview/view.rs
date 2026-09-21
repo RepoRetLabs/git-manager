@@ -278,6 +278,49 @@ pub fn image_center_pan(tex: f64, view: f64, zoom: f64) -> f64 {
     ((dest - view).max(0.0)) * 0.5
 }
 
+/// Drag the image with the pointer: dest follows the mouse (`start - offset`).
+#[must_use]
+pub fn image_drag_pan(start: f64, offset: f64, max: f64) -> f64 {
+    let start = if start.is_finite() { start } else { 0.0 };
+    let offset = if offset.is_finite() { offset } else { 0.0 };
+    (start - offset).clamp(0.0, max.max(0.0))
+}
+
+/// iOS `UIScrollViewDecelerationRateNormal` ≈ 0.998 per ms → ln ≈ 2 / s.
+pub const KINETIC_LN: f64 = 2.0;
+/// Stop coasting below 20 px/s (0.02 px/ms).
+pub const KINETIC_STOP_PX_MS: f64 = 0.02;
+
+/// One vsync of kinetic pan. `vel` is px/ms (GTK scroll decelerate).
+#[must_use]
+pub fn kinetic_step(pan: f64, vel: f64, dt_s: f64, max: f64) -> (f64, f64, bool) {
+    let max = max.max(0.0);
+    let pan = if pan.is_finite() {
+        pan.clamp(0.0, max)
+    } else {
+        0.0
+    };
+    if !vel.is_finite() || vel == 0.0 || max <= 0.0 {
+        return (pan, 0.0, false);
+    }
+    let dt_s = if dt_s.is_finite() {
+        dt_s.clamp(0.0, 0.05)
+    } else {
+        0.0
+    };
+    if dt_s <= 0.0 {
+        return (pan, vel, vel.abs() >= KINETIC_STOP_PX_MS);
+    }
+    let next = pan + vel * dt_s * 1000.0;
+    if next <= 0.0 || next >= max {
+        let hit = next.clamp(0.0, max);
+        return (hit, 0.0, false);
+    }
+    let vel = vel * (-KINETIC_LN * dt_s).exp();
+    let moving = vel.abs() >= KINETIC_STOP_PX_MS;
+    (next, if moving { vel } else { 0.0 }, moving)
+}
+
 /// Keep the image point under `cursor` (viewport) fixed while zoom and pad change.
 #[must_use]
 pub fn zoom_scroll_padded(
