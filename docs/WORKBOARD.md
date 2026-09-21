@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.281.0"
+version: "1.282.0"
 status: current
 audience:
   - ai-agents
@@ -47,13 +47,14 @@ last_updated: "2026-09-21"
 
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | — | Parent fills SHA after this commit |
-| S1 | Path done-dot hugs path text | `active` | — | Cluster `[label][dot]` centered in 240px button |
-| S2 | Markdown Preview image hug | `open` | — | Unset intrinsic height_request; 0.9em prose gap |
+| S0 | Register annex + board | `done` | `78e639c` | Annex linked |
+| S1 | Path done-dot hugs path text | `done` | `d7de705` | Cluster `[label][dot]` centered in 240px button |
+| S2 | Markdown Preview image hug | `active` | — | Unset intrinsic height_request; 0.9em prose gap |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-21 Registered **files-ux-v2**. S0 annex; S1 active (path done-dot hugs text).
+- 2026-09-21 **files-ux-v2 S1** path done-dot hugs path text. `d7de705`. S2 active.
+- 2026-09-21 Registered **files-ux-v2**. S0 `78e639c`; S1 was active.
 - 2026-09-21 **files-ux-v1 complete.** Path done-dot baseline, Files drag/paste, markdown titled images, Tools-open Preview. S0 `2642365`, S1 `2728dc5`, S2 `23c3209`, S3 `7f708b5`, S4 `95d7b1c`, S5 `f618c19`. Archive this ship.
 - 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.

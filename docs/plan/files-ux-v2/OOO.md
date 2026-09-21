@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v2 — order of operations"
 description: Owns goals, locked chrome and image-size models, QA contracts, and phased order of operations for path done-dot hugging path text and markdown Preview image block spacing.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -309,4 +309,5 @@ Rollback: revert the phase commit. Do not rewrite shared `main` history.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.1 | S1 shipped `d7de705`; S2 active (2026-09-21) |
 | 1.0.0 | Open annex: path done-dot hugs path text; markdown Preview image hug (2026-09-21) |

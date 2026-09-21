@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v2 — program annex"
 description: Owns the files-ux-v2 annex (path done-dot hugs path text; markdown Preview image block spacing). Open only while the workboard Optional annex field points here.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-09-21"
 |-------|--------|
 | **Program id** | `files-ux-v2` |
 | **Status** | `active` |
-| **Next phase** | S1 — must match the board `active` row (same change set) |
+| **Next phase** | S2 — must match the board `active` row (same change set) |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 
 ## Contents of this annex
