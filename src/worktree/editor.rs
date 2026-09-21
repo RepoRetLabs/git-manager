@@ -115,6 +115,7 @@ pub(crate) struct EditorPane {
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
+    preview_rebuild_queued: Rc<Cell<bool>>,
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
     index_tools_progress: Rc<Cell<f64>>,
@@ -708,6 +709,7 @@ impl EditorPane {
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
+            preview_rebuild_queued: Rc::new(Cell::new(false)),
             md_index,
             show_index: Rc::new(Cell::new(show_index)),
             index_tools_progress: Rc::new(Cell::new(0.0)),
@@ -729,6 +731,7 @@ impl EditorPane {
                 pane.last_edit.set(Some(Instant::now()));
                 pane.sync_dirty();
                 pane.push_scroll_sync();
+                pane.schedule_markdown_preview_rebuild();
             }
         ));
         let mouse_back = gtk::GestureClick::new();
@@ -1715,6 +1718,9 @@ impl EditorPane {
             } else {
                 self.set_md_view(MdViewMode::Split);
             }
+            if self.preview_visible() {
+                self.rebuild_markdown_preview();
+            }
             if keep_fragment {
             } else if let Some((editor, viewer)) = restore.filter(|_| keep_scroll) {
                 self.viewer_ignore.set(2);
@@ -1748,6 +1754,23 @@ impl EditorPane {
         self.sync_dirty();
         self.sync_file_versions(true, false);
         self.sync_file_nav();
+    }
+
+    fn schedule_markdown_preview_rebuild(&self) {
+        if !self.preview_visible() {
+            return;
+        }
+        if self.preview_rebuild_queued.get() {
+            return;
+        }
+        self.preview_rebuild_queued.set(true);
+        let pane = self.clone();
+        glib::timeout_add_local_once(SCROLL_FRAME, move || {
+            pane.preview_rebuild_queued.set(false);
+            if pane.preview_visible() {
+                pane.rebuild_markdown_preview();
+            }
+        });
     }
 
     fn rebuild_markdown_preview(&self) {

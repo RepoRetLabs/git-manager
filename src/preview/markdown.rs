@@ -302,31 +302,24 @@ fn normalize_md_rel(rel: &Path) -> Option<PathBuf> {
 }
 
 /// Resolve a markdown image against the open file’s directory, then jail.
-/// `http(s):`, absolute paths, `..`, and `.git` yield `None`.
+/// Leading `/` is worktree-root relative. In-tree `..` is allowed after jail.
+/// Schemes (`http(s):`, `file:`, `data:`, …) yield `None`.
 #[must_use]
 pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<PathBuf> {
     let src = sanitize_md_ref(src)?;
-    let lower = src.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
+    if md_is_external_href(src) || md_href_scheme(src).is_some() {
         return None;
     }
-    let src_path = Path::new(src);
-    if src_path.is_absolute() {
-        return None;
-    }
-    if src_path.components().any(|c| {
-        matches!(
-            c,
-            Component::ParentDir | Component::Prefix(_) | Component::RootDir
-        ) || matches!(c, Component::Normal(name) if name == ".git")
-    }) {
-        return None;
-    }
-    let rel = match file_rel.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.join(src_path),
-        _ => PathBuf::from(src),
+    let joined = if src.starts_with('/') {
+        PathBuf::from(src.trim_start_matches('/'))
+    } else {
+        match file_rel.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.join(src),
+            _ => PathBuf::from(src),
+        }
     };
-    workdir::jail_abs(workdir, &rel)
+    let normalized = normalize_md_rel(&joined)?;
+    workdir::jail_abs(workdir, &normalized)
         .ok()
         .filter(|path| path.is_file())
 }

@@ -2,10 +2,12 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use gtk::gdk;
 use gtk::gdk::prelude::DisplayExt;
 use gtk::gio;
 use gtk::glib;
@@ -13,6 +15,7 @@ use gtk::prelude::{Cast, GridExt, TextViewExt, WidgetExt};
 use sourceview5::prelude::*;
 
 use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
+use crate::preview::media;
 use crate::theme;
 
 use super::{clear_box, editor_place_insert_start};
@@ -233,6 +236,9 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .vexpand(true)
         .css_classes(["repo-md-code", "repo-md-code-view"])
         .build();
+    view.set_pixels_above_lines(0);
+    view.set_pixels_below_lines(0);
+    view.set_pixels_inside_wrap(0);
     theme::bind_sourceview_scheme(&buf);
     if let Some(info) = language {
         buf.set_language(md_source_language(info).as_ref());
@@ -291,8 +297,7 @@ fn md_fence_min_content_height(view: &sourceview5::View, body: &str) -> i32 {
     let px = f64::from(metrics.ascent() + metrics.descent()) / f64::from(gtk::pango::SCALE);
     let line = px.ceil() as i32;
     let line = if line < 1 { 18 } else { line };
-    let extra = view.pixels_above_lines() + view.pixels_below_lines();
-    lines.saturating_mul(line.saturating_add(extra.max(0)))
+    lines.saturating_mul(line)
 }
 
 fn md_fence_sync_height(scroll: &gtk::ScrolledWindow, view: &sourceview5::View, body: &str) {
@@ -657,11 +662,7 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
                 let workdir = nav.workdir.borrow().clone();
                 let file_rel = nav.file_rel.borrow().clone();
                 if let (Some(workdir), Some(file_rel)) = (workdir, file_rel) {
-                    if let Some(abs) = markdown::resolve_md_image(&workdir, &file_rel, src) {
-                        let picture = gtk::Picture::for_filename(&abs);
-                        picture.set_can_shrink(true);
-                        picture.set_content_fit(gtk::ContentFit::ScaleDown);
-                        picture.set_halign(gtk::Align::Start);
+                    if let Some(picture) = md_image_picture(&workdir, &file_rel, src) {
                         box_.append(&picture);
                         continue;
                     }
@@ -677,6 +678,58 @@ fn md_inlines_widget(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Widget {
         box_.append(&md_flow_label(&run, nav));
     }
     box_.upcast()
+}
+
+fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::Picture> {
+    let abs = md_jailed_image_path(workdir, file_rel, src)?;
+    let bytes = md_read_capped_image_bytes(&abs)?;
+    if md_image_bytes_denied(&abs, &bytes) {
+        return None;
+    }
+    let texture = gdk::Texture::from_bytes(&glib::Bytes::from(bytes.as_slice())).ok()?;
+    let picture = gtk::Picture::for_paintable(&texture);
+    picture.set_can_shrink(true);
+    picture.set_content_fit(gtk::ContentFit::ScaleDown);
+    picture.set_halign(gtk::Align::Start);
+    picture.set_hexpand(true);
+    picture.set_vexpand(false);
+    Some(picture)
+}
+
+fn md_jailed_image_path(workdir: &Path, file_rel: &Path, src: &str) -> Option<PathBuf> {
+    let abs = markdown::resolve_md_image(workdir, file_rel, src)?;
+    let root = crate::workdir::jail_abs(workdir, Path::new("")).ok()?;
+    let rel = abs.strip_prefix(&root).ok()?;
+    media::jail_preview_src(workdir, rel.to_str()?).ok()
+}
+
+fn md_read_capped_image_bytes(abs: &Path) -> Option<Vec<u8>> {
+    let len = fs::metadata(abs).ok()?.len();
+    if len > media::IMAGE_BYTES_MAX {
+        return None;
+    }
+    let bytes = fs::read(abs).ok()?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > media::IMAGE_BYTES_MAX {
+        return None;
+    }
+    Some(bytes)
+}
+
+fn md_image_bytes_denied(path: &Path, bytes: &[u8]) -> bool {
+    let Some(kind) = media::preview_kind(path, Some(bytes)) else {
+        return true;
+    };
+    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if media::media_load_kind(kind, byte_len).is_err() {
+        return true;
+    }
+    match kind {
+        media::PreviewKind::Pdf => true,
+        media::PreviewKind::Svg => std::str::from_utf8(bytes)
+            .map(media::svg_external_denied)
+            .unwrap_or(true),
+        media::PreviewKind::Raster => false,
+    }
 }
 
 pub(crate) struct MdCodeColors {

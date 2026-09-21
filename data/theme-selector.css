@@ -1220,7 +1220,7 @@ textview.repo-md-yaml > text {
 .repo-md-code-view {
   font-family: ui-monospace, monospace;
   font-size: 0.9em;
-  line-height: 1.25;
+  line-height: 1;
 }
 
 textview.repo-md-code-view > text {

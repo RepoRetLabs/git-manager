@@ -731,7 +731,8 @@ fn t46_fence_type_is_mono_scheme_tokens() {
     let view = css_rule(CSS, ".repo-md-code-view {");
     assert!(view.contains("font-family: ui-monospace, monospace"));
     assert!(view.contains("font-size: 0.9em"));
-    assert!(view.contains("line-height: 1.25"));
+    assert!(view.contains("line-height: 1;"));
+    assert!(!view.contains("line-height: 1.25"));
     assert!(
         !view.lines().any(|line| line.trim().starts_with("color:")),
         "fence type CSS must not flatten SourceView tags: {view}"
@@ -2065,11 +2066,17 @@ fn t19_image_src_dotdot_absolute_git_http_omitted() {
     fs::write(tmp.path().join("root.png"), b"png").expect("root");
     fs::write(tmp.path().join(".git/x.png"), b"png").expect("gitpng");
     fs::write(tmp.path().join("docs/pic.png"), b"png").expect("pic");
-    assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "../root.png").is_none());
+    let in_tree =
+        resolve_md_image(tmp.path(), Path::new("docs/note.md"), "../root.png").expect("in-tree ..");
+    assert!(in_tree.ends_with("root.png"));
+    let rooted =
+        resolve_md_image(tmp.path(), Path::new("docs/note.md"), "/root.png").expect("worktree /");
+    assert!(rooted.ends_with("root.png"));
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "/tmp/x.png").is_none());
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), ".git/x.png").is_none());
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "http://ex/a.png").is_none());
     assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "https://ex/a.png").is_none());
+    assert!(resolve_md_image(tmp.path(), Path::new("docs/note.md"), "../../escape.png").is_none());
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -2077,9 +2084,137 @@ fn t19_image_src_dotdot_absolute_git_http_omitted() {
         include_str!("../worktree/policy.rs"),
     );
     let start = EDITOR.find("fn md_inlines_widget").expect("inlines");
-    let body = &EDITOR[start..start + 2800];
+    let body = &EDITOR[start..EDITOR.find("struct MdCodeColors").expect("colors")];
     assert!(body.contains("resolve_md_image"));
+    assert!(body.contains("md_image_picture"));
     assert!(body.contains("Picture"));
+    assert!(!body.contains("Picture::for_filename"));
+}
+
+#[test]
+fn t9_markdown_image_paints_from_jailed_bytes() {
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    let start = EDITOR.find("fn md_image_picture").expect("picture");
+    let body = &EDITOR[start..EDITOR.find("struct MdCodeColors").expect("colors")];
+    assert!(body.contains("resolve_md_image"));
+    assert!(body.contains("jail_preview_src"));
+    assert!(body.contains("IMAGE_BYTES_MAX"));
+    assert!(body.contains("Texture::from_bytes"));
+    assert!(body.contains("for_paintable"));
+    assert!(body.contains("svg_external_denied"));
+    assert!(body.contains("ContentFit::ScaleDown"));
+    assert!(body.contains("set_hexpand(true)"));
+    assert!(!body.contains("for_filename"));
+    assert!(!EDITOR.contains("Picture::for_filename"));
+}
+
+#[test]
+fn t10_buffer_changed_rebuilds_preview_when_visible() {
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    let start = EDITOR.find("let pane = Self").expect("pane");
+    let changed = &EDITOR[start
+        ..EDITOR
+            .find("pane.viewer_btn.connect_toggled")
+            .expect("toggled")];
+    assert!(changed.contains("pane.buf.connect_changed"));
+    assert!(changed.contains("pane.schedule_markdown_preview_rebuild()"));
+    let sched = EDITOR
+        .find("fn schedule_markdown_preview_rebuild")
+        .expect("schedule");
+    let sched_body = &EDITOR[sched..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
+    assert!(sched_body.contains("preview_visible()"));
+    assert!(sched_body.contains("rebuild_markdown_preview"));
+    assert!(sched_body.contains("SCROLL_FRAME"));
+    let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+    let show_body = &EDITOR[show..EDITOR
+        .find("fn schedule_markdown_preview_rebuild")
+        .expect("sched")];
+    assert!(show_body.contains("set_md_view(MdViewMode::Split)"));
+    assert!(show_body.contains("preview_visible()"));
+    assert!(show_body.contains("rebuild_markdown_preview()"));
+}
+
+#[test]
+fn t11_fence_line_height_one_no_extra_pixels() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let view = css_rule(CSS, ".repo-md-code-view {");
+    assert!(
+        view.contains("line-height: 1;"),
+        "fence line-height must be 1: {view}"
+    );
+    assert!(!view.contains("line-height: 1.25"));
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    let fence = EDITOR.find("fn md_fence_view").expect("fence");
+    let fence_body = &EDITOR[fence..EDITOR.find("fn md_fence_header").expect("header")];
+    assert!(fence_body.contains("set_pixels_above_lines(0)"));
+    assert!(fence_body.contains("set_pixels_below_lines(0)"));
+    assert!(fence_body.contains("set_pixels_inside_wrap(0)"));
+    let height = EDITOR
+        .find("fn md_fence_min_content_height")
+        .expect("min height");
+    let height_body = &EDITOR[height..EDITOR.find("fn md_fence_sync_height").expect("sync")];
+    assert!(
+        !height_body.contains("pixels_above_lines"),
+        "fence min height must not add pixels-above: {height_body}"
+    );
+    assert!(!height_body.contains("pixels_below_lines"));
+}
+
+#[test]
+fn t12_html_img_omitted_no_webkit() {
+    let html = parse_markdown("<img src=\"pic.png\" alt=\"x\">\n");
+    assert!(
+        !format!("{html:?}").contains("Image"),
+        "HTML img must not become a markdown image: {html:?}"
+    );
+    assert!(
+        !format!("{html:?}").contains("pic.png"),
+        "HTML img src must stay omitted: {html:?}"
+    );
+    let mixed = parse_markdown("a <img src=\"https://ex/a.png\"> b\n");
+    assert!(!format!("{mixed:?}").contains("Image"));
+    assert!(!format!("{mixed:?}").contains("https://ex/a.png"));
+    let remote = parse_markdown("![x](https://ex/a.png)\n");
+    match &remote[0] {
+        MdBlock::Paragraph(children) => {
+            assert!(children.iter().any(|n| matches!(
+                n,
+                MdInline::Image { src, .. } if src == "https://ex/a.png"
+            )));
+        }
+        other => panic!("paragraph: {other:?}"),
+    }
+    assert!(
+        resolve_md_image(Path::new("/tmp"), Path::new("note.md"), "https://ex/a.png").is_none()
+    );
+    const SPLIT: &str = include_str!("../worktree/md_split.rs");
+    const CARGO: &str = include_str!("../../Cargo.toml");
+    assert!(
+        SPLIT.contains("not WebKit"),
+        "markdown Preview layout stays GTK, not a web engine"
+    );
+    assert!(!CARGO.to_ascii_lowercase().contains("webkit"));
+    assert!(!include_str!("markdown.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .expect("prod")
+        .to_ascii_lowercase()
+        .contains("webkit"));
 }
 
 #[test]
@@ -2541,9 +2676,10 @@ fn t20_table_css_named_and_image_jail() {
         include_str!("../worktree/policy.rs"),
     );
     let inlines = EDITOR.find("fn md_inlines_widget").expect("inlines");
-    let body = &EDITOR[inlines..inlines + 2800];
+    let body = &EDITOR[inlines..EDITOR.find("struct MdCodeColors").expect("colors")];
     assert!(body.contains("resolve_md_image"));
     assert!(body.contains("Picture"));
+    assert!(!body.contains("Picture::for_filename"));
     let table = EDITOR.find("fn md_table_widget").expect("table");
     let table_body = &EDITOR[table..table + 1200];
     assert!(!table_body.contains("http://"));
