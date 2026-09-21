@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.13"
+version: "1.0.14"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-20"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Multi-page PDFs stay a stacked ScrolledWindow.
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / crate rasters — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). Raster jpg/jpeg/png/bmp decodes with `image` 0.25 into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` / `usvg` / `tiny-skia` into the same `R8g8b8a8` texture (`svg_external_denied` first; no `resources_dir`). PDF pages rasterize one at a time with `hayro` 0.7 into the same `R8g8b8a8` texture (`rust-version` 1.92). The media page Fit/Fill/Zoom, pinch-zoom, and stacked PDF scroll live in `media_view.rs` (layout math in `view.rs`). Single images paint on `canvas.rs` from the live allocation (contain is centered; pinch zooms that dest). Zoomed images click-drag pan and kinetic-coast (`kinetic_step`). Touchpad two-finger pan samples pan velocity (GTK `::decelerate` is px/s). Multi-page PDFs stay a stacked ScrolledWindow.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 

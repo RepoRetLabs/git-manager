@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.190"
+version: "0.1.191"
 status: current
 audience:
   - developers
@@ -148,6 +148,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.191 | Touchpad two-finger image pan coasts from sampled velocity (2026-09-20) |
 | 0.1.190 | Zoomed images: click-drag pan and kinetic coast (2026-09-20) |
 | 0.1.189 | Image Fit is a centered canvas dest; pinch zooms that dest (2026-09-20) |
 | 0.1.188 | Image pinch from Fit stays under the fingers (no letterbox hop) (2026-09-20) |

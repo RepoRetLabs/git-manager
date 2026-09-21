@@ -241,6 +241,8 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("GestureZoom"));
     assert!(VIEW.contains("GestureDrag"));
     assert!(VIEW.contains("start_kinetic"));
+    assert!(VIEW.contains("pan_surface"));
+    assert!(VIEW.contains("finish_surface_pan"));
     assert!(VIEW.contains("KINETIC"));
     assert!(VIEW.contains("MediaCanvas"));
     assert!(VIEW.contains("image_zoom_pan"));

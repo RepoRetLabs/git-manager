@@ -181,4 +181,15 @@ fn t9_image_drag_and_kinetic_coast() {
     assert!(!moving);
     let (_, _, moving) = kinetic_step(50.0, 0.001, 0.016, 1000.0);
     assert!(!moving);
+    assert_eq!(kinetic_clamp_vel(9.0), KINETIC_MAX_PX_MS);
+    // GTK decelerate 500 is px/s, not 500 px/ms (that would hit the edge in one frame).
+    let v = kinetic_from_gtk_decelerate(500.0);
+    assert!((v - 0.5).abs() < 1e-9);
+    let (pan, _, moving) = kinetic_step(100.0, v, 0.016, 1000.0);
+    assert!((pan - 108.0).abs() < 1e-6);
+    assert!(moving);
+    let (pan, vel, moving) = kinetic_step(100.0, 500.0, 0.016, 1000.0);
+    assert!(pan < 200.0);
+    assert!(vel.abs() <= KINETIC_MAX_PX_MS);
+    assert!(moving);
 }

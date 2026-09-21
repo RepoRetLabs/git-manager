@@ -290,6 +290,23 @@ pub fn image_drag_pan(start: f64, offset: f64, max: f64) -> f64 {
 pub const KINETIC_LN: f64 = 2.0;
 /// Stop coasting below 20 px/s (0.02 px/ms).
 pub const KINETIC_STOP_PX_MS: f64 = 0.02;
+/// Cap so a bad unit (GTK decelerate is px/s, not px/ms) cannot slam to an edge.
+pub const KINETIC_MAX_PX_MS: f64 = 2.5;
+
+#[must_use]
+pub fn kinetic_clamp_vel(vel: f64) -> f64 {
+    if !vel.is_finite() {
+        0.0
+    } else {
+        vel.clamp(-KINETIC_MAX_PX_MS, KINETIC_MAX_PX_MS)
+    }
+}
+
+/// GTK `::decelerate` is `(Δpx * 1000) / Δt_ms` → px/s, not px/ms.
+#[must_use]
+pub fn kinetic_from_gtk_decelerate(vel: f64) -> f64 {
+    kinetic_clamp_vel(vel / 1000.0)
+}
 
 /// One vsync of kinetic pan. `vel` is px/ms (GTK scroll decelerate).
 #[must_use]
@@ -311,6 +328,7 @@ pub fn kinetic_step(pan: f64, vel: f64, dt_s: f64, max: f64) -> (f64, f64, bool)
     if dt_s <= 0.0 {
         return (pan, vel, vel.abs() >= KINETIC_STOP_PX_MS);
     }
+    let vel = kinetic_clamp_vel(vel);
     let next = pan + vel * dt_s * 1000.0;
     if next <= 0.0 || next >= max {
         let hit = next.clamp(0.0, max);

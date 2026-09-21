@@ -15,8 +15,8 @@ use super::paint;
 use super::pdf;
 use super::view::{
     clamp_scroll, content_height, cover_scale, fit_displayed_scale, image_center_pan,
-    image_drag_pan, image_zoom_pan, kinetic_step, lazy_range, next_page, offset_for_page,
-    page_at_center, page_can_next, page_can_prev, page_label, pdf_chrome_visible,
+    image_drag_pan, image_zoom_pan, kinetic_clamp_vel, kinetic_step, lazy_range, next_page,
+    offset_for_page, page_at_center, page_can_next, page_can_prev, page_label, pdf_chrome_visible,
     pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale, wheel_zoom_multiplier,
     zoom_about, zoom_in_from, zoom_out_from, zoom_request, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
 };
@@ -56,6 +56,7 @@ pub struct MediaView {
     drag_last_x: Rc<Cell<f64>>,
     drag_last_y: Rc<Cell<f64>>,
     last_scroll_surface: Rc<Cell<bool>>,
+    scroll_panning: Rc<Cell<bool>>,
     pictures: Rc<RefCell<Vec<gtk::Picture>>>,
     textures: Rc<RefCell<Vec<Option<gdk::Texture>>>>,
     gen: Rc<Cell<u32>>,
@@ -160,6 +161,7 @@ impl MediaView {
             drag_last_x: Rc::new(Cell::new(0.0)),
             drag_last_y: Rc::new(Cell::new(0.0)),
             last_scroll_surface: Rc::new(Cell::new(false)),
+            scroll_panning: Rc::new(Cell::new(false)),
             pictures: Rc::new(RefCell::new(Vec::new())),
             textures: Rc::new(RefCell::new(Vec::new())),
             gen: Rc::new(Cell::new(0)),
@@ -237,20 +239,26 @@ impl MediaView {
                 if view.is_pdf_stack() {
                     return glib::Propagation::Proceed;
                 }
-                view.last_scroll_surface
-                    .set(ctl.unit() == gdk::ScrollUnit::Surface);
-                view.pan_image(dx, dy);
+                let surface = ctl.unit() == gdk::ScrollUnit::Surface;
+                view.last_scroll_surface.set(surface);
+                if surface {
+                    view.pan_surface(dx, dy);
+                } else {
+                    view.scroll_panning.set(false);
+                    view.pan_image(dx, dy);
+                }
                 glib::Propagation::Stop
             }
+        ));
+        wheel.connect_scroll_end(clone!(
+            #[strong(rename_to = view)]
+            self,
+            move |_| view.finish_surface_pan()
         ));
         wheel.connect_decelerate(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, vx, vy| {
-                if view.last_scroll_surface.get() {
-                    view.start_kinetic(vx, vy);
-                }
-            }
+            move |_, _, _| view.finish_surface_pan()
         ));
         self.canvas.add_controller(wheel);
         let drag = gtk::GestureDrag::new();
@@ -293,8 +301,10 @@ impl MediaView {
                 let dt_us = now - view.drag_last_t.get();
                 if dt_us > 0 {
                     let dt_ms = dt_us as f64 / 1000.0;
-                    view.kinetic_vx.set((px - view.drag_last_x.get()) / dt_ms);
-                    view.kinetic_vy.set((py - view.drag_last_y.get()) / dt_ms);
+                    view.kinetic_vx
+                        .set(kinetic_clamp_vel((px - view.drag_last_x.get()) / dt_ms));
+                    view.kinetic_vy
+                        .set(kinetic_clamp_vel((py - view.drag_last_y.get()) / dt_ms));
                 }
                 view.drag_last_x.set(px);
                 view.drag_last_y.set(py);
@@ -834,11 +844,51 @@ impl MediaView {
         self.set_pan(px + dx, py + dy);
     }
 
+    fn pan_surface(&self, dx: f64, dy: f64) {
+        let now = glib::monotonic_time();
+        if !self.scroll_panning.get() {
+            self.stop_kinetic();
+            self.scroll_panning.set(true);
+            let (px, py) = self.canvas.pan();
+            self.drag_last_x.set(px);
+            self.drag_last_y.set(py);
+            self.drag_last_t.set(now);
+        }
+        let (px, py) = self.canvas.pan();
+        self.set_pan(px + dx, py + dy);
+        let (px, py) = self.canvas.pan();
+        let dt_us = now - self.drag_last_t.get();
+        if dt_us > 0 {
+            let dt_ms = dt_us as f64 / 1000.0;
+            self.kinetic_vx
+                .set(kinetic_clamp_vel((px - self.drag_last_x.get()) / dt_ms));
+            self.kinetic_vy
+                .set(kinetic_clamp_vel((py - self.drag_last_y.get()) / dt_ms));
+        }
+        self.drag_last_x.set(px);
+        self.drag_last_y.set(py);
+        self.drag_last_t.set(now);
+    }
+
+    fn finish_surface_pan(&self) {
+        if !self.scroll_panning.get() && !self.last_scroll_surface.get() {
+            return;
+        }
+        self.scroll_panning.set(false);
+        self.last_scroll_surface.set(false);
+        let age_us = glib::monotonic_time() - self.drag_last_t.get();
+        if age_us < 80_000 {
+            self.start_kinetic(self.kinetic_vx.get(), self.kinetic_vy.get());
+        }
+    }
+
     fn stop_kinetic(&self) {
         self.kinetic_ticking.set(false);
         self.kinetic_vx.set(0.0);
         self.kinetic_vy.set(0.0);
         self.kinetic_t.set(0);
+        self.scroll_panning.set(false);
+        self.last_scroll_surface.set(false);
     }
 
     fn start_kinetic(&self, vx: f64, vy: f64) {
@@ -848,6 +898,8 @@ impl MediaView {
         if !vx.is_finite() || !vy.is_finite() {
             return;
         }
+        let vx = kinetic_clamp_vel(vx);
+        let vy = kinetic_clamp_vel(vy);
         if vx.abs() < super::view::KINETIC_STOP_PX_MS && vy.abs() < super::view::KINETIC_STOP_PX_MS
         {
             return;
