@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v1 — program annex"
 description: Owns the open files-ux-v1 annex (path done-dot baseline, Files drag/paste, markdown Preview images, Tools-open covering Preview). Linked from the workboard Optional annex field.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
