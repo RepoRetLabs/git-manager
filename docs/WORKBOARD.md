@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.273.0"
+version: "1.274.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** preview-crates-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,31 +34,13 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program — preview-crates-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Decode jailed preview bytes with `image` / `resvg` / `hayro`; drop poppler-glib FFI |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
-| **Optional annex** | [docs/plan/preview-crates-v1/](./plan/preview-crates-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | `e9ce10e` | Annex + board |
-| S1 | Declare image/resvg/hayro; rust-version 1.92 | `done` | `c6ecd44` | T1–T3; lockfile image 0.25.10, resvg 0.48.1, hayro 0.7.1 |
-| S2 | Raster via `image` → MemoryTexture | `done` | `6688681` | T4–T5; MemoryFormat R8g8b8a8 |
-| S3 | SVG via resvg | `done` | `2bc07ce` | T6–T7 |
-| S4 | PDF via hayro; drop poppler meson/debian; L4 | `active` | — | T8–T10 |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **preview-crates-v1 S3** SVG via resvg. `2bc07ce`. S4 active.
-- 2026-09-20 **preview-crates-v1 S2** raster via image crate. `6688681`.
-- 2026-09-20 **preview-crates-v1 S1** declare image/resvg/hayro; rust-version 1.92. `c6ecd44`.
-- 2026-09-20 Registered **preview-crates-v1**. S0 annex `e9ce10e`.
+- 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
@@ -94,11 +76,11 @@ last_updated: "2026-09-20"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| preview-crates-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/preview-crates-v1](./plan/archive/preview-crates-v1/) |
 | files-preview-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/files-preview-v1](./plan/archive/files-preview-v1/) |
 | github-sync-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-sync-v1](./plan/archive/github-sync-v1/) |
 | library-github-pulse-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-github-pulse-v1](./plan/archive/library-github-pulse-v1/) |
 | library-v5 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-v5](./plan/archive/library-v5/) |
-| warn-hygiene-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · annex [archive/warn-hygiene-v1](./plan/archive/warn-hygiene-v1/) |
 
 
 ---

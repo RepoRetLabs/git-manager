@@ -35,8 +35,7 @@ libsecret = "0.9"
 pulldown-cmark = { version = "0.10", default-features = false }
 # ioctl TIOCGPGRP on the Tools PTY master (GNOME Terminal busy check).
 libc = "0.2"
-# Preview decode (declared S1; paint still pixbuf/poppler until later phases).
-# image: jpeg/png/bmp only. resvg pulls usvg/tiny-skia. hayro is Rust 2024 internally.
+# Preview decode: image (jpeg/png/bmp), resvg, hayro. Display is GTK MemoryTexture.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp"] }
 resvg = "0.48"
 hayro = "0.7"

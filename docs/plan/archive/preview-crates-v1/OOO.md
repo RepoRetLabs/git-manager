@@ -1,7 +1,7 @@
 ---
 title: "preview-crates-v1 — order of operations"
 description: Owns goals, locked Rust-crate decode model, QA contracts, and phased order of operations to replace poppler-glib FFI and pixbuf SVG/raster with image, resvg, and hayro.
-version: "1.0.3"
+version: "1.0.4"
 status: current
 audience:
   - ai-agents
@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-20"
 ---
 
 # preview-crates-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests a phase ships are contracts (same change set).
 
 Display stays GTK (`gdk::MemoryTexture` + `gtk::Picture`). **Decode** of jailed preview bytes becomes Rust crates. GTK / VTE / libgit2 / libsoup / libsecret stay distro C — this program does not replace those.
@@ -207,7 +207,7 @@ Raster: `image::load_from_memory` → `MemoryTexture` `R8g8b8a8`. Markdown raste
 
 SVG: resvg/usvg; no PixbufLoader; markdown uses `texture_from_media_bytes`.
 
-### S4 brief *(active)*
+### S4 *(done `7c37cbf`)*
 
 | Field | Value |
 |-------|--------|
@@ -257,6 +257,7 @@ SVG: resvg/usvg; no PixbufLoader; markdown uses `texture_from_media_bytes`.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | Archive: S4 done `7c37cbf`; program complete (2026-09-20) |
 | 1.0.3 | S3 done; S4 brief filled (hayro PDF; drop poppler) (2026-09-20) |
 | 1.0.2 | S2 done; S3 brief filled (resvg SVG) (2026-09-20) |
 | 1.0.1 | S1 done; S2 brief filled (image raster) (2026-09-20) |
