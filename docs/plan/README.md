@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.72"
+version: "1.0.73"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** none.
+**Open annex:** [github-sync-v1](./github-sync-v1/).
 
 ## Conventions
 
@@ -36,6 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
+| [github-sync-v1](./github-sync-v1/) | active | Combined Pull/Push on Ctrl+Shift+G; catalog Cannot pull assist reused. |
 | [archive/library-github-pulse-v1](./archive/library-github-pulse-v1/) | done | Ctrl+O GitHub-mark accent pulse when a worktree needs Pull or Push. Archaeology. |
 | [archive/library-v5](./archive/library-v5/) | done | Ctrl+O GitHub catalog button on the Repositories heading. Archaeology. |
 | [archive/warn-hygiene-v1](./archive/warn-hygiene-v1/) | done | `git-mgr` release unused warnings: imports, test-only cfg, keep-set, kit Domain A/B. Archaeology. |

@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.257.0"
+version: "1.258.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** none  
+**Primary program:** github-sync-v1  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,12 +34,27 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program
+## Active program — GitHub account Pull/Push sync
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Goal** | Ctrl+Shift+G combined Pull/Push primary that mirrors catalog Pull assist (Cannot pull / conflicts) |
+| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
+| **Optional annex** | [plan/github-sync-v1](./plan/github-sync-v1/) |
+| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
+### Phases
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex + board | `active` | — | No product Rust |
+| S1 | `github_sync_plan` + T1–T8 | `open` | — | Protocol only |
+| S2 | Parameterize catalog pull assist continue | `open` | — | T9–T10 |
+| S3 | Account combined primary + check + L4 | `open` | — | T11–T15 |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-20 Registered **github-sync-v1**. S0 is active.
 - 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
 - 2026-09-20 **library-github-pulse-v1 S1** helper, CSS pulse, paint, L4. `a28a95a`.
 - 2026-09-20 **library-github-pulse-v1 S0** annex + board. `9a58cdf`.
@@ -54,7 +69,6 @@ None. Register a program here before starting multi-phase work.
 - 2026-09-20 **warn-hygiene-v1 P1** unused imports + cfg(test) re-exports `a9cba77`.
 - 2026-09-20 Registered **warn-hygiene-v1**. P0 annex + classes I/T/K/U `74c548e`.
 - 2026-09-19 **github-about-cache-v1 complete.** `.git-mgr/github/about.json`; About GET off the UI thread (this ship).
-- 2026-09-19 **github-account-about-v1 complete.** Slide-down About + Stars/Watching/Forks; half-size mark.
 
 ---
 
