@@ -15,6 +15,9 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build_root/target}"
 export LIBGIT2_NO_VENDOR="${LIBGIT2_NO_VENDOR:-1}"
 export OPENSSL_NO_VENDOR="${OPENSSL_NO_VENDOR:-1}"
 export LIBSSH2_SYS_USE_PKG_CONFIG="${LIBSSH2_SYS_USE_PKG_CONFIG:-1}"
+# Compile uses the local crate cache. Unset or set false only for an
+# explicit `cargo fetch`. GitHub network stays in the running app.
+export CARGO_NET_OFFLINE="${CARGO_NET_OFFLINE:-true}"
 # Public GitHub App client ID (may be empty). rustc reads option_env!.
 export GIT_MANAGER_GITHUB_CLIENT_ID="${GIT_MANAGER_GITHUB_CLIENT_ID:-}"
 

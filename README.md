@@ -66,6 +66,8 @@ Needs Debian `-dev` packages including `libgit2-dev`:
 ./src/build/run-dev.sh
 ```
 
+That launch does not fetch crates or the RustSec advisory database (`CARGO_NET_OFFLINE=true`, `cargo audit --no-fetch`). Seed those caches while online with `CARGO_NET_OFFLINE=false cargo fetch` and `CARGO_NET_OFFLINE=false cargo audit`. GitHub network stays inside the app (Sign in, Fetch, Push, and the other explicit GitHub actions).
+
 Vendor `.deb` (do not commit `.deb` files):
 
 ```bash

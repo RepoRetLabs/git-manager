@@ -48,6 +48,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- `./src/build/run-dev.sh` no longer fails offline while `cargo audit` fetches the RustSec advisory database. Certify runs `cargo audit --no-fetch` against the local `~/.cargo/advisory-db`. Launch and compile default `CARGO_NET_OFFLINE=true`. In-app network stays on explicit GitHub actions.
 - Markdown Preview images use the same block spacing as prose (they no longer reserve native pixel height).
 - Files right-click **Paste** is enabled when the OS clipboard has a FileList or `text/uri-list` (Nautilus copy), not only after in-app Copy. After deselecting the tree (empty list), Paste lands in the worktree root.
 - Opening a markdown file while Tools is open still stores Split, but the covering layout is full-width Viewer (the Editor is not a visible Split column). Closing Tools still restores Split.

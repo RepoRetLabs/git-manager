@@ -2430,3 +2430,24 @@ fn t8_sync_picker_open_and_mode_enter_stay_offline() {
     assert!(!github_picker_open_uses_transport());
     assert!(!github_mode_enter_uses_transport());
 }
+
+#[test]
+fn certify_cargo_audit_does_not_fetch() {
+    const CERTIFY: &str = include_str!("../build/certify.py");
+    assert!(CERTIFY.contains("def cargo_audit_argv"));
+    assert!(CERTIFY.contains("\"--no-fetch\""));
+    assert!(CERTIFY.contains("run_cargo_audit("));
+    assert!(!CERTIFY.contains("[\"cargo\", \"audit\"]"));
+    assert!(!CERTIFY.contains("advisory-db.git"));
+    let status = std::process::Command::new("python3")
+        .arg("-m")
+        .arg("unittest")
+        .arg("discover")
+        .arg("-s")
+        .arg("src/build")
+        .arg("-p")
+        .arg("certify_tests.py")
+        .status()
+        .expect("python3 unittest");
+    assert!(status.success(), "certify offline unittest failed");
+}

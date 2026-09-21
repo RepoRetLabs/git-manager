@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Security and code-validation certification"
 description: Operator guide for tracked pre/post compile self-attestation certificates.
-version: "1.2.1"
+version: "1.2.2"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../kit/RULES.md
   - ../kit/rules/security.md
   - ../SECURITY.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-21"
 ---
 
 # Git Manager — Certification
@@ -38,13 +38,15 @@ The harness:
 
 Do **not** invent `last_certification.*` by hand. Missing required tools fail (`OverallPass: false`), they are not skipped.
 
+`./src/build/run-dev.sh` and `src/build/cargo.sh` default `CARGO_NET_OFFLINE=true`. Certify runs `cargo audit --no-fetch`, so it does not git-fetch `https://github.com/RustSec/advisory-db.git` and does not update the crates.io index. A missing local advisory database fails the check. Seed the caches with an explicit online `CARGO_NET_OFFLINE=false cargo fetch` and `CARGO_NET_OFFLINE=false cargo audit` (that fetch is not a Git Manager GitHub action). The running app still networks only for explicit GitHub actions ([SECURITY.md](../SECURITY.md)).
+
 ## Declared surfaces
 
 Declared inventory is **Rust** and **Python** (Nautilus extension) ([RULES](../kit/RULES.md#language-surface-inventory)). `certify.py` is a build helper, not the Python product surface.
 
 | Surface | Domain B | Domain A | Pass |
 |---------|----------|----------|------|
-| Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit` (exit 0; allowed git2 unsound warnings still pass) | exit 0 |
+| Rust | `cargo fmt --check` + kit clippy (`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious -D clippy::style -A clippy::complexity`) | `cargo audit --no-fetch` (exit 0 against the local `~/.cargo/advisory-db`; allowed git2 unsound warnings still pass) | exit 0 |
 | Python | `python3 -m pylint --rcfile=.pylintrc src/nautilus/git_manager_nautilus.py` | `python3 -m bandit -r src/nautilus` | pylint 10.00/10; bandit exit 0 |
 
 Post-compile checks are **not** Domain A/B: GNU_RELRO, BIND_NOW, ELF Type DYN (PIE) on `build/git-mgr`.
@@ -69,6 +71,7 @@ This attests automated checks for one git tree at one time. It does not prove Gi
 
 | Version | Notes |
 |---------|--------|
+| 1.2.2 | Domain A `cargo audit --no-fetch`; launch/compile default `CARGO_NET_OFFLINE` (2026-09-21) |
 | 1.2.1 | Note portable kit gitignore vs this hub overlay tracking the pair |
 | 1.2.0 | Python Nautilus extension: pylint + bandit in the harness |
 | 1.1.0 | P4: `build-aux/certify.py` + `run-dev.sh` write the tracked pre/post pair |

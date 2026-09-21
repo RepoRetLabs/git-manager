@@ -27,6 +27,9 @@ if [ -f "$HOME/.cargo/env" ]; then
 fi
 PATH="$HOME/.cargo/bin:$PATH"
 export PATH
+# Certify and meson compile stay on the local crate and advisory caches.
+# GitHub network is an in-app action, not part of this launch.
+export CARGO_NET_OFFLINE="${CARGO_NET_OFFLINE:-true}"
 
 # Build needs .pc files (headers + link flags). A runtime .so is not enough.
 # --no-build only launches an already-linked binary.

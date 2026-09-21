@@ -23,6 +23,50 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Domain A. ``--no-fetch`` skips the RustSec git fetch and the crates.io
+# index update. A missing local ~/.cargo/advisory-db fails the check.
+CARGO_AUDIT = ["cargo", "audit", "--no-fetch"]
+_NO_FETCH_NOTE = "local advisory database (no fetch)"
+_OFFLINE_PREFIX = (
+    "certify does not fetch the RustSec advisory database or the crates.io index; "
+    "a local ~/.cargo/advisory-db is required"
+)
+_FETCH_MARKERS = (
+    "couldn't fetch advisory database",
+    "failed to prepare fetch",
+    "error sending request for url",
+    "git-upload-pack",
+    "couldn't update crates.io index",
+    "network is unreachable",
+    "temporary failure in name resolution",
+    "could not resolve host",
+    "connection refused",
+    "failed to lookup address",
+    "operation timed out",
+)
+
+
+def cargo_audit_argv() -> list[str]:
+    """Audit argv. Never fetches RustSec or updates the crates.io index."""
+    return list(CARGO_AUDIT)
+
+
+def advisory_fetch_refused(output: str) -> bool:
+    """True when cargo-audit tried to reach the network and failed."""
+    text = output.lower()
+    return any(marker in text for marker in _FETCH_MARKERS)
+
+
+def advisory_db_unreadable(output: str) -> bool:
+    """True when the local advisory database cannot be opened."""
+    text = output.lower()
+    if "error loading advisory database" in text:
+        return True
+    if "failed to open repository" in text:
+        return True
+    return "advisory-db" in text and "no such file" in text
+
+
 CLIPPY = [
     "cargo",
     "clippy",
@@ -116,11 +160,17 @@ def tool_env() -> dict[str, str]:
 
 
 def cargo_env(root: Path) -> dict[str, str]:
-    """Reuse Meson's Cargo dir so clippy does not rebuild a second target/."""
+    """Reuse Meson's Cargo dir so clippy does not rebuild a second target/.
+
+    Cargo's own network stays off unless the caller already set
+    ``CARGO_NET_OFFLINE``. ``cargo audit`` still needs ``--no-fetch``:
+    its advisory git client does not read that variable.
+    """
     env = tool_env()
     meson_target = root / "build" / "target"
     if meson_target.is_dir():
         env.setdefault("CARGO_TARGET_DIR", str(meson_target))
+    env.setdefault("CARGO_NET_OFFLINE", "true")
     return env
 
 
@@ -296,6 +346,29 @@ def run_logged(
     return make_check(name, domain, passed, detail, duration_ms, language=language)
 
 
+def run_cargo_audit(root: Path, log_path: Path, env: dict[str, str]) -> dict:
+    """Domain A audit against the local advisory database only."""
+    check = run_logged(
+        "cargo-audit",
+        "Security",
+        cargo_audit_argv(),
+        root,
+        log_path,
+        env,
+    )
+    if check["Passed"]:
+        if _NO_FETCH_NOTE not in check["Detail"]:
+            check["Detail"] = f"{check['Detail']}; {_NO_FETCH_NOTE}"
+        return check
+    log_body = ""
+    if log_path.is_file():
+        log_body = log_path.read_text(encoding="utf-8", errors="replace")
+    if advisory_fetch_refused(log_body) or advisory_db_unreadable(log_body):
+        if _OFFLINE_PREFIX not in check["Detail"]:
+            check["Detail"] = f"{_OFFLINE_PREFIX}; {check['Detail']}"
+    return check
+
+
 def skip_missing(
     name: str,
     domain: str,
@@ -353,7 +426,8 @@ def build_doc(
             "pylint src/nautilus score 10.00/10"
         ),
         "DomainA": (
-            "cargo audit exit 0 (allowed warnings, including git2 unsound, still pass); "
+            "cargo audit --no-fetch exit 0 (local advisory database; no RustSec or "
+            "crates.io fetch; allowed warnings, including git2 unsound, still pass); "
             "bandit -r src/nautilus exit 0"
         ),
     }
@@ -525,16 +599,7 @@ def phase_pre(root: Path) -> int:
             )
         )
     else:
-        checks.append(
-            run_logged(
-                "cargo-audit",
-                "Security",
-                ["cargo", "audit"],
-                root,
-                logs / "cargo-audit.log",
-                env,
-            )
-        )
+        checks.append(run_cargo_audit(root, logs / "cargo-audit.log", env))
 
     pylint_cmd = [
         sys.executable,
