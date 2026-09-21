@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -334,20 +334,22 @@ Shared `paint.rs` media page; PDF first-page FFI (`pdf.rs`); meson `poppler-glib
 
 uri-list paste/drop; empty-list deselect; `files-drop-target` full-allocation outline.
 
-### S5 brief *(active)*
+### S5 *(done `7084d55`)*
+
+Path-done-dot `Align::End`; Ctrl+O prefix complete-dot removed; icon glow kept.
+
+### S6 brief *(active)*
 
 | Field | Value |
 |-------|--------|
-| **Current state** | HeaderBar `path_done_dot` overlay: `halign Center`, `valign Start`. `path_done_dot_align_end()` already returns true (S1) but is unused. Ctrl+O rows prefix `session_complete_dot` **and** `library-session-done` glow on the app icon. |
-| **Issue** | Completion dot sits on the path, not the right; Ctrl+O has a redundant left dot next to the glowing icon. |
-| **Fix** | Set `path_done_dot` `halign` from `path_done_dot_align_end()` (End / right of the path control). Remove the prefix complete-dot from `library_worktree_row` / `library_complete_dots` sync. Keep `library-session-done` icon animation unchanged. T21–T22. |
-| **Allow** | `src/app/window/{mod.rs,picker.rs,library_picker.rs,picker_size.rs}`, `src/tools/process.rs` if tests live there, `data/theme-selector.css` (path-done-dot / library prefix only), CLI-GUIDE Tools/Ctrl+O badge copy, CHANGELOG, window README |
-| **Deny** | Undo chrome; preview decode; Files paste; workboard; full-file rewrites |
-| **Exit** | T21–T22; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
+| **Current state** | `sync_undo_commit_visible` still passes `true` for `tip_unpublished`. Leaf `soft_undo_last_commit` already refuses Even/Behind/Diverged. GitHub-hosted even clones still show **Undo last commit**. |
+| **Issue** | Accidental click on a published GitHub-managed tip opens a confirm then fails. |
+| **Fix** | Wire `tip_unpublished` from local `classify_push_readiness`: `Ahead` / `NoUpstream` only. Hide when Even/Behind/Diverged, missing repo, or classify error. No sockets. No force-reset. T23–T25. |
+| **Allow** | `src/app/window/files_changes.rs` (wire unpublished), git tests if oracle, `src/tools/pane_tests.rs` if WINDOW oracles, CLI-GUIDE GitHub Undo, SECURITY writes, CHANGELOG, window README |
+| **Deny** | Force reset; rewrite published history; media; paste; picker; workboard; full-file rewrites |
+| **Exit** | T23–T25; fmt; kit clippy; `cargo test --all-targets`; `cargo audit`. Do not edit `docs/WORKBOARD.md`. |
 
-### S6 brief
 
-Fill when that row becomes `active` on the board.
 
 ---
 
@@ -402,6 +404,7 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | S5 done; S6 brief filled (hide published Undo) (2026-09-20) |
 | 1.0.4 | S4 done; S5 brief filled (path-done-dot End; drop Ctrl+O prefix dot) (2026-09-20) |
 | 1.0.3 | S3 done; S4 brief filled (paste/uri-list, deselect, drop wrap) (2026-09-20) |
 | 1.0.2 | S2 done; S3 brief filled (Files/GitHub/History media + poppler) (2026-09-20) |

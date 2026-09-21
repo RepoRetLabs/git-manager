@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — program annex"
 description: Owns the files-preview-v1 annex index (jailed media preview, Files paste/deselect, task-complete chrome, published Undo hide). Open only while the workboard Optional annex field points here.
-version: "1.0.4"
+version: "1.0.5"
 status: current
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-09-20"
 |-------|--------|
 | **Program id** | `files-preview-v1` |
 | **Status** | `active` |
-| **Next phase** | S5 — path done-dot right; no Ctrl+O prefix complete-dot |
+| **Next phase** | S6 — hide published Undo last commit; remaining L4 |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [SECURITY.md](../../../SECURITY.md) · [CHANGELOG.md](../../../CHANGELOG.md) |
 
 ## Contents of this annex
