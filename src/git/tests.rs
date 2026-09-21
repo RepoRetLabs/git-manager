@@ -3893,6 +3893,37 @@ fn soft_undo_stashes_overlapping_uncommitted_edits() {
 }
 
 #[test]
+fn tip_unpublished_from_readiness_is_ahead_or_no_upstream() {
+    let head = CommitTip {
+        id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        subject: "tip".into(),
+    };
+    let upstream = CommitTip {
+        id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+        subject: "up".into(),
+    };
+    assert!(tip_unpublished_from_readiness(&PushReadiness::Ahead {
+        head: head.clone(),
+        upstream: upstream.clone(),
+    }));
+    assert!(tip_unpublished_from_readiness(&PushReadiness::NoUpstream {
+        head: head.clone(),
+    }));
+    assert!(!tip_unpublished_from_readiness(&PushReadiness::Even {
+        head: head.clone(),
+        upstream: upstream.clone(),
+    }));
+    assert!(!tip_unpublished_from_readiness(&PushReadiness::Behind {
+        head: head.clone(),
+        upstream: upstream.clone(),
+    }));
+    assert!(!tip_unpublished_from_readiness(&PushReadiness::Diverged {
+        head,
+        upstream,
+    }));
+}
+
+#[test]
 fn t20_soft_undo_refuses_published_and_invalid_head() {
     let unborn = tempfile::tempdir().expect("unborn");
     drop(init_repo(unborn.path()));

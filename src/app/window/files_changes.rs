@@ -1580,8 +1580,18 @@ pub(crate) fn sync_undo_commit_visible(
 ) {
     let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
     let has_status = status.is_some();
-    let show_undo =
-        undo_commit_visible(stash_files_view_open(reload), conflicted, has_status, true);
+    let tip_unpublished = reload
+        .opened_repo
+        .borrow()
+        .as_deref()
+        .and_then(|path| git::classify_push_readiness(path).ok())
+        .is_some_and(|readiness| git::tip_unpublished_from_readiness(&readiness));
+    let show_undo = undo_commit_visible(
+        stash_files_view_open(reload),
+        conflicted,
+        has_status,
+        tip_unpublished,
+    );
     reload.changes.undo_bar.set_visible(has_status);
     reload.changes.undo_commit.set_visible(show_undo);
     reload.changes.undo_commit_clean.set_visible(show_undo);

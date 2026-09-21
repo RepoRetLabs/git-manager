@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.23"
+version: "1.2.24"
 status: current
 audience:
   - developers
@@ -36,7 +36,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |
 | `stash.rs` | git2 stash save (staged paths only), one or many status paths as one stash, list with files, pop, drop, one-path unstash, one-path drop, and bulk keep-side for selected Unstash |
 | `remote.rs` | Remotes, fetch, push, pull, clone, origin, unpublished ahead/behind; Push pack/transfer progress; `ls-remote` catalog update check; catalog Pull is fetch then merge |
-| `reset.rs` | Soft undo last unpublished commit; preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
+| `reset.rs` | Soft undo last unpublished commit; `tip_unpublished_from_readiness` (Ahead / NoUpstream); preview of tip + subject, comment, and paths; stashes overlapping uncommitted edits |
 | `restore.rs` | Restore local branch to a commit |
 | `tests.rs` | git2 walk/status/restore/commit/discard/file_restore/hunk/stash/reset tests (`#[cfg(test)]`) |
 

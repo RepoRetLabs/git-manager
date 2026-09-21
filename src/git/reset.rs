@@ -71,6 +71,17 @@ pub fn load_soft_undo_preview(repo_path: &Path) -> Result<SoftUndoPreview, git2:
     soft_undo_preview_for(&repo, &commit)
 }
 
+/// True when the tip is unpublished (`Ahead` or `NoUpstream`). Published
+/// (`Even` / `Behind` / `Diverged`) is false. Classify errors stay with the
+/// caller (fail closed).
+#[must_use]
+pub fn tip_unpublished_from_readiness(readiness: &PushReadiness) -> bool {
+    matches!(
+        readiness,
+        PushReadiness::Ahead { .. } | PushReadiness::NoUpstream { .. }
+    )
+}
+
 /// Move HEAD to its first parent and keep the undone tree in the index and
 /// worktree. Allowed only when the tip is unpublished (`Ahead` or
 /// `NoUpstream`). Uncommitted edits on the same paths are stashed first so
@@ -87,13 +98,9 @@ pub fn soft_undo_last_commit(repo_path: &Path) -> Result<SoftUndoPreview, git2::
     if repo.index()?.has_conflicts() {
         return Err(git2::Error::from_str("index has conflicts"));
     }
-    match classify_push_readiness(repo_path)? {
-        PushReadiness::Ahead { .. } | PushReadiness::NoUpstream { .. } => {}
-        PushReadiness::Even { .. }
-        | PushReadiness::Behind { .. }
-        | PushReadiness::Diverged { .. } => {
-            return Err(git2::Error::from_str("commit is published on upstream"));
-        }
+    let readiness = classify_push_readiness(repo_path)?;
+    if !tip_unpublished_from_readiness(&readiness) {
+        return Err(git2::Error::from_str("commit is published on upstream"));
     }
     let commit = repo.head()?.peel_to_commit()?;
     if commit.parent_count() == 0 {

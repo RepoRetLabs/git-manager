@@ -1455,9 +1455,13 @@ fn github_tab_stash_is_confirmed() {
     let undo_sync = WINDOW
         .find("pub(crate) fn sync_undo_commit_visible")
         .expect("sync_undo_commit_visible");
-    let undo_body = &WINDOW[undo_sync..undo_sync + 900];
+    let undo_body = &WINDOW[undo_sync..undo_sync + 1200];
     assert!(undo_body.contains("undo_commit_visible"));
     assert!(undo_body.contains("stash_files_view_open"));
+    assert!(undo_body.contains("classify_push_readiness"));
+    assert!(undo_body.contains("tip_unpublished_from_readiness"));
+    assert!(undo_body.contains("opened_repo"));
+    assert!(!undo_body.contains("has_status, true)"));
     assert!(!undo_body.contains("github_account_view_open"));
     assert!(!undo_body.contains("stash_files.set_visible"));
     assert!(undo_body.contains("undo_bar.set_visible"));
@@ -1804,6 +1808,18 @@ fn files_tab_restore_version_is_confirmed() {
     assert!(helper.contains("Copied into the current file."));
     assert!(!helper.contains("commit_index"));
     assert!(!helper.contains("restore_branch_to_commit"));
+}
+
+#[test]
+fn github_tab_undo_last_commit_hides_when_published() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let undo_sync = WINDOW
+        .find("pub(crate) fn sync_undo_commit_visible")
+        .expect("sync_undo_commit_visible");
+    let undo_body = &WINDOW[undo_sync..undo_sync + 1200];
+    assert!(undo_body.contains("git::classify_push_readiness"));
+    assert!(undo_body.contains("git::tip_unpublished_from_readiness"));
+    assert!(!undo_body.contains("has_status, true)"));
 }
 
 #[test]
