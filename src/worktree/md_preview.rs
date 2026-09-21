@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gtk::gdk;
 use gtk::gdk::prelude::DisplayExt;
 use gtk::gio;
 use gtk::glib;
@@ -689,9 +688,8 @@ fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::P
     }
     let kind = media::preview_kind(&abs, Some(&bytes))?;
     let texture = match kind {
-        media::PreviewKind::Raster => paint::texture_from_media_bytes(kind, &bytes)?,
-        media::PreviewKind::Svg => {
-            gdk::Texture::from_bytes(&glib::Bytes::from(bytes.as_slice())).ok()?
+        media::PreviewKind::Raster | media::PreviewKind::Svg => {
+            paint::texture_from_media_bytes(kind, &bytes)?
         }
         media::PreviewKind::Pdf => return None,
     };

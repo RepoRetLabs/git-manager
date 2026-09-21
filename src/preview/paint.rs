@@ -1,11 +1,6 @@
 //! Shared Raster/Svg/Pdf paint from capped jailed bytes. GTK widgets; not WebKit.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use gtk::gdk;
-use gtk::gdk_pixbuf::prelude::PixbufLoaderExt;
-use gtk::gdk_pixbuf::PixbufLoader;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::{Cast, WidgetExt};
@@ -54,21 +49,9 @@ fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     if !media::decode_pixels_allowed(width, height) {
         return None;
     }
-    let w = i32::try_from(width).ok()?;
-    let h = i32::try_from(height).ok()?;
-    let stride = usize::try_from(width).ok()?.checked_mul(4)?;
     // image::RgbaImage is unpremultiplied R,G,B,A. GDK MemoryFormat::R8g8b8a8
     // matches that layout; do not swizzle to cairo B8g8r8a8Premultiplied.
-    Some(
-        gdk::MemoryTexture::new(
-            w,
-            h,
-            gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from(rgba.into_raw().as_slice()),
-            stride,
-        )
-        .upcast(),
-    )
+    rgba8_texture(width, height, rgba.into_raw())
 }
 
 fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
@@ -76,35 +59,49 @@ fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     if media::svg_external_denied(markup) {
         return None;
     }
-    let loader = PixbufLoader::with_mime_type("image/svg+xml").ok()?;
-    let failed = Rc::new(Cell::new(false));
-    loader.connect_size_prepared({
-        let failed = failed.clone();
-        move |loader, width, height| {
-            let Some(out) = media::svg_output_size(width as u32, height as u32) else {
-                failed.set(true);
-                loader.set_size(1, 1);
-                return;
-            };
-            loader.set_size(out.0 as i32, out.1 as i32);
-        }
-    });
-    if loader.write(bytes).is_err() {
-        let _ = loader.close();
-        return None;
-    }
-    if loader.close().is_err() || failed.get() {
-        return None;
-    }
-    let pixbuf = loader.pixbuf()?;
-    let width = u32::try_from(pixbuf.width()).ok()?;
-    let height = u32::try_from(pixbuf.height()).ok()?;
+    // Default Options leave the local-file search directory unset. Do not set it.
+    let opt = resvg::usvg::Options::default();
+    let tree = resvg::usvg::Tree::from_data(bytes, &opt).ok()?;
+    let size = tree.size();
+    let src_w = size.width();
+    let src_h = size.height();
+    let out = media::svg_output_size(src_w as u32, src_h as u32)?;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(out.0, out.1)?;
+    let sx = out.0 as f32 / src_w;
+    let sy = out.1 as f32 / src_h;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(sx, sy),
+        &mut pixmap.as_mut(),
+    );
+    let width = pixmap.width();
+    let height = pixmap.height();
     if !media::decode_pixels_allowed(width, height)
         || !media::svg_raster_edge_allowed(width.max(height))
     {
         return None;
     }
-    Some(gdk::Texture::for_pixbuf(&pixbuf))
+    rgba8_texture(width, height, pixmap.take_demultiplied())
+}
+
+fn rgba8_texture(width: u32, height: u32, rgba: Vec<u8>) -> Option<gdk::Texture> {
+    let w = i32::try_from(width).ok()?;
+    let h = i32::try_from(height).ok()?;
+    let stride = usize::try_from(width).ok()?.checked_mul(4)?;
+    let rows = usize::try_from(height).ok()?;
+    if rgba.len() != stride.checked_mul(rows)? {
+        return None;
+    }
+    Some(
+        gdk::MemoryTexture::new(
+            w,
+            h,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from(rgba.as_slice()),
+            stride,
+        )
+        .upcast(),
+    )
 }
 
 #[allow(dead_code)]

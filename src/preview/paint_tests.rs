@@ -12,8 +12,9 @@ fn t4_raster_decode_uses_image_not_from_bytes() {
     let raster = &PAINT[start..PAINT.find("fn svg_texture").expect("svg_texture")];
     assert!(raster.contains("image::"));
     assert!(raster.contains("load_from_memory"));
-    assert!(raster.contains("MemoryTexture"));
-    assert!(raster.contains("MemoryFormat::R8g8b8a8"));
+    assert!(raster.contains("rgba8_texture"));
+    assert!(PAINT.contains("MemoryTexture"));
+    assert!(PAINT.contains("MemoryFormat::R8g8b8a8"));
     assert!(!raster.contains("Texture::from_bytes"));
     assert!(!PAINT.contains("for_filename("));
     assert!(!PAINT.contains("gdk_pixbuf_new_from_file"));
@@ -25,7 +26,8 @@ fn t14_texture_helper_is_bytes_not_filename() {
     assert!(PAINT.contains("fn texture_from_media_bytes"));
     assert!(PAINT.contains("image::load_from_memory"));
     assert!(PAINT.contains("MemoryTexture::new"));
-    assert!(PAINT.contains("PixbufLoader::with_mime_type"));
+    assert!(PAINT.contains("resvg::"));
+    assert!(!PAINT.contains("PixbufLoader"));
     assert!(!PAINT.contains("for_filename("));
     assert!(!PAINT.contains("gdk_pixbuf_new_from_file"));
     assert!(PAINT.contains("PreviewKind::Raster"));
@@ -42,10 +44,6 @@ fn tiny_rgb(format: image::ImageFormat) -> Vec<u8> {
     out
 }
 
-fn ensure_gtk() {
-    gtk::init().expect("gtk init for MemoryTexture");
-}
-
 fn rgba8_pixel(texture: &gtk::gdk::Texture) -> [u8; 4] {
     let mut downloader = gtk::gdk::TextureDownloader::new(texture);
     downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
@@ -54,9 +52,8 @@ fn rgba8_pixel(texture: &gtk::gdk::Texture) -> [u8; 4] {
     [p[0], p[1], p[2], p[3]]
 }
 
-#[test]
+#[gtk::test]
 fn t5_raster_png_jpeg_texture_oversize_none() {
-    ensure_gtk();
     let png = tiny_rgb(image::ImageFormat::Png);
     let jpeg = tiny_rgb(image::ImageFormat::Jpeg);
     let png_tex = super::texture_from_media_bytes(PreviewKind::Raster, &png).expect("png texture");
@@ -78,6 +75,51 @@ fn t5_raster_png_jpeg_texture_oversize_none() {
     );
     let oversize = vec![0u8; usize::try_from(IMAGE_BYTES_MAX).unwrap() + 1];
     assert!(super::texture_from_media_bytes(PreviewKind::Raster, &oversize).is_none());
+}
+
+#[test]
+fn t6_svg_decode_uses_resvg_not_pixbuf_loader() {
+    const PAINT: &str = include_str!("paint.rs");
+    let start = PAINT.find("fn svg_texture").expect("svg_texture");
+    let svg = &PAINT[start..PAINT.find("fn rgba8_texture").expect("rgba8_texture")];
+    assert!(svg.contains("resvg::"));
+    assert!(svg.contains("usvg::Tree::from_data"));
+    assert!(svg.contains("resvg::render"));
+    assert!(svg.contains("tiny_skia"));
+    assert!(svg.contains("svg_output_size"));
+    assert!(svg.contains("MemoryFormat::R8g8b8a8") || PAINT.contains("fn rgba8_texture"));
+    assert!(!PAINT.contains("PixbufLoader"));
+    assert!(!PAINT.contains("for_pixbuf"));
+    assert!(!svg.contains("resources_dir"));
+}
+
+#[gtk::test]
+fn t7_svg_external_omitted_local_rectangle_long_edge_cap() {
+    let external = br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>"#;
+    assert!(svg_external_denied(std::str::from_utf8(external).unwrap()));
+    assert!(super::texture_from_media_bytes(PreviewKind::Svg, external).is_none());
+    let local = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+    let tex = super::texture_from_media_bytes(PreviewKind::Svg, local).expect("local svg");
+    assert_eq!(tex.width(), 8);
+    assert_eq!(tex.height(), 8);
+    let px = rgba8_pixel(&tex);
+    assert!(
+        px[0] > px[2].saturating_add(80),
+        "svg red channel must stay red, not BGR-swizzled: {px:?}"
+    );
+    let wide = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="10"><rect width="{w}" height="10" fill="rgb(226,27,36)"/></svg>"#,
+        w = DECODE_PIXEL_MAX + 1
+    );
+    let capped = svg_output_size(DECODE_PIXEL_MAX + 1, 10).expect("cap");
+    let wide_tex =
+        super::texture_from_media_bytes(PreviewKind::Svg, wide.as_bytes()).expect("capped svg");
+    assert_eq!(wide_tex.width() as u32, capped.0);
+    assert_eq!(wide_tex.height() as u32, capped.1);
+    assert!(capped.0.max(capped.1) <= crate::preview::media::SVG_RASTER_LONG_EDGE_MAX);
+    const PAINT: &str = include_str!("paint.rs");
+    assert!(PAINT.contains("svg_output_size"));
+    assert!(PAINT.contains("svg_raster_edge_allowed"));
 }
 
 #[test]
