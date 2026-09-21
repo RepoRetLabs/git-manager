@@ -21,9 +21,20 @@ pub(crate) fn md_open_covers_as_preview(tools_overlay: bool) -> bool {
 }
 
 /// Preview and Editor keep both panes mapped at full width so scroll can follow.
+/// Covering Preview is not this helper: `set_covering_split_view` stacks full
+/// so Viewer is not a visible Split column.
 #[must_use]
 pub(crate) fn md_split_stack_full(mode: MdViewMode, covering_split: bool) -> bool {
     !covering_split && matches!(mode, MdViewMode::Preview | MdViewMode::Editor)
+}
+
+/// Tools covering Viewer: full-width stack, not half/half Split geometry.
+#[must_use]
+pub(crate) fn md_covering_preview_full_width(
+    covering_split: bool,
+    covering_editor_front: bool,
+) -> bool {
+    covering_split && !covering_editor_front
 }
 
 /// Split half-width used to park Viewer while Editor tucks underneath.

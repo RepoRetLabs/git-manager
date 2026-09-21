@@ -1218,8 +1218,10 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
     let apply_body = &EDITOR[apply..EDITOR.find("fn find_bar_revealed").unwrap_or(apply + 900)];
     assert!(apply_body.contains("md_view.set(MdViewMode::Split)"));
     assert!(apply_body.contains("covering_split.set(true)"));
+    assert!(apply_body.contains("covering_editor_front.set(false)"));
     assert!(apply_body.contains("set_covering_split_view(MdViewMode::Preview)"));
     assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
+    assert!(!apply_body.contains("set_md_view(MdViewMode::Split)"));
     let present = WINDOW
         .find("pub(crate) fn present_worktree_file")
         .expect("present_worktree_file");
@@ -1245,6 +1247,9 @@ fn t86_preview_editor_stack_full_width_for_scroll_follow() {
         crate::editor::MdViewMode::Preview,
         true
     ));
+    assert!(crate::editor::md_covering_preview_full_width(true, false));
+    assert!(!crate::editor::md_covering_preview_full_width(true, true));
+    assert!(!crate::editor::md_covering_preview_full_width(false, false));
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1254,6 +1259,41 @@ fn t86_preview_editor_stack_full_width_for_scroll_follow() {
     assert!(EDITOR.contains("set_stack_full(stack)"));
     assert!(EDITOR.contains("follow_stacked_peer"));
     assert!(EDITOR.contains("fn apply_anchor_to_editor"));
+}
+
+#[test]
+fn t87_covering_preview_is_full_width_not_split() {
+    assert!(crate::editor::md_covering_preview_full_width(true, false));
+    assert!(!crate::editor::md_covering_preview_full_width(false, false));
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    let cover = EDITOR
+        .find("fn set_covering_split_view")
+        .expect("covering view");
+    let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
+    assert!(cover_body.contains("md_covering_preview_full_width"));
+    assert!(cover_body.contains("set_stack_full"));
+    assert!(cover_body.contains("file_scroll.set_can_target(false)"));
+    assert!(cover_body.contains("restack_covering_split(false)"));
+    assert!(!cover_body.contains("md_view.set"));
+    let progress = EDITOR
+        .find("pub(crate) fn set_tools_progress")
+        .expect("progress");
+    let progress_body = &EDITOR[progress
+        ..EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay")];
+    assert!(progress_body.contains("set_stack_full(false)"));
+    assert!(progress_body.contains("md_view.set(MdViewMode::Split)"));
+    let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+    let show_body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
+    assert!(show_body.contains("md_open_covers_as_preview"));
+    assert!(show_body.contains("apply_markdown_tools_preview"));
+    assert!(!show_body.contains("set_md_view(MdViewMode::Preview)"));
 }
 
 #[test]

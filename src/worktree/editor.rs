@@ -1928,6 +1928,7 @@ impl EditorPane {
 
     /// Tools-from-Split: keep the tuck and keep `md_view` as Split. Viewer stays
     /// on top; Editor only restacks in front until Tools closes.
+    /// Covering Preview stacks full-width so the Editor is not a Split column.
     fn set_covering_split_view(&self, mode: MdViewMode) {
         self.md_nav.md_scroll.set_visible(true);
         self.file_scroll.set_visible(true);
@@ -1944,6 +1945,11 @@ impl EditorPane {
                 self.restack_covering_split(false);
                 self.file_scroll.set_can_target(false);
                 self.md_nav.md_scroll.set_can_target(true);
+                self.md_split_layout
+                    .set_stack_full(md_covering_preview_full_width(
+                        self.covering_split.get(),
+                        self.covering_editor_front.get(),
+                    ));
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -2012,6 +2018,9 @@ impl EditorPane {
         if follow_tuck {
             self.md_split_layout.set_progress(progress);
         }
+        if !self.tools_overlay.get() && self.covering_split.get() {
+            self.md_split_layout.set_stack_full(false);
+        }
         if progress < pane::TOOLS_SLIDE_REST_EPS
             && !self.tools_overlay.get()
             && self.covering_split.get()
@@ -2021,6 +2030,7 @@ impl EditorPane {
             self.md_view.set(MdViewMode::Split);
             self.md_nav.md_scroll.set_visible(true);
             self.file_scroll.set_visible(true);
+            self.md_split_layout.set_stack_full(false);
             self.split_btn.set_sensitive(true);
             self.file_scroll.set_can_target(true);
             self.md_nav.md_scroll.set_can_target(true);

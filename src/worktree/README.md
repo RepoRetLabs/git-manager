@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.28"
+version: "1.0.29"
 status: current
 audience:
   - developers
@@ -29,9 +29,9 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git` and `.git-mgr`; `paste_external` copies files and folders; `paths_from_uri_list` skips non-file URIs; per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map and Ctrl+Shift+G account-open; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…`; `load_capped_bytes` for jailed media |
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
-| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; media page for jpg/png/bmp/svg/pdf (Fit/Fill/Zoom, PDF pages); markdown+Tools stores Split and displays Viewer; Split Preview rebuilds on buffer change while visible (16ms); Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |
+| `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; media page for jpg/png/bmp/svg/pdf (Fit/Fill/Zoom, PDF pages); markdown+Tools stores Split and displays full-width Viewer; Split Preview rebuilds on buffer change while visible (16ms); Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack; Versions stays-open, Close label, and Copy/Commit-message icon names |
-| `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing; Preview/Editor stack both panes full-width |
+| `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing; covering Preview stacks full-width (not a visible Split column); Preview/Editor stack both panes full-width |
 | `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit); `![alt](src "title")` from jailed capped bytes; raster and SVG via `paint::texture_from_media_bytes`; Picture height from texture; fence line-height 1 |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
