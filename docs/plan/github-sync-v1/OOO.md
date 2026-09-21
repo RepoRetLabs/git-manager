@@ -239,6 +239,17 @@ Done  Archive annex
 | **Deny** | GTK; catalog Pull rewrite; auto-push; `docs/WORKBOARD.md` |
 | **Exit** | T1–T8; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
 
+### S2 brief
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Cannot pull hard-codes Open repository; conflict assist always `open_github_catalog_local`. |
+| **Issue** | Account slide-down cannot reuse assist without opening a different worktree. |
+| **Fix** | Parameterize continue label + callback. Catalog default remains Open repository. Add `GITHUB_SYNC_REVIEW_CHANGES`. T9–T10. |
+| **Allow** | `src/app/window/library_picker.rs`, `src/app/window/picker_size.rs`, `src/github/chrome.rs` (Review changes constant only), `src/app/window/README.md` |
+| **Deny** | Account Pull wiring; auto-push; `docs/WORKBOARD.md`; full rewrite of library_picker.rs |
+| **Exit** | T9–T10; fmt; kit clippy; `cargo test --all-targets`; `cargo audit` |
+
 ---
 
 ## 8. Verification
