@@ -99,6 +99,44 @@ pub fn sanitize_md_ref(raw: &str) -> Option<&str> {
     Some(trimmed)
 }
 
+/// Image dest after sanitize: drop a trailing CommonMark title (` "t"` / `'t'` / `(t)`).
+/// Dest that would contain whitespace is left unchanged (no second path).
+#[must_use]
+fn sanitize_md_image_src(raw: &str) -> Option<&str> {
+    let src = strip_md_image_title(sanitize_md_ref(raw)?);
+    if src.is_empty() {
+        None
+    } else {
+        Some(src)
+    }
+}
+
+fn strip_md_image_title(src: &str) -> &str {
+    let src = src.trim();
+    for (open, close) in [('"', '"'), ('\'', '\''), ('(', ')')] {
+        if let Some(dest) = dest_before_title(src, open, close) {
+            if !dest.is_empty() && !dest.bytes().any(|b| b.is_ascii_whitespace()) {
+                return dest;
+            }
+        }
+    }
+    src
+}
+
+fn dest_before_title(src: &str, open: char, close: char) -> Option<&str> {
+    let rest = src.strip_suffix(close)?;
+    let open_at = rest.rfind(open)?;
+    if open_at == 0 {
+        return None;
+    }
+    let before_open = &rest[..open_at];
+    let dest = before_open.trim_end();
+    if dest.is_empty() || dest.len() == before_open.len() {
+        return None;
+    }
+    Some(dest)
+}
+
 /// Where a Preview link click should go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MdLinkTarget {
@@ -306,7 +344,7 @@ fn normalize_md_rel(rel: &Path) -> Option<PathBuf> {
 /// Schemes (`http(s):`, `file:`, `data:`, …) yield `None`.
 #[must_use]
 pub fn resolve_md_image(workdir: &Path, file_rel: &Path, src: &str) -> Option<PathBuf> {
-    let src = sanitize_md_ref(src)?;
+    let src = sanitize_md_image_src(src)?;
     if md_is_external_href(src) || md_href_scheme(src).is_some() {
         return None;
     }
@@ -680,7 +718,7 @@ fn parse_inlines(events: &[LocatedEvent<'_>]) -> Vec<MdInline> {
             Event::Start(Tag::Image { dest_url, .. }) => {
                 let end = find_end(events, i);
                 let alt = inlines_plain(&parse_inlines(&events[i + 1..end]));
-                if let Some(src) = sanitize_md_ref(dest_url) {
+                if let Some(src) = sanitize_md_image_src(dest_url) {
                     out.push(MdInline::Image {
                         src: src.to_string(),
                         alt,

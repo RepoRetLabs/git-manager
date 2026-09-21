@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files markdown Preview paints `![alt](./file.jpg "title")` from the dest path (the title is not the file) and gives the jailed texture a visible height. `http(s)` / `file:` / `data:` / HTML `<img>` stay omitted.
 - Image preview paints a canvas dest from the **live allocation** (contain Fit is centered; pinch zooms that dest). It does not size_request a Picture from the top-left. Multi-page PDF Fit is still width-fit for stacked scroll.
 - Pinch-zoom no longer logs `Gdk-CRITICAL gdk_event_get_event_type` (GTK 4.18 `bounding_box_center` on a null last-event). Focus uses the gesture’s last sequence point.
 - Files markdown Split Preview fills when a new `.md` is opened and rebuilds while you type (16ms debounce). `![](src)` paints jailed worktree images from capped bytes (jpg, jpeg, png, bmp, svg) instead of a filename load; `http(s)` and HTML `<img>` stay omitted, and SVG with an external href is omitted. Fenced code uses line-height 1 with no extra SourceView line padding.

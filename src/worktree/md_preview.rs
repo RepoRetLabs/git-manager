@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gtk::gdk::prelude::DisplayExt;
+use gtk::gdk::prelude::{DisplayExt, PaintableExt};
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::{Cast, GridExt, TextViewExt, WidgetExt};
@@ -699,6 +699,10 @@ fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::P
     picture.set_halign(gtk::Align::Start);
     picture.set_hexpand(true);
     picture.set_vexpand(false);
+    let height = texture.intrinsic_height();
+    if height > 0 {
+        picture.set_height_request(height);
+    }
     Some(picture)
 }
 

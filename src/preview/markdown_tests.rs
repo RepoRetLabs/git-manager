@@ -313,6 +313,59 @@ fn t7_sanitize_rejects_script_data_empty_keeps_relative() {
 }
 
 #[test]
+fn t36_titled_image_keeps_dest_without_title() {
+    let blocks = parse_markdown("![Sample](./IMAGE_1.jpg \"Sample diagram\")\n");
+    let MdBlock::Paragraph(children) = &blocks[0] else {
+        panic!("paragraph");
+    };
+    assert!(children.iter().any(|n| matches!(
+        n,
+        MdInline::Image { src, alt } if src == "./IMAGE_1.jpg" && alt == "Sample"
+    )));
+    assert!(!children.iter().any(|n| matches!(
+        n,
+        MdInline::Image { src, .. } if src.contains("Sample diagram") || src.contains('"')
+    )));
+    assert_eq!(
+        strip_md_image_title("./IMAGE_1.jpg \"Sample diagram\""),
+        "./IMAGE_1.jpg"
+    );
+    assert_eq!(strip_md_image_title("./IMAGE_1.jpg"), "./IMAGE_1.jpg");
+    assert_eq!(
+        strip_md_image_title("./foo bar.jpg \"title\""),
+        "./foo bar.jpg \"title\"",
+        "title strip must not mint a different whitespace path"
+    );
+
+    let tmp = tempfile::tempdir().expect("tmp");
+    fs::write(tmp.path().join("note.md"), "#\n").expect("md");
+    fs::write(tmp.path().join("IMAGE_1.jpg"), b"jpg").expect("jpg");
+    let decoy = tmp.path().join("IMAGE_1.jpg \"Sample diagram\"");
+    fs::write(&decoy, b"decoy").expect("decoy");
+    let parsed = children
+        .iter()
+        .find_map(|n| match n {
+            MdInline::Image { src, .. } => Some(src.as_str()),
+            _ => None,
+        })
+        .expect("image");
+    let abs = resolve_md_image(tmp.path(), Path::new("note.md"), parsed).expect("resolve dest");
+    assert!(abs.ends_with("IMAGE_1.jpg"));
+    assert!(!abs.as_os_str().to_string_lossy().contains("Sample diagram"));
+    let dirty = resolve_md_image(
+        tmp.path(),
+        Path::new("note.md"),
+        "./IMAGE_1.jpg \"Sample diagram\"",
+    )
+    .expect("strip title then jail");
+    assert_eq!(dirty, abs);
+    assert_ne!(dirty, decoy);
+    assert!(resolve_md_image(tmp.path(), Path::new("note.md"), "http://ex/a.png").is_none());
+    assert!(resolve_md_image(tmp.path(), Path::new("note.md"), "data:image/png,aa").is_none());
+    assert!(resolve_md_image(tmp.path(), Path::new("note.md"), "javascript:x").is_none());
+}
+
+#[test]
 fn t35_heading_slug_is_github_style() {
     assert_eq!(heading_slug("Hello World"), "hello-world");
     assert_eq!(heading_slug("Foo, bar!"), "foo-bar");
@@ -2112,6 +2165,9 @@ fn t9_markdown_image_paints_from_jailed_bytes() {
     assert!(body.contains("svg_external_denied"));
     assert!(body.contains("ContentFit::ScaleDown"));
     assert!(body.contains("set_hexpand(true)"));
+    assert!(body.contains("set_can_shrink(true)"));
+    assert!(body.contains("intrinsic_height"));
+    assert!(body.contains("set_height_request(height)"));
     assert!(!body.contains("for_filename"));
     assert!(!EDITOR.contains("Picture::for_filename"));
 }
