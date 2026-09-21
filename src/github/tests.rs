@@ -2239,3 +2239,184 @@ fn t27_about_cache_ignores_unknown_version() {
     let body = r#"{"version":2,"owner":"acme","name":"app","description":"x","stars":1,"watching":0,"forks":0}"#;
     assert!(parse_github_about_cache(body, &repo).is_none());
 }
+
+#[test]
+fn t1_sync_create_and_push_wins() {
+    assert_eq!(
+        github_sync_plan(
+            PublishNeed::CreateAndPush,
+            false,
+            true,
+            4,
+            2,
+            Some(crate::git::CatalogUpdateNeed::Pull),
+        ),
+        GithubSyncNeed::CreateAndPush
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::CreateAndPush, 4),
+        "Push 4 Commits"
+    );
+}
+
+#[test]
+fn t2_sync_conflicts_wins_over_pull_push() {
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, true, false, 3, 1, None),
+        GithubSyncNeed::Conflicts
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, true, false, 2, 0, None),
+        GithubSyncNeed::Conflicts
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::Conflicts, 0),
+        GITHUB_CATALOG_PULL_RESOLVE
+    );
+}
+
+#[test]
+fn t3_sync_dirty_behind_is_pull_dirty_clean_is_pull() {
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, false, true, 0, 2, None),
+        GithubSyncNeed::PullDirty
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, false, false, 0, 2, None),
+        GithubSyncNeed::Pull
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::PullDirty, 0),
+        GITHUB_CATALOG_PULL
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::Pull, 0),
+        GITHUB_CATALOG_PULL
+    );
+}
+
+#[test]
+fn t4_sync_diverged_is_pull_not_push() {
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, false, false, 3, 1, None),
+        GithubSyncNeed::Pull
+    );
+    assert_ne!(
+        github_sync_plan(PublishNeed::PushExisting, false, false, 3, 1, None),
+        GithubSyncNeed::Push { ahead: 3 }
+    );
+}
+
+#[test]
+fn t5_sync_ahead_only_is_push_even_is_idle() {
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, false, false, 2, 0, None),
+        GithubSyncNeed::Push { ahead: 2 }
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::PushExisting, false, false, 0, 0, None),
+        GithubSyncNeed::Idle
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::SignInFirst, false, false, 0, 0, None),
+        GithubSyncNeed::Idle
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::RefuseUnborn, false, false, 1, 0, None),
+        GithubSyncNeed::Push { ahead: 1 }
+    );
+    assert_eq!(
+        github_sync_plan(PublishNeed::RefuseOtherOwner, false, true, 0, 0, None),
+        GithubSyncNeed::Idle
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::Push { ahead: 1 }, 0),
+        "Push 1 Commit"
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::Idle, 9),
+        "All commits are Pushed"
+    );
+}
+
+#[test]
+fn t6_sync_catalog_fetch_pull_is_pull_current_is_idle() {
+    assert_eq!(
+        github_sync_plan(
+            PublishNeed::PushExisting,
+            false,
+            false,
+            0,
+            0,
+            Some(crate::git::CatalogUpdateNeed::Fetch),
+        ),
+        GithubSyncNeed::Pull
+    );
+    assert_eq!(
+        github_sync_plan(
+            PublishNeed::PushExisting,
+            false,
+            false,
+            2,
+            0,
+            Some(crate::git::CatalogUpdateNeed::Pull),
+        ),
+        GithubSyncNeed::Pull
+    );
+    assert_eq!(
+        github_sync_plan(
+            PublishNeed::PushExisting,
+            false,
+            false,
+            0,
+            0,
+            Some(crate::git::CatalogUpdateNeed::Current),
+        ),
+        GithubSyncNeed::Idle
+    );
+}
+
+#[test]
+fn t7_sync_check_and_pull_allowlists() {
+    assert!(github_sync_check_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(github_sync_check_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_sync_check_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_sync_check_is_allowed(
+        GithubNetworkReason::UserRefresh
+    ));
+    assert!(!github_sync_check_is_allowed(
+        GithubNetworkReason::PickerOpen
+    ));
+    assert!(!github_sync_check_is_allowed(GithubNetworkReason::Timer));
+    assert!(!github_sync_check_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_sync_check_is_allowed(GithubNetworkReason::OpenRepo));
+    assert!(github_sync_pull_is_allowed(
+        GithubNetworkReason::UserConfirm
+    ));
+    assert!(!github_sync_pull_is_allowed(
+        GithubNetworkReason::UserAction
+    ));
+    assert!(!github_sync_pull_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_sync_pull_is_allowed(
+        GithubNetworkReason::PickerOpen
+    ));
+    assert!(!github_sync_pull_is_allowed(GithubNetworkReason::Timer));
+    assert!(!github_sync_pull_is_allowed(GithubNetworkReason::ModeEnter));
+    assert!(!github_sync_pull_is_allowed(GithubNetworkReason::OpenRepo));
+}
+
+#[test]
+fn t8_sync_picker_open_and_mode_enter_stay_offline() {
+    assert!(!github_picker_open_uses_transport());
+    assert!(!github_mode_enter_uses_transport());
+}

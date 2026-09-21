@@ -219,6 +219,21 @@ pub fn github_catalog_update_check_is_allowed(reason: GithubNetworkReason) -> bo
     )
 }
 
+/// Account slide-down `ls-remote` (Ctrl+Shift+G / opening the cover). Same
+/// allowlist as catalog row select. Not picker open, tab enter, or timers.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
+pub fn github_sync_check_is_allowed(reason: GithubNetworkReason) -> bool {
+    github_catalog_update_check_is_allowed(reason)
+}
+
+/// Account Pull is an explicit primary click (UserConfirm). Not ModeEnter.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
+pub fn github_sync_pull_is_allowed(reason: GithubNetworkReason) -> bool {
+    reason == GithubNetworkReason::UserConfirm
+}
+
 /// Push diagnostic fetch is explicit only (T5). Not on open, timer, or mode enter.
 #[must_use]
 pub fn github_push_diagnostic_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -769,6 +784,101 @@ pub fn github_account_create_hint_visible(need: PublishNeed) -> bool {
 #[must_use]
 pub fn github_publish_may_post(need: PublishNeed) -> bool {
     need == PublishNeed::CreateAndPush
+}
+
+/// Combined Pull / Push / Cannot-pull for the account primary (github-sync-v1).
+///
+/// Local facts only. Does not fetch, `ls-remote`, or open sockets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
+pub enum GithubSyncNeed {
+    /// [`PublishNeed::CreateAndPush`] wins over ahead/behind.
+    CreateAndPush,
+    /// Merge conflicts in this worktree.
+    Conflicts,
+    /// Pull is needed and the worktree is dirty.
+    PullDirty,
+    /// Behind, diverged, or catalog Fetch/Pull, and the tree is clean.
+    Pull,
+    /// Ahead only (not pull-needed).
+    Push {
+        /// Unpublished commits vs upstream.
+        ahead: usize,
+    },
+    /// Even tracking; Pull is not needed.
+    Idle,
+}
+
+fn github_sync_pull_needed(
+    behind: usize,
+    catalog_need: Option<crate::git::CatalogUpdateNeed>,
+) -> bool {
+    behind > 0
+        || matches!(
+            catalog_need,
+            Some(crate::git::CatalogUpdateNeed::Fetch) | Some(crate::git::CatalogUpdateNeed::Pull)
+        )
+}
+
+/// Socket-free account primary. First matching row wins (T1–T6).
+///
+/// Other [`PublishNeed`] variants fall through to the graph. `ahead > 0` and
+/// `behind > 0` (diverged) is Pull, not Push.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
+pub fn github_sync_plan(
+    publish: PublishNeed,
+    has_conflicts: bool,
+    dirty: bool,
+    ahead: usize,
+    behind: usize,
+    catalog_need: Option<crate::git::CatalogUpdateNeed>,
+) -> GithubSyncNeed {
+    if publish == PublishNeed::CreateAndPush {
+        return GithubSyncNeed::CreateAndPush;
+    }
+    if has_conflicts {
+        return GithubSyncNeed::Conflicts;
+    }
+    let pull_needed = github_sync_pull_needed(behind, catalog_need);
+    if pull_needed && dirty {
+        return GithubSyncNeed::PullDirty;
+    }
+    if pull_needed {
+        return GithubSyncNeed::Pull;
+    }
+    if ahead > 0 {
+        return GithubSyncNeed::Push { ahead };
+    }
+    GithubSyncNeed::Idle
+}
+
+const GITHUB_SYNC_IDLE: &str = "All commits are Pushed";
+
+fn github_sync_push_copy(ahead: usize) -> String {
+    match ahead {
+        0 => GITHUB_SYNC_IDLE.to_string(),
+        1 => "Push 1 Commit".to_string(),
+        n if n > crate::git::UNPUBLISHED_AHEAD_CAP => {
+            format!("Push {}+ Commits", crate::git::UNPUBLISHED_AHEAD_CAP)
+        }
+        n => format!("Push {n} Commits"),
+    }
+}
+
+/// Account primary label. Checking for updates is a UI overlay, not a need row.
+///
+/// `ahead` is the create-and-push count; [`GithubSyncNeed::Push`] uses its own.
+#[must_use]
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
+pub fn github_sync_primary_label(need: GithubSyncNeed, ahead: usize) -> String {
+    match need {
+        GithubSyncNeed::CreateAndPush => github_sync_push_copy(ahead),
+        GithubSyncNeed::Conflicts => GITHUB_CATALOG_PULL_RESOLVE.to_string(),
+        GithubSyncNeed::PullDirty | GithubSyncNeed::Pull => GITHUB_CATALOG_PULL.to_string(),
+        GithubSyncNeed::Push { ahead: n } => github_sync_push_copy(n),
+        GithubSyncNeed::Idle => GITHUB_SYNC_IDLE.to_string(),
+    }
 }
 
 /// Privacy-first default for the shared Create dialog Private switch (T16).

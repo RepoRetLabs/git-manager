@@ -33,7 +33,9 @@
 //! fetches then merges. Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
 //! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local
-//! remotes, login, and HEAD-born only (publish T1–T6).
+//! remotes, login, and HEAD-born only (publish T1–T6). Combined account
+//! Pull/Push classify ([`github_sync_plan`]) uses local publish, conflicts,
+//! dirty, ahead/behind, and optional catalog need only (github-sync-v1 T1–T8).
 //! Device-flow parsers and the memory store are used from tests; the bin
 //! target has no extra callers.
 
