@@ -1,7 +1,7 @@
 ---
 title: "files-preview-v1 — order of operations"
 description: Owns goals, locked media and undo models, QA contracts, and phased order of operations for jailed image/PDF preview, Files paste/deselect, task-complete chrome, and published Undo hide.
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - ai-agents
@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-20"
 ---
 
 # files-preview-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests and fixtures a phase ships are contracts (same change set). Live github.com is manual, not Domain A/B.
 
 Untrusted bytes stay **data**. Preview is GTK widgets / cairo rasters — **not WebKit**. Markdown `![](…)` is jailed worktree only. **Undo last commit** stays a confirmed unpublished-tip verb; this program **hides** it when the tip is already on upstream so a GitHub-hosted clone cannot be clicked into a failing dialog.
@@ -338,7 +338,7 @@ uri-list paste/drop; empty-list deselect; `files-drop-target` full-allocation ou
 
 Path-done-dot `Align::End`; Ctrl+O prefix complete-dot removed; icon glow kept.
 
-### S6 brief *(active)*
+### S6 *(done `6855bac`)*
 
 | Field | Value |
 |-------|--------|
@@ -378,7 +378,7 @@ Python Nautilus gates only if that surface is touched (it is not). Do not invent
 | **S5** | CLI-GUIDE Tools/Ctrl+O badge; CHANGELOG |
 | **S6** | CLI-GUIDE GitHub Undo visibility; SECURITY writes; CHANGELOG; window README |
 
-Release-worthy behavior and its L4/CHANGELOG belong in the **same change set** as that phase’s code ([contracts](../../../kit/rules/contracts.md)).
+Release-worthy behavior and its L4/CHANGELOG belong in the **same change set** as that phase’s code ([contracts](../../../../kit/rules/contracts.md)).
 
 ---
 
@@ -404,6 +404,7 @@ Rollback: revert the phase commit. Protocol S1 can stay if later UI reverts.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | Archive: S6 done `6855bac`; program complete (2026-09-20) |
 | 1.0.5 | S5 done; S6 brief filled (hide published Undo) (2026-09-20) |
 | 1.0.4 | S4 done; S5 brief filled (path-done-dot End; drop Ctrl+O prefix dot) (2026-09-20) |
 | 1.0.3 | S3 done; S4 brief filled (paste/uri-list, deselect, drop wrap) (2026-09-20) |

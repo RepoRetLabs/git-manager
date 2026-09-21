@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.75"
+version: "1.0.76"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [files-preview-v1](./files-preview-v1/).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [files-preview-v1](./files-preview-v1/) | open | Jailed image/PDF preview, Files paste/deselect, task-complete chrome, published Undo hide. |
+| [archive/files-preview-v1](./archive/files-preview-v1/) | done | Jailed image/PDF preview, Files paste/deselect, task-complete chrome, published Undo hide. Archaeology. |
 | [archive/github-sync-v1](./archive/github-sync-v1/) | done | Combined Pull/Push on Ctrl+Shift+G; catalog Cannot pull assist reused. Archaeology. |
 | [archive/library-github-pulse-v1](./archive/library-github-pulse-v1/) | done | Ctrl+O GitHub-mark accent pulse when a worktree needs Pull or Push. Archaeology. |
 | [archive/library-v5](./archive/library-v5/) | done | Ctrl+O GitHub catalog button on the Repositories heading. Archaeology. |

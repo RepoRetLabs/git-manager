@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.268.0"
+version: "1.269.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-20"
 # Workboard
 
 **Updated:** 2026-09-20  
-**Primary program:** files-preview-v1  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -34,35 +34,13 @@ last_updated: "2026-09-20"
 
 ---
 
-## Active program — files-preview-v1
+## Active program
 
-| Field | Value |
-|-------|--------|
-| **Goal** | Jailed image/PDF preview (markdown + Files/GitHub/History), Files OS paste/deselect/drop wrap, task-complete chrome, hide published Undo last commit |
-| **L4 docs to update** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [CHANGELOG.md](../CHANGELOG.md) |
-| **Optional annex** | [docs/plan/files-preview-v1/](./plan/files-preview-v1/) |
-| **Smoke / gates** | `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit` |
-
-### Phases
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex + board | `done` | `8f74faa` | Annex + board |
-| S1 | GTK-free `preview_kind` / jail / caps; `undo_commit_visible(unpublished)`; path-done-dot End helper | `done` | `44698da` | T1–T8; production undo still passes `true` |
-| S2 | Markdown images; new-file Split fill; fence line-height | `done` | `7f04306` | T9–T12 |
-| S3 | Files/GitHub/History jpg/png/bmp/svg/pdf | `done` | `ad5ef6d` | T13–T16; poppler FFI + meson |
-| S4 | OS paste (uri-list + folders); empty-list deselect; drop outline wrap | `done` | `418d270` | T17–T20 |
-| S5 | Path done-dot right; remove Ctrl+O prefix complete-dot | `done` | `7084d55` | T21–T22; icon glow kept |
-| S6 | Hide published Undo last commit; remaining L4 | `active` | — | T23–T25 |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-20 **files-preview-v1 S5** path done-dot right; no Ctrl+O prefix complete-dot. `7084d55`. S6 active.
-- 2026-09-20 **files-preview-v1 S4** uri-list paste, empty-list deselect, drop wrap. `418d270`.
-- 2026-09-20 **files-preview-v1 S3** jailed image/PDF preview. `ad5ef6d`.
-- 2026-09-20 **files-preview-v1 S2** jailed markdown images, Split fill, fence line-height. `7f04306`.
-- 2026-09-20 **files-preview-v1 S1** GTK-free media protocol T1–T8. `44698da`.
-- 2026-09-20 Registered **files-preview-v1**. S0 annex `8f74faa`.
+- 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
 - 2026-09-20 **github-sync-v1 S2** catalog pull assist continue. `990ba1f`.
@@ -97,11 +75,11 @@ last_updated: "2026-09-20"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| files-preview-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/files-preview-v1](./plan/archive/files-preview-v1/) |
 | github-sync-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-sync-v1](./plan/archive/github-sync-v1/) |
 | library-github-pulse-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-github-pulse-v1](./plan/archive/library-github-pulse-v1/) |
 | library-v5 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/library-v5](./plan/archive/library-v5/) |
 | warn-hygiene-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) · annex [archive/warn-hygiene-v1](./plan/archive/warn-hygiene-v1/) |
-| github-about-cache-v1 | 2026-09-19 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · [git-mgr-dir.md](./project_build/git-mgr-dir.md) |
 
 
 ---
