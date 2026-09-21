@@ -697,28 +697,38 @@ fn stash_picks(reload: &HistoryReload, picks: &[ChangePick]) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}")));
-        return;
-    }
-    let mut err = None;
-    for pick in picks {
-        let ChangePick::File { path, .. } = pick else {
-            continue;
-        };
-        if let Err(e) = git::stash_save_path(&repo, Path::new(path), "") {
-            err = Some(e);
-            break;
-        }
-    }
-    match err {
-        None => refresh_changes(reload),
-        Some(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
-    }
+    let files: Vec<String> = picks
+        .iter()
+        .filter_map(|pick| match pick {
+            ChangePick::File { path, .. } => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    let work = repo.clone();
+    with_worktree_git_identity(
+        reload,
+        &repo,
+        "Could not stash file",
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                let mut err = None;
+                for path in &files {
+                    if let Err(e) = git::stash_save_path(&work, Path::new(path), "") {
+                        err = Some(e);
+                        break;
+                    }
+                }
+                match err {
+                    None => refresh_changes(&reload),
+                    Some(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+                }
+            }
+        ),
+    );
 }
 
 fn unstash_picks(reload: &HistoryReload, picks: &[ChangePick]) {

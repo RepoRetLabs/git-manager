@@ -1957,7 +1957,7 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
 }
 
 fn finish_github_clone_ok(reload: &HistoryReload, path: &Path) {
-    let _ = ensure_worktree_git_identity(reload, path);
+    with_worktree_git_identity(reload, path, "Could not set Git identity", || {});
     fill_library(reload);
     let slug = reload.github_catalog_selected.borrow().clone();
     if let Some(slug) = slug {

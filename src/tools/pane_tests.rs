@@ -1242,16 +1242,16 @@ fn github_tab_stash_is_confirmed() {
     let save = WINDOW
         .find("fn stash_save_staged")
         .expect("stash_save_staged");
-    let save_body = &WINDOW[save..save + 900];
-    assert!(save_body.contains("ensure_worktree_git_identity"));
+    let save_body = &WINDOW[save..save + 1200];
+    assert!(save_body.contains("with_worktree_git_identity"));
     assert!(save_body.contains("git::stash_save"));
     assert!(!save_body.contains("AlertDialog"));
     assert!(!save_body.contains("add_response"));
     let save_path = WINDOW
         .find("fn stash_save_one_path")
         .expect("stash_save_one_path");
-    let save_path_body = &WINDOW[save_path..save_path + 900];
-    assert!(save_path_body.contains("ensure_worktree_git_identity"));
+    let save_path_body = &WINDOW[save_path..save_path + 1200];
+    assert!(save_path_body.contains("with_worktree_git_identity"));
     assert!(save_path_body.contains("git::stash_save_path"));
     assert!(!save_path_body.contains("AlertDialog"));
     assert!(!save_path_body.contains("add_response"));

@@ -1408,7 +1408,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let finish = WINDOW
         .find("fn finish_github_clone_ok")
         .expect("finish clone");
-    let finish_body = &WINDOW[finish..finish + 520];
+    let finish_body = &WINDOW[finish..finish + 720];
     assert!(
         finish_body.contains("paint_github_catalog_row_cloned"),
         "successful clone must keep the selected row: {finish_body}"
@@ -1739,4 +1739,29 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!push_body.contains("force"));
     assert!(WATCH.contains("git::push_action(&readiness)"));
     assert!(!WATCH.contains("PushAction::Force"));
+}
+
+#[test]
+fn git_identity_dialog_is_shared_name_email_form() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn present_git_identity_dialog"));
+    assert!(WINDOW.contains("GIT_IDENTITY_INIT_BODY"));
+    assert!(WINDOW.contains("GIT_IDENTITY_REPO_BODY"));
+    let init = WINDOW
+        .find("pub(crate) fn confirm_init_git")
+        .expect("confirm_init_git");
+    let init_end = WINDOW[init..]
+        .find("pub(crate) fn present_git_identity_dialog")
+        .expect("dialog after init");
+    let init_body = &WINDOW[init..init + init_end];
+    assert!(init_body.contains("present_git_identity_dialog"));
+    assert!(init_body.contains("Initiate Git"));
+    assert!(WINDOW.contains("with_worktree_git_identity"));
+    let with = WINDOW
+        .find("pub(crate) fn with_worktree_git_identity")
+        .expect("with_worktree_git_identity");
+    let with_body = &WINDOW[with..with + 900];
+    assert!(with_body.contains("present_git_identity_dialog"));
+    assert!(with_body.contains("Name and Email"));
+    assert!(with_body.contains("GIT_IDENTITY_REPO_BODY"));
 }

@@ -375,17 +375,67 @@ pub(crate) fn init_git_button(grant: &Path, path: &Path, reload: &HistoryReload)
 }
 
 pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: PathBuf) {
+    present_git_identity_dialog(
+        reload,
+        "Initiate Git",
+        GIT_IDENTITY_INIT_BODY,
+        "init",
+        "Initiate Git",
+        clone!(
+            #[strong]
+            reload,
+            move |name, email| {
+                match library::init_from_library(&grant, &path, &name, &email) {
+                    Ok(opened) => {
+                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
+                        fill_library(&reload);
+                        load_history(&opened, &reload);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not initiate Git: {err}"))),
+                }
+            }
+        ),
+    );
+}
+
+pub(crate) const GIT_IDENTITY_INIT_BODY: &str = "Name and Email are required. They become Git user.name and user.email in this folder and are remembered for next time.";
+
+pub(crate) const GIT_IDENTITY_REPO_BODY: &str = "Name and Email are required. They become Git user.name and user.email in this repository and are remembered for next time.";
+
+/// Same Name / Email form as Initiate Git. `action` is the suggested response id.
+pub(crate) fn present_git_identity_dialog(
+    reload: &HistoryReload,
+    heading: &str,
+    body: &str,
+    action: &'static str,
+    action_label: &str,
+    on_confirm: impl Fn(String, String) + 'static,
+) {
     let (stored_name, stored_email) = settings::load_git_identity(reload.settings.as_ref());
     let (git_name, git_email) = git::default_git_identity();
-    let name = if stored_name.is_empty() {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let github = github::github_noreply_identity(&login);
+    let name = if !stored_name.is_empty() {
+        stored_name
+    } else if !git_name.is_empty() {
         git_name
     } else {
-        stored_name
+        github
+            .as_ref()
+            .map(|(name, _)| name.clone())
+            .unwrap_or_default()
     };
-    let email = if stored_email.is_empty() {
+    let email = if !stored_email.is_empty() {
+        stored_email
+    } else if !git_email.is_empty() {
         git_email
     } else {
-        stored_email
+        github
+            .as_ref()
+            .map(|(_, email)| email.clone())
+            .unwrap_or_default()
     };
     let name_row = adw::EntryRow::builder().title("Name").build();
     name_row.set_text(&name);
@@ -399,17 +449,17 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
     fields.append(&name_row);
     fields.append(&email_row);
     let dialog = adw::AlertDialog::builder()
-        .heading("Initiate Git")
-        .body("Name and Email are required. They become Git user.name and user.email in this folder and are remembered for next time.")
+        .heading(heading)
+        .body(body)
         .build();
     dialog.set_extra_child(Some(&fields));
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("init", "Initiate Git");
-    dialog.set_response_appearance("init", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("init"));
+    dialog.add_response(action, action_label);
+    dialog.set_response_appearance(action, adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some(action));
     dialog.set_close_response("cancel");
     dialog.set_response_enabled(
-        "init",
+        action,
         git::git_identity_ready(&name_row.text(), &email_row.text()),
     );
     name_row.connect_changed(clone!(
@@ -419,7 +469,7 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
         email_row,
         move |name_row| {
             dialog.set_response_enabled(
-                "init",
+                action,
                 git::git_identity_ready(&name_row.text(), &email_row.text()),
             );
         }
@@ -431,7 +481,7 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
         name_row,
         move |email_row| {
             dialog.set_response_enabled(
-                "init",
+                action,
                 git::git_identity_ready(&name_row.text(), &email_row.text()),
             );
         }
@@ -440,27 +490,14 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
         None,
         clone!(
             #[strong]
-            reload,
-            #[strong]
             name_row,
             #[strong]
             email_row,
             move |_, response| {
-                if response != "init" {
+                if response != action {
                     return;
                 }
-                let name = name_row.text().to_string();
-                let email = email_row.text().to_string();
-                match library::init_from_library(&grant, &path, &name, &email) {
-                    Ok(opened) => {
-                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
-                        fill_library(&reload);
-                        load_history(&opened, &reload);
-                    }
-                    Err(err) => reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not initiate Git: {err}"))),
-                }
+                on_confirm(name_row.text().to_string(), email_row.text().to_string());
             }
         ),
     );
@@ -1639,12 +1676,26 @@ fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
     };
-    if let Err(err) = ensure_worktree_git_identity(reload, &path) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+    let slug = slug.to_string();
+    with_worktree_git_identity(
+        reload,
+        &path,
+        "Could not pull",
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                run_github_catalog_pull_ready(&reload, &slug);
+            }
+        ),
+    );
+}
+
+fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
+    let key = slug.to_ascii_lowercase();
+    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
-    }
+    };
     let remotes = match git::list_remotes(&path) {
         Ok(remotes) => remotes,
         Err(err) => {

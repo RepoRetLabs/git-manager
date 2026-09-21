@@ -2177,33 +2177,40 @@ pub(crate) fn confirm_undo_last_commit(reload: &HistoryReload, trigger: &impl Is
                 if response != "undo" {
                     return;
                 }
-                if let Err(err) = ensure_worktree_git_identity(&reload, &repo) {
-                    reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Could not undo last commit: {err}"
-                    )));
-                    return;
-                }
-                match git::soft_undo_last_commit(&repo) {
-                    Ok(preview) => {
-                        set_composer_message(
-                            &reload.changes.subject,
-                            &reload.changes.body,
-                            &preview.subject,
-                            &preview.body,
-                        );
-                        if !preview.conflicting_paths.is_empty() {
-                            let n = preview.conflicting_paths.len();
-                            reload.overlay.add_toast(adw::Toast::new(&format!(
-                                "Stashed {n} overlapping file(s)."
-                            )));
+                with_worktree_git_identity(
+                    &reload,
+                    &repo,
+                    "Could not undo last commit",
+                    clone!(
+                        #[strong]
+                        reload,
+                        #[strong]
+                        repo,
+                        move || {
+                            match git::soft_undo_last_commit(&repo) {
+                                Ok(preview) => {
+                                    set_composer_message(
+                                        &reload.changes.subject,
+                                        &reload.changes.body,
+                                        &preview.subject,
+                                        &preview.body,
+                                    );
+                                    if !preview.conflicting_paths.is_empty() {
+                                        let n = preview.conflicting_paths.len();
+                                        reload.overlay.add_toast(adw::Toast::new(&format!(
+                                            "Stashed {n} overlapping file(s)."
+                                        )));
+                                    }
+                                    refresh_changes(&reload);
+                                    reload_history_scope(&repo, &reload);
+                                }
+                                Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Could not undo last commit: {err}"
+                                ))),
+                            }
                         }
-                        refresh_changes(&reload);
-                        reload_history_scope(&repo, &reload);
-                    }
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Could not undo last commit: {err}"
-                    ))),
-                }
+                    ),
+                );
             }
         ),
     );
@@ -2607,69 +2614,118 @@ pub(crate) fn unstash_selected_files(
     present_stash_batch_conflict_dialog(reload, previews, false, trigger);
 }
 
-/// Local `user.name` / `user.email` so stash, commit, and merge can sign.
+/// Apply remembered identity when `repo.signature()` is missing.
 ///
-/// GitHub clones often have no identity. Prefer GSettings, then Git default
-/// config, then `{login}@users.noreply.github.com`. Never writes global config.
-pub(crate) fn ensure_worktree_git_identity(
+/// `Ok(true)`: ready. `Ok(false)`: nothing on file (prompt Name and Email).
+pub(crate) fn try_ensure_worktree_git_identity(
     reload: &HistoryReload,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let repo = git::open_repository(path).map_err(|err| err.to_string())?;
     if repo.signature().is_ok() {
-        return Ok(());
+        return Ok(true);
     }
     let (gs_name, gs_email) = settings::load_git_identity(reload.settings.as_ref());
     if git::git_identity_ready(&gs_name, &gs_email) {
-        return git::ensure_local_git_identity(path, &gs_name, &gs_email)
-            .map_err(|err| err.to_string());
+        git::ensure_local_git_identity(path, &gs_name, &gs_email).map_err(|err| err.to_string())?;
+        return Ok(true);
     }
     let (def_name, def_email) = git::default_git_identity();
     if git::git_identity_ready(&def_name, &def_email) {
-        return git::ensure_local_git_identity(path, &def_name, &def_email)
-            .map_err(|err| err.to_string());
+        git::ensure_local_git_identity(path, &def_name, &def_email)
+            .map_err(|err| err.to_string())?;
+        return Ok(true);
     }
-    let login = settings::load_github_login(reload.settings.as_ref());
-    if let Some((name, email)) = github::github_noreply_identity(&login) {
-        return git::ensure_local_git_identity(path, &name, &email).map_err(|err| err.to_string());
+    Ok(false)
+}
+
+/// Ready now, or the Initiate Git Name/Email form then `on_ready`.
+pub(crate) fn with_worktree_git_identity(
+    reload: &HistoryReload,
+    path: &Path,
+    fail_prefix: &str,
+    on_ready: impl Fn() + 'static,
+) {
+    match try_ensure_worktree_git_identity(reload, path) {
+        Ok(true) => on_ready(),
+        Ok(false) => {
+            let path = path.to_path_buf();
+            let fail_prefix = fail_prefix.to_string();
+            present_git_identity_dialog(
+                reload,
+                "Name and Email",
+                GIT_IDENTITY_REPO_BODY,
+                "save",
+                "Save",
+                clone!(
+                    #[strong]
+                    reload,
+                    move |name, email| {
+                        settings::store_git_identity(reload.settings.as_ref(), &name, &email);
+                        if let Err(err) = git::ensure_local_git_identity(&path, &name, &email) {
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new(&format!("{fail_prefix}: {err}")));
+                            return;
+                        }
+                        on_ready();
+                    }
+                ),
+            );
+        }
+        Err(err) => reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("{fail_prefix}: {err}"))),
     }
-    Err("Set user.name and user.email in Git.".to_string())
 }
 
 fn stash_save_staged(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}")));
-        return;
-    }
-    match git::stash_save(&repo, "") {
-        Ok(_) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
-    }
+    let work = repo.clone();
+    with_worktree_git_identity(
+        reload,
+        &repo,
+        "Could not stash changes",
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                match git::stash_save(&work, "") {
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not stash changes: {err}"))),
+                }
+            }
+        ),
+    );
 }
 
 fn stash_save_one_path(reload: &HistoryReload, path: &str) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    if let Err(err) = ensure_worktree_git_identity(reload, &repo) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}")));
-        return;
-    }
-    match git::stash_save_path(&repo, Path::new(path), "") {
-        Ok(_) => refresh_changes(reload),
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
-    }
+    let file = path.to_string();
+    let work = repo.clone();
+    with_worktree_git_identity(
+        reload,
+        &repo,
+        "Could not stash file",
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                match git::stash_save_path(&work, Path::new(&file), "") {
+                    Ok(_) => refresh_changes(&reload),
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not stash file: {err}"))),
+                }
+            }
+        ),
+    );
 }
 
 pub(crate) fn confirm_stash_pop(

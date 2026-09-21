@@ -374,10 +374,24 @@ fn run_github_sync_pull(reload: &HistoryReload, path: &Path, remotes: &[git::Rem
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    if let Err(err) = ensure_worktree_git_identity(reload, path) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+    let remotes = remotes.to_vec();
+    let path_buf = path.to_path_buf();
+    with_worktree_git_identity(
+        reload,
+        path,
+        "Could not pull",
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                run_github_sync_pull_ready(&reload, &path_buf, &remotes);
+            }
+        ),
+    );
+}
+
+fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[git::RemoteInfo]) {
+    if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
     if reload.push_inflight.get() {
@@ -854,12 +868,18 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                 if response != "commit" {
                     return;
                 }
-                if let Err(err) = ensure_worktree_git_identity(&reload, &path) {
-                    reload
-                        .overlay
-                        .add_toast(adw::Toast::new(&format!("Could not commit: {err}")));
-                    return;
-                }
+                with_worktree_git_identity(
+                    &reload,
+                    &path,
+                    "Could not commit",
+                    clone!(
+                        #[strong]
+                        reload,
+                        #[strong]
+                        path,
+                        #[strong]
+                        message,
+                        move || {
                 match git::commit_index(&path, &message) {
                     Ok(_) => {
                         reload
@@ -880,6 +900,9 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         reload.overlay.add_toast(adw::Toast::new(&toast));
                     }
                 }
+                        }
+                    ),
+                );
             }
         ),
     );
