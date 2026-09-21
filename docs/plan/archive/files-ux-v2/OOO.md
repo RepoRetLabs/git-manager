@@ -1,7 +1,7 @@
 ---
 title: "files-ux-v2 — order of operations"
 description: Owns goals, locked chrome and image-size models, QA contracts, and phased order of operations for path done-dot hugging path text and markdown Preview image block spacing.
-version: "1.0.1"
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-21"
 ---
 
 # files-ux-v2 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests and fixtures a phase ships are contracts (same change set). `cargo test --all-targets` is required on product edits and is not Domain A/B.
 
 Untrusted bytes stay **data**. Preview is GTK widgets / crate rasters — **not WebKit**. Markdown `![](…)` is jailed worktree only.
@@ -309,5 +309,6 @@ Rollback: revert the phase commit. Do not rewrite shared `main` history.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Program complete; S2 `34088f4`; annex archived (2026-09-21) |
 | 1.0.1 | S1 shipped `d7de705`; S2 active (2026-09-21) |
 | 1.0.0 | Open annex: path done-dot hugs path text; markdown Preview image hug (2026-09-21) |

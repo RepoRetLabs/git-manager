@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.81"
+version: "1.0.82"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [files-ux-v2](./files-ux-v2/).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [files-ux-v2](./files-ux-v2/) | active | Path done-dot hugs path text; markdown Preview image block spacing. Live. |
+| [archive/files-ux-v2](./archive/files-ux-v2/) | done | Path done-dot hugs path text; markdown Preview image block spacing. Archaeology. |
 | [archive/files-ux-v1](./archive/files-ux-v1/) | done | Path done-dot baseline, Files drag/paste, markdown Preview images, Tools-open covering Preview. Archaeology. |
 | [archive/preview-crates-v1](./archive/preview-crates-v1/) | done | Replace poppler/pixbuf decode with image, resvg, hayro. Archaeology. |
 | [archive/files-preview-v1](./archive/files-preview-v1/) | done | Jailed image/PDF preview, Files paste/deselect, task-complete chrome, published Undo hide. Archaeology. |
