@@ -2104,6 +2104,8 @@ fn t9_markdown_image_paints_from_jailed_bytes() {
     assert!(body.contains("resolve_md_image"));
     assert!(body.contains("jail_preview_src"));
     assert!(body.contains("IMAGE_BYTES_MAX"));
+    assert!(body.contains("texture_from_media_bytes"));
+    assert!(body.contains("PreviewKind::Raster"));
     assert!(body.contains("Texture::from_bytes"));
     assert!(body.contains("for_paintable"));
     assert!(body.contains("svg_external_denied"));

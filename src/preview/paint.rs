@@ -8,7 +8,7 @@ use gtk::gdk_pixbuf::prelude::PixbufLoaderExt;
 use gtk::gdk_pixbuf::PixbufLoader;
 use gtk::gio;
 use gtk::glib;
-use gtk::prelude::{PaintableExt, WidgetExt};
+use gtk::prelude::{Cast, WidgetExt};
 
 use super::media::{self, PreviewKind};
 use super::pdf;
@@ -47,13 +47,28 @@ pub fn texture_from_media_bytes(kind: PreviewKind, bytes: &[u8]) -> Option<gdk::
 }
 
 fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
-    let texture = gdk::Texture::from_bytes(&glib::Bytes::from(bytes)).ok()?;
-    let width = u32::try_from(texture.intrinsic_width()).ok()?;
-    let height = u32::try_from(texture.intrinsic_height()).ok()?;
+    let img = image::load_from_memory(bytes).ok()?;
+    let rgba = img.to_rgba8();
+    let width = rgba.width();
+    let height = rgba.height();
     if !media::decode_pixels_allowed(width, height) {
         return None;
     }
-    Some(texture)
+    let w = i32::try_from(width).ok()?;
+    let h = i32::try_from(height).ok()?;
+    let stride = usize::try_from(width).ok()?.checked_mul(4)?;
+    // image::RgbaImage is unpremultiplied R,G,B,A. GDK MemoryFormat::R8g8b8a8
+    // matches that layout; do not swizzle to cairo B8g8r8a8Premultiplied.
+    Some(
+        gdk::MemoryTexture::new(
+            w,
+            h,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from(rgba.into_raw().as_slice()),
+            stride,
+        )
+        .upcast(),
+    )
 }
 
 fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {

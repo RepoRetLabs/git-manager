@@ -1,16 +1,83 @@
-use crate::preview::media::{svg_external_denied, svg_output_size, PreviewKind, DECODE_PIXEL_MAX};
+use gtk::gdk::prelude::TextureExt;
+
+use crate::preview::media::{
+    media_load_kind, svg_external_denied, svg_output_size, MediaDeny, PreviewKind,
+    DECODE_PIXEL_MAX, IMAGE_BYTES_MAX,
+};
+
+#[test]
+fn t4_raster_decode_uses_image_not_from_bytes() {
+    const PAINT: &str = include_str!("paint.rs");
+    let start = PAINT.find("fn raster_texture").expect("raster_texture");
+    let raster = &PAINT[start..PAINT.find("fn svg_texture").expect("svg_texture")];
+    assert!(raster.contains("image::"));
+    assert!(raster.contains("load_from_memory"));
+    assert!(raster.contains("MemoryTexture"));
+    assert!(raster.contains("MemoryFormat::R8g8b8a8"));
+    assert!(!raster.contains("Texture::from_bytes"));
+    assert!(!PAINT.contains("for_filename("));
+    assert!(!PAINT.contains("gdk_pixbuf_new_from_file"));
+}
 
 #[test]
 fn t14_texture_helper_is_bytes_not_filename() {
     const PAINT: &str = include_str!("paint.rs");
     assert!(PAINT.contains("fn texture_from_media_bytes"));
-    assert!(PAINT.contains("Texture::from_bytes"));
+    assert!(PAINT.contains("image::load_from_memory"));
+    assert!(PAINT.contains("MemoryTexture::new"));
     assert!(PAINT.contains("PixbufLoader::with_mime_type"));
     assert!(!PAINT.contains("for_filename("));
     assert!(!PAINT.contains("gdk_pixbuf_new_from_file"));
     assert!(PAINT.contains("PreviewKind::Raster"));
     assert!(PAINT.contains("PreviewKind::Svg"));
     assert!(PAINT.contains("PreviewKind::Pdf"));
+}
+
+fn tiny_rgb(format: image::ImageFormat) -> Vec<u8> {
+    let img = image::RgbImage::from_pixel(8, 8, image::Rgb([0xE2, 0x1B, 0x24]));
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut out), format)
+        .expect("encode raster");
+    out
+}
+
+fn ensure_gtk() {
+    gtk::init().expect("gtk init for MemoryTexture");
+}
+
+fn rgba8_pixel(texture: &gtk::gdk::Texture) -> [u8; 4] {
+    let mut downloader = gtk::gdk::TextureDownloader::new(texture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, _) = downloader.download_bytes();
+    let p = bytes.as_ref();
+    [p[0], p[1], p[2], p[3]]
+}
+
+#[test]
+fn t5_raster_png_jpeg_texture_oversize_none() {
+    ensure_gtk();
+    let png = tiny_rgb(image::ImageFormat::Png);
+    let jpeg = tiny_rgb(image::ImageFormat::Jpeg);
+    let png_tex = super::texture_from_media_bytes(PreviewKind::Raster, &png).expect("png texture");
+    let jpeg_tex =
+        super::texture_from_media_bytes(PreviewKind::Raster, &jpeg).expect("jpeg texture");
+    assert_eq!(png_tex.width(), 8);
+    assert_eq!(png_tex.height(), 8);
+    assert_eq!(jpeg_tex.width(), 8);
+    assert_eq!(jpeg_tex.height(), 8);
+    assert_eq!(rgba8_pixel(&png_tex), [0xE2, 0x1B, 0x24, 0xFF]);
+    let jpeg_px = rgba8_pixel(&jpeg_tex);
+    assert!(
+        jpeg_px[0] > jpeg_px[2].saturating_add(80),
+        "jpeg red channel must stay red, not BGR-swizzled: {jpeg_px:?}"
+    );
+    assert_eq!(
+        media_load_kind(PreviewKind::Raster, IMAGE_BYTES_MAX + 1),
+        Err(MediaDeny::Oversize)
+    );
+    let oversize = vec![0u8; usize::try_from(IMAGE_BYTES_MAX).unwrap() + 1];
+    assert!(super::texture_from_media_bytes(PreviewKind::Raster, &oversize).is_none());
 }
 
 #[test]

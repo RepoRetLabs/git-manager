@@ -16,6 +16,7 @@ use sourceview5::prelude::*;
 
 use crate::markdown::{self, MdAlign, MdBlock, MdInline, MdLinkTarget};
 use crate::preview::media;
+use crate::preview::paint;
 use crate::theme;
 
 use super::{clear_box, editor_place_insert_start};
@@ -686,7 +687,14 @@ fn md_image_picture(workdir: &Path, file_rel: &Path, src: &str) -> Option<gtk::P
     if md_image_bytes_denied(&abs, &bytes) {
         return None;
     }
-    let texture = gdk::Texture::from_bytes(&glib::Bytes::from(bytes.as_slice())).ok()?;
+    let kind = media::preview_kind(&abs, Some(&bytes))?;
+    let texture = match kind {
+        media::PreviewKind::Raster => paint::texture_from_media_bytes(kind, &bytes)?,
+        media::PreviewKind::Svg => {
+            gdk::Texture::from_bytes(&glib::Bytes::from(bytes.as_slice())).ok()?
+        }
+        media::PreviewKind::Pdf => return None,
+    };
     let picture = gtk::Picture::for_paintable(&texture);
     picture.set_can_shrink(true);
     picture.set_content_fit(gtk::ContentFit::ScaleDown);

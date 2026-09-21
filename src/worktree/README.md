@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.24"
+version: "1.0.25"
 status: current
 audience:
   - developers
@@ -32,7 +32,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `editor.rs` | Files-tab `EditorPane`, jailed Save/Discard, find/replace; media page for jpg/png/bmp/svg/pdf; markdown+Tools stores Split and displays Viewer; Split Preview rebuilds on buffer change while visible (16ms); Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |
 | `policy.rs` | GTK-free dirty/leave/search-replace helpers; markdown-link Back stack; Versions stays-open, Close label, and Copy/Commit-message icon names |
 | `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing; Preview/Editor stack both panes full-width |
-| `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit); `![](src)` from jailed capped bytes; fence line-height 1 |
+| `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit); `![](src)` from jailed capped bytes; raster via `paint::texture_from_media_bytes`; fence line-height 1 |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |
 | `scroll_gate.rs` | GTK-free 16ms Editor scroll coalesce |
 | `editor_scroll.rs` | SourceView heading Y and ALIGN apply |
