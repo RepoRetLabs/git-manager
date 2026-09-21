@@ -298,6 +298,17 @@ Fill **only** the `active` phase (and the next `open` needed to start it) before
 | **Deny** | DnD/paste, path overlay, WebKit, `certification/`, `.git-mgr/`, workboard |
 | **Exit** | Tools-open markdown displays Preview; tests; declared Rust gates; L4. Child does not edit the workboard. |
 
+### S4
+
+| Field | Value |
+|-------|--------|
+| **Current state** | Paste is in the menu for Empty/File/Folder/Many. Enable uses in-app `changes.clipboard` only. `deselect_tree_editor` clears `tree_current`/`tree_picks` not `tree_cursor`. `current_tree_rel` falls back to cursor. `paste_dest(None)` is root. |
+| **Issue** | Right-click Paste missing/dead for OS copy. After deselect, paste still lands in the last folder. |
+| **Fix** | Enable Paste when internal **or** OS FileList/uri-list. Paste dest after empty selection is worktree root (do not use stale cursor). |
+| **Allow** | `src/worktree/workdir.rs`, `src/worktree/workdir_tests.rs`, `src/worktree/README.md`, `src/app/window/files_tree.rs`, `src/app/window/files_changes.rs`, `src/app/window/README.md`, `CLI-GUIDE.md`, `CHANGELOG.md` |
+| **Deny** | DnD hover timer (S5), markdown, path overlay, `certification/`, `.git-mgr/`, workboard |
+| **Exit** | OS Paste enabled; empty dest root; tests; declared Rust gates; L4. Child does not edit the workboard. |
+
 ---
 
 ## 8. Verification
