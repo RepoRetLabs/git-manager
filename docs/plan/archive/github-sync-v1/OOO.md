@@ -9,18 +9,18 @@ audience:
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-20"
 ---
 
 # github-sync-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests and fixtures a phase ships are contracts (same change set). Live github.com is manual, not Domain A/B.
 
 The GitHub **tab** is still Unstaged/Staged. The **account slide-down** (username control / **Ctrl+Shift+G**) is the in-repo twin of the **GitHub repositories** catalog (**Ctrl+Shift+O**): About, Open from GitHub, and a **single** primary that runs Pull or Push in a fixed priority. Duplicate chrome on two surfaces is intentional.
