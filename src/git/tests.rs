@@ -2134,12 +2134,14 @@ fn t1_file_url_tips_even_ahead_behind_diverged() {
     assert!(matches!(even, PushReadiness::Even { .. }), "{even:?}");
     assert!(!even.may_push());
     assert_eq!(unpublished_ahead_count(&dest), Some(0));
+    assert_eq!(unpublished_ahead_behind(&dest), Some((0, 0)));
 
     extra_commit(&dest, "local ahead", "ahead\n", 1_800_000_000);
     let ahead = classify_push_readiness(&dest).expect("ahead");
     assert!(matches!(ahead, PushReadiness::Ahead { .. }), "{ahead:?}");
     assert!(ahead.may_push());
     assert_eq!(unpublished_ahead_count(&dest), Some(1));
+    assert_eq!(unpublished_ahead_behind(&dest), Some((1, 0)));
 
     let (origin_b, _parent_b, dest_b) = clone_fixture();
     extra_commit(origin_b.path(), "origin behind", "behind\n", 1_800_000_060);
@@ -2147,6 +2149,7 @@ fn t1_file_url_tips_even_ahead_behind_diverged() {
     let behind = classify_push_readiness(&dest_b).expect("behind");
     assert!(matches!(behind, PushReadiness::Behind { .. }), "{behind:?}");
     assert!(!behind.may_push());
+    assert_eq!(unpublished_ahead_behind(&dest_b), Some((0, 1)));
 
     extra_commit(&dest, "local diverge", "diverge-local\n", 1_800_000_120);
     extra_commit(

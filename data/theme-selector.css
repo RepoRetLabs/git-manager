@@ -712,12 +712,12 @@ image.library-session-done {
 
 image.library-github-mark.library-github-sync {
   color: @accent_color;
-  animation: tools-done-glow 1.5s ease-in-out infinite;
+  animation: tools-done-glow 3s ease-in-out infinite;
 }
 
 button.library-github-catalog.library-github-sync image {
   color: @accent_color;
-  animation: tools-done-glow 1.5s ease-in-out infinite;
+  animation: tools-done-glow 3s ease-in-out infinite;
 }
 
 .library-session-halo.library-session-done {

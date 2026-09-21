@@ -1553,6 +1553,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let mark_sync_body = &mark_sync_block[..mark_sync_end];
     assert!(mark_sync_body.contains("@accent_color"));
     assert!(mark_sync_body.contains("tools-done-glow"));
+    assert!(mark_sync_body.contains("3s"));
+    assert!(!mark_sync_body.contains("1.5s"));
 }
 
 #[test]

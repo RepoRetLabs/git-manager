@@ -1,7 +1,8 @@
 //! Ctrl+O row snapshot under `{workdir}/.git-mgr/library.json`.
 //!
 //! Local git2 facts plus optional `pushed_at` copied from an explicit
-//! GitHub list. Never tokens. Never opens sockets.
+//! GitHub list. Never tokens. Never opens sockets. GitHub-mark pulse uses
+//! unpublished ahead and upstream behind, not `pushed_at`.
 
 use super::NeedsWorkHint;
 use crate::git::{self};
@@ -28,6 +29,7 @@ pub struct LibraryRowSnapshot {
     pub github_name: Option<String>,
     pub head_unix: Option<i64>,
     pub unpublished_ahead: Option<usize>,
+    pub upstream_behind: Option<usize>,
     pub github_pushed_unix: Option<i64>,
 }
 
@@ -54,7 +56,10 @@ pub fn library_row_cache_path(workdir: &Path) -> PathBuf {
 }
 
 /// True when GitHub `pushed_at` is strictly newer than local HEAD.
+///
+/// Date compare only. Not used for GitHub-mark pulse (that is ahead/behind).
 #[must_use]
+#[cfg(test)]
 pub fn github_remote_is_newer(head_unix: Option<i64>, pushed_unix: Option<i64>) -> bool {
     match (head_unix, pushed_unix) {
         (Some(head), Some(pushed)) => pushed > head,
@@ -62,13 +67,13 @@ pub fn github_remote_is_newer(head_unix: Option<i64>, pushed_unix: Option<i64>) 
     }
 }
 
-/// True when the Ctrl+O GitHub mark should pulse (unpublished Push or newer Pull).
+/// True when the Ctrl+O GitHub mark should pulse (unpublished Push or tracking Pull).
 ///
-/// Local facts only. Does not fetch or open sockets.
+/// Local graph only. Does not use GitHub `pushed_at` (that timestamp is later
+/// than HEAD even when the branch is even). Does not fetch or open sockets.
 #[must_use]
 pub fn library_github_needs_sync(snap: &LibraryRowSnapshot) -> bool {
-    github_remote_is_newer(snap.head_unix, snap.github_pushed_unix)
-        || snap.unpublished_ahead.is_some_and(|n| n > 0)
+    snap.unpublished_ahead.is_some_and(|n| n > 0) || snap.upstream_behind.is_some_and(|n| n > 0)
 }
 
 /// Local git2 snapshot. `remotes` is the in-memory GitHub list (may be empty).
@@ -96,12 +101,14 @@ pub fn snapshot_library_row(
             })
             .and_then(|remote| remote.pushed_at_unix)
     });
+    let graph = git::unpublished_ahead_behind(path);
     Some(LibraryRowSnapshot {
         status: Some(hint),
         github_owner: github.as_ref().map(|repo| repo.owner.clone()),
         github_name: github.as_ref().map(|repo| repo.name.clone()),
         head_unix: git::head_commit_unix(path),
-        unpublished_ahead: git::unpublished_ahead_count(path),
+        unpublished_ahead: graph.map(|(ahead, _)| ahead),
+        upstream_behind: graph.map(|(_, behind)| behind),
         github_pushed_unix: pushed,
     })
 }
@@ -137,6 +144,9 @@ pub fn library_row_cache_body(snap: &LibraryRowSnapshot) -> String {
     if let Some(ahead) = snap.unpublished_ahead {
         body["unpublished_ahead"] = serde_json::json!(ahead as u64);
     }
+    if let Some(behind) = snap.upstream_behind {
+        body["upstream_behind"] = serde_json::json!(behind as u64);
+    }
     if let Some(pushed) = snap.github_pushed_unix {
         body["github_pushed_unix"] = serde_json::json!(pushed);
     }
@@ -169,6 +179,7 @@ pub fn parse_library_row_cache(body: &str) -> Option<LibraryRowSnapshot> {
         github_name: name,
         head_unix: cache_opt_i64(&map, "head_unix"),
         unpublished_ahead: cache_u64(&map, "unpublished_ahead").map(|n| n as usize),
+        upstream_behind: cache_u64(&map, "upstream_behind").map(|n| n as usize),
         github_pushed_unix: cache_opt_i64(&map, "github_pushed_unix"),
     })
 }
@@ -241,25 +252,29 @@ mod tests {
     }
 
     #[test]
-    fn library_github_needs_sync_is_ahead_or_newer_remote() {
+    fn library_github_needs_sync_is_ahead_or_behind_not_pushed_at() {
         let idle = LibraryRowSnapshot {
             status: Some(NeedsWorkHint::Clean),
             github_owner: Some("acme".into()),
             github_name: Some("app".into()),
             head_unix: Some(10),
             unpublished_ahead: Some(0),
-            github_pushed_unix: Some(10),
+            upstream_behind: Some(0),
+            github_pushed_unix: Some(11),
         };
-        assert!(!library_github_needs_sync(&idle));
+        assert!(
+            !library_github_needs_sync(&idle),
+            "newer pushed_at must not pulse when the tracking branch is even"
+        );
         let mut ahead = idle.clone();
         ahead.unpublished_ahead = Some(2);
         assert!(library_github_needs_sync(&ahead));
-        let mut newer = idle.clone();
-        newer.github_pushed_unix = Some(11);
-        assert!(library_github_needs_sync(&newer));
+        let mut behind = idle.clone();
+        behind.upstream_behind = Some(1);
+        assert!(library_github_needs_sync(&behind));
         let mut missing = idle;
         missing.unpublished_ahead = None;
-        missing.github_pushed_unix = None;
+        missing.upstream_behind = None;
         assert!(!library_github_needs_sync(&missing));
     }
 
@@ -271,6 +286,7 @@ mod tests {
             github_name: Some("app".into()),
             head_unix: Some(100),
             unpublished_ahead: Some(2),
+            upstream_behind: Some(0),
             github_pushed_unix: Some(150),
         };
         let parsed = parse_library_row_cache(&library_row_cache_body(&snap)).expect("parse");
@@ -294,6 +310,7 @@ mod tests {
             github_name: None,
             head_unix: Some(1),
             unpublished_ahead: Some(0),
+            upstream_behind: Some(0),
             github_pushed_unix: None,
         };
         store_library_row_cache(work, &snap).expect("store");

@@ -576,11 +576,11 @@ fn classify_oids(
 /// Cap for unpublished commit counts shown in GitHub-tab Push chrome.
 pub const UNPUBLISHED_AHEAD_CAP: usize = 99;
 
-/// How many commits on HEAD are not on the upstream tracking tip.
+/// Ahead and behind vs the upstream tracking tip.
 ///
-/// Does not fetch. No upstream: walks HEAD (capped). Unborn/detached: `None`.
+/// Does not fetch. No upstream: `(HEAD length capped, 0)`. Unborn/detached: `None`.
 #[must_use]
-pub fn unpublished_ahead_count(path: &Path) -> Option<usize> {
+pub fn unpublished_ahead_behind(path: &Path) -> Option<(usize, usize)> {
     let repo = open_repository(path).ok()?;
     let head = repo.head().ok()?;
     if repo.head_detached().ok()? || !head.is_branch() {
@@ -589,13 +589,18 @@ pub fn unpublished_ahead_count(path: &Path) -> Option<usize> {
     let head_oid = head.target()?;
     let branch = head.shorthand().filter(|name| !name.is_empty())?;
     match upstream_tracking_oid(&repo, branch) {
-        Ok(Some(upstream)) => repo
-            .graph_ahead_behind(head_oid, upstream)
-            .ok()
-            .map(|(ahead, _)| ahead),
-        Ok(None) => Some(count_commits_capped(&repo, head_oid)),
+        Ok(Some(upstream)) => repo.graph_ahead_behind(head_oid, upstream).ok(),
+        Ok(None) => Some((count_commits_capped(&repo, head_oid), 0)),
         Err(_) => None,
     }
+}
+
+/// How many commits on HEAD are not on the upstream tracking tip.
+///
+/// Does not fetch. No upstream: walks HEAD (capped). Unborn/detached: `None`.
+#[must_use]
+pub fn unpublished_ahead_count(path: &Path) -> Option<usize> {
+    unpublished_ahead_behind(path).map(|(ahead, _)| ahead)
 }
 
 fn count_commits_capped(repo: &git2::Repository, tip: git2::Oid) -> usize {

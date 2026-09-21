@@ -555,8 +555,11 @@ fn sync_library_github_heading_pulse(reload: &HistoryReload) {
 
 fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -> String {
     if let Some(snap) = snap {
-        if library::cache::github_remote_is_newer(snap.head_unix, snap.github_pushed_unix) {
-            return "GitHub has newer commits".to_string();
+        if let Some(behind) = snap.upstream_behind.filter(|n| *n > 0) {
+            return format!(
+                "{behind} commit{} to pull",
+                if behind == 1 { "" } else { "s" }
+            );
         }
         if let Some(ahead) = snap.unpublished_ahead.filter(|n| *n > 0) {
             return format!(

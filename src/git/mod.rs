@@ -25,8 +25,8 @@
 //! and Push may use optional [`HttpsPlaintextAuth`]; the token is not written
 //! to git config. SSH remotes still use the SSH agent.
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
-//! fetch, push, or merge. [`unpublished_ahead_count`] is that ahead length
-//! (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
+//! fetch, push, or merge. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
+//! are that graph (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
 //! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
