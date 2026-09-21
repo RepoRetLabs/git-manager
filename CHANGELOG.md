@@ -45,7 +45,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Image **Fit** contains in the pane on the limiting side (GtkPicture ScaleDown), not height-only. Multi-page PDF Fit is still width-fit for stacked scroll.
+- Image **Fit** contains in the pane on the limiting side (size_request plus centering pads, not GtkPicture ScaleDown). Pinch from Fit stays under the fingers; it does not jump from the left letterbox origin. Multi-page PDF Fit is still width-fit for stacked scroll.
 - Files markdown Split Preview fills when a new `.md` is opened and rebuilds while you type (16ms debounce). `![](src)` paints jailed worktree images from capped bytes (jpg, jpeg, png, bmp, svg) instead of a filename load; `http(s)` and HTML `<img>` stay omitted, and SVG with an external href is omitted. Fenced code uses line-height 1 with no extra SourceView line padding.
 - Stash (and commit / Pull merge) on a GitHub clone no longer fails with `config value 'user.name' was not found`. If Name and Email are already remembered (Initiate Git) or in Git’s default config, they are written locally. If they are not on file, the same Name / Email form as **Initiate Git** is shown; Save writes local identity and continues. It does not write global Git config.
 - Ctrl+O GitHub marks no longer turn accent and pulse just because GitHub `pushed_at` is later than HEAD (that is true after a normal push). Color and animation run only when the local tracking graph is ahead (Push) or behind (Pull).

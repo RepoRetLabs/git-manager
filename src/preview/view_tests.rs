@@ -103,3 +103,26 @@ fn t6_zoom_about_cursor_and_wheel() {
     assert_eq!(pinch_apply_clamped(1.0, 0.1, 0.5), 0.5);
     assert!(pinch_apply_clamped(0.5, 2.0, 0.5) > 0.9);
 }
+
+#[test]
+fn t7_padded_fit_zoom_keeps_cursor() {
+    assert_eq!(axis_pad(100.0, 80.0), 10.0);
+    assert_eq!(axis_pad(100.0, 120.0), 0.0);
+    assert_eq!(zoom_scroll_padded(10.0, 20.0, 5.0, 1.0, 1.0, 5.0), 10.0);
+    // Landscape contained in 100×100: 100×50, pad_y=25. Zoom 2× about center.
+    let y = zoom_scroll_padded(0.0, 50.0, 25.0, 0.5, 1.0, 0.0);
+    assert!((y - 0.0).abs() < 1e-9);
+    // Same, about a point 10px down from the image top (viewport y=35).
+    let y = zoom_scroll_padded(0.0, 35.0, 25.0, 0.5, 1.0, 0.0);
+    assert!((y - (-15.0)).abs() < 1e-9);
+    assert_eq!(clamp_scroll(y, 100.0, 100.0), 0.0);
+    let x = zoom_scroll_padded(0.0, 20.0, 0.0, 0.5, 1.0, 0.0);
+    assert!((x - 20.0).abs() < 1e-9);
+    // Portrait 100-wide in 200 view: pad_x=50. First pinch frame about center.
+    let pad1 = axis_pad(200.0, 101.0);
+    let x = zoom_scroll_padded(0.0, 100.0, 50.0, 0.5, 0.505, pad1);
+    assert!((x - 0.0).abs() < 1e-9);
+    // 2× about the image center: still centered, not left-origin.
+    let x = zoom_scroll_padded(0.0, 100.0, 50.0, 1.0, 2.0, 0.0);
+    assert!((x - 0.0).abs() < 1e-9);
+}

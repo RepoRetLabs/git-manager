@@ -7,7 +7,7 @@ use super::media::PreviewKind;
 /// How the texture is laid out in the viewport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MediaLayout {
-    /// Contain; do not upscale (GtkPicture ScaleDown). Default.
+    /// Contain; do not upscale. Default.
     Fit,
     /// Cover the viewport (GtkPicture Cover).
     Fill,
@@ -102,7 +102,7 @@ pub fn cover_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> f64 {
     }
 }
 
-/// ScaleDown fit: contain, never larger than 1.
+/// Fit: contain, never larger than 1.
 #[must_use]
 pub fn fit_displayed_scale(tex_w: f64, tex_h: f64, view_w: f64, view_h: f64) -> f64 {
     contain_scale(tex_w, tex_h, view_w, view_h).min(1.0)
@@ -170,6 +170,37 @@ pub fn pinch_apply_clamped(base_zoom: f64, scale_delta: f64, min: f64) -> f64 {
 #[must_use]
 pub fn pinch_apply(base_zoom: f64, scale_delta: f64) -> f64 {
     pinch_apply_clamped(base_zoom, scale_delta, ZOOM_MIN)
+}
+
+/// Centering pad when content is smaller than the viewport (contain Fit).
+#[must_use]
+pub fn axis_pad(view: f64, content: f64) -> f64 {
+    (view - content).max(0.0) * 0.5
+}
+
+/// Keep the image point under `cursor` (viewport) fixed while zoom and pad change.
+#[must_use]
+pub fn zoom_scroll_padded(
+    scroll: f64,
+    cursor: f64,
+    old_pad: f64,
+    old_zoom: f64,
+    new_zoom: f64,
+    new_pad: f64,
+) -> f64 {
+    let old_z = if old_zoom.is_finite() && old_zoom > 0.0 {
+        old_zoom
+    } else {
+        1.0
+    };
+    let new_z = if new_zoom.is_finite() && new_zoom > 0.0 {
+        new_zoom
+    } else {
+        old_z
+    };
+    let img = scroll + cursor - old_pad.max(0.0);
+    let new_img = img * (new_z / old_z);
+    new_img - cursor + new_pad.max(0.0)
 }
 
 /// iOS/UIScrollView: keep `scroll + cursor` fixed in content space.

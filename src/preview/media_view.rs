@@ -13,10 +13,11 @@ use super::media::PreviewKind;
 use super::paint;
 use super::pdf;
 use super::view::{
-    clamp_scroll, content_height, cover_scale, fit_displayed_scale, lazy_range, next_page,
-    offset_for_page, page_at_center, page_can_next, page_can_prev, page_label, pdf_chrome_visible,
-    pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale, wheel_zoom_multiplier,
-    zoom_about, zoom_in_from, zoom_out_from, zoom_request, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
+    axis_pad, clamp_scroll, content_height, cover_scale, fit_displayed_scale, lazy_range,
+    next_page, offset_for_page, page_at_center, page_can_next, page_can_prev, page_label,
+    pdf_chrome_visible, pinch_apply_clamped, prev_page, stack_fill_scale, stack_fit_scale,
+    wheel_zoom_multiplier, zoom_about, zoom_in_from, zoom_out_from, zoom_request,
+    zoom_scroll_padded, MediaLayout, LAZY_PAGE_RADIUS, PAGE_GAP,
 };
 
 #[derive(Clone)]
@@ -52,8 +53,9 @@ impl MediaView {
     #[must_use]
     pub fn new() -> Self {
         let pages_box = gtk::Box::new(gtk::Orientation::Vertical, PAGE_GAP as i32);
-        pages_box.set_halign(gtk::Align::Center);
-        pages_box.set_hexpand(true);
+        pages_box.set_halign(gtk::Align::Start);
+        pages_box.set_valign(gtk::Align::Start);
+        pages_box.set_hexpand(false);
         pages_box.set_vexpand(false);
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -206,10 +208,15 @@ impl MediaView {
             move |_, _| {
                 view.pinching.set(true);
                 view.scroll.set_kinetic_scrolling(false);
+                let from_fill = view.pane_cover();
                 let s = view.displayed_scale();
                 view.pinch_base.set(s);
                 view.layout.set(MediaLayout::Zoom);
                 view.zoom.set(s);
+                view.apply_layout(false, None, s);
+                if from_fill {
+                    view.center_overflow();
+                }
             }
         ));
         pinch.connect_scale_changed(clone!(
@@ -482,14 +489,14 @@ impl MediaView {
         self.kind.get() == Some(PreviewKind::Pdf) && self.pages.get() > 1
     }
 
-    /// Single image (or one-page PDF): Fit is contain in the pane (longest
-    /// constraining side), like GtkPicture ScaleDown — not height-only.
-    fn pane_contain(&self) -> bool {
-        self.layout.get() == MediaLayout::Fit && !self.is_pdf_stack()
-    }
-
+    /// Single image (or one-page PDF) Fill: GtkPicture Cover in the pane.
     fn pane_cover(&self) -> bool {
         self.layout.get() == MediaLayout::Fill && !self.is_pdf_stack()
+    }
+
+    /// Fit and Zoom share size_request plus centering pads (not ScaleDown).
+    fn image_pads(&self) -> bool {
+        !self.is_pdf_stack() && !self.pane_cover()
     }
 
     fn fit_scale(&self) -> f64 {
@@ -636,23 +643,29 @@ impl MediaView {
         } else {
             z
         };
-        if self.pane_contain() || self.pane_cover() {
+        if self.pane_cover() {
             self.scroll
                 .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
             self.pages_box.set_hexpand(true);
             self.pages_box.set_vexpand(true);
+            self.pages_box.set_halign(gtk::Align::Fill);
+            self.pages_box.set_valign(gtk::Align::Fill);
             self.pages_box.set_size_request(-1, -1);
         } else {
             self.scroll
                 .set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
             self.pages_box.set_hexpand(false);
             self.pages_box.set_vexpand(false);
+            self.pages_box.set_halign(gtk::Align::Start);
+            self.pages_box.set_valign(gtk::Align::Start);
         }
         self.apply_page_sizes();
         let (cw, ch) = self.content_size(z);
-        let upper_x = cw.max(vw);
-        let upper_y = ch.max(vh);
-        if self.pane_contain() || self.pane_cover() {
+        let (pad_x, pad_y) = self.scroll_pads(z, vw, vh);
+        let (old_pad_x, old_pad_y) = self.scroll_pads(old_scale, vw, vh);
+        let upper_x = (cw + 2.0 * pad_x).max(vw);
+        let upper_y = (ch + 2.0 * pad_y).max(vh);
+        if self.pane_cover() {
             hadj.configure(0.0, 0.0, vw, vw * 0.1, vw * 0.9, vw);
             vadj.configure(0.0, 0.0, vh, vh * 0.1, vh * 0.9, vh);
             self.pending_scroll.set(None);
@@ -673,8 +686,17 @@ impl MediaView {
             );
             self.pending_scroll.set(None);
         } else {
-            let x = zoom_about(hadj.value(), view_x, old_scale, z);
-            let y = zoom_about(vadj.value(), view_y, old_scale, z);
+            let (x, y) = if self.image_pads() {
+                (
+                    zoom_scroll_padded(hadj.value(), view_x, old_pad_x, old_scale, z, pad_x),
+                    zoom_scroll_padded(vadj.value(), view_y, old_pad_y, old_scale, z, pad_y),
+                )
+            } else {
+                (
+                    zoom_about(hadj.value(), view_x, old_scale, z),
+                    zoom_about(vadj.value(), view_y, old_scale, z),
+                )
+            };
             hadj.configure(
                 clamp_scroll(x, upper_x, vw),
                 0.0,
@@ -700,6 +722,29 @@ impl MediaView {
         self.syncing.set(false);
     }
 
+    fn scroll_pads(&self, zoom: f64, vw: f64, vh: f64) -> (f64, f64) {
+        if !self.image_pads() {
+            return (0.0, 0.0);
+        }
+        let (cw, ch) = self.content_size(zoom);
+        (axis_pad(vw, cw).round(), axis_pad(vh, ch).round())
+    }
+
+    fn center_overflow(&self) {
+        let z = self.displayed_scale();
+        let (vw, vh) = self.viewport();
+        let (cw, ch) = self.content_size(z);
+        let hadj = self.scroll.hadjustment();
+        let vadj = self.scroll.vadjustment();
+        let upper_x = cw.max(vw);
+        let upper_y = ch.max(vh);
+        let x = clamp_scroll((cw - vw) * 0.5, upper_x, vw);
+        let y = clamp_scroll((ch - vh) * 0.5, upper_y, vh);
+        hadj.set_value(x);
+        vadj.set_value(y);
+        self.pending_scroll.set(Some((x, y)));
+    }
+
     fn flush_pending_scroll(&self) {
         if self.syncing.get() {
             return;
@@ -722,31 +767,24 @@ impl MediaView {
     }
 
     fn apply_page_sizes(&self) {
-        let contain = self.pane_contain();
         let cover = self.pane_cover();
+        let pads = self.image_pads();
         let z = self.displayed_scale();
-        self.pages_box.set_spacing(if contain || cover {
+        self.pages_box.set_spacing(if cover || pads {
             0
         } else {
             (PAGE_GAP * z).round().max(0.0) as i32
         });
+        let (vw, vh) = self.viewport();
+        let (pad_x, pad_y) = self.scroll_pads(z, vw, vh);
         let pictures = self.pictures.borrow();
         let n = pictures.len();
         for i in 0..n {
             let Some(picture) = pictures.get(i) else {
                 continue;
             };
-            if contain {
-                picture.set_can_shrink(true);
-                picture.set_content_fit(gtk::ContentFit::ScaleDown);
-                picture.set_hexpand(true);
-                picture.set_vexpand(true);
-                picture.set_halign(gtk::Align::Center);
-                picture.set_valign(gtk::Align::Center);
-                picture.set_size_request(-1, -1);
-                continue;
-            }
             if cover {
+                set_axis_margins(picture, 0, 0);
                 picture.set_can_shrink(true);
                 picture.set_content_fit(gtk::ContentFit::Cover);
                 picture.set_hexpand(true);
@@ -760,20 +798,24 @@ impl MediaView {
                 continue;
             };
             let (w, h) = zoom_request(tw, th, z);
+            let mx = if pads { pad_x as i32 } else { 0 };
+            let my = if pads { pad_y as i32 } else { 0 };
+            set_axis_margins(picture, mx, my);
             picture.set_can_shrink(false);
             picture.set_content_fit(gtk::ContentFit::Fill);
             picture.set_hexpand(false);
             picture.set_vexpand(false);
-            picture.set_halign(gtk::Align::Center);
+            picture.set_halign(gtk::Align::Start);
             picture.set_valign(gtk::Align::Start);
             picture.set_size_request(w, h);
         }
-        if contain || cover {
+        if cover {
             self.pages_box.set_size_request(-1, -1);
         } else {
             let (cw, ch) = self.content_size(z);
-            self.pages_box
-                .set_size_request(cw.ceil().max(1.0) as i32, ch.ceil().max(1.0) as i32);
+            let bw = (cw + 2.0 * pad_x).ceil().max(1.0) as i32;
+            let bh = (ch + 2.0 * pad_y).ceil().max(1.0) as i32;
+            self.pages_box.set_size_request(bw, bh);
         }
     }
 
@@ -795,6 +837,13 @@ impl MediaView {
         self.zoom_in.set_sensitive(has);
         self.zoom_out.set_sensitive(has);
     }
+}
+
+fn set_axis_margins(picture: &gtk::Picture, x: i32, y: i32) {
+    picture.set_margin_start(x);
+    picture.set_margin_end(x);
+    picture.set_margin_top(y);
+    picture.set_margin_bottom(y);
 }
 
 fn chrome_button(icon: &str, tooltip: &str, label: &str) -> gtk::Button {
