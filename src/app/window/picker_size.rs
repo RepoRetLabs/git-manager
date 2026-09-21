@@ -1528,6 +1528,55 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         !dirty_body.contains("github_catalog_pull_conflicts_paths"),
         "Cannot pull files must be a list like Undo last commit: {dirty_body}"
     );
+    assert!(dirty_body.contains("continue_label"));
+    assert!(dirty_body.contains("on_continue"));
+    assert!(
+        !dirty_body.contains("GITHUB_CATALOG_PULL_OPEN"),
+        "Cannot pull continue label is a parameter: {dirty_body}"
+    );
+    assert!(
+        !dirty_body.contains("open_github_catalog_local"),
+        "Cannot pull continue is a callback: {dirty_body}"
+    );
+    let apply = PICKER
+        .find("fn apply_github_catalog_pull")
+        .expect("apply catalog pull");
+    let apply_end = PICKER[apply..]
+        .find("fn present_github_catalog_pull_conflicts")
+        .expect("conflicts after apply");
+    let apply_body = &PICKER[apply..apply + apply_end];
+    assert!(
+        apply_body.contains("GITHUB_CATALOG_PULL_OPEN"),
+        "catalog Cannot pull continue is Open repository: {apply_body}"
+    );
+    assert!(
+        apply_body.contains("open_github_catalog_local"),
+        "catalog Cannot pull opens the local worktree: {apply_body}"
+    );
+    let conflicts = PICKER
+        .find("fn present_github_catalog_pull_conflicts")
+        .expect("conflicts presenter");
+    let conflicts_end = PICKER[conflicts..]
+        .find("fn present_github_catalog_pull_dirty")
+        .expect("dirty after conflicts");
+    let conflicts_body = &PICKER[conflicts..conflicts + conflicts_end];
+    assert!(conflicts_body.contains("open_github_catalog_local"));
+    let assist = PICKER
+        .find("fn present_github_catalog_pull_assist")
+        .expect("assist dialog");
+    let assist_end = PICKER[assist..]
+        .find("fn open_github_catalog_local")
+        .expect("open local after assist");
+    let assist_body = &PICKER[assist..assist + assist_end];
+    assert!(assist_body.contains("on_continue"));
+    assert!(
+        !assist_body.contains("open_github_catalog_local"),
+        "conflict assist continue is a callback: {assist_body}"
+    );
+    assert!(!PICKER.contains("GITHUB_SYNC_REVIEW_CHANGES"));
+    assert_eq!(crate::github::GITHUB_SYNC_REVIEW_CHANGES, "Review changes");
+    assert!(CHROME.contains("GITHUB_SYNC_REVIEW_CHANGES"));
+    assert!(CHROME.contains("\"Review changes\""));
     assert!(CHROME.contains("Pull left conflicts"));
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));

@@ -380,6 +380,9 @@ pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
 pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
 pub const GITHUB_CATALOG_PULL_OPEN: &str = "Open repository";
+/// Account Cannot pull continue (S3). Catalog uses [`GITHUB_CATALOG_PULL_OPEN`].
+#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account continue
+pub const GITHUB_SYNC_REVIEW_CHANGES: &str = "Review changes";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP: usize = 8;
 /// Catalog Pull conflict dialog width.
 pub const GITHUB_CATALOG_PULL_ASSIST_WIDTH: i32 = 360;

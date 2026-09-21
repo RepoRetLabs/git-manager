@@ -1728,7 +1728,19 @@ fn apply_github_catalog_pull(
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
                 present_github_catalog_pull_conflicts(reload, path, slug);
             } else if github::github_catalog_pull_error_is_dirty(&err) {
-                present_github_catalog_pull_dirty(reload, path, slug);
+                let slug = slug.to_string();
+                present_github_catalog_pull_dirty(
+                    reload,
+                    path,
+                    github::GITHUB_CATALOG_PULL_OPEN,
+                    clone!(
+                        #[strong]
+                        reload,
+                        move || {
+                            open_github_catalog_local(&reload, &slug);
+                        }
+                    ),
+                );
             } else {
                 reload
                     .overlay
@@ -1744,18 +1756,30 @@ fn apply_github_catalog_pull(
 fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, slug: &str) {
     let files = git::load_conflicts(path).unwrap_or_default();
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
+    let slug = slug.to_string();
     present_github_catalog_pull_assist(
         reload,
-        slug,
         github::GITHUB_CATALOG_PULL_CONFLICTS_HEADING,
         github::github_catalog_pull_conflicts_body(),
         &paths,
         "resolve",
         github::GITHUB_CATALOG_PULL_RESOLVE,
+        clone!(
+            #[strong]
+            reload,
+            move || {
+                open_github_catalog_local(&reload, &slug);
+            }
+        ),
     );
 }
 
-fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: &str) {
+pub(crate) fn present_github_catalog_pull_dirty(
+    reload: &HistoryReload,
+    path: &Path,
+    continue_label: &str,
+    on_continue: impl Fn() + 'static,
+) {
     let paths = git::load_status(path)
         .map(|status| {
             status
@@ -1792,7 +1816,7 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
         undo_file_list_max_height(420),
     ));
     let open = gtk::Button::builder()
-        .label(github::GITHUB_CATALOG_PULL_OPEN)
+        .label(continue_label)
         .halign(gtk::Align::Fill)
         .hexpand(true)
         .css_classes(["suggested-action", "pill"])
@@ -1820,15 +1844,12 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
             dialog.close();
         }
     ));
-    let slug = slug.to_string();
     open.connect_clicked(clone!(
-        #[strong]
-        reload,
         #[strong]
         dialog,
         move |_| {
             dialog.close();
-            open_github_catalog_local(&reload, &slug);
+            on_continue();
         }
     ));
     dialog.present(Some(&reload.overlay));
@@ -1841,14 +1862,14 @@ fn present_github_catalog_pull_dirty(reload: &HistoryReload, path: &Path, slug: 
     ));
 }
 
-fn present_github_catalog_pull_assist(
+pub(crate) fn present_github_catalog_pull_assist(
     reload: &HistoryReload,
-    slug: &str,
     heading: &str,
     body: &str,
     paths: &[String],
     action: &'static str,
     action_label: &str,
+    on_continue: impl Fn() + 'static,
 ) {
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
@@ -1877,20 +1898,12 @@ fn present_github_catalog_pull_assist(
     dialog.set_response_appearance(action, adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some(action));
     dialog.set_close_response("cancel");
-    let slug = slug.to_string();
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response == "cancel" {
-                    return;
-                }
-                open_github_catalog_local(&reload, &slug);
-            }
-        ),
-    );
+    dialog.connect_response(None, move |_, response| {
+        if response == "cancel" {
+            return;
+        }
+        on_continue();
+    });
     dialog.present(Some(&reload.overlay));
 }
 
