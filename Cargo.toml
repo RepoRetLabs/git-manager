@@ -9,7 +9,7 @@ resolver = "2"
 version = "0.3.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-rust-version = "1.83"
+rust-version = "1.92"
 
 [workspace.dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
@@ -35,6 +35,11 @@ libsecret = "0.9"
 pulldown-cmark = { version = "0.10", default-features = false }
 # ioctl TIOCGPGRP on the Tools PTY master (GNOME Terminal busy check).
 libc = "0.2"
+# Preview decode (declared S1; paint still pixbuf/poppler until later phases).
+# image: jpeg/png/bmp only. resvg pulls usvg/tiny-skia. hayro is Rust 2024 internally.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp"] }
+resvg = "0.48"
+hayro = "0.7"
 
 [package]
 name = "git-manager"
@@ -63,6 +68,9 @@ soup3.workspace = true
 libsecret.workspace = true
 pulldown-cmark.workspace = true
 libc.workspace = true
+image.workspace = true
+resvg.workspace = true
+hayro.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

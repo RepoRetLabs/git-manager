@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
-description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, markdown IR, and collapsed-row gutters. Open when changing preview paint; not WebKit.
-version: "1.0.4"
+description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, markdown IR, and collapsed-row gutters. S1 declared image/resvg/hayro; paint still pixbuf/poppler. Open when changing preview paint; not WebKit.
+version: "1.0.5"
 status: current
 audience:
   - developers
@@ -16,7 +16,7 @@ last_updated: "2026-09-20"
 
 # src/preview/
 
-History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / cairo — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md).
+History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / GTK widgets / cairo — **not WebKit**. Continuity: [continuity.md](../../docs/project_build/continuity.md). S1 declared `image` 0.25, `resvg` 0.48, and `hayro` 0.7 (`rust-version` 1.92); paint still uses pixbuf and poppler-glib until later phases.
 
 **Related:** [files.md](../../kit/rules/files.md) · [SECURITY.md](../../SECURITY.md)
 
