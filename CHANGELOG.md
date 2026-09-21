@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- Image and PDF previews (Files, GitHub, History) have **Fit** (default contain), **Fill**, zoom in/out (Ctrl+scroll or pinch at the pointer), and PDF **Previous** / **Next**. Multi-page PDFs stack back-to-back so the scroll wheel moves through pages.
+- Image and PDF previews (Files, GitHub, History) have **Fit** (default contain), **Fill**, zoom in/out (Ctrl+scroll or pinch at the pointer), and PDF **Previous** / **Next**. Multi-page PDFs stack back-to-back so the scroll wheel moves through pages. Pinch/Ctrl+scroll zoom is a uniform scale about the pointer (no idle layout hop).
 - Files tab OS copy/paste and drop accept documents **and folders** from `FileList` and `text/uri-list` (Nautilus). Destinations stay inside the worktree (never `.git` or `.git-mgr`; dest symlink escape is refused). Clicking empty space in the Files list deselects. Drop highlight wraps the full list allocation.
 - Files, GitHub, and History file preview show jailed **jpg / jpeg / png / bmp / svg** as images and **pdf** as the first page (capped bytes; hayro) instead of “binary and is not shown as text.” SVG with an external href is omitted. Not WebKit.
 - **Ctrl+Shift+G** (signed-in GitHub account slide-down) uses one combined Pull/Push primary: **Checking for updates** on first cover open, then **Pull**, **Push N Commits**, **Resolve conflicts**, or disabled **All commits are Pushed**. **Cannot pull** continues with **Review changes** (closes the cover). Confirmed **Pull** toasts **Pull complete.** and does not auto-push. The Ctrl+O / Ctrl+Shift+O catalog is unchanged (still **Open repository** on Cannot pull). GitHub tab enter / Ctrl+2 still does not `ls-remote`.

@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.186"
+version: "0.1.187"
 status: current
 audience:
   - developers
@@ -148,6 +148,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.187 | Media zoom is a uniform scale about the pointer (pinch/Ctrl+scroll) (2026-09-20) |
 | 0.1.186 | Pinch and Ctrl+scroll zoom stay under the pointer (2026-09-20) |
 | 0.1.185 | Image/PDF pinch-zoom; PDF pages stack for continuous scroll (2026-09-20) |
 | 0.1.184 | Image/PDF preview Fit, Fill, Zoom, and PDF page Previous/Next (2026-09-20) |

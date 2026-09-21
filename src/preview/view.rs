@@ -1,5 +1,7 @@
 //! GTK-free media Fit/Fill/Zoom and PDF page index. Paint is `media_view.rs`.
 
+#![allow(dead_code)]
+
 use super::media::PreviewKind;
 
 /// How the texture is laid out in the viewport.
@@ -148,14 +150,73 @@ pub fn zoom_out_from(layout: MediaLayout, zoom: f64, fit_scale: f64) -> (MediaLa
     }
 }
 
+/// Pinch: `base_zoom * scale_delta` (GTK GestureZoom). Clamp to `[min, ZOOM_MAX]`.
+#[must_use]
+pub fn pinch_apply_clamped(base_zoom: f64, scale_delta: f64, min: f64) -> f64 {
+    let z = if !scale_delta.is_finite() || scale_delta <= 0.0 {
+        clamp_zoom(base_zoom)
+    } else {
+        clamp_zoom(clamp_zoom(base_zoom) * scale_delta)
+    };
+    let min = if min.is_finite() && min > 0.0 {
+        min.min(ZOOM_MAX)
+    } else {
+        ZOOM_MIN
+    };
+    z.max(min)
+}
+
 /// Pinch: `base_zoom * scale_delta` (GTK GestureZoom).
 #[must_use]
 pub fn pinch_apply(base_zoom: f64, scale_delta: f64) -> f64 {
-    if !scale_delta.is_finite() || scale_delta <= 0.0 {
-        return clamp_zoom(base_zoom);
-    }
-    clamp_zoom(clamp_zoom(base_zoom) * scale_delta)
+    pinch_apply_clamped(base_zoom, scale_delta, ZOOM_MIN)
 }
+
+/// iOS/UIScrollView: keep `scroll + cursor` fixed in content space.
+#[must_use]
+pub fn zoom_about(scroll: f64, cursor: f64, old_zoom: f64, new_zoom: f64) -> f64 {
+    let old = if old_zoom.is_finite() && old_zoom > 0.0 {
+        old_zoom
+    } else {
+        1.0
+    };
+    let new = if new_zoom.is_finite() && new_zoom > 0.0 {
+        new_zoom
+    } else {
+        old
+    };
+    (scroll + cursor) * (new / old) - cursor
+}
+
+/// Stacked document height when page sizes **and** gaps scale together.
+#[must_use]
+pub fn content_height(page_h: f64, n: u32, zoom: f64, gap: f64) -> f64 {
+    let z = clamp_zoom(zoom);
+    let h = page_h.max(0.0) * z;
+    if n <= 1 {
+        return h;
+    }
+    h * f64::from(n) + gap.max(0.0) * z * f64::from(n - 1)
+}
+
+/// Ctrl+scroll: exponential (Loupe). `surface` is touchpad pixel units.
+#[must_use]
+pub fn wheel_zoom_multiplier(dy: f64, surface: bool) -> f64 {
+    if !dy.is_finite() || dy == 0.0 {
+        return 1.0;
+    }
+    let ln = if surface {
+        ZOOM_PIXEL_LN
+    } else {
+        ZOOM_WHEEL_LN
+    };
+    (-dy * ln).exp()
+}
+
+/// ln(1.2) — one mouse-wheel notch.
+pub const ZOOM_WHEEL_LN: f64 = 0.182_321_556_793_954_6;
+/// ln(1.003) — one touchpad pixel.
+pub const ZOOM_PIXEL_LN: f64 = 0.002_995_508_979_792;
 
 /// PDF stack Fit: page width ≤ viewport, no upscale.
 #[must_use]

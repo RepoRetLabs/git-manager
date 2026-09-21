@@ -87,3 +87,18 @@ fn t5_pinch_and_stack_scroll() {
     assert_eq!(clamp_scroll(50.0, 200.0, 100.0), 50.0);
     assert_eq!(clamp_scroll(999.0, 200.0, 100.0), 100.0);
 }
+
+#[test]
+fn t6_zoom_about_cursor_and_wheel() {
+    assert_eq!(zoom_about(40.0, 30.0, 1.0, 2.0), 110.0);
+    assert_eq!(zoom_about(40.0, 30.0, 2.0, 1.0), 5.0);
+    assert!((zoom_about(0.0, 50.0, 1.0, 1.0) - 0.0).abs() < 1e-9);
+    assert_eq!(content_height(100.0, 1, 2.0, 10.0), 200.0);
+    assert_eq!(content_height(100.0, 3, 2.0, 10.0), 640.0);
+    let m = wheel_zoom_multiplier(-1.0, false);
+    assert!((m - 1.2).abs() < 1e-9);
+    let p = wheel_zoom_multiplier(10.0, true);
+    assert!(p < 1.0 && p > 0.9);
+    assert_eq!(pinch_apply_clamped(1.0, 0.1, 0.5), 0.5);
+    assert!(pinch_apply_clamped(0.5, 2.0, 0.5) > 0.9);
+}
