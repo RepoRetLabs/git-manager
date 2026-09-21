@@ -245,7 +245,10 @@ fn t14_raster_opens_media_not_binary_copy() {
     assert!(VIEW.contains("pages_box"));
     assert!(VIEW.contains("page_at_center"));
     assert!(VIEW.contains("pinch_apply"));
-    assert!(VIEW.contains("bounding_box_center"));
+    assert!(VIEW.contains("pinch_focus"));
+    assert!(VIEW.contains("last_event"));
+    assert!(!VIEW.contains("g.bounding_box_center()"));
+    assert!(!VIEW.contains(".bounding_box_center("));
     assert!(VIEW.contains("zoom_about"));
     assert!(VIEW.contains("wheel_zoom_multiplier"));
     assert!(VIEW.contains("configure"));

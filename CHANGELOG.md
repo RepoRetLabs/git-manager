@@ -46,6 +46,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Fixed
 
 - Image preview paints a canvas dest from the **live allocation** (contain Fit is centered; pinch zooms that dest). It does not size_request a Picture from the top-left. Multi-page PDF Fit is still width-fit for stacked scroll.
+- Pinch-zoom no longer logs `Gdk-CRITICAL gdk_event_get_event_type` (GTK 4.18 `bounding_box_center` on a null last-event). Focus uses the gesture’s last sequence point.
 - Files markdown Split Preview fills when a new `.md` is opened and rebuilds while you type (16ms debounce). `![](src)` paints jailed worktree images from capped bytes (jpg, jpeg, png, bmp, svg) instead of a filename load; `http(s)` and HTML `<img>` stay omitted, and SVG with an external href is omitted. Fenced code uses line-height 1 with no extra SourceView line padding.
 - Stash (and commit / Pull merge) on a GitHub clone no longer fails with `config value 'user.name' was not found`. If Name and Email are already remembered (Initiate Git) or in Git’s default config, they are written locally. If they are not on file, the same Name / Email form as **Initiate Git** is shown; Save writes local identity and continues. It does not write global Git config.
 - Ctrl+O GitHub marks no longer turn accent and pulse just because GitHub `pushed_at` is later than HEAD (that is true after a normal push). Color and animation run only when the local tracking graph is ahead (Push) or behind (Pull).

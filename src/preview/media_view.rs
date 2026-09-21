@@ -199,12 +199,12 @@ impl MediaView {
             #[strong(rename_to = view)]
             self,
             move |ctl, dx, dy| {
+                if view.pinching.get() {
+                    return glib::Propagation::Stop;
+                }
                 let state = ctl.current_event_state();
                 if state.contains(gdk::ModifierType::CONTROL_MASK) {
-                    let surface = ctl.current_event().is_some_and(|ev| {
-                        ev.downcast_ref::<gdk::ScrollEvent>()
-                            .is_some_and(|s| s.unit() == gdk::ScrollUnit::Surface)
-                    });
+                    let surface = ctl.unit() == gdk::ScrollUnit::Surface;
                     let focus = view.pointer_focus(ctl);
                     view.multiply_zoom(wheel_zoom_multiplier(dy, surface), focus);
                     return glib::Propagation::Stop;
@@ -222,14 +222,14 @@ impl MediaView {
             #[strong(rename_to = view)]
             self,
             move |ctl, _dx, dy| {
+                if view.pinching.get() {
+                    return glib::Propagation::Stop;
+                }
                 let state = ctl.current_event_state();
                 if !state.contains(gdk::ModifierType::CONTROL_MASK) {
                     return glib::Propagation::Proceed;
                 }
-                let surface = ctl.current_event().is_some_and(|ev| {
-                    ev.downcast_ref::<gdk::ScrollEvent>()
-                        .is_some_and(|s| s.unit() == gdk::ScrollUnit::Surface)
-                });
+                let surface = ctl.unit() == gdk::ScrollUnit::Surface;
                 let focus = view.pointer_focus(ctl);
                 view.multiply_zoom(wheel_zoom_multiplier(dy, surface), focus);
                 glib::Propagation::Stop
@@ -241,17 +241,20 @@ impl MediaView {
         pinch.connect_begin(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, _| view.begin_pinch()
+            move |g, _| {
+                let _ = g.set_state(gtk::EventSequenceState::Claimed);
+                view.begin_pinch();
+            }
         ));
         pinch.connect_scale_changed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |g, delta| view.pinch_scale(g.bounding_box_center(), delta)
+            move |g, delta| view.pinch_scale(pinch_focus(g), delta)
         ));
         pinch.connect_end(clone!(
             #[strong(rename_to = view)]
             self,
-            move |g, _| view.end_pinch(g.bounding_box_center())
+            move |g, _| view.end_pinch(pinch_focus(g))
         ));
         self.canvas.add_controller(pinch);
         let pdf_pinch = gtk::GestureZoom::new();
@@ -259,17 +262,20 @@ impl MediaView {
         pdf_pinch.connect_begin(clone!(
             #[strong(rename_to = view)]
             self,
-            move |_, _| view.begin_pinch()
+            move |g, _| {
+                let _ = g.set_state(gtk::EventSequenceState::Claimed);
+                view.begin_pinch();
+            }
         ));
         pdf_pinch.connect_scale_changed(clone!(
             #[strong(rename_to = view)]
             self,
-            move |g, delta| view.pinch_scale(g.bounding_box_center(), delta)
+            move |g, delta| view.pinch_scale(pinch_focus(g), delta)
         ));
         pdf_pinch.connect_end(clone!(
             #[strong(rename_to = view)]
             self,
-            move |g, _| view.end_pinch(g.bounding_box_center())
+            move |g, _| view.end_pinch(pinch_focus(g))
         ));
         self.pages_box.add_controller(pdf_pinch);
         let keys = gtk::EventControllerKey::new();
@@ -942,6 +948,31 @@ impl MediaView {
         self.fill.set_sensitive(has);
         self.zoom_in.set_sensitive(has);
         self.zoom_out.set_sensitive(has);
+    }
+}
+
+/// GTK 4.18 `bounding_box_center` calls `gdk_event_get_event_type` on a
+/// null last-event (three CRITICALs). Use the last sequence point instead.
+fn pinch_focus(g: &impl IsA<gtk::Gesture>) -> Option<(f64, f64)> {
+    let g = g.as_ref();
+    let seq = g.last_updated_sequence();
+    let Some(ev) = g.last_event(seq.as_ref()) else {
+        return g.point(seq.as_ref());
+    };
+    match ev.event_type() {
+        gdk::EventType::TouchpadPinch
+        | gdk::EventType::TouchpadSwipe
+        | gdk::EventType::TouchpadHold => g.point(seq.as_ref()),
+        _ => {
+            let seqs = g.sequences();
+            if seqs.len() >= 2 {
+                let a = g.point(Some(&seqs[0]))?;
+                let b = g.point(Some(&seqs[1]))?;
+                Some(((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5))
+            } else {
+                g.point(seq.as_ref())
+            }
+        }
     }
 }
 
