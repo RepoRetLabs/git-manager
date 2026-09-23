@@ -1702,13 +1702,16 @@ pub(crate) fn present_worktree_file(
     paint_worktree_file(reload, repo, file);
 }
 
+fn files_header_tooltip(repo: &Path, rel: &Path) -> Option<String> {
+    let home = std::env::var_os("HOME");
+    workdir::file_path_tooltip(repo, rel, home.as_deref().map(Path::new)).ok()
+}
+
 fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::WorktreeFile) {
     reload.content_host.set_visible_child_name("editor");
     let display = workdir::file_display_path(repo, &file.rel)
         .unwrap_or_else(|_| file.rel.to_string_lossy().into_owned());
-    let tooltip = workdir::jail_abs(repo, &file.rel)
-        .ok()
-        .map(|path| path.to_string_lossy().into_owned());
+    let tooltip = files_header_tooltip(repo, &file.rel);
     if let Some(kind) = media::preview_kind(&file.rel, None) {
         let cap = media::media_byte_cap(kind);
         if let Ok(Some(bytes)) = workdir::load_capped_bytes(repo, &file.rel, cap) {
@@ -2507,8 +2510,8 @@ pub(crate) fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &s
                 if next != cur {
                     let display = workdir::file_display_path(&repo, &next)
                         .unwrap_or_else(|_| next.display().to_string());
-                    let abs = repo.join(&next);
-                    reload.editor.retarget(&next, &display, abs.to_str());
+                    let tooltip = files_header_tooltip(&repo, &next);
+                    reload.editor.retarget(&next, &display, tooltip.as_deref());
                 }
             }
             reload.editor.retarget_undo_paths(rel, &dest);

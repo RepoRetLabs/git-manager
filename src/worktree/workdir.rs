@@ -1571,6 +1571,26 @@ pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirEr
     }
 }
 
+/// Files header tooltip: the repository opened with Ctrl+O, plus `rel`.
+///
+/// `$HOME` is written as `~` (`~/code/git-manager/README.md`). The on-screen
+/// label stays [`file_display_path`] (`./<rel>`). The string follows the
+/// selected folder.
+pub fn file_path_tooltip(
+    workdir: &Path,
+    rel: &Path,
+    home: Option<&Path>,
+) -> Result<String, WorkdirError> {
+    rel_is_safe(rel)?;
+    let mut abs = workdir.to_path_buf();
+    for component in rel.components() {
+        if let Component::Normal(name) = component {
+            abs.push(name);
+        }
+    }
+    Ok(home_relative_path(&abs, home))
+}
+
 /// Kind shown on the Files Properties sheet.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathKind {

@@ -907,6 +907,80 @@ fn t8_file_display_path_repo_slash_rel() {
 }
 
 #[test]
+fn file_path_tooltip_is_home_through_open_repo() {
+    let home = Path::new("/home/stubb");
+    let repo = Path::new("/home/stubb/code/git-manager");
+    assert_eq!(
+        file_path_tooltip(repo, Path::new("README.md"), Some(home)).expect("readme"),
+        "~/code/git-manager/README.md"
+    );
+    assert_eq!(
+        file_path_tooltip(repo, Path::new("src/main.rs"), Some(home)).expect("nested"),
+        "~/code/git-manager/src/main.rs"
+    );
+    assert_eq!(
+        file_path_tooltip(repo, Path::new("src/./main.rs"), Some(home)).expect("dot"),
+        "~/code/git-manager/src/main.rs"
+    );
+    assert_eq!(
+        file_path_tooltip(repo, Path::new(""), Some(home)).expect("root"),
+        "~/code/git-manager"
+    );
+    assert_eq!(
+        file_path_tooltip(repo, Path::new("README.md"), None).expect("no home"),
+        "/home/stubb/code/git-manager/README.md"
+    );
+    assert_eq!(
+        file_path_tooltip(
+            Path::new("/opt/repos/git-manager"),
+            Path::new("README.md"),
+            Some(home)
+        )
+        .expect("outside"),
+        "/opt/repos/git-manager/README.md"
+    );
+    assert!(matches!(
+        file_path_tooltip(repo, Path::new(".."), Some(home)),
+        Err(WorkdirError::Outside)
+    ));
+    assert!(matches!(
+        file_path_tooltip(repo, Path::new(".git"), Some(home)),
+        Err(WorkdirError::GitDir)
+    ));
+    assert!(matches!(
+        file_path_tooltip(repo, Path::new(".git/config"), Some(home)),
+        Err(WorkdirError::GitDir)
+    ));
+    assert!(matches!(
+        file_path_tooltip(repo, Path::new(".git-mgr"), Some(home)),
+        Err(WorkdirError::AppDir)
+    ));
+}
+
+#[test]
+fn file_path_tooltip_wires_files_header() {
+    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    assert!(TREE.contains("fn files_header_tooltip"));
+    assert!(TREE.contains("file_path_tooltip"));
+    let paint = TREE.find("fn paint_worktree_file").expect("paint");
+    let paint_body = &TREE[paint
+        ..TREE
+            .find("pub(crate) fn open_file_versions")
+            .expect("versions")];
+    assert!(paint_body.contains("files_header_tooltip"));
+    assert!(!paint_body.contains("jail_abs"));
+    let rename = TREE
+        .find("pub(crate) fn apply_tree_rename")
+        .expect("rename");
+    let rename_body = &TREE[rename
+        ..TREE
+            .find("pub(crate) fn retarget_tree_paths")
+            .expect("retarget")];
+    assert!(rename_body.contains("files_header_tooltip"));
+    assert!(!rename_body.contains("repo.join"));
+}
+
+#[test]
 fn t9_dir_nul_invalid_utf8_not_editable() {
     let tmp = tree();
     assert!(matches!(
