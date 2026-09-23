@@ -2508,6 +2508,8 @@ impl EditorPane {
     /// Tools overlay covers Split as Viewer. Editor-only stays Editor.
     /// Select Viewer before disabling Split: GTK will not move a radio group
     /// off an insensitive active button. `md_view` stays Split.
+    /// The tuck keeps Viewer at half width. A full-width stack would grow it
+    /// under the Tools overlay.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
@@ -2517,16 +2519,16 @@ impl EditorPane {
             self.sync_tools_header_chrome();
             return;
         }
-        if open && self.md_view.get() == MdViewMode::Split {
+        if open && self.md_view.get() == MdViewMode::Split && !self.covering_split.get() {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.sync_md_view_buttons();
             // A prior Editor visit leaves the editor widget above the viewer.
-            self.set_covering_split_view(MdViewMode::Preview);
+            self.restack_covering_split(false);
+            self.md_split_layout.set_stack_full(false);
         }
         if open && self.md_view.get() == MdViewMode::Preview {
             self.restack_covering_split(false);
-            self.md_split_layout.set_stack_full(true);
         }
         self.split_btn
             .set_sensitive(!open && !self.covering_split.get());

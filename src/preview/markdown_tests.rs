@@ -1324,8 +1324,10 @@ fn t53_split_editor_tucks_under_viewer() {
             .find("fn apply_markdown_tools_preview")
             .expect("apply")];
     assert!(body.contains("MdViewMode::Split"));
-    assert!(body.contains("set_covering_split_view(MdViewMode::Preview)"));
     assert!(body.contains("restack_covering_split(false)"));
+    assert!(body.contains("set_stack_full(false)"));
+    assert!(!body.contains("set_covering_split_view"));
+    assert!(!body.contains("set_stack_full(true)"));
     assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!body.contains("MdViewMode::Editor"));
     assert!(body.contains("covering_split.set(true)"));

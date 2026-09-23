@@ -53,7 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Opening Tools after a markdown view-mode change shows Preview. The viewer is on top; the Preview button is no longer paired with the editor. Closing Tools keeps Undo and Redo off the Index slot until they sit on the editor half.
+- Opening Tools on markdown Split keeps Preview in place and tucks the Editor behind it. Preview does not grow to full width under the Tools overlay. A prior Editor visit no longer leaves the editor painted on top. Closing Tools keeps Undo and Redo off the Index slot until they sit on the editor half.
 - Markdown Preview hides Undo, Redo, and Versions. Split and Editor show them again. Shortcuts follow the buttons.
 - Files auto-save no longer refuses with “changed on disk” when the timestamp moved but the bytes are still the last write. A different byte string is still not overwritten.
 - Files Undo and Redo sit at the left of the editor half in Split. Opening Tools on a markdown file hides Versions, and hides Undo and Redo unless Editor is showing.
