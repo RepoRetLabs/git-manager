@@ -301,6 +301,8 @@ pub(crate) struct HistoryReload {
     pub(crate) push_determinate: Rc<Cell<bool>>,
     pub(crate) close_repository: gio::SimpleAction,
     pub(crate) save_file: gio::SimpleAction,
+    pub(crate) undo: gio::SimpleAction,
+    pub(crate) redo: gio::SimpleAction,
     pub(crate) leave_prompt: Rc<Cell<bool>>,
     pub(crate) monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,

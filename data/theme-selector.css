@@ -919,6 +919,20 @@ button.flat.circular.file-nav-back {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
+.file-undo-sizer,
+.file-redo-sizer {
+  min-width: 38px;
+  min-height: 38px;
+}
+
+button.flat.circular.file-undo,
+button.flat.circular.file-redo {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
 button.flat.circular.md-index-toggle {
   min-width: 34px;
   min-height: 34px;

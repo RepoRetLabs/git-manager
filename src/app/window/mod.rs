@@ -525,6 +525,10 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     close_repository.set_enabled(false);
     let save_file = gio::SimpleAction::new("save-file", None);
     save_file.set_enabled(false);
+    let undo = gio::SimpleAction::new("undo", None);
+    undo.set_enabled(false);
+    let redo = gio::SimpleAction::new("redo", None);
+    redo.set_enabled(false);
     let toggle_history = gio::SimpleAction::new("toggle-history", None);
     toggle_history.set_enabled(false);
     toggle_history.connect_activate(clone!(
@@ -768,6 +772,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         push_determinate: Rc::new(Cell::new(false)),
         close_repository: close_repository.clone(),
         save_file: save_file.clone(),
+        undo: undo.clone(),
+        redo: redo.clone(),
         leave_prompt: Rc::new(Cell::new(false)),
         monitors: Rc::new(RefCell::new(Vec::new())),
         debounce: Rc::new(RefCell::new(None)),

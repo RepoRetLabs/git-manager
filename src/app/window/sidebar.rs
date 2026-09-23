@@ -1183,6 +1183,8 @@ pub(crate) fn sync_repo_chrome(reload: &HistoryReload) {
     reload
         .save_file
         .set_enabled(visible && reload.editor.is_dirty());
+    reload.undo.set_enabled(visible && reload.editor.can_undo());
+    reload.redo.set_enabled(visible && reload.editor.can_redo());
     sync_changes_file_actions(reload);
 }
 
@@ -1301,6 +1303,8 @@ pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindo
         app.set_accels_for_action("win.stage-all", &[]);
         app.set_accels_for_action("win.unstage-all", &[]);
         app.set_accels_for_action("win.save-file", &[]);
+        app.set_accels_for_action("win.undo", &[]);
+        app.set_accels_for_action("win.redo", &[]);
         app.set_accels_for_action("win.find", &[]);
         app.set_accels_for_action("win.replace", &[]);
         app.set_accels_for_action("win.find-next", &[]);
@@ -1313,6 +1317,8 @@ pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindo
             &["<Control>minus", "<Control>KP_Subtract"],
         );
         app.set_accels_for_action("win.save-file", &["<Control>s"]);
+        app.set_accels_for_action("win.undo", &["<Control>z"]);
+        app.set_accels_for_action("win.redo", &["<Control><Shift>z", "<Control>y"]);
         app.set_accels_for_action("win.find", &["<Control>f"]);
         app.set_accels_for_action("win.replace", &["<Control>h"]);
         app.set_accels_for_action("win.find-next", &["F3"]);

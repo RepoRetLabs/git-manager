@@ -1,7 +1,7 @@
 //! repo watch helpers for the window shell.
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -881,7 +881,28 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         message,
                         move || {
                 match git::commit_index(&path, &message) {
-                    Ok(_) => {
+                    Ok(id) => {
+                        match git::load_commit_files(&path, &id) {
+                            Ok(files) => {
+                                let mut undo_paths = Vec::new();
+                                for file in files {
+                                    if file.path != "(unknown)" {
+                                        undo_paths.push(PathBuf::from(&file.path));
+                                    }
+                                    if let Some(old) = file.old_path {
+                                        if old != file.path {
+                                            undo_paths.push(PathBuf::from(old));
+                                        }
+                                    }
+                                }
+                                reload.editor.drop_committed_undo(&undo_paths);
+                            }
+                            Err(err) => {
+                                reload.overlay.add_toast(adw::Toast::new(&format!(
+                                    "Could not list commit files: {err}"
+                                )));
+                            }
+                        }
                         reload
                             .overlay
                             .add_toast(adw::Toast::new("Created a local commit."));

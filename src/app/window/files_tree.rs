@@ -83,6 +83,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload
         .editor
         .show_none("Select a file", "Choose a path in the repository tree.");
+    reload.editor.clear_undo_buffers();
     reload.editor.clear_file_nav();
 }
 
@@ -150,6 +151,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload
         .editor
         .show_none("Select a file", "Choose a path in the repository tree.");
+    reload.editor.clear_undo_buffers();
     reload.editor.clear_file_nav();
     reload.changes.current.replace(None);
     reload.changes.cursor.replace(None);
@@ -2390,6 +2392,7 @@ pub(crate) fn apply_tree_rename(reload: &HistoryReload, rel: &Path, new_name: &s
                     reload.editor.retarget(&next, &display, abs.to_str());
                 }
             }
+            reload.editor.retarget_undo_paths(rel, &dest);
             refresh_changes(reload);
             refresh_tree(reload);
             select_tree_path(reload, &dest, false);
@@ -2559,6 +2562,7 @@ pub(crate) fn confirm_tree_delete(reload: &HistoryReload) {
                         err = Some(e);
                         break;
                     }
+                    reload.editor.drop_undo_path(rel);
                     reload.changes.expanded.borrow_mut().remove(rel);
                 }
                 reload.changes.tree_current.replace(None);

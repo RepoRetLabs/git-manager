@@ -359,6 +359,109 @@ fn autosave_skips_identical_bytes_only() {
 }
 
 #[test]
+fn show_file_reuse_keeps_the_undo_stack() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let reuse = EDITOR.find("fn reuse_file_buffer").expect("reuse branch");
+    let load = EDITOR.find("fn load_file_buffer").expect("first load");
+    assert!(reuse < load);
+    let reuse_body = &EDITOR[reuse..load];
+    assert!(
+        reuse_body.contains("set_buffer"),
+        "reuse installs the stored buffer"
+    );
+    assert!(
+        !reuse_body.contains("begin_irreversible_action"),
+        "reuse must not clear undo: {reuse_body}"
+    );
+    assert!(
+        !reuse_body.contains("set_text"),
+        "reuse must not replace text: {reuse_body}"
+    );
+    let load_end = EDITOR[load..].find("fn watch_file_buffer").expect("watch");
+    let load_body = &EDITOR[load..load + load_end];
+    assert!(load_body.contains("begin_irreversible_action"));
+    assert!(load_body.contains("set_text"));
+    assert!(load_body.contains("enable_undo(true)"));
+}
+
+#[test]
+fn per_file_undo_map_clears_on_commit_close_and_delete() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("undo_files"));
+    assert!(EDITOR.contains("HashMap"));
+    assert!(EDITOR.contains("Rc<RefCell"));
+    assert!(editor_undo_enabled());
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let commit = WINDOW.find("git::commit_index").expect("commit_index");
+    let commit_body = &WINDOW[commit..commit + 1600];
+    assert!(
+        commit_body.contains("load_commit_files"),
+        "commit success lists files: {commit_body}"
+    );
+    assert!(
+        commit_body.contains("drop_committed_undo"),
+        "commit success drops only those paths: {commit_body}"
+    );
+    let unload = WINDOW
+        .find("pub(crate) fn unload_repository")
+        .expect("unload");
+    let unload_body = &WINDOW[unload..unload + 2200];
+    assert!(
+        unload_body.contains("clear_undo_buffers"),
+        "close clears the map: {unload_body}"
+    );
+    let delete = WINDOW.find("workdir::delete_path").expect("delete_path");
+    let delete_body = &WINDOW[delete..delete + 500];
+    assert!(
+        delete_body.contains("drop_undo_path"),
+        "delete success drops that path: {delete_body}"
+    );
+    let preview = WINDOW
+        .find("fn build_preview_pane")
+        .expect("build_preview_pane");
+    let preview_body =
+        &WINDOW[preview..WINDOW[preview..].find("ensure_diff_tags").expect("tags") + preview];
+    assert!(preview_body.contains("enable_undo(false)"));
+    assert!(!preview_body.contains("enable_undo(true)"));
+}
+
+#[test]
+fn undo_redo_header_css_is_34px_named_colors() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    const EDITOR: &str = include_str!("editor.rs");
+    let start = CSS
+        .find("button.flat.circular.file-undo,")
+        .expect("undo css");
+    let rule = &CSS[start..start + 240];
+    assert!(rule.contains("button.flat.circular.file-redo"));
+    assert!(rule.contains("min-width: 34px"));
+    assert!(rule.contains("min-height: 34px"));
+    assert!(rule.contains("padding: 0"));
+    assert!(rule.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+    assert!(!rule.contains('#'));
+    assert!(!rule.contains("max-width"));
+    assert!(!CSS.contains(":has("));
+    assert!(EDITOR.contains("edit-undo-symbolic"));
+    assert!(EDITOR.contains("edit-redo-symbolic"));
+    assert!(EDITOR.contains("header_bar.prepend(&undo_sizer)"));
+    assert!(EDITOR.contains("header_bar.prepend(&redo_sizer)"));
+    assert!(EDITOR.contains("fn sync_undo_redo"));
+    assert!(EDITOR.contains("can_undo()"));
+    assert!(EDITOR.contains("can_redo()"));
+    const MAIN: &str = include_str!("../main.rs");
+    assert!(MAIN.contains("win.undo"));
+    assert!(MAIN.contains("\"<Control>z\""));
+    assert!(MAIN.contains("win.redo"));
+    assert!(MAIN.contains("\"<Control><Shift>z\""));
+    assert!(MAIN.contains("\"<Control>y\""));
+    const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
+    assert!(SIDEBAR.contains("app.set_accels_for_action(\"win.undo\", &[])"));
+    assert!(SIDEBAR.contains("app.set_accels_for_action(\"win.undo\", &[\"<Control>z\"])"));
+    assert!(SIDEBAR.contains("app.set_accels_for_action(\"win.redo\", &[])"));
+    assert!(SIDEBAR.contains("\"<Control>y\""));
+}
+
+#[test]
 fn undo_retained_across_save_and_switch_until_commit() {
     // Saved, not in the commit.
     assert!(undo_retained(true, false, false));

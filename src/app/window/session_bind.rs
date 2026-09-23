@@ -517,6 +517,34 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             save_editor_file(&reload);
         }
     ));
+    reload.undo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            reload.editor.edit_undo();
+        }
+    ));
+    reload.redo.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| {
+            reload.editor.edit_redo();
+        }
+    ));
+    reload.editor.undo.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.editor.edit_undo();
+        }
+    ));
+    reload.editor.redo.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            reload.editor.edit_redo();
+        }
+    ));
     reload.editor.save.connect_clicked(clone!(
         #[strong]
         reload,
@@ -543,6 +571,16 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload.editor.connect_dirty_changed(move |dirty| {
             save_file.set_enabled(dirty);
         });
+    }
+    {
+        let undo = reload.undo.clone();
+        let redo = reload.redo.clone();
+        reload
+            .editor
+            .connect_undo_changed(move |can_undo, can_redo| {
+                undo.set_enabled(can_undo);
+                redo.set_enabled(can_redo);
+            });
     }
     reload.editor.connect_open_path(clone!(
         #[strong]
@@ -724,6 +762,8 @@ pub(crate) fn wire_window(
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);
     window.add_action(&reload.save_file);
+    window.add_action(&reload.undo);
+    window.add_action(&reload.redo);
     {
         let md_view_preview = gio::SimpleAction::new("md-view-preview", None);
         md_view_preview.connect_activate(clone!(

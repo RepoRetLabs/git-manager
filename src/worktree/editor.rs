@@ -51,6 +51,38 @@ const FILE_ACTIONS_PATH_PAD: i32 = 24;
 /// One Editor `heading_points` pass per frame (md-v3 S3).
 const SCROLL_FRAME: Duration = Duration::from_millis(16);
 
+/// One path's undo stack. The load text is the undo floor; `original` is the dirty baseline.
+struct FileUndo {
+    buf: sourceview5::Buffer,
+    original: String,
+}
+
+/// Live editor buffer. `EditorPane` is cloned, and a plain field replace would not reach other clones.
+#[derive(Clone)]
+struct LiveBuffer {
+    inner: Rc<RefCell<sourceview5::Buffer>>,
+}
+
+impl LiveBuffer {
+    fn new(buf: sourceview5::Buffer) -> Self {
+        Self {
+            inner: Rc::new(RefCell::new(buf)),
+        }
+    }
+
+    fn current(&self) -> sourceview5::Buffer {
+        self.inner.borrow().clone()
+    }
+
+    fn install(&self, buf: &sourceview5::Buffer) {
+        *self.inner.borrow_mut() = buf.clone();
+    }
+
+    fn connect_changed(&self, f: impl Fn(&sourceview5::Buffer) + 'static) {
+        self.inner.borrow().connect_changed(f);
+    }
+}
+
 /// Worktree file surface with explicit Save and Discard.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
@@ -62,10 +94,20 @@ pub(crate) struct EditorPane {
     header: gtk::Label,
     header_row: gtk::Overlay,
     header_path: Rc<RefCell<String>>,
-    buf: sourceview5::Buffer,
+    /// Shared by every clone. Find/replace and undo read this, not a construction-time buffer.
+    buf: LiveBuffer,
+    /// Empty buffer for none/binary/media. File buffers stay in `undo_files`.
+    scratch: sourceview5::Buffer,
     view: sourceview5::View,
+    /// Rel path → buffer and dirty baseline. Close drops the map; a commit drops one path's stack.
+    undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>>,
     original: Rc<RefCell<Option<String>>>,
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
+    on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
+    pub(crate) undo: gtk::Button,
+    pub(crate) redo: gtk::Button,
+    undo_sizer: gtk::Box,
+    redo_sizer: gtk::Box,
     pub(crate) save: gtk::Button,
     pub(crate) discard: gtk::Button,
     pub(crate) nav_back: gtk::Button,
@@ -82,7 +124,8 @@ pub(crate) struct EditorPane {
     replace_entry: gtk::Entry,
     replace_row: gtk::Box,
     search_settings: sourceview5::SearchSettings,
-    search_ctx: sourceview5::SearchContext,
+    /// Rebuilt when the live buffer changes. Closures borrow this; they do not keep the first context.
+    search_ctx: Rc<RefCell<sourceview5::SearchContext>>,
     wrap_text: Rc<Cell<bool>>,
     slide_wrap_frozen: Rc<Cell<bool>>,
     md_box: gtk::Box,
@@ -179,6 +222,26 @@ impl EditorPane {
         let discard = header_icon_button("edit-clear-all-symbolic", "Discard", "Discard");
         discard.add_css_class("file-action-discard");
         discard.add_css_class("error");
+        let undo = header_icon_button(
+            "edit-undo-symbolic",
+            &chrome::tooltip_with_shortcut("Undo", "<Control>z"),
+            "Undo",
+        );
+        undo.add_css_class("file-undo");
+        let redo = header_icon_button(
+            "edit-redo-symbolic",
+            &chrome::tooltip_with_shortcuts("Redo", &["<Control><Shift>z", "<Control>y"]),
+            "Redo",
+        );
+        redo.add_css_class("file-redo");
+        let undo_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        undo_sizer.add_css_class("file-undo-sizer");
+        undo_sizer.set_valign(gtk::Align::Center);
+        undo_sizer.set_visible(false);
+        let redo_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        redo_sizer.add_css_class("file-redo-sizer");
+        redo_sizer.set_valign(gtk::Align::Center);
+        redo_sizer.set_visible(false);
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);
         header_bar.append(&header);
@@ -248,6 +311,8 @@ impl EditorPane {
         nav_back_sizer.set_valign(gtk::Align::Center);
         nav_back_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
+        header_bar.prepend(&redo_sizer);
+        header_bar.prepend(&undo_sizer);
         header_bar.prepend(&index_sizer);
         header_bar.prepend(&nav_back_sizer);
         let header_row = gtk::Overlay::new();
@@ -261,6 +326,10 @@ impl EditorPane {
         header_row.set_child(Some(&header_bar));
         header_row.add_overlay(&file_actions);
         header_row.set_clip_overlay(&file_actions, false);
+        header_row.add_overlay(&undo);
+        header_row.set_clip_overlay(&undo, false);
+        header_row.add_overlay(&redo);
+        header_row.set_clip_overlay(&redo, false);
         header_row.add_overlay(&nav_back);
         header_row.set_clip_overlay(&nav_back, false);
         header_row.add_overlay(&index_btn);
@@ -279,12 +348,20 @@ impl EditorPane {
             #[strong]
             index_sizer,
             #[strong]
+            undo_sizer,
+            #[strong]
+            redo_sizer,
+            #[strong]
             versions_sizer,
             move |overlay, child| {
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-nav-back") {
                     (nav_back_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-undo") {
+                    (undo_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-redo") {
+                    (redo_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
@@ -341,8 +418,13 @@ impl EditorPane {
         search_settings.set_case_sensitive(false);
         search_settings.set_wrap_around(defaults.wrap);
         search_settings.set_case_sensitive(defaults.case_sensitive);
-        let search_ctx = sourceview5::SearchContext::new(&buf, Some(&search_settings));
-        search_ctx.set_highlight(false);
+        let live_buf = LiveBuffer::new(buf.clone());
+        let scratch = buf.clone();
+        let search_ctx = Rc::new(RefCell::new(sourceview5::SearchContext::new(
+            &buf,
+            Some(&search_settings),
+        )));
+        search_ctx.borrow().set_highlight(false);
         let find_entry = gtk::SearchEntry::builder()
             .placeholder_text("Find")
             .hexpand(true)
@@ -407,7 +489,7 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
+            live_buf,
             move |entry| {
                 let text = entry.text();
                 if text.is_empty() {
@@ -415,7 +497,7 @@ impl EditorPane {
                     return;
                 }
                 search_settings.set_search_text(Some(text.as_str()));
-                find_match(&search_ctx, &view, &buf, FindDir::FromSelectionStart);
+                find_in_live(&search_ctx, &live_buf, &view, FindDir::FromSelectionStart);
             }
         ));
         find_entry.connect_activate(clone!(
@@ -424,8 +506,8 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
-            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+            live_buf,
+            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
         ));
         find_entry.connect_next_match(clone!(
             #[strong]
@@ -433,8 +515,8 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
-            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+            live_buf,
+            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
         ));
         find_entry.connect_previous_match(clone!(
             #[strong]
@@ -442,8 +524,8 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
-            move |_| find_match(&search_ctx, &view, &buf, FindDir::Prev)
+            live_buf,
+            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Prev)
         ));
         prev.connect_clicked(clone!(
             #[strong]
@@ -451,8 +533,8 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
-            move |_| find_match(&search_ctx, &view, &buf, FindDir::Prev)
+            live_buf,
+            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Prev)
         ));
         next.connect_clicked(clone!(
             #[strong]
@@ -460,8 +542,8 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
-            move |_| find_match(&search_ctx, &view, &buf, FindDir::Next)
+            live_buf,
+            move |_| find_in_live(&search_ctx, &live_buf, &view, FindDir::Next)
         ));
         case_btn.connect_toggled(clone!(
             #[strong]
@@ -471,10 +553,10 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
+            live_buf,
             move |btn| {
                 search_settings.set_case_sensitive(btn.is_active());
-                find_match(&search_ctx, &view, &buf, FindDir::FromSelectionStart);
+                find_in_live(&search_ctx, &live_buf, &view, FindDir::FromSelectionStart);
             }
         ));
         replace_one.connect_clicked(clone!(
@@ -483,11 +565,11 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
+            live_buf,
             #[strong]
             replace_entry,
             move |_| {
-                replace_current_or_next(&search_ctx, &view, &buf, replace_entry.text().as_str());
+                replace_in_live(&search_ctx, &live_buf, &view, replace_entry.text().as_str());
             }
         ));
         replace_all.connect_clicked(clone!(
@@ -495,7 +577,7 @@ impl EditorPane {
             search_ctx,
             #[strong]
             replace_entry,
-            move |_| replace_all_in_buffer(&search_ctx, replace_entry.text().as_str())
+            move |_| replace_all_live(&search_ctx, replace_entry.text().as_str())
         ));
         replace_entry.connect_activate(clone!(
             #[strong]
@@ -503,9 +585,9 @@ impl EditorPane {
             #[strong]
             view,
             #[strong]
-            buf,
+            live_buf,
             move |entry| {
-                replace_current_or_next(&search_ctx, &view, &buf, entry.text().as_str());
+                replace_in_live(&search_ctx, &live_buf, &view, entry.text().as_str());
             }
         ));
         search_bar.connect_search_mode_enabled_notify(clone!(
@@ -516,7 +598,7 @@ impl EditorPane {
             move |bar| {
                 if !bar.is_search_mode() {
                     replace_row.set_visible(false);
-                    search_ctx.set_highlight(false);
+                    search_ctx.borrow().set_highlight(false);
                 }
             }
         ));
@@ -532,7 +614,7 @@ impl EditorPane {
             move |_| {
                 search_bar.set_search_mode(false);
                 replace_row.set_visible(false);
-                search_ctx.set_highlight(false);
+                search_ctx.borrow().set_highlight(false);
                 view.grab_focus();
             }
         ));
@@ -640,6 +722,9 @@ impl EditorPane {
         stack.append(&pages);
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
+        let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
+        let undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>> =
+            Rc::new(RefCell::new(HashMap::new()));
         let header_path = Rc::new(RefCell::new(String::new()));
         let current_rel: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
         let md_workdir: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
@@ -665,10 +750,17 @@ impl EditorPane {
             header,
             header_row,
             header_path,
-            buf,
+            buf: live_buf,
+            scratch,
             view,
+            undo_files,
             original,
             on_dirty,
+            on_undo,
+            undo,
+            redo,
+            undo_sizer,
+            redo_sizer,
             save,
             discard,
             nav_back,
@@ -743,6 +835,7 @@ impl EditorPane {
                 pane.sync_dirty();
                 pane.push_scroll_sync();
                 pane.schedule_markdown_preview_rebuild();
+                pane.sync_undo_redo();
             }
         ));
         let mouse_back = gtk::GestureClick::new();
@@ -1479,7 +1572,24 @@ impl EditorPane {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.set_path_header(display_path, abs_tooltip);
         let language = sourceview5::LanguageManager::default().guess_language(Some(rel), None);
-        self.buf.set_language(language.as_ref());
+        self.live().set_language(language.as_ref());
+    }
+
+    /// Move stored undo buffers when a worktree path is renamed, including children of a folder.
+    pub(crate) fn retarget_undo_paths(&self, from: &Path, to: &Path) {
+        let mut map = self.undo_files.borrow_mut();
+        let keys: Vec<PathBuf> = map.keys().cloned().collect();
+        let mut moved = Vec::new();
+        for key in keys {
+            let next = crate::workdir::retarget_rel(&key, from, to);
+            if next != key {
+                let entry = map.remove(&key).expect("undo path");
+                moved.push((next, entry));
+            }
+        }
+        for (next, entry) in moved {
+            map.insert(next, entry);
+        }
     }
 
     #[must_use]
@@ -1487,11 +1597,94 @@ impl EditorPane {
         self.header_path.borrow().clone()
     }
 
+    fn live(&self) -> sourceview5::Buffer {
+        self.buf.current()
+    }
+
     #[must_use]
     pub(crate) fn buffer_text(&self) -> String {
-        self.buf
-            .text(&self.buf.start_iter(), &self.buf.end_iter(), true)
+        let buf = self.live();
+        buf.text(&buf.start_iter(), &buf.end_iter(), true)
             .to_string()
+    }
+
+    #[must_use]
+    pub(crate) fn can_undo(&self) -> bool {
+        self.live().can_undo()
+    }
+
+    #[must_use]
+    pub(crate) fn can_redo(&self) -> bool {
+        self.live().can_redo()
+    }
+
+    pub(crate) fn edit_undo(&self) {
+        let buf = self.live();
+        if buf.can_undo() {
+            buf.undo();
+        }
+        self.sync_undo_redo();
+    }
+
+    pub(crate) fn edit_redo(&self) {
+        let buf = self.live();
+        if buf.can_redo() {
+            buf.redo();
+        }
+        self.sync_undo_redo();
+    }
+
+    /// Drop every retained file buffer. Close Repository.
+    pub(crate) fn clear_undo_buffers(&self) {
+        self.undo_files.borrow_mut().clear();
+        self.detach_to_scratch();
+        self.sync_undo_redo();
+    }
+
+    /// Forget one deleted worktree path and any buffer stored under it.
+    pub(crate) fn drop_undo_path(&self, rel: &Path) {
+        let keys: Vec<PathBuf> = self
+            .undo_files
+            .borrow()
+            .keys()
+            .filter(|key| key.as_path() == rel || key.starts_with(rel))
+            .cloned()
+            .collect();
+        let buffers: Vec<sourceview5::Buffer> = {
+            let mut map = self.undo_files.borrow_mut();
+            keys.into_iter()
+                .filter_map(|key| map.remove(&key).map(|entry| entry.buf))
+                .collect()
+        };
+        let live = self.live();
+        let mut detached = false;
+        for buf in buffers {
+            if same_buffer(&buf, &live) {
+                detached = true;
+            }
+            buf.begin_irreversible_action();
+            buf.end_irreversible_action();
+        }
+        if detached {
+            self.detach_to_scratch();
+        }
+        self.sync_undo_redo();
+    }
+
+    /// Clear undo stacks for paths in a successful commit. Other paths stay.
+    pub(crate) fn drop_committed_undo(&self, paths: &[PathBuf]) {
+        let buffers: Vec<sourceview5::Buffer> = {
+            let map = self.undo_files.borrow();
+            paths
+                .iter()
+                .filter_map(|path| map.get(path).map(|entry| entry.buf.clone()))
+                .collect()
+        };
+        for buf in buffers {
+            buf.begin_irreversible_action();
+            buf.end_irreversible_action();
+        }
+        self.sync_undo_redo();
     }
 
     #[must_use]
@@ -1504,6 +1697,10 @@ impl EditorPane {
 
     pub(crate) fn connect_dirty_changed(&self, f: impl Fn(bool) + 'static) {
         *self.on_dirty.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn connect_undo_changed(&self, f: impl Fn(bool, bool) + 'static) {
+        *self.on_undo.borrow_mut() = Some(Rc::new(f));
     }
 
     pub(crate) fn connect_open_path(&self, f: impl Fn(&Path, Option<&str>) + 'static) {
@@ -1535,7 +1732,13 @@ impl EditorPane {
     }
 
     pub(crate) fn mark_saved(&self) {
-        self.original.replace(Some(self.buffer_text()));
+        let text = self.buffer_text();
+        self.original.replace(Some(text.clone()));
+        if let Some(rel) = self.current_rel.borrow().clone() {
+            if let Some(entry) = self.undo_files.borrow_mut().get_mut(&rel) {
+                entry.original = text;
+            }
+        }
         self.sync_dirty();
     }
 
@@ -1543,9 +1746,10 @@ impl EditorPane {
         let Some(orig) = self.original.borrow().clone() else {
             return;
         };
-        self.buf.begin_irreversible_action();
-        self.buf.set_text(&orig);
-        self.buf.end_irreversible_action();
+        let buf = self.live();
+        buf.begin_irreversible_action();
+        buf.set_text(&orig);
+        buf.end_irreversible_action();
         self.sync_dirty();
         if self.preview_visible() {
             self.rebuild_markdown_preview();
@@ -1568,20 +1772,51 @@ impl EditorPane {
 
     fn clear_buffer(&self) {
         self.original.replace(None);
-        self.buf.begin_irreversible_action();
-        self.buf.set_text("");
-        self.buf.end_irreversible_action();
-        self.buf.set_language(None::<&sourceview5::Language>);
+        self.detach_to_scratch();
+        let scratch = self.scratch.clone();
+        scratch.begin_irreversible_action();
+        scratch.set_text("");
+        scratch.end_irreversible_action();
+        scratch.set_language(None::<&sourceview5::Language>);
         self.set_editable_view(false);
         self.sync_dirty();
+    }
+
+    /// Point the view at the scratch buffer. Does not `set_text` on a stored file buffer.
+    fn detach_to_scratch(&self) {
+        let scratch = self.scratch.clone();
+        if same_buffer(&self.live(), &scratch) {
+            return;
+        }
+        self.view.set_buffer(Some(&scratch));
+        self.buf.install(&scratch);
+        self.rebuild_search_context(&scratch);
     }
 
     fn sync_dirty(&self) {
         let dirty = self.is_dirty();
         self.sync_file_actions();
+        self.sync_undo_redo();
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
+        }
+    }
+
+    /// Undo and Redo follow `can_undo` / `can_redo`, not the dirty flag.
+    fn sync_undo_redo(&self) {
+        let buf = self.live();
+        let can_undo = buf.can_undo();
+        let can_redo = buf.can_redo();
+        self.undo.set_visible(can_undo);
+        self.undo.set_sensitive(can_undo);
+        self.undo_sizer.set_visible(can_undo);
+        self.redo.set_visible(can_redo);
+        self.redo.set_sensitive(can_redo);
+        self.redo_sizer.set_visible(can_redo);
+        self.header_row.queue_allocate();
+        if let Some(hook) = self.on_undo.borrow().clone() {
+            hook(can_undo, can_redo);
         }
     }
 
@@ -1697,12 +1932,10 @@ impl EditorPane {
     ) {
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
-        self.buf.set_language(language.as_ref());
-        self.original.replace(Some(text.to_string()));
-        self.buf.begin_irreversible_action();
-        self.buf.set_text(text);
-        self.buf.end_irreversible_action();
-        editor_place_insert_start(&self.buf);
+        if !self.reuse_file_buffer(rel) {
+            self.load_file_buffer(rel, text, language.as_ref());
+            editor_place_insert_start(&self.live());
+        }
         let restore = self.pending_scroll.take();
         let keep_scroll = restore.is_some_and(|(editor, viewer)| editor > 0 || viewer > 0);
         if !keep_scroll {
@@ -2070,7 +2303,7 @@ impl EditorPane {
         let restore = self.find_entry.has_focus() || self.replace_entry.has_focus();
         self.search_bar.set_search_mode(false);
         self.replace_row.set_visible(false);
-        self.search_ctx.set_highlight(false);
+        self.search_ctx.borrow().set_highlight(false);
         if restore {
             self.view.grab_focus();
         }
@@ -2081,14 +2314,15 @@ impl EditorPane {
         if !self.file_page_showing() {
             return;
         }
-        if let Some((start, end)) = self.buf.selection_bounds() {
-            let selected = self.buf.text(&start, &end, false);
+        let buf = self.live();
+        if let Some((start, end)) = buf.selection_bounds() {
+            let selected = buf.text(&start, &end, false);
             if !selected.is_empty() && !selected.contains('\n') {
                 self.find_entry.set_text(selected.as_str());
             }
         }
         self.search_bar.set_search_mode(true);
-        self.search_ctx.set_highlight(true);
+        self.search_ctx.borrow().set_highlight(true);
         self.find_entry.grab_focus();
         self.find_entry.select_region(0, -1);
     }
@@ -2116,8 +2350,8 @@ impl EditorPane {
             self.open_find();
             return;
         }
-        self.search_ctx.set_highlight(true);
-        find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Next);
+        self.search_ctx.borrow().set_highlight(true);
+        find_in_live(&self.search_ctx, &self.buf, &self.view, FindDir::Next);
     }
 
     pub(crate) fn find_prev(&self) {
@@ -2133,8 +2367,65 @@ impl EditorPane {
             self.open_find();
             return;
         }
-        self.search_ctx.set_highlight(true);
-        find_match(&self.search_ctx, &self.view, &self.buf, FindDir::Prev);
+        self.search_ctx.borrow().set_highlight(true);
+        find_in_live(&self.search_ctx, &self.buf, &self.view, FindDir::Prev);
+    }
+
+    /// Install a buffer this path already has. The stored text and undo stack stay as they are.
+    fn reuse_file_buffer(&self, rel: &Path) -> bool {
+        let found = self
+            .undo_files
+            .borrow()
+            .get(rel)
+            .map(|entry| (entry.buf.clone(), entry.original.clone()));
+        let Some((buf, original)) = found else {
+            return false;
+        };
+        self.view.set_buffer(Some(&buf));
+        self.buf.install(&buf);
+        self.rebuild_search_context(&buf);
+        self.original.replace(Some(original));
+        true
+    }
+
+    /// First open this session. The irreversible load is the undo floor.
+    fn load_file_buffer(&self, rel: &Path, text: &str, language: Option<&sourceview5::Language>) {
+        let buf = sourceview5::Buffer::builder().enable_undo(true).build();
+        theme::bind_sourceview_scheme(&buf);
+        buf.set_language(language);
+        let original = text.to_string();
+        self.undo_files.borrow_mut().insert(
+            rel.to_path_buf(),
+            FileUndo {
+                buf: buf.clone(),
+                original: original.clone(),
+            },
+        );
+        self.view.set_buffer(Some(&buf));
+        self.buf.install(&buf);
+        self.rebuild_search_context(&buf);
+        self.original.replace(Some(original));
+        self.watch_file_buffer(&buf);
+        buf.begin_irreversible_action();
+        buf.set_text(text);
+        buf.end_irreversible_action();
+    }
+
+    fn watch_file_buffer(&self, buf: &sourceview5::Buffer) {
+        let pane = self.clone();
+        buf.connect_changed(move |_| {
+            pane.last_edit.set(Some(Instant::now()));
+            pane.sync_dirty();
+            pane.push_scroll_sync();
+            pane.schedule_markdown_preview_rebuild();
+            pane.sync_undo_redo();
+        });
+    }
+
+    fn rebuild_search_context(&self, buf: &sourceview5::Buffer) {
+        let ctx = sourceview5::SearchContext::new(buf, Some(&self.search_settings));
+        ctx.set_highlight(self.search_bar.is_search_mode());
+        *self.search_ctx.borrow_mut() = ctx;
     }
 }
 
@@ -2283,6 +2574,37 @@ enum FindDir {
     Next,
     Prev,
     FromSelectionStart,
+}
+
+fn same_buffer(a: &sourceview5::Buffer, b: &sourceview5::Buffer) -> bool {
+    a == b
+}
+
+fn find_in_live(
+    ctx: &Rc<RefCell<sourceview5::SearchContext>>,
+    buf: &LiveBuffer,
+    view: &sourceview5::View,
+    dir: FindDir,
+) {
+    let ctx = ctx.borrow().clone();
+    let buf = buf.current();
+    find_match(&ctx, view, &buf, dir);
+}
+
+fn replace_in_live(
+    ctx: &Rc<RefCell<sourceview5::SearchContext>>,
+    buf: &LiveBuffer,
+    view: &sourceview5::View,
+    replacement: &str,
+) {
+    let ctx = ctx.borrow().clone();
+    let buf = buf.current();
+    replace_current_or_next(&ctx, view, &buf, replacement);
+}
+
+fn replace_all_live(ctx: &Rc<RefCell<sourceview5::SearchContext>>, replacement: &str) {
+    let ctx = ctx.borrow().clone();
+    replace_all_in_buffer(&ctx, replacement);
 }
 
 fn find_match(

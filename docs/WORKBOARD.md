@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.286.0"
+version: "1.288.0"
 status: current
 audience:
   - ai-agents
@@ -47,14 +47,15 @@ last_updated: "2026-09-22"
 | ID | Work | Status | Commit | Notes |
 |----|------|--------|--------|-------|
 | S0 | Register annex and lock models | done | — | Board links the annex. No product code. |
-| S1 | GTK-free quiet-period, undo-lifetime, and color helpers | done | — | Helpers only. No widgets. |
-| S2 | Per-file undo buffer, Undo/Redo chrome | open | — | Clear a stack only when that path was committed. |
+| S1 | GTK-free quiet-period, undo-lifetime, and color helpers | done | `0190d6a` | Helpers only. No widgets. |
+| S2 | Per-file undo buffer, Undo/Redo chrome | done | — | Clear a stack only when that path was committed. |
 | S3 | Debounced auto-save; remove header Discard and the editor leave dialog | open | — | SECURITY writes row in the same change set. |
 | S4 | Files-tree warning color for paths not in HEAD | open | — | No per-keystroke git status. |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-22 **files-autosave-v1 S1** quiet-period, undo-lifetime, and color helpers. No widgets.
+- 2026-09-22 **files-autosave-v1 S2** per-file Undo/Redo survives switching files until that path is committed.
+- 2026-09-22 **files-autosave-v1 S1** quiet-period, undo-lifetime, and color helpers. `0190d6a`.
 - 2026-09-22 Registered **files-autosave-v1**. S0 annex. S1 was next.
 - 2026-09-21 **files-ux-v2 complete.** Path done-dot hugs path text; markdown Preview image hug. S0 `78e639c`, S1 `d7de705`, S2 `34088f4`. Archive this ship.
 - 2026-09-21 **files-ux-v1 complete.** Path done-dot baseline, Files drag/paste, markdown titled images, Tools-open Preview. S0 `2642365`, S1 `2728dc5`, S2 `23c3209`, S3 `7f708b5`, S4 `95d7b1c`, S5 `f618c19`. Archive this ship.
