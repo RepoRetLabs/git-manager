@@ -78,6 +78,12 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
     }
 }
 
+/// Save and Discard appear together only while the open buffer can be written and differs from the loaded text.
+#[must_use]
+pub fn file_actions_shown(editable: bool, dirty: bool) -> bool {
+    editable && dirty
+}
+
 /// Versions is live only for a real file, not a folder or empty/binary page.
 #[must_use]
 pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {

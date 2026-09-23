@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files header **Save** and **Discard** are standard circular buttons (`document-save-symbolic`, `edit-clear-all-symbolic`). Both appear only while the open buffer has unsaved edits. Hover no longer slides Discard out. **Versions** sits on the right of the path, immediately left of Viewer / Split / Editor. Hovering that cluster widens it and Versions stays clear. While Tools covers Split, Versions moves with the file-header inset.
 - Files raster preview (jpg / jpeg / png / bmp) decodes with the `image` crate into `gdk::MemoryTexture` (`R8g8b8a8`). SVG rasterizes with `resvg` (usvg parse, no `resources_dir`; external href omitted) into the same `R8g8b8a8` texture. PDF first page rasterizes with `hayro` into the same `R8g8b8a8` texture (fail closed on encrypt/parse/empty). Markdown `![](src)` raster and SVG use `paint::texture_from_media_bytes`. Byte and pixel caps are unchanged. Decode is `image` / `resvg` / `hayro`. Not WebKit.
 - Workspace `rust-version` is **1.92** (edition still 2021). Cargo declares `image` 0.25 (jpeg/png/bmp only), `resvg` 0.48, and `hayro` 0.7. Debian rustc (~1.85) cannot build hayro 0.7; this `.deb` already vendors a prebuilt binary. Not WebKit.
 - GitHub tab **Undo last commit** stays for unpublished tips (Ahead or no upstream). It is hidden (not a dead click) when the tip is published (Even / Behind / Diverged) or classify fails. Hidden while Stashed files is open or conflicted. Does not rewrite published github.com history.

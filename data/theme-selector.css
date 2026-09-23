@@ -847,10 +847,17 @@ list.repo-tree.files-drop-insert-end {
   opacity: 0.45;
 }
 
-/* Markdown Viewer / Split / Editor: same 34px circular as Index; fan-out on hover. */
+/* Markdown Viewer / Split / Editor: same 34px circular as Index; fan-out on hover.
+   Compact slot is 54px (34 + 10 + 10). Hover grows the sizer to 102px (3 × 34)
+   so Versions, packed immediately left, stays clear of the cluster. */
 .md-mode-sizer {
   min-width: 54px;
   min-height: 38px;
+  transition: min-width 160ms ease;
+}
+
+.md-mode-sizer.md-mode-expanded {
+  min-width: 102px;
 }
 
 .md-mode {
@@ -961,86 +968,43 @@ button.flat.circular.file-versions {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
+/* Two standard 34px header buttons (34 + 4px gap + 34). Shown only while the buffer is dirty. */
 .file-actions-sizer {
-  min-width: 38px;
+  min-width: 72px;
   min-height: 38px;
-  transition: min-width 160ms ease;
 }
 
-.file-actions {
-  background-color: alpha(@theme_fg_color, 0.08);
-  border-radius: 999px;
-  padding: 0;
-}
-
-/* Opaque mix so the hover chip composites above the path, not through it. */
-.file-actions-dirty:hover,
-.file-actions.file-actions-expanded {
-  background-color: color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color);
-}
-
-.file-actions button.flat {
+button.flat.circular.file-action-save,
+button.flat.circular.file-action-discard {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
-  border-radius: 999px;
-  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease, color 160ms ease;
+  background-color: alpha(@theme_fg_color, 0.08);
 }
 
-.file-actions-dirty button.flat:hover,
-.file-actions-dirty button.flat:active,
-.file-actions-dirty button.flat:checked {
-  background: @theme_bg_color;
-}
-
-.file-actions:not(.file-actions-dirty) .file-action-discard,
-.file-actions:not(.file-actions-expanded) .file-action-discard {
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  opacity: 0;
-}
-
-.file-actions:not(.file-actions-dirty) .file-action-discard > image,
-.file-actions:not(.file-actions-expanded) .file-action-discard > image {
-  opacity: 0;
-}
-
-.file-actions.file-actions-dirty:hover .file-action-discard,
-.file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {
-  min-width: 34px;
-  padding: 0;
-  opacity: 1;
-}
-
-.file-actions.file-actions-dirty:hover .file-action-discard > image,
-.file-actions.file-actions-dirty.file-actions-expanded .file-action-discard > image {
-  opacity: 1;
-}
-
-.file-actions.file-actions-dirty button.flat.file-action-save,
-.file-actions.file-actions-dirty button.flat.file-action-save:hover,
-.file-actions.file-actions-dirty button.flat.file-action-save:active,
-.file-actions.file-actions-dirty button.flat.file-action-save:checked {
+button.flat.circular.file-action-save,
+button.flat.circular.file-action-save:hover,
+button.flat.circular.file-action-save:active,
+button.flat.circular.file-action-save:checked {
   color: @accent_color;
 }
 
-.file-actions.file-actions-dirty button.flat.file-action-save > image {
+button.flat.circular.file-action-save > image {
   color: @accent_color;
 }
 
-.file-actions button.flat.file-action-discard,
-.file-actions button.flat.file-action-discard:hover,
-.file-actions button.flat.file-action-discard:active,
-.file-actions button.flat.file-action-discard:checked,
-.file-actions button.flat.file-action-discard.error,
-.file-actions button.flat.file-action-discard.error:hover,
-.file-actions button.flat.file-action-discard.error:active {
+button.flat.circular.file-action-discard,
+button.flat.circular.file-action-discard:hover,
+button.flat.circular.file-action-discard:active,
+button.flat.circular.file-action-discard:checked,
+button.flat.circular.file-action-discard.error,
+button.flat.circular.file-action-discard.error:hover,
+button.flat.circular.file-action-discard.error:active {
   color: @destructive_color;
 }
 
-.file-actions button.flat.file-action-discard > image,
-.file-actions button.flat.file-action-discard.error > image {
+button.flat.circular.file-action-discard > image,
+button.flat.circular.file-action-discard.error > image {
   color: @destructive_color;
 }
 

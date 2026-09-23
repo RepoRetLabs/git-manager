@@ -90,7 +90,6 @@ pub(crate) struct EditorPane {
     md_mode_sizer: gtk::Box,
     file_actions: gtk::Box,
     file_actions_sizer: gtk::Box,
-    file_actions_hot: Rc<Cell<bool>>,
     index_btn: gtk::ToggleButton,
     index_sizer: gtk::Box,
     md_split_layout: MdSplitLayout,
@@ -183,6 +182,13 @@ impl EditorPane {
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);
         header_bar.append(&header);
+        let versions = header_versions_button();
+        let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        versions_sizer.add_css_class("file-versions-sizer");
+        versions_sizer.set_valign(gtk::Align::Center);
+        versions_sizer.set_margin_start(8);
+        versions_sizer.set_visible(false);
+        header_bar.append(&versions_sizer);
         let viewer_btn = header_mode_toggle(
             "view-reveal-symbolic",
             &chrome::tooltip_with_shortcut("Viewer", "<Control><Alt>1"),
@@ -214,17 +220,17 @@ impl EditorPane {
         md_mode_sizer.set_margin_start(8);
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
-        let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         file_actions.add_css_class("file-actions");
         file_actions.set_valign(gtk::Align::Center);
-        file_actions.set_overflow(gtk::Overflow::Hidden);
-        discard.set_width_request(0);
+        file_actions.set_visible(false);
         file_actions.append(&save);
         file_actions.append(&discard);
         let file_actions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions_sizer.add_css_class("file-actions-sizer");
         file_actions_sizer.set_valign(gtk::Align::Center);
         file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD);
+        file_actions_sizer.set_visible(false);
         let index_btn = header_index_toggle(&chrome::tooltip_with_shortcut("Index", "<Control>i"));
         index_btn.set_active(settings::show_index(settings));
         let index_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -241,13 +247,7 @@ impl EditorPane {
         nav_back_sizer.add_css_class("file-nav-back-sizer");
         nav_back_sizer.set_valign(gtk::Align::Center);
         nav_back_sizer.set_visible(false);
-        let versions = header_versions_button();
-        let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        versions_sizer.add_css_class("file-versions-sizer");
-        versions_sizer.set_valign(gtk::Align::Center);
-        versions_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
-        header_bar.prepend(&versions_sizer);
         header_bar.prepend(&index_sizer);
         header_bar.prepend(&nav_back_sizer);
         let header_row = gtk::Overlay::new();
@@ -312,9 +312,12 @@ impl EditorPane {
             #[strong]
             md_mode,
             #[strong]
+            md_mode_sizer,
+            #[strong]
             header_row,
             move |_, _, _| {
                 md_mode.add_css_class("md-mode-expanded");
+                md_mode_sizer.add_css_class("md-mode-expanded");
                 header_row.queue_allocate();
             }
         ));
@@ -322,9 +325,12 @@ impl EditorPane {
             #[strong]
             md_mode,
             #[strong]
+            md_mode_sizer,
+            #[strong]
             header_row,
             move |_| {
                 md_mode.remove_css_class("md-mode-expanded");
+                md_mode_sizer.remove_css_class("md-mode-expanded");
                 header_row.queue_allocate();
             }
         ));
@@ -687,7 +693,6 @@ impl EditorPane {
             md_mode_sizer,
             file_actions,
             file_actions_sizer,
-            file_actions_hot: Rc::new(Cell::new(false)),
             index_btn,
             index_sizer,
             md_split_layout,
@@ -755,21 +760,6 @@ impl EditorPane {
             }
         ));
         pane.stack.add_controller(mouse_back);
-        pane.file_actions.connect_state_flags_changed(clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.refresh_file_actions_hot()
-        ));
-        pane.save.connect_state_flags_changed(clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.refresh_file_actions_hot()
-        ));
-        pane.discard.connect_state_flags_changed(clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.refresh_file_actions_hot()
-        ));
         pane.viewer_btn.connect_toggled(clone!(
             #[strong]
             pane,
@@ -1565,14 +1555,7 @@ impl EditorPane {
     fn set_editable_view(&self, on: bool) {
         self.view.set_editable(on);
         self.view.set_cursor_visible(on);
-        self.save.set_visible(on);
-        self.discard.set_visible(on);
-        self.file_actions.set_visible(on);
-        self.file_actions_sizer.set_visible(on);
-        if !on {
-            self.save.set_sensitive(false);
-            self.discard.set_sensitive(false);
-        }
+        self.sync_file_actions();
     }
 
     fn set_path_header(&self, display_path: &str, abs_tooltip: Option<&str>) {
@@ -1595,52 +1578,40 @@ impl EditorPane {
 
     fn sync_dirty(&self) {
         let dirty = self.is_dirty();
-        let on = self.save.is_visible();
-        self.save.set_sensitive(dirty && on);
-        self.discard.set_sensitive(dirty && on);
-        if dirty && on {
-            self.file_actions.add_css_class("file-actions-dirty");
-            self.save.add_css_class("accent");
-        } else {
-            self.file_actions.remove_css_class("file-actions-dirty");
-            self.file_actions.remove_css_class("file-actions-expanded");
-            self.discard.set_width_request(0);
-            self.save.remove_css_class("accent");
-        }
-        self.sync_file_actions_fanout();
+        self.sync_file_actions();
         paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
         }
     }
 
-    fn refresh_file_actions_hot(&self) {
-        let hot = self
-            .file_actions
-            .state_flags()
-            .contains(gtk::StateFlags::PRELIGHT)
-            || self.save.state_flags().contains(gtk::StateFlags::PRELIGHT)
-            || self
-                .discard
-                .state_flags()
-                .contains(gtk::StateFlags::PRELIGHT);
-        self.file_actions_hot.set(hot);
-        self.sync_file_actions_fanout();
-    }
-
-    fn sync_file_actions_fanout(&self) {
-        let open =
-            self.file_actions.has_css_class("file-actions-dirty") && self.file_actions_hot.get();
-        if open {
-            self.file_actions.add_css_class("file-actions-expanded");
-            self.discard.set_width_request(-1);
-            self.discard.set_opacity(1.0);
+    /// Save and Discard are ordinary header buttons. Both show only while the buffer is editable and dirty.
+    fn sync_file_actions(&self) {
+        let show = file_actions_shown(self.view.is_editable(), self.is_dirty());
+        self.save.set_visible(show);
+        self.discard.set_visible(show);
+        self.save.set_sensitive(show);
+        self.discard.set_sensitive(show);
+        self.file_actions.set_visible(show);
+        self.file_actions_sizer.set_visible(show);
+        if show {
+            self.save.add_css_class("accent");
         } else {
-            self.file_actions.remove_css_class("file-actions-expanded");
-            self.discard.set_width_request(0);
-            self.discard.set_opacity(0.0);
+            self.save.remove_css_class("accent");
         }
         self.header_row.queue_allocate();
+    }
+
+    fn set_md_mode_chrome(&self, on: bool) {
+        if on {
+            self.md_mode.set_visible(true);
+            self.md_mode_sizer.set_visible(true);
+        } else {
+            self.md_mode.set_visible(false);
+            self.md_mode_sizer.set_visible(false);
+            self.md_mode.remove_css_class("md-mode-expanded");
+            self.md_mode_sizer.remove_css_class("md-mode-expanded");
+        }
     }
 
     pub(crate) fn show_none(&self, title: &str, description: &str) {
@@ -1650,8 +1621,7 @@ impl EditorPane {
         self.current_rel.borrow_mut().take();
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
-        self.md_mode.set_visible(false);
-        self.md_mode_sizer.set_visible(false);
+        self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
         self.md_index.set_headings(Vec::new());
@@ -1676,8 +1646,7 @@ impl EditorPane {
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.binary.set_description(Some(message));
-        self.md_mode.set_visible(false);
-        self.md_mode_sizer.set_visible(false);
+        self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
         self.md_index.set_headings(Vec::new());
@@ -1705,8 +1674,7 @@ impl EditorPane {
         self.set_editable_view(false);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
-        self.md_mode.set_visible(false);
-        self.md_mode_sizer.set_visible(false);
+        self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
         self.md_index.set_headings(Vec::new());
@@ -1748,8 +1716,7 @@ impl EditorPane {
             .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
-            self.md_mode.set_visible(true);
-            self.md_mode_sizer.set_visible(true);
+            self.set_md_mode_chrome(true);
             self.pages.set_visible_child_name("work");
             if md_open_covers_as_preview(self.tools_overlay.get()) {
                 self.apply_markdown_tools_preview();
@@ -1775,8 +1742,7 @@ impl EditorPane {
                 glib::idle_add_local_once(move || editor_scroll_to_top(&scroll));
             }
         } else {
-            self.md_mode.set_visible(false);
-            self.md_mode_sizer.set_visible(false);
+            self.set_md_mode_chrome(false);
             self.pages.set_visible_child_name("work");
             self.md_nav.md_scroll.set_visible(false);
             self.file_scroll.set_visible(true);

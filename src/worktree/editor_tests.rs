@@ -329,6 +329,14 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
 }
 
 #[test]
+fn file_actions_shown_only_when_editable_and_dirty() {
+    assert!(file_actions_shown(true, true));
+    assert!(!file_actions_shown(true, false));
+    assert!(!file_actions_shown(false, true));
+    assert!(!file_actions_shown(false, false));
+}
+
+#[test]
 fn file_versions_sensitive_only_for_real_files() {
     assert!(file_versions_sensitive(true, false));
     assert!(!file_versions_sensitive(false, false));

@@ -758,8 +758,9 @@ fn t51_header_save_and_discard_are_icons() {
     assert!(EDITOR.contains("file_actions.append(&save)"));
     assert!(EDITOR.contains("file_actions.append(&discard)"));
     assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
-    assert!(EDITOR.contains("self.discard.set_visible(on)"));
-    assert!(EDITOR.contains("self.discard.set_sensitive(dirty && on)"));
+    assert!(EDITOR.contains("self.discard.set_visible(show)"));
+    assert!(EDITOR.contains("self.discard.set_sensitive(show)"));
+    assert!(EDITOR.contains("file_actions_shown(self.view.is_editable(), self.is_dirty())"));
     assert!(WINDOW.contains("editor.discard.connect_clicked"));
     assert!(WINDOW.contains("reload.editor.discard_edits()"));
 }
@@ -1622,6 +1623,12 @@ fn t63_md_mode_compact_slider_fans_out_on_hover() {
     let sizer = css_rule(CSS, ".md-mode-sizer {");
     assert!(sizer.contains("min-width: 54px"));
     assert!(sizer.contains("min-height: 38px"));
+    assert!(sizer.contains("transition: min-width 160ms ease"));
+    let grown = css_rule(CSS, ".md-mode-sizer.md-mode-expanded {");
+    assert!(grown.contains("min-width: 102px"));
+    let enter = EDITOR.find("md_mode_motion.connect_enter").expect("enter");
+    let enter_body = &EDITOR[enter..EDITOR.find("md_mode_motion.connect_leave").expect("leave")];
+    assert!(enter_body.contains("md_mode_sizer.add_css_class(\"md-mode-expanded\")"));
 }
 
 #[test]
@@ -1684,14 +1691,14 @@ fn t81_file_header_chrome_matches_index_button_size() {
     let back_sizer = css_rule(CSS, ".file-nav-back-sizer {");
     assert!(back_sizer.contains("min-width: 38px"));
     assert!(back_sizer.contains("min-height: 38px"));
-    let actions = css_rule(CSS, ".file-actions {");
-    assert!(actions.contains("padding: 0"));
-    let action_btn = css_rule(CSS, ".file-actions button.flat {");
+    let action_btn = css_rule(CSS, "button.flat.circular.file-action-save,");
+    assert!(action_btn.contains("button.flat.circular.file-action-discard"));
     assert!(action_btn.contains("min-width: 34px"));
     assert!(action_btn.contains("min-height: 34px"));
     assert!(action_btn.contains("padding: 0"));
+    assert!(action_btn.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     let action_sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(action_sizer.contains("min-width: 38px"));
+    assert!(action_sizer.contains("min-width: 72px"));
     assert!(action_sizer.contains("min-height: 38px"));
     let mode = css_rule(CSS, ".md-mode {");
     assert!(mode.contains("padding: 0"));
@@ -1721,7 +1728,7 @@ fn t81_file_header_chrome_matches_index_button_size() {
 }
 
 #[test]
-fn t65_save_left_of_path_fans_discard_on_hover() {
+fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1729,104 +1736,68 @@ fn t65_save_left_of_path_fans_discard_on_hover() {
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    assert!(EDITOR.contains("file-actions"));
-    assert!(EDITOR.contains("file-actions-sizer"));
-    assert!(EDITOR.contains("file-actions-expanded"));
+    assert!(EDITOR.contains("\"document-save-symbolic\""));
+    assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
+    assert!(EDITOR.contains("file-action-save"));
     assert!(EDITOR.contains("file-action-discard"));
     assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
     assert!(EDITOR.contains("file_actions.append(&save)"));
     assert!(EDITOR.contains("file_actions.append(&discard)"));
-    let compact = css_rule(
-        CSS,
-        ".file-actions:not(.file-actions-expanded) .file-action-discard {",
-    );
-    assert!(compact.contains("opacity: 0"));
-    assert!(compact.contains("min-width: 0"));
-    assert!(!compact.contains("max-width"));
-    let fan = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard",
-    );
-    assert!(fan.contains("min-width: 34px"));
+    assert!(EDITOR.contains("fn sync_file_actions"));
+    assert!(EDITOR.contains("file_actions_shown"));
+    assert!(!EDITOR.contains("fn sync_file_actions_fanout"));
+    assert!(!EDITOR.contains("file-actions-expanded"));
+    assert!(!EDITOR.contains("file-actions-dirty"));
+    assert!(!EDITOR.contains("StateFlags::PRELIGHT"));
+    assert!(!EDITOR.contains("discard.set_width_request"));
+    assert!(!EDITOR.contains("file_actions.set_overflow"));
+    let save = css_rule(CSS, "button.flat.circular.file-action-save,");
+    assert!(save.contains("min-width: 34px"));
+    assert!(save.contains("min-height: 34px"));
+    assert!(save.contains("padding: 0"));
+    assert!(save.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+    assert!(!save.contains("transition"));
     let sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(sizer.contains("min-width: 38px"));
-    assert!(!sizer.contains("margin-end"));
-    assert!(!sizer.contains('#'));
-    assert!(EDITOR.contains("FILE_ACTIONS_PATH_PAD"));
-    assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
-    assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
-    assert!(EDITOR.contains("file-actions-dirty"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    assert!(EDITOR.contains("fn sync_file_actions_fanout"));
-    assert!(EDITOR.contains("StateFlags::PRELIGHT"));
-}
-
-#[test]
-fn t69_discard_fan_out_shifts_path_with_opaque_button_hover() {
-    const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
-        include_str!("../worktree/policy.rs"),
-    );
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
-    let fan_body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-    assert!(fan_body.contains("add_css_class(\"file-actions-expanded\")"));
-    assert!(fan_body.contains("remove_css_class(\"file-actions-expanded\")"));
-    assert!(!fan_body.contains("file_actions_sizer"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    assert!(EDITOR.contains("StateFlags::PRELIGHT"));
-    assert!(EDITOR.contains("file_actions.connect_state_flags_changed"));
-    assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
-    let sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(!sizer.contains("margin-end"));
-    assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
-    let hover = css_rule(CSS, ".file-actions-dirty button.flat:hover,");
-    assert!(hover.contains("background: @theme_bg_color"));
-    assert!(!hover.contains("alpha("));
-    assert!(!hover.contains('#'));
-    let track = css_rule(CSS, ".file-actions {");
-    assert!(!track.contains("overflow"));
-    assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
-    assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-}
-
-#[test]
-fn t66_save_compact_path_pad_discard_only_when_dirty() {
-    const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
-        include_str!("../worktree/policy.rs"),
-    );
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let pill = css_rule(CSS, ".file-actions {");
-    assert!(pill.contains("padding: 0"));
-    assert!(pill.contains("alpha(@theme_fg_color, 0.08)"));
-    let sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(sizer.contains("min-width: 38px"));
+    assert!(sizer.contains("min-width: 72px"));
+    assert!(sizer.contains("min-height: 38px"));
+    assert!(!sizer.contains("transition"));
     assert!(!sizer.contains("margin-end"));
     assert!(EDITOR.contains("const FILE_ACTIONS_PATH_PAD: i32 = 24"));
     assert!(EDITOR.contains("file_actions_sizer.set_margin_end(FILE_ACTIONS_PATH_PAD)"));
-    let compact = css_rule(
-        CSS,
-        ".file-actions:not(.file-actions-expanded) .file-action-discard {",
-    );
-    assert!(compact.contains("min-width: 0"));
-    assert!(!compact.contains("max-width"));
-    assert!(CSS.contains(".file-actions-dirty:hover"));
-    let sync = EDITOR.find("fn sync_dirty").expect("sync_dirty");
-    let body = &EDITOR[sync..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-    assert!(body.contains("file-actions-dirty"));
-    assert!(body.contains("file-actions-expanded"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    assert!(EDITOR.contains("fn sync_file_actions_fanout"));
-    assert!(EDITOR.contains("Orientation::Horizontal, 0"));
+    assert!(!CSS.contains("file-actions-expanded"));
+    assert!(!CSS.contains("file-actions-dirty"));
+    assert!(!CSS.contains(":has("));
+    assert!(!save.contains('#'));
 }
 
 #[test]
-fn t67_discard_uses_error_color_and_clear_icon_on_paper() {
+fn t66_save_and_discard_show_together_only_when_dirty() {
+    const EDITOR: &str = concat!(
+        include_str!("../worktree/editor.rs"),
+        include_str!("../worktree/md_preview.rs"),
+        include_str!("../worktree/md_split.rs"),
+        include_str!("../worktree/policy.rs"),
+    );
+    let policy = EDITOR.find("fn file_actions_shown").expect("shown");
+    let policy_body = &EDITOR[policy..EDITOR.find("fn file_versions_sensitive").expect("versions")];
+    assert!(policy_body.contains("editable && dirty"));
+    let sync = EDITOR.find("fn sync_file_actions").expect("sync");
+    let body = &EDITOR[sync..EDITOR.find("fn set_md_mode_chrome").expect("mode")];
+    assert!(body.contains("file_actions_shown(self.view.is_editable(), self.is_dirty())"));
+    assert!(body.contains("self.save.set_visible(show)"));
+    assert!(body.contains("self.discard.set_visible(show)"));
+    assert!(body.contains("self.file_actions.set_visible(show)"));
+    assert!(body.contains("self.file_actions_sizer.set_visible(show)"));
+    assert!(body.contains("add_css_class(\"accent\")"));
+    assert!(body.contains("remove_css_class(\"accent\")"));
+    let dirty = EDITOR.find("fn sync_dirty").expect("dirty");
+    let dirty_body = &EDITOR[dirty..sync];
+    assert!(dirty_body.contains("self.sync_file_actions()"));
+    assert!(EDITOR.contains("pane.sync_dirty()"));
+}
+
+#[test]
+fn t67_discard_uses_error_color_and_clear_icon() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1836,19 +1807,15 @@ fn t67_discard_uses_error_color_and_clear_icon_on_paper() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
     assert!(!EDITOR.contains("\"document-revert-symbolic\""));
-    let track = css_rule(CSS, ".file-actions {");
-    assert!(track.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(track.contains("padding: 0"));
-    assert!(track.contains("border-radius: 999px"));
-    assert!(!track.contains("@view_bg_color"));
     assert!(EDITOR.contains("add_css_class(\"error\")"));
-    let ink = css_rule(CSS, ".file-actions button.flat.file-action-discard,");
+    let ink = css_rule(CSS, "button.flat.circular.file-action-discard,");
     assert!(ink.contains("color: @destructive_color"));
     assert!(!ink.contains('#'));
+    assert!(!CSS.contains(".file-actions {"));
 }
 
 #[test]
-fn t68_save_discard_share_mode_track_with_accent_and_destructive() {
+fn t68_save_uses_accent_and_discard_uses_destructive() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1856,94 +1823,20 @@ fn t68_save_discard_share_mode_track_with_accent_and_destructive() {
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    let mode = css_rule(CSS, ".md-mode {");
-    let actions = css_rule(CSS, ".file-actions {");
-    assert!(mode.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(actions.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(mode.contains("padding: 0"));
-    assert!(actions.contains("padding: 0"));
-    assert!(actions.contains("border-radius: 999px"));
-    assert!(!actions.contains("@view_bg_color"));
     assert!(EDITOR.contains("file-action-save"));
     assert!(EDITOR.contains("add_css_class(\"accent\")"));
     assert!(EDITOR.contains("remove_css_class(\"accent\")"));
     assert!(EDITOR.contains("add_css_class(\"error\")"));
-    let save = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty button.flat.file-action-save,",
-    );
+    let save = css_rule(CSS, "button.flat.circular.file-action-save:hover,");
     assert!(save.contains("color: @accent_color"));
-    let discard = css_rule(CSS, ".file-actions button.flat.file-action-discard,");
+    let discard = css_rule(CSS, "button.flat.circular.file-action-discard,");
     assert!(discard.contains("color: @destructive_color"));
     assert!(!save.contains('#'));
     assert!(!discard.contains('#'));
 }
 
 #[test]
-fn t70_save_discard_hover_chip_paints_above_path() {
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let compact = css_rule(CSS, ".file-actions {");
-    assert!(compact.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    let hover = css_rule(CSS, ".file-actions-dirty:hover,");
-    assert!(hover.contains(".file-actions.file-actions-expanded"));
-    assert!(hover.contains("color-mix(in srgb, @theme_fg_color 8%, @theme_bg_color)"));
-    assert!(!hover.contains("z-index"));
-    assert!(!hover.contains("alpha("));
-    assert!(!hover.contains('#'));
-}
-
-#[test]
-fn t71_inactive_save_hover_does_not_fan_discard() {
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
-        include_str!("../worktree/policy.rs"),
-    );
-    let idle = css_rule(
-        CSS,
-        ".file-actions:not(.file-actions-dirty) .file-action-discard,",
-    );
-    assert!(idle.contains("opacity: 0"));
-    assert!(idle.contains("min-width: 0"));
-    assert!(!idle.contains("max-width"));
-    assert!(idle.contains(".file-actions:not(.file-actions-expanded)"));
-    let img = css_rule(
-        CSS,
-        ".file-actions:not(.file-actions-dirty) .file-action-discard > image,",
-    );
-    assert!(img.contains("opacity: 0"));
-    let fan = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty:hover .file-action-discard,",
-    );
-    assert!(fan.contains("min-width: 34px"));
-    assert!(fan.contains(".file-actions-dirty.file-actions-expanded"));
-    let chip = css_rule(CSS, ".file-actions-dirty:hover,");
-    assert!(chip.contains(".file-actions.file-actions-expanded"));
-    assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
-    assert!(!CSS.contains(".file-actions button.flat:hover,"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    assert!(EDITOR.contains("fn sync_file_actions_fanout"));
-    assert!(!idle.contains('#'));
-}
-
-#[test]
-fn t73_dirty_save_button_hover_opens_adjacent_discard() {
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let fan = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {",
-    );
-    assert!(fan.contains("min-width: 34px"));
-    assert!(!fan.contains("max-width"));
-    assert!(!CSS.contains(":has("));
-    assert!(!fan.contains('#'));
-}
-
-#[test]
-fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
+fn t69_versions_sits_left_of_view_modes_inside_the_tools_inset() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1951,68 +1844,42 @@ fn t72_dirty_save_hover_fans_discard_via_contains_pointer() {
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    assert!(EDITOR.contains("fn sync_file_actions_fanout"));
-    assert!(EDITOR.contains("StateFlags::PRELIGHT"));
-    let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
-    let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-    assert!(body.contains("file-actions-dirty"));
-    assert!(body.contains("add_css_class(\"file-actions-expanded\")"));
-    let fan = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty:hover .file-action-discard,",
+    let header = EDITOR.find("header_bar.append(&header)").expect("header");
+    let built = &EDITOR[header..EDITOR.find("let header_row").expect("row")];
+    let versions_at = built
+        .find("header_bar.append(&versions_sizer)")
+        .expect("versions");
+    let mode_at = built
+        .find("header_bar.append(&md_mode_sizer)")
+        .expect("mode");
+    assert!(
+        versions_at < mode_at,
+        "Versions is immediately left of Viewer/Split/Editor"
     );
-    assert!(fan.contains("min-width: 34px"));
-    assert!(!fan.contains("max-width"));
-    assert!(fan.contains(".file-actions-dirty.file-actions-expanded"));
-    assert!(!CSS.contains(".file-actions:not(:hover):not(.file-actions-expanded)"));
-    let trans = css_rule(CSS, ".file-actions button.flat {");
-    assert!(trans.contains("min-width 160ms ease"));
-    assert!(!trans.contains("max-width"));
-    assert!(!fan.contains('#'));
-}
-
-#[test]
-fn t74_dirty_save_button_enter_sets_file_actions_expanded() {
-    const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
-        include_str!("../worktree/policy.rs"),
-    );
-    assert!(EDITOR.contains("connect_state_flags_changed"));
-    assert!(EDITOR.contains("StateFlags::PRELIGHT"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
-    let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
-    let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-    assert!(body.contains("file-actions-dirty"));
-    assert!(body.contains("file-actions-expanded"));
-    assert!(EDITOR.contains("discard.set_width_request(0)"));
-    assert!(body.contains("set_width_request(-1)"));
-    assert!(EDITOR.contains("file_actions.set_overflow(gtk::Overflow::Hidden)"));
-}
-
-#[test]
-fn t78_discard_fan_out_does_not_grow_path_sizer() {
-    const EDITOR: &str = concat!(
-        include_str!("../worktree/editor.rs"),
-        include_str!("../worktree/md_preview.rs"),
-        include_str!("../worktree/md_split.rs"),
-        include_str!("../worktree/policy.rs"),
-    );
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let fan = EDITOR.find("fn sync_file_actions_fanout").expect("fanout");
-    let body = &EDITOR[fan..EDITOR.find("pub(crate) fn show_none").expect("show_none")];
-    assert!(!body.contains("file_actions_sizer"));
-    assert!(EDITOR.contains("file_actions.connect_state_flags_changed"));
-    let refresh = EDITOR.find("fn refresh_file_actions_hot").expect("refresh");
-    let refresh_body = &EDITOR[refresh..fan];
-    assert!(refresh_body.contains("file_actions"));
-    assert!(refresh_body.contains("StateFlags::PRELIGHT"));
-    assert!(!CSS.contains(".file-actions-sizer.file-actions-expanded"));
-    let sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(sizer.contains("min-width: 38px"));
-    assert!(!sizer.contains('#'));
+    assert!(built.contains("header_bar.prepend(&file_actions_sizer)"));
+    assert!(!built.contains("prepend(&versions_sizer)"));
+    assert!(built.contains("versions_sizer.set_margin_start(8)"));
+    let pos = EDITOR.find("connect_get_child_position").expect("position");
+    let pos_body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
+    assert!(pos_body.contains("has_css_class(\"file-versions\")"));
+    assert!(pos_body.contains("versions_sizer.compute_bounds"));
+    assert!(EDITOR.contains("wrap_preview_idle(&chrome, &chrome_slide)"));
+    assert!(EDITOR.contains("chrome_slide.set_progress"));
+    let progress = EDITOR
+        .find("pub(crate) fn set_tools_progress")
+        .expect("progress");
+    let tools = &EDITOR[progress
+        ..EDITOR
+            .find("pub(crate) fn on_tools_overlay")
+            .expect("overlay")];
+    assert!(tools.contains("covering_split.get()"));
+    assert!(tools.contains("chrome_slide.set_progress"));
+    let hide = EDITOR.find("fn set_md_mode_chrome").expect("chrome");
+    let hide_body = &EDITOR[hide..EDITOR.find("pub(crate) fn show_none").expect("none")];
+    assert!(hide_body.contains("md_mode_sizer.remove_css_class(\"md-mode-expanded\")"));
+    let grown = css_rule(CSS, ".md-mode-sizer.md-mode-expanded {");
+    assert!(grown.contains("min-width: 102px"));
+    assert!(!grown.contains('#'));
 }
 
 #[test]
@@ -2052,27 +1919,6 @@ fn t76_buffer_changed_calls_sync_dirty() {
         !before.contains("buf.connect_changed"),
         "typing must not use a second changed handler that skips sync_dirty"
     );
-}
-
-#[test]
-fn t75_file_actions_css_uses_gtk_min_width_not_max_width() {
-    const CSS: &str = include_str!("../../data/theme-selector.css");
-    let compact = css_rule(
-        CSS,
-        ".file-actions:not(.file-actions-expanded) .file-action-discard {",
-    );
-    assert!(compact.contains("min-width: 0"));
-    assert!(!compact.contains("max-width"));
-    let fan = css_rule(
-        CSS,
-        ".file-actions.file-actions-dirty.file-actions-expanded .file-action-discard {",
-    );
-    assert!(fan.contains("min-width: 34px"));
-    assert!(!fan.contains("max-width"));
-    let chip = css_rule(CSS, ".file-actions {");
-    assert!(!chip.contains("overflow"));
-    assert!(!CSS.contains(":has("));
-    assert!(!fan.contains('#'));
 }
 
 #[test]
