@@ -1225,6 +1225,14 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
     assert!(apply_body.contains("covering_split.set(true)"));
     assert!(apply_body.contains("covering_editor_front.set(false)"));
     assert!(apply_body.contains("set_covering_split_view(MdViewMode::Preview)"));
+    let cover = apply_body
+        .find("set_covering_split_view(MdViewMode::Preview)")
+        .expect("cover");
+    let tuck = apply_body.find("set_stack_full(false)").expect("tuck");
+    assert!(
+        cover < tuck,
+        "a Preview link must tuck after covering, not stay full width"
+    );
     assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!apply_body.contains("set_md_view(MdViewMode::Split)"));
     let present = WINDOW

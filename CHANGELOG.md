@@ -64,7 +64,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - `./src/build/run-dev.sh` no longer fails offline while `cargo audit` fetches the RustSec advisory database. Certify runs `cargo audit --no-fetch` against the local `~/.cargo/advisory-db`. Launch and compile default `CARGO_NET_OFFLINE=true`. In-app network stays on explicit GitHub actions.
 - Markdown Preview images use the same block spacing as prose (they no longer reserve native pixel height).
 - Files right-click **Paste** is enabled when the OS clipboard has a FileList or `text/uri-list` (Nautilus copy), not only after in-app Copy. After deselecting the tree (empty list), Paste lands in the worktree root.
-- Opening a markdown file while Tools is open still stores Split, but the covering layout is full-width Viewer (the Editor is not a visible Split column). Closing Tools still restores Split.
+- Opening a markdown file while Tools is open, including a Preview link, still stores Split and keeps Preview in place with the Editor tucked behind it. Preview does not grow to full width under the Tools overlay. Closing Tools still restores Split.
 - Files markdown Preview paints `![alt](./file.jpg "title")` from the dest path (the title is not the file) and gives the jailed texture a visible height. `http(s)` / `file:` / `data:` / HTML `<img>` stay omitted.
 - Image preview paints a canvas dest from the **live allocation** (contain Fit is centered; pinch zooms that dest). It does not size_request a Picture from the top-left. Multi-page PDF Fit is still width-fit for stacked scroll.
 - Pinch-zoom no longer logs `Gdk-CRITICAL gdk_event_get_event_type` (GTK 4.18 `bounding_box_center` on a null last-event). Focus uses the gesture’s last sequence point.

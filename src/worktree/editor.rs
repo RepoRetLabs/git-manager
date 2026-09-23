@@ -2540,7 +2540,9 @@ impl EditorPane {
         self.sync_tools_header_chrome();
     }
 
-    /// Tree-open markdown while Tools is showing: store Split, display Viewer.
+    /// Markdown open while Tools is showing, including a Preview link.
+    /// Store Split and keep the tucked Viewer. A full-width stack grows
+    /// Viewer under the Tools overlay.
     pub(crate) fn apply_markdown_tools_preview(&self) {
         if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
             return;
@@ -2549,6 +2551,7 @@ impl EditorPane {
         self.covering_split.set(true);
         self.covering_editor_front.set(false);
         self.set_covering_split_view(MdViewMode::Preview);
+        self.md_split_layout.set_stack_full(false);
         self.sync_tools_header_chrome();
     }
 
