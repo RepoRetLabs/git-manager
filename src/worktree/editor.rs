@@ -1723,12 +1723,12 @@ impl EditorPane {
         self.sync_file_nav();
     }
 
-    /// Header Back / Forward. Hidden for every file.
+    /// Header Back / Forward. Shown in markdown Preview.
     #[must_use]
     pub(crate) fn file_nav_shown(&self) -> bool {
         file_nav_chrome_shown(
             !self.header_path.borrow().is_empty(),
-            self.markdown_editor_shown(),
+            self.markdown_preview_shown(),
         )
     }
 

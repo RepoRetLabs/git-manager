@@ -294,9 +294,9 @@ fn t83_file_nav_push_skips_same_path_caps_and_pops_in_order() {
     file_nav_clear(&mut hist);
     assert!(hist.back.is_empty());
     assert!(hist.forward.is_empty());
+    assert!(file_nav_chrome_shown(true, true));
     assert!(!file_nav_chrome_shown(true, false));
-    assert!(!file_nav_chrome_shown(false, false));
-    assert!(!file_nav_chrome_shown(true, true));
+    assert!(!file_nav_chrome_shown(false, true));
     assert!(file_nav_actions_allowed(true, false));
     assert!(!file_nav_actions_allowed(false, false));
     assert!(!file_nav_actions_allowed(true, true));
