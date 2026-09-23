@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.36"
+version: "1.0.37"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `mgr.rs` | Reserved `.git-mgr` directory name and root path (not jailed user writes) |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
 | `editor.rs` | Files-tab `EditorPane`, jailed auto-save after a quiet period and on leave (header Save flushes immediately; no Discard button), per-file Undo/Redo stacks that survive a file switch until that path is in a successful commit, find/replace; Versions packed on the right, immediately left of Viewer/Split/Editor (mode sizer grows on hover; Tools inset moves the whole header); media page for jpg/png/bmp/svg/pdf (Fit/Fill/Zoom, PDF pages); markdown+Tools stores Split and displays full-width Viewer; Split Preview rebuilds on buffer change while visible (16ms); Tools close selects Split in the header immediately and untucks Editor with the overlay spring (no last-frame restack/restore snap); Preview scroll follows the stacked Editor so mode switch does not snap |
-| `policy.rs` | GTK-free dirty/leave/search-replace helpers; `file_actions_shown` (Save only when editable and dirty); `autosave_due`, `autosave_skips_identical`, `autosave_mtime_matches`, `undo_retained`, and `files_uncommitted_class`; markdown-link Back stack; Versions stays-open, Close label, and Copy/Commit-message icon names |
+| `policy.rs` | GTK-free dirty/leave/search-replace helpers; `file_actions_shown` (Save only when editable and dirty); `autosave_due`, `autosave_skips_identical`, `autosave_mtime_matches`, `undo_retained`, `files_uncommitted_class`, and `row_is_uncommitted` (directories never); markdown-link Back stack; Versions stays-open, Close label, and Copy/Commit-message icon names |
 | `md_split.rs` | Viewer/Split/Editor layout manager (not WebKit); markdown-open covers as Viewer while Tools is showing; covering Preview stacks full-width (not a visible Split column); Preview/Editor stack both panes full-width |
 | `md_preview.rs` | Markdown Preview widgets (GTK; not WebKit); `![alt](src "title")` from jailed capped bytes; raster and SVG via `paint::texture_from_media_bytes`; Picture hugs scaled dest (`md_image_height_request` unset); fence line-height 1 |
 | `scroll_sync.rs` | GTK-free heading-span `ScrollAnchor` (ALIGN 0.20, magnet); uncover restores both Split panes; stacked Preview follows Editor |

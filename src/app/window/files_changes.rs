@@ -1039,6 +1039,8 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     }
     sync_repo_tab(reload, status, first);
     reload.changes.last.replace(Some(status.clone()));
+    // Tree rows built above still saw the previous status.
+    highlight_tree_place(reload);
     sync_changes_layout(reload, status, true);
     maybe_live_sidebar_switch(reload);
     prune_change_picks(reload);

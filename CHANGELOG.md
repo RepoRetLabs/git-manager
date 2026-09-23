@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Files tree names that are not in HEAD use the warning color (edited, staged, or new). Folders are not tinted. That color does not mean unpublished to GitHub.
 - Files editor auto-saves the open worktree file after a quiet moment, and flushes on leave, Ctrl+S, commit confirm, and Close Repository. The header Discard button and the Save / Discard / Cancel leave dialog are gone. The file is saved locally and still needs Stage and Commit. Undo still works after the write.
 - Files **Undo** and **Redo** (header buttons, Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y) keep a separate undo stack per open path. Switching files does not clear it. A successful commit clears the stack only for paths in that commit. Close Repository clears every retained stack. Discard and Save stay.
 - Files header **Save** and **Discard** are standard circular buttons (`document-save-symbolic`, `edit-clear-all-symbolic`). Both appear only while the open buffer has unsaved edits. Hover no longer slides Discard out. **Versions** sits on the right of the path, immediately left of Viewer / Split / Editor. Hovering that cluster widens it and Versions stays clear. While Tools covers Split, Versions moves with the file-header inset.

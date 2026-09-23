@@ -118,9 +118,18 @@ pub fn undo_retained(saved: bool, switched_away: bool, path_in_successful_commit
 
 /// Files-tree class for a path not in HEAD. Not a success class and not an accent class.
 #[must_use]
-#[allow(dead_code)]
 pub fn files_uncommitted_class() -> &'static str {
     "files-uncommitted"
+}
+
+/// True when a file row's relative path is in the loaded status set.
+/// Directories are never tinted, even when a child path is listed.
+#[must_use]
+pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> bool {
+    if is_dir {
+        return false;
+    }
+    status_paths.contains(&rel)
 }
 
 /// Versions is live only for a real file, not a folder or empty/binary page.

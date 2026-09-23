@@ -553,6 +553,88 @@ fn files_uncommitted_class_is_not_success_or_accent() {
 }
 
 #[test]
+fn row_is_uncommitted_for_status_paths_not_dirs_or_clean() {
+    // Unstaged, staged, and untracked (and conflicted) are status paths.
+    let paths = [
+        "src/unstaged.rs",
+        "src/staged.rs",
+        "new.txt",
+        "src/conflict.rs",
+    ];
+    assert!(row_is_uncommitted(false, &paths, "src/unstaged.rs"));
+    assert!(row_is_uncommitted(false, &paths, "src/staged.rs"));
+    assert!(row_is_uncommitted(false, &paths, "new.txt"));
+    assert!(row_is_uncommitted(false, &paths, "src/conflict.rs"));
+    assert!(!row_is_uncommitted(false, &paths, "src/clean.rs"));
+    assert!(!row_is_uncommitted(false, &[], "src/unstaged.rs"));
+    // A directory is false even when a child path is listed.
+    assert!(!row_is_uncommitted(true, &paths, "src"));
+    assert!(!row_is_uncommitted(
+        true,
+        &["src/unstaged.rs"],
+        "src/unstaged.rs"
+    ));
+}
+
+#[test]
+fn files_uncommitted_name_uses_warning_color_without_hex() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let start = CSS
+        .find(".commit-file-name.files-uncommitted")
+        .expect("name class");
+    let end = CSS[start..].find('}').expect("rule end") + start;
+    let rule = &CSS[start..=end];
+    assert!(rule.contains("files-uncommitted"));
+    assert!(rule.contains("@warning_color"));
+    assert!(!rule.contains('#'));
+    assert!(!rule.contains("max-width"));
+    assert!(!rule.contains(":has("));
+    assert!(!rule.contains("background"));
+}
+
+#[test]
+fn watch_file_buffer_does_not_load_status() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let watch = EDITOR.find("fn watch_file_buffer").expect("watch");
+    let watch_body = &EDITOR[watch
+        ..EDITOR[watch..]
+            .find("fn rebuild_search_context")
+            .expect("next")
+            + watch];
+    assert!(!watch_body.contains("load_status"));
+    assert!(!watch_body.contains("worktree_status"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let append = WINDOW.find("fn append_tree_row").expect("append");
+    let highlight = WINDOW[append..]
+        .find("fn highlight_tree_place")
+        .expect("highlight")
+        + append;
+    assert!(WINDOW[append..highlight].contains("sync_name_uncommitted"));
+    assert!(WINDOW[append..highlight].contains("row.node.is_dir"));
+    let reveal = WINDOW[highlight..]
+        .find("fn reveal_tree_path")
+        .expect("reveal")
+        + highlight;
+    let highlight_body = &WINDOW[highlight..reveal];
+    assert!(highlight_body.contains("row_is_uncommitted"));
+    assert!(highlight_body.contains("files_uncommitted_class"));
+    assert!(!highlight_body.contains("load_status"));
+    assert!(!highlight_body.contains("worktree_status"));
+    let save = WINDOW.find("pub(crate) fn save_editor_file").expect("save");
+    let save_body = &WINDOW[save..WINDOW[save..]
+        .find("pub(crate) fn show_repo_tab")
+        .expect("next")
+        + save];
+    let saved_at = save_body.find("mark_saved").expect("mark_saved");
+    let refresh_at = save_body
+        .find("refresh_changes")
+        .expect("refresh after save");
+    assert!(saved_at < refresh_at);
+    let commit = WINDOW.find("git::commit_index").expect("commit");
+    assert!(WINDOW[commit..commit + 1600].contains("refresh_changes"));
+}
+
+#[test]
 fn file_versions_sensitive_only_for_real_files() {
     assert!(file_versions_sensitive(true, false));
     assert!(!file_versions_sensitive(false, false));

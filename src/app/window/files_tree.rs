@@ -925,6 +925,8 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
                 reload.editor.clear_file_mtime();
             }
             reload.editor.mark_saved();
+            // One status refresh so the new unstaged path picks up the name color.
+            refresh_changes(reload);
             true
         }
         Err(err) => {
@@ -1193,6 +1195,9 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
         .tooltip_text(&rel)
         .css_classes(["commit-file-name"])
         .build();
+    let status_paths = loaded_status_paths(reload);
+    let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
+    sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(indent);
     box_.set_margin_end(8);
@@ -1262,6 +1267,8 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
 pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
     let current = reload.changes.tree_current.borrow().clone();
     let cursor = reload.changes.tree_cursor.borrow().clone();
+    let status_paths = loaded_status_paths(reload);
+    let status_refs: Vec<&str> = status_paths.iter().map(String::as_str).collect();
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
         row.remove_css_class("selected");
@@ -1278,8 +1285,64 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 workdir::TreeHighlight::Cursor => row.add_css_class("nav-cursor"),
                 workdir::TreeHighlight::None => {}
             }
+            let is_dir = tree_path_is_dir(reload, Path::new(&path));
+            if let Some(name) = tree_name_label(&row) {
+                sync_name_uncommitted(&name, is_dir, &status_refs, &path);
+            }
         }
         i += 1;
+    }
+}
+
+fn loaded_status_paths(reload: &HistoryReload) -> Vec<String> {
+    reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .map(|status| {
+            status
+                .entries
+                .iter()
+                .map(|entry| entry.path.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn tree_path_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
+    reload
+        .changes
+        .tree_rows
+        .borrow()
+        .iter()
+        .any(|row| row.node.is_dir && row.node.rel == rel)
+}
+
+fn tree_name_label(row: &gtk::ListBoxRow) -> Option<gtk::Widget> {
+    let child = row.child()?;
+    let mut node = child.first_child();
+    while let Some(widget) = node {
+        if widget.has_css_class("commit-file-name") {
+            return Some(widget);
+        }
+        node = widget.next_sibling();
+    }
+    None
+}
+
+/// Warning color on the file name only. Selection and drop stay on the row.
+fn sync_name_uncommitted(
+    name: &impl IsA<gtk::Widget>,
+    is_dir: bool,
+    status_paths: &[&str],
+    rel: &str,
+) {
+    let class = editor::files_uncommitted_class();
+    if editor::row_is_uncommitted(is_dir, status_paths, rel) {
+        name.add_css_class(class);
+    } else {
+        name.remove_css_class(class);
     }
 }
 

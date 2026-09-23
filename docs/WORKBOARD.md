@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.290.0"
+version: "1.292.0"
 status: current
 audience:
   - ai-agents
@@ -49,12 +49,13 @@ last_updated: "2026-09-22"
 | S0 | Register annex and lock models | done | — | Board links the annex. No product code. |
 | S1 | GTK-free quiet-period, undo-lifetime, and color helpers | done | `0190d6a` | Helpers only. No widgets. |
 | S2 | Per-file undo buffer, Undo/Redo chrome | done | `0763158` | Clear a stack only when that path was committed. |
-| S3 | Debounced auto-save; remove header Discard and the editor leave dialog | done | — | SECURITY writes row in the same change set. |
-| S4 | Files-tree warning color for paths not in HEAD | open | — | No per-keystroke git status. |
+| S3 | Debounced auto-save; remove header Discard and the editor leave dialog | done | `fa1dc16` | SECURITY writes row in the same change set. |
+| S4 | Files-tree warning color for paths not in HEAD | done | — | No per-keystroke git status. |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-22 **files-autosave-v1 S3** quiet-period auto-save; header Discard and the leave dialog are gone.
+- 2026-09-22 **files-autosave-v1 S4** Files-tree names not in HEAD use the warning color.
+- 2026-09-22 **files-autosave-v1 S3** quiet-period auto-save; header Discard and the leave dialog are gone. `fa1dc16`.
 - 2026-09-22 **files-autosave-v1 S2** per-file Undo/Redo survives switching files until that path is committed. `0763158`.
 - 2026-09-22 **files-autosave-v1 S1** quiet-period, undo-lifetime, and color helpers. `0190d6a`.
 - 2026-09-22 Registered **files-autosave-v1**. S0 annex. S1 was next.

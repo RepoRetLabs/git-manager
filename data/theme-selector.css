@@ -761,6 +761,10 @@ list.repo-tree > row.commit-file image {
 list.repo-tree > row.commit-file .commit-file-name {
   font-size: inherit;
 }
+/* Name only; selected and drop-hover name rules stay more specific. */
+list.repo-tree .commit-file-name.files-uncommitted {
+  color: @warning_color;
+}
 list.repo-tree > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
