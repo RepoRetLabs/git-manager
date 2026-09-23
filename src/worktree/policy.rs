@@ -79,10 +79,12 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
     }
 }
 
-/// Save appears only while the open buffer can be written and differs from the last loaded or saved text.
+/// Header Save stays hidden. Auto-save writes the buffer; Ctrl+S still flushes.
+/// Typing must not reveal the icon. `editable` and `dirty` do not show it.
 #[must_use]
 pub fn file_actions_shown(editable: bool, dirty: bool) -> bool {
-    editable && dirty
+    let _ = (editable, dirty);
+    false
 }
 
 /// Quiet period after the latest edit before an auto-save is due. Does not write.
@@ -114,6 +116,19 @@ pub fn autosave_mtime_matches(stored: SystemTime, current: SystemTime) -> bool {
 pub fn undo_retained(saved: bool, switched_away: bool, path_in_successful_commit: bool) -> bool {
     let _ = (saved, switched_away);
     !path_in_successful_commit
+}
+
+/// Header Undo and Redo stay in the bar while a file path is shown.
+/// An empty stack disables the button. It does not hide it.
+#[must_use]
+pub fn undo_redo_header_visible(header_open: bool) -> bool {
+    header_open
+}
+
+/// Enabled only when that direction has a step and the header is open.
+#[must_use]
+pub fn undo_redo_header_sensitive(header_open: bool, can_step: bool) -> bool {
+    header_open && can_step
 }
 
 /// Files-tree class for a path not in HEAD. Not a success class and not an accent class.

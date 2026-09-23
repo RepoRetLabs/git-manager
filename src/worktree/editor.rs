@@ -252,7 +252,6 @@ impl EditorPane {
         versions_sizer.set_valign(gtk::Align::Center);
         versions_sizer.set_margin_start(8);
         versions_sizer.set_visible(false);
-        header_bar.append(&versions_sizer);
         let viewer_btn = header_mode_toggle(
             "view-reveal-symbolic",
             &chrome::tooltip_with_shortcut("Viewer", "<Control><Alt>1"),
@@ -284,6 +283,9 @@ impl EditorPane {
         md_mode_sizer.set_margin_start(8);
         md_mode_sizer.set_visible(false);
         header_bar.append(&md_mode_sizer);
+        // Far right, after the view-mode cluster. The cluster grows toward the
+        // path, so Versions stays put. It is file-header chrome, not Tools.
+        header_bar.append(&versions_sizer);
         let file_actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         file_actions.add_css_class("file-actions");
         file_actions.set_valign(gtk::Align::Center);
@@ -1836,7 +1838,8 @@ impl EditorPane {
         self.header_path.replace(display_path.to_string());
         self.header.set_tooltip_text(abs_tooltip);
         self.header_row.set_visible(show);
-        paint_header(&self.header, display_path, self.is_dirty());
+        paint_header(&self.header, display_path);
+        self.sync_undo_redo();
     }
 
     fn clear_buffer(&self) {
@@ -1866,32 +1869,43 @@ impl EditorPane {
         let dirty = self.is_dirty();
         self.sync_file_actions();
         self.sync_undo_redo();
-        paint_header(&self.header, self.header_path.borrow().as_str(), dirty);
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
         }
     }
 
-    /// Undo and Redo follow `can_undo` / `can_redo`, not the dirty flag.
+    /// Undo and Redo stay in the header while a file is open.
+    /// Empty stacks disable the buttons. They do not hide them or follow dirty.
     fn sync_undo_redo(&self) {
         let buf = self.live();
+        let open = !self.header_path.borrow().is_empty();
         let can_undo = buf.can_undo();
         let can_redo = buf.can_redo();
-        self.undo.set_visible(can_undo);
-        self.undo.set_sensitive(can_undo);
-        self.undo_sizer.set_visible(can_undo);
-        self.redo.set_visible(can_redo);
-        self.redo.set_sensitive(can_redo);
-        self.redo_sizer.set_visible(can_redo);
-        self.header_row.queue_allocate();
+        let show = undo_redo_header_visible(open);
+        let undo_on = undo_redo_header_sensitive(open, can_undo);
+        let redo_on = undo_redo_header_sensitive(open, can_redo);
+        let layout = self.undo_sizer.is_visible() != show || self.redo_sizer.is_visible() != show;
+        self.undo.set_visible(show);
+        self.undo.set_sensitive(undo_on);
+        self.undo_sizer.set_visible(show);
+        self.redo.set_visible(show);
+        self.redo.set_sensitive(redo_on);
+        self.redo_sizer.set_visible(show);
+        if layout {
+            self.header_row.queue_allocate();
+        }
         if let Some(hook) = self.on_undo.borrow().clone() {
             hook(can_undo, can_redo);
         }
     }
 
-    /// Save shows only while the buffer is editable and dirty.
+    /// Save stays hidden. Auto-save writes; Ctrl+S still flushes.
+    /// A quiet keystroke must not allocate the header.
     fn sync_file_actions(&self) {
         let show = file_actions_shown(self.view.is_editable(), self.is_dirty());
+        if self.save.is_visible() == show && self.file_actions.is_visible() == show {
+            return;
+        }
         self.save.set_visible(show);
         self.save.set_sensitive(show);
         self.file_actions.set_visible(show);
@@ -2758,19 +2772,14 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
     let _ = ctx.replace_all(replacement);
 }
 
+/// Path text only. Dirty and auto-save must not append a dot or change the label.
 fn header_path_label(display_path: &str, dirty: bool) -> String {
-    if display_path.is_empty() {
-        return String::new();
-    }
-    if dirty {
-        format!("{display_path} •")
-    } else {
-        display_path.to_string()
-    }
+    let _ = dirty;
+    display_path.to_string()
 }
 
-fn paint_header(header: &gtk::Label, display_path: &str, dirty: bool) {
-    header.set_label(&header_path_label(display_path, dirty));
+fn paint_header(header: &gtk::Label, display_path: &str) {
+    header.set_label(&header_path_label(display_path, false));
 }
 
 fn bind_display(

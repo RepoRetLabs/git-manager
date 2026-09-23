@@ -1776,7 +1776,7 @@ fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
 }
 
 #[test]
-fn t66_save_and_discard_show_together_only_when_dirty() {
+fn t66_header_save_stays_hidden_while_typing() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1785,7 +1785,8 @@ fn t66_save_and_discard_show_together_only_when_dirty() {
     );
     let policy = EDITOR.find("fn file_actions_shown").expect("shown");
     let policy_body = &EDITOR[policy..EDITOR.find("fn file_versions_sensitive").expect("versions")];
-    assert!(policy_body.contains("editable && dirty"));
+    assert!(policy_body.contains("false"));
+    assert!(!policy_body.contains("editable && dirty"));
     let sync = EDITOR.find("fn sync_file_actions").expect("sync");
     let body = &EDITOR[sync..EDITOR.find("fn set_md_mode_chrome").expect("mode")];
     assert!(body.contains("file_actions_shown(self.view.is_editable(), self.is_dirty())"));
@@ -1840,7 +1841,7 @@ fn t68_save_uses_accent_and_discard_uses_destructive() {
 }
 
 #[test]
-fn t69_versions_sits_left_of_view_modes_inside_the_tools_inset() {
+fn t69_versions_sits_at_the_far_right_outside_view_modes() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1857,9 +1858,15 @@ fn t69_versions_sits_left_of_view_modes_inside_the_tools_inset() {
         .find("header_bar.append(&md_mode_sizer)")
         .expect("mode");
     assert!(
-        versions_at < mode_at,
-        "Versions is immediately left of Viewer/Split/Editor"
+        mode_at < versions_at,
+        "Versions is after Viewer/Split/Editor, at the far right"
     );
+    let last_append = built.rfind("header_bar.append(").expect("last append");
+    assert!(
+        built[last_append..].contains("versions_sizer"),
+        "Versions is the last header slot"
+    );
+    assert!(!built.contains("md_mode.append(&versions)"));
     assert!(built.contains("header_bar.prepend(&file_actions_sizer)"));
     assert!(!built.contains("prepend(&versions_sizer)"));
     assert!(built.contains("versions_sizer.set_margin_start(8)"));

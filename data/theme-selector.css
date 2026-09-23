@@ -853,7 +853,7 @@ list.repo-tree.files-drop-insert-end {
 
 /* Markdown Viewer / Split / Editor: same 34px circular as Index; fan-out on hover.
    Compact slot is 54px (34 + 10 + 10). Hover grows the sizer to 102px (3 × 34)
-   so Versions, packed immediately left, stays clear of the cluster. */
+   toward the path. Versions is packed after this cluster, at the far right. */
 .md-mode-sizer {
   min-width: 54px;
   min-height: 38px;
@@ -937,6 +937,17 @@ button.flat.circular.file-redo {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
+button.flat.circular.file-undo:disabled,
+button.flat.circular.file-redo:disabled {
+  color: alpha(@theme_fg_color, 0.35);
+  background-color: alpha(@theme_fg_color, 0.05);
+}
+
+button.flat.circular.file-undo:disabled > image,
+button.flat.circular.file-redo:disabled > image {
+  opacity: 0.45;
+}
+
 button.flat.circular.md-index-toggle {
   min-width: 34px;
   min-height: 34px;
@@ -986,7 +997,7 @@ button.flat.circular.file-versions {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
-/* One standard 34px header Save button. Shown only while the buffer is dirty. */
+/* One standard 34px header Save button. Stays hidden; auto-save writes. Ctrl+S still flushes. */
 .file-actions-sizer {
   min-width: 38px;
   min-height: 38px;

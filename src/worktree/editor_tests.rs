@@ -186,9 +186,9 @@ fn t13_buffer_dirty_iff_bytes_differ() {
 }
 
 #[test]
-fn t82_dirty_header_dot_sits_after_the_path() {
+fn t82_header_path_ignores_dirty_so_typing_does_not_mark_save() {
     assert_eq!(header_path_label("./README.md", false), "./README.md");
-    assert_eq!(header_path_label("./README.md", true), "./README.md •");
+    assert_eq!(header_path_label("./README.md", true), "./README.md");
     assert_eq!(header_path_label("", true), "");
     assert_eq!(header_path_label("", false), "");
     const EDITOR: &str = include_str!("editor.rs");
@@ -196,8 +196,15 @@ fn t82_dirty_header_dot_sits_after_the_path() {
         .find("fn header_path_label")
         .expect("header_path_label");
     let body = &EDITOR[start..EDITOR.find("fn paint_header").expect("paint_header")];
-    assert!(body.contains("format!(\"{display_path} •\")"));
-    assert!(!body.contains("format!(\"• {display_path}\")"));
+    assert!(body.contains("display_path.to_string()"));
+    assert!(!body.contains('•'));
+    assert!(!body.contains("format!"));
+    let dirty = EDITOR.find("fn sync_dirty").expect("sync_dirty");
+    let dirty_body = &EDITOR[dirty..EDITOR.find("fn sync_undo_redo").expect("undo")];
+    assert!(
+        !dirty_body.contains("paint_header"),
+        "typing must not repaint the path: {dirty_body}"
+    );
 }
 
 #[test]
@@ -329,8 +336,8 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
 }
 
 #[test]
-fn file_actions_shown_only_when_editable_and_dirty() {
-    assert!(file_actions_shown(true, true));
+fn file_actions_shown_stays_hidden_while_typing() {
+    assert!(!file_actions_shown(true, true));
     assert!(!file_actions_shown(true, false));
     assert!(!file_actions_shown(false, true));
     assert!(!file_actions_shown(false, false));
@@ -520,6 +527,17 @@ fn undo_redo_header_css_is_34px_named_colors() {
     assert!(EDITOR.contains("fn sync_undo_redo"));
     assert!(EDITOR.contains("can_undo()"));
     assert!(EDITOR.contains("can_redo()"));
+    let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
+    let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
+    assert!(sync_body.contains("undo_redo_header_visible"));
+    assert!(sync_body.contains("undo_redo_header_sensitive"));
+    assert!(sync_body.contains("self.undo.set_visible(show)"));
+    assert!(sync_body.contains("self.redo.set_visible(show)"));
+    assert!(!sync_body.contains("set_visible(can_undo)"));
+    assert!(!sync_body.contains("set_visible(can_redo)"));
+    assert!(CSS.contains("button.flat.circular.file-undo:disabled"));
+    assert!(CSS.contains("button.flat.circular.file-redo:disabled"));
+    assert!(CSS.contains("opacity: 0.45"));
     const MAIN: &str = include_str!("../main.rs");
     assert!(MAIN.contains("win.undo"));
     assert!(MAIN.contains("\"<Control>z\""));
@@ -531,6 +549,16 @@ fn undo_redo_header_css_is_34px_named_colors() {
     assert!(SIDEBAR.contains("app.set_accels_for_action(\"win.undo\", &[\"<Control>z\"])"));
     assert!(SIDEBAR.contains("app.set_accels_for_action(\"win.redo\", &[])"));
     assert!(SIDEBAR.contains("\"<Control>y\""));
+}
+
+#[test]
+fn undo_redo_header_stays_visible_and_disables_when_empty() {
+    assert!(undo_redo_header_visible(true));
+    assert!(!undo_redo_header_visible(false));
+    assert!(!undo_redo_header_sensitive(true, false));
+    assert!(undo_redo_header_sensitive(true, true));
+    assert!(!undo_redo_header_sensitive(false, true));
+    assert!(!undo_redo_header_sensitive(false, false));
 }
 
 #[test]
