@@ -112,7 +112,8 @@ pub fn file_nav_clear(hist: &mut FileNavHistory) {
     hist.forward.clear();
 }
 
-/// Header Back and Forward show only in markdown Preview.
+/// Header Back and Forward show when the markdown Preview pane is on screen.
+/// That is Viewer and the Preview half of Split. Editor-only passes false.
 #[must_use]
 pub fn file_nav_chrome_shown(header_open: bool, preview_mode: bool) -> bool {
     header_open && preview_mode

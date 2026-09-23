@@ -375,6 +375,17 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
     assert!(EDITOR.contains("go-previous-symbolic"));
     assert!(EDITOR.contains("go-next-symbolic"));
     assert!(EDITOR.contains("file_nav_chrome_shown"));
+    let nav = EDITOR
+        .find("fn markdown_nav_preview_on_screen")
+        .expect("nav preview");
+    let nav_body = &EDITOR[nav..EDITOR
+        .find("fn markdown_editor_shown")
+        .expect("editor shown")];
+    assert!(nav_body.contains("!self.markdown_editor_shown()"));
+    let shown = EDITOR.find("fn file_nav_shown").expect("shown");
+    let shown_body = &EDITOR[shown..EDITOR.find("fn file_nav_actions").expect("actions")];
+    assert!(shown_body.contains("markdown_nav_preview_on_screen"));
+    assert!(!shown_body.contains("markdown_preview_shown"));
     assert!(EDITOR.contains("file_nav_direction_sensitive"));
     let select = WINDOW
         .find("pub(crate) fn select_tree_path(")

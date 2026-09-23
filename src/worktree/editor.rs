@@ -1406,6 +1406,12 @@ impl EditorPane {
         self.md_view.get() == MdViewMode::Preview
     }
 
+    /// Preview pane is on screen: Viewer, Split, or Tools covering as Viewer.
+    /// `markdown_preview_shown` excludes Split, so nav chrome must not use it.
+    fn markdown_nav_preview_on_screen(&self) -> bool {
+        self.md_mode.is_visible() && !self.markdown_editor_shown()
+    }
+
     /// Editor button is the mode on screen, including Editor brought forward over Tools.
     fn markdown_editor_shown(&self) -> bool {
         if !self.md_mode.is_visible() {
@@ -1723,12 +1729,12 @@ impl EditorPane {
         self.sync_file_nav();
     }
 
-    /// Header Back / Forward. Shown in markdown Preview.
+    /// Header Back / Forward. Shown while the Preview pane is on screen.
     #[must_use]
     pub(crate) fn file_nav_shown(&self) -> bool {
         file_nav_chrome_shown(
             !self.header_path.borrow().is_empty(),
-            self.markdown_preview_shown(),
+            self.markdown_nav_preview_on_screen(),
         )
     }
 
