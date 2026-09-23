@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.205"
+version: "0.1.206"
 status: current
 audience:
   - developers
@@ -150,6 +150,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.206 | Files Undo and Redo stay enabled for the whole keystroke. The clear reading at the start of the key does not turn them off (2026-09-22) |
 | 0.1.205 | Files Undo and Redo stay enabled through the next keystroke while auto-save is still waiting (2026-09-22) |
 | 0.1.204 | Files Undo and Redo stay visible and disable when empty; the path has no dirty dot; Versions sits at the far right, outside Viewer/Split/Editor and the Tools pane (2026-09-22) |
 | 0.1.203 | Files header Save stays hidden while typing; auto-save writes the file; Ctrl+S still flushes (2026-09-22) |

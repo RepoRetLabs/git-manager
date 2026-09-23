@@ -53,6 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Typing in Files keeps Undo and Redo enabled for the whole keystroke. The clear undo reading at the start of the key is confirmed only after that key finishes, so the buttons no longer turn off before auto-save.
 - Typing the next character in Files no longer disables Undo or Redo before auto-save. The buttons follow the undo stack, which stays available for that keystroke. They disable only when that direction has no step.
 - Typing in Files no longer flashes a Save icon or a dot after the path. Undo and Redo stay visible and are disabled when there is nothing to undo or redo. Versions sits at the far right of the file header, outside the Viewer / Split / Editor cluster and outside the Tools pane.
 - `./src/build/run-dev.sh` no longer fails offline while `cargo audit` fetches the RustSec advisory database. Certify runs `cargo audit --no-fetch` against the local `~/.cargo/advisory-db`. Launch and compile default `CARGO_NET_OFFLINE=true`. In-app network stays on explicit GitHub actions.

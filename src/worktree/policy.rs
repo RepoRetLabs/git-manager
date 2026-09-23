@@ -140,6 +140,30 @@ pub fn undo_redo_reading_settled(during_change: bool, can_undo: bool, can_redo: 
     !during_change || can_undo || can_redo
 }
 
+/// How to apply a `can-undo` / `can-redo` pair to the header buttons.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UndoFlagApply {
+    /// At least one direction is available. GTK reports that only after the
+    /// user action has restored the stack, so both directions are settled.
+    Now,
+    /// Both flags are clear. That is also the reading for an open keystroke,
+    /// including `end-user-action` (it runs before the stack is restored).
+    /// Confirm on idle. Do not turn the buttons off in this call.
+    ConfirmLater,
+}
+
+/// `end-user-action` still sees both flags clear. The `can-undo` notify that
+/// follows is the settled pair. A both-clear notify may be the start of the
+/// next keystroke, so it must not disable the buttons until idle.
+#[must_use]
+pub fn undo_flag_apply(can_undo: bool, can_redo: bool) -> UndoFlagApply {
+    if can_undo || can_redo {
+        UndoFlagApply::Now
+    } else {
+        UndoFlagApply::ConfirmLater
+    }
+}
+
 /// Files-tree class for a path not in HEAD. Not a success class and not an accent class.
 #[must_use]
 pub fn files_uncommitted_class() -> &'static str {

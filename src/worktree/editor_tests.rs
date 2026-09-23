@@ -579,16 +579,27 @@ fn undo_redo_stays_enabled_through_the_keystroke_before_autosave() {
             .expect("next")
             + watch];
     assert!(watch_body.contains("sync_dirty_while_typing"));
-    assert!(watch_body.contains("connect_end_user_action"));
-    assert!(watch_body.contains("pane.sync_undo_redo()"));
+    assert!(watch_body.contains("connect_can_undo_notify"));
+    assert!(watch_body.contains("connect_can_redo_notify"));
+    assert!(
+        !watch_body.contains("connect_end_user_action"),
+        "end-user-action still reports both flags clear: {watch_body}"
+    );
+    // end-user-action still has both flags clear. Do not disable on it.
+    assert_eq!(undo_flag_apply(false, false), UndoFlagApply::ConfirmLater);
+    assert_eq!(undo_flag_apply(true, false), UndoFlagApply::Now);
+    assert_eq!(undo_flag_apply(false, true), UndoFlagApply::Now);
     let typing = EDITOR.find("fn sync_dirty_while_typing").expect("typing");
     let typing_body = &EDITOR[typing..EDITOR.find("fn apply_dirty").expect("apply")];
     assert!(typing_body.contains("self.apply_dirty(false)"));
-    let from = EDITOR
-        .find("fn sync_undo_from_change")
-        .expect("from change");
-    let from_body = &EDITOR[from..EDITOR.find("fn sync_undo_redo").expect("sync")];
-    assert!(from_body.contains("undo_redo_reading_settled(true"));
+    let note = EDITOR.find("fn on_undo_flag_notify").expect("notify");
+    let note_body = &EDITOR[note..EDITOR.find("fn arm_undo_settle").expect("arm")];
+    assert!(note_body.contains("UndoFlagApply::Now => self.sync_undo_redo()"));
+    assert!(note_body.contains("UndoFlagApply::ConfirmLater => self.arm_undo_settle()"));
+    let arm = EDITOR.find("fn arm_undo_settle").expect("arm");
+    let arm_body = &EDITOR[arm..EDITOR.find("/// Undo and Redo stay").expect("sync")];
+    assert!(arm_body.contains("idle_add_local_once"));
+    assert!(arm_body.contains("pane.sync_undo_redo()"));
 }
 
 #[test]

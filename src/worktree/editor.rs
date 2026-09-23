@@ -106,6 +106,8 @@ pub(crate) struct EditorPane {
     original: Rc<RefCell<Option<String>>>,
     on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
+    /// One idle confirm for a both-clear undo reading. Shared by every clone.
+    undo_settle_armed: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
     pub(crate) redo: gtk::Button,
     undo_sizer: gtk::Box,
@@ -725,6 +727,7 @@ impl EditorPane {
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
+        let undo_settle_armed = Rc::new(Cell::new(false));
         let undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let header_path = Rc::new(RefCell::new(String::new()));
@@ -759,6 +762,7 @@ impl EditorPane {
             original,
             on_dirty,
             on_undo,
+            undo_settle_armed,
             undo,
             redo,
             undo_sizer,
@@ -1887,12 +1891,34 @@ impl EditorPane {
         }
     }
 
-    /// Ignore the mid-keystroke clear. `end-user-action` applies the stack.
+    /// Ignore the mid-keystroke clear. The settled pair arrives on `can-undo`.
     fn sync_undo_from_change(&self) {
         let buf = self.live();
         if undo_redo_reading_settled(true, buf.can_undo(), buf.can_redo()) {
             self.sync_undo_redo();
         }
+    }
+
+    /// `notify::can-undo` / `can-redo`. A both-clear value is also the open
+    /// keystroke (`end-user-action` fires before this notify restores the stack).
+    fn on_undo_flag_notify(&self) {
+        let buf = self.live();
+        match undo_flag_apply(buf.can_undo(), buf.can_redo()) {
+            UndoFlagApply::Now => self.sync_undo_redo(),
+            UndoFlagApply::ConfirmLater => self.arm_undo_settle(),
+        }
+    }
+
+    /// Re-read after the keystroke. The in-user clear must not stick.
+    fn arm_undo_settle(&self) {
+        if self.undo_settle_armed.replace(true) {
+            return;
+        }
+        let pane = self.clone();
+        glib::idle_add_local_once(move || {
+            pane.undo_settle_armed.set(false);
+            pane.sync_undo_redo();
+        });
     }
 
     /// Undo and Redo stay in the header while a file is open.
@@ -2523,9 +2549,15 @@ impl EditorPane {
             pane.schedule_markdown_preview_rebuild();
             pane.arm_autosave();
         });
+        // `end-user-action` still reports both flags clear. The notify after
+        // it restores the stack. A both-clear notify waits for idle.
         let pane = self.clone();
-        buf.connect_end_user_action(move |_| {
-            pane.sync_undo_redo();
+        buf.connect_can_undo_notify(move |_| {
+            pane.on_undo_flag_notify();
+        });
+        let pane = self.clone();
+        buf.connect_can_redo_notify(move |_| {
+            pane.on_undo_flag_notify();
         });
     }
 
