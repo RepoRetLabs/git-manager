@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.292.0"
+version: "1.293.0"
 status: current
 audience:
   - ai-agents
@@ -20,7 +20,7 @@ last_updated: "2026-09-22"
 # Workboard
 
 **Updated:** 2026-09-22  
-**Primary program:** `files-autosave-v1`  
+**Primary program:** none  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,25 +36,11 @@ last_updated: "2026-09-22"
 
 ## Active program
 
-**files-autosave-v1** — Files auto-saves the jailed worktree file after a quiet period. Header Discard goes away. Per-file undo/redo survives switching files until that path is in a successful commit. Uncommitted Files-tree names use the theme warning color.
-
-**L4 on ship:** [CLI-GUIDE.md](../CLI-GUIDE.md), [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md) (editor write stops being a per-save confirm, in S3). Not this registration.
-
-**Annex:** [docs/plan/files-autosave-v1/](./plan/files-autosave-v1/)
-
-**Gates:** S1–S4 run `cargo fmt --check`, kit clippy, `cargo audit --no-fetch`, `cargo test --all-targets`. Certify pre/post when a phase compiles the binary.
-
-| ID | Work | Status | Commit | Notes |
-|----|------|--------|--------|-------|
-| S0 | Register annex and lock models | done | — | Board links the annex. No product code. |
-| S1 | GTK-free quiet-period, undo-lifetime, and color helpers | done | `0190d6a` | Helpers only. No widgets. |
-| S2 | Per-file undo buffer, Undo/Redo chrome | done | `0763158` | Clear a stack only when that path was committed. |
-| S3 | Debounced auto-save; remove header Discard and the editor leave dialog | done | `fa1dc16` | SECURITY writes row in the same change set. |
-| S4 | Files-tree warning color for paths not in HEAD | done | — | No per-keystroke git status. |
+None. Register a program here before starting multi-phase work.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-09-22 **files-autosave-v1 S4** Files-tree names not in HEAD use the warning color.
+- 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.
 - 2026-09-22 **files-autosave-v1 S3** quiet-period auto-save; header Discard and the leave dialog are gone. `fa1dc16`.
 - 2026-09-22 **files-autosave-v1 S2** per-file Undo/Redo survives switching files until that path is committed. `0763158`.
 - 2026-09-22 **files-autosave-v1 S1** quiet-period, undo-lifetime, and color helpers. `0190d6a`.
@@ -88,11 +74,11 @@ last_updated: "2026-09-22"
 
 | Program | Ended | L4 pointer |
 |---------|-------|------------|
+| files-autosave-v1 | 2026-09-22 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/files-autosave-v1](./plan/archive/files-autosave-v1/) |
 | files-ux-v2 | 2026-09-21 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/files-ux-v2](./plan/archive/files-ux-v2/) |
 | files-ux-v1 | 2026-09-21 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · annex [archive/files-ux-v1](./plan/archive/files-ux-v1/) |
 | preview-crates-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/preview-crates-v1](./plan/archive/preview-crates-v1/) |
 | files-preview-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/files-preview-v1](./plan/archive/files-preview-v1/) |
-| github-sync-v1 | 2026-09-20 | [CHANGELOG.md](../CHANGELOG.md) · [CLI-GUIDE.md](../CLI-GUIDE.md) · [SECURITY.md](../SECURITY.md) · annex [archive/github-sync-v1](./plan/archive/github-sync-v1/) |
 
 
 ---

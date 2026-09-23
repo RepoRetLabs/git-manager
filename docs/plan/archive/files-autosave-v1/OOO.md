@@ -1,26 +1,26 @@
 ---
 title: "files-autosave-v1 — order of operations"
 description: Owns goals, locked auto-save and undo models, QA contracts, and the phased order for Files auto-save, Discard removal, per-file undo until commit, and uncommitted-file color.
-version: "1.0.0"
-status: draft
+version: "1.0.1"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
   - ./README.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-09-22"
 ---
 
 # files-autosave-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)  
 **QA:** tests a phase ships are contracts in that same change set. `cargo test --all-targets` is required on product edits and is not Domain A/B.
 
 Editor text stays in GtkSourceView. Preview stays GTK widgets. Writes stay inside the worktree jail. No hooks. No network.
@@ -91,7 +91,7 @@ Do not stage certification/last_certification.* or .git-mgr/ in a plan commit.
 | **Undo** | `EditorPane::new` builds one `sourceview5::Buffer` with `enable_undo(true)`. `show_file` wraps `set_text` in `begin_irreversible_action`, which clears that stack. One buffer is shared by every file. No Ctrl+Z accel. `editor_undo_enabled()` is `true` and tested. | Leaving a file destroys undo. Auto-save would make that loss permanent on disk unless the stack survives the switch. |
 | **Commit** | `git::commit_index` commits the index. It does not commit unstaged auto-saved bytes. | "Until commit" means a successful commit that contains that path, not opening the composer and not auto-save. |
 | **Color** | Files rows use `selected` / `nav-cursor` / drop classes. No status tint. GitHub already lists unstaged and staged paths. | Tree names need one warning tint for "not in HEAD", fed by a status set that already exists, not a new status walk per key. |
-| **Trust** | [SECURITY.md](../../../SECURITY.md) lists editor Save among **confirmed** writes. | G1 makes the editor write continuous. SECURITY must change in the same change set as G1, not in this plan commit. |
+| **Trust** | [SECURITY.md](../../../../SECURITY.md) lists editor Save among **confirmed** writes. | G1 makes the editor write continuous. SECURITY must change in the same change set as G1, not in this plan commit. |
 
 ---
 

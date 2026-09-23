@@ -1,34 +1,34 @@
 ---
 title: "files-autosave-v1 — program annex"
-description: Open annex for Files auto-save, header Discard removal, per-file undo until commit, and uncommitted-file warning color. Execution status lives on the workboard.
-version: "1.0.8"
-status: active
+description: Archived files-autosave-v1 annex (auto-save, per-file undo until commit, warning color for names not in HEAD). Read CHANGELOG, CLI-GUIDE, and SECURITY for shipped copy.
+version: "1.0.9"
+status: archived
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
 last_updated: "2026-09-22"
 ---
 
 # files-autosave-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active only while that board’s Optional annex field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
-**Trust:** [SECURITY.md](../../../SECURITY.md)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology; files-autosave-v1 is complete.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `files-autosave-v1` |
-| **Status** | `active` |
-| **Next phase** | none — S4 is the last phase |
-| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) (S3, when editor writes stop being a per-save confirm) |
+| **Status** | complete / archived |
+| **Next phase** | none |
+| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../../CHANGELOG.md) · [SECURITY.md](../../../../SECURITY.md) |
 
 ## Contents of this annex
 

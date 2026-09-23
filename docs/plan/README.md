@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.83"
+version: "1.0.84"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [files-autosave-v1](./files-autosave-v1/) (registered; S1 not started).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [files-autosave-v1](./files-autosave-v1/) | open | Files auto-save, header Discard removal, per-file undo until commit, uncommitted-name warning color. |
+| [archive/files-autosave-v1](./archive/files-autosave-v1/) | done | Files auto-save, header Discard removal, per-file undo until commit, uncommitted-name warning color. Archaeology. |
 | [archive/files-ux-v2](./archive/files-ux-v2/) | done | Path done-dot hugs path text; markdown Preview image block spacing. Archaeology. |
 | [archive/files-ux-v1](./archive/files-ux-v1/) | done | Path done-dot baseline, Files drag/paste, markdown Preview images, Tools-open covering Preview. Archaeology. |
 | [archive/preview-crates-v1](./archive/preview-crates-v1/) | done | Replace poppler/pixbuf decode with image, resvg, hayro. Archaeology. |
