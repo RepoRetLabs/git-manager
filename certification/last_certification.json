@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-09-23T21:06:28Z",
+  "GeneratedAt": "2026-09-23T21:22:48Z",
   "RepoRoot": ".",
-  "GitCommit": "691224ca43637799cf9841a8835de53eb36a78b6",
+  "GitCommit": "c7f60d9e39bec4475686405ee4a3889555ba9494",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 611
+      "DurationMs": 608
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2513
+      "DurationMs": 2448
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 107
+      "DurationMs": 106
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2260
+      "DurationMs": 2268
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 130
+      "DurationMs": 132
     },
     {
       "Name": "elf-gnu-relro",
@@ -112,7 +112,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "ELF Type DYN (PIE)",
-      "DurationMs": 0
+      "DurationMs": 1
     }
   ],
   "Disclaimer": "Developer self-attestation of automated Domain A (security/SAST) and Domain B (code validation) checks, plus post-compile ELF hardening when Phase is post. Not a third-party audit, SOC 2, or ISO seal. Not a product launcher.",

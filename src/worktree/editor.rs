@@ -1340,6 +1340,7 @@ impl EditorPane {
             header_open,
             self.md_mode.is_visible(),
             self.tools_overlay.get(),
+            self.markdown_preview_shown(),
         );
         self.versions.set_visible(chrome);
         self.versions_sizer.set_visible(chrome);
@@ -1347,6 +1348,17 @@ impl EditorPane {
             self.set_versions_active(false);
         }
         self.header_row.queue_allocate();
+    }
+
+    /// Viewer is the mode on screen, including Tools covering Split as Viewer.
+    fn markdown_preview_shown(&self) -> bool {
+        if !self.md_mode.is_visible() {
+            return false;
+        }
+        if self.covering_split.get() {
+            return self.tools_overlay.get() && !self.covering_editor_front.get();
+        }
+        self.md_view.get() == MdViewMode::Preview
     }
 
     /// Editor button is the mode on screen, including Editor brought forward over Tools.
@@ -2016,6 +2028,7 @@ impl EditorPane {
             self.md_mode.is_visible(),
             self.tools_overlay.get(),
             self.markdown_editor_shown(),
+            self.markdown_preview_shown(),
         );
         let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible());
         self.undo_anchor_half.set(anchor);
@@ -2035,7 +2048,7 @@ impl EditorPane {
             self.header_row.queue_allocate();
         }
         if let Some(hook) = self.on_undo.borrow().clone() {
-            hook(undo_on, redo_on);
+            hook(show && undo_on, show && redo_on);
         }
     }
 

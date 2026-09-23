@@ -53,6 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Markdown Preview hides Undo, Redo, and Versions. Split and Editor show them again. Shortcuts follow the buttons.
 - Files auto-save no longer refuses with “changed on disk” when the timestamp moved but the bytes are still the last write. A different byte string is still not overwritten.
 - Files Undo and Redo sit at the left of the editor half in Split. Opening Tools on a markdown file hides Versions, and hides Undo and Redo unless Editor is showing.
 - Undoing a Files edit back to the opened document turns Undo off and leaves Redo available. Auto-save does not move that original text.
