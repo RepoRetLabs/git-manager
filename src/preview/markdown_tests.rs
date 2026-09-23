@@ -1799,7 +1799,8 @@ fn t66_header_save_stays_hidden_while_typing() {
     let dirty = EDITOR.find("fn sync_dirty").expect("dirty");
     let dirty_body = &EDITOR[dirty..sync];
     assert!(dirty_body.contains("self.sync_file_actions()"));
-    assert!(EDITOR.contains("pane.sync_dirty()"));
+    assert!(EDITOR.contains("pane.sync_dirty_while_typing()"));
+    assert!(EDITOR.contains("self.sync_dirty()"));
 }
 
 #[test]
@@ -1924,7 +1925,7 @@ fn t76_buffer_changed_calls_sync_dirty() {
             .find("pane.viewer_btn.connect_toggled")
             .expect("toggled")];
     assert!(body.contains("pane.buf.connect_changed"));
-    assert!(body.contains("pane.sync_dirty()"));
+    assert!(body.contains("pane.sync_dirty_while_typing()"));
     let before = &EDITOR[..start];
     assert!(
         !before.contains("buf.connect_changed"),

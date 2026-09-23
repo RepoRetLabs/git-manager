@@ -562,6 +562,36 @@ fn undo_redo_header_stays_visible_and_disables_when_empty() {
 }
 
 #[test]
+fn undo_redo_stays_enabled_through_the_keystroke_before_autosave() {
+    // Mid-keystroke: GTK clears both flags. Do not apply that reading.
+    assert!(!undo_redo_reading_settled(true, false, false));
+    // A real step during a change is settled.
+    assert!(undo_redo_reading_settled(true, true, false));
+    assert!(undo_redo_reading_settled(true, false, true));
+    // After undo of the last step, both false is a settled empty stack.
+    assert!(undo_redo_reading_settled(false, false, false));
+    assert!(undo_redo_reading_settled(false, true, false));
+    const EDITOR: &str = include_str!("editor.rs");
+    let watch = EDITOR.find("fn watch_file_buffer").expect("watch");
+    let watch_body = &EDITOR[watch
+        ..EDITOR[watch..]
+            .find("fn rebuild_search_context")
+            .expect("next")
+            + watch];
+    assert!(watch_body.contains("sync_dirty_while_typing"));
+    assert!(watch_body.contains("connect_end_user_action"));
+    assert!(watch_body.contains("pane.sync_undo_redo()"));
+    let typing = EDITOR.find("fn sync_dirty_while_typing").expect("typing");
+    let typing_body = &EDITOR[typing..EDITOR.find("fn apply_dirty").expect("apply")];
+    assert!(typing_body.contains("self.apply_dirty(false)"));
+    let from = EDITOR
+        .find("fn sync_undo_from_change")
+        .expect("from change");
+    let from_body = &EDITOR[from..EDITOR.find("fn sync_undo_redo").expect("sync")];
+    assert!(from_body.contains("undo_redo_reading_settled(true"));
+}
+
+#[test]
 fn undo_retained_across_save_and_switch_until_commit() {
     // Saved, not in the commit.
     assert!(undo_retained(true, false, false));

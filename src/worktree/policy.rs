@@ -131,6 +131,15 @@ pub fn undo_redo_header_sensitive(header_open: bool, can_step: bool) -> bool {
     header_open && can_step
 }
 
+/// GTK clears both undo and redo for the whole keystroke, then restores the
+/// stack when that user action ends. A buffer `changed` in that window is
+/// not a settled reading and must not disable the header buttons.
+/// Auto-save is not what turns them back on.
+#[must_use]
+pub fn undo_redo_reading_settled(during_change: bool, can_undo: bool, can_redo: bool) -> bool {
+    !during_change || can_undo || can_redo
+}
+
 /// Files-tree class for a path not in HEAD. Not a success class and not an accent class.
 #[must_use]
 pub fn files_uncommitted_class() -> &'static str {

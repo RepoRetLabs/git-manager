@@ -835,10 +835,9 @@ impl EditorPane {
             pane,
             move |_| {
                 pane.last_edit.set(Some(Instant::now()));
-                pane.sync_dirty();
+                pane.sync_dirty_while_typing();
                 pane.push_scroll_sync();
                 pane.schedule_markdown_preview_rebuild();
-                pane.sync_undo_redo();
             }
         ));
         let mouse_back = gtk::GestureClick::new();
@@ -1866,11 +1865,33 @@ impl EditorPane {
     }
 
     fn sync_dirty(&self) {
+        self.apply_dirty(true);
+    }
+
+    /// Keystroke path. GTK reports both undo and redo false until the user
+    /// action ends, which is before auto-save. Do not apply that reading.
+    fn sync_dirty_while_typing(&self) {
+        self.apply_dirty(false);
+    }
+
+    fn apply_dirty(&self, settle_undo: bool) {
         let dirty = self.is_dirty();
         self.sync_file_actions();
-        self.sync_undo_redo();
+        if settle_undo {
+            self.sync_undo_redo();
+        } else {
+            self.sync_undo_from_change();
+        }
         if let Some(hook) = self.on_dirty.borrow().clone() {
             hook(dirty);
+        }
+    }
+
+    /// Ignore the mid-keystroke clear. `end-user-action` applies the stack.
+    fn sync_undo_from_change(&self) {
+        let buf = self.live();
+        if undo_redo_reading_settled(true, buf.can_undo(), buf.can_redo()) {
+            self.sync_undo_redo();
         }
     }
 
@@ -2497,11 +2518,14 @@ impl EditorPane {
         let pane = self.clone();
         buf.connect_changed(move |_| {
             pane.last_edit.set(Some(Instant::now()));
-            pane.sync_dirty();
+            pane.sync_dirty_while_typing();
             pane.push_scroll_sync();
             pane.schedule_markdown_preview_rebuild();
-            pane.sync_undo_redo();
             pane.arm_autosave();
+        });
+        let pane = self.clone();
+        buf.connect_end_user_action(move |_| {
+            pane.sync_undo_redo();
         });
     }
 
