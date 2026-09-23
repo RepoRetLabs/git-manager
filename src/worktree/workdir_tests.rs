@@ -931,6 +931,19 @@ fn file_path_tooltip_is_home_through_open_repo() {
         home_dot_path(Path::new("/opt/repos/git-manager"), Some(home)),
         "/opt/repos/git-manager"
     );
+    assert_eq!(home_rest_path(repo, Some(home)), "code/git-manager");
+    assert_eq!(
+        home_rest_path(
+            Path::new("/home/stubb/code/git-manager/README.md"),
+            Some(home)
+        ),
+        "code/git-manager/README.md"
+    );
+    assert_eq!(home_rest_path(home, Some(home)), "");
+    assert_eq!(
+        home_rest_path(Path::new("/opt/repos/git-manager"), Some(home)),
+        "/opt/repos/git-manager"
+    );
     assert_eq!(
         file_path_tooltip(repo, Path::new("README.md"), None).expect("no home"),
         "/home/stubb/code/git-manager/README.md"
@@ -998,6 +1011,17 @@ fn file_path_tooltip_wires_files_header() {
     assert!(!button_body.contains(".display().to_string()"));
     assert!(!button_body.contains("display_path"));
     assert!(!button_body.contains("Select a repository"));
+    const LIBRARY: &str = include_str!("../app/window/library_picker.rs");
+    assert!(LIBRARY.contains("fn library_repo_subtitle"));
+    assert!(LIBRARY.contains("home_rest_path"));
+    let row = LIBRARY
+        .find("pub(crate) fn library_worktree_row")
+        .expect("library_worktree_row");
+    let row_body = &LIBRARY[row..LIBRARY
+        .find("pub(crate) fn schedule_library_hints")
+        .expect("schedule_library_hints")];
+    assert!(row_body.contains("library_repo_subtitle"));
+    assert!(!row_body.contains("display_path"));
 }
 
 #[test]

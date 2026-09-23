@@ -2011,6 +2011,12 @@ fn open_github_catalog_browser(reload: &HistoryReload, slug: &str) {
     }
 }
 
+/// Open Repository row path: home-relative, with no `~` or `.` (`code/git-manager`).
+fn library_repo_subtitle(path: &Path) -> String {
+    let home = std::env::var_os("HOME");
+    crate::workdir::home_rest_path(path, home.as_deref().map(Path::new))
+}
+
 pub(crate) fn library_worktree_row(
     path: &Path,
     grant: &Path,
@@ -2019,7 +2025,7 @@ pub(crate) fn library_worktree_row(
     let title = recents::basename_label(path);
     let row = adw::ActionRow::builder()
         .title(&title)
-        .subtitle(recents::display_path(path))
+        .subtitle(library_repo_subtitle(path))
         .title_lines(1)
         .subtitle_lines(1)
         .activatable(true)
