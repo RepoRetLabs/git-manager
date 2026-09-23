@@ -45,6 +45,8 @@ use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::{self, RestoreTarget, ScrollAnchor, ScrollDriver};
 
 const FILE_CHROME_END_PAD: i32 = 8;
+/// Matches `.file-undo-sizer` / `.file-redo-sizer` so the editor-half pair does not overlap.
+const UNDO_SLOT: i32 = 38;
 const FILE_CHROME_TOP_PAD: i32 = 2;
 const FILE_CHROME_BOTTOM_PAD: i32 = 4;
 const FILE_ACTIONS_PATH_PAD: i32 = 24;
@@ -112,6 +114,8 @@ pub(crate) struct EditorPane {
     undo_settle_armed: Rc<Cell<bool>>,
     /// True while `undo()` / `redo()` is applying. `changed` then sees stale flags.
     history_applying: Rc<Cell<bool>>,
+    /// Split: Undo and Redo are positioned at the editor half, not in the left flow.
+    undo_anchor_half: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
     pub(crate) redo: gtk::Button,
     undo_sizer: gtk::Box,
@@ -346,6 +350,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&versions, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
+        let undo_anchor_half = Rc::new(Cell::new(false));
+        let undo_anchor = undo_anchor_half.clone();
         header_row.connect_get_child_position(clone!(
             #[strong]
             md_mode_sizer,
@@ -366,10 +372,27 @@ impl EditorPane {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-nav-back") {
                     (nav_back_sizer.compute_bounds(overlay)?, false)
-                } else if child.has_css_class("file-undo") {
-                    (undo_sizer.compute_bounds(overlay)?, false)
-                } else if child.has_css_class("file-redo") {
-                    (redo_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-undo") || child.has_css_class("file-redo") {
+                    if undo_anchor.get() {
+                        let origin = md_split_editor_x(0.0, overlay.width()) + FILE_CHROME_END_PAD;
+                        let x0 = if child.has_css_class("file-redo") {
+                            origin + UNDO_SLOT
+                        } else {
+                            origin
+                        };
+                        let (_, nat_w, _, _) = child.measure(gtk::Orientation::Horizontal, -1);
+                        let (_, nat_h, _, _) = child.measure(gtk::Orientation::Vertical, -1);
+                        let w = nat_w.max(1);
+                        let h = nat_h.max(1);
+                        let y = ((overlay.height() - h) / 2).max(0);
+                        return Some(gtk::gdk::Rectangle::new(x0, y, w, h));
+                    }
+                    let slot = if child.has_css_class("file-redo") {
+                        redo_sizer.compute_bounds(overlay)?
+                    } else {
+                        undo_sizer.compute_bounds(overlay)?
+                    };
+                    (slot, false)
                 } else if child.has_css_class("md-index-toggle") {
                     (index_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-versions") {
@@ -769,6 +792,7 @@ impl EditorPane {
             on_undo,
             undo_settle_armed,
             history_applying,
+            undo_anchor_half: undo_anchor_half.clone(),
             undo,
             redo,
             undo_sizer,
@@ -1311,13 +1335,42 @@ impl EditorPane {
     fn sync_file_versions(&self, has_file: bool, is_dir: bool) {
         let on = file_versions_sensitive(has_file, is_dir);
         self.versions.set_sensitive(on);
-        let chrome = !self.header_path.borrow().is_empty();
+        let header_open = !self.header_path.borrow().is_empty();
+        let chrome = versions_header_shown(
+            header_open,
+            self.md_mode.is_visible(),
+            self.tools_overlay.get(),
+        );
         self.versions.set_visible(chrome);
         self.versions_sizer.set_visible(chrome);
-        if !on {
+        if !on || !chrome {
             self.set_versions_active(false);
         }
         self.header_row.queue_allocate();
+    }
+
+    /// Editor button is the mode on screen, including Editor brought forward over Tools.
+    fn markdown_editor_shown(&self) -> bool {
+        if !self.md_mode.is_visible() {
+            return false;
+        }
+        if self.covering_split.get() {
+            return self.tools_overlay.get() && self.covering_editor_front.get();
+        }
+        self.md_view.get() == MdViewMode::Editor
+    }
+
+    /// Half/half Split. Covering Tools is a full-width Viewer or Editor, not this.
+    fn split_half_visible(&self) -> bool {
+        self.md_mode.is_visible()
+            && !self.covering_split.get()
+            && self.md_view.get() == MdViewMode::Split
+    }
+
+    fn sync_tools_header_chrome(&self) {
+        self.sync_undo_redo();
+        let open = !self.header_path.borrow().is_empty();
+        self.sync_file_versions(open, false);
     }
 
     fn index_measure_preview_width(&self) -> i32 {
@@ -1958,17 +2011,26 @@ impl EditorPane {
         let open = !self.header_path.borrow().is_empty();
         let can_undo = buf.can_undo();
         let can_redo = buf.can_redo();
-        let show = undo_redo_header_visible(open);
+        let show = undo_redo_header_shown(
+            open,
+            self.md_mode.is_visible(),
+            self.tools_overlay.get(),
+            self.markdown_editor_shown(),
+        );
+        let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible());
+        self.undo_anchor_half.set(anchor);
         let steps = undo_redo_steps(open, self.at_document_floor(), can_undo, can_redo);
         let undo_on = steps.undo;
         let redo_on = steps.redo;
-        let layout = self.undo_sizer.is_visible() != show || self.redo_sizer.is_visible() != show;
+        let layout = self.undo_sizer.is_visible() != (show && !anchor)
+            || self.redo_sizer.is_visible() != (show && !anchor)
+            || self.undo.is_visible() != show;
         self.undo.set_visible(show);
         self.undo.set_sensitive(undo_on);
-        self.undo_sizer.set_visible(show);
+        self.undo_sizer.set_visible(show && !anchor);
         self.redo.set_visible(show);
         self.redo.set_sensitive(redo_on);
-        self.redo_sizer.set_visible(show);
+        self.redo_sizer.set_visible(show && !anchor);
         if layout {
             self.header_row.queue_allocate();
         }
@@ -2222,6 +2284,7 @@ impl EditorPane {
         }
         if self.tools_overlay.get() && mode == MdViewMode::Split {
             self.sync_md_view_buttons();
+            self.sync_tools_header_chrome();
             return;
         }
         if self.tools_overlay.get() && self.covering_split.get() {
@@ -2271,6 +2334,7 @@ impl EditorPane {
         } else if !stack {
             self.restore_scroll_sync();
         }
+        self.sync_tools_header_chrome();
     }
 
     fn sync_md_split_pane_rule(&self) {
@@ -2319,6 +2383,7 @@ impl EditorPane {
         self.sync_index_visible();
         self.sync_md_view_buttons();
         self.sync_md_split_pane_rule();
+        self.sync_tools_header_chrome();
     }
 
     fn restack_covering_split(&self, editor_on_top: bool) {
@@ -2395,6 +2460,7 @@ impl EditorPane {
             self.sync_md_view_buttons();
             self.sync_md_split_pane_rule();
             self.recompute_index_kind();
+            self.sync_tools_header_chrome();
         }
         // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
         // the Split host full-width, so only the header chrome follows Tools.
@@ -2426,6 +2492,7 @@ impl EditorPane {
             self.split_btn.set_sensitive(true);
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
+            self.sync_tools_header_chrome();
             return;
         }
         if open && self.md_view.get() == MdViewMode::Split {
@@ -2440,6 +2507,7 @@ impl EditorPane {
         }
         self.recompute_index_kind();
         self.sync_index_visible();
+        self.sync_tools_header_chrome();
     }
 
     /// Tree-open markdown while Tools is showing: store Split, display Viewer.
@@ -2451,6 +2519,7 @@ impl EditorPane {
         self.covering_split.set(true);
         self.covering_editor_front.set(false);
         self.set_covering_split_view(MdViewMode::Preview);
+        self.sync_tools_header_chrome();
     }
 
     #[must_use]

@@ -53,6 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files Undo and Redo sit at the left of the editor half in Split. Opening Tools on a markdown file hides Versions, and hides Undo and Redo unless Editor is showing.
 - Undoing a Files edit back to the opened document turns Undo off and leaves Redo available. Auto-save does not move that original text.
 - Typing in Files keeps Undo and Redo enabled for the whole keystroke. The clear undo reading at the start of the key is confirmed only after that key finishes, so the buttons no longer turn off before auto-save.
 - Typing the next character in Files no longer disables Undo or Redo before auto-save. The buttons follow the undo stack, which stays available for that keystroke. They disable only when that direction has no step.

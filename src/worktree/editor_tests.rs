@@ -529,7 +529,8 @@ fn undo_redo_header_css_is_34px_named_colors() {
     assert!(EDITOR.contains("can_redo()"));
     let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
     let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
-    assert!(sync_body.contains("undo_redo_header_visible"));
+    assert!(sync_body.contains("undo_redo_header_shown"));
+    assert!(sync_body.contains("undo_redo_anchors_editor_half"));
     assert!(sync_body.contains("undo_redo_steps"));
     assert!(sync_body.contains("self.undo.set_visible(show)"));
     assert!(sync_body.contains("self.redo.set_visible(show)"));
@@ -553,12 +554,35 @@ fn undo_redo_header_css_is_34px_named_colors() {
 
 #[test]
 fn undo_redo_header_stays_visible_and_disables_when_empty() {
-    assert!(undo_redo_header_visible(true));
-    assert!(!undo_redo_header_visible(false));
+    assert!(undo_redo_header_shown(true, false, false, false));
+    assert!(!undo_redo_header_shown(false, false, false, false));
     assert!(!undo_redo_header_sensitive(true, false));
     assert!(undo_redo_header_sensitive(true, true));
     assert!(!undo_redo_header_sensitive(false, true));
     assert!(!undo_redo_header_sensitive(false, false));
+}
+
+#[test]
+fn undo_redo_sits_on_the_editor_half_and_tools_hides_markdown_chrome() {
+    assert!(undo_redo_anchors_editor_half(true));
+    assert!(!undo_redo_anchors_editor_half(false));
+    // Tools on markdown hides Undo/Redo while viewing, and Versions always.
+    assert!(!undo_redo_header_shown(true, true, true, false));
+    assert!(undo_redo_header_shown(true, true, true, true));
+    assert!(undo_redo_header_shown(true, true, false, false));
+    assert!(undo_redo_header_shown(true, false, true, false));
+    assert!(!versions_header_shown(true, true, true));
+    assert!(versions_header_shown(true, true, false));
+    assert!(versions_header_shown(true, false, true));
+    assert!(!versions_header_shown(false, false, false));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("md_split_editor_x(0.0, overlay.width())"));
+    assert!(EDITOR.contains("UNDO_SLOT"));
+    assert!(EDITOR.contains("fn sync_tools_header_chrome"));
+    let pos = EDITOR.find("connect_get_child_position").expect("position");
+    let pos_body = &EDITOR[pos..EDITOR.find("md_mode_motion.connect_enter").expect("enter")];
+    assert!(pos_body.contains("undo_anchor.get()"));
+    assert!(pos_body.contains("file-redo"));
 }
 
 #[test]
