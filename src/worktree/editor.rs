@@ -908,7 +908,7 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1 || pane.peek_file_nav().is_none() {
+                if n_press != 1 || !pane.file_nav_shown() || pane.peek_file_nav().is_none() {
                     return;
                 }
                 pane.nav_back.emit_clicked();
@@ -923,7 +923,8 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1 || pane.peek_file_nav_forward().is_none() {
+                if n_press != 1 || !pane.file_nav_shown() || pane.peek_file_nav_forward().is_none()
+                {
                     return;
                 }
                 pane.nav_forward.emit_clicked();
@@ -1329,7 +1330,7 @@ impl EditorPane {
     }
 
     fn index_chrome_allowed(&self) -> bool {
-        self.md_mode.is_visible() && self.md_view.get() != MdViewMode::Editor
+        index_header_shown(self.md_mode.is_visible(), self.markdown_editor_shown())
     }
 
     fn sync_index_visible(&self) {
@@ -1349,7 +1350,7 @@ impl EditorPane {
         };
         self.md_index.apply_tools_progress(widget, allowed);
         self.preview_slide.set_progress(gutter);
-        let chrome = self.md_mode.is_visible();
+        let chrome = allowed;
         self.index_btn.set_visible(chrome);
         self.index_sizer.set_visible(chrome);
         if self.index_btn.is_active() != self.show_index.get() {
@@ -1432,6 +1433,7 @@ impl EditorPane {
 
     fn sync_tools_header_chrome(&self) {
         self.sync_undo_redo();
+        self.sync_file_nav();
         let open = !self.header_path.borrow().is_empty();
         self.sync_file_versions(open, false);
     }
@@ -1579,7 +1581,7 @@ impl EditorPane {
     }
 
     pub(crate) fn toggle_index(&self) {
-        if !self.md_mode.is_visible() {
+        if !self.index_chrome_allowed() {
             return;
         }
         let next = !self.show_index.get();
@@ -1719,9 +1721,18 @@ impl EditorPane {
         self.sync_file_nav();
     }
 
+    /// Header Back / Forward. False in markdown Editor, so shortcuts no-op.
+    #[must_use]
+    pub(crate) fn file_nav_shown(&self) -> bool {
+        file_nav_chrome_shown(
+            !self.header_path.borrow().is_empty(),
+            self.markdown_editor_shown(),
+        )
+    }
+
     fn sync_file_nav(&self) {
         let header = !self.header_path.borrow().is_empty();
-        let show = file_nav_chrome_shown(header);
+        let show = self.file_nav_shown();
         let hist = self.file_nav.borrow();
         let back_on = file_nav_direction_sensitive(header, !hist.back.is_empty());
         let forward_on = file_nav_direction_sensitive(header, !hist.forward.is_empty());

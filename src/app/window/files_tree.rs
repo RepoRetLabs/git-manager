@@ -1440,7 +1440,7 @@ pub(crate) fn request_file_nav_back(reload: &HistoryReload) {
     if reload.changes.tab.get() != workdir::RepoTab::Repository {
         return;
     }
-    if reload.editor.peek_file_nav().is_none() {
+    if !reload.editor.file_nav_shown() || reload.editor.peek_file_nav().is_none() {
         return;
     }
     request_leave_editor(reload, PendingLeave::FileNavBack);
@@ -1450,7 +1450,7 @@ pub(crate) fn request_file_nav_forward(reload: &HistoryReload) {
     if reload.changes.tab.get() != workdir::RepoTab::Repository {
         return;
     }
-    if reload.editor.peek_file_nav_forward().is_none() {
+    if !reload.editor.file_nav_shown() || reload.editor.peek_file_nav_forward().is_none() {
         return;
     }
     request_leave_editor(reload, PendingLeave::FileNavForward);

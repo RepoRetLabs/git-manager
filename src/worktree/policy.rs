@@ -113,9 +113,16 @@ pub fn file_nav_clear(hist: &mut FileNavHistory) {
 }
 
 /// Back and Forward stay in the header while a file is open.
+/// Markdown Editor hides them.
 #[must_use]
-pub fn file_nav_chrome_shown(header_open: bool) -> bool {
-    header_open
+pub fn file_nav_chrome_shown(header_open: bool, editor_mode: bool) -> bool {
+    header_open && !editor_mode
+}
+
+/// Heading Index stays for markdown Viewer and Split. Editor hides it.
+#[must_use]
+pub fn index_header_shown(markdown: bool, editor_mode: bool) -> bool {
+    markdown && !editor_mode
 }
 
 /// Inactive when that direction has no file.

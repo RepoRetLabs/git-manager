@@ -53,6 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Markdown Editor hides Index, Back, and Forward. Ctrl+I, Alt+Left, and Alt+Right do nothing in that mode. Viewer and Split keep them.
 - Files Back and Forward stay in the header while a file is open and sit as one joined pair, rounded on the outer ends. Each is inactive when that direction has no file. Inactive Back, Forward, Undo, and Redo keep a readable icon. Forward returns along markdown-link hops after Back. Opening a different file clears Forward.
 - Opening Tools on markdown Split keeps Preview in place and tucks the Editor behind it. Preview does not grow to full width under the Tools overlay. A prior Editor visit no longer leaves the editor painted on top. Closing Tools keeps Undo and Redo off the Index slot until they sit on the editor half.
 - Markdown Preview hides Undo, Redo, and Versions. Split and Editor show them again. Shortcuts follow the buttons.
