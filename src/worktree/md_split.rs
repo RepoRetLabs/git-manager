@@ -20,10 +20,10 @@ pub(crate) fn md_open_covers_as_preview(tools_overlay: bool) -> bool {
     tools_overlay
 }
 
-/// A file keeps the mode the user left it in. A new file uses the last choice.
+/// Every markdown file uses this one mode. A path does not get its own.
 #[must_use]
-pub(crate) fn md_view_persisted(stored: Option<MdViewMode>, session: MdViewMode) -> MdViewMode {
-    stored.unwrap_or(session)
+pub(crate) fn md_view_shared(chosen: MdViewMode) -> MdViewMode {
+    chosen
 }
 
 /// Preview and Editor keep both panes mapped at full width so scroll can follow.

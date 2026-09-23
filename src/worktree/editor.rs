@@ -160,10 +160,8 @@ pub(crate) struct EditorPane {
     split_btn: gtk::ToggleButton,
     editor_btn: gtk::ToggleButton,
     md_view: Rc<Cell<MdViewMode>>,
-    /// Last mode chosen with the header buttons. New markdown files use this.
+    /// One view mode for every markdown file. Split until the user picks another.
     md_view_session: Rc<Cell<MdViewMode>>,
-    /// Mode left on each markdown path during this repository session.
-    md_view_by_file: Rc<RefCell<HashMap<PathBuf, MdViewMode>>>,
     tools_overlay: Rc<Cell<bool>>,
     md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
@@ -864,7 +862,6 @@ impl EditorPane {
             editor_btn,
             md_view: Rc::new(Cell::new(MdViewMode::Split)),
             md_view_session: Rc::new(Cell::new(MdViewMode::Split)),
-            md_view_by_file: Rc::new(RefCell::new(HashMap::new())),
             tools_overlay: Rc::new(Cell::new(false)),
             md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
@@ -1735,28 +1732,16 @@ impl EditorPane {
 
     pub(crate) fn clear_file_nav(&self) {
         file_nav_clear(&mut self.file_nav.borrow_mut());
-        self.md_view_by_file.borrow_mut().clear();
-        self.md_view_session.set(MdViewMode::Split);
         self.sync_file_nav();
     }
 
-    /// Header button choice. Sticks to this file and becomes the mode for a new file.
+    /// Header button choice. Every markdown file opens in this mode.
     fn remember_md_view(&self, mode: MdViewMode) {
-        self.md_view_session.set(mode);
-        if !self.md_mode.is_visible() {
-            return;
-        }
-        let Some(rel) = self.current_rel.borrow().clone() else {
-            return;
-        };
-        self.md_view_by_file.borrow_mut().insert(rel, mode);
+        self.md_view_session.set(md_view_shared(mode));
     }
 
-    fn md_view_for_path(&self, rel: &Path) -> MdViewMode {
-        md_view_persisted(
-            self.md_view_by_file.borrow().get(rel).copied(),
-            self.md_view_session.get(),
-        )
+    fn md_view_for_markdown(&self) -> MdViewMode {
+        md_view_shared(self.md_view_session.get())
     }
 
     /// Header Back / Forward. Shown while the Preview pane is on screen.
@@ -2340,10 +2325,7 @@ impl EditorPane {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.set_md_mode_chrome(true);
             self.pages.set_visible_child_name("work");
-            let mode = self.md_view_for_path(rel);
-            self.md_view_by_file
-                .borrow_mut()
-                .insert(rel.to_path_buf(), mode);
+            let mode = self.md_view_for_markdown();
             if md_open_covers_as_preview(self.tools_overlay.get()) && mode == MdViewMode::Split {
                 self.apply_markdown_tools_preview();
             } else {

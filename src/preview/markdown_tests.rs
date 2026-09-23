@@ -1203,7 +1203,8 @@ fn t52_markdown_view_modes_are_icons_split_default() {
     assert!(body.contains("MdViewMode::Split"));
     assert!(body.contains("md_open_covers_as_preview"));
     assert!(body.contains("apply_markdown_tools_preview"));
-    assert!(body.contains("md_view_for_path"));
+    assert!(body.contains("md_view_for_markdown"));
+    assert!(!body.contains("md_view_by_file"));
     assert!(body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(body.contains("set_md_view(MdViewMode::Editor)"));
     assert!(EDITOR.contains("fn remember_md_view"));
@@ -2167,7 +2168,7 @@ fn t10_buffer_changed_rebuilds_preview_when_visible() {
         .find("fn schedule_markdown_preview_rebuild")
         .expect("sched")];
     assert!(show_body.contains("set_md_view(MdViewMode::Split)"));
-    assert!(show_body.contains("md_view_for_path"));
+    assert!(show_body.contains("md_view_for_markdown"));
     assert!(show_body.contains("preview_visible()"));
     assert!(show_body.contains("rebuild_markdown_preview()"));
 }
