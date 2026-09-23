@@ -337,6 +337,47 @@ fn file_actions_shown_only_when_editable_and_dirty() {
 }
 
 #[test]
+fn autosave_due_only_at_or_after_quiet_period() {
+    use std::time::Duration;
+    assert!(!autosave_due(Duration::from_millis(0)));
+    assert!(!autosave_due(Duration::from_millis(599)));
+    assert!(autosave_due(Duration::from_millis(600)));
+    assert!(autosave_due(Duration::from_millis(601)));
+}
+
+#[test]
+fn autosave_due_postponed_by_newer_edit() {
+    use std::time::Duration;
+    // An older quiet period would be due; the latest edit is only 100ms ago.
+    assert!(!autosave_due(Duration::from_millis(100)));
+}
+
+#[test]
+fn autosave_skips_identical_bytes_only() {
+    assert!(autosave_skips_identical("alpha", "alpha"));
+    assert!(!autosave_skips_identical("alpha", "beta"));
+}
+
+#[test]
+fn undo_retained_across_save_and_switch_until_commit() {
+    // Saved, not in the commit.
+    assert!(undo_retained(true, false, false));
+    // Switched away, not in the commit.
+    assert!(undo_retained(false, true, false));
+    assert!(undo_retained(true, true, false));
+    assert!(!undo_retained(false, false, true));
+    assert!(!undo_retained(true, true, true));
+}
+
+#[test]
+fn files_uncommitted_class_is_not_success_or_accent() {
+    let class = files_uncommitted_class();
+    assert_eq!(class, "files-uncommitted");
+    assert!(!class.contains("success"));
+    assert!(!class.contains("accent"));
+}
+
+#[test]
 fn file_versions_sensitive_only_for_real_files() {
     assert!(file_versions_sensitive(true, false));
     assert!(!file_versions_sensitive(false, false));

@@ -1,6 +1,7 @@
-//! GTK-free editor policy: dirty, leave, find/replace in strings, markdown-link Back.
+//! GTK-free editor policy: dirty, leave, find/replace in strings, markdown-link Back, auto-save.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[allow(dead_code)]
 pub fn file_uses_diff_tags() -> bool {
@@ -82,6 +83,40 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
 #[must_use]
 pub fn file_actions_shown(editable: bool, dirty: bool) -> bool {
     editable && dirty
+}
+
+/// Quiet period after the latest edit before an auto-save is due. Does not write.
+const AUTOSAVE_QUIET: Duration = Duration::from_millis(600);
+
+/// True when time since the latest edit has reached [`AUTOSAVE_QUIET`].
+/// A newer edit is a smaller elapsed, so it postpones the write.
+#[must_use]
+#[allow(dead_code)]
+pub fn autosave_due(elapsed_since_latest_edit: Duration) -> bool {
+    elapsed_since_latest_edit >= AUTOSAVE_QUIET
+}
+
+/// True when the buffer matches the last successful write, so no disk write is needed.
+#[must_use]
+#[allow(dead_code)]
+pub fn autosave_skips_identical(last_written: &str, current: &str) -> bool {
+    last_written == current
+}
+
+/// Undo stays unless that path was in the successful commit.
+/// `saved` and `switched_away` are ignored: saving and switching files do not drop the stack.
+#[must_use]
+#[allow(dead_code)]
+pub fn undo_retained(saved: bool, switched_away: bool, path_in_successful_commit: bool) -> bool {
+    let _ = (saved, switched_away);
+    !path_in_successful_commit
+}
+
+/// Files-tree class for a path not in HEAD. Not a success class and not an accent class.
+#[must_use]
+#[allow(dead_code)]
+pub fn files_uncommitted_class() -> &'static str {
+    "files-uncommitted"
 }
 
 /// Versions is live only for a real file, not a folder or empty/binary page.
