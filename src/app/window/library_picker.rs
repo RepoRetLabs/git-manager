@@ -2011,10 +2011,10 @@ fn open_github_catalog_browser(reload: &HistoryReload, slug: &str) {
     }
 }
 
-/// Open Repository row path: home-relative, with no `~` or `.` (`code/git-manager`).
+/// Open Repository row path: `$HOME` written as `.` (`./code/git-manager`).
 fn library_repo_subtitle(path: &Path) -> String {
     let home = std::env::var_os("HOME");
-    crate::workdir::home_rest_path(path, home.as_deref().map(Path::new))
+    crate::workdir::home_dot_path(path, home.as_deref().map(Path::new))
 }
 
 pub(crate) fn library_worktree_row(

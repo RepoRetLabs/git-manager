@@ -1673,23 +1673,6 @@ pub fn home_relative_path(abs: &Path, home: Option<&Path>) -> String {
     abs.display().to_string()
 }
 
-/// Path under `$HOME` with no `~` or `.` prefix (`code/git-manager`).
-///
-/// Home itself is empty. A path outside home stays absolute.
-#[must_use]
-pub fn home_rest_path(abs: &Path, home: Option<&Path>) -> String {
-    if let Some(home) = home {
-        if let Ok(rest) = abs.strip_prefix(home) {
-            let rest = rest.display().to_string();
-            if rest.is_empty() {
-                return String::new();
-            }
-            return rest;
-        }
-    }
-    abs.display().to_string()
-}
-
 /// Absolute path with `$HOME` written as `.` (`./code/git-manager/README.md`).
 #[must_use]
 pub fn home_dot_path(abs: &Path, home: Option<&Path>) -> String {
