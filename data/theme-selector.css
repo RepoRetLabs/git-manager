@@ -911,39 +911,32 @@ list.repo-tree.files-drop-insert-end {
   min-height: 38px;
 }
 
-.file-nav-back-sizer {
-  min-width: 38px;
-  min-height: 38px;
-}
-
-button.flat.circular.file-nav-back {
-  min-width: 34px;
-  min-height: 34px;
-  padding: 0;
-  background-color: alpha(@theme_fg_color, 0.08);
-}
-
+.file-nav-back-sizer,
 .file-nav-forward-sizer {
-  min-width: 38px;
-  min-height: 38px;
+  min-width: 34px;
+  min-height: 34px;
 }
 
-button.flat.circular.file-nav-forward {
+
+
+button.flat.file-nav-back,
+button.flat.file-nav-forward {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
+  border-radius: 0;
 }
 
-button.flat.circular.file-nav-back:disabled,
-button.flat.circular.file-nav-forward:disabled {
-  color: alpha(@theme_fg_color, 0.35);
-  background-color: alpha(@theme_fg_color, 0.05);
+button.flat.file-nav-back {
+  border-top-left-radius: 17px;
+  border-bottom-left-radius: 17px;
 }
 
-button.flat.circular.file-nav-back:disabled > image,
-button.flat.circular.file-nav-forward:disabled > image {
-  opacity: 0.45;
+button.flat.file-nav-forward {
+  border-top-right-radius: 17px;
+  border-bottom-right-radius: 17px;
+  box-shadow: inset 1px 0 0 alpha(@theme_fg_color, 0.16);
 }
 
 .file-undo-sizer,
@@ -961,14 +954,18 @@ button.flat.circular.file-redo {
 }
 
 button.flat.circular.file-undo:disabled,
-button.flat.circular.file-redo:disabled {
-  color: alpha(@theme_fg_color, 0.35);
-  background-color: alpha(@theme_fg_color, 0.05);
+button.flat.circular.file-redo:disabled,
+button.flat.file-nav-back:disabled,
+button.flat.file-nav-forward:disabled {
+  color: alpha(@theme_fg_color, 0.72);
+  background-color: alpha(@theme_fg_color, 0.08);
 }
 
 button.flat.circular.file-undo:disabled > image,
-button.flat.circular.file-redo:disabled > image {
-  opacity: 0.45;
+button.flat.circular.file-redo:disabled > image,
+button.flat.file-nav-back:disabled > image,
+button.flat.file-nav-forward:disabled > image {
+  opacity: 1;
 }
 
 button.flat.circular.md-index-toggle {

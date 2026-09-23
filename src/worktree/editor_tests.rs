@@ -583,7 +583,9 @@ fn undo_redo_header_css_is_34px_named_colors() {
     assert!(!sync_body.contains("set_visible(can_redo)"));
     assert!(CSS.contains("button.flat.circular.file-undo:disabled"));
     assert!(CSS.contains("button.flat.circular.file-redo:disabled"));
-    assert!(CSS.contains("opacity: 0.45"));
+    assert!(CSS.contains("color: alpha(@theme_fg_color, 0.72)"));
+    assert!(EDITOR.contains("nav_back.remove_css_class(\"circular\")"));
+    assert!(EDITOR.contains("nav_forward.remove_css_class(\"circular\")"));
     const MAIN: &str = include_str!("../main.rs");
     assert!(MAIN.contains("win.undo"));
     assert!(MAIN.contains("\"<Control>z\""));

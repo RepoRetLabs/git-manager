@@ -322,12 +322,14 @@ impl EditorPane {
             "Back",
         );
         nav_back.add_css_class("file-nav-back");
+        nav_back.remove_css_class("circular");
         let nav_forward = header_icon_button(
             "go-next-symbolic",
             &chrome::tooltip_with_shortcut("Forward", "<Alt>Right"),
             "Forward",
         );
         nav_forward.add_css_class("file-nav-forward");
+        nav_forward.remove_css_class("circular");
         let nav_back_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         nav_back_sizer.add_css_class("file-nav-back-sizer");
         nav_back_sizer.set_valign(gtk::Align::Center);
@@ -335,6 +337,7 @@ impl EditorPane {
         let nav_forward_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         nav_forward_sizer.add_css_class("file-nav-forward-sizer");
         nav_forward_sizer.set_valign(gtk::Align::Center);
+        nav_forward_sizer.set_margin_end(6);
         nav_forward_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
         header_bar.prepend(&redo_sizer);
