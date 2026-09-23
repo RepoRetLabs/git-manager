@@ -6,6 +6,19 @@ use super::*;
 use crate::git::{ConflictFile, SidebarMode, StatusEntry, StatusKind, StatusSide};
 
 #[test]
+fn open_repository_button_label_is_name_or_prompt() {
+    assert_eq!(open_repository_button_label(None), "Open Repository");
+    assert_eq!(
+        open_repository_button_label(Some(std::path::Path::new("/home/stubb/code/git-manager"))),
+        "git-manager"
+    );
+    assert_eq!(
+        open_repository_button_label(Some(std::path::Path::new("git-manager"))),
+        "git-manager"
+    );
+}
+
+#[test]
 fn picker_height_cap_prefers_room_when_tighter_than_90() {
     assert_eq!(picker_height_cap(640, 50), 574);
 }

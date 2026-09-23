@@ -27,7 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- The Files header path label stays `./<rel>`. Hovering it shows that file under the repository opened with Ctrl+O / Open Repository, with `$HOME` written as `.` (`./code/git-manager/README.md`). The HeaderBar Open Repository button tooltip uses that same form for the open repository, or for the projects folder when none is open (`./code/git-manager`). The button label stays `~/…`.
+- The Files header path label stays `./<rel>`. Hovering it shows that file under the repository opened with Ctrl+O / Open Repository, with `$HOME` written as `.` (`./code/git-manager/README.md`). The HeaderBar Open Repository button reads **Open Repository** until a repository is open, then that repository's name (`git-manager`). Its tooltip uses the same `.` form for the open repository, or for the projects folder when none is open (`./code/git-manager`).
 - Files tree names that are not in HEAD use the warning color (edited, staged, or new). Folders are not tinted. That color does not mean unpublished to GitHub.
 - Files editor auto-saves the open worktree file after a quiet moment, and flushes on leave, Ctrl+S, commit confirm, and Close Repository. The header Save icon stays hidden while you type. The header Discard button and the Save / Discard / Cancel leave dialog are gone. The file is saved locally and still needs Stage and Commit. Undo still works after the write.
 - Files **Undo** and **Redo** (header buttons, Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y) keep a separate undo stack per open path. Switching files does not clear it. A successful commit clears the stack only for paths in that commit. Close Repository clears every retained stack.

@@ -994,7 +994,10 @@ fn file_path_tooltip_wires_files_header() {
             .find("fn open_repository_tooltip")
             .expect("open_repository_tooltip")];
     assert!(button_body.contains("open_repository_tooltip"));
+    assert!(button_body.contains("open_repository_button_label"));
     assert!(!button_body.contains(".display().to_string()"));
+    assert!(!button_body.contains("display_path"));
+    assert!(!button_body.contains("Select a repository"));
 }
 
 #[test]

@@ -522,35 +522,47 @@ pub(crate) fn sync_path_done_dot(reload: &HistoryReload) {
         .set_max_width_chars(path_label_max_width_chars(&reload.path_label, max_px));
 }
 
+/// Header label when no repository is open.
+pub(crate) const OPEN_REPOSITORY_LABEL: &str = "Open Repository";
+
+/// Header button text. The open repository's name, or [`OPEN_REPOSITORY_LABEL`].
+#[must_use]
+pub(crate) fn open_repository_button_label(worktree: Option<&std::path::Path>) -> String {
+    match worktree {
+        Some(path) => recents::basename_label(path),
+        None => OPEN_REPOSITORY_LABEL.to_string(),
+    }
+}
+
 pub(crate) fn update_path_button(reload: &HistoryReload) {
     sync_path_button_hint(reload);
     sync_path_done_dot(reload);
     if let Some(worktree) = reload.opened_repo.borrow().as_ref() {
         reload
             .path_label
-            .set_label(&recents::display_path(worktree));
+            .set_label(&open_repository_button_label(Some(worktree)));
         reload.path_label.remove_css_class("dim-label");
         let tip = open_repository_tooltip(worktree);
         reload.path_label.set_tooltip_text(Some(&tip));
         reload.path_button.set_tooltip_text(Some(&tip));
         return;
     }
+    reload
+        .path_label
+        .set_label(&open_repository_button_label(None));
+    reload.path_label.remove_css_class("dim-label");
     if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
-        reload.path_label.set_label(&recents::display_path(&grant));
-        reload.path_label.remove_css_class("dim-label");
         let tip = open_repository_tooltip(&grant);
         reload.path_label.set_tooltip_text(Some(&tip));
         reload.path_button.set_tooltip_text(Some(&tip));
         return;
     }
-    reload.path_label.set_label("Select a repository");
-    reload.path_label.add_css_class("dim-label");
     reload
         .path_label
-        .set_tooltip_text(Some("Select a repository"));
+        .set_tooltip_text(Some(OPEN_REPOSITORY_LABEL));
     reload
         .path_button
-        .set_tooltip_text(Some("Select a repository"));
+        .set_tooltip_text(Some(OPEN_REPOSITORY_LABEL));
 }
 
 /// Header path tooltip: `$HOME` written as `.` (`./code/git-manager`).
