@@ -152,6 +152,41 @@ pub enum UndoFlagApply {
     ConfirmLater,
 }
 
+/// Header Undo / Redo for one settled reading.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UndoRedoSteps {
+    pub undo: bool,
+    pub redo: bool,
+}
+
+/// Manual undo back to the opened document turns Undo off and leaves Redo on.
+/// `at_floor` is the opened text, not the auto-save baseline. Retyping that
+/// same text (no redo step) still allows Undo.
+#[must_use]
+pub fn undo_redo_steps(
+    header_open: bool,
+    at_floor: bool,
+    can_undo: bool,
+    can_redo: bool,
+) -> UndoRedoSteps {
+    if !header_open {
+        return UndoRedoSteps {
+            undo: false,
+            redo: false,
+        };
+    }
+    if at_floor && can_redo {
+        return UndoRedoSteps {
+            undo: false,
+            redo: undo_redo_header_sensitive(true, true),
+        };
+    }
+    UndoRedoSteps {
+        undo: undo_redo_header_sensitive(true, can_undo),
+        redo: undo_redo_header_sensitive(true, can_redo),
+    }
+}
+
 /// `end-user-action` still sees both flags clear. The `can-undo` notify that
 /// follows is the settled pair. A both-clear notify may be the start of the
 /// next keystroke, so it must not disable the buttons until idle.

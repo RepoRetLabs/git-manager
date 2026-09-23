@@ -54,6 +54,8 @@ const SCROLL_FRAME: Duration = Duration::from_millis(16);
 /// One path's undo stack. The load text is the undo floor; `original` is the dirty baseline.
 struct FileUndo {
     buf: sourceview5::Buffer,
+    /// Text from the irreversible load. Auto-save does not move this.
+    floor: String,
     original: String,
     /// Mtime stamped at first load and after each successful write. `None` skips the clobber guard.
     mtime: Option<SystemTime>,
@@ -108,6 +110,8 @@ pub(crate) struct EditorPane {
     on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>>,
     /// One idle confirm for a both-clear undo reading. Shared by every clone.
     undo_settle_armed: Rc<Cell<bool>>,
+    /// True while `undo()` / `redo()` is applying. `changed` then sees stale flags.
+    history_applying: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
     pub(crate) redo: gtk::Button,
     undo_sizer: gtk::Box,
@@ -728,6 +732,7 @@ impl EditorPane {
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
         let undo_settle_armed = Rc::new(Cell::new(false));
+        let history_applying = Rc::new(Cell::new(false));
         let undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let header_path = Rc::new(RefCell::new(String::new()));
@@ -763,6 +768,7 @@ impl EditorPane {
             on_dirty,
             on_undo,
             undo_settle_armed,
+            history_applying,
             undo,
             redo,
             undo_sizer,
@@ -1620,18 +1626,22 @@ impl EditorPane {
     }
 
     pub(crate) fn edit_undo(&self) {
+        self.history_applying.set(true);
         let buf = self.live();
         if buf.can_undo() {
             buf.undo();
         }
+        self.history_applying.set(false);
         self.sync_undo_redo();
     }
 
     pub(crate) fn edit_redo(&self) {
+        self.history_applying.set(true);
         let buf = self.live();
         if buf.can_redo() {
             buf.redo();
         }
+        self.history_applying.set(false);
         self.sync_undo_redo();
     }
 
@@ -1891,8 +1901,28 @@ impl EditorPane {
         }
     }
 
+    /// Opened document text. Not the auto-save baseline.
+    fn at_document_floor(&self) -> bool {
+        let Some(rel) = self.current_rel.borrow().clone() else {
+            return false;
+        };
+        let Some(floor) = self
+            .undo_files
+            .borrow()
+            .get(&rel)
+            .map(|entry| entry.floor.clone())
+        else {
+            return false;
+        };
+        self.buffer_text() == floor
+    }
+
     /// Ignore the mid-keystroke clear. The settled pair arrives on `can-undo`.
+    /// `undo()` / `redo()` also emit `changed` before the flags move.
     fn sync_undo_from_change(&self) {
+        if self.history_applying.get() {
+            return;
+        }
         let buf = self.live();
         if undo_redo_reading_settled(true, buf.can_undo(), buf.can_redo()) {
             self.sync_undo_redo();
@@ -1929,8 +1959,9 @@ impl EditorPane {
         let can_undo = buf.can_undo();
         let can_redo = buf.can_redo();
         let show = undo_redo_header_visible(open);
-        let undo_on = undo_redo_header_sensitive(open, can_undo);
-        let redo_on = undo_redo_header_sensitive(open, can_redo);
+        let steps = undo_redo_steps(open, self.at_document_floor(), can_undo, can_redo);
+        let undo_on = steps.undo;
+        let redo_on = steps.redo;
         let layout = self.undo_sizer.is_visible() != show || self.redo_sizer.is_visible() != show;
         self.undo.set_visible(show);
         self.undo.set_sensitive(undo_on);
@@ -1942,7 +1973,7 @@ impl EditorPane {
             self.header_row.queue_allocate();
         }
         if let Some(hook) = self.on_undo.borrow().clone() {
-            hook(can_undo, can_redo);
+            hook(undo_on, redo_on);
         }
     }
 
@@ -2521,23 +2552,32 @@ impl EditorPane {
         let buf = sourceview5::Buffer::builder().enable_undo(true).build();
         theme::bind_sourceview_scheme(&buf);
         buf.set_language(language);
-        let original = text.to_string();
         self.undo_files.borrow_mut().insert(
             rel.to_path_buf(),
             FileUndo {
                 buf: buf.clone(),
-                original: original.clone(),
+                floor: String::new(),
+                original: String::new(),
                 mtime: None,
             },
         );
         self.view.set_buffer(Some(&buf));
         self.buf.install(&buf);
         self.rebuild_search_context(&buf);
-        self.original.replace(Some(original));
         self.watch_file_buffer(&buf);
         buf.begin_irreversible_action();
         buf.set_text(text);
         buf.end_irreversible_action();
+        let loaded = {
+            let start = buf.start_iter();
+            let end = buf.end_iter();
+            buf.text(&start, &end, true).to_string()
+        };
+        if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
+            entry.floor.clone_from(&loaded);
+            entry.original.clone_from(&loaded);
+        }
+        self.original.replace(Some(loaded));
     }
 
     fn watch_file_buffer(&self, buf: &sourceview5::Buffer) {

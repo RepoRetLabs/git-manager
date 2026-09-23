@@ -530,7 +530,7 @@ fn undo_redo_header_css_is_34px_named_colors() {
     let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
     let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
     assert!(sync_body.contains("undo_redo_header_visible"));
-    assert!(sync_body.contains("undo_redo_header_sensitive"));
+    assert!(sync_body.contains("undo_redo_steps"));
     assert!(sync_body.contains("self.undo.set_visible(show)"));
     assert!(sync_body.contains("self.redo.set_visible(show)"));
     assert!(!sync_body.contains("set_visible(can_undo)"));
@@ -600,6 +600,49 @@ fn undo_redo_stays_enabled_through_the_keystroke_before_autosave() {
     let arm_body = &EDITOR[arm..EDITOR.find("/// Undo and Redo stay").expect("sync")];
     assert!(arm_body.contains("idle_add_local_once"));
     assert!(arm_body.contains("pane.sync_undo_redo()"));
+}
+
+#[test]
+fn undo_back_to_the_opened_document_offers_redo_not_undo() {
+    let back = undo_redo_steps(true, true, false, true);
+    assert!(!back.undo);
+    assert!(back.redo);
+    // GTK may still report an undo step at that text. Redo is the manual return.
+    let stale = undo_redo_steps(true, true, true, true);
+    assert!(!stale.undo);
+    assert!(stale.redo);
+    // Retyping the opened text has no redo step, so Undo stays.
+    let retyped = undo_redo_steps(true, true, true, false);
+    assert!(retyped.undo);
+    assert!(!retyped.redo);
+    let fresh = undo_redo_steps(true, true, false, false);
+    assert!(!fresh.undo);
+    assert!(!fresh.redo);
+    let mid = undo_redo_steps(true, false, true, true);
+    assert!(mid.undo);
+    assert!(mid.redo);
+    let closed = undo_redo_steps(false, true, true, true);
+    assert!(!closed.undo);
+    assert!(!closed.redo);
+    const EDITOR: &str = include_str!("editor.rs");
+    let saved = EDITOR.find("fn mark_saved").expect("mark_saved");
+    let saved_body = &EDITOR[saved..EDITOR[saved..].find("fn saved_text").expect("next") + saved];
+    assert!(!saved_body.contains("floor"));
+    let load = EDITOR.find("fn load_file_buffer").expect("load");
+    let load_body =
+        &EDITOR[load..EDITOR[load..].find("fn watch_file_buffer").expect("watch") + load];
+    assert!(load_body.contains("entry.floor.clone_from(&loaded)"));
+    assert!(load_body.contains("begin_irreversible_action"));
+    let undo = EDITOR.find("pub(crate) fn edit_undo").expect("undo");
+    let undo_body = &EDITOR[undo..EDITOR[undo..]
+        .find("pub(crate) fn edit_redo")
+        .expect("redo")
+        + undo];
+    assert!(undo_body.contains("history_applying.set(true)"));
+    assert!(undo_body.contains("history_applying.set(false)"));
+    let from = EDITOR.find("fn sync_undo_from_change").expect("change");
+    let from_body = &EDITOR[from..EDITOR.find("fn on_undo_flag_notify").expect("notify")];
+    assert!(from_body.contains("if self.history_applying.get()"));
 }
 
 #[test]
