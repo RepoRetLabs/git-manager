@@ -374,6 +374,8 @@ fn autosave_mtime_mismatch_skips_the_write() {
         stored,
         stored + Duration::from_secs(1)
     ));
+    assert!(!autosave_refuses_stale_disk("alpha\n", "alpha\n"));
+    assert!(autosave_refuses_stale_disk("alpha\n", "beta\n"));
     const EDITOR: &str = include_str!("editor.rs");
     let watch = EDITOR.find("fn watch_file_buffer").expect("watch");
     let watch_body = &EDITOR[watch
@@ -415,6 +417,7 @@ fn autosave_mtime_mismatch_skips_the_write() {
     let mtime_at = save_body.find("autosave_mtime_matches").expect("mtime");
     let skip_at = save_body.find("autosave_skips_identical").expect("skip");
     assert!(skip_at < mtime_at && mtime_at < write_at);
+    assert!(save_body.contains("autosave_refuses_stale_disk"));
     assert!(save_body.contains("changed on disk"));
     assert!(save_body.contains("mark_saved"));
     let confirm = WINDOW

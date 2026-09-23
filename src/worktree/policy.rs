@@ -109,6 +109,13 @@ pub fn autosave_mtime_matches(stored: SystemTime, current: SystemTime) -> bool {
     stored == current
 }
 
+/// A moved mtime is an outside edit only when the bytes differ from the last write.
+/// The same bytes are a stale stamp (this app's own save, or a timestamp touch).
+#[must_use]
+pub fn autosave_refuses_stale_disk(last_written: &str, disk: &str) -> bool {
+    last_written != disk
+}
+
 /// Undo stays unless that path was in the successful commit.
 /// `saved` and `switched_away` are ignored: saving and switching files do not drop the stack.
 #[must_use]

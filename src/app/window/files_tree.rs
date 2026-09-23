@@ -910,11 +910,23 @@ pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
     };
     if let Some(stored) = reload.editor.stored_mtime() {
         let current = editor_disk_mtime(&repo, &rel);
-        if !current.is_some_and(|disk| editor::autosave_mtime_matches(stored, disk)) {
-            reload.overlay.add_toast(adw::Toast::new(
-                "This file changed on disk and was not saved.",
-            ));
-            return false;
+        let mtime_ok = current.is_some_and(|disk| editor::autosave_mtime_matches(stored, disk));
+        if !mtime_ok {
+            let saved = reload.editor.saved_text().unwrap_or_default();
+            let disk_text = workdir::load_file(&repo, &rel)
+                .ok()
+                .and_then(|file| file.text);
+            let outside =
+                disk_text.is_none_or(|disk| editor::autosave_refuses_stale_disk(&saved, &disk));
+            if outside {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "This file changed on disk and was not saved.",
+                ));
+                return false;
+            }
+            if let Some(mtime) = current {
+                reload.editor.set_file_mtime(mtime, true);
+            }
         }
     }
     match workdir::write_file(&repo, &rel, &text) {
