@@ -1573,7 +1573,7 @@ pub fn file_display_path(workdir: &Path, rel: &Path) -> Result<String, WorkdirEr
 
 /// Files header tooltip: the repository opened with Ctrl+O, plus `rel`.
 ///
-/// `$HOME` is written as `~` (`~/code/git-manager/README.md`). The on-screen
+/// `$HOME` is written as `.` (`./code/git-manager/README.md`). The on-screen
 /// label stays [`file_display_path`] (`./<rel>`). The string follows the
 /// selected folder.
 pub fn file_path_tooltip(
@@ -1588,7 +1588,7 @@ pub fn file_path_tooltip(
             abs.push(name);
         }
     }
-    Ok(home_relative_path(&abs, home))
+    Ok(home_dot_path(&abs, home))
 }
 
 /// Kind shown on the Files Properties sheet.
@@ -1668,6 +1668,24 @@ pub fn home_relative_path(abs: &Path, home: Option<&Path>) -> String {
         }
         if let Ok(rest) = abs.strip_prefix(home) {
             return format!("~/{}", rest.display());
+        }
+    }
+    abs.display().to_string()
+}
+
+/// Absolute path with `$HOME` written as `.` (`./code/git-manager/README.md`).
+#[must_use]
+pub fn home_dot_path(abs: &Path, home: Option<&Path>) -> String {
+    if let Some(home) = home {
+        if abs == home {
+            return ".".to_string();
+        }
+        if let Ok(rest) = abs.strip_prefix(home) {
+            let rest = rest.display().to_string();
+            if rest.is_empty() {
+                return ".".to_string();
+            }
+            return format!("./{rest}");
         }
     }
     abs.display().to_string()

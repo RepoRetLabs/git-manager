@@ -530,7 +530,7 @@ pub(crate) fn update_path_button(reload: &HistoryReload) {
             .path_label
             .set_label(&recents::display_path(worktree));
         reload.path_label.remove_css_class("dim-label");
-        let tip = worktree.display().to_string();
+        let tip = open_repository_tooltip(worktree);
         reload.path_label.set_tooltip_text(Some(&tip));
         reload.path_button.set_tooltip_text(Some(&tip));
         return;
@@ -538,7 +538,7 @@ pub(crate) fn update_path_button(reload: &HistoryReload) {
     if let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) {
         reload.path_label.set_label(&recents::display_path(&grant));
         reload.path_label.remove_css_class("dim-label");
-        let tip = grant.display().to_string();
+        let tip = open_repository_tooltip(&grant);
         reload.path_label.set_tooltip_text(Some(&tip));
         reload.path_button.set_tooltip_text(Some(&tip));
         return;
@@ -551,6 +551,12 @@ pub(crate) fn update_path_button(reload: &HistoryReload) {
     reload
         .path_button
         .set_tooltip_text(Some("Select a repository"));
+}
+
+/// Header path tooltip: `$HOME` written as `.` (`./code/git-manager`).
+fn open_repository_tooltip(path: &std::path::Path) -> String {
+    let home = std::env::var_os("HOME");
+    crate::workdir::home_dot_path(path, home.as_deref().map(std::path::Path::new))
 }
 
 /// Pulse only on the empty canvas of an active window, with the list closed.

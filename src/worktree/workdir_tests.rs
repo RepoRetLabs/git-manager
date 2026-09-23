@@ -912,19 +912,24 @@ fn file_path_tooltip_is_home_through_open_repo() {
     let repo = Path::new("/home/stubb/code/git-manager");
     assert_eq!(
         file_path_tooltip(repo, Path::new("README.md"), Some(home)).expect("readme"),
-        "~/code/git-manager/README.md"
+        "./code/git-manager/README.md"
     );
     assert_eq!(
         file_path_tooltip(repo, Path::new("src/main.rs"), Some(home)).expect("nested"),
-        "~/code/git-manager/src/main.rs"
+        "./code/git-manager/src/main.rs"
     );
     assert_eq!(
         file_path_tooltip(repo, Path::new("src/./main.rs"), Some(home)).expect("dot"),
-        "~/code/git-manager/src/main.rs"
+        "./code/git-manager/src/main.rs"
     );
     assert_eq!(
         file_path_tooltip(repo, Path::new(""), Some(home)).expect("root"),
-        "~/code/git-manager"
+        "./code/git-manager"
+    );
+    assert_eq!(home_dot_path(home, Some(home)), ".");
+    assert_eq!(
+        home_dot_path(Path::new("/opt/repos/git-manager"), Some(home)),
+        "/opt/repos/git-manager"
     );
     assert_eq!(
         file_path_tooltip(repo, Path::new("README.md"), None).expect("no home"),
@@ -978,6 +983,18 @@ fn file_path_tooltip_wires_files_header() {
             .expect("retarget")];
     assert!(rename_body.contains("files_header_tooltip"));
     assert!(!rename_body.contains("repo.join"));
+    const PICKER: &str = include_str!("../app/window/picker.rs");
+    assert!(PICKER.contains("fn open_repository_tooltip"));
+    assert!(PICKER.contains("home_dot_path"));
+    let button = PICKER
+        .find("pub(crate) fn update_path_button")
+        .expect("update_path_button");
+    let button_body = &PICKER[button
+        ..PICKER
+            .find("fn open_repository_tooltip")
+            .expect("open_repository_tooltip")];
+    assert!(button_body.contains("open_repository_tooltip"));
+    assert!(!button_body.contains(".display().to_string()"));
 }
 
 #[test]
