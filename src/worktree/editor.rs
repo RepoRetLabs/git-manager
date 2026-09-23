@@ -1376,6 +1376,15 @@ impl EditorPane {
     fn split_half_visible(&self) -> bool {
         self.md_mode.is_visible()
             && !self.covering_split.get()
+            && !self.tools_overlay.get()
+            && self.md_view.get() == MdViewMode::Split
+    }
+
+    /// Tools has started closing and the editor half is not in place yet.
+    fn split_closing_under_tools(&self) -> bool {
+        self.md_mode.is_visible()
+            && self.covering_split.get()
+            && !self.tools_overlay.get()
             && self.md_view.get() == MdViewMode::Split
     }
 
@@ -2029,6 +2038,7 @@ impl EditorPane {
             self.tools_overlay.get(),
             self.markdown_editor_shown(),
             self.markdown_preview_shown(),
+            self.split_closing_under_tools(),
         );
         let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible());
         self.undo_anchor_half.set(anchor);
@@ -2495,10 +2505,9 @@ impl EditorPane {
         self.sync_index_visible();
     }
 
-    /// Tools overlay covers the file: tuck Split Editor under Viewer. Editor-only stays.
-    /// Covering-Split chrome only: select Viewer in the header before disabling
-    /// Split (GTK will not move a radio group off an insensitive active button).
-    /// `md_view` stays Split; the tuck owns the layout.
+    /// Tools overlay covers Split as Viewer. Editor-only stays Editor.
+    /// Select Viewer before disabling Split: GTK will not move a radio group
+    /// off an insensitive active button. `md_view` stays Split.
     pub(crate) fn on_tools_overlay(&self, open: bool) {
         self.tools_overlay.set(open);
         if !self.md_mode.is_visible() {
@@ -2512,6 +2521,12 @@ impl EditorPane {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.sync_md_view_buttons();
+            // A prior Editor visit leaves the editor widget above the viewer.
+            self.set_covering_split_view(MdViewMode::Preview);
+        }
+        if open && self.md_view.get() == MdViewMode::Preview {
+            self.restack_covering_split(false);
+            self.md_split_layout.set_stack_full(true);
         }
         self.split_btn
             .set_sensitive(!open && !self.covering_split.get());

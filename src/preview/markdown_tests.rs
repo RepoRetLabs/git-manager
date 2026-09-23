@@ -1319,8 +1319,13 @@ fn t53_split_editor_tucks_under_viewer() {
     let overlay = EDITOR
         .find("pub(crate) fn on_tools_overlay")
         .expect("overlay");
-    let body = &EDITOR[overlay..EDITOR.find("fn find_bar_revealed").expect("find")];
+    let body = &EDITOR[overlay
+        ..EDITOR
+            .find("fn apply_markdown_tools_preview")
+            .expect("apply")];
     assert!(body.contains("MdViewMode::Split"));
+    assert!(body.contains("set_covering_split_view(MdViewMode::Preview)"));
+    assert!(body.contains("restack_covering_split(false)"));
     assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!body.contains("MdViewMode::Editor"));
     assert!(body.contains("covering_split.set(true)"));

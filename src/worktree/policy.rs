@@ -128,7 +128,8 @@ pub fn undo_retained(saved: bool, switched_away: bool, path_in_successful_commit
 /// Header Undo and Redo stay in the bar while a file path is shown.
 /// An empty stack disables the button. It does not hide it.
 /// Markdown Preview hides them. Tools on a markdown file hides them unless
-/// Editor is the mode on screen.
+/// Editor is the mode on screen. They stay hidden while Split is sliding
+/// back out from under Tools, so they do not flash beside Index.
 #[must_use]
 pub fn undo_redo_header_shown(
     header_open: bool,
@@ -136,8 +137,9 @@ pub fn undo_redo_header_shown(
     tools_open: bool,
     edit_mode: bool,
     preview_mode: bool,
+    split_closing: bool,
 ) -> bool {
-    if !header_open || (markdown && preview_mode) {
+    if !header_open || (markdown && preview_mode) || split_closing {
         return false;
     }
     !(markdown && tools_open && !edit_mode)
