@@ -908,7 +908,7 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1 || !pane.file_nav_shown() || pane.peek_file_nav().is_none() {
+                if n_press != 1 || !pane.file_nav_actions() || pane.peek_file_nav().is_none() {
                     return;
                 }
                 pane.nav_back.emit_clicked();
@@ -923,7 +923,9 @@ impl EditorPane {
             #[strong]
             pane,
             move |gesture, n_press, _, _| {
-                if n_press != 1 || !pane.file_nav_shown() || pane.peek_file_nav_forward().is_none()
+                if n_press != 1
+                    || !pane.file_nav_actions()
+                    || pane.peek_file_nav_forward().is_none()
                 {
                     return;
                 }
@@ -1721,10 +1723,19 @@ impl EditorPane {
         self.sync_file_nav();
     }
 
-    /// Header Back / Forward. False in markdown Editor, so shortcuts no-op.
+    /// Header Back / Forward. Hidden for every file.
     #[must_use]
     pub(crate) fn file_nav_shown(&self) -> bool {
         file_nav_chrome_shown(
+            !self.header_path.borrow().is_empty(),
+            self.markdown_editor_shown(),
+        )
+    }
+
+    /// Keyboard and mouse hops. Markdown Editor does not use them.
+    #[must_use]
+    pub(crate) fn file_nav_actions(&self) -> bool {
+        file_nav_actions_allowed(
             !self.header_path.borrow().is_empty(),
             self.markdown_editor_shown(),
         )

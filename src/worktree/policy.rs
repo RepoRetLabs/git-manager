@@ -112,10 +112,16 @@ pub fn file_nav_clear(hist: &mut FileNavHistory) {
     hist.forward.clear();
 }
 
-/// Back and Forward stay in the header while a file is open.
-/// Markdown Editor hides them.
+/// Header Back and Forward stay hidden for every file.
 #[must_use]
 pub fn file_nav_chrome_shown(header_open: bool, editor_mode: bool) -> bool {
+    let _ = (header_open, editor_mode);
+    false
+}
+
+/// Alt+Left / Alt+Right and the mouse buttons. Markdown Editor does not use them.
+#[must_use]
+pub fn file_nav_actions_allowed(header_open: bool, editor_mode: bool) -> bool {
     header_open && !editor_mode
 }
 

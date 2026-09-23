@@ -294,9 +294,12 @@ fn t83_file_nav_push_skips_same_path_caps_and_pops_in_order() {
     file_nav_clear(&mut hist);
     assert!(hist.back.is_empty());
     assert!(hist.forward.is_empty());
-    assert!(file_nav_chrome_shown(true, false));
+    assert!(!file_nav_chrome_shown(true, false));
     assert!(!file_nav_chrome_shown(false, false));
     assert!(!file_nav_chrome_shown(true, true));
+    assert!(file_nav_actions_allowed(true, false));
+    assert!(!file_nav_actions_allowed(false, false));
+    assert!(!file_nav_actions_allowed(true, true));
     assert!(index_header_shown(true, false));
     assert!(!index_header_shown(true, true));
     assert!(!index_header_shown(false, false));
@@ -336,7 +339,8 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
     assert!(WINDOW.contains("fn request_file_nav_forward"));
     assert!(WINDOW.contains("clear_file_nav"));
     assert!(WINDOW.contains("drop_forward_on_leave"));
-    assert!(WINDOW.contains("file_nav_shown()"));
+    assert!(WINDOW.contains("file_nav_actions()"));
+    assert!(EDITOR.contains("file_nav_actions_allowed"));
     let open = WINDOW
         .find("pub(crate) fn open_md_link")
         .expect("open_md_link");
