@@ -1,7 +1,7 @@
 ---
 title: "files-autosave-v1 — program annex"
 description: Open annex for Files auto-save, header Discard removal, per-file undo until commit, and uncommitted-file warning color. Execution status lives on the workboard.
-version: "1.0.4"
+version: "1.0.6"
 status: active
 audience:
   - ai-agents
@@ -27,7 +27,7 @@ last_updated: "2026-09-22"
 |-------|--------|
 | **Program id** | `files-autosave-v1` |
 | **Status** | `active` |
-| **Next phase** | S3 — debounced auto-save (board row `open`; not started) |
+| **Next phase** | S4 — uncommitted name color (board row `open`; not started) |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) (S3, when editor writes stop being a per-save confirm) |
 
 ## Contents of this annex

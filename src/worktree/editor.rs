@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use adw::prelude::*;
 use gtk::gio;
@@ -55,6 +55,8 @@ const SCROLL_FRAME: Duration = Duration::from_millis(16);
 struct FileUndo {
     buf: sourceview5::Buffer,
     original: String,
+    /// Mtime stamped at first load and after each successful write. `None` skips the clobber guard.
+    mtime: Option<SystemTime>,
 }
 
 /// Live editor buffer. `EditorPane` is cloned, and a plain field replace would not reach other clones.
@@ -83,7 +85,7 @@ impl LiveBuffer {
     }
 }
 
-/// Worktree file surface with explicit Save and Discard.
+/// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
     pub(crate) stack: gtk::Box,
@@ -109,7 +111,6 @@ pub(crate) struct EditorPane {
     undo_sizer: gtk::Box,
     redo_sizer: gtk::Box,
     pub(crate) save: gtk::Button,
-    pub(crate) discard: gtk::Button,
     pub(crate) nav_back: gtk::Button,
     nav_back_sizer: gtk::Box,
     file_nav: Rc<RefCell<Vec<FileNavEntry>>>,
@@ -160,6 +161,9 @@ pub(crate) struct EditorPane {
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
     last_edit: Rc<Cell<Option<Instant>>>,
+    /// One quiet-period source. A newer edit removes it and arms another.
+    autosave_source: Rc<RefCell<Option<glib::SourceId>>>,
+    on_autosave: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
@@ -219,9 +223,6 @@ impl EditorPane {
             "Save",
         );
         save.add_css_class("file-action-save");
-        let discard = header_icon_button("edit-clear-all-symbolic", "Discard", "Discard");
-        discard.add_css_class("file-action-discard");
-        discard.add_css_class("error");
         let undo = header_icon_button(
             "edit-undo-symbolic",
             &chrome::tooltip_with_shortcut("Undo", "<Control>z"),
@@ -288,7 +289,6 @@ impl EditorPane {
         file_actions.set_valign(gtk::Align::Center);
         file_actions.set_visible(false);
         file_actions.append(&save);
-        file_actions.append(&discard);
         let file_actions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         file_actions_sizer.add_css_class("file-actions-sizer");
         file_actions_sizer.set_valign(gtk::Align::Center);
@@ -762,7 +762,6 @@ impl EditorPane {
             undo_sizer,
             redo_sizer,
             save,
-            discard,
             nav_back,
             nav_back_sizer,
             file_nav: Rc::new(RefCell::new(Vec::new())),
@@ -812,6 +811,8 @@ impl EditorPane {
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
             last_edit: Rc::new(Cell::new(None)),
+            autosave_source: Rc::new(RefCell::new(None)),
+            on_autosave: Rc::new(RefCell::new(None)),
             preview_rebuild_queued: Rc::new(Cell::new(false)),
             md_index,
             show_index: Rc::new(Cell::new(show_index)),
@@ -1592,11 +1593,6 @@ impl EditorPane {
         }
     }
 
-    #[must_use]
-    pub(crate) fn display_path(&self) -> String {
-        self.header_path.borrow().clone()
-    }
-
     fn live(&self) -> sourceview5::Buffer {
         self.buf.current()
     }
@@ -1636,6 +1632,7 @@ impl EditorPane {
 
     /// Drop every retained file buffer. Close Repository.
     pub(crate) fn clear_undo_buffers(&self) {
+        self.cancel_autosave();
         self.undo_files.borrow_mut().clear();
         self.detach_to_scratch();
         self.sync_undo_redo();
@@ -1731,6 +1728,7 @@ impl EditorPane {
         }
     }
 
+    /// Remember the bytes just written. Does not reload the buffer or clear undo.
     pub(crate) fn mark_saved(&self) {
         let text = self.buffer_text();
         self.original.replace(Some(text.clone()));
@@ -1742,17 +1740,88 @@ impl EditorPane {
         self.sync_dirty();
     }
 
-    pub(crate) fn discard_edits(&self) {
-        let Some(orig) = self.original.borrow().clone() else {
+    #[must_use]
+    pub(crate) fn saved_text(&self) -> Option<String> {
+        self.original.borrow().clone()
+    }
+
+    #[must_use]
+    pub(crate) fn stored_mtime(&self) -> Option<SystemTime> {
+        let rel = self.current_rel.borrow().clone()?;
+        self.undo_files
+            .borrow()
+            .get(&rel)
+            .and_then(|entry| entry.mtime)
+    }
+
+    /// First load stamps only while empty. A successful write overwrites the stamp.
+    pub(crate) fn set_file_mtime(&self, mtime: SystemTime, overwrite: bool) {
+        let Some(rel) = self.current_rel.borrow().clone() else {
             return;
         };
-        let buf = self.live();
-        buf.begin_irreversible_action();
-        buf.set_text(&orig);
-        buf.end_irreversible_action();
-        self.sync_dirty();
-        if self.preview_visible() {
-            self.rebuild_markdown_preview();
+        let mut map = self.undo_files.borrow_mut();
+        let Some(entry) = map.get_mut(&rel) else {
+            return;
+        };
+        if overwrite || entry.mtime.is_none() {
+            entry.mtime = Some(mtime);
+        }
+    }
+
+    pub(crate) fn clear_file_mtime(&self) {
+        let Some(rel) = self.current_rel.borrow().clone() else {
+            return;
+        };
+        if let Some(entry) = self.undo_files.borrow_mut().get_mut(&rel) {
+            entry.mtime = None;
+        }
+    }
+
+    pub(crate) fn connect_autosave(&self, f: impl Fn() + 'static) {
+        *self.on_autosave.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn cancel_autosave(&self) {
+        if let Some(id) = self.autosave_source.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
+    fn arm_autosave(&self) {
+        self.arm_autosave_after(AUTOSAVE_QUIET);
+    }
+
+    fn arm_autosave_after(&self, delay: Duration) {
+        self.cancel_autosave();
+        let pane = self.clone();
+        let delay = if delay.is_zero() {
+            Duration::from_millis(1)
+        } else {
+            delay
+        };
+        let id = glib::timeout_add_local_once(delay, move || {
+            pane.autosave_source.borrow_mut().take();
+            pane.fire_autosave();
+        });
+        *self.autosave_source.borrow_mut() = Some(id);
+    }
+
+    fn fire_autosave(&self) {
+        let Some(at) = self.last_edit.get() else {
+            return;
+        };
+        let elapsed = at.elapsed();
+        if !autosave_due(elapsed) {
+            self.arm_autosave_after(AUTOSAVE_QUIET.saturating_sub(elapsed));
+            return;
+        }
+        let current = self.buffer_text();
+        let last = self.original.borrow().clone().unwrap_or_default();
+        if autosave_skips_identical(&last, &current) {
+            return;
+        }
+        if let Some(hook) = self.on_autosave.borrow().clone() {
+            hook();
         }
     }
 
@@ -1820,13 +1889,11 @@ impl EditorPane {
         }
     }
 
-    /// Save and Discard are ordinary header buttons. Both show only while the buffer is editable and dirty.
+    /// Save shows only while the buffer is editable and dirty.
     fn sync_file_actions(&self) {
         let show = file_actions_shown(self.view.is_editable(), self.is_dirty());
         self.save.set_visible(show);
-        self.discard.set_visible(show);
         self.save.set_sensitive(show);
-        self.discard.set_sensitive(show);
         self.file_actions.set_visible(show);
         self.file_actions_sizer.set_visible(show);
         if show {
@@ -2399,6 +2466,7 @@ impl EditorPane {
             FileUndo {
                 buf: buf.clone(),
                 original: original.clone(),
+                mtime: None,
             },
         );
         self.view.set_buffer(Some(&buf));
@@ -2419,6 +2487,7 @@ impl EditorPane {
             pane.push_scroll_sync();
             pane.schedule_markdown_preview_rebuild();
             pane.sync_undo_redo();
+            pane.arm_autosave();
         });
     }
 

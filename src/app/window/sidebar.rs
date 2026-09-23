@@ -1099,7 +1099,7 @@ pub(crate) fn apply_sidebar_mode(
     {
         match reason {
             SidebarModeReason::UserClick => {
-                prompt_save_editor(reload, PendingLeave::Sidebar { mode, reason });
+                request_leave_editor(reload, PendingLeave::Sidebar { mode, reason });
                 return;
             }
             SidebarModeReason::Programmatic => return,

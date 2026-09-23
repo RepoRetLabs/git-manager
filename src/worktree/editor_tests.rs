@@ -359,6 +359,78 @@ fn autosave_skips_identical_bytes_only() {
 }
 
 #[test]
+fn autosave_mtime_mismatch_skips_the_write() {
+    use std::time::{Duration, SystemTime};
+    let stored = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+    assert!(autosave_mtime_matches(stored, stored));
+    assert!(!autosave_mtime_matches(
+        stored,
+        stored + Duration::from_secs(1)
+    ));
+    const EDITOR: &str = include_str!("editor.rs");
+    let watch = EDITOR.find("fn watch_file_buffer").expect("watch");
+    let watch_body = &EDITOR[watch
+        ..EDITOR[watch..]
+            .find("fn rebuild_search_context")
+            .expect("next")
+            + watch];
+    assert!(watch_body.contains("last_edit.set(Some(Instant::now()))"));
+    assert!(watch_body.contains("arm_autosave"));
+    assert!(
+        !watch_body.contains("write_file"),
+        "changed handler must not write: {watch_body}"
+    );
+    let arm = EDITOR.find("fn arm_autosave_after").expect("arm");
+    let arm_body = &EDITOR[arm..EDITOR[arm..].find("fn fire_autosave").expect("fire") + arm];
+    assert!(arm_body.contains("timeout_add_local_once"));
+    assert!(arm_body.contains("cancel_autosave"));
+    assert!(!arm_body.contains("write_file"));
+    let saved = EDITOR.find("fn mark_saved").expect("mark_saved");
+    let saved_body = &EDITOR[saved..EDITOR[saved..].find("fn saved_text").expect("saved") + saved];
+    assert!(!saved_body.contains("begin_irreversible_action"));
+    assert!(!saved_body.contains("set_text"));
+    assert!(!EDITOR.contains("fn discard_edits"));
+    assert!(!EDITOR.contains("file-action-discard"));
+    assert!(!EDITOR.contains("edit-clear-all-symbolic"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(!WINDOW.contains("Save changes?"));
+    assert!(!WINDOW.contains("discard_edits"));
+    assert!(WINDOW.contains("Discard unstaged changes?"));
+    assert!(WINDOW.contains("edit-clear-all-symbolic"));
+    assert!(WINDOW.contains("fn confirm_discard_hunk"));
+    assert!(WINDOW.contains("Discard all"));
+    let save = WINDOW.find("pub(crate) fn save_editor_file").expect("save");
+    let save_body = &WINDOW[save..WINDOW[save..]
+        .find("pub(crate) fn show_repo_tab")
+        .expect("next")
+        + save];
+    let write_at = save_body.find("write_file").expect("write");
+    let mtime_at = save_body.find("autosave_mtime_matches").expect("mtime");
+    let skip_at = save_body.find("autosave_skips_identical").expect("skip");
+    assert!(skip_at < mtime_at && mtime_at < write_at);
+    assert!(save_body.contains("changed on disk"));
+    assert!(save_body.contains("mark_saved"));
+    let confirm = WINDOW
+        .find("pub(crate) fn confirm_commit")
+        .expect("confirm");
+    let commit = WINDOW[confirm..].find("git::commit_index").expect("commit") + confirm;
+    assert!(
+        WINDOW[confirm..commit].contains("save_editor_file"),
+        "flush before commit_index"
+    );
+    let leave = WINDOW
+        .find("pub(crate) fn request_leave_editor")
+        .expect("leave");
+    let leave_body = &WINDOW[leave
+        ..WINDOW[leave..]
+            .find("pub(crate) fn run_pending_leave")
+            .expect("run")
+            + leave];
+    assert!(leave_body.contains("save_editor_file"));
+    assert!(!leave_body.contains("Save changes?"));
+}
+
+#[test]
 fn show_file_reuse_keeps_the_undo_stack() {
     const EDITOR: &str = include_str!("editor.rs");
     let reuse = EDITOR.find("fn reuse_file_buffer").expect("reuse branch");

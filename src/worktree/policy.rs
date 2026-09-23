@@ -1,7 +1,7 @@
 //! GTK-free editor policy: dirty, leave, find/replace in strings, markdown-link Back, auto-save.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 #[allow(dead_code)]
 pub fn file_uses_diff_tags() -> bool {
@@ -26,7 +26,7 @@ pub fn reload_allowed(dirty: bool) -> bool {
     !dirty
 }
 
-/// Leave the editor only when clean or the user confirmed Save/Discard.
+/// Leave the editor only when clean or the caller already accepted the flush.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LeaveEditor {
     Stay,
@@ -79,28 +79,32 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
     }
 }
 
-/// Save and Discard appear together only while the open buffer can be written and differs from the loaded text.
+/// Save appears only while the open buffer can be written and differs from the last loaded or saved text.
 #[must_use]
 pub fn file_actions_shown(editable: bool, dirty: bool) -> bool {
     editable && dirty
 }
 
 /// Quiet period after the latest edit before an auto-save is due. Does not write.
-const AUTOSAVE_QUIET: Duration = Duration::from_millis(600);
+pub const AUTOSAVE_QUIET: Duration = Duration::from_millis(600);
 
 /// True when time since the latest edit has reached [`AUTOSAVE_QUIET`].
 /// A newer edit is a smaller elapsed, so it postpones the write.
 #[must_use]
-#[allow(dead_code)]
 pub fn autosave_due(elapsed_since_latest_edit: Duration) -> bool {
     elapsed_since_latest_edit >= AUTOSAVE_QUIET
 }
 
 /// True when the buffer matches the last successful write, so no disk write is needed.
 #[must_use]
-#[allow(dead_code)]
 pub fn autosave_skips_identical(last_written: &str, current: &str) -> bool {
     last_written == current
+}
+
+/// True when the on-disk mtime is still the stamp from load or the last successful write.
+#[must_use]
+pub fn autosave_mtime_matches(stored: SystemTime, current: SystemTime) -> bool {
+    stored == current
 }
 
 /// Undo stays unless that path was in the successful commit.

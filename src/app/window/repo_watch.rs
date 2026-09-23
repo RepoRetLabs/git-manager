@@ -880,6 +880,9 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         #[strong]
                         message,
                         move || {
+                if !save_editor_file(&reload) {
+                    return;
+                }
                 match git::commit_index(&path, &message) {
                     Ok(id) => {
                         match git::load_commit_files(&path, &id) {

@@ -745,7 +745,9 @@ fn t51_header_save_and_discard_are_icons() {
     );
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(EDITOR.contains("\"document-save-symbolic\""));
-    assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
+    assert!(!EDITOR.contains("\"edit-clear-all-symbolic\""));
+    assert!(!EDITOR.contains("file-action-discard"));
+    assert!(!EDITOR.contains("fn discard_edits"));
     assert!(EDITOR.contains("fn header_icon_button"));
     let save_btn = EDITOR
         .find("fn header_icon_button")
@@ -756,13 +758,15 @@ fn t51_header_save_and_discard_are_icons() {
     assert!(!save_body.contains(".icon_name(icon)"));
     assert!(!EDITOR.contains("label(\"Save\")"));
     assert!(EDITOR.contains("file_actions.append(&save)"));
-    assert!(EDITOR.contains("file_actions.append(&discard)"));
+    assert!(!EDITOR.contains("file_actions.append(&discard)"));
     assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
-    assert!(EDITOR.contains("self.discard.set_visible(show)"));
-    assert!(EDITOR.contains("self.discard.set_sensitive(show)"));
+    assert!(EDITOR.contains("self.save.set_visible(show)"));
     assert!(EDITOR.contains("file_actions_shown(self.view.is_editable(), self.is_dirty())"));
-    assert!(WINDOW.contains("editor.discard.connect_clicked"));
-    assert!(WINDOW.contains("reload.editor.discard_edits()"));
+    assert!(!WINDOW.contains("editor.discard.connect_clicked"));
+    assert!(!WINDOW.contains("reload.editor.discard_edits()"));
+    assert!(!WINDOW.contains("Save changes?"));
+    assert!(WINDOW.contains("Discard unstaged changes?"));
+    assert!(WINDOW.contains("edit-clear-all-symbolic"));
 }
 
 #[test]
@@ -1691,14 +1695,14 @@ fn t81_file_header_chrome_matches_index_button_size() {
     let back_sizer = css_rule(CSS, ".file-nav-back-sizer {");
     assert!(back_sizer.contains("min-width: 38px"));
     assert!(back_sizer.contains("min-height: 38px"));
-    let action_btn = css_rule(CSS, "button.flat.circular.file-action-save,");
-    assert!(action_btn.contains("button.flat.circular.file-action-discard"));
+    let action_btn = css_rule(CSS, "button.flat.circular.file-action-save {");
+    assert!(!action_btn.contains("file-action-discard"));
     assert!(action_btn.contains("min-width: 34px"));
     assert!(action_btn.contains("min-height: 34px"));
     assert!(action_btn.contains("padding: 0"));
     assert!(action_btn.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     let action_sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(action_sizer.contains("min-width: 72px"));
+    assert!(action_sizer.contains("min-width: 38px"));
     assert!(action_sizer.contains("min-height: 38px"));
     let mode = css_rule(CSS, ".md-mode {");
     assert!(mode.contains("padding: 0"));
@@ -1737,12 +1741,12 @@ fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(EDITOR.contains("\"document-save-symbolic\""));
-    assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
+    assert!(!EDITOR.contains("\"edit-clear-all-symbolic\""));
     assert!(EDITOR.contains("file-action-save"));
-    assert!(EDITOR.contains("file-action-discard"));
+    assert!(!EDITOR.contains("file-action-discard"));
     assert!(EDITOR.contains("header_bar.prepend(&file_actions_sizer)"));
     assert!(EDITOR.contains("file_actions.append(&save)"));
-    assert!(EDITOR.contains("file_actions.append(&discard)"));
+    assert!(!EDITOR.contains("file_actions.append(&discard)"));
     assert!(EDITOR.contains("fn sync_file_actions"));
     assert!(EDITOR.contains("file_actions_shown"));
     assert!(!EDITOR.contains("fn sync_file_actions_fanout"));
@@ -1751,14 +1755,15 @@ fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
     assert!(!EDITOR.contains("StateFlags::PRELIGHT"));
     assert!(!EDITOR.contains("discard.set_width_request"));
     assert!(!EDITOR.contains("file_actions.set_overflow"));
-    let save = css_rule(CSS, "button.flat.circular.file-action-save,");
+    let save = css_rule(CSS, "button.flat.circular.file-action-save {");
     assert!(save.contains("min-width: 34px"));
     assert!(save.contains("min-height: 34px"));
     assert!(save.contains("padding: 0"));
     assert!(save.contains("background-color: alpha(@theme_fg_color, 0.08)"));
     assert!(!save.contains("transition"));
+    assert!(!save.contains("file-action-discard"));
     let sizer = css_rule(CSS, ".file-actions-sizer {");
-    assert!(sizer.contains("min-width: 72px"));
+    assert!(sizer.contains("min-width: 38px"));
     assert!(sizer.contains("min-height: 38px"));
     assert!(!sizer.contains("transition"));
     assert!(!sizer.contains("margin-end"));
@@ -1785,7 +1790,7 @@ fn t66_save_and_discard_show_together_only_when_dirty() {
     let body = &EDITOR[sync..EDITOR.find("fn set_md_mode_chrome").expect("mode")];
     assert!(body.contains("file_actions_shown(self.view.is_editable(), self.is_dirty())"));
     assert!(body.contains("self.save.set_visible(show)"));
-    assert!(body.contains("self.discard.set_visible(show)"));
+    assert!(!body.contains("self.discard.set_visible(show)"));
     assert!(body.contains("self.file_actions.set_visible(show)"));
     assert!(body.contains("self.file_actions_sizer.set_visible(show)"));
     assert!(body.contains("add_css_class(\"accent\")"));
@@ -1805,13 +1810,14 @@ fn t67_discard_uses_error_color_and_clear_icon() {
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    assert!(EDITOR.contains("\"edit-clear-all-symbolic\""));
-    assert!(!EDITOR.contains("\"document-revert-symbolic\""));
-    assert!(EDITOR.contains("add_css_class(\"error\")"));
-    let ink = css_rule(CSS, "button.flat.circular.file-action-discard,");
-    assert!(ink.contains("color: @destructive_color"));
-    assert!(!ink.contains('#'));
+    assert!(!EDITOR.contains("\"edit-clear-all-symbolic\""));
+    assert!(!EDITOR.contains("file-action-discard"));
+    assert!(!EDITOR.contains("fn discard_edits"));
+    assert!(!CSS.contains("file-action-discard"));
     assert!(!CSS.contains(".file-actions {"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("edit-clear-all-symbolic"));
+    assert!(WINDOW.contains("Discard unstaged changes?"));
 }
 
 #[test]
@@ -1826,13 +1832,11 @@ fn t68_save_uses_accent_and_discard_uses_destructive() {
     assert!(EDITOR.contains("file-action-save"));
     assert!(EDITOR.contains("add_css_class(\"accent\")"));
     assert!(EDITOR.contains("remove_css_class(\"accent\")"));
-    assert!(EDITOR.contains("add_css_class(\"error\")"));
+    assert!(!EDITOR.contains("file-action-discard"));
     let save = css_rule(CSS, "button.flat.circular.file-action-save:hover,");
     assert!(save.contains("color: @accent_color"));
-    let discard = css_rule(CSS, "button.flat.circular.file-action-discard,");
-    assert!(discard.contains("color: @destructive_color"));
     assert!(!save.contains('#'));
-    assert!(!discard.contains('#'));
+    assert!(!CSS.contains("file-action-discard"));
 }
 
 #[test]

@@ -982,14 +982,13 @@ button.flat.circular.file-versions {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
-/* Two standard 34px header buttons (34 + 4px gap + 34). Shown only while the buffer is dirty. */
+/* One standard 34px header Save button. Shown only while the buffer is dirty. */
 .file-actions-sizer {
-  min-width: 72px;
+  min-width: 38px;
   min-height: 38px;
 }
 
-button.flat.circular.file-action-save,
-button.flat.circular.file-action-discard {
+button.flat.circular.file-action-save {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
@@ -1005,21 +1004,6 @@ button.flat.circular.file-action-save:checked {
 
 button.flat.circular.file-action-save > image {
   color: @accent_color;
-}
-
-button.flat.circular.file-action-discard,
-button.flat.circular.file-action-discard:hover,
-button.flat.circular.file-action-discard:active,
-button.flat.circular.file-action-discard:checked,
-button.flat.circular.file-action-discard.error,
-button.flat.circular.file-action-discard.error:hover,
-button.flat.circular.file-action-discard.error:active {
-  color: @destructive_color;
-}
-
-button.flat.circular.file-action-discard > image,
-button.flat.circular.file-action-discard.error > image {
-  color: @destructive_color;
 }
 
 /* Repository markdown Preview. Named GTK colors only. */

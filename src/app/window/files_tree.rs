@@ -840,56 +840,10 @@ pub(crate) fn open_in_files_needs_leave(dirty: bool, current: Option<&Path>, rel
 }
 
 pub(crate) fn request_leave_editor(reload: &HistoryReload, pending: PendingLeave) {
-    if editor_needs_leave(reload) {
-        prompt_save_editor(reload, pending);
+    if !save_editor_file(reload) {
         return;
     }
     run_pending_leave(reload, pending);
-}
-
-pub(crate) fn prompt_save_editor(reload: &HistoryReload, pending: PendingLeave) {
-    if reload.leave_prompt.get() {
-        return;
-    }
-    reload.leave_prompt.set(true);
-    let path = reload.editor.display_path();
-    let body = if path.is_empty() {
-        "Save changes to this file?".to_string()
-    } else {
-        format!("Save changes to {path}?")
-    };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Save changes?")
-        .body(body)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("discard", "Discard");
-    dialog.add_response("save", "Save");
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                reload.leave_prompt.set(false);
-                match response {
-                    "discard" => {
-                        reload.editor.discard_edits();
-                        run_pending_leave(&reload, pending.clone());
-                    }
-                    "save" if save_editor_file(&reload) => {
-                        run_pending_leave(&reload, pending.clone());
-                    }
-                    _ => {}
-                }
-            }
-        ),
-    );
-    dialog.present(Some(&reload.overlay));
 }
 
 pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
@@ -926,18 +880,50 @@ pub(crate) fn editor_search_available(reload: &HistoryReload) -> bool {
         && (reload.editor.file_page_showing() || reload.editor.markdown_page_showing())
 }
 
+fn editor_disk_mtime(repo: &Path, rel: &Path) -> Option<std::time::SystemTime> {
+    let abs = workdir::jail_abs(repo, rel).ok()?;
+    let meta = std::fs::symlink_metadata(abs).ok()?;
+    if meta.file_type().is_dir() {
+        return None;
+    }
+    meta.modified().ok()
+}
+
 pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
+    reload.editor.cancel_autosave();
+    let text = reload.editor.buffer_text();
+    let differs = reload
+        .editor
+        .saved_text()
+        .is_some_and(|saved| !editor::autosave_skips_identical(&saved, &text));
+    if !differs {
+        return true;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
+        reload.overlay.add_toast(adw::Toast::new(
+            "Could not save file: no repository is open.",
+        ));
         return false;
     };
     let Some(rel) = reload.editor.current_rel() else {
         return false;
     };
-    if !reload.editor.is_dirty() {
-        return true;
+    if let Some(stored) = reload.editor.stored_mtime() {
+        let current = editor_disk_mtime(&repo, &rel);
+        if !current.is_some_and(|disk| editor::autosave_mtime_matches(stored, disk)) {
+            reload.overlay.add_toast(adw::Toast::new(
+                "This file changed on disk and was not saved.",
+            ));
+            return false;
+        }
     }
-    match workdir::write_file(&repo, &rel, &reload.editor.buffer_text()) {
+    match workdir::write_file(&repo, &rel, &text) {
         Ok(()) => {
+            if let Some(mtime) = editor_disk_mtime(&repo, &rel) {
+                reload.editor.set_file_mtime(mtime, true);
+            } else {
+                reload.editor.clear_file_mtime();
+            }
             reload.editor.mark_saved();
             true
         }
@@ -956,7 +942,7 @@ pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user:
             reload.changes.ignore_tab.set(true);
             reload.changes.tab_files.set_active(true);
             reload.changes.ignore_tab.set(false);
-            prompt_save_editor(reload, PendingLeave::ShowTab { tab, user });
+            request_leave_editor(reload, PendingLeave::ShowTab { tab, user });
         }
         return;
     }
@@ -971,7 +957,7 @@ fn hold_dirty_files_tab(reload: &HistoryReload, pending: PendingLeave) {
     reload.changes.ignore_tab.set(true);
     reload.changes.tab_files.set_active(true);
     reload.changes.ignore_tab.set(false);
-    prompt_save_editor(reload, pending);
+    request_leave_editor(reload, pending);
 }
 
 pub(crate) fn activate_files_tab(reload: &HistoryReload) {
@@ -1618,6 +1604,9 @@ fn paint_worktree_file(reload: &HistoryReload, repo: &Path, file: &workdir::Work
             &file.rel,
             Some(repo),
         );
+        if let Some(mtime) = editor_disk_mtime(repo, &file.rel) {
+            reload.editor.set_file_mtime(mtime, false);
+        }
         return;
     }
     let message = if file.binary {

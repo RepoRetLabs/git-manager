@@ -552,11 +552,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             save_editor_file(&reload);
         }
     ));
-    reload.editor.discard.connect_clicked(clone!(
+    reload.editor.connect_autosave(clone!(
         #[strong]
         reload,
-        move |_| {
-            reload.editor.discard_edits();
+        move || {
+            let _ = save_editor_file(&reload);
         }
     ));
     reload.editor.versions.connect_toggled(clone!(
