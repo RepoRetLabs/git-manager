@@ -596,6 +596,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             request_file_nav_back(&reload);
         }
     ));
+    reload.editor.nav_forward.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            request_file_nav_forward(&reload);
+        }
+    ));
     glib::timeout_add_local(
         Duration::from_secs(1),
         clone!(
@@ -800,6 +807,13 @@ pub(crate) fn wire_window(
             move |_, _| request_file_nav_back(&reload)
         ));
         window.add_action(&md_nav_back);
+        let md_nav_forward = gio::SimpleAction::new("md-nav-forward", None);
+        md_nav_forward.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| request_file_nav_forward(&reload)
+        ));
+        window.add_action(&md_nav_forward);
     }
     {
         debug_assert_eq!(

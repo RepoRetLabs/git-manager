@@ -1710,6 +1710,17 @@ fn t81_file_header_chrome_matches_index_button_size() {
     let back_sizer = css_rule(CSS, ".file-nav-back-sizer {");
     assert!(back_sizer.contains("min-width: 38px"));
     assert!(back_sizer.contains("min-height: 38px"));
+    let forward = css_rule(CSS, "button.flat.circular.file-nav-forward {");
+    assert!(forward.contains("min-width: 34px"));
+    assert!(forward.contains("min-height: 34px"));
+    assert!(forward.contains("padding: 0"));
+    let forward_sizer = css_rule(CSS, ".file-nav-forward-sizer {");
+    assert!(forward_sizer.contains("min-width: 38px"));
+    assert!(forward_sizer.contains("min-height: 38px"));
+    let inactive = css_rule(CSS, "button.flat.circular.file-nav-back:disabled,");
+    assert!(inactive.contains("file-nav-forward:disabled"));
+    assert!(inactive.contains("color: alpha(@theme_fg_color, 0.35)"));
+    assert!(!inactive.contains('#'));
     let action_btn = css_rule(CSS, "button.flat.circular.file-action-save {");
     assert!(!action_btn.contains("file-action-discard"));
     assert!(action_btn.contains("min-width: 34px"));

@@ -122,8 +122,12 @@ pub(crate) struct EditorPane {
     redo_sizer: gtk::Box,
     pub(crate) save: gtk::Button,
     pub(crate) nav_back: gtk::Button,
+    pub(crate) nav_forward: gtk::Button,
     nav_back_sizer: gtk::Box,
-    file_nav: Rc<RefCell<Vec<FileNavEntry>>>,
+    nav_forward_sizer: gtk::Box,
+    file_nav: Rc<RefCell<FileNavHistory>>,
+    /// Back / Forward is opening a hop. Do not clear Forward for that open.
+    nav_walk: Rc<Cell<bool>>,
     pub(crate) versions: gtk::ToggleButton,
     pub(crate) versions_commits: Rc<RefCell<Vec<crate::git::CommitInfo>>>,
     pub(crate) versions_index: Rc<Cell<usize>>,
@@ -318,14 +322,25 @@ impl EditorPane {
             "Back",
         );
         nav_back.add_css_class("file-nav-back");
+        let nav_forward = header_icon_button(
+            "go-next-symbolic",
+            &chrome::tooltip_with_shortcut("Forward", "<Alt>Right"),
+            "Forward",
+        );
+        nav_forward.add_css_class("file-nav-forward");
         let nav_back_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         nav_back_sizer.add_css_class("file-nav-back-sizer");
         nav_back_sizer.set_valign(gtk::Align::Center);
         nav_back_sizer.set_visible(false);
+        let nav_forward_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        nav_forward_sizer.add_css_class("file-nav-forward-sizer");
+        nav_forward_sizer.set_valign(gtk::Align::Center);
+        nav_forward_sizer.set_visible(false);
         header_bar.prepend(&file_actions_sizer);
         header_bar.prepend(&redo_sizer);
         header_bar.prepend(&undo_sizer);
         header_bar.prepend(&index_sizer);
+        header_bar.prepend(&nav_forward_sizer);
         header_bar.prepend(&nav_back_sizer);
         let header_row = gtk::Overlay::new();
         header_row.set_overflow(gtk::Overflow::Visible);
@@ -344,6 +359,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&redo, false);
         header_row.add_overlay(&nav_back);
         header_row.set_clip_overlay(&nav_back, false);
+        header_row.add_overlay(&nav_forward);
+        header_row.set_clip_overlay(&nav_forward, false);
         header_row.add_overlay(&index_btn);
         header_row.set_clip_overlay(&index_btn, false);
         header_row.add_overlay(&versions);
@@ -360,6 +377,8 @@ impl EditorPane {
             #[strong]
             nav_back_sizer,
             #[strong]
+            nav_forward_sizer,
+            #[strong]
             index_sizer,
             #[strong]
             undo_sizer,
@@ -372,6 +391,8 @@ impl EditorPane {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-nav-back") {
                     (nav_back_sizer.compute_bounds(overlay)?, false)
+                } else if child.has_css_class("file-nav-forward") {
+                    (nav_forward_sizer.compute_bounds(overlay)?, false)
                 } else if child.has_css_class("file-undo") || child.has_css_class("file-redo") {
                     if undo_anchor.get() {
                         let origin = md_split_editor_x(0.0, overlay.width()) + FILE_CHROME_END_PAD;
@@ -799,8 +820,11 @@ impl EditorPane {
             redo_sizer,
             save,
             nav_back,
+            nav_forward,
             nav_back_sizer,
-            file_nav: Rc::new(RefCell::new(Vec::new())),
+            nav_forward_sizer,
+            file_nav: Rc::new(RefCell::new(FileNavHistory::default())),
+            nav_walk: Rc::new(Cell::new(false)),
             versions,
             versions_commits: Rc::new(RefCell::new(Vec::new())),
             versions_index: Rc::new(Cell::new(0)),
@@ -889,6 +913,21 @@ impl EditorPane {
             }
         ));
         pane.stack.add_controller(mouse_back);
+        let mouse_forward = gtk::GestureClick::new();
+        mouse_forward.set_button(FILE_NAV_MOUSE_FORWARD);
+        mouse_forward.set_propagation_phase(gtk::PropagationPhase::Capture);
+        mouse_forward.connect_pressed(clone!(
+            #[strong]
+            pane,
+            move |gesture, n_press, _, _| {
+                if n_press != 1 || pane.peek_file_nav_forward().is_none() {
+                    return;
+                }
+                pane.nav_forward.emit_clicked();
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        ));
+        pane.stack.add_controller(mouse_forward);
         pane.viewer_btn.connect_toggled(clone!(
             #[strong]
             pane,
@@ -1626,7 +1665,12 @@ impl EditorPane {
 
     #[must_use]
     pub(crate) fn peek_file_nav(&self) -> Option<FileNavEntry> {
-        self.file_nav.borrow().last().cloned()
+        self.file_nav.borrow().back.last().cloned()
+    }
+
+    #[must_use]
+    pub(crate) fn peek_file_nav_forward(&self) -> Option<FileNavEntry> {
+        self.file_nav.borrow().forward.last().cloned()
     }
 
     pub(crate) fn pop_file_nav(&self) -> Option<FileNavEntry> {
@@ -1635,16 +1679,56 @@ impl EditorPane {
         entry
     }
 
+    pub(crate) fn pop_file_nav_forward(&self) -> Option<FileNavEntry> {
+        let entry = file_nav_forward(&mut self.file_nav.borrow_mut());
+        self.sync_file_nav();
+        entry
+    }
+
+    pub(crate) fn note_file_nav_forward(&self, left: FileNavEntry) {
+        file_nav_note_forward(&mut self.file_nav.borrow_mut(), left);
+        self.sync_file_nav();
+    }
+
+    pub(crate) fn note_file_nav_back(&self, left: FileNavEntry) {
+        file_nav_note_back(&mut self.file_nav.borrow_mut(), left);
+        self.sync_file_nav();
+    }
+
+    pub(crate) fn set_nav_walk(&self, on: bool) {
+        self.nav_walk.set(on);
+    }
+
+    /// Opening a different file outside Back / Forward drops Forward.
+    pub(crate) fn drop_forward_on_leave(&self, next: &Path) {
+        if self.nav_walk.get() {
+            return;
+        }
+        if self.current_rel.borrow().as_deref() == Some(next) {
+            return;
+        }
+        file_nav_clear_forward(&mut self.file_nav.borrow_mut());
+        self.sync_file_nav();
+    }
+
     pub(crate) fn clear_file_nav(&self) {
         file_nav_clear(&mut self.file_nav.borrow_mut());
         self.sync_file_nav();
     }
 
     fn sync_file_nav(&self) {
-        let on = !self.file_nav.borrow().is_empty() && !self.header_path.borrow().is_empty();
-        self.nav_back.set_visible(on);
-        self.nav_back.set_sensitive(on);
-        self.nav_back_sizer.set_visible(on);
+        let header = !self.header_path.borrow().is_empty();
+        let show = file_nav_chrome_shown(header);
+        let hist = self.file_nav.borrow();
+        let back_on = file_nav_direction_sensitive(header, !hist.back.is_empty());
+        let forward_on = file_nav_direction_sensitive(header, !hist.forward.is_empty());
+        drop(hist);
+        self.nav_back.set_visible(show);
+        self.nav_back.set_sensitive(back_on);
+        self.nav_back_sizer.set_visible(show);
+        self.nav_forward.set_visible(show);
+        self.nav_forward.set_sensitive(forward_on);
+        self.nav_forward_sizer.set_visible(show);
         self.header_row.queue_allocate();
     }
 

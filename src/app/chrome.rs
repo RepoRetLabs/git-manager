@@ -101,6 +101,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Editor", "<Ctrl><Alt>3");
     add_shortcut(&tree, "Index", "<Ctrl>i");
     add_shortcut(&tree, "Back", "<Alt>Left");
+    add_shortcut(&tree, "Forward", "<Alt>Right");
 
     let history = gtk::ShortcutsGroup::builder().title("History").build();
     add_shortcut(&history, "Previous commit or file", "Up");

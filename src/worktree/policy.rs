@@ -33,11 +33,14 @@ pub enum LeaveEditor {
     Leave,
 }
 
-/// Max markdown-link hops kept for Files Back.
+/// Max markdown-link hops kept for Files Back and Forward.
 pub const FILE_NAV_CAP: usize = 32;
 
 /// GDK mouse Back (button 8 on typical mice).
 pub const FILE_NAV_MOUSE_BACK: u32 = 8;
+
+/// GDK mouse Forward (button 9 on typical mice).
+pub const FILE_NAV_MOUSE_FORWARD: u32 = 9;
 
 /// One Files-tab place left by a markdown Preview worktree link.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,27 +50,78 @@ pub struct FileNavEntry {
     pub viewer_scroll: u32,
 }
 
-/// Record `from` when opening a different worktree path. Same-path hops stay put.
-pub fn file_nav_push(stack: &mut Vec<FileNavEntry>, from: FileNavEntry, to: &Path) {
-    if from.rel == to {
-        return;
-    }
-    stack.push(from);
+/// Back and Forward hops for markdown Preview links.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FileNavHistory {
+    pub back: Vec<FileNavEntry>,
+    pub forward: Vec<FileNavEntry>,
+}
+
+fn file_nav_trim(stack: &mut Vec<FileNavEntry>) {
     if stack.len() > FILE_NAV_CAP {
         let extra = stack.len() - FILE_NAV_CAP;
         stack.drain(..extra);
     }
 }
 
-/// Pop the previous file. Empty stack yields `None`.
-#[must_use]
-pub fn file_nav_back(stack: &mut Vec<FileNavEntry>) -> Option<FileNavEntry> {
-    stack.pop()
+/// Record `from` when opening a different worktree path.
+/// Same-path hops stay put. A new link clears Forward.
+pub fn file_nav_push(hist: &mut FileNavHistory, from: FileNavEntry, to: &Path) {
+    if from.rel == to {
+        return;
+    }
+    hist.forward.clear();
+    hist.back.push(from);
+    file_nav_trim(&mut hist.back);
 }
 
-/// Drop the hop list (Close Repository / switch worktree).
-pub fn file_nav_clear(stack: &mut Vec<FileNavEntry>) {
-    stack.clear();
+/// Pop the previous file. Empty Back yields `None`.
+#[must_use]
+pub fn file_nav_back(hist: &mut FileNavHistory) -> Option<FileNavEntry> {
+    hist.back.pop()
+}
+
+/// Pop the next file. Empty Forward yields `None`.
+#[must_use]
+pub fn file_nav_forward(hist: &mut FileNavHistory) -> Option<FileNavEntry> {
+    hist.forward.pop()
+}
+
+/// Remember the file Back just left, so Forward can return to it.
+pub fn file_nav_note_forward(hist: &mut FileNavHistory, left: FileNavEntry) {
+    hist.forward.push(left);
+    file_nav_trim(&mut hist.forward);
+}
+
+/// Remember the file Forward just left, so Back can return to it.
+/// Does not clear Forward.
+pub fn file_nav_note_back(hist: &mut FileNavHistory, left: FileNavEntry) {
+    hist.back.push(left);
+    file_nav_trim(&mut hist.back);
+}
+
+/// Drop Forward when the user leaves this file for a different one
+/// outside Back / Forward.
+pub fn file_nav_clear_forward(hist: &mut FileNavHistory) {
+    hist.forward.clear();
+}
+
+/// Drop both hop lists (Close Repository / switch worktree).
+pub fn file_nav_clear(hist: &mut FileNavHistory) {
+    hist.back.clear();
+    hist.forward.clear();
+}
+
+/// Back and Forward stay in the header while a file is open.
+#[must_use]
+pub fn file_nav_chrome_shown(header_open: bool) -> bool {
+    header_open
+}
+
+/// Inactive when that direction has no file.
+#[must_use]
+pub fn file_nav_direction_sensitive(header_open: bool, has_hop: bool) -> bool {
+    header_open && has_hop
 }
 
 #[must_use]

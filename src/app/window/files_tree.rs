@@ -824,6 +824,7 @@ pub(crate) enum PendingLeave {
         from: Option<editor::FileNavEntry>,
     },
     FileNavBack,
+    FileNavForward,
 }
 
 pub(crate) fn editor_needs_leave(reload: &HistoryReload) -> bool {
@@ -872,6 +873,7 @@ pub(crate) fn run_pending_leave(reload: &HistoryReload, pending: PendingLeave) {
             from,
         } => apply_md_link(reload, &rel, fragment.as_deref(), from),
         PendingLeave::FileNavBack => apply_file_nav_back(reload),
+        PendingLeave::FileNavForward => apply_file_nav_forward(reload),
     }
 }
 
@@ -1444,18 +1446,68 @@ pub(crate) fn request_file_nav_back(reload: &HistoryReload) {
     request_leave_editor(reload, PendingLeave::FileNavBack);
 }
 
+pub(crate) fn request_file_nav_forward(reload: &HistoryReload) {
+    if reload.changes.tab.get() != workdir::RepoTab::Repository {
+        return;
+    }
+    if reload.editor.peek_file_nav_forward().is_none() {
+        return;
+    }
+    request_leave_editor(reload, PendingLeave::FileNavForward);
+}
+
 fn apply_file_nav_back(reload: &HistoryReload) {
-    let Some(entry) = reload.editor.peek_file_nav() else {
+    apply_file_nav_hop(reload, FileNavHop::Back);
+}
+
+fn apply_file_nav_forward(reload: &HistoryReload) {
+    apply_file_nav_hop(reload, FileNavHop::Forward);
+}
+
+enum FileNavHop {
+    Back,
+    Forward,
+}
+
+fn apply_file_nav_hop(reload: &HistoryReload, hop: FileNavHop) {
+    let entry = match hop {
+        FileNavHop::Back => reload.editor.peek_file_nav(),
+        FileNavHop::Forward => reload.editor.peek_file_nav_forward(),
+    };
+    let Some(entry) = entry else {
         return;
     };
+    let left = reload.editor.current_rel().map(|path| {
+        let (editor_scroll, viewer_scroll) = reload.editor.capture_scroll_place();
+        editor::FileNavEntry {
+            rel: path,
+            editor_scroll,
+            viewer_scroll,
+        }
+    });
     reload
         .editor
         .queue_scroll_place(entry.editor_scroll, entry.viewer_scroll);
+    reload.editor.set_nav_walk(true);
     select_tree_path_apply(reload, &entry.rel, true);
-    if reload.editor.shows(&entry.rel) {
-        let _ = reload.editor.pop_file_nav();
-    } else {
+    reload.editor.set_nav_walk(false);
+    if !reload.editor.shows(&entry.rel) {
         reload.editor.clear_pending_scroll();
+        return;
+    }
+    match hop {
+        FileNavHop::Back => {
+            let _ = reload.editor.pop_file_nav();
+            if let Some(left) = left {
+                reload.editor.note_file_nav_forward(left);
+            }
+        }
+        FileNavHop::Forward => {
+            let _ = reload.editor.pop_file_nav_forward();
+            if let Some(left) = left {
+                reload.editor.note_file_nav_back(left);
+            }
+        }
     }
 }
 
@@ -1578,6 +1630,9 @@ pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activat
         .iter()
         .find(|row| row.node.rel == rel)
         .is_some_and(|row| row.node.is_dir);
+    if !is_dir {
+        reload.editor.drop_forward_on_leave(rel);
+    }
     reload.changes.tree_cursor.replace(Some(rel.to_path_buf()));
     reload.changes.tree_picks.replace(vec![rel.to_path_buf()]);
     let same_file = reload.editor.current_rel().as_deref() == Some(rel);

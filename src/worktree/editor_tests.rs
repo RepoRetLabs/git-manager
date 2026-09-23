@@ -244,39 +244,63 @@ fn t83_file_nav_push_skips_same_path_caps_and_pops_in_order() {
         editor_scroll: editor,
         viewer_scroll: viewer,
     };
-    let mut stack = Vec::new();
+    let mut hist = FileNavHistory::default();
+    file_nav_note_forward(&mut hist, entry("later.md", 4, 5));
     file_nav_push(
-        &mut stack,
+        &mut hist,
         entry("README.md", 10, 20),
         Path::new("README.md"),
     );
-    assert!(stack.is_empty());
+    assert!(hist.back.is_empty());
+    assert_eq!(hist.forward.len(), 1, "same path does not clear Forward");
     file_nav_push(
-        &mut stack,
+        &mut hist,
         entry("README.md", 10, 20),
         Path::new("docs/a.md"),
     );
-    file_nav_push(&mut stack, entry("docs/a.md", 1, 2), Path::new("docs/b.md"));
-    assert_eq!(stack.len(), 2);
-    let back = file_nav_back(&mut stack).expect("a.md");
+    assert!(hist.forward.is_empty(), "a new link clears Forward");
+    file_nav_note_forward(&mut hist, entry("docs/z.md", 8, 8));
+    file_nav_push(&mut hist, entry("docs/a.md", 1, 2), Path::new("docs/b.md"));
+    assert!(hist.forward.is_empty());
+    assert_eq!(hist.back.len(), 2);
+    let back = file_nav_back(&mut hist).expect("a.md");
     assert_eq!(back.rel, PathBuf::from("docs/a.md"));
     assert_eq!(back.editor_scroll, 1);
     assert_eq!(back.viewer_scroll, 2);
-    let back = file_nav_back(&mut stack).expect("README");
+    file_nav_note_forward(&mut hist, entry("docs/b.md", 3, 4));
+    let again = file_nav_forward(&mut hist).expect("b.md");
+    assert_eq!(again.rel, PathBuf::from("docs/b.md"));
+    file_nav_note_back(&mut hist, entry("docs/a.md", 1, 2));
+    assert_eq!(
+        hist.back.last().expect("back").rel,
+        PathBuf::from("docs/a.md")
+    );
+    assert!(hist.forward.is_empty());
+    let back = file_nav_back(&mut hist).expect("a.md again");
+    assert_eq!(back.rel, PathBuf::from("docs/a.md"));
+    let back = file_nav_back(&mut hist).expect("README");
     assert_eq!(back.rel, PathBuf::from("README.md"));
-    assert!(file_nav_back(&mut stack).is_none());
+    assert!(file_nav_back(&mut hist).is_none());
+    assert!(file_nav_forward(&mut hist).is_none());
     for i in 0..(FILE_NAV_CAP + 4) {
         file_nav_push(
-            &mut stack,
+            &mut hist,
             entry(&format!("f{i}.md"), i as u32, 0),
             Path::new("z.md"),
         );
     }
-    assert_eq!(stack.len(), FILE_NAV_CAP);
-    assert_eq!(stack[0].rel, PathBuf::from("f4.md"));
-    file_nav_clear(&mut stack);
-    assert!(stack.is_empty());
+    assert_eq!(hist.back.len(), FILE_NAV_CAP);
+    assert_eq!(hist.back[0].rel, PathBuf::from("f4.md"));
+    file_nav_clear(&mut hist);
+    assert!(hist.back.is_empty());
+    assert!(hist.forward.is_empty());
+    assert!(file_nav_chrome_shown(true));
+    assert!(!file_nav_chrome_shown(false));
+    assert!(!file_nav_direction_sensitive(true, false));
+    assert!(file_nav_direction_sensitive(true, true));
+    assert!(!file_nav_direction_sensitive(false, true));
     assert_eq!(FILE_NAV_MOUSE_BACK, 8);
+    assert_eq!(FILE_NAV_MOUSE_FORWARD, 9);
 }
 
 #[test]
@@ -289,16 +313,25 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
     assert!(BIND.contains("open_md_link(&reload, rel, fragment)"));
     assert!(!BIND.contains("select_tree_path(&reload, rel, true)"));
     assert!(BIND.contains("request_file_nav_back"));
+    assert!(BIND.contains("request_file_nav_forward"));
     assert!(BIND.contains("md-nav-back"));
+    assert!(BIND.contains("md-nav-forward"));
     assert!(MAIN.contains("win.md-nav-back"));
+    assert!(MAIN.contains("win.md-nav-forward"));
     assert!(MAIN.contains("<Alt>Left"));
+    assert!(MAIN.contains("<Alt>Right"));
     assert!(CHROME.contains("add_shortcut(&tree, \"Back\", \"<Alt>Left\")"));
+    assert!(CHROME.contains("add_shortcut(&tree, \"Forward\", \"<Alt>Right\")"));
     assert!(WINDOW.contains("PendingLeave::MdLink"));
     assert!(WINDOW.contains("PendingLeave::FileNavBack"));
+    assert!(WINDOW.contains("PendingLeave::FileNavForward"));
     assert!(WINDOW.contains("fn open_md_link"));
     assert!(WINDOW.contains("fn apply_file_nav_back"));
+    assert!(WINDOW.contains("fn apply_file_nav_forward"));
     assert!(WINDOW.contains("fn request_file_nav_back"));
+    assert!(WINDOW.contains("fn request_file_nav_forward"));
     assert!(WINDOW.contains("clear_file_nav"));
+    assert!(WINDOW.contains("drop_forward_on_leave"));
     let open = WINDOW
         .find("pub(crate) fn open_md_link")
         .expect("open_md_link");
@@ -323,8 +356,17 @@ fn t84_markdown_link_back_is_leave_safe_and_not_tree_clicks() {
     assert!(back_body.contains("queue_scroll_place"));
     assert!(back_body.contains("pop_file_nav"));
     assert!(back_body.contains("shows(&entry.rel)"));
+    assert!(back_body.contains("note_file_nav_forward"));
+    assert!(back_body.contains("note_file_nav_back"));
+    assert!(back_body.contains("set_nav_walk(true)"));
+    assert!(back_body.contains("FileNavHop::Back"));
+    assert!(back_body.contains("FileNavHop::Forward"));
     assert!(EDITOR.contains("set_button(FILE_NAV_MOUSE_BACK)"));
+    assert!(EDITOR.contains("set_button(FILE_NAV_MOUSE_FORWARD)"));
     assert!(EDITOR.contains("go-previous-symbolic"));
+    assert!(EDITOR.contains("go-next-symbolic"));
+    assert!(EDITOR.contains("file_nav_chrome_shown"));
+    assert!(EDITOR.contains("file_nav_direction_sensitive"));
     let select = WINDOW
         .find("pub(crate) fn select_tree_path(")
         .expect("select_tree_path");
