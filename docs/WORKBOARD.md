@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.283.0"
+version: "1.284.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-09-21"
+last_updated: "2026-09-22"
 ---
 
 # Workboard
 
-**Updated:** 2026-09-21  
-**Primary program:** none  
+**Updated:** 2026-09-22  
+**Primary program:** `files-autosave-v1`  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,28 +36,32 @@ last_updated: "2026-09-21"
 
 ## Active program
 
-None. Register a program here before starting multi-phase work.
+**files-autosave-v1** — Files auto-saves the jailed worktree file after a quiet period. Header Discard goes away. Per-file undo/redo survives switching files until that path is in a successful commit. Uncommitted Files-tree names use the theme warning color.
+
+**L4 on ship:** [CLI-GUIDE.md](../CLI-GUIDE.md), [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md) (editor write stops being a per-save confirm, in S3). Not this registration.
+
+**Annex:** [docs/plan/files-autosave-v1/](./plan/files-autosave-v1/)
+
+**Gates:** S1–S4 run `cargo fmt --check`, kit clippy, `cargo audit --no-fetch`, `cargo test --all-targets`. Certify pre/post when a phase compiles the binary.
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Register annex and lock models | done | — | Board links the annex. No product code. |
+| S1 | GTK-free quiet-period, undo-lifetime, and color helpers | open | — | Next. `policy.rs` and tests only. |
+| S2 | Per-file undo buffer, Undo/Redo chrome | open | — | Clear a stack only when that path was committed. |
+| S3 | Debounced auto-save; remove header Discard and the editor leave dialog | open | — | SECURITY writes row in the same change set. |
+| S4 | Files-tree warning color for paths not in HEAD | open | — | No per-keystroke git status. |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-09-22 Registered **files-autosave-v1**. S0 annex. S1 is next and `open`. No product code.
 - 2026-09-21 **files-ux-v2 complete.** Path done-dot hugs path text; markdown Preview image hug. S0 `78e639c`, S1 `d7de705`, S2 `34088f4`. Archive this ship.
-- 2026-09-21 **files-ux-v2 S1** path done-dot hugs path text. `d7de705`. S2 was active.
-- 2026-09-21 Registered **files-ux-v2**. S0 `78e639c`; S1 was active.
 - 2026-09-21 **files-ux-v1 complete.** Path done-dot baseline, Files drag/paste, markdown titled images, Tools-open Preview. S0 `2642365`, S1 `2728dc5`, S2 `23c3209`, S3 `7f708b5`, S4 `95d7b1c`, S5 `f618c19`. Archive this ship.
 - 2026-09-20 **preview-crates-v1 complete.** Decode with image/resvg/hayro; drop poppler. S0 `e9ce10e`, S1 `c6ecd44`, S2 `6688681`, S3 `2bc07ce`, S4 `7c37cbf`. Archive this ship.
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
-- 2026-09-20 **github-sync-v1 S3** account combined primary + L4. `a1f339e`.
-- 2026-09-20 **github-sync-v1 S2** catalog pull assist continue. `990ba1f`.
-- 2026-09-20 **github-sync-v1 S1** `github_sync_plan` T1–T8. `e42b178`.
-- 2026-09-20 **github-sync-v1 S0** annex + board. `4b3dee0`.
 - 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
-- 2026-09-20 **library-github-pulse-v1 S1** helper, CSS pulse, paint, L4. `a28a95a`.
-- 2026-09-20 **library-github-pulse-v1 S0** annex + board. `9a58cdf`.
 - 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
-- 2026-09-20 **library-v5 S2–S3** heading GitHub button + catalog dialog. `5c29a30`.
-- 2026-09-20 **library-v5 S1** catalog helpers + FirstEnter comments. `7ea8d8f`.
-- 2026-09-20 Registered **library-v5**. S0 annex `23e3ce6`; S1 was active.
 - 2026-09-20 **warn-hygiene-v1 complete.** P5 archive. P0 `74c548e`, P1 `a9cba77`, P2 `ea7a184`, P3 `ff2a228`, P4 `ecf6e85`. P5 SHA —.
 
 ---
