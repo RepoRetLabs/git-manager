@@ -160,6 +160,10 @@ pub(crate) struct EditorPane {
     split_btn: gtk::ToggleButton,
     editor_btn: gtk::ToggleButton,
     md_view: Rc<Cell<MdViewMode>>,
+    /// Last mode chosen with the header buttons. New markdown files use this.
+    md_view_session: Rc<Cell<MdViewMode>>,
+    /// Mode left on each markdown path during this repository session.
+    md_view_by_file: Rc<RefCell<HashMap<PathBuf, MdViewMode>>>,
     tools_overlay: Rc<Cell<bool>>,
     md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
@@ -859,6 +863,8 @@ impl EditorPane {
             split_btn,
             editor_btn,
             md_view: Rc::new(Cell::new(MdViewMode::Split)),
+            md_view_session: Rc::new(Cell::new(MdViewMode::Split)),
+            md_view_by_file: Rc::new(RefCell::new(HashMap::new())),
             tools_overlay: Rc::new(Cell::new(false)),
             md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
@@ -941,6 +947,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
+                pane.remember_md_view(MdViewMode::Preview);
                 pane.set_md_view(MdViewMode::Preview);
             }
         ));
@@ -951,6 +958,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
+                pane.remember_md_view(MdViewMode::Split);
                 pane.set_md_view(MdViewMode::Split);
             }
         ));
@@ -961,6 +969,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
+                pane.remember_md_view(MdViewMode::Editor);
                 pane.set_md_view(MdViewMode::Editor);
             }
         ));
@@ -1726,7 +1735,28 @@ impl EditorPane {
 
     pub(crate) fn clear_file_nav(&self) {
         file_nav_clear(&mut self.file_nav.borrow_mut());
+        self.md_view_by_file.borrow_mut().clear();
+        self.md_view_session.set(MdViewMode::Split);
         self.sync_file_nav();
+    }
+
+    /// Header button choice. Sticks to this file and becomes the mode for a new file.
+    fn remember_md_view(&self, mode: MdViewMode) {
+        self.md_view_session.set(mode);
+        if !self.md_mode.is_visible() {
+            return;
+        }
+        let Some(rel) = self.current_rel.borrow().clone() else {
+            return;
+        };
+        self.md_view_by_file.borrow_mut().insert(rel, mode);
+    }
+
+    fn md_view_for_path(&self, rel: &Path) -> MdViewMode {
+        md_view_persisted(
+            self.md_view_by_file.borrow().get(rel).copied(),
+            self.md_view_session.get(),
+        )
     }
 
     /// Header Back / Forward. Shown while the Preview pane is on screen.
@@ -2310,10 +2340,22 @@ impl EditorPane {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
             self.set_md_mode_chrome(true);
             self.pages.set_visible_child_name("work");
-            if md_open_covers_as_preview(self.tools_overlay.get()) {
+            let mode = self.md_view_for_path(rel);
+            self.md_view_by_file
+                .borrow_mut()
+                .insert(rel.to_path_buf(), mode);
+            if md_open_covers_as_preview(self.tools_overlay.get()) && mode == MdViewMode::Split {
                 self.apply_markdown_tools_preview();
             } else {
-                self.set_md_view(MdViewMode::Split);
+                if self.covering_split.get() {
+                    self.covering_split.set(false);
+                    self.covering_editor_front.set(false);
+                }
+                match mode {
+                    MdViewMode::Split => self.set_md_view(MdViewMode::Split),
+                    MdViewMode::Preview => self.set_md_view(MdViewMode::Preview),
+                    MdViewMode::Editor => self.set_md_view(MdViewMode::Editor),
+                }
             }
             if self.preview_visible() {
                 self.rebuild_markdown_preview();
@@ -2660,6 +2702,9 @@ impl EditorPane {
     /// Viewer under the Tools overlay.
     pub(crate) fn apply_markdown_tools_preview(&self) {
         if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
+            return;
+        }
+        if self.md_view.get() != MdViewMode::Split {
             return;
         }
         self.md_view.set(MdViewMode::Split);

@@ -294,6 +294,18 @@ fn t83_file_nav_push_skips_same_path_caps_and_pops_in_order() {
     file_nav_clear(&mut hist);
     assert!(hist.back.is_empty());
     assert!(hist.forward.is_empty());
+    assert_eq!(
+        md_view_persisted(None, MdViewMode::Split),
+        MdViewMode::Split
+    );
+    assert_eq!(
+        md_view_persisted(Some(MdViewMode::Preview), MdViewMode::Editor),
+        MdViewMode::Preview
+    );
+    assert_eq!(
+        md_view_persisted(None, MdViewMode::Editor),
+        MdViewMode::Editor
+    );
     assert!(file_nav_chrome_shown(true, true));
     assert!(!file_nav_chrome_shown(true, false));
     assert!(!file_nav_chrome_shown(false, true));

@@ -53,6 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The markdown view mode stays with each file for the open repository. Choosing Preview, Split, or Editor is what that file opens with again, including after a Preview link. A file with no choice yet uses the mode you picked last. The first file still starts in Split. Tools still covers a stored Split as Viewer.
 - Markdown Preview and Split show the joined Back and Forward pair while the Preview pane is on screen. Editor and other files keep those buttons hidden. Alt+Left, Alt+Right, and the mouse buttons still walk markdown links outside Editor. Index stays hidden in Editor.
 - Files Back and Forward stay in the header while a file is open and sit as one joined pair, rounded on the outer ends. Each is inactive when that direction has no file. Inactive Back, Forward, Undo, and Redo keep a readable icon. Forward returns along markdown-link hops after Back. Opening a different file clears Forward.
 - Opening Tools on markdown Split keeps Preview in place and tucks the Editor behind it. Preview does not grow to full width under the Tools overlay. A prior Editor visit no longer leaves the editor painted on top. Closing Tools keeps Undo and Redo off the Index slot until they sit on the editor half.

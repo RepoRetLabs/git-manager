@@ -20,6 +20,12 @@ pub(crate) fn md_open_covers_as_preview(tools_overlay: bool) -> bool {
     tools_overlay
 }
 
+/// A file keeps the mode the user left it in. A new file uses the last choice.
+#[must_use]
+pub(crate) fn md_view_persisted(stored: Option<MdViewMode>, session: MdViewMode) -> MdViewMode {
+    stored.unwrap_or(session)
+}
+
 /// Preview and Editor keep both panes mapped at full width so scroll can follow.
 /// Covering Preview is not this helper: `set_covering_split_view` stacks full
 /// so Viewer is not a visible Split column.
