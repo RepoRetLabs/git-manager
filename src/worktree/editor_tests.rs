@@ -876,6 +876,28 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(!edited_menu_press_closes(true, true, false));
     assert!(!edited_menu_press_closes(true, false, true));
     assert!(edited_menu_press_closes(true, false, false));
+    assert_eq!(
+        edited_menu_placement(10.0, 20.0, 80.0, 34.0, 200, 100, 1000, 800, 320, 1),
+        Some((10, 53, 200, 100))
+    );
+    assert_eq!(
+        edited_menu_placement(10.0, 20.0, 80.0, 34.0, 40, 900, 1000, 800, 320, 1),
+        Some((10, 53, 80, 320))
+    );
+    assert_eq!(
+        edited_menu_placement(900.0, 20.0, 40.0, 34.0, 400, 100, 1000, 800, 320, 1),
+        Some((900, 53, 92, 100))
+    );
+    assert_eq!(
+        edited_menu_placement(10.0, 20.0, 80.0, 34.0, 200, 100, 0, 800, 320, 1),
+        None
+    );
+    assert_eq!(
+        edited_menu_placement(10.0, 20.0, 80.0, 34.0, 200, 100, 1000, 0, 320, 1),
+        None
+    );
+    assert_eq!(edited_overlay_rect(None), (0, 0, 1, 1));
+    assert_eq!(edited_overlay_rect(Some((4, 5, 6, 7))), (4, 5, 6, 7));
 }
 
 #[test]
@@ -885,7 +907,9 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("set_visible_child_name(\"plain\")"));
     assert!(EDITOR.contains("FILE_EDITED_MENU_MS: u32 = 220"));
     assert!(EDITOR.contains("Easing::EaseOutCubic"));
-    assert!(EDITOR.contains("editor_layer.add_overlay(&edited_panel)"));
+    assert!(!EDITOR.contains("editor_layer.add_overlay(&edited_panel)"));
+    assert!(EDITOR.contains("fn bind_menu_host"));
+    assert!(EDITOR.contains("host.queue_allocate()"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let drop = CSS.find(".file-edited-dropdown {").expect("dropdown");
     let block = &CSS[drop..drop + CSS[drop..].find('}').expect("end")];
@@ -897,17 +921,27 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("edited_menu_heights"));
     let open = EDITOR.find("fn open_edited_menu").expect("open");
     let open_body = &EDITOR[open..EDITOR.find("fn sync_path_tooltip").expect("tip")];
-    assert!(open_body.contains("apply_edited_frame"));
-    assert!(open_body.contains("edited_panel.queue_allocate()"));
+    assert!(open_body.contains("show_edited_frame"));
+    assert!(open_body.contains("edited_menu_placement"));
+    assert!(open_body.contains("host.queue_allocate()"));
+    assert!(!open_body.contains("edited_panel.queue_allocate()"));
     assert!(!open_body.contains(".allocate("));
     assert!(!open_body.contains("header_row.queue_allocate"));
-    assert!(open_body.contains("&self.stack"));
-    assert!(EDITOR.contains("fn press_is_on"));
-    assert!(EDITOR.contains("edited_menu_press_closes"));
+    assert!(open_body.contains("&self.edited_panel"));
+    const POLICY: &str = include_str!("policy.rs");
+    assert!(POLICY.contains("fn edited_menu_press_closes"));
+    assert!(POLICY.contains("fn edited_menu_placement"));
+    assert!(POLICY.contains("fn edited_overlay_rect"));
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
     assert!(include_str!("../app/chrome.rs").contains("Edited files"));
     assert!(include_str!("../app/window/session_bind.rs").contains("edited-files"));
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    assert!(BIND.contains("file-edited-dropdown"));
+    assert!(BIND.contains("picker-dropdown"));
+    assert!(BIND.contains("bind_menu_host"));
+    assert!(BIND.contains("edited_menu_rect"));
+    assert!(BIND.contains("click_closes_picker"));
     let cap = EDITOR.find("fn sync_path_cap").expect("cap");
     let cap_body = &EDITOR[cap..EDITOR
         .find("pub(crate) fn cancel_autosave")
@@ -925,7 +959,6 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     let save_body = &TREE[save..TREE.find("pub(crate) fn show_repo_tab").expect("next")];
     assert!(save_body.contains("refresh_changes"));
     assert!(!save_body.contains("load_status"));
-    const BIND: &str = include_str!("../app/window/session_bind.rs");
     assert!(BIND.contains("connect_edited_file"));
     assert!(BIND.contains("reveal_tree_path"));
 }

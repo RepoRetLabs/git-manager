@@ -407,6 +407,45 @@ pub fn edited_menu_press_closes(open: bool, on_button: bool, on_panel: bool) -> 
     open && !on_button && !on_panel
 }
 
+/// Rectangle of the edited-files list in the window overlay.
+///
+/// `None` when the host has no size, so open leaves the menu closed.
+/// The top edge meets the path button with `join` pixels of overlap.
+/// Width is the wider of the button and the rows, clamped to the host.
+/// Height stops at `max_h` and at the space under the button.
+#[must_use]
+pub fn edited_menu_placement(
+    button_x: f32,
+    button_y: f32,
+    button_w: f32,
+    button_h: f32,
+    content_w: i32,
+    content_h: i32,
+    host_w: i32,
+    host_h: i32,
+    max_h: i32,
+    join: i32,
+) -> Option<(i32, i32, i32, i32)> {
+    if host_w <= 0 || host_h <= 0 {
+        return None;
+    }
+    let x = button_x.round() as i32;
+    let y = (button_y + button_h).round() as i32 - join;
+    let button_px = (button_w.round() as i32).max(1);
+    let room = (host_w - x).saturating_sub(8).max(button_px);
+    let width = content_w.max(button_px).min(room).max(1);
+    let room_h = (host_h - y).max(1);
+    let height = content_h.max(1).min(max_h.max(1)).min(room_h);
+    Some((x, y, width, height))
+}
+
+/// Overlay rect for `get-child-position`. An empty cache is 1×1 so GTK's
+/// default placer (natural size at the origin) cannot cover the window.
+#[must_use]
+pub fn edited_overlay_rect(cached: Option<(i32, i32, i32, i32)>) -> (i32, i32, i32, i32) {
+    cached.unwrap_or((0, 0, 1, 1))
+}
+
 /// CSS min-height of one edited-files row (`button.flat.file-edited-row`).
 pub const EDITED_MENU_ROW_PX: i32 = 32;
 

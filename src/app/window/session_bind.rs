@@ -248,22 +248,50 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     ));
     reload.picker_host.add_controller(dismiss);
+    reload.editor.bind_menu_host(&reload.picker_host);
+    let edited_dismiss = gtk::GestureClick::new();
+    edited_dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
+    edited_dismiss.connect_pressed(clone!(
+        #[strong]
+        reload,
+        move |gesture, _, x, y| {
+            if !reload.editor.edited_menu_is_open() {
+                return;
+            }
+            let (button, list) = reload.editor.edited_dismiss_bounds(&reload.picker_host);
+            let (Some(button), Some(list)) = (button, list) else {
+                return;
+            };
+            let on_button = point_in_rect(x, y, button.0, button.1, button.2, button.3);
+            let on_panel = point_in_rect(x, y, list.0, list.1, list.2, list.3);
+            if !editor::edited_menu_press_closes(true, on_button, on_panel) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            reload.editor.dismiss_edited_menu();
+        }
+    ));
+    reload.picker_host.add_controller(edited_dismiss);
     reload.picker_host.connect_get_child_position(clone!(
         #[strong]
         reload,
         move |_, child| {
-            if !child.has_css_class("picker-dropdown") {
-                return None;
+            if child.has_css_class("picker-dropdown") {
+                let cached = reload.picker_alloc.get();
+                if cached.is_none() {
+                    picker_debug(|| {
+                        "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
+                            .to_string()
+                    });
+                }
+                let (x, y, w, h) = picker_overlay_rect(cached);
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
             }
-            let cached = reload.picker_alloc.get();
-            if cached.is_none() {
-                picker_debug(|| {
-                    "get-child-position: empty cache, 1x1 fallback (do not use default placer)"
-                        .to_string()
-                });
+            if child.has_css_class("file-edited-dropdown") {
+                let (x, y, w, h) = reload.editor.edited_menu_rect();
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
             }
-            let (x, y, w, h) = picker_overlay_rect(cached);
-            Some(gtk::gdk::Rectangle::new(x, y, w, h))
+            None
         }
     ));
     if let Some(settings) = reload.settings.as_ref() {

@@ -97,7 +97,7 @@ impl LiveBuffer {
 /// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
-    pub(crate) stack: gtk::Overlay,
+    pub(crate) stack: gtk::Box,
     pages: gtk::Stack,
     empty: adw::StatusPage,
     binary: adw::StatusPage,
@@ -112,7 +112,8 @@ pub(crate) struct EditorPane {
     edited_rows_n: Rc<Cell<i32>>,
     edited_h: Rc<Cell<i32>>,
     edited_w: Rc<Cell<i32>>,
-    edited_origin: Rc<Cell<(i32, i32)>>,
+    edited_alloc: Rc<Cell<Option<(i32, i32, i32, i32)>>>,
+    menu_host: Rc<RefCell<Option<gtk::Overlay>>>,
     /// Content height, and the height the open animation grows to.
     edited_full: Rc<Cell<i32>>,
     edited_target: Rc<Cell<i32>>,
@@ -332,7 +333,7 @@ impl EditorPane {
         edited_panel.append(&edited_scroll);
         let edited_h = Rc::new(Cell::new(1));
         let edited_w = Rc::new(Cell::new(1));
-        let edited_origin = Rc::new(Cell::new((0, 0)));
+        let edited_alloc = Rc::new(Cell::new(None));
         let path_stack = gtk::Stack::new();
         path_stack.set_hhomogeneous(false);
         path_stack.set_vhomogeneous(false);
@@ -863,30 +864,6 @@ impl EditorPane {
         stack.set_vexpand(true);
         stack.append(&chrome_clip);
         stack.append(&pages);
-        let editor_layer = gtk::Overlay::new();
-        editor_layer.set_hexpand(true);
-        editor_layer.set_vexpand(true);
-        editor_layer.set_child(Some(&stack));
-        editor_layer.add_overlay(&edited_panel);
-        editor_layer.set_clip_overlay(&edited_panel, false);
-        editor_layer.connect_get_child_position(clone!(
-            #[strong]
-            edited_h,
-            #[strong]
-            edited_w,
-            #[strong]
-            edited_origin,
-            move |_overlay, child| {
-                if !child.has_css_class("file-edited-dropdown") {
-                    return None;
-                }
-                let (x, y) = edited_origin.get();
-                let w = edited_w.get().max(1);
-                let h = edited_h.get().max(1);
-                Some(gtk::gdk::Rectangle::new(x, y, w, h))
-            }
-        ));
-        let stack = editor_layer;
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
@@ -926,7 +903,8 @@ impl EditorPane {
             edited_rows_n: Rc::new(Cell::new(-1)),
             edited_h,
             edited_w,
-            edited_origin,
+            edited_alloc,
+            menu_host: Rc::new(RefCell::new(None)),
             edited_full: Rc::new(Cell::new(1)),
             edited_target: Rc::new(Cell::new(0)),
             edited_open: Rc::new(Cell::new(false)),
@@ -1033,29 +1011,6 @@ impl EditorPane {
             pane,
             move |_| pane.toggle_edited_menu()
         ));
-        let away = gtk::GestureClick::new();
-        away.set_button(1);
-        away.set_propagation_phase(gtk::PropagationPhase::Capture);
-        away.connect_pressed(clone!(
-            #[strong]
-            pane,
-            move |gesture, n_press, x, y| {
-                if n_press != 1 || !pane.edited_open.get() {
-                    return;
-                }
-                let Some(origin) = gesture.widget() else {
-                    return;
-                };
-                let picked = origin.pick(x, y, gtk::PickFlags::DEFAULT);
-                let on_button = press_is_on(&pane.path_menu, &origin, x, y, picked.as_ref());
-                let on_panel = press_is_on(&pane.edited_panel, &origin, x, y, picked.as_ref());
-                if !edited_menu_press_closes(true, on_button, on_panel) {
-                    return;
-                }
-                pane.close_edited_menu();
-            }
-        ));
-        pane.stack.add_controller(away);
         pane.buf.connect_changed(clone!(
             #[strong]
             pane,
@@ -2177,6 +2132,46 @@ impl EditorPane {
         *self.on_edited_menu_active.borrow_mut() = Some(Rc::new(f));
     }
 
+    /// Parent the file list on the window overlay, above the preview.
+    pub(crate) fn bind_menu_host(&self, host: &gtk::Overlay) {
+        if self.menu_host.borrow().is_some() {
+            return;
+        }
+        host.add_overlay(&self.edited_panel);
+        host.set_clip_overlay(&self.edited_panel, false);
+        *self.menu_host.borrow_mut() = Some(host.clone());
+    }
+
+    #[must_use]
+    pub(crate) fn edited_menu_is_open(&self) -> bool {
+        self.edited_open.get()
+    }
+
+    /// Cached overlay rectangle. Empty cache is 1×1.
+    #[must_use]
+    pub(crate) fn edited_menu_rect(&self) -> (i32, i32, i32, i32) {
+        edited_overlay_rect(self.edited_alloc.get())
+    }
+
+    pub(crate) fn edited_dismiss_bounds(
+        &self,
+        host: &impl IsA<gtk::Widget>,
+    ) -> (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>) {
+        let button = self
+            .path_menu
+            .compute_bounds(host)
+            .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        let list = self
+            .edited_panel
+            .compute_bounds(host)
+            .map(|bounds| (bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        (button, list)
+    }
+
+    pub(crate) fn dismiss_edited_menu(&self) {
+        self.close_edited_menu();
+    }
+
     pub(crate) fn toggle_edited_menu(&self) {
         if self.path_stack.visible_child_name().as_deref() != Some("menu") {
             return;
@@ -2192,27 +2187,51 @@ impl EditorPane {
         if self.edited_open.get() {
             return;
         }
+        let Some(host) = self.menu_host.borrow().clone() else {
+            return;
+        };
         let rows = self.edited_rows_shown.borrow().len() as i32;
         self.prepare_edited_body(rows);
-        self.sync_edited_origin();
-        self.edited_open.set(true);
-        self.path_menu.add_css_class("file-edited-open");
+        let Some(bounds) = self.path_menu.compute_bounds(&host) else {
+            return;
+        };
+        let Some((x, y, width, target_h)) = edited_menu_placement(
+            bounds.x(),
+            bounds.y(),
+            bounds.width(),
+            bounds.height(),
+            self.edited_w.get(),
+            self.edited_target.get().max(1),
+            host.width(),
+            host.height(),
+            FILE_EDITED_MENU_MAX_H,
+            FILE_EDITED_JOIN,
+        ) else {
+            return;
+        };
+        self.edited_target.set(target_h);
+        self.edited_scroll.set_min_content_width(width);
+        self.edited_scroll.set_max_content_width(width);
+        self.edited_scroll.set_min_content_height(-1);
+        self.edited_scroll.set_max_content_height(target_h);
         self.edited_scroll
             .set_vscrollbar_policy(gtk::PolicyType::Never);
-        self.edited_panel.set_visible(true);
+        self.edited_open.set(true);
+        self.path_menu.add_css_class("file-edited-open");
         self.edited_panel.set_can_target(true);
-        // Position at one pixel before the panel is shown, then grow.
-        self.apply_edited_frame(1);
         self.edited_panel.set_opacity(1.0);
-        self.play_edited_height(1, self.edited_target.get().max(1), false);
+        self.edited_panel.set_visible(true);
+        self.show_edited_frame(x, y, width, 1);
+        self.play_edited_height(1, target_h, false);
     }
 
     fn close_edited_menu(&self) {
-        if !self.edited_open.get() && self.edited_panel.opacity() == 0.0 {
+        if !self.edited_open.get() && !self.edited_panel.is_visible() {
             return;
         }
         self.edited_open.set(false);
-        self.play_edited_height(self.edited_h.get().max(1), 1, true);
+        let from = self.edited_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
+        self.play_edited_height(from.max(1), 1, true);
     }
 
     /// Size the rows once, before the click, so open does not measure or resize.
@@ -2238,29 +2257,37 @@ impl EditorPane {
         }
         self.edited_scroll.set_max_content_width(width);
         self.edited_scroll.set_max_content_height(visible);
-        self.sync_edited_origin();
     }
 
-    fn sync_edited_origin(&self) {
-        let Some(host) = self.edited_panel.parent() else {
+    /// Write the overlay rectangle and allocate the window host when it changes.
+    fn show_edited_frame(&self, x: i32, y: i32, width: i32, height: i32) {
+        let height = height.max(1);
+        let width = width.max(1);
+        let next = (x, y, width, height);
+        self.edited_h.set(height);
+        self.edited_w.set(width);
+        self.edited_panel.set_size_request(width, height);
+        if height < self.edited_target.get().max(1) {
+            self.edited_scroll
+                .set_vscrollbar_policy(gtk::PolicyType::Never);
+        } else if self.edited_full.get() > height {
+            self.edited_scroll
+                .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+        }
+        if self.edited_alloc.get() == Some(next) {
             return;
-        };
-        let (x, y, w) = edited_dropdown_origin(
-            self.path_menu.upcast_ref(),
-            &host,
-            self.edited_w.get().max(1),
-        );
-        self.edited_origin.set((x, y));
-        if w > 1 {
-            self.edited_w.set(w);
+        }
+        self.edited_alloc.set(Some(next));
+        if let Some(host) = self.menu_host.borrow().as_ref() {
+            host.queue_allocate();
         }
     }
 
-    /// Record the height and allocate the panel only. The editor column's size
-    /// does not change, so the preview is not laid out again.
     fn apply_edited_frame(&self, height: i32) {
-        self.edited_h.set(height.max(1));
-        self.edited_panel.queue_allocate();
+        let Some((x, y, width, _)) = self.edited_alloc.get() else {
+            return;
+        };
+        self.show_edited_frame(x, y, width, height);
     }
 
     fn edited_target_w(&self) -> i32 {
@@ -2294,9 +2321,8 @@ impl EditorPane {
             }
             pane.apply_edited_frame(value.round().max(1.0) as i32);
         });
-        // The editor overlay stays mapped, so the frame clock is already running.
         let anim = adw::TimedAnimation::new(
-            &self.stack,
+            &self.edited_panel,
             f64::from(from),
             f64::from(to),
             FILE_EDITED_MENU_MS,
@@ -2321,13 +2347,15 @@ impl EditorPane {
         }
         self.apply_edited_frame(to.max(1));
         if close {
-            self.edited_panel.set_opacity(0.0);
+            self.edited_panel.set_visible(false);
             self.edited_panel.set_can_target(false);
+            self.edited_panel.set_opacity(0.0);
+            self.edited_alloc.set(None);
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Never);
             self.path_menu.remove_css_class("file-edited-open");
-            if self.path_stack.visible_child_name().as_deref() != Some("menu") {
-                self.edited_panel.set_visible(false);
+            if let Some(host) = self.menu_host.borrow().as_ref() {
+                host.queue_allocate();
             }
             return;
         }
@@ -2361,13 +2389,6 @@ impl EditorPane {
             .set_visible_child_name(if menu.active { "menu" } else { "plain" });
         if menu.active {
             self.prepare_edited_body(menu.rows.len() as i32);
-            if !self.edited_panel.is_visible() {
-                self.edited_panel.set_visible(true);
-            }
-            if !self.edited_open.get() && self.edited_panel.opacity() > 0.0 {
-                self.edited_panel.set_opacity(0.0);
-                self.edited_panel.set_can_target(false);
-            }
         } else {
             self.edited_rows_shown.borrow_mut().clear();
             self.edited_rows_n.set(-1);
@@ -3560,40 +3581,6 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
         return;
     }
     let _ = ctx.replace_all(replacement);
-}
-
-/// The path button itself counts. `is_ancestor` does not, so a press on the
-/// button was closed by the outside handler and then opened again on release.
-fn press_is_on(
-    widget: &impl IsA<gtk::Widget>,
-    host: &gtk::Widget,
-    x: f64,
-    y: f64,
-    picked: Option<&gtk::Widget>,
-) -> bool {
-    let root = widget.upcast_ref::<gtk::Widget>();
-    if picked.is_some_and(|picked| picked == root || picked.is_ancestor(widget)) {
-        return true;
-    }
-    root.compute_bounds(host).is_some_and(|bounds| {
-        let left = f64::from(bounds.x());
-        let top = f64::from(bounds.y());
-        let right = left + f64::from(bounds.width());
-        let bottom = top + f64::from(bounds.height());
-        x >= left && y >= top && x < right && y < bottom
-    })
-}
-
-fn edited_dropdown_origin(button: &gtk::Widget, host: &gtk::Widget, width: i32) -> (i32, i32, i32) {
-    match button.compute_bounds(host) {
-        Some(bounds) => {
-            let w = width.max(bounds.width().round() as i32).max(1);
-            let x = bounds.x().round() as i32;
-            let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
-            (x, y, w)
-        }
-        None => (0, 0, width.max(1)),
-    }
 }
 
 fn fill_edited_rows_into(
