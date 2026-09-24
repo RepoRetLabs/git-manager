@@ -351,14 +351,17 @@ pub(crate) fn build_changes_pane(
     let new_file = gtk::Button::builder()
         .icon_name("document-new-symbolic")
         .has_frame(false)
-        .tooltip_text("New file")
+        .tooltip_text(chrome::tooltip_with_shortcut("New file", "<Control>n"))
         .css_classes(["flat", "circular"])
         .build();
     new_file.update_property(&[gtk::accessible::Property::Label("New file")]);
     let new_folder = gtk::Button::builder()
         .icon_name("folder-new-symbolic")
         .has_frame(false)
-        .tooltip_text("New folder")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "New folder",
+            "<Control><Shift>n",
+        ))
         .css_classes(["flat", "circular"])
         .build();
     new_folder.update_property(&[gtk::accessible::Property::Label("New folder")]);

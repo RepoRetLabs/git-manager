@@ -1600,6 +1600,11 @@ fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
     assert!(CHROME.contains("<Ctrl>n"));
     assert!(CHROME.contains("New folder"));
     assert!(CHROME.contains("<Ctrl><Shift>n"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("tooltip_with_shortcut(\"New file\", \"<Control>n\")"));
+    assert!(WINDOW.contains("tooltip_with_shortcut("));
+    assert!(WINDOW.contains("\"New folder\""));
+    assert!(WINDOW.contains("\"<Control><Shift>n\""));
     assert!(CHROME.contains("Rename"));
     let general_start = CHROME.find("title(\"General\")").expect("general");
     let general = &CHROME[general_start..CHROME.find("title(\"GitHub\")").unwrap_or(CHROME.len())];
