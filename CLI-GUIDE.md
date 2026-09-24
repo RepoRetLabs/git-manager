@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.234"
+version: "0.1.235"
 status: current
 audience:
   - developers
@@ -152,6 +152,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.235 | Choosing an edited file no longer logs a GTK scrolled-window size warning (2026-09-23) |
 | 0.1.234 | Edited-files list is a window overlay above the preview, same grow as Open Repository (2026-09-23) |
 | 0.1.233 | Edited-files menu toggles closed on a second click and lays out only itself (2026-09-23) |
 | 0.1.232 | Edited-files menu lays out before it opens and grows in one motion (2026-09-23) |

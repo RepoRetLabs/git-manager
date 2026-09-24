@@ -25,6 +25,10 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files markdown Preview worktree links keep a **Back** control (left of Index; Alt+Left; mouse Back). It returns to the previous file and its scroll place. Heading `#fragment` clicks still scroll this Preview. Tree clicks are not recorded. Dirty leave still asks Save / Discard / Cancel.
 - Files-tab **drag-and-drop**: dragging over a folder uses the selected row style; holding **1 second** expands that folder. A **2px** insertion line shows where a copy would land (that file’s parent, or the list end for the worktree root). Drop is still copy into the jailed dest (not move; files are not auto-opened).
 
+#### Fixed
+
+- Choosing a row in the edited-files list no longer asks that list for a maximum width below the minimum left by the previous file. GTK was logging a critical warning for that, and a snapshot warning for an indicator that had no allocation.
+
 #### Changed
 
 - The Files header path stays plain `./<rel>` text until two or more uncommitted files can be opened. Then it is a 34px control, kept in the viewer half in Split and clear of Viewer/Split/Editor. While Tools is open the path uses that already-narrow header and is not halved again. The menu lays its rows out before it opens, then grows down from the path over the preview in one motion, sharing that control’s fill the way **Open Repository** does. The list is an overlay of the window, above the preview, and grows like **Open Repository**. A second click on the path closes it. The path’s bottom-left corner and the list’s top-left corner are square where they meet. **Ctrl+B** opens or closes it. The tooltip names that shortcut. Choosing a row opens that file. A deletion that removed the file is omitted. A commit removes those paths on the next status refresh.

@@ -2210,10 +2210,7 @@ impl EditorPane {
             return;
         };
         self.edited_target.set(target_h);
-        self.edited_scroll.set_min_content_width(width);
-        self.edited_scroll.set_max_content_width(width);
-        self.edited_scroll.set_min_content_height(-1);
-        self.edited_scroll.set_max_content_height(target_h);
+        self.assign_edited_scroll_content(width, target_h);
         self.edited_scroll
             .set_vscrollbar_policy(gtk::PolicyType::Never);
         self.edited_open.set(true);
@@ -2255,8 +2252,37 @@ impl EditorPane {
         if self.edited_rows.size_request().1 != full {
             self.edited_rows.set_size_request(-1, full);
         }
+        self.assign_edited_scroll_content(width, visible);
+    }
+
+    /// Set the list scroll's content size. GTK asserts if a new maximum is
+    /// below the minimum left by the previous file, so both axes are cleared
+    /// before the new pair is applied.
+    fn assign_edited_scroll_content(&self, width: i32, max_h: i32) {
+        if scroll_content_needs_reset(
+            self.edited_scroll.min_content_width(),
+            self.edited_scroll.max_content_width(),
+            width,
+        ) {
+            self.edited_scroll.set_max_content_width(-1);
+            self.edited_scroll.set_min_content_width(-1);
+        }
+        if scroll_content_needs_reset(
+            self.edited_scroll.min_content_height(),
+            self.edited_scroll.max_content_height(),
+            max_h,
+        ) {
+            self.edited_scroll.set_max_content_height(-1);
+            self.edited_scroll.set_min_content_height(-1);
+        }
+        if width < 0 || max_h < 0 {
+            return;
+        }
+        let width = width.max(1);
+        let max_h = max_h.max(1);
+        self.edited_scroll.set_min_content_width(width);
         self.edited_scroll.set_max_content_width(width);
-        self.edited_scroll.set_max_content_height(visible);
+        self.edited_scroll.set_max_content_height(max_h);
     }
 
     /// Write the overlay rectangle and allocate the window host when it changes.
@@ -2351,6 +2377,7 @@ impl EditorPane {
             self.edited_panel.set_can_target(false);
             self.edited_panel.set_opacity(0.0);
             self.edited_alloc.set(None);
+            self.assign_edited_scroll_content(-1, -1);
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Never);
             self.path_menu.remove_css_class("file-edited-open");

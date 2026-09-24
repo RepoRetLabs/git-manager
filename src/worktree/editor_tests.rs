@@ -896,6 +896,12 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
         edited_menu_placement(10.0, 20.0, 80.0, 34.0, 200, 100, 1000, 0, 320, 1),
         None
     );
+    assert!(scroll_content_needs_reset(200, 200, 80));
+    assert!(scroll_content_needs_reset(80, 80, 200));
+    assert!(!scroll_content_needs_reset(200, 200, 200));
+    assert!(!scroll_content_needs_reset(-1, -1, 40));
+    assert!(scroll_content_needs_reset(200, -1, -1));
+    assert!(!scroll_content_needs_reset(-1, -1, -1));
     assert_eq!(edited_overlay_rect(None), (0, 0, 1, 1));
     assert_eq!(edited_overlay_rect(Some((4, 5, 6, 7))), (4, 5, 6, 7));
 }
@@ -932,6 +938,19 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(POLICY.contains("fn edited_menu_press_closes"));
     assert!(POLICY.contains("fn edited_menu_placement"));
     assert!(POLICY.contains("fn edited_overlay_rect"));
+    assert!(POLICY.contains("fn scroll_content_needs_reset"));
+    let assign = EDITOR
+        .find("fn assign_edited_scroll_content")
+        .expect("scroll assign");
+    let assign_body =
+        &EDITOR[assign..EDITOR[assign..].find("fn edited_target_w").unwrap_or(400) + assign];
+    let clear_min = assign_body
+        .find("set_min_content_width(-1)")
+        .expect("clear min");
+    let set_max = assign_body
+        .find("set_max_content_width(width)")
+        .expect("set max");
+    assert!(clear_min < set_max);
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
     assert!(include_str!("../app/chrome.rs").contains("Edited files"));

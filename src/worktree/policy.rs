@@ -446,6 +446,17 @@ pub fn edited_overlay_rect(cached: Option<(i32, i32, i32, i32)>) -> (i32, i32, i
     cached.unwrap_or((0, 0, 1, 1))
 }
 
+/// GTK rejects a scrolled-window minimum above the current maximum, and a
+/// maximum below the current minimum. `-1` means unset.
+/// `next < 0` asks to clear a pair that is still set.
+#[must_use]
+pub fn scroll_content_needs_reset(current_min: i32, current_max: i32, next: i32) -> bool {
+    if next < 0 {
+        return current_min >= 0 || current_max >= 0;
+    }
+    (current_min >= 0 && next < current_min) || (current_max >= 0 && next > current_max)
+}
+
 /// CSS min-height of one edited-files row (`button.flat.file-edited-row`).
 pub const EDITED_MENU_ROW_PX: i32 = 32;
 
