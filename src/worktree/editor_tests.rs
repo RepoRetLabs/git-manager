@@ -866,6 +866,12 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert_eq!(file_path_max_px(1000, 80, 120, true, 500, 12), 408);
     assert_eq!(file_path_max_px(1000, 480, 40, true, 500, 12), 8);
     assert_eq!(file_path_max_px(200, 180, 40, false, 100, 12), 0);
+    // A cold measure of one row must still cover every file.
+    assert_eq!(edited_menu_heights(5, 32, 320), (160, 160));
+    assert_eq!(edited_menu_heights(5, 40, 320), (200, 200));
+    assert_eq!(edited_menu_heights(5, 200, 320), (200, 200));
+    assert_eq!(edited_menu_heights(20, 800, 320), (800, 320));
+    assert_eq!(edited_menu_heights(0, 0, 320), (1, 1));
 }
 
 #[test]
@@ -882,8 +888,15 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(block.contains("border-top-left-radius: 0"));
     assert!(EDITOR.contains("fn toggle_edited_menu"));
     assert!(EDITOR.contains("fn sync_path_cap"));
-    assert!(EDITOR.contains("fn set_menu_clips"));
-    assert!(EDITOR.contains("Overflow::Visible"));
+    assert!(EDITOR.contains("propagate_natural_height(false)"));
+    assert!(EDITOR.contains("edited_rows_shown"));
+    assert!(EDITOR.contains("edited_menu_heights"));
+    let open = EDITOR.find("fn open_edited_menu").expect("open");
+    let open_body = &EDITOR[open..EDITOR.find("fn sync_path_tooltip").expect("tip")];
+    assert!(open_body.contains("place_edited_panel"));
+    assert!(open_body.contains(".allocate("));
+    assert!(!open_body.contains("queue_allocate"));
+    assert!(open_body.contains("&self.stack"));
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
     assert!(include_str!("../app/chrome.rs").contains("Edited files"));

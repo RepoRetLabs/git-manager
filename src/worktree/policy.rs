@@ -398,6 +398,33 @@ pub fn edited_file_menu_active(openable: usize) -> bool {
     openable >= 2
 }
 
+/// CSS min-height of one edited-files row (`button.flat.file-edited-row`).
+pub const EDITED_MENU_ROW_PX: i32 = 32;
+
+/// Full list height and the height the open animation grows to.
+///
+/// `measured` is the rows' natural height at the menu width. A cold measure
+/// often returns a single row; that stride is scaled by `rows` so the animation
+/// covers every file. A measure that already covers the list is kept.
+#[must_use]
+pub fn edited_menu_heights(rows: i32, measured: i32, max_h: i32) -> (i32, i32) {
+    let cap = max_h.max(1);
+    if rows <= 0 {
+        return (1, 1);
+    }
+    let measured = measured.max(0);
+    let full = if rows == 1 {
+        measured.max(EDITED_MENU_ROW_PX)
+    } else if measured < EDITED_MENU_ROW_PX.saturating_mul(2) {
+        let one = measured.max(EDITED_MENU_ROW_PX);
+        rows.saturating_mul(one)
+    } else {
+        measured.max(rows.saturating_mul(EDITED_MENU_ROW_PX))
+    };
+    let full = full.max(1);
+    (full, full.min(cap))
+}
+
 /// Pixels the Files path may use before the viewer half or the mode cluster.
 ///
 /// `left` and `right` are the chrome already reserved. In a half-width viewer

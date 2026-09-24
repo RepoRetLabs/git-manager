@@ -107,8 +107,14 @@ pub(crate) struct EditorPane {
     path_menu: gtk::Button,
     edited_panel: gtk::Box,
     edited_rows: gtk::Box,
+    edited_scroll: gtk::ScrolledWindow,
+    edited_rows_shown: Rc<RefCell<Vec<EditedFileMenuRow>>>,
+    edited_rows_n: Rc<Cell<i32>>,
     edited_h: Rc<Cell<i32>>,
     edited_w: Rc<Cell<i32>>,
+    /// Content height, and the height the open animation grows to.
+    edited_full: Rc<Cell<i32>>,
+    edited_target: Rc<Cell<i32>>,
     edited_open: Rc<Cell<bool>>,
     edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     edited_anim_gen: Rc<Cell<u32>>,
@@ -311,14 +317,16 @@ impl EditorPane {
         edited_rows.add_css_class("file-edited-menu-rows");
         let edited_scroll = gtk::ScrolledWindow::builder()
             .child(&edited_rows)
-            .propagate_natural_width(true)
-            .propagate_natural_height(true)
-            .max_content_height(FILE_EDITED_MENU_MAX_H)
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Never)
             .build();
         let edited_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         edited_panel.add_css_class("file-edited-dropdown");
         edited_panel.set_overflow(gtk::Overflow::Hidden);
+        edited_panel.set_can_target(false);
+        edited_panel.set_opacity(0.0);
         edited_panel.set_visible(false);
         edited_panel.append(&edited_scroll);
         let edited_h = Rc::new(Cell::new(1));
@@ -870,11 +878,12 @@ impl EditorPane {
                 if !child.has_css_class("file-edited-dropdown") {
                     return None;
                 }
-                let bounds = path_menu.compute_bounds(overlay)?;
                 let h = edited_h.get().max(1);
-                let w = edited_w.get().max(bounds.width().round() as i32).max(1);
-                let x = bounds.x().round() as i32;
-                let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
+                let (x, y, w) = edited_dropdown_origin(
+                    path_menu.upcast_ref(),
+                    overlay.upcast_ref(),
+                    edited_w.get(),
+                );
                 Some(gtk::gdk::Rectangle::new(x, y, w, h))
             }
         ));
@@ -913,8 +922,13 @@ impl EditorPane {
             path_menu,
             edited_panel,
             edited_rows,
+            edited_scroll,
+            edited_rows_shown: Rc::new(RefCell::new(Vec::new())),
+            edited_rows_n: Rc::new(Cell::new(-1)),
             edited_h,
             edited_w,
+            edited_full: Rc::new(Cell::new(1)),
+            edited_target: Rc::new(Cell::new(0)),
             edited_open: Rc::new(Cell::new(false)),
             edited_anim: Rc::new(RefCell::new(None)),
             edited_anim_gen: Rc::new(Cell::new(0)),
@@ -2178,29 +2192,66 @@ impl EditorPane {
         if self.edited_open.get() {
             return;
         }
-        self.set_menu_clips(gtk::Overflow::Visible);
+        let rows = self.edited_rows_shown.borrow().len() as i32;
+        self.prepare_edited_body(rows);
         self.edited_open.set(true);
         self.path_menu.add_css_class("file-edited-open");
-        self.edited_w.set(self.edited_target_w());
-        self.edited_h.set(1);
+        self.edited_scroll
+            .set_vscrollbar_policy(gtk::PolicyType::Never);
         self.edited_panel.set_visible(true);
-        self.header_row.queue_allocate();
-        self.play_edited_height(1, self.edited_target_h(), false);
+        self.edited_panel.set_can_target(true);
+        self.edited_panel.set_opacity(1.0);
+        self.edited_h.set(1);
+        self.place_edited_panel(1);
+        self.play_edited_height(1, self.edited_target.get().max(1), false);
     }
 
     fn close_edited_menu(&self) {
-        if !self.edited_open.get() && !self.edited_panel.is_visible() {
+        if !self.edited_open.get() && self.edited_panel.opacity() == 0.0 {
             return;
         }
         self.edited_open.set(false);
         self.play_edited_height(self.edited_h.get().max(1), 1, true);
     }
 
-    fn edited_target_h(&self) -> i32 {
-        let (_, nat, _, _) = self
-            .edited_rows
-            .measure(gtk::Orientation::Vertical, self.edited_w.get().max(1));
-        nat.clamp(1, FILE_EDITED_MENU_MAX_H)
+    /// Size the rows once, before the click, so open does not measure or resize.
+    fn prepare_edited_body(&self, rows: i32) {
+        let width = self.edited_target_w().max(1);
+        if width <= 1 {
+            return;
+        }
+        if rows == self.edited_rows_n.get()
+            && width == self.edited_w.get()
+            && self.edited_target.get() > 1
+        {
+            return;
+        }
+        let (_, measured, _, _) = self.edited_rows.measure(gtk::Orientation::Vertical, width);
+        let (full, visible) = edited_menu_heights(rows, measured, FILE_EDITED_MENU_MAX_H);
+        self.edited_w.set(width);
+        self.edited_rows_n.set(rows);
+        self.edited_full.set(full);
+        self.edited_target.set(visible);
+        if self.edited_rows.size_request().1 != full {
+            self.edited_rows.set_size_request(-1, full);
+        }
+        self.edited_scroll.set_max_content_width(width);
+        self.edited_scroll.set_max_content_height(visible);
+    }
+
+    /// Move the panel without a parent allocate. Relayout of the editor column
+    /// would reflow the preview on every animation frame.
+    fn place_edited_panel(&self, height: i32) {
+        let height = height.max(1);
+        self.edited_h.set(height);
+        let Some(host) = self.edited_panel.parent() else {
+            return;
+        };
+        let (x, y, w) =
+            edited_dropdown_origin(self.path_menu.upcast_ref(), &host, self.edited_w.get());
+        let transform =
+            gtk::gsk::Transform::new().translate(&gtk::graphene::Point::new(x as f32, y as f32));
+        self.edited_panel.allocate(w, height, -1, Some(transform));
     }
 
     fn edited_target_w(&self) -> i32 {
@@ -2232,11 +2283,11 @@ impl EditorPane {
             if pane.edited_anim_gen.get() != gen {
                 return;
             }
-            pane.edited_h.set(value.round().max(1.0) as i32);
-            pane.header_row.queue_allocate();
+            pane.place_edited_panel(value.round().max(1.0) as i32);
         });
+        // The editor overlay stays mapped, so the frame clock is already running.
         let anim = adw::TimedAnimation::new(
-            &self.edited_panel,
+            &self.stack,
             f64::from(from),
             f64::from(to),
             FILE_EDITED_MENU_MS,
@@ -2259,13 +2310,22 @@ impl EditorPane {
         if self.edited_anim_gen.get() != gen {
             return;
         }
-        self.edited_h.set(to.max(1));
+        self.place_edited_panel(to.max(1));
         if close {
-            self.edited_panel.set_visible(false);
+            self.edited_panel.set_opacity(0.0);
+            self.edited_panel.set_can_target(false);
+            self.edited_scroll
+                .set_vscrollbar_policy(gtk::PolicyType::Never);
             self.path_menu.remove_css_class("file-edited-open");
-            self.set_menu_clips(gtk::Overflow::Hidden);
+            if self.path_stack.visible_child_name().as_deref() != Some("menu") {
+                self.edited_panel.set_visible(false);
+            }
+            return;
         }
-        self.header_row.queue_allocate();
+        if self.edited_full.get() > to {
+            self.edited_scroll
+                .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+        }
     }
 
     fn fill_edited_rows(&self, rows: &[EditedFileMenuRow]) {
@@ -2282,11 +2342,32 @@ impl EditorPane {
             .and_then(|path| path.to_str().map(str::to_owned));
         let menu = edited_file_menu(&self.edited_candidates.borrow(), current.as_deref());
         self.edited_arrow.set_visible(menu.active);
-        self.fill_edited_rows(&menu.rows);
+        let changed = self.edited_rows_shown.borrow().as_slice() != menu.rows.as_slice();
+        if changed {
+            self.fill_edited_rows(&menu.rows);
+            *self.edited_rows_shown.borrow_mut() = menu.rows.clone();
+            self.edited_rows_n.set(-1);
+        }
         self.path_stack
             .set_visible_child_name(if menu.active { "menu" } else { "plain" });
-        if !menu.active && (self.edited_open.get() || self.edited_panel.is_visible()) {
-            self.close_edited_menu();
+        if menu.active {
+            self.prepare_edited_body(menu.rows.len() as i32);
+            if !self.edited_panel.is_visible() {
+                self.edited_panel.set_visible(true);
+            }
+            if !self.edited_open.get() && self.edited_panel.opacity() > 0.0 {
+                self.edited_panel.set_opacity(0.0);
+                self.edited_panel.set_can_target(false);
+            }
+        } else {
+            self.edited_rows_shown.borrow_mut().clear();
+            self.edited_rows_n.set(-1);
+            self.edited_target.set(0);
+            if self.edited_open.get() {
+                self.close_edited_menu();
+            } else {
+                self.edited_panel.set_visible(false);
+            }
         }
         if let Some(hook) = self.on_edited_menu_active.borrow().clone() {
             hook(menu.active);
@@ -2308,19 +2389,6 @@ impl EditorPane {
         };
         self.menu_label.set_tooltip_text(Some(&tip));
         self.path_menu.set_tooltip_text(Some(&tip));
-    }
-
-    /// The header lives under overflow-hidden slide clips. A popover drawn
-    /// there is clipped to the header, so the list never appears.
-    fn set_menu_clips(&self, overflow: gtk::Overflow) {
-        if let Some(clip) = self.stack.parent() {
-            clip.set_overflow(overflow);
-        }
-        if let Some(chrome) = self.header_row.parent() {
-            if let Some(clip) = chrome.parent() {
-                clip.set_overflow(overflow);
-            }
-        }
     }
 
     /// Keep the path in the viewer half, and clear of the mode cluster.
@@ -3483,6 +3551,18 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
         return;
     }
     let _ = ctx.replace_all(replacement);
+}
+
+fn edited_dropdown_origin(button: &gtk::Widget, host: &gtk::Widget, width: i32) -> (i32, i32, i32) {
+    match button.compute_bounds(host) {
+        Some(bounds) => {
+            let w = width.max(bounds.width().round() as i32).max(1);
+            let x = bounds.x().round() as i32;
+            let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
+            (x, y, w)
+        }
+        None => (0, 0, width.max(1)),
+    }
 }
 
 fn fill_edited_rows_into(
