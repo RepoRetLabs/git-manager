@@ -192,8 +192,9 @@ pub fn undo_retained(saved: bool, switched_away: bool, path_in_successful_commit
     !path_in_successful_commit
 }
 
-/// Header Undo and Redo stay in the bar while a file path is shown.
-/// An empty stack disables the button. It does not hide it.
+/// Header Undo and Redo stay in the bar while the file header is up.
+/// No selected file still shows them. An empty stack disables the button.
+/// It does not hide it.
 /// Markdown Preview hides them. Tools on a markdown file hides them unless
 /// Editor is the mode on screen. They stay hidden while Split is sliding
 /// back out from under Tools, so they do not flash beside Index.
@@ -220,6 +221,7 @@ pub fn undo_redo_anchors_editor_half(split_half_visible: bool) -> bool {
 
 /// Markdown Preview hides Versions. Tools on a markdown file hides it too.
 /// Editor mode does not bring it back while Tools is open.
+/// No selected file hides it. A folder is not a file.
 #[must_use]
 pub fn versions_header_shown(
     header_open: bool,

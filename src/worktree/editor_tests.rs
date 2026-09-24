@@ -624,6 +624,28 @@ fn undo_redo_header_css_is_34px_named_colors() {
 }
 
 #[test]
+fn file_header_stays_up_without_a_file_and_hides_versions() {
+    const EDITOR: &str = include_str!("editor.rs");
+    let set = EDITOR.find("fn set_path_header").expect("set_path_header");
+    let body = &EDITOR[set..EDITOR.find("fn clear_buffer").expect("clear")];
+    assert!(body.contains("header_row.set_visible(true)"));
+    assert!(!body.contains("header_row.set_visible(show)"));
+    let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
+    let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
+    assert!(sync_body.contains("header_row.is_visible()"));
+    let versions = EDITOR
+        .find("fn sync_file_versions")
+        .expect("sync_file_versions");
+    let versions_body =
+        &EDITOR[versions..EDITOR.find("fn markdown_preview_shown").expect("preview")];
+    assert!(versions_body.contains("!self.header_path.borrow().is_empty()"));
+    assert!(!versions_header_shown(false, false, false, false));
+    assert!(undo_redo_header_shown(
+        true, false, false, false, false, false
+    ));
+}
+
+#[test]
 fn undo_redo_header_stays_visible_and_disables_when_empty() {
     assert!(undo_redo_header_shown(
         true, false, false, false, false, false

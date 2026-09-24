@@ -2540,11 +2540,11 @@ impl EditorPane {
     }
 
     fn set_path_header(&self, display_path: &str, abs_tooltip: Option<&str>) {
-        let show = !display_path.is_empty();
         self.header_path.replace(display_path.to_string());
         self.header.set_tooltip_text(abs_tooltip);
         self.sync_path_tooltip(self.path_stack.visible_child_name().as_deref() == Some("menu"));
-        self.header_row.set_visible(show);
+        // The bar stays up with no file. Versions is the control that hides.
+        self.header_row.set_visible(true);
         paint_header(&self.header, &self.menu_label, display_path);
         self.sync_undo_redo();
     }
@@ -2645,11 +2645,11 @@ impl EditorPane {
         });
     }
 
-    /// Undo and Redo stay in the header while a file is open.
-    /// Empty stacks disable the buttons. They do not hide them or follow dirty.
+    /// Undo and Redo stay in the header while the file bar is up.
+    /// No selected file disables them. It does not hide them or follow dirty.
     fn sync_undo_redo(&self) {
         let buf = self.live();
-        let open = !self.header_path.borrow().is_empty();
+        let open = self.header_row.is_visible();
         let can_undo = buf.can_undo();
         let can_redo = buf.can_redo();
         let show = undo_redo_header_shown(
@@ -2732,6 +2732,7 @@ impl EditorPane {
         self.pages.set_visible_child_name("none");
         self.sync_file_versions(false, false);
         self.sync_file_nav();
+        self.sync_undo_redo();
     }
 
     pub(crate) fn show_binary(
@@ -2757,6 +2758,7 @@ impl EditorPane {
         self.pages.set_visible_child_name("binary");
         self.sync_file_versions(false, false);
         self.sync_file_nav();
+        self.sync_undo_redo();
     }
 
     pub(crate) fn show_media(
@@ -2785,6 +2787,7 @@ impl EditorPane {
         self.pages.set_visible_child_name("media");
         self.sync_file_versions(true, false);
         self.sync_file_nav();
+        self.sync_undo_redo();
         true
     }
 
