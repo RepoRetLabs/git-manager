@@ -398,6 +398,15 @@ pub fn edited_file_menu_active(openable: usize) -> bool {
     openable >= 2
 }
 
+/// A press closes the open menu only when it is outside the path button and the list.
+///
+/// The button's own click is the toggle. Treating that press as outside closes
+/// the menu and the button then opens it again on release.
+#[must_use]
+pub fn edited_menu_press_closes(open: bool, on_button: bool, on_panel: bool) -> bool {
+    open && !on_button && !on_panel
+}
+
 /// CSS min-height of one edited-files row (`button.flat.file-edited-row`).
 pub const EDITED_MENU_ROW_PX: i32 = 32;
 

@@ -872,6 +872,10 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert_eq!(edited_menu_heights(5, 200, 320), (200, 200));
     assert_eq!(edited_menu_heights(20, 800, 320), (800, 320));
     assert_eq!(edited_menu_heights(0, 0, 320), (1, 1));
+    assert!(!edited_menu_press_closes(false, false, false));
+    assert!(!edited_menu_press_closes(true, true, false));
+    assert!(!edited_menu_press_closes(true, false, true));
+    assert!(edited_menu_press_closes(true, false, false));
 }
 
 #[test]
@@ -893,10 +897,13 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("edited_menu_heights"));
     let open = EDITOR.find("fn open_edited_menu").expect("open");
     let open_body = &EDITOR[open..EDITOR.find("fn sync_path_tooltip").expect("tip")];
-    assert!(open_body.contains("place_edited_panel"));
-    assert!(open_body.contains(".allocate("));
-    assert!(!open_body.contains("queue_allocate"));
+    assert!(open_body.contains("apply_edited_frame"));
+    assert!(open_body.contains("edited_panel.queue_allocate()"));
+    assert!(!open_body.contains(".allocate("));
+    assert!(!open_body.contains("header_row.queue_allocate"));
     assert!(open_body.contains("&self.stack"));
+    assert!(EDITOR.contains("fn press_is_on"));
+    assert!(EDITOR.contains("edited_menu_press_closes"));
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
     assert!(include_str!("../app/chrome.rs").contains("Edited files"));
