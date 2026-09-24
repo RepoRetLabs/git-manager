@@ -97,7 +97,7 @@ impl LiveBuffer {
 /// Worktree file surface. Save flushes immediately; typing auto-saves after the quiet period.
 #[derive(Clone)]
 pub(crate) struct EditorPane {
-    pub(crate) stack: gtk::Box,
+    pub(crate) stack: gtk::Overlay,
     pages: gtk::Stack,
     empty: adw::StatusPage,
     binary: adw::StatusPage,
@@ -448,8 +448,6 @@ impl EditorPane {
         header_row.set_clip_overlay(&versions, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
-        header_row.add_overlay(&edited_panel);
-        header_row.set_clip_overlay(&edited_panel, false);
         let undo_anchor_half = Rc::new(Cell::new(false));
         let undo_anchor = undo_anchor_half.clone();
         header_row.connect_get_child_position(clone!(
@@ -469,21 +467,7 @@ impl EditorPane {
             redo_sizer,
             #[strong]
             versions_sizer,
-            #[strong]
-            path_menu,
-            #[strong]
-            edited_h,
-            #[strong]
-            edited_w,
             move |overlay, child| {
-                if child.has_css_class("file-edited-dropdown") {
-                    let bounds = path_menu.compute_bounds(overlay)?;
-                    let h = edited_h.get().max(1);
-                    let w = edited_w.get().max(bounds.width().round() as i32).max(1);
-                    let x = bounds.x().round() as i32;
-                    let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
-                    return Some(gtk::gdk::Rectangle::new(x, y, w, h));
-                }
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-nav-back") {
@@ -869,6 +853,32 @@ impl EditorPane {
         stack.set_vexpand(true);
         stack.append(&chrome_clip);
         stack.append(&pages);
+        let editor_layer = gtk::Overlay::new();
+        editor_layer.set_hexpand(true);
+        editor_layer.set_vexpand(true);
+        editor_layer.set_child(Some(&stack));
+        editor_layer.add_overlay(&edited_panel);
+        editor_layer.set_clip_overlay(&edited_panel, false);
+        editor_layer.connect_get_child_position(clone!(
+            #[strong]
+            path_menu,
+            #[strong]
+            edited_h,
+            #[strong]
+            edited_w,
+            move |overlay, child| {
+                if !child.has_css_class("file-edited-dropdown") {
+                    return None;
+                }
+                let bounds = path_menu.compute_bounds(overlay)?;
+                let h = edited_h.get().max(1);
+                let w = edited_w.get().max(bounds.width().round() as i32).max(1);
+                let x = bounds.x().round() as i32;
+                let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
+                Some(gtk::gdk::Rectangle::new(x, y, w, h))
+            }
+        ));
+        let stack = editor_layer;
         let original: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let on_dirty: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));

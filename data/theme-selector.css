@@ -941,7 +941,7 @@ button.flat.file-edited-menu.file-edited-open:active {
 
 .file-edited-dropdown {
   background-color: @headerbar_bg_color;
-  border-top-left-radius: 12px;
+  border-top-left-radius: 0;
   border-top-right-radius: 12px;
   border-bottom-left-radius: 12px;
   border-bottom-right-radius: 12px;

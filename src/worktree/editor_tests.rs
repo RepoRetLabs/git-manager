@@ -875,7 +875,11 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("set_visible_child_name(\"plain\")"));
     assert!(EDITOR.contains("FILE_EDITED_MENU_MS: u32 = 220"));
     assert!(EDITOR.contains("Easing::EaseOutCubic"));
-    assert!(EDITOR.contains("file-edited-dropdown"));
+    assert!(EDITOR.contains("editor_layer.add_overlay(&edited_panel)"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let drop = CSS.find(".file-edited-dropdown {").expect("dropdown");
+    let block = &CSS[drop..drop + CSS[drop..].find('}').expect("end")];
+    assert!(block.contains("border-top-left-radius: 0"));
     assert!(EDITOR.contains("fn toggle_edited_menu"));
     assert!(EDITOR.contains("fn sync_path_cap"));
     assert!(EDITOR.contains("fn set_menu_clips"));
