@@ -2140,3 +2140,40 @@ fn github_change_rows_match_files_tree_icon_and_text() {
     assert!(header_block.contains("border-radius: 0"));
     assert!(!header_block.contains("border-radius: 8px"));
 }
+
+#[test]
+fn tree_scroll_keeps_place_when_a_folder_opens() {
+    assert_eq!(tree_scroll_after_rebuild(480.0, 8000.0, 600.0), 480.0);
+    assert_eq!(tree_scroll_after_rebuild(480.0, 700.0, 600.0), 100.0);
+    assert_eq!(tree_scroll_after_rebuild(0.0, 8000.0, 600.0), 0.0);
+    assert_eq!(tree_scroll_after_rebuild(f64::NAN, 8000.0, 600.0), 0.0);
+    assert_eq!(
+        tree_scroll_row_into_view(200.0, 100.0, 1000.0, 220.0, 20.0),
+        200.0
+    );
+    assert_eq!(
+        tree_scroll_row_into_view(200.0, 100.0, 1000.0, 40.0, 20.0),
+        40.0
+    );
+    assert_eq!(
+        tree_scroll_row_into_view(200.0, 100.0, 1000.0, 400.0, 20.0),
+        320.0
+    );
+}
+
+#[test]
+fn t14_folder_open_keeps_files_list_scroll() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("pub(crate) fn fill_tree_rows")
+        .expect("fill_tree_rows");
+    let rest = &WINDOW[start..];
+    let end = rest.find("fn tree_folder_icon_name").unwrap_or(2500);
+    let body = &rest[..end];
+    assert!(body.contains("resync_tree_list"));
+    assert!(body.contains("set_scroll_to_focus(false)"));
+    assert!(body.contains("schedule_files_tree_scroll_settle"));
+    assert!(body.contains("tree_scroll"));
+    assert!(WINDOW.contains("tree_scroll_after_rebuild"));
+    assert!(WINDOW.contains("fn resync_tree_list"));
+}

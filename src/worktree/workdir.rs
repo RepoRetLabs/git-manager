@@ -441,6 +441,58 @@ pub fn tree_click(is_dir: bool) -> TreeClick {
     }
 }
 
+/// Vertical offset to keep after the Files list rebuilds.
+/// The saved place stays. A shorter list clamps. A non-finite save is the top.
+#[must_use]
+pub fn tree_scroll_after_rebuild(saved: f64, new_upper: f64, page_size: f64) -> f64 {
+    if !saved.is_finite() || saved <= 0.0 {
+        return 0.0;
+    }
+    let max = (new_upper - page_size).max(0.0);
+    if !max.is_finite() {
+        return 0.0;
+    }
+    saved.min(max)
+}
+
+/// Offset that puts the row on screen. A row already in view does not move.
+#[must_use]
+pub fn tree_scroll_row_into_view(
+    value: f64,
+    page_size: f64,
+    upper: f64,
+    row_y: f64,
+    row_height: f64,
+) -> f64 {
+    let page = if page_size.is_finite() {
+        page_size.max(0.0)
+    } else {
+        0.0
+    };
+    let max = (upper - page).max(0.0);
+    let current = if value.is_finite() {
+        value.max(0.0)
+    } else {
+        0.0
+    };
+    if !max.is_finite() {
+        return 0.0;
+    }
+    if !row_y.is_finite() || !row_height.is_finite() || row_height <= 0.0 {
+        return current.min(max);
+    }
+    let top = row_y.max(0.0);
+    let bottom = top + row_height;
+    let next = if top < current {
+        top
+    } else if bottom > current + page {
+        (bottom - page).max(0.0)
+    } else {
+        current
+    };
+    next.clamp(0.0, max)
+}
+
 /// Which pointer phase selects a tree row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TreePointer {

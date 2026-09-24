@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Selecting or opening a folder in the Files list keeps that list where you scrolled it.
 - Choosing a row in the edited-files list no longer asks that list for a maximum width below the minimum left by the previous file. GTK was logging a critical warning for that, and a snapshot warning for an indicator that had no allocation.
 
 #### Changed

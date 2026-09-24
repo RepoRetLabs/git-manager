@@ -413,6 +413,32 @@ pub(crate) enum ChangePick {
     Stash { index: usize, path: String },
 }
 
+/// Files-list scroll place across a folder rebuild.
+/// `scroll-to-focus` stays off while `armed` so a replaced row cannot jump to the top.
+#[derive(Debug)]
+pub(crate) struct TreeScrollHold {
+    pub(crate) saved: Cell<f64>,
+    pub(crate) armed: Cell<bool>,
+    /// Row to bring on screen after a reveal. Wins over `saved` while set.
+    pub(crate) reveal: Cell<Option<i32>>,
+    pub(crate) applying: Cell<bool>,
+    pub(crate) bound: Cell<bool>,
+    pub(crate) settle_queued: Cell<bool>,
+}
+
+impl TreeScrollHold {
+    pub(crate) fn new() -> Self {
+        Self {
+            saved: Cell::new(0.0),
+            armed: Cell::new(false),
+            reveal: Cell::new(None),
+            applying: Cell::new(false),
+            bound: Cell::new(false),
+            settle_queued: Cell::new(false),
+        }
+    }
+}
+
 /// Changes mode: status lists + commit composer.
 #[derive(Clone)]
 pub(crate) struct ChangesPane {
@@ -489,6 +515,8 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    /// Vertical place of the Files list. Folder open must not send it to the top.
+    pub(crate) tree_scroll: Rc<TreeScrollHold>,
     pub(crate) tree_filter: gtk::SearchEntry,
     pub(crate) tree_index: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) clipboard: Rc<RefCell<Vec<PathBuf>>>,

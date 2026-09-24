@@ -24,7 +24,7 @@ use crate::settings;
 use crate::theme;
 use crate::workdir;
 
-use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview};
+use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
 fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label, gtk::Image) {
     let mark = gtk::Image::from_icon_name("github-symbolic");
@@ -664,6 +664,7 @@ pub(crate) fn build_changes_pane(
         tree_current: Rc::new(RefCell::new(None)),
         tree_picks: Rc::new(RefCell::new(Vec::new())),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
+        tree_scroll: Rc::new(TreeScrollHold::new()),
         tree_filter,
         tree_index: Rc::new(RefCell::new(Vec::new())),
         clipboard: Rc::new(RefCell::new(Vec::new())),

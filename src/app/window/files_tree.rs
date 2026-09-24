@@ -26,7 +26,7 @@ use crate::preview::media;
 use crate::settings;
 use crate::workdir;
 
-use super::session::HistoryReload;
+use super::session::{HistoryReload, TreeScrollHold};
 pub(crate) fn capture_repo_view(reload: &HistoryReload, repo: &Path) {
     let mut expanded: Vec<PathBuf> = reload.changes.expanded.borrow().iter().cloned().collect();
     expanded.sort();
@@ -85,6 +85,12 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
         .show_none("Select a file", "Choose a path in the repository tree.");
     reload.editor.clear_undo_buffers();
     reload.editor.clear_file_nav();
+    reload.changes.tree_scroll.armed.set(false);
+    reload.changes.tree_scroll.reveal.set(None);
+    reload.changes.tree_scroll.saved.set(0.0);
+    if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
+        scroll.vadjustment().set_value(0.0);
+    }
 }
 
 pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
@@ -1136,10 +1142,20 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
         highlight_tree_place(reload);
         return;
     }
-    clear_listbox(&reload.changes.files);
-    for row in &rows {
-        append_tree_row(reload, row);
+    // Replacing a focused row scrolls the viewport to the top. Keep the offset,
+    // and do not scroll-to-focus while the rows are swapped.
+    let saved = files_tree_scroll_value(&reload.changes.files);
+    let hold = reload.changes.tree_scroll.clone();
+    hold.reveal.set(None);
+    hold.saved.set(saved);
+    hold.armed.set(true);
+    if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
+        if let Some(viewport) = files_tree_viewport(&scroll) {
+            viewport.set_scroll_to_focus(false);
+        }
     }
+    bind_files_tree_scroll(reload);
+    resync_tree_list(reload, &rows);
     reload.changes.tree_rows.replace(rows);
     let still = |path: &PathBuf| {
         reload
@@ -1177,6 +1193,10 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
         .collect();
     reload.changes.tree_picks.replace(picks);
     highlight_tree_place(reload);
+    if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
+        apply_files_tree_scroll(&hold, &reload.changes.files, &scroll.vadjustment());
+    }
+    schedule_files_tree_scroll_settle(reload);
 }
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
@@ -1387,11 +1407,156 @@ fn scroll_tree_path_into_view(reload: &HistoryReload, rel: &Path) {
     let mut i = 0;
     while let Some(row) = reload.changes.files.row_at_index(i) {
         if change_row_path(&row).is_some_and(|path| Path::new(&path) == rel) {
+            reload.changes.tree_scroll.reveal.set(Some(i));
             row.grab_focus();
+            bind_files_tree_scroll(reload);
+            if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
+                apply_files_tree_scroll(
+                    &reload.changes.tree_scroll,
+                    &reload.changes.files,
+                    &scroll.vadjustment(),
+                );
+            }
+            schedule_files_tree_scroll_settle(reload);
             return;
         }
         i += 1;
     }
+}
+
+fn files_tree_scrolled(list: &gtk::ListBox) -> Option<gtk::ScrolledWindow> {
+    list.ancestor(gtk::ScrolledWindow::static_type())
+        .and_then(|widget| widget.downcast().ok())
+}
+
+fn files_tree_scroll_value(list: &gtk::ListBox) -> f64 {
+    files_tree_scrolled(list)
+        .map(|scroll| scroll.vadjustment().value())
+        .unwrap_or(0.0)
+}
+
+fn files_tree_viewport(scroll: &gtk::ScrolledWindow) -> Option<gtk::Viewport> {
+    let mut child = scroll.first_child();
+    while let Some(widget) = child {
+        if let Ok(viewport) = widget.clone().downcast::<gtk::Viewport>() {
+            return Some(viewport);
+        }
+        child = widget.first_child();
+    }
+    None
+}
+
+fn listbox_widget_count(list: &gtk::ListBox) -> usize {
+    let mut n = 0i32;
+    while list.row_at_index(n).is_some() {
+        n += 1;
+    }
+    usize::try_from(n).unwrap_or(0)
+}
+
+/// Keep rows whose identity did not change so the viewport is not rebuilt from the top.
+fn resync_tree_list(reload: &HistoryReload, rows: &[workdir::VisibleRow]) {
+    let list = &reload.changes.files;
+    let old = reload.changes.tree_rows.borrow().clone();
+    if listbox_widget_count(list) != old.len() {
+        clear_listbox(list);
+        for row in rows {
+            append_tree_row(reload, row);
+        }
+        return;
+    }
+    let mut prefix = 0;
+    while prefix < old.len() && prefix < rows.len() && old[prefix] == rows[prefix] {
+        prefix += 1;
+    }
+    let mut index = old.len();
+    while index > prefix {
+        index -= 1;
+        let Some(at) = i32::try_from(index).ok() else {
+            break;
+        };
+        if let Some(row) = list.row_at_index(at) {
+            list.remove(&row);
+        }
+    }
+    for row in &rows[prefix..] {
+        append_tree_row(reload, row);
+    }
+}
+
+fn bind_files_tree_scroll(reload: &HistoryReload) {
+    let hold = reload.changes.tree_scroll.clone();
+    if hold.bound.replace(true) {
+        return;
+    }
+    let Some(scroll) = files_tree_scrolled(&reload.changes.files) else {
+        hold.bound.set(false);
+        return;
+    };
+    let list = reload.changes.files.clone();
+    let hold_changed = hold.clone();
+    let list_changed = list.clone();
+    scroll.vadjustment().connect_changed(move |adj| {
+        apply_files_tree_scroll(&hold_changed, &list_changed, adj);
+    });
+    let hold_value = hold;
+    scroll.vadjustment().connect_value_changed(move |adj| {
+        apply_files_tree_scroll(&hold_value, &list, adj);
+    });
+}
+
+fn apply_files_tree_scroll(hold: &TreeScrollHold, list: &gtk::ListBox, adj: &gtk::Adjustment) {
+    if hold.applying.get() {
+        return;
+    }
+    let reveal = hold.reveal.get();
+    if !hold.armed.get() && reveal.is_none() {
+        return;
+    }
+    let y = if let Some(index) = reveal {
+        let Some(row) = list.row_at_index(index) else {
+            return;
+        };
+        let Some(bounds) = row.compute_bounds(list) else {
+            return;
+        };
+        let height = f64::from(bounds.height());
+        if height <= 0.0 {
+            return;
+        }
+        workdir::tree_scroll_row_into_view(
+            adj.value(),
+            adj.page_size(),
+            adj.upper(),
+            f64::from(bounds.y()),
+            height,
+        )
+    } else {
+        workdir::tree_scroll_after_rebuild(hold.saved.get(), adj.upper(), adj.page_size())
+    };
+    if (adj.value() - y).abs() <= 0.5 {
+        return;
+    }
+    hold.applying.set(true);
+    adj.set_value(y);
+    hold.applying.set(false);
+}
+
+fn schedule_files_tree_scroll_settle(reload: &HistoryReload) {
+    let hold = reload.changes.tree_scroll.clone();
+    if hold.settle_queued.replace(true) {
+        return;
+    }
+    let list = reload.changes.files.clone();
+    let scroll = files_tree_scrolled(&list);
+    glib::idle_add_local_once(move || {
+        hold.settle_queued.set(false);
+        if let Some(scroll) = scroll.as_ref() {
+            apply_files_tree_scroll(&hold, &list, &scroll.vadjustment());
+        }
+        hold.armed.set(false);
+        hold.reveal.set(None);
+    });
 }
 
 pub(crate) fn open_md_link(reload: &HistoryReload, rel: &Path, fragment: Option<&str>) {
