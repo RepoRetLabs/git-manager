@@ -876,6 +876,13 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("can_shrink(true)"));
     assert!(EDITOR.contains("always_show_arrow(false)"));
     assert!(EDITOR.contains("fn sync_path_cap"));
+    assert!(EDITOR.contains("fn set_menu_clips"));
+    assert!(EDITOR.contains("Overflow::Visible"));
+    let cap = EDITOR.find("fn sync_path_cap").expect("cap");
+    let cap_body = &EDITOR[cap..EDITOR
+        .find("pub(crate) fn cancel_autosave")
+        .expect("autosave")];
+    assert!(cap_body.contains("covering_split"));
     assert!(EDITOR.contains("fn refresh_edited_menu"));
     assert!(EDITOR.contains("set_edited_candidates"));
     assert!(EDITOR.contains("connect_edited_file"));

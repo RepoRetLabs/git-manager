@@ -13,7 +13,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
-    TextBufferExt, TextViewExt, WidgetExt,
+    PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -100,6 +100,7 @@ pub(crate) struct EditorPane {
     header: gtk::Label,
     menu_label: gtk::Label,
     path_menu: gtk::MenuButton,
+    edited_popover: gtk::Popover,
     path_stack: gtk::Stack,
     path_slot: gtk::Box,
     edited_arrow: gtk::Image,
@@ -296,6 +297,11 @@ impl EditorPane {
             .always_show_arrow(false)
             .css_classes(["flat", "file-edited-menu"])
             .build();
+        let edited_popover = gtk::Popover::builder()
+            .has_arrow(false)
+            .position(gtk::PositionType::Bottom)
+            .build();
+        path_menu.set_popover(Some(&edited_popover));
         let path_stack = gtk::Stack::new();
         path_stack.set_hhomogeneous(false);
         path_stack.set_vhomogeneous(false);
@@ -858,6 +864,7 @@ impl EditorPane {
             header,
             menu_label,
             path_menu,
+            edited_popover,
             path_stack,
             path_slot,
             edited_arrow,
@@ -953,6 +960,14 @@ impl EditorPane {
         let watch = pane.clone();
         pane.header_row
             .connect_notify_local(Some("width"), move |_, _| watch.sync_path_cap());
+        let show_clips = pane.clone();
+        pane.edited_popover.connect_show(move |_| {
+            show_clips.set_menu_clips(gtk::Overflow::Visible);
+        });
+        let hide_clips = pane.clone();
+        pane.edited_popover.connect_closed(move |_| {
+            hide_clips.set_menu_clips(gtk::Overflow::Hidden);
+        });
         pane.buf.connect_changed(clone!(
             #[strong]
             pane,
@@ -2078,14 +2093,26 @@ impl EditorPane {
             .and_then(|path| path.to_str().map(str::to_owned));
         let menu = edited_file_menu(&self.edited_candidates.borrow(), current.as_deref());
         self.edited_arrow.set_visible(menu.active);
+        if !menu.active {
+            self.edited_popover.popdown();
+        }
+        install_edited_popover(&self.edited_popover, &menu.rows, &self.on_edited_file);
         self.path_stack
             .set_visible_child_name(if menu.active { "menu" } else { "plain" });
-        if menu.active {
-            install_edited_popover(&self.path_menu, &menu.rows, &self.on_edited_file);
-        } else {
-            self.path_menu.set_popover(None::<&gtk::Popover>);
-        }
         self.sync_path_cap();
+    }
+
+    /// The header lives under overflow-hidden slide clips. A popover drawn
+    /// there is clipped to the header, so the list never appears.
+    fn set_menu_clips(&self, overflow: gtk::Overflow) {
+        if let Some(clip) = self.stack.parent() {
+            clip.set_overflow(overflow);
+        }
+        if let Some(chrome) = self.header_row.parent() {
+            if let Some(clip) = chrome.parent() {
+                clip.set_overflow(overflow);
+            }
+        }
     }
 
     /// Keep the path in the viewer half, and clear of the mode cluster.
@@ -2106,7 +2133,11 @@ impl EditorPane {
         if self.versions_sizer.is_visible() {
             right += self.versions_sizer.width().max(38) + 8;
         }
-        let viewer_half = self.md_mode.is_visible() && !self.md_split_layout.stack_full();
+        // Tools already insets the header to the visible column. Halving again
+        // squeezes the path into a few characters beside the mode cluster.
+        let viewer_half = self.md_mode.is_visible()
+            && !self.md_split_layout.stack_full()
+            && !self.covering_split.get();
         let max_px = file_path_max_px(
             width,
             left,
@@ -2764,6 +2795,7 @@ impl EditorPane {
             0.0
         };
         self.chrome_slide.set_progress(chrome);
+        self.sync_path_cap();
         if !self.covering_split.get() {
             self.sync_index_visible();
         }
@@ -3247,13 +3279,12 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
 }
 
 fn install_edited_popover(
-    menu_btn: &gtk::MenuButton,
+    popover: &gtk::Popover,
     rows: &[EditedFileMenuRow],
     on_pick: &Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
 ) {
     let rows_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     rows_box.add_css_class("file-edited-menu-rows");
-    let button = menu_btn.clone();
     for row in rows {
         let label = gtk::Label::builder()
             .label(&row.label)
@@ -3275,10 +3306,10 @@ fn install_edited_popover(
             .css_classes(["flat", "file-edited-row"])
             .build();
         let rel = row.rel.clone();
-        let menu = button.clone();
+        let pop = popover.clone();
         let hook = on_pick.clone();
         item.connect_clicked(move |_| {
-            menu.popdown();
+            pop.popdown();
             if let Some(pick) = hook.borrow().clone() {
                 pick(Path::new(&rel));
             }
@@ -3293,11 +3324,7 @@ fn install_edited_popover(
         .min_content_height(32)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build();
-    let popover = gtk::Popover::builder()
-        .child(&scroll)
-        .has_arrow(false)
-        .build();
-    menu_btn.set_popover(Some(&popover));
+    popover.set_child(Some(&scroll));
 }
 
 fn label_chars_for_px(label: &gtk::Label, max_px: i32) -> i32 {
