@@ -887,6 +887,7 @@ impl EditorPane {
             y_cache: Rc::new(RefCell::new(None)),
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
+            fill_gen: Rc::new(Cell::new(0)),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {
@@ -3034,6 +3035,9 @@ impl EditorPane {
 
     fn rebuild_markdown_preview(&self) {
         let text = self.buffer_text();
+        if self.md_painted.borrow().as_deref() == Some(text.as_str()) {
+            return;
+        }
         fill_markdown_preview(&self.md_box, &text, &self.md_nav);
         self.md_painted.replace(Some(text));
         self.refresh_index();
@@ -3437,6 +3441,9 @@ impl EditorPane {
     /// First open this session. The irreversible load is the undo floor.
     fn load_file_buffer(&self, rel: &Path, text: &str, language: Option<&sourceview5::Language>) {
         let buf = sourceview5::Buffer::builder().enable_undo(true).build();
+        if !editor_highlights(text.len()) {
+            buf.set_highlight_syntax(false);
+        }
         theme::bind_sourceview_scheme(&buf);
         buf.set_language(language);
         self.undo_files.borrow_mut().insert(
@@ -3451,20 +3458,18 @@ impl EditorPane {
         self.view.set_buffer(Some(&buf));
         self.buf.install(&buf);
         self.rebuild_search_context(&buf);
-        self.watch_file_buffer(&buf);
+        let loaded = text.to_string();
         buf.begin_irreversible_action();
-        buf.set_text(text);
+        buf.set_text(&loaded);
         buf.end_irreversible_action();
-        let loaded = {
-            let start = buf.start_iter();
-            let end = buf.end_iter();
-            buf.text(&start, &end, true).to_string()
-        };
         if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
             entry.floor.clone_from(&loaded);
             entry.original.clone_from(&loaded);
         }
         self.original.replace(Some(loaded));
+        // After the text is in. A watch during set_text would rebuild preview
+        // and read the buffer again on the open click.
+        self.watch_file_buffer(&buf);
     }
 
     fn watch_file_buffer(&self, buf: &sourceview5::Buffer) {
@@ -3787,9 +3792,14 @@ fn fill_edited_rows_into(
         let hook = on_pick.clone();
         item.connect_clicked(move |_| {
             close();
-            if let Some(pick) = hook.borrow().clone() {
-                pick(Path::new(&rel));
-            }
+            let rel = rel.clone();
+            let hook = hook.clone();
+            // Let the menu finish laying out before the file load blocks the frame.
+            glib::idle_add_local_once(move || {
+                if let Some(pick) = hook.borrow().clone() {
+                    pick(Path::new(&rel));
+                }
+            });
         });
         rows_box.append(&item);
     }

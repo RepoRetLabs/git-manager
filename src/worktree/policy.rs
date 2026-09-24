@@ -146,6 +146,39 @@ pub fn leave_editor(dirty: bool, confirmed: bool) -> LeaveEditor {
     }
 }
 
+/// Syntax coloring stays on at and below this many characters.
+pub const EDITOR_HIGHLIGHT_MAX: usize = 256 * 1024;
+
+/// A code block at or below this size is syntax-colored in Preview.
+pub const FENCE_HIGHLIGHT_MAX: usize = 24 * 1024;
+
+/// Preview builds on the open click when it is no larger than this.
+pub const MD_PREVIEW_SYNC_BLOCKS: usize = 40;
+
+/// Sum of code-block and front-matter characters that still builds immediately.
+pub const MD_PREVIEW_SYNC_FENCE_CHARS: usize = 24 * 1024;
+
+/// Blocks appended per idle slice once a preview is too heavy to build at once.
+pub const MD_PREVIEW_CHUNK: usize = 12;
+
+/// Large sources skip syntax coloring so the open click can return.
+#[must_use]
+pub fn editor_highlights(chars: usize) -> bool {
+    chars <= EDITOR_HIGHLIGHT_MAX
+}
+
+/// Large fences skip syntax coloring. The text still shows.
+#[must_use]
+pub fn fence_highlights(chars: usize) -> bool {
+    chars <= FENCE_HIGHLIGHT_MAX
+}
+
+/// A heavy preview fills across idle turns instead of one frozen frame.
+#[must_use]
+pub fn markdown_preview_yields(blocks: usize, fence_chars: usize) -> bool {
+    blocks > MD_PREVIEW_SYNC_BLOCKS || fence_chars > MD_PREVIEW_SYNC_FENCE_CHARS
+}
+
 /// Header Save stays hidden. Auto-save writes the buffer; Ctrl+S still flushes.
 /// Typing must not reveal the icon. `editable` and `dirty` do not show it.
 #[must_use]

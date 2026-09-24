@@ -1,6 +1,6 @@
 //! Markdown Preview widgets for the Files editor (GTK labels and SourceView).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,19 +31,65 @@ pub(crate) struct MdPreviewNav {
     pub(crate) y_cache: Rc<RefCell<Option<Vec<(u32, f64)>>>>,
     pub(crate) on_open_path: Rc<RefCell<Option<Rc<dyn Fn(&Path, Option<&str>)>>>>,
     pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
+    /// Bumped when a new fill starts so an in-flight slice does not append.
+    pub(crate) fill_gen: Rc<Cell<u64>>,
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
+    let blocks = markdown::parse_markdown(text);
+    let gen = nav.fill_gen.get().wrapping_add(1);
+    nav.fill_gen.set(gen);
     clear_box(host);
     nav.headings.borrow_mut().clear();
     nav.heading_at.borrow_mut().clear();
     nav.y_cache.replace(None);
-    let mut seen: HashMap<String, u32> = HashMap::new();
-    for block in markdown::parse_markdown(text) {
-        let widget = md_block_widget(&block, nav);
-        if let MdBlock::Heading { children, line, .. } = &block {
+    let heavy = super::markdown_preview_yields(blocks.len(), md_fence_chars(&blocks));
+    let seen = Rc::new(RefCell::new(HashMap::new()));
+    if !heavy {
+        append_md_blocks(host, nav, &blocks, &mut seen.borrow_mut());
+        finish_md_fragment(nav);
+        return;
+    }
+    let take = super::MD_PREVIEW_CHUNK.min(blocks.len());
+    append_md_blocks(host, nav, &blocks[..take], &mut seen.borrow_mut());
+    let rest = Rc::new(RefCell::new(blocks[take..].to_vec()));
+    if rest.borrow().is_empty() {
+        finish_md_fragment(nav);
+        return;
+    }
+    let host = host.clone();
+    let nav = nav.clone();
+    glib::idle_add_local(move || {
+        if nav.fill_gen.get() != gen {
+            return glib::ControlFlow::Break;
+        }
+        let batch = {
+            let mut queue = rest.borrow_mut();
+            let n = super::MD_PREVIEW_CHUNK.min(queue.len());
+            queue.drain(..n).collect::<Vec<_>>()
+        };
+        let done = rest.borrow().is_empty();
+        append_md_blocks(&host, &nav, &batch, &mut seen.borrow_mut());
+        if done {
+            finish_md_fragment(&nav);
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+fn append_md_blocks(
+    host: &gtk::Box,
+    nav: &MdPreviewNav,
+    blocks: &[MdBlock],
+    seen: &mut HashMap<String, u32>,
+) {
+    for block in blocks {
+        let widget = md_block_widget(block, nav);
+        if let MdBlock::Heading { children, line, .. } = block {
             let base = markdown::heading_slug(&markdown::inlines_plain(children));
-            let slug = markdown::unique_heading_slug(&base, &mut seen);
+            let slug = markdown::unique_heading_slug(&base, seen);
             nav.headings.borrow_mut().insert(slug, widget.clone());
             if *line > 0 {
                 nav.heading_at.borrow_mut().push((*line, widget.clone()));
@@ -51,6 +97,34 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         }
         host.append(&widget);
     }
+}
+
+fn md_fence_chars(blocks: &[MdBlock]) -> usize {
+    fn walk(blocks: &[MdBlock], total: &mut usize) {
+        for block in blocks {
+            match block {
+                MdBlock::Code { body, .. } | MdBlock::FrontMatter { body } => {
+                    *total = total.saturating_add(body.len());
+                }
+                MdBlock::Quote(inner) => walk(inner, total),
+                MdBlock::List { items, .. } => {
+                    for item in items {
+                        walk(item, total);
+                    }
+                }
+                MdBlock::Heading { .. }
+                | MdBlock::Paragraph(_)
+                | MdBlock::Table { .. }
+                | MdBlock::Rule => {}
+            }
+        }
+    }
+    let mut total = 0;
+    walk(blocks, &mut total);
+    total
+}
+
+fn finish_md_fragment(nav: &MdPreviewNav) {
     let pending = nav.pending_fragment.borrow().clone();
     if let Some(slug) = pending {
         if md_jump_fragment(nav, &slug) {
@@ -224,6 +298,9 @@ fn md_fence_view(language: Option<&str>, body: &str) -> gtk::Widget {
         .enable_undo(false)
         .highlight_syntax(true)
         .build();
+    if !super::fence_highlights(body.len()) {
+        buf.set_highlight_syntax(false);
+    }
     let view = sourceview5::View::builder()
         .buffer(&buf)
         .editable(false)

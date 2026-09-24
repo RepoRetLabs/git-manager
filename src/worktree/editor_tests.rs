@@ -773,6 +773,13 @@ fn undo_back_to_the_opened_document_offers_redo_not_undo() {
         &EDITOR[load..EDITOR[load..].find("fn watch_file_buffer").expect("watch") + load];
     assert!(load_body.contains("entry.floor.clone_from(&loaded)"));
     assert!(load_body.contains("begin_irreversible_action"));
+    assert!(load_body.contains("editor_highlights"));
+    assert!(!load_body.contains("buf.text("));
+    let set_at = load_body.find("set_text").expect("set_text");
+    let watch_at = load_body
+        .find("watch_file_buffer")
+        .expect("watch after text");
+    assert!(set_at < watch_at);
     let undo = EDITOR.find("pub(crate) fn edit_undo").expect("undo");
     let undo_body = &EDITOR[undo..EDITOR[undo..]
         .find("pub(crate) fn edit_redo")
@@ -894,6 +901,13 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert_eq!(edited_menu_initial_index(4, Some(2)), Some(2));
     assert_eq!(edited_menu_initial_index(4, None), Some(0));
     assert_eq!(edited_menu_initial_index(0, None), None);
+    assert!(editor_highlights(1024));
+    assert!(!editor_highlights(EDITOR_HIGHLIGHT_MAX + 1));
+    assert!(fence_highlights(FENCE_HIGHLIGHT_MAX));
+    assert!(!fence_highlights(FENCE_HIGHLIGHT_MAX + 1));
+    assert!(!markdown_preview_yields(MD_PREVIEW_SYNC_BLOCKS, 0));
+    assert!(markdown_preview_yields(MD_PREVIEW_SYNC_BLOCKS + 1, 0));
+    assert!(markdown_preview_yields(1, MD_PREVIEW_SYNC_FENCE_CHARS + 1));
     assert!(edited_path_shows_menu(1, false));
     assert!(!edited_path_shows_menu(0, false));
     assert!(!edited_path_shows_menu(1, true));
