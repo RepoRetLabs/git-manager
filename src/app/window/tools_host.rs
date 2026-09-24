@@ -1055,6 +1055,7 @@ pub(crate) fn switch_tools_session(reload: &HistoryReload, path: &Path) {
     if !pane::tools_pane_show_sidebar(reload.tools_mode.get()) {
         apply_tools_pane_mode(reload, pane::tools_open(reload.tools_mode.get()));
     }
+    reload.editor.reapply_markdown_view();
 }
 
 fn tools_session_list_len(list: &gtk::ListBox) -> usize {

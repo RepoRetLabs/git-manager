@@ -827,21 +827,21 @@ pub(crate) fn wire_window(
         md_view_preview.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Preview)
+            move |_, _| reload.editor.choose_md_view(editor::MdViewMode::Preview)
         ));
         window.add_action(&md_view_preview);
         let md_view_split = gio::SimpleAction::new("md-view-split", None);
         md_view_split.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Split)
+            move |_, _| reload.editor.choose_md_view(editor::MdViewMode::Split)
         ));
         window.add_action(&md_view_split);
         let md_view_editor = gio::SimpleAction::new("md-view-editor", None);
         md_view_editor.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| reload.editor.set_md_view(editor::MdViewMode::Editor)
+            move |_, _| reload.editor.choose_md_view(editor::MdViewMode::Editor)
         ));
         window.add_action(&md_view_editor);
         let toggle_index = gio::SimpleAction::new("toggle-index", None);

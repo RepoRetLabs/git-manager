@@ -890,6 +890,8 @@ impl EditorPane {
             on_open_path: Rc::new(RefCell::new(None)),
             pending_fragment: Rc::new(RefCell::new(None)),
             fill_gen: Rc::new(Cell::new(0)),
+            painted_blocks: Rc::new(RefCell::new(Vec::new())),
+            scroll_hold: Rc::new(Cell::new(false)),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {
@@ -1067,8 +1069,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.remember_md_view(MdViewMode::Preview);
-                pane.set_md_view(MdViewMode::Preview);
+                pane.choose_md_view(MdViewMode::Preview);
             }
         ));
         pane.split_btn.connect_toggled(clone!(
@@ -1078,8 +1079,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.remember_md_view(MdViewMode::Split);
-                pane.set_md_view(MdViewMode::Split);
+                pane.choose_md_view(MdViewMode::Split);
             }
         ));
         pane.editor_btn.connect_toggled(clone!(
@@ -1089,8 +1089,7 @@ impl EditorPane {
                 if pane.md_view_syncing.get() || !btn.is_active() {
                     return;
                 }
-                pane.remember_md_view(MdViewMode::Editor);
-                pane.set_md_view(MdViewMode::Editor);
+                pane.choose_md_view(MdViewMode::Editor);
             }
         ));
         pane.wire_markdown_scroll(settings);
@@ -1234,7 +1233,7 @@ impl EditorPane {
     }
 
     fn flush_editor_scroll(&self) {
-        if self.scroll_lock.get() {
+        if self.scroll_lock.get() || self.md_nav.scroll_hold.get() {
             return;
         }
         if !pane::tools_slide_at_rest(self.index_tools_progress.get()) {
@@ -1277,6 +1276,9 @@ impl EditorPane {
     }
 
     fn on_viewer_scroll(&self) {
+        if self.md_nav.scroll_hold.get() {
+            return;
+        }
         let ignore = self.viewer_ignore.get();
         if ignore > 0 {
             self.viewer_ignore.set(ignore.saturating_sub(1));
@@ -1856,6 +1858,12 @@ impl EditorPane {
     pub(crate) fn clear_file_nav(&self) {
         file_nav_clear(&mut self.file_nav.borrow_mut());
         self.sync_file_nav();
+    }
+
+    /// Header buttons and Ctrl+Alt+1/2/3. Every markdown file opens in this mode.
+    pub(crate) fn choose_md_view(&self, mode: MdViewMode) {
+        self.remember_md_view(mode);
+        self.set_md_view(mode);
     }
 
     /// Header button choice. Every markdown file opens in this mode.
@@ -2852,6 +2860,16 @@ impl EditorPane {
         self.header_row.queue_allocate();
     }
 
+    fn drop_markdown_preview(&self) {
+        self.md_nav
+            .fill_gen
+            .set(self.md_nav.fill_gen.get().wrapping_add(1));
+        self.md_nav.scroll_hold.set(false);
+        self.md_nav.painted_blocks.borrow_mut().clear();
+        self.md_painted.replace(None);
+        clear_box(&self.md_box);
+    }
+
     fn set_md_mode_chrome(&self, on: bool) {
         if on {
             self.md_mode.set_visible(true);
@@ -2874,10 +2892,9 @@ impl EditorPane {
         self.empty.set_description(Some(description));
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
-        self.md_painted.replace(None);
+        self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
-        clear_box(&self.md_box);
         self.media.clear();
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
@@ -2901,10 +2918,9 @@ impl EditorPane {
         self.binary.set_description(Some(message));
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
-        self.md_painted.replace(None);
+        self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
-        clear_box(&self.md_box);
         self.media.clear();
         self.pages.set_visible_child_name("binary");
         self.sync_file_versions(false, false);
@@ -2931,10 +2947,9 @@ impl EditorPane {
         self.refresh_edited_menu();
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
-        self.md_painted.replace(None);
+        self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
-        clear_box(&self.md_box);
         self.pages.set_visible_child_name("media");
         self.sync_file_versions(true, false);
         self.sync_file_nav();
@@ -2974,7 +2989,7 @@ impl EditorPane {
             self.set_md_mode_chrome(true);
             self.pages.set_visible_child_name("work");
             let mode = self.md_view_for_markdown();
-            if md_open_covers_as_preview(self.tools_overlay.get()) && mode == MdViewMode::Split {
+            if md_open_covers_as_preview(self.tools_overlay.get()) {
                 self.apply_markdown_tools_preview();
             } else {
                 if self.covering_split.get() {
@@ -3096,12 +3111,24 @@ impl EditorPane {
             return;
         }
         if self.tools_overlay.get() && mode == MdViewMode::Split {
+            self.md_view.set(MdViewMode::Split);
+            self.covering_split.set(true);
+            self.covering_editor_front.set(false);
+            self.set_covering_split_view(MdViewMode::Preview);
+            self.md_split_layout.set_stack_full(false);
+            self.pin_split_tuck();
             self.sync_md_view_buttons();
             self.sync_tools_header_chrome();
+            self.sync_path_cap();
             return;
         }
         if self.tools_overlay.get() && self.covering_split.get() {
+            self.md_view.set(mode);
             self.set_covering_split_view(mode);
+            self.md_split_layout.set_stack_full(false);
+            self.pin_split_tuck();
+            self.sync_tools_header_chrome();
+            self.sync_path_cap();
             return;
         }
         if mode == MdViewMode::Editor {
@@ -3162,9 +3189,9 @@ impl EditorPane {
         }
     }
 
-    /// Tools-from-Split: keep the tuck and keep `md_view` as Split. Viewer stays
-    /// on top; Editor only restacks in front until Tools closes.
-    /// Covering Preview stacks full-width so the Editor is not a Split column.
+    /// Tools-from-Split: keep the tuck. Viewer stays on top; Editor only restacks
+    /// in front until Tools closes. The visible pane stays half width so Tools
+    /// does not cover it.
     fn set_covering_split_view(&self, mode: MdViewMode) {
         self.md_nav.md_scroll.set_visible(true);
         self.file_scroll.set_visible(true);
@@ -3174,6 +3201,7 @@ impl EditorPane {
                 self.restack_covering_split(true);
                 self.file_scroll.set_can_target(true);
                 self.md_nav.md_scroll.set_can_target(false);
+                self.md_split_layout.set_stack_full(false);
                 self.view.grab_focus();
             }
             MdViewMode::Preview | MdViewMode::Split => {
@@ -3181,11 +3209,7 @@ impl EditorPane {
                 self.restack_covering_split(false);
                 self.file_scroll.set_can_target(false);
                 self.md_nav.md_scroll.set_can_target(true);
-                self.md_split_layout
-                    .set_stack_full(md_covering_preview_full_width(
-                        self.covering_split.get(),
-                        self.covering_editor_front.get(),
-                    ));
+                self.md_split_layout.set_stack_full(false);
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -3264,13 +3288,23 @@ impl EditorPane {
         {
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
-            self.md_view.set(MdViewMode::Split);
-            self.md_nav.md_scroll.set_visible(true);
-            self.file_scroll.set_visible(true);
-            self.md_split_layout.set_stack_full(false);
+            let mode = self.md_view_for_markdown();
+            self.md_view.set(mode);
+            let stack = md_split_stack_full(mode, false);
+            self.md_nav
+                .md_scroll
+                .set_visible(mode != MdViewMode::Editor || stack);
+            self.file_scroll
+                .set_visible(mode != MdViewMode::Preview || stack);
+            self.md_split_layout.set_stack_full(stack);
+            if stack {
+                self.restack_covering_split(mode == MdViewMode::Editor);
+            }
             self.split_btn.set_sensitive(true);
-            self.file_scroll.set_can_target(true);
-            self.md_nav.md_scroll.set_can_target(true);
+            self.file_scroll.set_can_target(mode != MdViewMode::Preview);
+            self.md_nav
+                .md_scroll
+                .set_can_target(mode != MdViewMode::Editor);
             self.sync_md_view_buttons();
             self.sync_md_split_pane_rule();
             self.recompute_index_kind();
@@ -3318,6 +3352,7 @@ impl EditorPane {
             // A prior Editor visit leaves the editor widget above the viewer.
             self.restack_covering_split(false);
             self.md_split_layout.set_stack_full(false);
+            self.pin_split_tuck();
         }
         if open && self.md_view.get() == MdViewMode::Preview {
             self.restack_covering_split(false);
@@ -3333,23 +3368,56 @@ impl EditorPane {
         self.sync_path_cap();
     }
 
-    /// Markdown open while Tools is showing, including a Preview link.
-    /// Store Split and keep the tucked Viewer. A full-width stack grows
-    /// Viewer under the Tools overlay.
+    /// Markdown open while Tools is showing, including a Preview link and a
+    /// session switch. Uses the remembered mode. Split stays a tucked Viewer.
+    /// Preview and Editor stay on the half-width stack so Tools does not cover them.
     pub(crate) fn apply_markdown_tools_preview(&self) {
         if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
             return;
         }
-        if self.md_view.get() != MdViewMode::Split {
+        let mode = self.md_view_for_markdown();
+        if mode == MdViewMode::Split {
+            self.md_view.set(MdViewMode::Split);
+            self.covering_split.set(true);
+            self.covering_editor_front.set(false);
+            self.set_covering_split_view(MdViewMode::Preview);
+            self.md_split_layout.set_stack_full(false);
+            self.pin_split_tuck();
+            self.sync_tools_header_chrome();
+            self.sync_path_cap();
             return;
         }
-        self.md_view.set(MdViewMode::Split);
-        self.covering_split.set(true);
-        self.covering_editor_front.set(false);
-        self.set_covering_split_view(MdViewMode::Preview);
-        self.md_split_layout.set_stack_full(false);
-        self.sync_tools_header_chrome();
-        self.sync_path_cap();
+        self.set_md_view(mode);
+    }
+
+    /// After Tools opens or a session switch, paint the remembered markdown mode.
+    pub(crate) fn reapply_markdown_view(&self) {
+        if !self.md_mode.is_visible() {
+            return;
+        }
+        let mode = self.md_view_for_markdown();
+        if self.tools_overlay.get() {
+            self.apply_markdown_tools_preview();
+            return;
+        }
+        if self.covering_split.get() {
+            self.covering_split.set(false);
+            self.covering_editor_front.set(false);
+        }
+        self.set_md_view(mode);
+    }
+
+    /// Tools is already open: keep the editor tucked at the overlay's progress.
+    /// A file open must not leave both panes side by side under the pane.
+    fn pin_split_tuck(&self) {
+        if !self.tools_overlay.get() {
+            return;
+        }
+        let progress = self.index_tools_progress.get();
+        if progress + pane::TOOLS_SLIDE_REST_EPS < pane::TOOLS_SLIDE_HALF {
+            return;
+        }
+        self.md_split_layout.set_progress(progress);
     }
 
     #[must_use]

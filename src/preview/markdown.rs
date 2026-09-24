@@ -778,6 +778,108 @@ fn collect_text(events: &[LocatedEvent<'_>]) -> String {
     body
 }
 
+/// Same widget tree: text may change, but block kind, heading level, list shape,
+/// table size, code language, and image placement may not.
+#[must_use]
+pub(crate) fn md_blocks_same_shape(prev: &[MdBlock], next: &[MdBlock]) -> bool {
+    prev.len() == next.len()
+        && prev
+            .iter()
+            .zip(next)
+            .all(|(a, b)| md_block_same_shape(a, b))
+}
+
+fn md_block_same_shape(prev: &MdBlock, next: &MdBlock) -> bool {
+    match (prev, next) {
+        (
+            MdBlock::Heading {
+                level: left,
+                children: left_in,
+                ..
+            },
+            MdBlock::Heading {
+                level: right,
+                children: right_in,
+                ..
+            },
+        ) => left == right && md_inlines_same_shape(left_in, right_in),
+        (MdBlock::Paragraph(left), MdBlock::Paragraph(right)) => md_inlines_same_shape(left, right),
+        (MdBlock::Quote(left), MdBlock::Quote(right)) => md_blocks_same_shape(left, right),
+        (
+            MdBlock::List {
+                ordered: left_ordered,
+                items: left_items,
+            },
+            MdBlock::List {
+                ordered: right_ordered,
+                items: right_items,
+            },
+        ) => {
+            left_ordered == right_ordered
+                && left_items.len() == right_items.len()
+                && left_items
+                    .iter()
+                    .zip(right_items)
+                    .all(|(left, right)| md_blocks_same_shape(left, right))
+        }
+        (
+            MdBlock::Code { language: left, .. },
+            MdBlock::Code {
+                language: right, ..
+            },
+        ) => left == right,
+        (
+            MdBlock::Table {
+                alignments: left_align,
+                header: left_header,
+                rows: left_rows,
+            },
+            MdBlock::Table {
+                alignments: right_align,
+                header: right_header,
+                rows: right_rows,
+            },
+        ) => {
+            left_align == right_align
+                && left_header.len() == right_header.len()
+                && left_rows.len() == right_rows.len()
+                && left_header
+                    .iter()
+                    .zip(right_header)
+                    .all(|(left, right)| md_inlines_same_shape(left, right))
+                && left_rows.iter().zip(right_rows).all(|(left, right)| {
+                    left.len() == right.len()
+                        && left
+                            .iter()
+                            .zip(right)
+                            .all(|(left, right)| md_inlines_same_shape(left, right))
+                })
+        }
+        (MdBlock::Rule, MdBlock::Rule)
+        | (MdBlock::FrontMatter { .. }, MdBlock::FrontMatter { .. }) => true,
+        _ => false,
+    }
+}
+
+/// Top-level images become pictures. Other inlines stay one label.
+fn md_inlines_same_shape(prev: &[MdInline], next: &[MdInline]) -> bool {
+    fn slots(nodes: &[MdInline]) -> Vec<bool> {
+        let mut out = Vec::new();
+        let mut flow = false;
+        for node in nodes {
+            if matches!(node, MdInline::Image { .. }) {
+                out.push(true);
+                flow = false;
+            } else if !flow {
+                out.push(false);
+                flow = true;
+            }
+        }
+        out
+    }
+    slots(prev) == slots(next)
+}
+
 fn write_plain(inlines: &[MdInline], out: &mut String) {
     for inline in inlines {
         match inline {

@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.39"
+version: "1.1.40"
 status: current
 audience:
   - developers
@@ -41,8 +41,8 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 | `picker_size.rs` | Picker geometry unit tests (`#[cfg(test)]`) |
 | `preview_host.rs` | Before/After host, Stashed vs Latest Unstash/Keep, stash-only Unstash on the visible Stashed header, hunk-separator gap, line-height (hunk nav is hunk_nav.rs); jailed jpg/png/bmp/svg/pdf media page (`preview_kind` before the binary StatusPage; Fit/Fill/Zoom and PDF pages); Versions Older/Newer/dropdown pack on the left of Before; Commit message, Copy, and framed Close pack on the right; Copy `application-exit-symbolic`, Commit message `help-about-symbolic`; Close/Open 34px; dropdown min-width 0 so the Files tree does not shrink |
 | `repo_watch.rs` | FileMonitor live refresh, confirm-commit, and account primary dispatch (`github_sync_plan`: Create-and-push, Pull, Cannot pull Review changes, confirm Push); pull/push run on a worker with a GitHub-tab progress bar; Pull success does not auto-push |
-| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle), single-tab pill, close-tab confirm, task-complete notify/sound; Ctrl+Shift+} opens Tools maximized (toggles half when already covering); file-preview restore to half width; close translates the overlay at rest width |
-| `session_bind.rs` | Signal connect after `HistoryReload` is built; Files/GitHub/History tab and GitHub account actions; Tools maximize action; `picker_host` places both Open Repository and the Files edited-files list; Recent Edits Up/Down/Enter/Escape while that list is open |
+| `tools_host.rs` | Tools overlay; PTY busy poll, Switch session (MRU list, complete-first jump, Ctrl+= hold-to-cycle, then reapply the remembered markdown view); single-tab pill, close-tab confirm, task-complete notify/sound; Ctrl+Shift+} opens Tools maximized (toggles half when already covering); file-preview restore to half width; close translates the overlay at rest width |
+| `session_bind.rs` | Signal connect after `HistoryReload` is built; Files/GitHub/History tab and GitHub account actions; Tools maximize action; markdown Ctrl+Alt+1/2/3 calls `choose_md_view` (same remembered mode as the header); `picker_host` places both Open Repository and the Files edited-files list; Recent Edits Up/Down/Enter/Escape while that list is open |
 
 ## When to add a sibling
 

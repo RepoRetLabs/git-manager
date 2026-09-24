@@ -10,6 +10,7 @@ use std::time::Duration;
 use gtk::gdk::prelude::{DisplayExt, PaintableExt};
 use gtk::gio;
 use gtk::glib;
+use gtk::glib::prelude::ObjectExt;
 use gtk::prelude::{Cast, GridExt, TextViewExt, WidgetExt};
 use sourceview5::prelude::*;
 
@@ -33,10 +34,20 @@ pub(crate) struct MdPreviewNav {
     pub(crate) pending_fragment: Rc<RefCell<Option<String>>>,
     /// Bumped when a new fill starts so an in-flight slice does not append.
     pub(crate) fill_gen: Rc<Cell<u64>>,
+    /// Last painted blocks. A matching shape updates widgets in place.
+    pub(crate) painted_blocks: Rc<RefCell<Vec<markdown::MdBlock>>>,
+    /// Ignore preview scroll events while a full rebuild collapses the adjustment.
+    pub(crate) scroll_hold: Rc<Cell<bool>>,
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     let blocks = markdown::parse_markdown(text);
+    if patch_markdown_preview(host, &blocks, nav) {
+        nav.scroll_hold.set(false);
+        return;
+    }
+    let held = nav.md_scroll.vadjustment().value();
+    nav.scroll_hold.set(true);
     let gen = nav.fill_gen.get().wrapping_add(1);
     nav.fill_gen.set(gen);
     clear_box(host);
@@ -47,16 +58,21 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
     let seen = Rc::new(RefCell::new(HashMap::new()));
     if !heavy {
         append_md_blocks(host, nav, &blocks, &mut seen.borrow_mut());
+        nav.painted_blocks.replace(blocks);
         finish_md_fragment(nav);
+        finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
         return;
     }
     let take = super::MD_PREVIEW_CHUNK.min(blocks.len());
     append_md_blocks(host, nav, &blocks[..take], &mut seen.borrow_mut());
     let rest = Rc::new(RefCell::new(blocks[take..].to_vec()));
     if rest.borrow().is_empty() {
+        nav.painted_blocks.replace(blocks);
         finish_md_fragment(nav);
+        finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
         return;
     }
+    let painted = blocks;
     let host = host.clone();
     let nav = nav.clone();
     glib::idle_add_local(move || {
@@ -71,12 +87,210 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         let done = rest.borrow().is_empty();
         append_md_blocks(&host, &nav, &batch, &mut seen.borrow_mut());
         if done {
+            nav.painted_blocks.replace(painted.clone());
             finish_md_fragment(&nav);
+            finish_preview_scroll(&nav, held, super::SCROLL_PLACE_TRIES, gen);
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
         }
     });
+}
+
+/// Typing that keeps the block tree updates the changed widgets only.
+/// A full clear drops the scroll adjustment and flashes every code fence.
+fn patch_markdown_preview(
+    host: &gtk::Box,
+    blocks: &[markdown::MdBlock],
+    nav: &MdPreviewNav,
+) -> bool {
+    let prev = nav.painted_blocks.borrow().clone();
+    if prev.is_empty()
+        || box_child_count(host) != blocks.len()
+        || !markdown::md_blocks_same_shape(&prev, blocks)
+    {
+        return false;
+    }
+    for (index, (old, new)) in prev.iter().zip(blocks).enumerate() {
+        if old == new {
+            continue;
+        }
+        let Some(child) = box_child_at(host, index) else {
+            return false;
+        };
+        if !patch_block_widget(host, index, &child, new, nav) {
+            return false;
+        }
+    }
+    rebind_top_headings(host, blocks, nav);
+    nav.painted_blocks.replace(blocks.to_vec());
+    true
+}
+
+fn patch_block_widget(
+    host: &gtk::Box,
+    index: usize,
+    child: &gtk::Widget,
+    block: &markdown::MdBlock,
+    nav: &MdPreviewNav,
+) -> bool {
+    match block {
+        markdown::MdBlock::Heading { children, .. } | markdown::MdBlock::Paragraph(children)
+            if !children
+                .iter()
+                .any(|node| matches!(node, markdown::MdInline::Image { .. })) =>
+        {
+            if let Some(label) = child.downcast_ref::<gtk::Label>() {
+                md_set_flow_nodes(label, children);
+                return true;
+            }
+        }
+        markdown::MdBlock::Code { body, .. } => {
+            if patch_code_widget(child, body) {
+                return true;
+            }
+        }
+        markdown::MdBlock::FrontMatter { body } => {
+            if patch_yaml_widget(child, body) {
+                return true;
+            }
+        }
+        markdown::MdBlock::Rule => return true,
+        _ => {}
+    }
+    let widget = md_block_widget(block, nav);
+    replace_box_child(host, index, &widget);
+    true
+}
+
+fn patch_code_widget(widget: &gtk::Widget, body: &str) -> bool {
+    let body = body
+        .strip_suffix("\r\n")
+        .or_else(|| body.strip_suffix('\n'))
+        .unwrap_or(body);
+    let Some(view) = find_source_view(widget) else {
+        return false;
+    };
+    let Some(scroll) = view
+        .parent()
+        .and_then(|parent| parent.downcast::<gtk::ScrolledWindow>().ok())
+    else {
+        return false;
+    };
+    let buffer = view.buffer();
+    let current = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    if current.as_str() != body {
+        buffer.set_text(body);
+        md_fence_sync_height(&scroll, &view, body);
+    }
+    true
+}
+
+fn patch_yaml_widget(widget: &gtk::Widget, body: &str) -> bool {
+    let Some(view) = find_source_view(widget) else {
+        return false;
+    };
+    let buffer = view.buffer();
+    let current = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    if current.as_str() != body {
+        buffer.set_text(body);
+        md_yaml_sync_height(&view, view.width());
+    }
+    true
+}
+
+fn find_source_view(widget: &gtk::Widget) -> Option<sourceview5::View> {
+    if let Some(view) = widget.downcast_ref::<sourceview5::View>() {
+        return Some(view.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = find_source_view(&widget) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn rebind_top_headings(host: &gtk::Box, blocks: &[markdown::MdBlock], nav: &MdPreviewNav) {
+    nav.headings.borrow_mut().clear();
+    nav.heading_at.borrow_mut().clear();
+    nav.y_cache.replace(None);
+    let mut seen = HashMap::new();
+    for (index, block) in blocks.iter().enumerate() {
+        let markdown::MdBlock::Heading { children, line, .. } = block else {
+            continue;
+        };
+        let Some(widget) = box_child_at(host, index) else {
+            continue;
+        };
+        let base = markdown::heading_slug(&markdown::inlines_plain(children));
+        let slug = markdown::unique_heading_slug(&base, &mut seen);
+        nav.headings.borrow_mut().insert(slug, widget.clone());
+        if *line > 0 {
+            nav.heading_at.borrow_mut().push((*line, widget));
+        }
+    }
+}
+
+fn finish_preview_scroll(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64) {
+    let nav = nav.clone();
+    glib::idle_add_local_once(move || finish_preview_scroll_now(&nav, held, tries, gen));
+}
+
+fn finish_preview_scroll_now(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64) {
+    if nav.fill_gen.get() != gen || !nav.scroll_hold.get() {
+        return;
+    }
+    let adj = nav.md_scroll.vadjustment();
+    let laid_out = adj.upper() > adj.page_size() + 1.0;
+    if !laid_out && tries > 0 {
+        finish_preview_scroll(nav, held, tries - 1, gen);
+        return;
+    }
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    adj.set_value(held.min(max));
+    nav.scroll_hold.set(false);
+}
+
+fn box_child_count(host: &gtk::Box) -> usize {
+    let mut count = 0;
+    let mut child = host.first_child();
+    while let Some(widget) = child {
+        count += 1;
+        child = widget.next_sibling();
+    }
+    count
+}
+
+fn box_child_at(host: &gtk::Box, index: usize) -> Option<gtk::Widget> {
+    let mut child = host.first_child();
+    let mut at = 0;
+    while let Some(widget) = child {
+        if at == index {
+            return Some(widget);
+        }
+        at += 1;
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn replace_box_child(host: &gtk::Box, index: usize, widget: &gtk::Widget) {
+    let Some(old) = box_child_at(host, index) else {
+        host.append(widget);
+        return;
+    };
+    let prev = old.prev_sibling();
+    host.remove(&old);
+    if let Some(prev) = prev {
+        widget.insert_after(host, Some(&prev));
+    } else if let Some(first) = host.first_child() {
+        widget.insert_before(host, Some(&first));
+    } else {
+        host.append(widget);
+    }
 }
 
 fn append_md_blocks(
@@ -984,18 +1198,15 @@ fn rgba_to_pango(color: gtk::gdk::RGBA) -> String {
 
 fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
     let label = md_label_shell();
-    let nodes = Rc::new(nodes.to_vec());
-    md_apply_flow_markup(&label, nodes.as_slice());
+    md_set_flow_nodes(&label, nodes);
     adw::StyleManager::default().connect_dark_notify(glib::clone!(
         #[weak]
         label,
         #[strong]
-        nodes,
-        #[strong]
         nav,
         move |_| {
             nav.y_cache.replace(None);
-            md_apply_flow_markup(&label, nodes.as_slice());
+            md_refresh_flow_nodes(&label);
         }
     ));
     label.connect_activate_link(glib::clone!(
@@ -1007,6 +1218,26 @@ fn md_flow_label(nodes: &[MdInline], nav: &MdPreviewNav) -> gtk::Label {
         }
     ));
     label
+}
+
+fn md_set_flow_nodes(label: &gtk::Label, nodes: &[MdInline]) {
+    // The theme notify reads this quark. The type matches `md_load_flow_nodes`.
+    unsafe {
+        label.set_data("gm-md-inlines", nodes.to_vec());
+    }
+    md_apply_flow_markup(label, nodes);
+}
+
+fn md_refresh_flow_nodes(label: &gtk::Label) {
+    let Some(nodes) = md_load_flow_nodes(label) else {
+        return;
+    };
+    md_apply_flow_markup(label, &nodes);
+}
+
+fn md_load_flow_nodes(label: &gtk::Label) -> Option<Vec<MdInline>> {
+    unsafe { label.data::<Vec<MdInline>>("gm-md-inlines") }
+        .map(|ptr| unsafe { ptr.as_ref().clone() })
 }
 
 fn md_apply_flow_markup(label: &gtk::Label, nodes: &[MdInline]) {
