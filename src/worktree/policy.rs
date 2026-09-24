@@ -398,6 +398,30 @@ pub fn edited_file_menu_active(openable: usize) -> bool {
     openable >= 2
 }
 
+/// Pixels the Files path may use before the viewer half or the mode cluster.
+///
+/// `left` and `right` are the chrome already reserved. In a half-width viewer
+/// the path stops at that column. Otherwise it stops before the right chrome.
+#[must_use]
+pub fn file_path_max_px(
+    header_width: i32,
+    left: i32,
+    right: i32,
+    viewer_half: bool,
+    half_width: i32,
+    gap: i32,
+) -> i32 {
+    let before_right = header_width
+        .saturating_sub(left)
+        .saturating_sub(right)
+        .saturating_sub(gap);
+    if !viewer_half {
+        return before_right.max(0);
+    }
+    let before_half = half_width.saturating_sub(left).saturating_sub(gap);
+    before_right.min(before_half).max(0)
+}
+
 /// Versions is live only for a real file, not a folder or empty/binary page.
 #[must_use]
 pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {

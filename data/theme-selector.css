@@ -918,8 +918,9 @@ list.repo-tree.files-drop-insert-end {
 }
 
 button.flat.file-edited-menu {
-  padding: 0;
-  min-height: 0;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 8px;
   background: none;
   box-shadow: none;
 }
@@ -929,10 +930,9 @@ button.flat.file-edited-menu:active {
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
-button.flat.file-edited-menu.file-edited-menu-plain,
-button.flat.file-edited-menu.file-edited-menu-plain:hover,
-button.flat.file-edited-menu.file-edited-menu-plain:active {
-  background: none;
+button.flat.file-edited-row {
+  min-height: 32px;
+  padding: 4px 10px;
 }
 
 

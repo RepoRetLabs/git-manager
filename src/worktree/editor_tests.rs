@@ -862,12 +862,20 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     let from_clean = edited_file_menu(&entries, Some("src/clean.rs"));
     assert!(from_clean.active);
     assert!(from_clean.rows.iter().all(|row| !row.current));
+    assert_eq!(file_path_max_px(1000, 80, 120, false, 500, 12), 788);
+    assert_eq!(file_path_max_px(1000, 80, 120, true, 500, 12), 408);
+    assert_eq!(file_path_max_px(1000, 480, 40, true, 500, 12), 8);
+    assert_eq!(file_path_max_px(200, 180, 40, false, 100, 12), 0);
 }
 
 #[test]
 fn edited_file_menu_comes_from_status_not_keystrokes() {
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-edited-menu"));
+    assert!(EDITOR.contains("set_visible_child_name(\"plain\")"));
+    assert!(EDITOR.contains("can_shrink(true)"));
+    assert!(EDITOR.contains("always_show_arrow(false)"));
+    assert!(EDITOR.contains("fn sync_path_cap"));
     assert!(EDITOR.contains("fn refresh_edited_menu"));
     assert!(EDITOR.contains("set_edited_candidates"));
     assert!(EDITOR.contains("connect_edited_file"));
