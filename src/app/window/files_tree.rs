@@ -2225,6 +2225,7 @@ pub(crate) fn navigate_tree(reload: &HistoryReload, delta: i32) {
         return;
     };
     apply_tree_nav(reload, next, &items);
+    scroll_tree_cursor_into_view(reload);
 }
 
 pub(crate) fn navigate_tree_edge(reload: &HistoryReload, home: bool) {
@@ -2239,6 +2240,39 @@ pub(crate) fn navigate_tree_edge(reload: &HistoryReload, home: bool) {
         return;
     };
     apply_tree_nav(reload, next, &items);
+    scroll_tree_cursor_into_view(reload);
+}
+
+/// Keep the keyboard row on screen. A row already in view does not move the list.
+fn scroll_tree_cursor_into_view(reload: &HistoryReload) {
+    let Some(rel) = reload.changes.tree_cursor.borrow().clone() else {
+        return;
+    };
+    let mut index = 0i32;
+    while let Some(row) = reload.changes.files.row_at_index(index) {
+        if change_row_path(&row).is_some_and(|path| Path::new(&path) == rel) {
+            let Some(scroll) = files_tree_scrolled(&reload.changes.files) else {
+                return;
+            };
+            let Some(bounds) = row.compute_bounds(&reload.changes.files) else {
+                return;
+            };
+            let adj = scroll.vadjustment();
+            let y = workdir::tree_scroll_row_into_view(
+                adj.value(),
+                adj.page_size(),
+                adj.upper(),
+                f64::from(bounds.y()),
+                f64::from(bounds.height()),
+            );
+            if (adj.value() - y).abs() > 0.5 {
+                reload.changes.tree_scroll.saved.set(y);
+                adj.set_value(y);
+            }
+            return;
+        }
+        index += 1;
+    }
 }
 
 pub(crate) fn tree_page_delta(reload: &HistoryReload) -> i32 {

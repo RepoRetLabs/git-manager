@@ -2162,6 +2162,22 @@ fn tree_scroll_keeps_place_when_a_folder_opens() {
 }
 
 #[test]
+fn t15_tree_keyboard_keeps_the_row_in_view() {
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let start = WINDOW
+        .find("pub(crate) fn navigate_tree")
+        .expect("navigate");
+    let body = &WINDOW[start..WINDOW.find("fn tree_page_delta").expect("page")];
+    assert!(body.contains("scroll_tree_cursor_into_view"));
+    let scroll = WINDOW
+        .find("fn scroll_tree_cursor_into_view")
+        .expect("scroll cursor");
+    let scroll_body = &WINDOW[scroll..WINDOW.find("fn tree_page_delta").expect("page")];
+    assert!(scroll_body.contains("tree_scroll_row_into_view"));
+    assert!(!scroll_body.contains("set_value(0"));
+}
+
+#[test]
 fn t14_folder_open_keeps_files_list_scroll() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     let start = WINDOW

@@ -321,6 +321,8 @@ impl EditorPane {
         edited_rows.add_css_class("file-edited-menu-rows");
         let edited_scroll = gtk::ScrolledWindow::builder()
             .child(&edited_rows)
+            .hexpand(true)
+            .vexpand(true)
             .propagate_natural_width(false)
             .propagate_natural_height(false)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -2316,19 +2318,20 @@ impl EditorPane {
     }
 
     fn reveal_edited_nav_row(&self, index: usize) {
-        let Some(row) = self.edited_row_widget(index) else {
+        let Some((top, height)) = edited_row_span(&self.edited_rows, index) else {
             return;
         };
-        let Some(bounds) = row.compute_bounds(&self.edited_rows) else {
-            return;
-        };
+        if self.edited_full.get() > self.edited_scroll.height().max(1) {
+            self.edited_scroll
+                .set_vscrollbar_policy(gtk::PolicyType::Automatic);
+        }
         let adj = self.edited_scroll.vadjustment();
         let y = super::workdir::tree_scroll_row_into_view(
             adj.value(),
             adj.page_size(),
             adj.upper(),
-            f64::from(bounds.y()),
-            f64::from(bounds.height()),
+            top,
+            height,
         );
         if (adj.value() - y).abs() > 0.5 {
             adj.set_value(y);
@@ -3758,6 +3761,28 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
         return;
     }
     let _ = ctx.replace_all(replacement);
+}
+
+/// Content offset of one Recent Edits row, from the heights of the rows above it.
+fn edited_row_span(rows: &gtk::Box, index: usize) -> Option<(f64, f64)> {
+    let mut top = 0.0;
+    let mut at = 0usize;
+    let mut child = rows.first_child();
+    while let Some(widget) = child {
+        let height = f64::from(widget.height());
+        if at == index {
+            if height <= 0.0 {
+                return None;
+            }
+            return Some((top, height));
+        }
+        if height > 0.0 {
+            top += height;
+        }
+        at += 1;
+        child = widget.next_sibling();
+    }
+    None
 }
 
 fn fill_edited_rows_into(

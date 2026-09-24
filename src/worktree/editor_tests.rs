@@ -1020,6 +1020,8 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
     assert!(SIDEBAR.contains("edited_menu_is_open"));
     assert!(CSS.contains("button.flat.file-edited-row.edited-nav-current"));
+    assert!(EDITOR.contains("fn edited_row_span"));
+    assert!(EDITOR.contains(".vexpand(true)"));
     assert!(BIND.contains("edited-files"));
     assert!(BIND.contains("file-edited-dropdown"));
     assert!(BIND.contains("picker-dropdown"));
