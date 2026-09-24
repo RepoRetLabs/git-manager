@@ -807,6 +807,19 @@ pub(crate) fn wire_window(
             move |_, _| reload.editor.toggle_index()
         ));
         window.add_action(&toggle_index);
+        let edited_files = gio::SimpleAction::new("edited-files", None);
+        edited_files.set_enabled(false);
+        reload.editor.connect_edited_menu_active(clone!(
+            #[strong]
+            edited_files,
+            move |on| edited_files.set_enabled(on)
+        ));
+        edited_files.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.toggle_edited_menu()
+        ));
+        window.add_action(&edited_files);
         let md_nav_back = gio::SimpleAction::new("md-nav-back", None);
         md_nav_back.connect_activate(clone!(
             #[strong]

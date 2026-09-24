@@ -95,6 +95,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.md-view-split", &["<Control><Alt>2"]);
     app.set_accels_for_action("win.md-view-editor", &["<Control><Alt>3"]);
     app.set_accels_for_action("win.toggle-index", &["<Control>i"]);
+    app.set_accels_for_action("win.edited-files", &["<Control>b"]);
     app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
     app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
     app.set_accels_for_action("win.find", &["<Control>f"]);

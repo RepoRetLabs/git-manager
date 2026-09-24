@@ -13,7 +13,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
-    PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
+    TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -45,6 +45,11 @@ use super::scroll_gate::{ScrollCue, ScrollGate};
 use super::scroll_sync::{self, RestoreTarget, ScrollAnchor, ScrollDriver};
 
 const FILE_CHROME_END_PAD: i32 = 8;
+/// Same duration and easing as the Open Repository list (`PICKER_ANIM_MS`).
+const FILE_EDITED_MENU_MS: u32 = 220;
+const FILE_EDITED_MENU_MAX_H: i32 = 320;
+/// Overlap so the list meets the path control, as the repository list meets its button.
+const FILE_EDITED_JOIN: i32 = 1;
 /// Matches `.file-undo-sizer` / `.file-redo-sizer` so the editor-half pair does not overlap.
 const UNDO_SLOT: i32 = 38;
 const FILE_CHROME_TOP_PAD: i32 = 2;
@@ -99,8 +104,15 @@ pub(crate) struct EditorPane {
     media: MediaView,
     header: gtk::Label,
     menu_label: gtk::Label,
-    path_menu: gtk::MenuButton,
-    edited_popover: gtk::Popover,
+    path_menu: gtk::Button,
+    edited_panel: gtk::Box,
+    edited_rows: gtk::Box,
+    edited_h: Rc<Cell<i32>>,
+    edited_w: Rc<Cell<i32>>,
+    edited_open: Rc<Cell<bool>>,
+    edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
+    edited_anim_gen: Rc<Cell<u32>>,
+    on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     path_stack: gtk::Stack,
     path_slot: gtk::Box,
     edited_arrow: gtk::Image,
@@ -287,21 +299,30 @@ impl EditorPane {
         path_box.set_valign(gtk::Align::Center);
         path_box.append(&menu_label);
         path_box.append(&edited_arrow);
-        let path_menu = gtk::MenuButton::builder()
+        let path_menu = gtk::Button::builder()
             .child(&path_box)
             .hexpand(false)
             .halign(gtk::Align::Start)
             .valign(gtk::Align::Center)
             .has_frame(false)
-            .can_shrink(true)
-            .always_show_arrow(false)
             .css_classes(["flat", "file-edited-menu"])
             .build();
-        let edited_popover = gtk::Popover::builder()
-            .has_arrow(false)
-            .position(gtk::PositionType::Bottom)
+        let edited_rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        edited_rows.add_css_class("file-edited-menu-rows");
+        let edited_scroll = gtk::ScrolledWindow::builder()
+            .child(&edited_rows)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .max_content_height(FILE_EDITED_MENU_MAX_H)
+            .hscrollbar_policy(gtk::PolicyType::Never)
             .build();
-        path_menu.set_popover(Some(&edited_popover));
+        let edited_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        edited_panel.add_css_class("file-edited-dropdown");
+        edited_panel.set_overflow(gtk::Overflow::Hidden);
+        edited_panel.set_visible(false);
+        edited_panel.append(&edited_scroll);
+        let edited_h = Rc::new(Cell::new(1));
+        let edited_w = Rc::new(Cell::new(1));
         let path_stack = gtk::Stack::new();
         path_stack.set_hhomogeneous(false);
         path_stack.set_vhomogeneous(false);
@@ -427,6 +448,8 @@ impl EditorPane {
         header_row.set_clip_overlay(&versions, false);
         header_row.add_overlay(&md_mode);
         header_row.set_clip_overlay(&md_mode, false);
+        header_row.add_overlay(&edited_panel);
+        header_row.set_clip_overlay(&edited_panel, false);
         let undo_anchor_half = Rc::new(Cell::new(false));
         let undo_anchor = undo_anchor_half.clone();
         header_row.connect_get_child_position(clone!(
@@ -446,7 +469,21 @@ impl EditorPane {
             redo_sizer,
             #[strong]
             versions_sizer,
+            #[strong]
+            path_menu,
+            #[strong]
+            edited_h,
+            #[strong]
+            edited_w,
             move |overlay, child| {
+                if child.has_css_class("file-edited-dropdown") {
+                    let bounds = path_menu.compute_bounds(overlay)?;
+                    let h = edited_h.get().max(1);
+                    let w = edited_w.get().max(bounds.width().round() as i32).max(1);
+                    let x = bounds.x().round() as i32;
+                    let y = (bounds.y() + bounds.height()).round() as i32 - FILE_EDITED_JOIN;
+                    return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+                }
                 let (slot, from_end) = if child.has_css_class("md-mode") {
                     (md_mode_sizer.compute_bounds(overlay)?, true)
                 } else if child.has_css_class("file-nav-back") {
@@ -864,7 +901,14 @@ impl EditorPane {
             header,
             menu_label,
             path_menu,
-            edited_popover,
+            edited_panel,
+            edited_rows,
+            edited_h,
+            edited_w,
+            edited_open: Rc::new(Cell::new(false)),
+            edited_anim: Rc::new(RefCell::new(None)),
+            edited_anim_gen: Rc::new(Cell::new(0)),
+            on_edited_menu_active: Rc::new(RefCell::new(None)),
             path_stack,
             path_slot,
             edited_arrow,
@@ -960,14 +1004,34 @@ impl EditorPane {
         let watch = pane.clone();
         pane.header_row
             .connect_notify_local(Some("width"), move |_, _| watch.sync_path_cap());
-        let show_clips = pane.clone();
-        pane.edited_popover.connect_show(move |_| {
-            show_clips.set_menu_clips(gtk::Overflow::Visible);
-        });
-        let hide_clips = pane.clone();
-        pane.edited_popover.connect_closed(move |_| {
-            hide_clips.set_menu_clips(gtk::Overflow::Hidden);
-        });
+        pane.path_menu.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| pane.toggle_edited_menu()
+        ));
+        let away = gtk::GestureClick::new();
+        away.set_button(1);
+        away.set_propagation_phase(gtk::PropagationPhase::Capture);
+        away.connect_pressed(clone!(
+            #[strong]
+            pane,
+            move |gesture, n_press, x, y| {
+                if n_press != 1 || !pane.edited_open.get() {
+                    return;
+                }
+                let Some(origin) = gesture.widget() else {
+                    return;
+                };
+                if let Some(picked) = origin.pick(x, y, gtk::PickFlags::DEFAULT) {
+                    if picked.is_ancestor(&pane.edited_panel) || picked.is_ancestor(&pane.path_menu)
+                    {
+                        return;
+                    }
+                }
+                pane.close_edited_menu();
+            }
+        ));
+        pane.stack.add_controller(away);
         pane.buf.connect_changed(clone!(
             #[strong]
             pane,
@@ -2085,6 +2149,121 @@ impl EditorPane {
         *self.on_edited_file.borrow_mut() = Some(Rc::new(f));
     }
 
+    pub(crate) fn connect_edited_menu_active(&self, f: impl Fn(bool) + 'static) {
+        *self.on_edited_menu_active.borrow_mut() = Some(Rc::new(f));
+    }
+
+    pub(crate) fn toggle_edited_menu(&self) {
+        if self.path_stack.visible_child_name().as_deref() != Some("menu") {
+            return;
+        }
+        if self.edited_open.get() {
+            self.close_edited_menu();
+        } else {
+            self.open_edited_menu();
+        }
+    }
+
+    fn open_edited_menu(&self) {
+        if self.edited_open.get() {
+            return;
+        }
+        self.set_menu_clips(gtk::Overflow::Visible);
+        self.edited_open.set(true);
+        self.path_menu.add_css_class("file-edited-open");
+        self.edited_w.set(self.edited_target_w());
+        self.edited_h.set(1);
+        self.edited_panel.set_visible(true);
+        self.header_row.queue_allocate();
+        self.play_edited_height(1, self.edited_target_h(), false);
+    }
+
+    fn close_edited_menu(&self) {
+        if !self.edited_open.get() && !self.edited_panel.is_visible() {
+            return;
+        }
+        self.edited_open.set(false);
+        self.play_edited_height(self.edited_h.get().max(1), 1, true);
+    }
+
+    fn edited_target_h(&self) -> i32 {
+        let (_, nat, _, _) = self
+            .edited_rows
+            .measure(gtk::Orientation::Vertical, self.edited_w.get().max(1));
+        nat.clamp(1, FILE_EDITED_MENU_MAX_H)
+    }
+
+    fn edited_target_w(&self) -> i32 {
+        let button_w = self.path_menu.width().max(1);
+        let (_, nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
+        let header_w = self.header_row.width().max(1);
+        let x = self
+            .path_menu
+            .compute_bounds(&self.header_row)
+            .map(|bounds| bounds.x().round() as i32)
+            .unwrap_or(0);
+        let room = (header_w - x - 8).max(button_w);
+        nat.max(button_w).min(room).max(1)
+    }
+
+    fn play_edited_height(&self, from: i32, to: i32, close: bool) {
+        if let Some(anim) = self.edited_anim.borrow_mut().take() {
+            anim.pause();
+        }
+        self.edited_anim_gen
+            .set(self.edited_anim_gen.get().saturating_add(1));
+        let gen = self.edited_anim_gen.get();
+        if from == to {
+            self.finish_edited_height(to, close, gen);
+            return;
+        }
+        let pane = self.clone();
+        let target = adw::CallbackAnimationTarget::new(move |value| {
+            if pane.edited_anim_gen.get() != gen {
+                return;
+            }
+            pane.edited_h.set(value.round().max(1.0) as i32);
+            pane.header_row.queue_allocate();
+        });
+        let anim = adw::TimedAnimation::new(
+            &self.edited_panel,
+            f64::from(from),
+            f64::from(to),
+            FILE_EDITED_MENU_MS,
+            target,
+        );
+        anim.set_easing(adw::Easing::EaseOutCubic);
+        let pane = self.clone();
+        anim.connect_done(move |_| {
+            if pane.edited_anim_gen.get() != gen {
+                return;
+            }
+            pane.edited_anim.borrow_mut().take();
+            pane.finish_edited_height(to, close, gen);
+        });
+        *self.edited_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
+    fn finish_edited_height(&self, to: i32, close: bool, gen: u32) {
+        if self.edited_anim_gen.get() != gen {
+            return;
+        }
+        self.edited_h.set(to.max(1));
+        if close {
+            self.edited_panel.set_visible(false);
+            self.path_menu.remove_css_class("file-edited-open");
+            self.set_menu_clips(gtk::Overflow::Hidden);
+        }
+        self.header_row.queue_allocate();
+    }
+
+    fn fill_edited_rows(&self, rows: &[EditedFileMenuRow]) {
+        let pane = self.clone();
+        let close: Rc<dyn Fn()> = Rc::new(move || pane.close_edited_menu());
+        fill_edited_rows_into(&self.edited_rows, rows, &close, &self.on_edited_file);
+    }
+
     fn refresh_edited_menu(&self) {
         let current = self
             .current_rel
@@ -2093,13 +2272,32 @@ impl EditorPane {
             .and_then(|path| path.to_str().map(str::to_owned));
         let menu = edited_file_menu(&self.edited_candidates.borrow(), current.as_deref());
         self.edited_arrow.set_visible(menu.active);
-        if !menu.active {
-            self.edited_popover.popdown();
-        }
-        install_edited_popover(&self.edited_popover, &menu.rows, &self.on_edited_file);
+        self.fill_edited_rows(&menu.rows);
         self.path_stack
             .set_visible_child_name(if menu.active { "menu" } else { "plain" });
+        if !menu.active && (self.edited_open.get() || self.edited_panel.is_visible()) {
+            self.close_edited_menu();
+        }
+        if let Some(hook) = self.on_edited_menu_active.borrow().clone() {
+            hook(menu.active);
+        }
+        self.sync_path_tooltip(menu.active);
         self.sync_path_cap();
+    }
+
+    fn sync_path_tooltip(&self, menu_active: bool) {
+        let path = self
+            .header
+            .tooltip_text()
+            .map(|text| text.to_string())
+            .unwrap_or_default();
+        let tip = if menu_active && !path.is_empty() {
+            chrome::tooltip_with_shortcut(&path, "<Control>b")
+        } else {
+            path
+        };
+        self.menu_label.set_tooltip_text(Some(&tip));
+        self.path_menu.set_tooltip_text(Some(&tip));
     }
 
     /// The header lives under overflow-hidden slide clips. A popover drawn
@@ -2210,8 +2408,7 @@ impl EditorPane {
         let show = !display_path.is_empty();
         self.header_path.replace(display_path.to_string());
         self.header.set_tooltip_text(abs_tooltip);
-        self.menu_label.set_tooltip_text(abs_tooltip);
-        self.path_menu.set_tooltip_text(abs_tooltip);
+        self.sync_path_tooltip(self.path_stack.visible_child_name().as_deref() == Some("menu"));
         self.header_row.set_visible(show);
         paint_header(&self.header, &self.menu_label, display_path);
         self.sync_undo_redo();
@@ -3278,13 +3475,13 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
     let _ = ctx.replace_all(replacement);
 }
 
-fn install_edited_popover(
-    popover: &gtk::Popover,
+fn fill_edited_rows_into(
+    rows_box: &gtk::Box,
     rows: &[EditedFileMenuRow],
+    close: &Rc<dyn Fn()>,
     on_pick: &Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
 ) {
-    let rows_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    rows_box.add_css_class("file-edited-menu-rows");
+    clear_box(rows_box);
     for row in rows {
         let label = gtk::Label::builder()
             .label(&row.label)
@@ -3306,25 +3503,16 @@ fn install_edited_popover(
             .css_classes(["flat", "file-edited-row"])
             .build();
         let rel = row.rel.clone();
-        let pop = popover.clone();
+        let close = Rc::clone(close);
         let hook = on_pick.clone();
         item.connect_clicked(move |_| {
-            pop.popdown();
+            close();
             if let Some(pick) = hook.borrow().clone() {
                 pick(Path::new(&rel));
             }
         });
         rows_box.append(&item);
     }
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&rows_box)
-        .propagate_natural_width(true)
-        .propagate_natural_height(true)
-        .max_content_height(320)
-        .min_content_height(32)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .build();
-    popover.set_child(Some(&scroll));
 }
 
 fn label_chars_for_px(label: &gtk::Label, max_px: i32) -> i32 {

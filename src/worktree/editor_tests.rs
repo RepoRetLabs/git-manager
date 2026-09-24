@@ -873,11 +873,17 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-edited-menu"));
     assert!(EDITOR.contains("set_visible_child_name(\"plain\")"));
-    assert!(EDITOR.contains("can_shrink(true)"));
-    assert!(EDITOR.contains("always_show_arrow(false)"));
+    assert!(EDITOR.contains("FILE_EDITED_MENU_MS: u32 = 220"));
+    assert!(EDITOR.contains("Easing::EaseOutCubic"));
+    assert!(EDITOR.contains("file-edited-dropdown"));
+    assert!(EDITOR.contains("fn toggle_edited_menu"));
     assert!(EDITOR.contains("fn sync_path_cap"));
     assert!(EDITOR.contains("fn set_menu_clips"));
     assert!(EDITOR.contains("Overflow::Visible"));
+    assert!(include_str!("../main.rs").contains("win.edited-files"));
+    assert!(include_str!("../main.rs").contains("<Control>b"));
+    assert!(include_str!("../app/chrome.rs").contains("Edited files"));
+    assert!(include_str!("../app/window/session_bind.rs").contains("edited-files"));
     let cap = EDITOR.find("fn sync_path_cap").expect("cap");
     let cap_body = &EDITOR[cap..EDITOR
         .find("pub(crate) fn cancel_autosave")
