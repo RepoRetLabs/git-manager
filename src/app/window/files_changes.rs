@@ -379,7 +379,10 @@ pub(crate) fn build_changes_pane(
         .css_classes(["repo-tree-filter"])
         .build();
     tree_filter.update_property(&[gtk::accessible::Property::Label("Filter files")]);
-    tree_filter.set_tooltip_text(Some("Filter by path words or globs such as *.md"));
+    tree_filter.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+        "Filter by path words or globs such as *.md",
+        "<Control><Shift>f",
+    )));
     let tree_icons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tree_icons.set_halign(gtk::Align::End);
     tree_icons.append(&new_file);

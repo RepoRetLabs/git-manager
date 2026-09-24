@@ -712,6 +712,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         show_history: show_history.clone(),
         show_github: show_github.clone(),
         show_files_tab: session::new_disabled_action("show-files-tab"),
+        filter_files: session::new_disabled_action("filter-files"),
         show_github_tab: session::new_disabled_action("show-github-tab"),
         show_history_tab: session::new_disabled_action("show-history-tab"),
         show_github_account: session::new_disabled_action("show-github-account"),

@@ -32,6 +32,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - New file and New folder button tooltips include Ctrl+N and Ctrl+Shift+N.
 - The New file and New folder dialogs no longer say that paths outside the worktree and `.git` are refused.
 - New file and New folder open with the name field focused, so you can type a name and press Enter to create.
+- **Ctrl+Shift+F** switches to the Files tab from any tab and focuses Filter files. Ctrl+F stays Find in the open file.
 - Opening a file no longer reads the whole buffer back out of the editor or builds a markdown preview twice. Files over 256KB and code blocks over 24KB skip syntax coloring. A heavier preview fills in slices so the window can keep drawing. Choosing a Recent Edits row opens the file on the next frame, after that list lays out.
 - Selecting or opening a folder in the Files list keeps that list where you scrolled it.
 - Choosing a row in the edited-files list no longer asks that list for a maximum width below the minimum left by the previous file. GTK was logging a critical warning for that, and a snapshot warning for an indicator that had no allocation.

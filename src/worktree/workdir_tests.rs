@@ -1817,8 +1817,27 @@ fn t12_tree_filter_does_not_steal_ctrl_f() {
     assert!(CHROME.contains("<Ctrl>f"));
     let tree_start = CHROME.find("title(\"Files\")").expect("tree group");
     let tree = &CHROME[tree_start..CHROME.find("title(\"History\")").unwrap_or(CHROME.len())];
-    assert!(!tree.contains("Filter files"));
-    assert!(!tree.contains("<Ctrl><Shift>f"));
+    assert!(tree.contains("Filter files"));
+    assert!(tree.contains("<Ctrl><Shift>f"));
+    assert!(tree.contains("Find"));
+    assert!(tree.contains("<Ctrl>f"));
+    const MAIN: &str = include_str!("../main.rs");
+    assert!(MAIN.contains("win.filter-files"));
+    assert!(MAIN.contains("<Control><Shift>f"));
+    assert!(MAIN.contains("win.find"));
+    assert!(MAIN.contains("<Control>f"));
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let focus = WINDOW
+        .find("fn focus_files_filter")
+        .expect("focus_files_filter");
+    let focus_body = &WINDOW[focus
+        ..WINDOW[focus..]
+            .find("fn activate_github_tab")
+            .expect("github")
+            + focus];
+    assert!(focus_body.contains("activate_files_tab"));
+    assert!(focus_body.contains("tree_filter"));
+    assert!(focus_body.contains("grab_focus"));
 }
 
 #[test]

@@ -239,6 +239,7 @@ pub(crate) struct HistoryReload {
     pub(crate) show_history: gio::SimpleAction,
     pub(crate) show_github: gio::SimpleAction,
     pub(crate) show_files_tab: gio::SimpleAction,
+    pub(crate) filter_files: gio::SimpleAction,
     pub(crate) show_github_tab: gio::SimpleAction,
     pub(crate) show_history_tab: gio::SimpleAction,
     pub(crate) show_github_account: gio::SimpleAction,

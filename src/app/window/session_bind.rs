@@ -348,6 +348,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| activate_files_tab(&reload)
     ));
+    reload.filter_files.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| focus_files_filter(&reload)
+    ));
     reload.show_github_tab.connect_activate(clone!(
         #[strong]
         reload,
@@ -971,6 +976,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.show_history);
     window.add_action(&reload.show_github);
     window.add_action(&reload.show_files_tab);
+    window.add_action(&reload.filter_files);
     window.add_action(&reload.show_github_tab);
     window.add_action(&reload.show_history_tab);
     window.add_action(&reload.show_github_account);

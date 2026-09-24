@@ -989,6 +989,19 @@ pub(crate) fn activate_files_tab(reload: &HistoryReload) {
     show_repo_tab(reload, workdir::RepoTab::Repository, true);
 }
 
+/// Ctrl+Shift+F from any tab: show Files and focus the path filter.
+pub(crate) fn focus_files_filter(reload: &HistoryReload) {
+    if conflict_wizard_open(reload) || reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    activate_files_tab(reload);
+    let filter = reload.changes.tree_filter.clone();
+    glib::idle_add_local_once(move || {
+        let _ = filter.grab_focus();
+        filter.select_region(0, -1);
+    });
+}
+
 pub(crate) fn activate_github_tab(reload: &HistoryReload) {
     if conflict_wizard_open(reload) {
         return;
