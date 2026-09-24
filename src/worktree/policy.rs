@@ -391,6 +391,41 @@ pub fn edited_menu_button_label(display_path: &str) -> &str {
     }
 }
 
+/// Keyboard move inside the open Recent Edits list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditedMenuNav {
+    Prev,
+    Next,
+    Activate,
+    Close,
+}
+
+/// Highlight index after Up or Down. Stops at the ends. Empty list is none.
+/// No highlight yet: Down lands on the first row, Up on the last.
+#[must_use]
+pub fn edited_menu_nav_index(len: usize, current: Option<usize>, delta: i32) -> Option<usize> {
+    if len == 0 || delta == 0 {
+        return None;
+    }
+    let last = (len - 1) as i32;
+    let from = match current {
+        Some(index) => index as i32,
+        None if delta > 0 => -1,
+        None => last + 1,
+    };
+    Some((from + delta).clamp(0, last) as usize)
+}
+
+/// Row to highlight when the menu opens. Prefers the file already on screen.
+#[must_use]
+pub fn edited_menu_initial_index(len: usize, current: Option<usize>) -> Option<usize> {
+    if len == 0 {
+        None
+    } else {
+        Some(current.unwrap_or(0).min(len - 1))
+    }
+}
+
 /// The path is a menu when several files can be opened, or when nothing is
 /// selected and at least one recent edit can be opened.
 #[must_use]

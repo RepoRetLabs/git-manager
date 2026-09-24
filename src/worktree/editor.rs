@@ -118,6 +118,8 @@ pub(crate) struct EditorPane {
     edited_full: Rc<Cell<i32>>,
     edited_target: Rc<Cell<i32>>,
     edited_open: Rc<Cell<bool>>,
+    /// Highlighted Recent Edits row while the menu is open.
+    edited_nav: Rc<Cell<Option<usize>>>,
     edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     edited_anim_gen: Rc<Cell<u32>>,
     on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
@@ -908,6 +910,7 @@ impl EditorPane {
             edited_full: Rc::new(Cell::new(1)),
             edited_target: Rc::new(Cell::new(0)),
             edited_open: Rc::new(Cell::new(false)),
+            edited_nav: Rc::new(Cell::new(None)),
             edited_anim: Rc::new(RefCell::new(None)),
             edited_anim_gen: Rc::new(Cell::new(0)),
             on_edited_menu_active: Rc::new(RefCell::new(None)),
@@ -2220,6 +2223,142 @@ impl EditorPane {
         self.edited_panel.set_visible(true);
         self.show_edited_frame(x, y, width, 1);
         self.play_edited_height(1, target_h, false);
+        let current = self
+            .edited_rows_shown
+            .borrow()
+            .iter()
+            .position(|row| row.current);
+        let initial = edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current);
+        self.paint_edited_nav(initial);
+        let pane = self.clone();
+        glib::idle_add_local_once(move || {
+            if pane.edited_open.get() {
+                if let Some(index) = pane.edited_nav.get() {
+                    pane.reveal_edited_nav_row(index);
+                }
+            }
+        });
+    }
+
+    /// Up or Down while Recent Edits is open.
+    pub(crate) fn edited_menu_move(&self, delta: i32) {
+        if !self.edited_open.get() {
+            return;
+        }
+        let len = self.edited_rows_shown.borrow().len();
+        let Some(index) = edited_menu_nav_index(len, self.edited_nav.get(), delta) else {
+            return;
+        };
+        self.paint_edited_nav(Some(index));
+    }
+
+    /// Enter while Recent Edits is open. Opens the highlighted file.
+    pub(crate) fn edited_menu_activate(&self) {
+        if !self.edited_open.get() {
+            return;
+        }
+        let index = match self.edited_nav.get() {
+            Some(index) => index,
+            None => {
+                let current = self
+                    .edited_rows_shown
+                    .borrow()
+                    .iter()
+                    .position(|row| row.current);
+                let Some(index) =
+                    edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current)
+                else {
+                    return;
+                };
+                self.paint_edited_nav(Some(index));
+                index
+            }
+        };
+        let Some(button) = self
+            .edited_row_widget(index)
+            .and_then(|widget| widget.downcast::<gtk::Button>().ok())
+        else {
+            return;
+        };
+        button.emit_clicked();
+    }
+
+    fn paint_edited_nav(&self, index: Option<usize>) {
+        self.edited_nav.set(index);
+        let mut at = 0usize;
+        let mut child = self.edited_rows.first_child();
+        while let Some(widget) = child {
+            if Some(at) == index {
+                widget.add_css_class("edited-nav-current");
+            } else {
+                widget.remove_css_class("edited-nav-current");
+            }
+            at += 1;
+            child = widget.next_sibling();
+        }
+        if let Some(index) = index {
+            self.reveal_edited_nav_row(index);
+        }
+    }
+
+    fn edited_row_widget(&self, index: usize) -> Option<gtk::Widget> {
+        let mut at = 0usize;
+        let mut child = self.edited_rows.first_child();
+        while let Some(widget) = child {
+            if at == index {
+                return Some(widget);
+            }
+            at += 1;
+            child = widget.next_sibling();
+        }
+        None
+    }
+
+    fn reveal_edited_nav_row(&self, index: usize) {
+        let Some(row) = self.edited_row_widget(index) else {
+            return;
+        };
+        let Some(bounds) = row.compute_bounds(&self.edited_rows) else {
+            return;
+        };
+        let adj = self.edited_scroll.vadjustment();
+        let y = super::workdir::tree_scroll_row_into_view(
+            adj.value(),
+            adj.page_size(),
+            adj.upper(),
+            f64::from(bounds.y()),
+            f64::from(bounds.height()),
+        );
+        if (adj.value() - y).abs() > 0.5 {
+            adj.set_value(y);
+        }
+    }
+
+    /// Up, Down, Enter, and Escape for the open Recent Edits list.
+    /// Ctrl, Alt, and Super stay with their own shortcuts.
+    #[must_use]
+    pub(crate) fn edited_menu_key_action(
+        key: gtk::gdk::Key,
+        mods: gtk::gdk::ModifierType,
+    ) -> Option<EditedMenuNav> {
+        if mods.intersects(
+            gtk::gdk::ModifierType::CONTROL_MASK
+                | gtk::gdk::ModifierType::ALT_MASK
+                | gtk::gdk::ModifierType::SUPER_MASK,
+        ) {
+            return None;
+        }
+        match key {
+            gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up | gtk::gdk::Key::uparrow => {
+                Some(EditedMenuNav::Prev)
+            }
+            gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down | gtk::gdk::Key::downarrow => {
+                Some(EditedMenuNav::Next)
+            }
+            gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => Some(EditedMenuNav::Activate),
+            gtk::gdk::Key::Escape => Some(EditedMenuNav::Close),
+            _ => None,
+        }
     }
 
     fn close_edited_menu(&self) {
@@ -2227,6 +2366,7 @@ impl EditorPane {
             return;
         }
         self.edited_open.set(false);
+        self.paint_edited_nav(None);
         let from = self.edited_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
         self.play_edited_height(from.max(1), 1, true);
     }

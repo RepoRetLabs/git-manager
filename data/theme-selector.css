@@ -953,6 +953,10 @@ button.flat.file-edited-row {
   padding: 4px 10px;
 }
 
+button.flat.file-edited-row.edited-nav-current {
+  background-color: alpha(@accent_bg_color, 0.28);
+}
+
 
 
 button.flat.file-nav-back,

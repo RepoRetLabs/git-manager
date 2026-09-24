@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.238"
+version: "0.1.239"
 status: current
 audience:
   - developers
@@ -130,7 +130,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Shift+Insert | Tools Paste |
 | Ctrl+= | Cycle Tools sessions (completed tasks first). With three or more, keep Ctrl held and press = to move in the list; release Ctrl to switch |
 | Ctrl+I | Toggle markdown heading Index (header button). Hidden in Editor |
-| Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open) |
+| Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open). Up and Down move the highlight. Enter opens that file. Escape closes the list |
 | Alt+Left | Files markdown Preview: previous linked file (header Back, or mouse Back). The button shows in Preview and in Split. Does nothing in Editor |
 | Alt+Right | Files markdown Preview: next linked file after Back (header Forward, or mouse Forward). The button shows in Preview and in Split. Does nothing in Editor. Opening a different file clears Forward |
 | Ctrl+S | Flush the open Files-tab buffer now (auto-save also runs after a quiet moment and on leave) |
@@ -152,6 +152,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.239 | Recent Edits (Ctrl+B) takes Up, Down, and Enter. Escape closes the list (2026-09-23) |
 | 0.1.238 | With no file selected, the edited-files control reads **Recent Edits (Ctrl+B)** (2026-09-23) |
 | 0.1.237 | The Files header stays up when no file is selected. Versions hides until a file is open (2026-09-23) |
 | 0.1.236 | Selecting or opening a folder keeps the Files list where you scrolled it (2026-09-23) |

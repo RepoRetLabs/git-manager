@@ -688,6 +688,17 @@ pub(crate) fn wire_window(
                 return glib::Propagation::Stop;
             }
             if !reload.picker_open.get() {
+                if reload.editor.edited_menu_is_open() {
+                    if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
+                        match action {
+                            editor::EditedMenuNav::Prev => reload.editor.edited_menu_move(-1),
+                            editor::EditedMenuNav::Next => reload.editor.edited_menu_move(1),
+                            editor::EditedMenuNav::Activate => reload.editor.edited_menu_activate(),
+                            editor::EditedMenuNav::Close => reload.editor.dismiss_edited_menu(),
+                        }
+                        return glib::Propagation::Stop;
+                    }
+                }
                 return glib::Propagation::Proceed;
             }
             let restricting = picker_nav_restricting_mod(mods);
