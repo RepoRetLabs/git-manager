@@ -2782,7 +2782,7 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
     let entry = gtk::Entry::builder().activates_default(true).build();
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
-        .body("The name is created in the selected folder. Paths outside the worktree and .git are refused.")
+        .body("The name is created in the selected folder.")
         .build();
     dialog.set_extra_child(Some(&entry));
     dialog.add_response("cancel", "Cancel");

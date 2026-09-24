@@ -1355,6 +1355,12 @@ fn t9_tree_menu_maps_to_existing_actions() {
         .unwrap_or(rest.len().min(2500));
     let body = &rest[..end];
     assert!(body.contains("prompt_tree_create"));
+    let create = WINDOW
+        .find("fn prompt_tree_create")
+        .expect("prompt_tree_create");
+    let create_body = &WINDOW[create..create + 700];
+    assert!(create_body.contains("The name is created in the selected folder."));
+    assert!(!create_body.contains("Paths outside the worktree and .git are refused."));
     assert!(body.contains("tree_copy"));
     assert!(body.contains("tree_paste"));
     assert!(body.contains("prompt_tree_rename"));
