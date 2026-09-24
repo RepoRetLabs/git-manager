@@ -348,7 +348,8 @@ pub struct EditedFileMenuRow {
     pub current: bool,
 }
 
-/// Openable uncommitted paths. Active when two or more can be opened.
+/// Openable uncommitted paths. Active at two or more while a file is open.
+/// With no file selected, one or more is enough so the control can name itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditedFileMenu {
     pub active: bool,
@@ -376,6 +377,31 @@ pub fn edited_file_label(rel: &str) -> String {
     }
 }
 
+/// Edited-files control when no file is selected.
+pub const RECENT_EDITS_LABEL: &str = "Recent Edits (Ctrl+B)";
+
+/// Button or plain text for the edited-files spot.
+/// A selected file keeps its path. No file names the menu.
+#[must_use]
+pub fn edited_menu_button_label(display_path: &str) -> &str {
+    if display_path.is_empty() {
+        RECENT_EDITS_LABEL
+    } else {
+        display_path
+    }
+}
+
+/// The path is a menu when several files can be opened, or when nothing is
+/// selected and at least one recent edit can be opened.
+#[must_use]
+pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
+    if file_open {
+        edited_file_menu_active(openable)
+    } else {
+        openable > 0
+    }
+}
+
 /// Menu of openable uncommitted paths, in the order given (status path order).
 #[must_use]
 pub fn edited_file_menu(entries: &[EditedCandidate], current: Option<&str>) -> EditedFileMenu {
@@ -389,7 +415,7 @@ pub fn edited_file_menu(entries: &[EditedCandidate], current: Option<&str>) -> E
         })
         .collect::<Vec<_>>();
     EditedFileMenu {
-        active: edited_file_menu_active(rows.len()),
+        active: edited_path_shows_menu(rows.len(), current.is_some()),
         rows,
     }
 }

@@ -878,8 +878,16 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(!menu.rows[1].current);
     assert_eq!(menu.rows[0].label, "./README.md");
     assert_eq!(edited_file_label("src/added.rs"), "./src/added.rs");
+    assert_eq!(edited_menu_button_label(""), RECENT_EDITS_LABEL);
+    assert_eq!(edited_menu_button_label("./README.md"), "./README.md");
+    assert_eq!(RECENT_EDITS_LABEL, "Recent Edits (Ctrl+B)");
     let one = edited_file_menu(&entries[..1], Some("README.md"));
     assert!(!one.active);
+    let one_idle = edited_file_menu(&entries[..1], None);
+    assert!(one_idle.active);
+    assert!(edited_path_shows_menu(1, false));
+    assert!(!edited_path_shows_menu(0, false));
+    assert!(!edited_path_shows_menu(1, true));
     assert_eq!(one.rows.len(), 1);
     let from_clean = edited_file_menu(&entries, Some("src/clean.rs"));
     assert!(from_clean.active);
@@ -975,7 +983,7 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(clear_min < set_max);
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
-    assert!(include_str!("../app/chrome.rs").contains("Edited files"));
+    assert!(include_str!("../app/chrome.rs").contains("Recent Edits"));
     assert!(include_str!("../app/window/session_bind.rs").contains("edited-files"));
     const BIND: &str = include_str!("../app/window/session_bind.rs");
     assert!(BIND.contains("file-edited-dropdown"));

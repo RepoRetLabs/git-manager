@@ -2439,7 +2439,9 @@ impl EditorPane {
             .tooltip_text()
             .map(|text| text.to_string())
             .unwrap_or_default();
-        let tip = if menu_active && !path.is_empty() {
+        let tip = if path.is_empty() {
+            edited_menu_button_label("").to_string()
+        } else if menu_active {
             chrome::tooltip_with_shortcut(&path, "<Control>b")
         } else {
             path
@@ -3675,8 +3677,9 @@ fn header_path_label(display_path: &str, dirty: bool) -> String {
 
 fn paint_header(header: &gtk::Label, menu_label: &gtk::Label, display_path: &str) {
     let text = header_path_label(display_path, false);
-    header.set_label(&text);
-    menu_label.set_label(&text);
+    let shown = edited_menu_button_label(&text);
+    header.set_label(shown);
+    menu_label.set_label(shown);
 }
 
 fn bind_display(
