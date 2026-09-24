@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.243"
+version: "0.1.244"
 status: current
 audience:
   - developers
@@ -138,7 +138,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+Shift+Z / Ctrl+Y | Redo the open Files-tab buffer |
 | Ctrl+F / Ctrl+H | Find / Replace (the buffer auto-saves; this does not stage) |
 | Ctrl+Enter | Confirm commit (GitHub tab composer) |
-| Ctrl+N / Ctrl+Shift+N | New file / New folder (Files). The button tooltips include those shortcuts |
+| Ctrl+N / Ctrl+Shift+N | New file / New folder (Files). The button tooltips include those shortcuts. The name field is focused, so you can type and press Enter to create |
 | F2 | Rename (Files) |
 | Ctrl+scroll / pinch | Zoom image or PDF preview |
 | PageUp / PageDown | PDF previous / next page |
@@ -152,6 +152,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.244 | New file and New folder open with the name field focused; Enter creates (2026-09-23) |
 | 0.1.243 | New file and New folder tooltips include Ctrl+N and Ctrl+Shift+N (2026-09-23) |
 | 0.1.242 | Recent Edits is dimmed when there are no uncommitted files to open (2026-09-23) |
 | 0.1.241 | Files and Recent Edits arrow keys scroll the list so the highlighted row stays in view (2026-09-23) |

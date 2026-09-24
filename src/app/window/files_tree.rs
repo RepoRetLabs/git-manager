@@ -2827,6 +2827,10 @@ pub(crate) fn prompt_tree_create(reload: &HistoryReload, folder: bool) {
         ),
     );
     dialog.present(Some(&reload.changes.files));
+    // The dialog focuses Create. Put the caret in the name field so typing starts immediately.
+    glib::idle_add_local_once(move || {
+        let _ = entry.grab_focus();
+    });
 }
 
 #[must_use]

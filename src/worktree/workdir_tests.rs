@@ -1361,6 +1361,14 @@ fn t9_tree_menu_maps_to_existing_actions() {
     let create_body = &WINDOW[create..create + 700];
     assert!(create_body.contains("The name is created in the selected folder."));
     assert!(!create_body.contains("Paths outside the worktree and .git are refused."));
+    let create_fn = &WINDOW[create
+        ..WINDOW[create..]
+            .find("fn tree_delete_body")
+            .expect("tree_delete_body")
+            + create];
+    assert!(create_fn.contains("activates_default(true)"));
+    assert!(create_fn.contains("set_default_response(Some(\"create\"))"));
+    assert!(create_fn.contains("entry.grab_focus()"));
     assert!(body.contains("tree_copy"));
     assert!(body.contains("tree_paste"));
     assert!(body.contains("prompt_tree_rename"));
