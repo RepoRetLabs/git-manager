@@ -807,6 +807,85 @@ fn row_is_uncommitted_for_status_paths_not_dirs_or_clean() {
 }
 
 #[test]
+fn edited_file_menu_lists_openable_uncommitted_paths() {
+    use EditedFileKind::{Added, Conflicted, Deleted, Modified, Untracked};
+    let entries = vec![
+        EditedCandidate {
+            rel: "README.md".into(),
+            staged: None,
+            unstaged: Some(Modified),
+        },
+        EditedCandidate {
+            rel: "gone.rs".into(),
+            staged: None,
+            unstaged: Some(Deleted),
+        },
+        EditedCandidate {
+            rel: "staged-del.rs".into(),
+            staged: Some(Deleted),
+            unstaged: None,
+        },
+        EditedCandidate {
+            rel: "new.txt".into(),
+            staged: None,
+            unstaged: Some(Untracked),
+        },
+        EditedCandidate {
+            rel: "src/added.rs".into(),
+            staged: Some(Added),
+            unstaged: None,
+        },
+        EditedCandidate {
+            rel: "src/conflict.rs".into(),
+            staged: Some(Conflicted),
+            unstaged: Some(Conflicted),
+        },
+    ];
+    let menu = edited_file_menu(&entries, Some("README.md"));
+    assert!(menu.active);
+    assert!(edited_file_menu_active(2));
+    assert!(!edited_file_menu_active(1));
+    assert_eq!(
+        menu.rows
+            .iter()
+            .map(|row| row.rel.as_str())
+            .collect::<Vec<_>>(),
+        vec!["README.md", "new.txt", "src/added.rs", "src/conflict.rs"]
+    );
+    assert!(menu.rows[0].current);
+    assert!(!menu.rows[1].current);
+    assert_eq!(menu.rows[0].label, "./README.md");
+    assert_eq!(edited_file_label("src/added.rs"), "./src/added.rs");
+    let one = edited_file_menu(&entries[..1], Some("README.md"));
+    assert!(!one.active);
+    assert_eq!(one.rows.len(), 1);
+    let from_clean = edited_file_menu(&entries, Some("src/clean.rs"));
+    assert!(from_clean.active);
+    assert!(from_clean.rows.iter().all(|row| !row.current));
+}
+
+#[test]
+fn edited_file_menu_comes_from_status_not_keystrokes() {
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("file-edited-menu"));
+    assert!(EDITOR.contains("fn refresh_edited_menu"));
+    assert!(EDITOR.contains("set_edited_candidates"));
+    assert!(EDITOR.contains("connect_edited_file"));
+    assert!(!EDITOR.contains("load_status"));
+    const CHANGES: &str = include_str!("../app/window/files_changes.rs");
+    assert!(CHANGES.contains("fn sync_edited_file_menu"));
+    assert!(CHANGES.contains("set_edited_candidates"));
+    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    let save = TREE.find("pub(crate) fn save_editor_file").expect("save");
+    let save_body = &TREE[save..TREE.find("pub(crate) fn show_repo_tab").expect("next")];
+    assert!(save_body.contains("refresh_changes"));
+    assert!(!save_body.contains("load_status"));
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    assert!(BIND.contains("connect_edited_file"));
+    assert!(BIND.contains("reveal_tree_path"));
+}
+
+#[test]
 fn files_uncommitted_name_uses_warning_color_without_hex() {
     const CSS: &str = include_str!("../../data/theme-selector.css");
     let start = CSS

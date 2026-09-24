@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The Files header path stays `./<rel>`. When two or more uncommitted files can be opened, that path opens a menu of those files. Choosing one opens it. A deletion that removed the file is omitted. One uncommitted file, or none, stays a plain path. A commit removes those paths on the next status refresh.
 - Open Repository rows show the path under each repository name from home as `.` (`./code/git-manager`). A repository outside home keeps its full path.
 - The Files header path label stays `./<rel>`. Hovering it shows that file under the repository opened with Ctrl+O / Open Repository, with `$HOME` written as `.` (`./code/git-manager/README.md`). The HeaderBar Open Repository button reads **Open Repository** until a repository is open, then that repository's name (`git-manager`). Its tooltip uses the same `.` form for the open repository, or for the projects folder when none is open (`./code/git-manager`).
 - Files tree names that are not in HEAD use the warning color (edited, staged, or new). Folders are not tinted. That color does not mean unpublished to GitHub.

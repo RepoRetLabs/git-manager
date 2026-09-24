@@ -13,7 +13,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
-    TextBufferExt, TextViewExt, WidgetExt,
+    ListBoxRowExt, PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -98,6 +98,10 @@ pub(crate) struct EditorPane {
     binary: adw::StatusPage,
     media: MediaView,
     header: gtk::Label,
+    path_menu: gtk::MenuButton,
+    edited_arrow: gtk::Image,
+    edited_candidates: Rc<RefCell<Vec<EditedCandidate>>>,
+    on_edited_file: Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
     header_row: gtk::Overlay,
     header_path: Rc<RefCell<String>>,
     /// Shared by every clone. Find/replace and undo read this, not a construction-time buffer.
@@ -261,7 +265,23 @@ impl EditorPane {
         redo_sizer.set_visible(false);
         let header_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_bar.set_hexpand(true);
-        header_bar.append(&header);
+        let edited_arrow = gtk::Image::from_icon_name("pan-down-symbolic");
+        edited_arrow.set_pixel_size(12);
+        edited_arrow.set_valign(gtk::Align::Center);
+        edited_arrow.set_visible(false);
+        let path_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        path_box.set_hexpand(true);
+        path_box.append(&header);
+        path_box.append(&edited_arrow);
+        let path_menu = gtk::MenuButton::builder()
+            .child(&path_box)
+            .hexpand(true)
+            .halign(gtk::Align::Fill)
+            .has_frame(false)
+            .can_focus(true)
+            .css_classes(["flat", "file-edited-menu", "file-edited-menu-plain"])
+            .build();
+        header_bar.append(&path_menu);
         let versions = header_versions_button();
         let versions_sizer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         versions_sizer.add_css_class("file-versions-sizer");
@@ -807,6 +827,10 @@ impl EditorPane {
             binary,
             media,
             header,
+            path_menu,
+            edited_arrow,
+            edited_candidates: Rc::new(RefCell::new(Vec::new())),
+            on_edited_file: Rc::new(RefCell::new(None)),
             header_row,
             header_path,
             buf: live_buf,
@@ -1787,6 +1811,7 @@ impl EditorPane {
     pub(crate) fn retarget(&self, rel: &Path, display_path: &str, abs_tooltip: Option<&str>) {
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.set_path_header(display_path, abs_tooltip);
+        self.refresh_edited_menu();
         let language = sourceview5::LanguageManager::default().guess_language(Some(rel), None);
         self.live().set_language(language.as_ref());
     }
@@ -2000,6 +2025,27 @@ impl EditorPane {
         *self.on_autosave.borrow_mut() = Some(Rc::new(f));
     }
 
+    /// Replace the uncommitted paths that feed the Files path menu.
+    pub(crate) fn set_edited_candidates(&self, rows: Vec<EditedCandidate>) {
+        *self.edited_candidates.borrow_mut() = rows;
+        self.refresh_edited_menu();
+    }
+
+    pub(crate) fn connect_edited_file(&self, f: impl Fn(&Path) + 'static) {
+        *self.on_edited_file.borrow_mut() = Some(Rc::new(f));
+    }
+
+    fn refresh_edited_menu(&self) {
+        let current = self
+            .current_rel
+            .borrow()
+            .as_ref()
+            .and_then(|path| path.to_str().map(str::to_owned));
+        let menu = edited_file_menu(&self.edited_candidates.borrow(), current.as_deref());
+        self.edited_arrow.set_visible(menu.active);
+        install_edited_popover(&self.path_menu, &menu.rows, &self.on_edited_file);
+    }
+
     pub(crate) fn cancel_autosave(&self) {
         if let Some(id) = self.autosave_source.borrow_mut().take() {
             id.remove();
@@ -2054,6 +2100,7 @@ impl EditorPane {
         let show = !display_path.is_empty();
         self.header_path.replace(display_path.to_string());
         self.header.set_tooltip_text(abs_tooltip);
+        self.path_menu.set_tooltip_text(abs_tooltip);
         self.header_row.set_visible(show);
         paint_header(&self.header, display_path);
         self.sync_undo_redo();
@@ -2228,6 +2275,7 @@ impl EditorPane {
         self.clear_buffer();
         self.set_path_header("", None);
         self.current_rel.borrow_mut().take();
+        self.refresh_edited_menu();
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
         self.set_md_mode_chrome(false);
@@ -2254,6 +2302,7 @@ impl EditorPane {
         self.clear_buffer();
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.refresh_edited_menu();
         self.binary.set_description(Some(message));
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
@@ -2283,6 +2332,7 @@ impl EditorPane {
         self.set_editable_view(false);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.refresh_edited_menu();
         self.set_md_mode_chrome(false);
         self.md_workdir.replace(None);
         self.md_painted.replace(None);
@@ -2319,6 +2369,7 @@ impl EditorPane {
         self.media.clear();
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
+        self.refresh_edited_menu();
         self.md_workdir
             .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
@@ -3110,6 +3161,73 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
         return;
     }
     let _ = ctx.replace_all(replacement);
+}
+
+fn install_edited_popover(
+    menu_btn: &gtk::MenuButton,
+    rows: &[EditedFileMenuRow],
+    on_pick: &Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
+) {
+    if !edited_file_menu_active(rows.len()) {
+        menu_btn.set_popover(None::<&gtk::Popover>);
+        menu_btn.add_css_class("file-edited-menu-plain");
+        return;
+    }
+    menu_btn.remove_css_class("file-edited-menu-plain");
+    let list = gtk::ListBox::new();
+    list.set_selection_mode(gtk::SelectionMode::None);
+    list.add_css_class("file-edited-menu-list");
+    let rels: Vec<String> = rows.iter().map(|row| row.rel.clone()).collect();
+    for row in rows {
+        let label = gtk::Label::builder()
+            .label(&row.label)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .build();
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        line.set_margin_start(10);
+        line.set_margin_end(10);
+        line.set_margin_top(4);
+        line.set_margin_bottom(4);
+        line.append(&label);
+        if row.current {
+            let mark = gtk::Image::from_icon_name("object-select-symbolic");
+            mark.set_pixel_size(16);
+            line.append(&mark);
+        }
+        let item = gtk::ListBoxRow::new();
+        item.set_child(Some(&line));
+        list.append(&item);
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&list)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .max_content_height(320)
+        .max_content_width(480)
+        .min_content_width(220)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    let popover = gtk::Popover::builder().child(&scroll).build();
+    let button = menu_btn.clone();
+    let hook = on_pick.clone();
+    list.connect_row_activated(move |_, row| {
+        let index = row.index();
+        if index < 0 {
+            return;
+        }
+        let Some(rel) = rels.get(index as usize).cloned() else {
+            return;
+        };
+        if let Some(pop) = button.popover() {
+            pop.popdown();
+        }
+        if let Some(pick) = hook.borrow().clone() {
+            pick(Path::new(&rel));
+        }
+    });
+    menu_btn.set_popover(Some(&popover));
 }
 
 /// Path text only. Dirty and auto-save must not append a dot or change the label.

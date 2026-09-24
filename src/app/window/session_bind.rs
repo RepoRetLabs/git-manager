@@ -559,6 +559,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
             let _ = save_editor_file(&reload);
         }
     ));
+    reload.editor.connect_edited_file(clone!(
+        #[strong]
+        reload,
+        move |rel| {
+            reveal_tree_path(&reload, rel);
+        }
+    ));
     reload.editor.versions.connect_toggled(clone!(
         #[strong]
         reload,

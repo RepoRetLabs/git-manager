@@ -1883,7 +1883,9 @@ fn t69_versions_sits_at_the_far_right_outside_view_modes() {
         include_str!("../worktree/policy.rs"),
     );
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    let header = EDITOR.find("header_bar.append(&header)").expect("header");
+    let header = EDITOR
+        .find("header_bar.append(&path_menu)")
+        .expect("header");
     let built = &EDITOR[header..EDITOR.find("let header_row").expect("row")];
     let versions_at = built
         .find("header_bar.append(&versions_sizer)")

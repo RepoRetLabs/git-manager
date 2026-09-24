@@ -320,6 +320,84 @@ pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> boo
     status_paths.contains(&rel)
 }
 
+/// One side of an uncommitted path. Git status maps onto this; policy stays git-free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditedFileKind {
+    Untracked,
+    Added,
+    Modified,
+    Deleted,
+    Conflicted,
+}
+
+/// One status path considered for the Files path menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditedCandidate {
+    pub rel: String,
+    pub staged: Option<EditedFileKind>,
+    pub unstaged: Option<EditedFileKind>,
+}
+
+/// One row in the Files path menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditedFileMenuRow {
+    pub rel: String,
+    pub label: String,
+    pub current: bool,
+}
+
+/// Openable uncommitted paths. Active when two or more can be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditedFileMenu {
+    pub active: bool,
+    pub rows: Vec<EditedFileMenuRow>,
+}
+
+/// A worktree file can be opened. A deletion that removed the file is omitted.
+#[must_use]
+pub fn edited_file_openable(
+    staged: Option<EditedFileKind>,
+    unstaged: Option<EditedFileKind>,
+) -> bool {
+    let unstaged_deleted = unstaged == Some(EditedFileKind::Deleted);
+    let only_staged_delete = unstaged.is_none() && staged == Some(EditedFileKind::Deleted);
+    !unstaged_deleted && !only_staged_delete && (staged.is_some() || unstaged.is_some())
+}
+
+/// Header and menu label for a worktree-relative path.
+#[must_use]
+pub fn edited_file_label(rel: &str) -> String {
+    if rel.is_empty() {
+        "./".to_string()
+    } else {
+        format!("./{rel}")
+    }
+}
+
+/// Menu of openable uncommitted paths, in the order given (status path order).
+#[must_use]
+pub fn edited_file_menu(entries: &[EditedCandidate], current: Option<&str>) -> EditedFileMenu {
+    let rows = entries
+        .iter()
+        .filter(|entry| edited_file_openable(entry.staged, entry.unstaged))
+        .map(|entry| EditedFileMenuRow {
+            rel: entry.rel.clone(),
+            label: edited_file_label(&entry.rel),
+            current: current == Some(entry.rel.as_str()),
+        })
+        .collect::<Vec<_>>();
+    EditedFileMenu {
+        active: edited_file_menu_active(rows.len()),
+        rows,
+    }
+}
+
+/// The path menu opens when two or more uncommitted files can be opened.
+#[must_use]
+pub fn edited_file_menu_active(openable: usize) -> bool {
+    openable >= 2
+}
+
 /// Versions is live only for a real file, not a folder or empty/binary page.
 #[must_use]
 pub fn file_versions_sensitive(has_file: bool, is_dir: bool) -> bool {

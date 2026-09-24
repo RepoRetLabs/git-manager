@@ -912,12 +912,44 @@ pub(crate) fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gt
     box_
 }
 
+fn edited_kind(kind: Option<git::StatusKind>) -> Option<crate::editor::EditedFileKind> {
+    kind.map(|kind| match kind {
+        git::StatusKind::Untracked => crate::editor::EditedFileKind::Untracked,
+        git::StatusKind::Added => crate::editor::EditedFileKind::Added,
+        git::StatusKind::Modified => crate::editor::EditedFileKind::Modified,
+        git::StatusKind::Deleted => crate::editor::EditedFileKind::Deleted,
+        git::StatusKind::Conflicted => crate::editor::EditedFileKind::Conflicted,
+    })
+}
+
+fn sync_edited_file_menu(reload: &HistoryReload) {
+    let rows = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .map(|status| {
+            status
+                .entries
+                .iter()
+                .map(|entry| crate::editor::EditedCandidate {
+                    rel: entry.path.clone(),
+                    staged: edited_kind(entry.staged),
+                    unstaged: edited_kind(entry.unstaged),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    reload.editor.set_edited_candidates(rows);
+}
+
 pub(crate) fn refresh_changes(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         reload.changes.stack.set_visible_child_name("none");
         reload.changes.commit.set_sensitive(false);
         reload.commit_action.set_enabled(false);
         reload.changes.last.replace(None);
+        sync_edited_file_menu(reload);
         reload.changes.current.replace(None);
         reload.changes.cursor.replace(None);
         reload.changes.tree_cursor.replace(None);
@@ -952,6 +984,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             reload.changes.commit.set_sensitive(false);
             reload.commit_action.set_enabled(false);
             reload.changes.last.replace(None);
+            sync_edited_file_menu(reload);
             reload.changes.current.replace(None);
             reload.changes.cursor.replace(None);
             reload.changes.composer.set_visible(false);
@@ -990,6 +1023,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
             }
         }
         prune_change_picks(reload);
+        sync_edited_file_menu(reload);
         return;
     }
     clear_listbox(&reload.changes.unstaged);
@@ -1033,12 +1067,14 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     if !in_changes {
         sync_composer_visible(reload, Some(status));
         reload.changes.last.replace(Some(status.clone()));
+        sync_edited_file_menu(reload);
         maybe_live_sidebar_switch(reload);
         prune_change_picks(reload);
         return;
     }
     sync_repo_tab(reload, status, first);
     reload.changes.last.replace(Some(status.clone()));
+    sync_edited_file_menu(reload);
     // Tree rows built above still saw the previous status.
     highlight_tree_place(reload);
     sync_changes_layout(reload, status, true);
