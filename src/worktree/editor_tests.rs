@@ -888,6 +888,9 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert_eq!(edited_menu_button_label(""), RECENT_EDITS_LABEL);
     assert_eq!(edited_menu_button_label("./README.md"), "./README.md");
     assert_eq!(RECENT_EDITS_LABEL, "Recent Edits (Ctrl+B)");
+    assert!(recent_edits_label_idle(true, false));
+    assert!(!recent_edits_label_idle(true, true));
+    assert!(!recent_edits_label_idle(false, false));
     let one = edited_file_menu(&entries[..1], Some("README.md"));
     assert!(!one.active);
     let one_idle = edited_file_menu(&entries[..1], None);
@@ -1022,6 +1025,10 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(CSS.contains("button.flat.file-edited-row.edited-nav-current"));
     assert!(EDITOR.contains("fn edited_row_span"));
     assert!(EDITOR.contains(".vexpand(true)"));
+    assert!(EDITOR.contains("RECENT_EDITS_IDLE_CLASS"));
+    assert!(CSS.contains("label.heading.recent-edits-idle"));
+    assert!(CSS.contains("color: alpha(@theme_fg_color, 0.72)"));
+    assert!(!CSS.contains("label.heading.recent-edits-idle {\n  color: #"));
     assert!(BIND.contains("edited-files"));
     assert!(BIND.contains("file-edited-dropdown"));
     assert!(BIND.contains("picker-dropdown"));

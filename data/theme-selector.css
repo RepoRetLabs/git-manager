@@ -925,6 +925,10 @@ button.flat.file-edited-menu {
   box-shadow: none;
 }
 
+label.heading.recent-edits-idle {
+  color: alpha(@theme_fg_color, 0.72);
+}
+
 button.flat.file-edited-menu:hover,
 button.flat.file-edited-menu:active {
   background-color: alpha(@theme_fg_color, 0.08);

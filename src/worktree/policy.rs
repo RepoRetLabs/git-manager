@@ -413,6 +413,15 @@ pub fn edited_file_label(rel: &str) -> String {
 /// Edited-files control when no file is selected.
 pub const RECENT_EDITS_LABEL: &str = "Recent Edits (Ctrl+B)";
 
+/// Dim class when that label is showing and nothing can be opened.
+pub const RECENT_EDITS_IDLE_CLASS: &str = "recent-edits-idle";
+
+/// The Recent Edits label is inactive when no file is open and the menu has no rows.
+#[must_use]
+pub fn recent_edits_label_idle(display_path_empty: bool, menu_active: bool) -> bool {
+    display_path_empty && !menu_active
+}
+
 /// Button or plain text for the edited-files spot.
 /// A selected file keeps its path. No file names the menu.
 #[must_use]

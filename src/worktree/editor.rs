@@ -2573,6 +2573,11 @@ impl EditorPane {
         if let Some(hook) = self.on_edited_menu_active.borrow().clone() {
             hook(menu.active);
         }
+        if recent_edits_label_idle(self.header_path.borrow().is_empty(), menu.active) {
+            self.header.add_css_class(RECENT_EDITS_IDLE_CLASS);
+        } else {
+            self.header.remove_css_class(RECENT_EDITS_IDLE_CLASS);
+        }
         self.sync_path_tooltip(menu.active);
         self.sync_path_cap();
     }
