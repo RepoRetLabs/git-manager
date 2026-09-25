@@ -28,6 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Turning **GitHub Account** back on and choosing **Sign in** no longer stops with “GitHub sign-in is not available” when this build has no client ID but one is already saved on the machine. The Preferences field stays hidden.
 - Versions **Copy** asks **Copy to current file?** The note names the commit and points to the GitHub tab. Enter confirms **Copy**. Escape cancels.
 - Versions **Commit message** gives Enter to **History**. Opening that commit places its top on the bottom edge of the tabs.
 - Versions **Commit message** has a close button at the top right. **History** on that card opens the commit and keeps the list scrolled there.

@@ -9,10 +9,25 @@ pub fn compile_time_client_id() -> &'static str {
         .trim()
 }
 
-/// Compile-time public client ID only. A value typed in Preferences is ignored.
+/// Public client ID for device flow. The packager ID wins. If that build
+/// value is empty, a client ID already saved on this machine is used.
+/// Preferences does not show a field for it.
 #[must_use]
-pub fn effective_client_id(_settings: Option<&gio::Settings>) -> String {
-    compile_time_client_id().to_string()
+pub fn resolve_client_id(compile_time: &str, stored: &str) -> String {
+    let compile_time = compile_time.trim();
+    if !compile_time.is_empty() {
+        return compile_time.to_string();
+    }
+    stored.trim().to_string()
+}
+
+/// [`resolve_client_id`] of the compile-time ID and any saved public ID.
+#[must_use]
+pub fn effective_client_id(settings: Option<&gio::Settings>) -> String {
+    resolve_client_id(
+        compile_time_client_id(),
+        &crate::settings::load_github_client_id(settings),
+    )
 }
 
 /// Primary-menu account chrome (T12). Login is a public string, never a token.

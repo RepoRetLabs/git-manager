@@ -70,7 +70,7 @@
     <key name="github-client-id" type="s">
       <default>''</default>
       <summary>GitHub App client ID</summary>
-      <description>Unused. The app does not show or read a user-entered client ID. Sign-in uses the compile-time public client ID only.</description>
+      <description>Not shown in Preferences. Sign-in uses this saved public client ID only when the build has no compile-time client ID.</description>
     </key>
     <key name="github-account" type="b">
       <default>true</default>

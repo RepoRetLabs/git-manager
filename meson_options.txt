@@ -2,5 +2,5 @@ option(
   'github-client-id',
   type: 'string',
   value: '',
-  description: 'Optional packager default public GitHub App client ID (Iv1.…). Users can also set it in the app.',
+  description: 'Optional packager public GitHub App client ID (Iv1.…). Preferences does not ask for one. If this is empty, a client ID already saved on the machine is used.',
 )

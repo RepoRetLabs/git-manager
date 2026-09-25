@@ -34,7 +34,6 @@ pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 /// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
 /// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
-#[allow(dead_code)] // Preferences no longer shows or reads a user client ID.
 pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
@@ -227,14 +226,12 @@ fn github_login_looks_like_token(value: &str) -> bool {
 }
 
 /// Trim a public GitHub App client ID. Empty after trim is unset. Token-shaped values are refused.
-#[allow(dead_code)]
 pub fn normalize_github_client_id(value: &str) -> Result<String, GithubLoginError> {
     normalize_github_login(value)
 }
 
 /// Load the public GitHub App client ID. Empty means unset.
 #[must_use]
-#[allow(dead_code)]
 pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
     let Some(settings) = settings else {
         return String::new();

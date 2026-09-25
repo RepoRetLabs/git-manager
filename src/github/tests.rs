@@ -465,7 +465,11 @@ fn t11_soup3_constructs_without_sending_empty_client_id_ok() {
 }
 
 #[test]
-fn effective_client_id_is_compile_time_only() {
+fn effective_client_id_prefers_build_then_saved() {
+    assert_eq!(resolve_client_id("Iv1.build", "Iv1.saved"), "Iv1.build");
+    assert_eq!(resolve_client_id("", "Iv1.saved"), "Iv1.saved");
+    assert_eq!(resolve_client_id("  ", " Iv1.saved "), "Iv1.saved");
+    assert_eq!(resolve_client_id("", "  "), "");
     assert_eq!(effective_client_id(None), compile_time_client_id());
     assert_eq!(
         crate::settings::normalize_github_client_id("  Iv1.abc  ").unwrap(),
