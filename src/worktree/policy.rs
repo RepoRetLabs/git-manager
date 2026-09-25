@@ -717,6 +717,19 @@ pub fn line_change_only_check_tooltip() -> &'static str {
     "Show line changes"
 }
 
+/// Enter copies the open version into the file. The commit list keeps Enter
+/// while it is open. Shift, Ctrl, Alt, and Super stay with their own keys.
+#[must_use]
+pub fn version_plain_activate(
+    is_return: bool,
+    control: bool,
+    alt: bool,
+    super_key: bool,
+    shift: bool,
+) -> bool {
+    is_return && !control && !alt && !super_key && !shift
+}
+
 /// One Versions dropdown row: date, then commit id, then subject.
 #[must_use]
 pub fn version_dropdown_label(when: &str, short_id: &str, subject: &str) -> String {

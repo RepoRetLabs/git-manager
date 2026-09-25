@@ -929,9 +929,12 @@ pub(crate) fn wire_window(
                 edited_files,
                 #[strong]
                 reload,
+                #[strong]
+                window,
                 move |bar, _| {
                     edited_files
                         .set_enabled(bar.is_visible() || reload.editor.edited_files_accel_on());
+                    sync_version_step_accels(&window, bar.is_visible());
                 }
             ),
         );
@@ -950,6 +953,20 @@ pub(crate) fn wire_window(
             move |_, _| request_file_nav_forward(&reload)
         ));
         window.add_action(&md_nav_forward);
+        let version_older = gio::SimpleAction::new("version-older", None);
+        version_older.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| step_file_version(&reload, 1)
+        ));
+        window.add_action(&version_older);
+        let version_newer = gio::SimpleAction::new("version-newer", None);
+        version_newer.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| step_file_version(&reload, -1)
+        ));
+        window.add_action(&version_newer);
     }
     {
         debug_assert_eq!(

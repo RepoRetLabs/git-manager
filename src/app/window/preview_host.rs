@@ -496,6 +496,20 @@ impl PreviewPane {
     }
 }
 
+fn version_step_button(icon: &str, tooltip: &str, accel: &str) -> gtk::Button {
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_pixel_size(16);
+    let button = gtk::Button::builder()
+        .child(&image)
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text(crate::chrome::tooltip_with_shortcut(tooltip, accel))
+        .css_classes(["flat", "file-edited-menu", "file-versions-step"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(tooltip.into())]);
+    button
+}
+
 fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name(icon)
@@ -580,11 +594,12 @@ pub(crate) fn build_preview_pane(
     ));
     let hunk = build_hunk_nav();
     let version_menu = super::version_menu::VersionMenu::new();
-    let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
-    let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
+    let version_prev = version_step_button("go-previous-symbolic", "Older version", "<Alt>Left");
+    let version_next = version_step_button("go-next-symbolic", "Newer version", "<Alt>Right");
     let version_message =
         hunk_icon_button(editor::versions_commit_message_icon(), "Commit message");
-    let version_restore = hunk_icon_button(editor::versions_copy_icon(), "Copy into current file");
+    let copy_tip = crate::chrome::tooltip_with_shortcut("Copy into current file", "Return");
+    let version_restore = hunk_icon_button(editor::versions_copy_icon(), &copy_tip);
     version_restore.add_css_class("file-versions-restore");
     let version_close = gtk::Button::builder()
         .label(editor::versions_close_label())

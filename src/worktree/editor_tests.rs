@@ -1163,6 +1163,31 @@ fn file_versions_sensitive_only_for_real_files() {
     assert_eq!(versions_commit_message_icon(), "help-about-symbolic");
     assert_eq!(versions_copy_icon(), "application-exit-symbolic");
     assert_eq!(versions_close_label(), "Close");
+    assert!(version_plain_activate(true, false, false, false, false));
+    assert!(!version_plain_activate(false, false, false, false, false));
+    assert!(!version_plain_activate(true, true, false, false, false));
+    assert!(!version_plain_activate(true, false, true, false, false));
+    assert!(!version_plain_activate(true, false, false, true, false));
+    assert!(!version_plain_activate(true, false, false, false, true));
+    const PREVIEW: &str = include_str!("../app/window/preview_host.rs");
+    assert!(PREVIEW.contains("file-versions-step"));
+    assert!(PREVIEW.contains("file-edited-menu"));
+    assert!(PREVIEW.contains("\"<Alt>Left\""));
+    assert!(PREVIEW.contains("\"<Alt>Right\""));
+    assert!(PREVIEW.contains("tooltip_with_shortcut(\"Copy into current file\", \"Return\")"));
+    const BIND: &str = include_str!("../app/window/session_bind.rs");
+    assert!(BIND.contains("version-older"));
+    assert!(BIND.contains("version-newer"));
+    assert!(BIND.contains("sync_version_step_accels"));
+    const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
+    assert!(SIDEBAR.contains("fn sync_version_step_accels"));
+    assert!(SIDEBAR.contains("win.version-older\", &[\"<Alt>Left\"]"));
+    assert!(SIDEBAR.contains("win.version-newer\", &[\"<Alt>Right\"]"));
+    assert!(SIDEBAR.contains("version_restore.emit_clicked()"));
+    assert!(SIDEBAR.contains("focus_is_tools_widget"));
+    assert!(SIDEBAR.contains("repo-tree-filter"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    assert!(CSS.contains("button.flat.file-edited-menu.file-versions-step"));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));
@@ -1174,7 +1199,6 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(include_str!("../app/window/session_bind.rs").contains("toggle-versions"));
     assert!(include_str!("../app/window/session_bind.rs")
         .contains("versions.set_active(!versions.is_active())"));
-    const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
     let accels = SIDEBAR
         .find("fn sync_sidebar_accels_for_tools_focus")
         .expect("accels");
@@ -1212,7 +1236,6 @@ fn file_versions_sensitive_only_for_real_files() {
         time_machine_message_text("deadbeef", "2026-09-13 14:02", "add extra")
             .contains("2026-09-13 14:02")
     );
-    const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
     assert!(CSS.contains(".file-versions-bar"));

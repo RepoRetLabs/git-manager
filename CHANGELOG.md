@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Older and Newer use the same flat button as the version list. **Alt+Left** and **Alt+Right** step them while Versions is open. **Enter** copies that version into the current file when the list is closed. The Tools terminal, the commit composer, Find, and Filter files keep Enter.
 - Up and Down move the Versions commit list after Ctrl+B. The file tree no longer takes those keys while the list is open.
 - The Versions commit list uses the Recent Edits overlay. **Ctrl+B** opens it while Versions is open. Up, Down, Enter, and Escape behave the same way.
 - **Ctrl+Shift+V** toggles Files **Versions**. While the Tools terminal is focused, that chord still pastes.

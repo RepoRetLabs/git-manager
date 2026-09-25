@@ -4,9 +4,10 @@ use std::path::Path;
 
 use adw::prelude::*;
 use gtk::glib;
-use gtk::prelude::{AdjustmentExt, Cast, WidgetExt};
+use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
 use super::*;
+use crate::editor;
 use crate::git::{self};
 use crate::github::{self};
 use crate::pane::{self};
@@ -547,6 +548,35 @@ pub(crate) fn handle_sidebar_key(
         return glib::Propagation::Proceed;
     }
     let focus = gtk::prelude::RootExt::focus(window);
+    // Enter copies the open version. Find, Filter, the composer, and the
+    // Tools terminal keep Enter for their own fields.
+    let enter_field = focus.as_ref().is_some_and(|widget| {
+        widget_has_css_ancestor(widget, "changes-composer")
+            || widget_has_css_ancestor(widget, "history-branch")
+            || widget_has_css_ancestor(widget, "picker-dropdown")
+            || widget_has_css_ancestor(widget, "tools-session-list")
+            || widget_has_css_ancestor(widget, "repo-find")
+            || widget_has_css_ancestor(widget, "repo-tree-filter")
+            || focus_is_tools_widget(widget)
+    });
+    if reload.preview.version_bar.is_visible()
+        && !reload.editor.find_bar_revealed()
+        && !enter_field
+        && editor::version_plain_activate(
+            matches!(
+                key,
+                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter | gtk::gdk::Key::ISO_Enter
+            ),
+            mods.contains(gtk::gdk::ModifierType::CONTROL_MASK),
+            mods.contains(gtk::gdk::ModifierType::ALT_MASK),
+            mods.contains(gtk::gdk::ModifierType::SUPER_MASK),
+            mods.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+        )
+        && reload.preview.version_restore.is_sensitive()
+    {
+        reload.preview.version_restore.emit_clicked();
+        return glib::Propagation::Stop;
+    }
     if key == gtk::gdk::Key::Escape && reload.editor.find_bar_revealed() {
         reload.editor.hide_find();
         return glib::Propagation::Stop;
@@ -1298,6 +1328,25 @@ pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::Wor
 }
 
 /// Sidebar list shortcuts must not consume keys while a Tools terminal is focused.
+/// While Versions is open, Alt+Left / Alt+Right step Older / Newer.
+/// Markdown Back / Forward keeps those keys the rest of the time.
+pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions_open: bool) {
+    let Some(app) = window.application() else {
+        return;
+    };
+    if versions_open {
+        app.set_accels_for_action("win.md-nav-back", &[]);
+        app.set_accels_for_action("win.md-nav-forward", &[]);
+        app.set_accels_for_action("win.version-older", &["<Alt>Left"]);
+        app.set_accels_for_action("win.version-newer", &["<Alt>Right"]);
+    } else {
+        app.set_accels_for_action("win.version-older", &[]);
+        app.set_accels_for_action("win.version-newer", &[]);
+        app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
+        app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
+    }
+}
+
 pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindow, in_tools: bool) {
     let Some(app) = window.application() else {
         return;

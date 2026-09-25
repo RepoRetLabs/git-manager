@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.262"
+version: "0.1.263"
 status: current
 audience:
   - developers
@@ -133,8 +133,9 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
 | Ctrl+I | Toggle markdown heading Index (header button). Hidden in Editor |
 | Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open). While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list |
-| Alt+Left | Files markdown Preview: previous linked file (header Back, or mouse Back). The button shows in Preview and in Split. Does nothing in Editor |
-| Alt+Right | Files markdown Preview: next linked file after Back (header Forward, or mouse Forward). The button shows in Preview and in Split. Does nothing in Editor. Opening a different file clears Forward |
+| Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
+| Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
+| Enter | While **Versions** is open and the commit list is closed, copy that version into the current file. While the list is open, Enter jumps to the highlighted commit. The Tools terminal, the commit composer, Find, and Filter files keep Enter |
 | Ctrl+S | Flush the open Files-tab buffer now (auto-save also runs after a quiet moment and on leave) |
 | Ctrl+Z | Undo the open Files-tab buffer (kept when switching files until that path is in a successful commit) |
 | Ctrl+Shift+Z / Ctrl+Y | Redo the open Files-tab buffer |
@@ -155,6 +156,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.263 | Older and Newer match the version list button. Alt+Left / Alt+Right step them while Versions is open. Enter copies into the current file (2026-09-24) |
 | 0.1.262 | Up and Down move the Versions commit list after Ctrl+B. The file tree does not take those keys (2026-09-24) |
 | 0.1.261 | The Versions commit list opens like Recent Edits. Ctrl+B opens that list while Versions is open (2026-09-24) |
 | 0.1.260 | Ctrl+Shift+V toggles Versions. While the Tools terminal is focused, that chord still pastes (2026-09-24) |

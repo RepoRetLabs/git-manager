@@ -1062,6 +1062,22 @@ button.file-versions-menu {
   min-height: 34px;
 }
 
+button.flat.file-edited-menu.file-versions-step {
+  min-width: 34px;
+  padding: 0;
+}
+
+button.flat.file-edited-menu.file-versions-step:disabled,
+button.flat.file-edited-menu.file-versions-step:disabled:hover,
+button.flat.file-edited-menu.file-versions-step:disabled:active {
+  color: alpha(@theme_fg_color, 0.72);
+  background-color: transparent;
+}
+
+button.flat.file-edited-menu.file-versions-step:disabled > image {
+  opacity: 1;
+}
+
 button.file-versions-text {
   min-height: 34px;
   padding-top: 0;
