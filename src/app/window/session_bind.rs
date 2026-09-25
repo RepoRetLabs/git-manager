@@ -958,6 +958,11 @@ pub(crate) fn wire_window(
             ),
         );
         window.add_action(&edited_files);
+        reload.editor.connect_worklist_github(clone!(
+            #[strong]
+            reload,
+            move |_rel| super::files_tree::activate_github_tab(&reload)
+        ));
         let worklist_pin = gio::SimpleAction::new("worklist-pin", None);
         worklist_pin.connect_activate(clone!(
             #[strong]

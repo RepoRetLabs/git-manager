@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.89"
+version: "1.0.90"
 status: current
 audience:
   - developers

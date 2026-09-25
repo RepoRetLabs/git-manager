@@ -1055,8 +1055,7 @@ fn worklist_pins_stay_first_after_a_commit() {
     let stored_only = edited_file_menu(&[], &[], 2, Some("dirty-new.rs"));
     assert!(stored_only.active);
     assert!(stored_only.rows.is_empty());
-    assert_eq!(worklist_rows_cap(320), 286);
-    assert_eq!(worklist_panel_height(32), 66);
+    assert_eq!(WORKLIST_HEADER, "Worklist");
 }
 
 #[test]
@@ -1124,6 +1123,12 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("EditedMenuNav::Unpin"));
     assert!(BIND.contains("worklist-pin"));
     assert!(EDITOR.contains("Clear all Pins"));
+    assert!(EDITOR.contains("Go to GitHub to Commit"));
+    assert!(EDITOR.contains("fn play_edited_frame"));
+    assert!(EDITOR.contains("file-edited-bar"));
+    assert!(CSS.contains("transition: opacity 160ms ease"));
+    assert!(CSS.contains(".file-edited-dropdown.file-edited-joined"));
+    assert!(BIND.contains("activate_github_tab"));
     assert!(EDITOR.contains("view-pin-symbolic"));
     assert!(EDITOR.contains("fn toggle_worklist_pin"));
     assert!(EDITOR.contains("fn unpin_worklist_target"));

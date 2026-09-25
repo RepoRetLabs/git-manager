@@ -1018,14 +1018,44 @@ button.flat.file-edited-menu.file-edited-open:active {
   box-shadow: 0 8px 16px -6px alpha(black, 0.35);
 }
 
-.file-edited-heading {
-  min-height: 34px;
-  padding: 0 4px 0 10px;
+.file-edited-bar.file-edited-open {
+  background-color: @headerbar_bg_color;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.file-edited-bar.file-edited-open button.flat.file-edited-menu,
+.file-edited-bar.file-edited-open button.flat.file-edited-menu:hover,
+.file-edited-bar.file-edited-open button.flat.file-edited-menu:active {
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.file-edited-dropdown.file-edited-joined {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 button.flat.file-edited-clear-pins {
   min-height: 28px;
+  margin: 3px 6px 3px 0;
   padding: 0 8px;
+  border-radius: 8px;
+}
+
+.worklist-menu {
+  padding: 6px;
+}
+
+button.flat.worklist-menu-item {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+
+button.flat.worklist-menu-item:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
 }
 
 .file-edited-row {
@@ -1046,17 +1076,31 @@ button.flat.file-edited-path:active {
 }
 
 button.flat.file-edited-pin {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 6px;
-  margin-right: 4px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 4px 8px 4px 0;
+  padding: 0;
+  border-radius: 999px;
   opacity: 0;
+  transition: opacity 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .file-edited-row:hover button.flat.file-edited-pin,
 .file-edited-row.edited-nav-current button.flat.file-edited-pin,
 button.flat.file-edited-pin.pinned {
   opacity: 1;
+}
+
+button.flat.file-edited-pin:hover {
+  background-color: alpha(@theme_fg_color, 0.12);
+}
+
+button.flat.file-edited-pin.pinned {
+  color: @accent_color;
+}
+
+button.flat.file-edited-pin.pinned:hover {
+  background-color: alpha(@accent_bg_color, 0.22);
 }
 
 .file-edited-row:hover {

@@ -526,20 +526,8 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
     }
 }
 
-/// Height of the Worklist heading (title and Clear all Pins).
-pub const WORKLIST_HEAD_PX: i32 = 34;
-
-/// Row area under the Worklist heading, inside the menu cap.
-#[must_use]
-pub fn worklist_rows_cap(max_h: i32) -> i32 {
-    max_h.saturating_sub(WORKLIST_HEAD_PX).max(1)
-}
-
-/// Panel height for the heading plus the visible rows.
-#[must_use]
-pub fn worklist_panel_height(rows_visible: i32) -> i32 {
-    rows_visible.saturating_add(WORKLIST_HEAD_PX).max(1)
-}
+/// Open-state title on the Worklist button. The closed idle label keeps the shortcut.
+pub const WORKLIST_HEADER: &str = "Worklist";
 
 /// Worklist rows. Pins come first, in pin order, including a clean file.
 /// Other openable paths follow, newest worktree modification first.
