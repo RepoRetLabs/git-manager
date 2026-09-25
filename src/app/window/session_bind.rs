@@ -891,6 +891,19 @@ pub(crate) fn wire_window(
             }
         ));
         window.add_action(&toggle_versions);
+        let toggle_line_changes = gio::SimpleAction::new("toggle-line-changes", None);
+        toggle_line_changes.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let check = &reload.preview.change_only;
+                if !check.is_visible() || !check.is_sensitive() {
+                    return;
+                }
+                check.set_active(!check.is_active());
+            }
+        ));
+        window.add_action(&toggle_line_changes);
         let toggle_index = gio::SimpleAction::new("toggle-index", None);
         toggle_index.connect_activate(clone!(
             #[strong]

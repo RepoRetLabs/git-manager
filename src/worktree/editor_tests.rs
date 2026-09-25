@@ -1187,6 +1187,8 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(PREVIEW.contains("window-close-symbolic"));
     assert!(PREVIEW.contains("version_commit_close.set_focusable(false)"));
     assert!(PREVIEW.contains("version_commit_history.grab_focus()"));
+    assert!(PREVIEW.contains("line_change_only_check_tooltip()"));
+    assert!(PREVIEW.contains("\"<Control>l\""));
     assert!(PREVIEW.contains("open_history_commit"));
     assert_eq!(
         version_commit_title("2026-09-13 14:02", "abc1234"),
@@ -1206,6 +1208,12 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(SIDEBAR.contains("version_restore.emit_clicked()"));
     assert!(SIDEBAR.contains("focus_is_tools_widget"));
     assert!(SIDEBAR.contains("repo-tree-filter"));
+    assert!(include_str!("../main.rs").contains("win.toggle-line-changes"));
+    assert!(include_str!("../main.rs").contains("\"<Control>l\""));
+    assert!(BIND.contains("toggle-line-changes"));
+    assert!(SIDEBAR.contains("win.toggle-line-changes\", &[]"));
+    assert!(SIDEBAR.contains("win.toggle-line-changes\", &[\"<Control>l\"]"));
+    assert!(include_str!("../app/chrome.rs").contains("\"Line changes\", \"<Ctrl>l\""));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains("button.flat.file-edited-menu.file-versions-step"));
     assert!(CSS.contains("popover.version-commit"));

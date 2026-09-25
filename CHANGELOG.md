@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Ctrl+L** toggles **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps that chord.
 - Image and PDF previews (Files, GitHub, History) have **Fit** (default contain on the limiting side), **Fill**, zoom in/out (Ctrl+scroll or pinch at the pointer), and PDF **Previous** / **Next**. Multi-page PDFs stack back-to-back so the scroll wheel moves through pages. Pinch/Ctrl+scroll zoom is a uniform scale about the pointer (no idle layout hop).
 - Zoomed image preview: **click-hold and drag** pans the picture; a flick coasts (kinetic, iOS-style friction). Touchpad two-finger pan coasts from the same sampled pan velocity (GTK decelerate is px/s and was slamming to the edge). The pointer is grab / grabbing when the image can pan.
 - Files tab OS copy/paste and drop accept documents **and folders** from `FileList` and `text/uri-list` (Nautilus). Destinations stay inside the worktree (never `.git` or `.git-mgr`; dest symlink escape is refused). Clicking empty space in the Files list deselects. Drop highlight wraps the full list allocation.

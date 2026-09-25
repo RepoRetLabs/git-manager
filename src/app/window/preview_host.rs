@@ -843,7 +843,10 @@ pub(crate) fn build_preview_pane(
     let change_only = gtk::ToggleButton::builder()
         .child(&change_only_icon)
         .has_frame(false)
-        .tooltip_text(editor::line_change_only_check_tooltip())
+        .tooltip_text(crate::chrome::tooltip_with_shortcut(
+            editor::line_change_only_check_tooltip(),
+            "<Control>l",
+        ))
         .valign(gtk::Align::Center)
         .css_classes(["flat", "circular", "file-versions-changes"])
         .visible(true)

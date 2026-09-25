@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.267"
+version: "0.1.268"
 status: current
 audience:
   - developers
@@ -132,6 +132,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+= | Cycle Tools sessions (completed tasks first). With three or more, keep Ctrl held and press = to move in the list; release Ctrl to switch |
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
 | Ctrl+I | Toggle markdown heading Index (header button). Hidden in Editor. While **Versions** is open, the same chord opens or closes **Commit message** |
+| Ctrl+L | Toggle **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps Ctrl+L |
 | Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open). While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list |
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
@@ -156,6 +157,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.268 | **Ctrl+L** toggles **Show line changes** on GitHub, History, and Versions previews (2026-09-25) |
 | 0.1.267 | Versions **Commit message** gives Enter to **History**. That commit’s top meets the bottom of the tabs (2026-09-25) |
 | 0.1.266 | Versions **Commit message** has a close button. **History** keeps that commit in view (2026-09-25) |
 | 0.1.265 | Versions **Commit message** opens without selecting the text. **History** on that card opens the commit on the History tab (2026-09-25) |
