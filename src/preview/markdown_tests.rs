@@ -1194,10 +1194,12 @@ fn t52_markdown_view_modes_are_icons_split_default() {
     assert!(EDITOR.contains("fn on_tools_overlay"));
     assert!(EDITOR.contains("set_sensitive(!open && !self.covering_split.get())"));
     assert!(EDITOR.contains("covering_split"));
-    assert!(EDITOR.contains("holds_preview_static"));
     assert!(WINDOW.contains("editor.on_tools_overlay(want_show)"));
-    assert!(WINDOW.contains("holds_preview_static"));
-    assert!(WINDOW.contains("editor_slide.set_progress(0.0)"));
+    assert!(WINDOW.contains("editor_slide.set_progress(progress)"));
+    assert!(
+        !WINDOW.contains("editor_slide.set_progress(0.0)"),
+        "Tools must inset the file column instead of pinning it full width"
+    );
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
     assert!(body.contains("MdViewMode::Split"));
@@ -1232,10 +1234,12 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
     let cover = apply_body
         .find("set_covering_split_view(MdViewMode::Preview)")
         .expect("cover");
-    let tuck = apply_body.find("set_stack_full(false)").expect("tuck");
+    let tuck = apply_body
+        .find("set_stack_full(true)")
+        .expect("fill column");
     assert!(
         cover < tuck,
-        "a Preview link must tuck after covering, not stay full width"
+        "the visible pane fills the Tools remainder after covering"
     );
     assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!apply_body.contains("set_md_view(MdViewMode::Split)"));
@@ -1287,7 +1291,7 @@ fn t87_covering_preview_stays_half_width_under_tools() {
         .find("fn set_covering_split_view")
         .expect("covering view");
     let cover_body = &EDITOR[cover..EDITOR.find("fn restack_covering_split").expect("restack")];
-    assert!(cover_body.contains("set_stack_full(false)"));
+    assert!(cover_body.contains("set_stack_full(true)"));
     assert!(!cover_body.contains("md_covering_preview_full_width"));
     assert!(!EDITOR.contains("md_covering_preview_full_width"));
     assert!(cover_body.contains("file_scroll.set_can_target(false)"));
@@ -1377,9 +1381,9 @@ fn t53_split_editor_tucks_under_viewer() {
             .expect("apply")];
     assert!(body.contains("MdViewMode::Split"));
     assert!(body.contains("restack_covering_split(false)"));
-    assert!(body.contains("set_stack_full(false)"));
+    assert!(body.contains("set_stack_full(true)"));
     assert!(!body.contains("set_covering_split_view"));
-    assert!(!body.contains("set_stack_full(true)"));
+    assert!(!body.contains("set_stack_full(false)"));
     assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!body.contains("MdViewMode::Editor"));
     assert!(body.contains("covering_split.set(true)"));
@@ -1561,7 +1565,10 @@ fn t58_covering_split_selects_viewer_before_disable() {
     assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!body.contains("MdViewMode::Editor"));
     let sync_at = EDITOR.find("fn sync_md_view_buttons").expect("sync fn");
-    let sync_body = &EDITOR[sync_at..EDITOR.find("holds_preview_static").expect("static")];
+    let sync_body = &EDITOR[sync_at
+        ..EDITOR
+            .find("pub(crate) fn set_tools_progress")
+            .expect("progress")];
     assert!(sync_body.contains("covering_split.get()"));
     assert!(!sync_body.contains("tools_overlay.get() && self.covering_split.get()"));
     assert!(sync_body.contains("MdViewMode::Preview"));

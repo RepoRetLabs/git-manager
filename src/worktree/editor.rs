@@ -2879,6 +2879,10 @@ impl EditorPane {
             self.md_mode_sizer.set_visible(false);
             self.md_mode.remove_css_class("md-mode-expanded");
             self.md_mode_sizer.remove_css_class("md-mode-expanded");
+            // A source file must not keep a markdown cover. That flag used to
+            // freeze the file column at full width under Tools.
+            self.covering_split.set(false);
+            self.covering_editor_front.set(false);
         }
     }
 
@@ -3115,7 +3119,8 @@ impl EditorPane {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.set_covering_split_view(MdViewMode::Preview);
-            self.md_split_layout.set_stack_full(false);
+            // Parent column is already the space beside Tools. Fill it.
+            self.md_split_layout.set_stack_full(true);
             self.pin_split_tuck();
             self.sync_md_view_buttons();
             self.sync_tools_header_chrome();
@@ -3125,7 +3130,7 @@ impl EditorPane {
         if self.tools_overlay.get() && self.covering_split.get() {
             self.md_view.set(mode);
             self.set_covering_split_view(mode);
-            self.md_split_layout.set_stack_full(false);
+            self.md_split_layout.set_stack_full(true);
             self.pin_split_tuck();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
@@ -3189,9 +3194,8 @@ impl EditorPane {
         }
     }
 
-    /// Tools-from-Split: keep the tuck. Viewer stays on top; Editor only restacks
-    /// in front until Tools closes. The visible pane stays half width so Tools
-    /// does not cover it.
+    /// Tools is open: Viewer stays on top unless Editor was chosen. Both panes
+    /// fill the file column. That column is already inset to the space beside Tools.
     fn set_covering_split_view(&self, mode: MdViewMode) {
         self.md_nav.md_scroll.set_visible(true);
         self.file_scroll.set_visible(true);
@@ -3201,7 +3205,7 @@ impl EditorPane {
                 self.restack_covering_split(true);
                 self.file_scroll.set_can_target(true);
                 self.md_nav.md_scroll.set_can_target(false);
-                self.md_split_layout.set_stack_full(false);
+                self.md_split_layout.set_stack_full(true);
                 self.view.grab_focus();
             }
             MdViewMode::Preview | MdViewMode::Split => {
@@ -3209,7 +3213,7 @@ impl EditorPane {
                 self.restack_covering_split(false);
                 self.file_scroll.set_can_target(false);
                 self.md_nav.md_scroll.set_can_target(true);
-                self.md_split_layout.set_stack_full(false);
+                self.md_split_layout.set_stack_full(true);
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -3265,12 +3269,6 @@ impl EditorPane {
         self.md_view_syncing.set(false);
     }
 
-    /// Tools overlay is covering Split: Viewer stays put, Editor tucks under it.
-    #[must_use]
-    pub(crate) fn holds_preview_static(&self) -> bool {
-        self.covering_split.get()
-    }
-
     pub(crate) fn set_tools_progress(&self, progress: f64) {
         self.index_tools_progress.set(progress);
         let follow_tuck = !(self.tools_overlay.get()
@@ -3280,7 +3278,9 @@ impl EditorPane {
             self.md_split_layout.set_progress(progress);
         }
         if !self.tools_overlay.get() && self.covering_split.get() {
-            self.md_split_layout.set_stack_full(false);
+            // Column is still the shrinking remainder. Keep the pane filling it
+            // until Tools is at rest and the saved mode is applied below.
+            self.md_split_layout.set_stack_full(true);
         }
         if progress < pane::TOOLS_SLIDE_REST_EPS
             && !self.tools_overlay.get()
@@ -3310,14 +3310,9 @@ impl EditorPane {
             self.recompute_index_kind();
             self.sync_tools_header_chrome();
         }
-        // Same PreviewSlideLayout inset as Editor/Preview-only. Covering keeps
-        // the Split host full-width, so only the header chrome follows Tools.
-        let chrome = if self.covering_split.get() {
-            progress
-        } else {
-            0.0
-        };
-        self.chrome_slide.set_progress(chrome);
+        // Header sits inside the file column. `editor_slide` insets that column
+        // with Tools. A second chrome inset would shrink the path again.
+        self.chrome_slide.set_progress(0.0);
         self.sync_path_cap();
         if !self.covering_split.get() {
             self.sync_index_visible();
@@ -3351,7 +3346,7 @@ impl EditorPane {
             self.sync_md_view_buttons();
             // A prior Editor visit leaves the editor widget above the viewer.
             self.restack_covering_split(false);
-            self.md_split_layout.set_stack_full(false);
+            self.md_split_layout.set_stack_full(true);
             self.pin_split_tuck();
         }
         if open && self.md_view.get() == MdViewMode::Preview {
@@ -3369,8 +3364,8 @@ impl EditorPane {
     }
 
     /// Markdown open while Tools is showing, including a Preview link and a
-    /// session switch. Uses the remembered mode. Split stays a tucked Viewer.
-    /// Preview and Editor stay on the half-width stack so Tools does not cover them.
+    /// session switch. Uses the remembered mode. The file column is the space
+    /// beside Tools; the visible pane fills that column.
     pub(crate) fn apply_markdown_tools_preview(&self) {
         if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
             return;
@@ -3381,7 +3376,7 @@ impl EditorPane {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.set_covering_split_view(MdViewMode::Preview);
-            self.md_split_layout.set_stack_full(false);
+            self.md_split_layout.set_stack_full(true);
             self.pin_split_tuck();
             self.sync_tools_header_chrome();
             self.sync_path_cap();

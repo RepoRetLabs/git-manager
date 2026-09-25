@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening Tools shrinks the file column to the space beside the pane. Markdown no longer pins that column at full width, so the file is not stuck under the overlay. The open pane fills the remaining column. A source file does not keep a markdown cover that froze the old width.
 - Split Preview no longer clears and repaints the whole page on each key. A change that keeps the same blocks updates those blocks in place, so code formatting stays and the page does not jump. A real structure change keeps the scroll place.
 - Viewer, Split, and Editor follow the last choice from the header or Ctrl+Alt+1 / 2 / 3. Opening another markdown file, or switching Tools sessions with Ctrl+=, keeps that choice. It does not snap back to Viewer or to a side-by-side Split.
 - Choosing Viewer or Editor while Tools is open keeps that pane at half width. Viewer does not grow under the Tools pane. Closing Tools restores the choice you made, and Ctrl+= does too.
