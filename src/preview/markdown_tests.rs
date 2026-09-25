@@ -1969,6 +1969,11 @@ fn t69_versions_sits_at_the_far_right_outside_view_modes() {
     let hide = EDITOR.find("fn set_md_mode_chrome").expect("chrome");
     let hide_body = &EDITOR[hide..EDITOR.find("pub(crate) fn show_none").expect("none")];
     assert!(hide_body.contains("md_mode_sizer.remove_css_class(\"md-mode-expanded\")"));
+    assert!(hide_body.contains("sync_tools_column"));
+    let none = EDITOR.find("pub(crate) fn show_none").expect("none");
+    let none_body = &EDITOR[none..EDITOR.find("pub(crate) fn show_binary").expect("binary")];
+    assert!(none_body.contains("sync_tools_column"));
+    assert!(crate::window::WINDOW_ORACLE.contains("bind_tools_column"));
     let grown = css_rule(CSS, ".md-mode-sizer.md-mode-expanded {");
     assert!(grown.contains("min-width: 102px"));
     assert!(!grown.contains('#'));

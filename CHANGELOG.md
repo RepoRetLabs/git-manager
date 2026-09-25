@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- With Tools open, switching repositories no longer centers **Select a file** under the pane. That empty page sits in the column beside Tools.
 - Opening a different file starts at line 1. A short source file opened after a long one no longer stays on its last line when the previous scroll is still coasting.
 - Closing Tools on a markdown Split holds Preview in place and slides the Editor out from behind it. Preview no longer grows with the pane.
 - Opening Tools shrinks the file column to the space beside the pane. Markdown no longer pins that column at full width, so the file is not stuck under the overlay. The open pane fills the remaining column. A source file does not keep a markdown cover that froze the old width.

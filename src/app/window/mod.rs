@@ -321,6 +321,13 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
             editor.set_tools_progress(progress);
         }
     }));
+    editor.bind_tools_column({
+        let preview = preview.clone();
+        Rc::new(move || {
+            let progress = preview.slide_progress.get();
+            preview.apply_preview_slide(progress);
+        })
+    });
     tools_split_passthrough_preview(&tools_split);
     let (hist_min, hist_max, hist_frac) = sidebar_width_preset(git::SidebarMode::History);
     let split = adw::OverlaySplitView::builder()

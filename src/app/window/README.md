@@ -1,7 +1,7 @@
 ---
 title: "src/app/window/"
 description: Catalog of window noun leaves (spawn in mod.rs; picker, sidebar, composer, files, GitHub chrome, hunk_nav, history, tools). Open when splitting a leaf; not git2 or OAuth.
-version: "1.1.42"
+version: "1.1.43"
 status: current
 audience:
   - developers
@@ -24,7 +24,7 @@ Editor window. `mod.rs` is spawn/present only (≲ 800). Continuity: [continuity
 
 | File | Function |
 |------|----------|
-| `mod.rs` | `present` / `spawn_window`; primary menu theme then **Open Repository**; path cluster `[path_label][path_done_dot]` centered in the 240px path button (dot hugs the path text, not overlay End on `path_host`); Tools progress insets `editor.stack` except native markdown Split, which holds Preview and slides the Editor (`holds_preview_static`); `WINDOW_ORACLE` concat for tests |
+| `mod.rs` | `present` / `spawn_window`; primary menu theme then **Open Repository**; path cluster `[path_label][path_done_dot]` centered in the 240px path button (dot hugs the path text, not overlay End on `path_host`); Tools progress insets `editor.stack` except native markdown Split, which holds Preview and slides the Editor (`holds_preview_static`); leaving that hold, including the empty Select a file page, insets the column again (`bind_tools_column`); `WINDOW_ORACLE` concat for tests |
 | `session.rs` | `HistoryReload` and pane structs; `TreeScrollHold` keeps the Files list offset across a folder rebuild; disabled window-action helper (`toggle-tools-expanded`) |
 | `actions.rs` | Open, toast, fullscreen actions; primary-menu GitHub catalog (Ctrl+Shift+O) replaces Signed in as … |
 | `composer.rs` | GitHub-tab commit message + Ctrl+Enter confirm; restore subject/comment after undo |

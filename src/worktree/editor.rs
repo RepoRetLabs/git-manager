@@ -205,6 +205,8 @@ pub(crate) struct EditorPane {
     restore_gen: Rc<Cell<u32>>,
     /// Non-zero while a new file must stay at line 1. A user scroll clears it.
     open_top_gen: Rc<Cell<u32>>,
+    /// Re-apply the Tools column inset after a Split hold releases it.
+    on_tools_column: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     pending_scroll: Rc<Cell<Option<(u32, u32)>>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
@@ -994,6 +996,7 @@ impl EditorPane {
             last_driver: Rc::new(Cell::new(ScrollDriver::Viewer)),
             restore_gen: Rc::new(Cell::new(0)),
             open_top_gen: Rc::new(Cell::new(0)),
+            on_tools_column: Rc::new(RefCell::new(None)),
             pending_scroll: Rc::new(Cell::new(None)),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
@@ -2927,8 +2930,23 @@ impl EditorPane {
             self.md_mode_sizer.remove_css_class("md-mode-expanded");
             // A source file must not keep a markdown cover. That flag used to
             // freeze the file column at full width under Tools.
+            let release_column = self.covering_split.get();
             self.covering_split.set(false);
             self.covering_editor_front.set(false);
+            if release_column {
+                self.sync_tools_column();
+            }
+        }
+    }
+
+    /// Window owns `editor_slide`. Call this when Split no longer holds the host full width.
+    pub(crate) fn bind_tools_column(&self, hook: Rc<dyn Fn()>) {
+        *self.on_tools_column.borrow_mut() = Some(hook);
+    }
+
+    fn sync_tools_column(&self) {
+        if let Some(hook) = self.on_tools_column.borrow().clone() {
+            hook();
         }
     }
 
@@ -2941,6 +2959,9 @@ impl EditorPane {
         self.empty.set_title(title);
         self.empty.set_description(Some(description));
         self.set_md_mode_chrome(false);
+        // The empty page shares the file column. A Split hold leaves that
+        // column full width; recenter it beside an open Tools pane.
+        self.sync_tools_column();
         self.md_workdir.replace(None);
         self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
