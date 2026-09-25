@@ -881,7 +881,8 @@ popover.version-commit box.version-commit-meta {
   padding: 4px 8px;
 }
 
-popover.version-commit button.commit-hash {
+popover.version-commit button.commit-hash,
+popover.version-commit button.commit-history {
   font-size: 82%;
   font-weight: 400;
   min-height: 0;

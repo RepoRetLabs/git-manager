@@ -203,6 +203,7 @@ pub(crate) fn apply_history_page_event(reload: &HistoryReload, event: HistoryPag
                 );
             }
             reload.history_exhausted.set(page.exhausted);
+            reveal_pending_history_commit(reload);
             maybe_request_history_more(reload);
         }
         Err(err) => {
@@ -653,6 +654,157 @@ pub(crate) fn apply_history_window(
         restore_history_scroll_value(&reload_idle, value);
     });
     queue_history_row_measure(reload);
+}
+
+/// What to do while searching History for one commit id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HistoryRevealStep {
+    Open(usize),
+    /// First page has not arrived yet.
+    Wait,
+    LoadMore,
+    /// Current branch filter does not contain it. Switch to the checkout.
+    RetryBranch,
+    Missing,
+}
+
+/// `other_branch` is a named branch that is not the checked-out branch.
+#[must_use]
+pub(crate) fn history_reveal_step(
+    found: Option<usize>,
+    ready: bool,
+    exhausted: bool,
+    inflight: bool,
+    other_branch: bool,
+    retried: bool,
+) -> HistoryRevealStep {
+    if let Some(index) = found {
+        return HistoryRevealStep::Open(index);
+    }
+    if !ready || inflight {
+        return HistoryRevealStep::Wait;
+    }
+    if !exhausted {
+        return HistoryRevealStep::LoadMore;
+    }
+    if other_branch && !retried {
+        return HistoryRevealStep::RetryBranch;
+    }
+    HistoryRevealStep::Missing
+}
+
+/// Switch to History and expand `commit_id` once that page is loaded.
+pub(crate) fn open_history_commit(reload: &HistoryReload, commit_id: &str) {
+    let commit_id = commit_id.trim();
+    if commit_id.is_empty() {
+        return;
+    }
+    reload.preview.dismiss_version_message();
+    *reload.history_reveal_id.borrow_mut() = Some(commit_id.to_string());
+    reload.history_reveal_retried.set(false);
+    activate_history_tab(reload);
+    if reload.changes.tab.get() != crate::workdir::RepoTab::History {
+        reload.history_reveal_id.replace(None);
+        reload.history_reveal_retried.set(false);
+    }
+}
+
+pub(crate) fn reveal_pending_history_commit(reload: &HistoryReload) {
+    let Some(id) = reload.history_reveal_id.borrow().clone() else {
+        return;
+    };
+    let found = reload
+        .stored
+        .borrow()
+        .iter()
+        .position(|commit| commit.id == id);
+    let other_branch = reload.history_exhausted.get()
+        && reload
+            .selected_branch
+            .borrow()
+            .as_deref()
+            .is_some_and(|name| {
+                name != VIEW_ALL_LABEL
+                    && reload
+                        .opened_repo
+                        .borrow()
+                        .as_ref()
+                        .and_then(|path| checked_out_branch_name(path))
+                        .as_deref()
+                        != Some(name)
+            });
+    match history_reveal_step(
+        found,
+        reload.history_ready.get(),
+        reload.history_exhausted.get(),
+        reload.history_inflight.get(),
+        other_branch,
+        reload.history_reveal_retried.get(),
+    ) {
+        HistoryRevealStep::Open(index) => {
+            reload.history_reveal_id.replace(None);
+            reload.history_reveal_retried.set(false);
+            open_stored_history_commit(reload, index);
+        }
+        HistoryRevealStep::Wait => {}
+        HistoryRevealStep::LoadMore => {
+            let after = reload
+                .stored
+                .borrow()
+                .last()
+                .map(|commit| commit.id.clone());
+            request_history_page(reload, after, false);
+        }
+        HistoryRevealStep::RetryBranch => {
+            reload.history_reveal_retried.set(true);
+            let switched = reload
+                .opened_repo
+                .borrow()
+                .as_ref()
+                .and_then(|path| checked_out_branch_name(path))
+                .is_some_and(|name| {
+                    let before = reload.selected_branch.borrow().clone();
+                    select_named_branch(reload, &name);
+                    reload.selected_branch.borrow().as_deref() != before.as_deref()
+                });
+            if !switched {
+                finish_history_reveal_missing(reload);
+            }
+        }
+        HistoryRevealStep::Missing => finish_history_reveal_missing(reload),
+    }
+}
+
+fn checked_out_branch_name(path: &Path) -> Option<String> {
+    git::load_local_branches(path)
+        .ok()?
+        .into_iter()
+        .find(|branch| branch.is_head)
+        .map(|branch| branch.name)
+}
+
+fn open_stored_history_commit(reload: &HistoryReload, index: usize) {
+    reload.history_open.set(Some(index));
+    history_ensure_visible(reload, index);
+    if let Some(row) = history_expander_at(reload, index) {
+        row.set_expanded(true);
+    }
+    apply_history_cursor(
+        reload,
+        HistoryCursor {
+            commit: index,
+            file: None,
+        },
+        false,
+    );
+}
+
+fn finish_history_reveal_missing(reload: &HistoryReload) {
+    reload.history_reveal_id.replace(None);
+    reload.history_reveal_retried.set(false);
+    reload
+        .overlay
+        .add_toast(adw::Toast::new("That commit is not in this history."));
 }
 
 pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
@@ -1149,8 +1301,8 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 mod tests {
     use super::{
         history_concat_page, history_expander_subtitle, history_first_visible_index,
-        history_oids_match_prefix, history_page_is_current, history_viewport_covers,
-        history_window_range,
+        history_oids_match_prefix, history_page_is_current, history_reveal_step,
+        history_viewport_covers, history_window_range, HistoryRevealStep,
     };
     use crate::git;
 
@@ -1163,6 +1315,34 @@ mod tests {
         );
         assert_eq!(history_expander_subtitle("a < b"), "a < b");
         assert!(!history_expander_subtitle("APIs & AI").contains("&amp;"));
+        assert_eq!(
+            history_reveal_step(Some(4), true, false, false, true, false),
+            HistoryRevealStep::Open(4)
+        );
+        assert_eq!(
+            history_reveal_step(None, false, false, false, false, false),
+            HistoryRevealStep::Wait
+        );
+        assert_eq!(
+            history_reveal_step(None, true, false, true, false, false),
+            HistoryRevealStep::Wait
+        );
+        assert_eq!(
+            history_reveal_step(None, true, false, false, false, false),
+            HistoryRevealStep::LoadMore
+        );
+        assert_eq!(
+            history_reveal_step(None, true, true, false, true, false),
+            HistoryRevealStep::RetryBranch
+        );
+        assert_eq!(
+            history_reveal_step(None, true, true, false, true, true),
+            HistoryRevealStep::Missing
+        );
+        assert_eq!(
+            history_reveal_step(None, true, true, false, false, false),
+            HistoryRevealStep::Missing
+        );
     }
 
     #[test]

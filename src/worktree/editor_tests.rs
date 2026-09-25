@@ -1180,6 +1180,10 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(PREVIEW.contains("commit-hash"));
     assert!(PREVIEW.contains("version-commit-subject"));
     assert!(PREVIEW.contains("fn toggle_version_message"));
+    assert!(PREVIEW.contains("set_focusable(false)"));
+    assert!(PREVIEW.contains("select_region(0, 0)"));
+    assert!(PREVIEW.contains("commit-history"));
+    assert!(PREVIEW.contains("open_history_commit"));
     assert_eq!(
         version_commit_title("2026-09-13 14:02", "abc1234"),
         "2026-09-13 14:02  abc1234"
@@ -1202,6 +1206,7 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(CSS.contains("button.flat.file-edited-menu.file-versions-step"));
     assert!(CSS.contains("popover.version-commit"));
     assert!(CSS.contains("version-commit-message"));
+    assert!(CSS.contains("button.commit-history"));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));

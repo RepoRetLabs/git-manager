@@ -59,6 +59,7 @@ pub(crate) struct PreviewPane {
     pub(crate) version_message_body: gtk::Label,
     pub(crate) version_commit_author: gtk::Label,
     pub(crate) version_commit_hash: gtk::Button,
+    pub(crate) version_commit_history: gtk::Button,
     pub(crate) version_commit_full_id: Rc<RefCell<String>>,
     pub(crate) version_commit_short_id: Rc<RefCell<String>>,
     pub(crate) version_message_popover: gtk::Popover,
@@ -182,6 +183,10 @@ pub(crate) struct HistoryReload {
     pub(crate) history_gen: Rc<Cell<u64>>,
     pub(crate) history_exhausted: Rc<Cell<bool>>,
     pub(crate) history_inflight: Rc<Cell<bool>>,
+    /// Full commit id to expand once History has loaded it.
+    pub(crate) history_reveal_id: Rc<RefCell<Option<String>>>,
+    /// True after a reveal already switched to the checked-out branch.
+    pub(crate) history_reveal_retried: Rc<Cell<bool>>,
     pub(crate) preview: PreviewPane,
     pub(crate) editor: editor::EditorPane,
     pub(crate) selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,

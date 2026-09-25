@@ -501,6 +501,14 @@ impl PreviewPane {
             reload,
             move |_| reload.preview.toggle_version_message()
         ));
+        self.version_commit_history.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                let id = reload.preview.version_commit_full_id.borrow().clone();
+                open_history_commit(&reload, &id);
+            }
+        ));
     }
 
     pub(crate) fn dismiss_version_message(&self) {
@@ -518,6 +526,8 @@ impl PreviewPane {
             return;
         }
         self.version_menu.dismiss();
+        // Opening must not leave the message selected.
+        self.version_message_body.select_region(0, 0);
         self.version_message_popover.popup();
     }
 
@@ -540,6 +550,7 @@ impl PreviewPane {
         *self.version_commit_full_id.borrow_mut() = id.to_string();
         *self.version_commit_short_id.borrow_mut() = short_id.to_string();
         self.version_commit_hash.set_visible(!short_id.is_empty());
+        self.version_commit_history.set_sensitive(!id.is_empty());
         if !self.version_commit_hash.has_css_class("copied") {
             self.version_commit_hash.set_label(short_id);
         }
@@ -690,6 +701,9 @@ pub(crate) fn build_preview_pane(
         .selectable(true)
         .css_classes(["commit-message", "monospace"])
         .build();
+    // selectable(true) makes the label focusable. The popover would then
+    // focus it and show the whole message as selected.
+    version_message_body.set_focusable(false);
     let version_message_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -739,10 +753,22 @@ pub(crate) fn build_preview_pane(
     author_trail.set_hexpand(true);
     let version_commit_meta = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     version_commit_meta.add_css_class("version-commit-meta");
+    let version_commit_history = gtk::Button::builder()
+        .label(crate::workdir::TAB_HISTORY)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .tooltip_text("Show this commit in History")
+        .css_classes(["flat", "commit-history"])
+        .build();
+    version_commit_history.update_property(&[gtk::accessible::Property::Label(
+        crate::workdir::TAB_HISTORY.into(),
+    )]);
     version_commit_meta.append(&version_commit_hash);
     version_commit_meta.append(&author_lead);
     version_commit_meta.append(&version_commit_author);
     version_commit_meta.append(&author_trail);
+    version_commit_meta.append(&version_commit_history);
     let version_commit_card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     version_commit_card.add_css_class("version-commit");
     version_commit_card.append(&version_commit_head);
@@ -942,6 +968,7 @@ pub(crate) fn build_preview_pane(
         version_message_body,
         version_commit_author,
         version_commit_hash,
+        version_commit_history,
         version_commit_full_id,
         version_commit_short_id,
         version_message_popover,

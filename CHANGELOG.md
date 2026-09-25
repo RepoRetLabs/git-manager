@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Versions **Commit message** opens without selecting the message text. **History** on the right of the short id and author switches to the History tab and opens that commit.
 - Versions **Commit message** uses the History layout: date and short id, subject, the message, then the short id and author. Clicking the short id copies the full id. **Ctrl+I** opens it while Versions is open. Otherwise Ctrl+I still toggles the markdown Index.
 - Older and Newer use the same flat button as the version list. **Alt+Left** and **Alt+Right** step them while Versions is open. **Enter** copies that version into the current file when the list is closed. The Tools terminal, the commit composer, Find, and Filter files keep Enter.
 - Up and Down move the Versions commit list after Ctrl+B. The file tree no longer takes those keys while the list is open.

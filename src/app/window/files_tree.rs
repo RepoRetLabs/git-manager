@@ -1101,6 +1101,7 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             if reload.selected_file.borrow().is_none() {
                 reload.preview.show_none();
             }
+            reveal_pending_history_commit(reload);
         }
     }
     reload.changes.ignore_tab.set(false);
