@@ -311,9 +311,13 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         let editor = editor.clone();
         let editor_slide = editor_slide;
         move |progress| {
-            // One inset for every file. A markdown cover must not pin this at 0:
-            // that leaves the file box full width under the Tools overlay.
-            editor_slide.set_progress(progress);
+            // Native Split keeps the host full width so Preview can hold still
+            // while Editor slides out with Tools. Every other file follows the inset.
+            if editor.holds_preview_static() {
+                editor_slide.set_progress(0.0);
+            } else {
+                editor_slide.set_progress(progress);
+            }
             editor.set_tools_progress(progress);
         }
     }));

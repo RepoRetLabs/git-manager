@@ -3119,8 +3119,8 @@ impl EditorPane {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.set_covering_split_view(MdViewMode::Preview);
-            // Parent column is already the space beside Tools. Fill it.
-            self.md_split_layout.set_stack_full(true);
+            // Half geometry: Preview holds, Editor slides with Tools.
+            self.md_split_layout.set_stack_full(false);
             self.pin_split_tuck();
             self.sync_md_view_buttons();
             self.sync_tools_header_chrome();
@@ -3130,7 +3130,8 @@ impl EditorPane {
         if self.tools_overlay.get() && self.covering_split.get() {
             self.md_view.set(mode);
             self.set_covering_split_view(mode);
-            self.md_split_layout.set_stack_full(true);
+            self.md_split_layout
+                .set_stack_full(mode != MdViewMode::Split);
             self.pin_split_tuck();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
@@ -3194,8 +3195,8 @@ impl EditorPane {
         }
     }
 
-    /// Tools is open: Viewer stays on top unless Editor was chosen. Both panes
-    /// fill the file column. That column is already inset to the space beside Tools.
+    /// Tools is open. Split keeps half width so Preview can hold while Editor
+    /// slides. Editor-only fills the inset file column.
     fn set_covering_split_view(&self, mode: MdViewMode) {
         self.md_nav.md_scroll.set_visible(true);
         self.file_scroll.set_visible(true);
@@ -3213,7 +3214,9 @@ impl EditorPane {
                 self.restack_covering_split(false);
                 self.file_scroll.set_can_target(false);
                 self.md_nav.md_scroll.set_can_target(true);
-                self.md_split_layout.set_stack_full(true);
+                // Split holds Preview at half width. Preview-only fills the inset column.
+                self.md_split_layout
+                    .set_stack_full(self.md_view.get() != MdViewMode::Split);
                 let text = self.buffer_text();
                 if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                     fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -3269,6 +3272,15 @@ impl EditorPane {
         self.md_view_syncing.set(false);
     }
 
+    /// Native Split under Tools. Preview stays put; Editor slides with the pane.
+    /// Other files follow the column inset instead.
+    #[must_use]
+    pub(crate) fn holds_preview_static(&self) -> bool {
+        self.covering_split.get()
+            && !self.covering_editor_front.get()
+            && self.md_view.get() == MdViewMode::Split
+    }
+
     pub(crate) fn set_tools_progress(&self, progress: f64) {
         self.index_tools_progress.set(progress);
         let follow_tuck = !(self.tools_overlay.get()
@@ -3278,9 +3290,10 @@ impl EditorPane {
             self.md_split_layout.set_progress(progress);
         }
         if !self.tools_overlay.get() && self.covering_split.get() {
-            // Column is still the shrinking remainder. Keep the pane filling it
-            // until Tools is at rest and the saved mode is applied below.
-            self.md_split_layout.set_stack_full(true);
+            // Split: keep half width so Preview holds and Editor can slide out.
+            // Other modes keep filling the column as it grows back.
+            self.md_split_layout
+                .set_stack_full(!self.holds_preview_static());
         }
         if progress < pane::TOOLS_SLIDE_REST_EPS
             && !self.tools_overlay.get()
@@ -3310,9 +3323,14 @@ impl EditorPane {
             self.recompute_index_kind();
             self.sync_tools_header_chrome();
         }
-        // Header sits inside the file column. `editor_slide` insets that column
-        // with Tools. A second chrome inset would shrink the path again.
-        self.chrome_slide.set_progress(0.0);
+        // Split holds the host full width, so the header tracks Tools on its own.
+        // Every other file already insets the whole column, including the header.
+        let chrome = if self.holds_preview_static() {
+            progress
+        } else {
+            0.0
+        };
+        self.chrome_slide.set_progress(chrome);
         self.sync_path_cap();
         if !self.covering_split.get() {
             self.sync_index_visible();
@@ -3346,7 +3364,7 @@ impl EditorPane {
             self.sync_md_view_buttons();
             // A prior Editor visit leaves the editor widget above the viewer.
             self.restack_covering_split(false);
-            self.md_split_layout.set_stack_full(true);
+            self.md_split_layout.set_stack_full(false);
             self.pin_split_tuck();
         }
         if open && self.md_view.get() == MdViewMode::Preview {
@@ -3376,7 +3394,7 @@ impl EditorPane {
             self.covering_split.set(true);
             self.covering_editor_front.set(false);
             self.set_covering_split_view(MdViewMode::Preview);
-            self.md_split_layout.set_stack_full(true);
+            self.md_split_layout.set_stack_full(false);
             self.pin_split_tuck();
             self.sync_tools_header_chrome();
             self.sync_path_cap();

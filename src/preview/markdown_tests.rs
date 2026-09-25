@@ -1195,11 +1195,10 @@ fn t52_markdown_view_modes_are_icons_split_default() {
     assert!(EDITOR.contains("set_sensitive(!open && !self.covering_split.get())"));
     assert!(EDITOR.contains("covering_split"));
     assert!(WINDOW.contains("editor.on_tools_overlay(want_show)"));
+    assert!(EDITOR.contains("fn holds_preview_static"));
+    assert!(WINDOW.contains("holds_preview_static"));
+    assert!(WINDOW.contains("editor_slide.set_progress(0.0)"));
     assert!(WINDOW.contains("editor_slide.set_progress(progress)"));
-    assert!(
-        !WINDOW.contains("editor_slide.set_progress(0.0)"),
-        "Tools must inset the file column instead of pinning it full width"
-    );
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
     assert!(body.contains("MdViewMode::Split"));
@@ -1235,11 +1234,11 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
         .find("set_covering_split_view(MdViewMode::Preview)")
         .expect("cover");
     let tuck = apply_body
-        .find("set_stack_full(true)")
-        .expect("fill column");
+        .find("set_stack_full(false)")
+        .expect("hold preview");
     assert!(
         cover < tuck,
-        "the visible pane fills the Tools remainder after covering"
+        "Split keeps half width so Preview can hold while Editor slides"
     );
     assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!apply_body.contains("set_md_view(MdViewMode::Split)"));
@@ -1381,9 +1380,9 @@ fn t53_split_editor_tucks_under_viewer() {
             .expect("apply")];
     assert!(body.contains("MdViewMode::Split"));
     assert!(body.contains("restack_covering_split(false)"));
-    assert!(body.contains("set_stack_full(true)"));
+    assert!(body.contains("set_stack_full(false)"));
     assert!(!body.contains("set_covering_split_view"));
-    assert!(!body.contains("set_stack_full(false)"));
+    assert!(!body.contains("set_stack_full(true)"));
     assert!(!body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!body.contains("MdViewMode::Editor"));
     assert!(body.contains("covering_split.set(true)"));
