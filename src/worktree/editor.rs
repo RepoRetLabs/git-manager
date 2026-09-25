@@ -2642,7 +2642,6 @@ impl EditorPane {
     }
 
     fn present_worklist_header(&self) {
-        self.menu_label.set_label(WORKLIST_HEADER);
         self.clear_pins.set_visible(true);
         self.clear_pins.set_opacity(0.0);
         self.path_menu.set_hexpand(true);
@@ -2981,9 +2980,6 @@ impl EditorPane {
         // The bar stays up with no file. Versions is the control that hides.
         self.header_row.set_visible(true);
         paint_header(&self.header, &self.menu_label, display_path);
-        if self.edited_open.get() {
-            self.menu_label.set_label(WORKLIST_HEADER);
-        }
         self.sync_undo_redo();
     }
 

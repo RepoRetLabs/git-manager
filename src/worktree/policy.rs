@@ -526,9 +526,6 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
     }
 }
 
-/// Open-state title on the Worklist button. The closed idle label keeps the shortcut.
-pub const WORKLIST_HEADER: &str = "Worklist";
-
 /// Worklist rows. Pins come first, in pin order, including a clean file.
 /// Other openable paths follow, newest worktree modification first.
 /// The same time keeps path order. `stored_pins` keeps the menu available
