@@ -1055,6 +1055,14 @@ fn worklist_pins_stay_first_after_a_commit() {
     let stored_only = edited_file_menu(&[], &[], 2, Some("dirty-new.rs"));
     assert!(stored_only.active);
     assert!(stored_only.rows.is_empty());
+    assert_eq!(worklist_shared_width(80, 200, 40, 300), 200);
+    assert_eq!(worklist_shared_width(80, 200, 40, 100), 100);
+    assert_eq!(worklist_shared_width(180, 40, 40, 100), 180);
+    assert_eq!(worklist_shared_width(80, 40, 20, 0), 100);
+    assert!(worklist_header_pin_shown(true, false, true));
+    assert!(!worklist_header_pin_shown(true, true, true));
+    assert!(!worklist_header_pin_shown(false, false, true));
+    assert!(!worklist_header_pin_shown(true, false, false));
 }
 
 #[test]
@@ -1130,6 +1138,9 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
         &EDITOR[present..EDITOR.find("fn restore_worklist_button").expect("restore")];
     assert!(!present_body.contains("set_label"));
     assert!(EDITOR.contains("file-edited-bar"));
+    assert!(EDITOR.contains("file-edited-header-pin"));
+    assert!(EDITOR.contains("fn sync_header_pin"));
+    assert!(EDITOR.contains("worklist_shared_width"));
     assert!(CSS.contains("transition: opacity 160ms ease"));
     assert!(CSS.contains(".file-edited-dropdown.file-edited-joined"));
     assert!(BIND.contains("activate_github_tab"));
@@ -1159,11 +1170,16 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("bind_menu_host"));
     assert!(BIND.contains("edited_menu_rect"));
     assert!(BIND.contains("click_closes_picker"));
-    let cap = EDITOR.find("fn sync_path_cap").expect("cap");
-    let cap_body = &EDITOR[cap..EDITOR
-        .find("pub(crate) fn cancel_autosave")
-        .expect("autosave")];
+    let cap = EDITOR.find("fn path_limit_px").expect("cap");
+    let cap_body = &EDITOR[cap..EDITOR.find("fn clear_pins_width").expect("clear")];
     assert!(cap_body.contains("covering_split"));
+    assert!(cap_body.contains("file_path_max_px"));
+    let sync_cap = EDITOR.find("fn sync_path_cap").expect("sync cap");
+    let sync_body = &EDITOR[sync_cap
+        ..EDITOR
+            .find("pub(crate) fn cancel_autosave")
+            .expect("autosave")];
+    assert!(sync_body.contains("path_limit_px"));
     assert!(EDITOR.contains("fn refresh_edited_menu"));
     assert!(EDITOR.contains("set_edited_candidates"));
     assert!(EDITOR.contains("connect_edited_file"));

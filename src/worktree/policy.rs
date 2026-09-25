@@ -570,6 +570,26 @@ pub fn edited_file_menu(
     }
 }
 
+/// One width for the open Worklist bar and the list under it.
+/// `cap` is the path's room before the header controls. `0` means uncapped.
+#[must_use]
+pub fn worklist_shared_width(button_w: i32, rows_w: i32, clear_w: i32, cap: i32) -> i32 {
+    let button_w = button_w.max(1);
+    let want = rows_w.max(button_w.saturating_add(clear_w)).max(button_w);
+    if cap > 0 {
+        want.min(cap.max(button_w)).max(1)
+    } else {
+        want
+    }
+}
+
+/// Pin beside the closed Worklist button. Only for the open file, and only
+/// while that button is showing and the list is closed.
+#[must_use]
+pub fn worklist_header_pin_shown(has_file: bool, menu_open: bool, dropdown: bool) -> bool {
+    has_file && !menu_open && dropdown
+}
+
 /// The path menu opens when two or more uncommitted files can be opened.
 #[must_use]
 pub fn edited_file_menu_active(openable: usize) -> bool {

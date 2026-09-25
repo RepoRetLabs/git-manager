@@ -135,6 +135,7 @@ pub(crate) struct EditorPane {
     edited_bar: gtk::Box,
     edited_bar_rest: Rc<Cell<i32>>,
     clear_pins: gtk::Button,
+    header_pin: gtk::Button,
     pin_popover: gtk::Popover,
     pin_menu_btn: gtk::Button,
     github_menu_btn: gtk::Button,
@@ -356,10 +357,22 @@ impl EditorPane {
             .css_classes(["flat", "file-edited-clear-pins"])
             .tooltip_text("Remove every pin from this repository")
             .build();
+        let header_pin = gtk::Button::from_icon_name("view-pin-symbolic");
+        header_pin.set_has_frame(false);
+        header_pin.set_valign(gtk::Align::Center);
+        header_pin.set_visible(false);
+        header_pin.set_tooltip_text(Some("Pin"));
+        header_pin.add_css_class("flat");
+        header_pin.add_css_class("file-edited-pin");
+        header_pin.add_css_class("file-edited-header-pin");
+        if let Some(image) = header_pin.child().and_downcast::<gtk::Image>() {
+            image.set_pixel_size(16);
+        }
         let edited_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         edited_bar.add_css_class("file-edited-bar");
         edited_bar.set_overflow(gtk::Overflow::Hidden);
         edited_bar.append(&path_menu);
+        edited_bar.append(&header_pin);
         edited_bar.append(&clear_pins);
         let pin_menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
         pin_menu.add_css_class("worklist-menu");
@@ -989,6 +1002,7 @@ impl EditorPane {
             edited_bar,
             edited_bar_rest: Rc::new(Cell::new(0)),
             clear_pins,
+            header_pin,
             pin_popover,
             pin_menu_btn,
             github_menu_btn,
@@ -1096,6 +1110,21 @@ impl EditorPane {
             #[strong]
             pane,
             move |_| pane.clear_worklist_pins()
+        ));
+        pane.header_pin.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| {
+                let Some(rel) = pane
+                    .current_rel
+                    .borrow()
+                    .as_ref()
+                    .and_then(|path| path.to_str().map(str::to_owned))
+                else {
+                    return;
+                };
+                pane.toggle_pin_rel(&rel);
+            }
         ));
         pane.pin_menu_btn.connect_clicked(clone!(
             #[strong]
@@ -2398,7 +2427,8 @@ impl EditorPane {
         self.assign_edited_scroll_content(width, target_h);
         self.edited_scroll
             .set_vscrollbar_policy(gtk::PolicyType::Never);
-        let from_w = self.edited_bar.width().max(self.path_menu.width()).max(1);
+        self.header_pin.set_visible(false);
+        let from_w = self.path_menu.width().max(1);
         self.edited_bar_rest.set(from_w);
         self.edited_bar.set_size_request(from_w, -1);
         self.present_worklist_header();
@@ -2659,6 +2689,7 @@ impl EditorPane {
         self.path_menu.remove_css_class("file-edited-open");
         self.edited_panel.remove_css_class("file-edited-joined");
         paint_header(&self.header, &self.menu_label, &self.header_path.borrow());
+        self.sync_header_pin();
     }
 
     fn play_edited_frame(
@@ -2735,19 +2766,82 @@ impl EditorPane {
         }
     }
 
-    fn edited_target_w(&self) -> i32 {
-        let button_w = self.path_menu.width().max(1);
-        let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
-        let (_, clear_nat, _, _) = self.clear_pins.measure(gtk::Orientation::Horizontal, -1);
-        let nat = rows_nat.max(button_w.saturating_add(clear_nat));
-        let header_w = self.header_row.width().max(1);
-        let x = self
-            .path_menu
+    /// Room the path may use before the mode cluster. The open bar and the
+    /// list share this cap so they stay the same width.
+    fn path_limit_px(&self) -> i32 {
+        let width = self.header_row.width();
+        if width <= 1 {
+            return 0;
+        }
+        let left = self
+            .path_slot
             .compute_bounds(&self.header_row)
             .map(|bounds| bounds.x().round() as i32)
             .unwrap_or(0);
-        let room = (header_w - x - 8).max(button_w);
-        nat.max(button_w).min(room).max(1)
+        let mut right = 0;
+        if self.md_mode_sizer.is_visible() {
+            right += self.md_mode_sizer.width().max(54);
+        }
+        if self.versions_sizer.is_visible() {
+            right += self.versions_sizer.width().max(38) + 8;
+        }
+        let viewer_half = self.md_mode.is_visible()
+            && !self.md_split_layout.stack_full()
+            && !self.covering_split.get();
+        file_path_max_px(
+            width,
+            left,
+            right,
+            viewer_half,
+            md_split_half_width(width),
+            12,
+        )
+    }
+
+    fn clear_pins_width(&self) -> i32 {
+        let hidden = !self.clear_pins.is_visible();
+        if hidden {
+            self.clear_pins.set_visible(true);
+        }
+        let (_, nat, _, _) = self.clear_pins.measure(gtk::Orientation::Horizontal, -1);
+        if hidden {
+            self.clear_pins.set_visible(false);
+        }
+        nat.max(1)
+    }
+
+    fn edited_target_w(&self) -> i32 {
+        let button_w = self.path_menu.width().max(1);
+        let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
+        worklist_shared_width(
+            button_w,
+            rows_nat,
+            self.clear_pins_width(),
+            self.path_limit_px(),
+        )
+    }
+
+    fn sync_header_pin(&self) {
+        let dropdown = self.path_stack.visible_child_name().as_deref() == Some("menu");
+        let has_file = self.current_rel.borrow().is_some();
+        let show = worklist_header_pin_shown(has_file, self.edited_open.get(), dropdown);
+        self.header_pin.set_visible(show);
+        if !show {
+            return;
+        }
+        let pinned = self
+            .current_rel
+            .borrow()
+            .as_ref()
+            .and_then(|path| path.to_str().map(str::to_owned))
+            .is_some_and(|rel| self.edited_pins.borrow().iter().any(|pin| pin == &rel));
+        if pinned {
+            self.header_pin.add_css_class("pinned");
+            self.header_pin.set_tooltip_text(Some("Unpin"));
+        } else {
+            self.header_pin.remove_css_class("pinned");
+            self.header_pin.set_tooltip_text(Some("Pin"));
+        }
     }
 
     fn worklist_row_rel(&self) -> Option<String> {
@@ -2863,6 +2957,7 @@ impl EditorPane {
         }
         self.sync_path_tooltip(menu.active);
         self.sync_path_cap();
+        self.sync_header_pin();
     }
 
     fn sync_path_tooltip(&self, menu_active: bool) {
@@ -2884,35 +2979,12 @@ impl EditorPane {
 
     /// Keep the path in the viewer half, and clear of the mode cluster.
     fn sync_path_cap(&self) {
-        let width = self.header_row.width();
-        if width <= 1 {
+        let max_px = self.path_limit_px();
+        if max_px <= 0 && self.header_row.width() <= 1 {
             return;
-        }
-        let left = self
-            .path_slot
-            .compute_bounds(&self.header_row)
-            .map(|bounds| bounds.x().round() as i32)
-            .unwrap_or(0);
-        let mut right = 0;
-        if self.md_mode_sizer.is_visible() {
-            right += self.md_mode_sizer.width().max(54);
-        }
-        if self.versions_sizer.is_visible() {
-            right += self.versions_sizer.width().max(38) + 8;
         }
         // Tools already insets the header to the visible column. Halving again
         // squeezes the path into a few characters beside the mode cluster.
-        let viewer_half = self.md_mode.is_visible()
-            && !self.md_split_layout.stack_full()
-            && !self.covering_split.get();
-        let max_px = file_path_max_px(
-            width,
-            left,
-            right,
-            viewer_half,
-            md_split_half_width(width),
-            12,
-        );
         let arrow = if self.path_stack.visible_child_name().as_deref() == Some("menu") {
             16
         } else {
@@ -2980,6 +3052,7 @@ impl EditorPane {
         // The bar stays up with no file. Versions is the control that hides.
         self.header_row.set_visible(true);
         paint_header(&self.header, &self.menu_label, display_path);
+        self.sync_header_pin();
         self.sync_undo_redo();
     }
 
