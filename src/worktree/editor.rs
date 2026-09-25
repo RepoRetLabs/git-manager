@@ -2589,8 +2589,10 @@ impl EditorPane {
         self.pin_popover.popdown();
         self.paint_edited_nav(None);
         let (x, y, width, height) = self.edited_alloc.get().unwrap_or((0, 0, 1, 1));
-        let rest = self.edited_bar_rest.get().max(1);
-        self.play_edited_frame(x, y, width.max(1), rest, height.max(1), 1, true);
+        let width = width.max(1);
+        // Height first, at the open width. Shrinking the bar while the list is
+        // still on screen opens a gap under the header.
+        self.play_edited_frame(x, y, width, width, height.max(1), 1, true);
     }
 
     /// Size the rows once, before the click, so open does not measure or resize.
@@ -2717,10 +2719,16 @@ impl EditorPane {
             if pane.edited_anim_gen.get() != gen {
                 return;
             }
-            let w = lerp_px(from_w, to_w, t);
+            let w = if close {
+                from_w.max(1)
+            } else {
+                lerp_px(from_w, to_w, t)
+            };
             let h = lerp_px(from_h, to_h, t);
             pane.show_edited_frame(x, y, w, h);
-            pane.edited_bar.set_size_request(w, -1);
+            if !close {
+                pane.edited_bar.set_size_request(w, -1);
+            }
             let fade = if close { 1.0 - t } else { t };
             pane.clear_pins.set_opacity(fade.clamp(0.0, 1.0));
         });
@@ -2751,7 +2759,7 @@ impl EditorPane {
             self.assign_edited_scroll_content(-1, -1);
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Never);
-            self.restore_worklist_button();
+            self.shrink_worklist_bar();
             if let Some(host) = self.menu_host.borrow().as_ref() {
                 host.queue_allocate();
             }
@@ -2810,6 +2818,44 @@ impl EditorPane {
         nat.max(1)
     }
 
+    /// Ease the bar back to the closed button after the list has gone.
+    fn shrink_worklist_bar(&self) {
+        self.clear_pins.set_visible(false);
+        self.clear_pins.set_opacity(0.0);
+        let from = self.edited_bar.width().max(self.edited_w.get()).max(1);
+        let to = self.edited_bar_rest.get().max(1);
+        if from == to {
+            self.restore_worklist_button();
+            return;
+        }
+        if let Some(anim) = self.edited_anim.borrow_mut().take() {
+            anim.pause();
+        }
+        self.edited_anim_gen
+            .set(self.edited_anim_gen.get().saturating_add(1));
+        let gen = self.edited_anim_gen.get();
+        let pane = self.clone();
+        let target = adw::CallbackAnimationTarget::new(move |t| {
+            if pane.edited_anim_gen.get() != gen {
+                return;
+            }
+            pane.edited_bar.set_size_request(lerp_px(from, to, t), -1);
+        });
+        let anim =
+            adw::TimedAnimation::new(&self.edited_bar, 0.0, 1.0, FILE_EDITED_MENU_MS, target);
+        anim.set_easing(adw::Easing::EaseOutCubic);
+        let pane = self.clone();
+        anim.connect_done(move |_| {
+            if pane.edited_anim_gen.get() != gen {
+                return;
+            }
+            pane.edited_anim.borrow_mut().take();
+            pane.restore_worklist_button();
+        });
+        *self.edited_anim.borrow_mut() = Some(anim.clone());
+        anim.play();
+    }
+
     fn edited_target_w(&self) -> i32 {
         let button_w = self.path_menu.width().max(1);
         let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
@@ -2824,7 +2870,8 @@ impl EditorPane {
     fn sync_header_pin(&self) {
         let dropdown = self.path_stack.visible_child_name().as_deref() == Some("menu");
         let has_file = self.current_rel.borrow().is_some();
-        let show = worklist_header_pin_shown(has_file, self.edited_open.get(), dropdown);
+        let menu_open = self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open");
+        let show = worklist_header_pin_shown(has_file, menu_open, dropdown);
         self.header_pin.set_visible(show);
         if !show {
             return;

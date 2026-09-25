@@ -22,6 +22,29 @@ use crate::pane::{self, ToolsPaneMode};
 use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
 
+/// Close Worklist when the chord is a live accelerator for a navigation action.
+fn worklist_nav_key(
+    window: &adw::ApplicationWindow,
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> bool {
+    let Some(app) = window.application() else {
+        return false;
+    };
+    let state = mods
+        & (gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK);
+    editor::worklist_nav_actions().iter().any(|action| {
+        editor::worklist_closes_on_action(action)
+            && app.accels_for_action(action).iter().any(|accel| {
+                gtk::accelerator_parse(accel)
+                    .is_some_and(|(parsed, parsed_mods)| parsed == key && parsed_mods == state)
+            })
+    })
+}
+
 pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.toggle_tools.connect_activate(clone!(
         #[strong]
@@ -707,6 +730,8 @@ pub(crate) fn wire_window(
     picker_keys.connect_key_pressed(clone!(
         #[strong]
         reload,
+        #[strong]
+        window,
         move |_, key, _, mods| {
             if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
                 picker_debug(|| "escape closes picker".to_string());
@@ -738,6 +763,9 @@ pub(crate) fn wire_window(
                             editor::EditedMenuNav::Unpin => reload.editor.unpin_worklist_target(),
                         }
                         return glib::Propagation::Stop;
+                    }
+                    if worklist_nav_key(&window, key, mods) {
+                        reload.editor.dismiss_edited_menu();
                     }
                 }
                 return glib::Propagation::Proceed;

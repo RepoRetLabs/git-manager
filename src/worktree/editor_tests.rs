@@ -1063,6 +1063,15 @@ fn worklist_pins_stay_first_after_a_commit() {
     assert!(!worklist_header_pin_shown(true, true, true));
     assert!(!worklist_header_pin_shown(false, false, true));
     assert!(!worklist_header_pin_shown(true, false, false));
+    assert!(worklist_closes_on_action("win.show-github-tab"));
+    assert!(worklist_closes_on_action("win.show-history-tab"));
+    assert!(worklist_closes_on_action("win.open-repository-list"));
+    assert!(worklist_closes_on_action("win.github-catalog"));
+    assert!(worklist_closes_on_action("win.show-files-tab"));
+    assert!(!worklist_closes_on_action("win.edited-files"));
+    assert!(!worklist_closes_on_action("win.worklist-pin"));
+    assert!(!worklist_closes_on_action("win.save-file"));
+    assert!(worklist_nav_actions().contains(&"win.show-github-tab"));
 }
 
 #[test]
@@ -1143,6 +1152,10 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("worklist_shared_width"));
     assert!(CSS.contains("transition: opacity 160ms ease"));
     assert!(CSS.contains(".file-edited-dropdown.file-edited-joined"));
+    assert!(CSS.contains("border-radius: 12px 12px 0 0"));
+    assert!(EDITOR.contains("fn shrink_worklist_bar"));
+    assert!(BIND.contains("accels_for_action"));
+    assert!(BIND.contains("worklist_nav_actions"));
     assert!(BIND.contains("activate_github_tab"));
     assert!(EDITOR.contains("view-pin-symbolic"));
     assert!(EDITOR.contains("fn toggle_worklist_pin"));

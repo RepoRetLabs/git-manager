@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The open **Worklist** header uses the same 12px corners on top as the list uses on the bottom. Closing drops the list first, then eases the button back, so the header does not leave a gap. Navigation chords close the list. Those chords are the live shortcuts for switching tabs, Open Repository, the GitHub catalog, and the other navigation actions.
 - The open **Worklist** header and the list under it use one width, the room the path has before the other header controls. With a file open and the list closed, a pin to the right of that button pins the open file.
 - An open **Worklist** keeps **Worklist (Ctrl+B)** on the button when no file is selected. When a file is selected, that button keeps the file path.
 - Opening **Worklist** widens the same button into the header over 220ms. **Clear all Pins** sits on the right of that bar, and the file rows grow down from it. The pin on a row fades in on hover and turns accent when pinned. Right-click is **Pin** or **Unpin**, and **Go to GitHub to Commit**.

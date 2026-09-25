@@ -590,6 +590,38 @@ pub fn worklist_header_pin_shown(has_file: bool, menu_open: bool, dropdown: bool
     has_file && !menu_open && dropdown
 }
 
+/// Actions that leave the Files view or open another overlay.
+/// Live accelerators for these names close Worklist. `win.edited-files` is not
+/// one of them: that chord toggles the list.
+#[must_use]
+pub fn worklist_nav_actions() -> &'static [&'static str] {
+    &[
+        "win.show-files-tab",
+        "win.show-github-tab",
+        "win.show-history-tab",
+        "win.open-repository-list",
+        "win.github-catalog",
+        "win.show-github-account",
+        "win.filter-files",
+        "win.toggle-history",
+        "win.toggle-tools",
+        "win.new-tools-tab",
+        "win.cycle-tools-session",
+        "win.show-primary-menu",
+        "win.show-help-overlay",
+        "win.preferences",
+        "win.toggle-fullscreen",
+        "app.about",
+        "app.quit",
+    ]
+}
+
+/// True when `action` is a navigation chord that should close Worklist.
+#[must_use]
+pub fn worklist_closes_on_action(action: &str) -> bool {
+    worklist_nav_actions().contains(&action)
+}
+
 /// The path menu opens when two or more uncommitted files can be opened.
 #[must_use]
 pub fn edited_file_menu_active(openable: usize) -> bool {
