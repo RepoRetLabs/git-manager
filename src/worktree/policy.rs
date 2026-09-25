@@ -679,7 +679,8 @@ pub fn versions_copy_icon() -> &'static str {
     "application-exit-symbolic"
 }
 
-/// Framed Versions **Close** (same control style as After **Open**).
+/// Framed Versions **Close**. Same control style as After **Open**, and it
+/// takes that slot on the right of After while Versions is open.
 #[must_use]
 pub fn versions_close_label() -> &'static str {
     "Close"

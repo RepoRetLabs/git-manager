@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files **Versions** puts framed **Close** on the right of After, where **Open** sits. **Open** stays hidden while Versions is open. Commit message and Copy stay on the right of Before.
 - Files preview and editor toolbar buttons share one hover. The fill eases lighter, a press goes further, and Index, Versions, and the active view mode stay filled while on. A disabled button does not brighten.
 - Markdown Split Preview fills its half of the file view. The measure no longer tightens that pane into a narrow centered column.
 - Opening or closing Tools reflows wrapped lines with the column. Preview and the editor keep wrap while the pane moves, instead of holding the old line breaks until it stops.

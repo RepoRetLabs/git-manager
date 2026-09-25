@@ -303,9 +303,6 @@ impl PreviewPane {
     }
 
     pub(crate) fn refresh_open_button(&self) {
-        if self.stash_compare.get() {
-            self.open_button.set_visible(false);
-        }
         let ok = match (
             self.opened_repo.borrow().as_ref(),
             self.current_path.borrow().as_deref(),
@@ -314,6 +311,9 @@ impl PreviewPane {
             _ => false,
         };
         self.open_button.set_sensitive(ok);
+        if self.stash_compare.get() || self.time_machine.get() {
+            self.open_button.set_visible(false);
+        }
     }
 
     pub(crate) fn reset_diff_titles(&self) {
@@ -326,6 +326,7 @@ impl PreviewPane {
         self.after_title.set_label("After");
         self.sync_change_only_check();
         self.change_only.set_visible(true);
+        self.open_button.set_visible(true);
         self.clear_stash_compare_chrome();
     }
 
@@ -434,6 +435,7 @@ impl PreviewPane {
         self.version_prev.set_sensitive(index + 1 < count);
         self.version_next.set_sensitive(index > 0);
         self.version_bar.set_visible(count > 0);
+        self.open_button.set_visible(false);
         self.version_drop_syncing.set(true);
         if (index as u32) != self.version_dropdown.selected() {
             self.version_dropdown.set_selected(index as u32);
@@ -729,9 +731,13 @@ pub(crate) fn build_preview_pane(
     version_actions.set_visible(false);
     version_actions.append(&version_message);
     version_actions.append(&version_restore);
-    version_actions.append(&version_close);
+    version_close.set_visible(false);
     version_bar
         .bind_property("visible", &version_actions, "visible")
+        .sync_create()
+        .build();
+    version_bar
+        .bind_property("visible", &version_close, "visible")
         .sync_create()
         .build();
     let change_only_icon = gtk::Image::from_icon_name(editor::line_change_only_check_icon());
@@ -789,6 +795,7 @@ pub(crate) fn build_preview_pane(
     after_trailing.append(&unstash_only);
     after_trailing.append(&keep_latest);
     after_trailing.append(&open_button);
+    after_trailing.append(&version_close);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
         &before_scroll,

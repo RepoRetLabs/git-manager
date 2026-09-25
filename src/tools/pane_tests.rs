@@ -1681,8 +1681,16 @@ fn files_tab_versions_lists_path_commits() {
     assert!(!WINDOW.contains("version_bar.append(&version_message)"));
     assert!(!WINDOW.contains("version_bar.append(&version_restore)"));
     assert!(!WINDOW.contains("version_bar.append(&version_close)"));
+    assert!(!WINDOW.contains("version_actions.append(&version_close)"));
+    assert!(WINDOW.contains("after_trailing.append(&version_close)"));
+    assert!(WINDOW.contains("bind_property(\"visible\", &version_close, \"visible\")"));
     assert!(WINDOW.contains("header_text_buttons.add_widget(&open_button)"));
     assert!(WINDOW.contains("header_text_buttons.add_widget(&version_close)"));
+    let machine = WINDOW
+        .find("pub(crate) fn set_time_machine_chrome")
+        .expect("set_time_machine_chrome");
+    let machine_body = &WINDOW[machine..machine + 1400];
+    assert!(machine_body.contains("open_button.set_visible(false)"));
     assert!(WINDOW.contains("fn close_file_versions"));
     assert!(WINDOW.contains("versions_stays_open"));
     assert!(WINDOW.contains("load_commit_preview"));
