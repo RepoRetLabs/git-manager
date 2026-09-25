@@ -1240,6 +1240,13 @@ fn t85_markdown_open_with_tools_keeps_split_shows_preview() {
         cover < tuck,
         "Split keeps half width so Preview can hold while Editor slides"
     );
+    let column = apply_body
+        .find("sync_tools_column()")
+        .expect("restore full host");
+    assert!(
+        tuck < column,
+        "held Split restores the full host after the empty page inset the column"
+    );
     assert!(!apply_body.contains("set_md_view(MdViewMode::Preview)"));
     assert!(!apply_body.contains("set_md_view(MdViewMode::Split)"));
     let present = WINDOW

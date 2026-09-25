@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening a markdown file while Tools is already open shows Preview, Editor, or held Split beside the pane. Held Split no longer leaves a blank column between Preview and Tools.
 - With Tools open, switching repositories no longer centers **Select a file** under the pane. That empty page sits in the column beside Tools.
 - Opening a different file starts at line 1. A short source file opened after a long one no longer stays on its last line when the previous scroll is still coasting.
 - Closing Tools on a markdown Split holds Preview in place and slides the Editor out from behind it. Preview no longer grows with the pane.

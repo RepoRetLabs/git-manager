@@ -3209,6 +3209,9 @@ impl EditorPane {
             // Half geometry: Preview holds, Editor slides with Tools.
             self.md_split_layout.set_stack_full(false);
             self.pin_split_tuck();
+            // The empty page insets the column. Split needs the full host again
+            // or Preview sits in half of that column with a gap before Tools.
+            self.sync_tools_column();
             self.sync_md_view_buttons();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
@@ -3220,6 +3223,7 @@ impl EditorPane {
             self.md_split_layout
                 .set_stack_full(mode != MdViewMode::Split);
             self.pin_split_tuck();
+            self.sync_tools_column();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
             return;
@@ -3469,8 +3473,8 @@ impl EditorPane {
     }
 
     /// Markdown open while Tools is showing, including a Preview link and a
-    /// session switch. Uses the remembered mode. The file column is the space
-    /// beside Tools; the visible pane fills that column.
+    /// session switch. Uses the remembered mode. Preview and Editor fill the
+    /// column beside Tools. Split restores the full host so Preview meets the pane.
     pub(crate) fn apply_markdown_tools_preview(&self) {
         if !self.md_mode.is_visible() || !md_open_covers_as_preview(self.tools_overlay.get()) {
             return;
@@ -3483,11 +3487,15 @@ impl EditorPane {
             self.set_covering_split_view(MdViewMode::Preview);
             self.md_split_layout.set_stack_full(false);
             self.pin_split_tuck();
+            // Tools is already open, so the column may still be inset from the
+            // empty page. Restore the full host so Preview meets the pane.
+            self.sync_tools_column();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
             return;
         }
         self.set_md_view(mode);
+        self.sync_tools_column();
     }
 
     /// After Tools opens or a session switch, paint the remembered markdown mode.
