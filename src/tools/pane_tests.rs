@@ -271,7 +271,7 @@ fn t2_tools_content_slide_live_all_pages() {
     assert!(tools_content_slide_live(ToolsContentKind::GitHub));
     assert!(tools_content_slide_live(ToolsContentKind::Wizard));
     assert!(tools_content_slide_live(ToolsContentKind::PreviewDiff));
-    assert!(tools_slide_holds_editor_wrap());
+    assert!(!tools_slide_holds_editor_wrap());
     assert!(tools_slide_progress_is_rest(0.0));
     assert!(tools_slide_progress_is_rest(1.0));
     assert!(tools_slide_progress_is_rest(2.0));

@@ -793,11 +793,12 @@ impl EditorPane {
         md_box.add_css_class("repo-md");
         md_box.set_hexpand(true);
         md_box.set_valign(gtk::Align::Start);
-        // 46rem at the document 11pt default.
+        // The measure follows the column. A fixed 46rem cap stayed put while
+        // Tools changed the width, so Preview did not reflow with the pane.
         let md_clamp = adw::Clamp::builder()
-            .maximum_size(506)
-            .tightening_threshold(506)
-            .unit(adw::LengthUnit::Pt)
+            .maximum_size(1)
+            .tightening_threshold(1)
+            .unit(adw::LengthUnit::Px)
             .hexpand(true)
             .child(&md_box)
             .build();
@@ -809,6 +810,7 @@ impl EditorPane {
             .vexpand(true)
             .child(&md_clamp)
             .build();
+        follow_column_width(&md_scroll, &md_clamp);
         editor_disable_scroll_to_focus(&md_scroll);
         scroll.add_css_class("md-split-editor");
         md_scroll.add_css_class("md-split-preview");
@@ -1812,22 +1814,11 @@ impl EditorPane {
         });
     }
 
-    /// Freeze wrap while the Tools overlay insets the editor (avoids per-frame reflow).
-    /// Split tuck never freezes wrap: the Editor translates at a fixed half-width.
-    /// Markdown Editor-only also keeps wrap for the whole inset (no WordChar → None flash).
-    pub(crate) fn freeze_wrap_for_slide(&self, freeze: bool) {
-        if self.covering_split.get() {
-            return;
-        }
-        if self.md_mode.is_visible() && self.md_view.get() == MdViewMode::Editor {
-            return;
-        }
-        self.slide_wrap_frozen.set(freeze);
-        if freeze {
-            apply_wrap(&self.view, false);
-        } else {
-            apply_wrap(&self.view, self.wrap_text.get());
-        }
+    /// Tools open and close change the column width. Keep the user's wrap so
+    /// lines reflow with the pane, in the editor and while viewing a file.
+    pub(crate) fn freeze_wrap_for_slide(&self, _freeze: bool) {
+        self.slide_wrap_frozen.set(false);
+        apply_wrap(&self.view, self.wrap_text.get());
     }
 
     #[must_use]
@@ -4160,6 +4151,19 @@ fn bind_display(
             }
         ),
     );
+}
+
+/// Preview prose uses the scrolled column width, so Tools open/close reflows it.
+fn follow_column_width(scroll: &gtk::ScrolledWindow, clamp: &adw::Clamp) {
+    let clamp = clamp.clone();
+    scroll.connect_notify_local(Some("width"), move |scroll, _| {
+        let width = scroll.width();
+        if width <= 1 || clamp.maximum_size() == width {
+            return;
+        }
+        clamp.set_maximum_size(width);
+        clamp.set_tightening_threshold(width);
+    });
 }
 
 fn apply_wrap(view: &sourceview5::View, wrap: bool) {

@@ -316,10 +316,11 @@ pub fn tools_content_slide_live(kind: ToolsContentKind) -> bool {
     )
 }
 
-/// SourceView wrap is frozen while the editor clip insets with the spring.
+/// The Tools spring changes the column width. Wrap stays on so lines reflow
+/// with that width instead of waiting until the pane stops.
 #[must_use]
 pub fn tools_slide_holds_editor_wrap() -> bool {
-    true
+    false
 }
 
 /// Cover (half ↔ full) uses the same spring as open/close.

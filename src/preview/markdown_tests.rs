@@ -666,8 +666,10 @@ fn t44_prose_block_type_matches_document() {
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("adw::Clamp"));
-    assert!(EDITOR.contains("maximum_size(506)"));
-    assert!(EDITOR.contains("LengthUnit::Pt"));
+    assert!(EDITOR.contains("fn follow_column_width"));
+    assert!(EDITOR.contains("set_maximum_size(width)"));
+    assert!(EDITOR.contains("LengthUnit::Px"));
+    assert!(!EDITOR.contains("maximum_size(506)"));
     assert!(EDITOR.contains("repo-md-list"));
     assert!(EDITOR.contains("repo-md-hr"));
     assert!(EDITOR.contains("repo-md-p"));
@@ -1425,8 +1427,8 @@ fn t54_split_tuck_keeps_wrap_always() {
         .find("pub(crate) fn freeze_wrap_for_slide")
         .expect("freeze");
     let freeze_body = &EDITOR[freeze..EDITOR.find("pub(crate) fn shows").expect("shows")];
-    assert!(freeze_body.contains("covering_split.get()"));
-    assert!(freeze_body.contains("return"));
+    assert!(freeze_body.contains("self.wrap_text.get()"));
+    assert!(!freeze_body.contains("apply_wrap(&self.view, false)"));
     assert!(!EDITOR.contains("fn set_tucked_editor_idle"));
     let overlay = EDITOR
         .find("pub(crate) fn on_tools_overlay")
@@ -1446,7 +1448,7 @@ fn t54_split_tuck_keeps_wrap_always() {
 }
 
 #[test]
-fn t56_editor_only_keeps_wrap_during_tools_slide() {
+fn t56_tools_slide_keeps_wrap_for_every_file() {
     const EDITOR: &str = concat!(
         include_str!("../worktree/editor.rs"),
         include_str!("../worktree/md_preview.rs"),
@@ -1457,10 +1459,9 @@ fn t56_editor_only_keeps_wrap_during_tools_slide() {
         .find("pub(crate) fn freeze_wrap_for_slide")
         .expect("freeze");
     let freeze_body = &EDITOR[freeze..EDITOR.find("pub(crate) fn shows").expect("shows")];
-    assert!(freeze_body.contains("covering_split.get()"));
-    assert!(freeze_body.contains("md_mode.is_visible()"));
-    assert!(freeze_body.contains("MdViewMode::Editor"));
-    assert!(freeze_body.contains("return"));
+    assert!(freeze_body.contains("self.wrap_text.get()"));
+    assert!(!freeze_body.contains("MdViewMode::Editor"));
+    assert!(!freeze_body.contains("apply_wrap(&self.view, false)"));
     assert!(!EDITOR.contains("fn set_tucked_editor_idle"));
 }
 
@@ -2858,8 +2859,12 @@ fn t23_markdown_preview_constrains_width() {
     let start = EDITOR
         .find("md_box.add_css_class(\"repo-md\")")
         .expect("repo-md");
-    let body = &EDITOR[start..start + 500];
+    let body = &EDITOR[start
+        ..EDITOR
+            .find("editor_disable_scroll_to_focus")
+            .expect("scroll")];
     assert!(body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
+    assert!(body.contains("follow_column_width"));
     assert!(!body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
 }
 

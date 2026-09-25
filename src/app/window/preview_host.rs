@@ -273,8 +273,9 @@ impl PreviewPane {
             self.apply_preview_slide(to);
             return;
         }
-        debug_assert!(pane::tools_slide_holds_editor_wrap());
-        self.hold_slide_wrap(true);
+        if pane::tools_slide_holds_editor_wrap() {
+            self.hold_slide_wrap(true);
+        }
         let preview = self.clone();
         let target = adw::CallbackAnimationTarget::new(clone!(
             #[strong]
@@ -292,7 +293,9 @@ impl PreviewPane {
                 }
                 preview.slide_anim.borrow_mut().take();
                 preview.apply_preview_slide(to);
-                preview.hold_slide_wrap(false);
+                if pane::tools_slide_holds_editor_wrap() {
+                    preview.hold_slide_wrap(false);
+                }
             }
         ));
         *self.slide_anim.borrow_mut() = Some(anim.clone());
