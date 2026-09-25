@@ -28,6 +28,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Versions **Copy** asks **Copy to current file?** The note names the commit and points to the GitHub tab. Enter confirms **Copy**. Escape cancels.
 - Versions **Commit message** gives Enter to **History**. Opening that commit places its top on the bottom edge of the tabs.
 - Versions **Commit message** has a close button at the top right. **History** on that card opens the commit and keeps the list scrolled there.
 - Versions **Commit message** opens without selecting the message text. **History** on the right of the short id and author switches to the History tab and opens that commit.

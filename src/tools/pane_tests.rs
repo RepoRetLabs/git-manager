@@ -1807,7 +1807,8 @@ fn files_tab_restore_version_is_confirmed() {
         .expect("confirm_restore_file_version");
     let dialog = &WINDOW[confirm..confirm + 1800];
     assert!(dialog.contains("if response != \"copy\""));
-    assert!(dialog.contains("set_default_response(Some(\"cancel\"))"));
+    assert!(dialog.contains("set_default_response(Some(\"copy\"))"));
+    assert!(dialog.contains("set_close_response(\"cancel\")"));
     assert!(dialog.contains("apply_restore_file_version"));
     assert!(!dialog.contains("request_leave_editor"));
     assert!(!dialog.contains("commit_index"));

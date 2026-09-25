@@ -1992,20 +1992,18 @@ pub(crate) fn leave_file_versions(reload: &HistoryReload) {
 
 #[must_use]
 pub(crate) fn restore_file_version_heading() -> &'static str {
-    "Copy into the current file?"
+    "Copy to current file?"
 }
 
 #[must_use]
 pub(crate) fn restore_file_version_body(short_id: Option<&str>) -> String {
-    let mut body = String::new();
-    if let Some(short_id) = short_id.filter(|id| !id.is_empty()) {
-        body.push_str(short_id);
-        body.push_str("\n\n");
-    }
-    body.push_str(
-        "This pastes the selected version over the current file. GitHub will list it as a change to commit. It is not a new commit.",
-    );
-    body
+    let version = match short_id.filter(|id| !id.is_empty()) {
+        Some(id) => format!("The selected version (commit {id})"),
+        None => "The selected version".to_string(),
+    };
+    format!(
+        "{version} will be copied into the existing file. Go to the GitHub tab to commit changes."
+    )
 }
 
 pub(crate) fn confirm_restore_file_version(
@@ -2027,7 +2025,7 @@ pub(crate) fn confirm_restore_file_version(
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("copy", "Copy");
     dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
+    dialog.set_default_response(Some("copy"));
     dialog.set_close_response("cancel");
     dialog.connect_response(
         None,
@@ -2970,22 +2968,17 @@ mod open_in_files_tests {
 
     #[test]
     fn restore_file_version_copy() {
-        assert_eq!(
-            restore_file_version_heading(),
-            "Copy into the current file?"
-        );
+        assert_eq!(restore_file_version_heading(), "Copy to current file?");
         let named = restore_file_version_body(Some("abc1234"));
-        assert!(named.contains("abc1234"));
-        assert!(named.contains("pastes the selected version"));
-        assert!(named.contains("current file"));
-        assert!(named.contains("GitHub will list it"));
-        assert!(named.contains("not a new commit"));
-        assert!(!named.contains("index"));
-        assert!(!named.contains("Restore this version"));
+        assert_eq!(
+            named,
+            "The selected version (commit abc1234) will be copied into the existing file. Go to the GitHub tab to commit changes."
+        );
         let generic = restore_file_version_body(None);
-        assert!(!generic.contains("abc1234"));
-        assert!(generic.contains("current file"));
-        assert!(!generic.contains("index"));
+        assert_eq!(
+            generic,
+            "The selected version will be copied into the existing file. Go to the GitHub tab to commit changes."
+        );
         assert_eq!(restore_file_version_body(Some("")), generic);
     }
 }
