@@ -239,7 +239,8 @@ impl EditorPane {
             .editable(true)
             .cursor_visible(true)
             .monospace(true)
-            .show_line_numbers(true)
+            .show_line_numbers(false)
+            .highlight_current_line(false)
             .wrap_mode(gtk::WrapMode::WordChar)
             .enable_snippets(false)
             .left_margin(8)
@@ -4119,7 +4120,11 @@ fn bind_display(
         .map(|settings| settings.boolean(KEY_WRAP_TEXT))
         .unwrap_or(true);
     wrap_text.set(wrap);
-    view.set_show_line_numbers(show_numbers);
+    // Same gutter as Versions. The built-in line renderer is a different
+    // width, so the source reflowed when Versions opened.
+    let numbers = crate::line_gutter::install(view);
+    view.set_show_line_numbers(false);
+    numbers.set_visible(show_numbers);
     apply_wrap(view, wrap);
     let Some(settings) = settings.cloned() else {
         return;
@@ -4127,10 +4132,10 @@ fn bind_display(
     settings.connect_changed(
         Some(KEY_SHOW_LINE_NUMBERS),
         clone!(
-            #[weak]
-            view,
+            #[strong]
+            numbers,
             move |settings, _| {
-                view.set_show_line_numbers(settings.boolean(KEY_SHOW_LINE_NUMBERS));
+                numbers.set_visible(settings.boolean(KEY_SHOW_LINE_NUMBERS));
             }
         ),
     );

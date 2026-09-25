@@ -92,14 +92,16 @@ impl PreviewDiffView {
             .property("editable", false)
             .property("monospace", true)
             .property("show-line-numbers", false)
+            .property("highlight-current-line", false)
             .property("wrap-mode", gtk::WrapMode::WordChar)
-            .property("cursor-visible", true)
+            .property("cursor-visible", false)
             .property("enable-snippets", false)
             .property("left-margin", 8)
             .property("right-margin", 8)
             .property("top-margin", 8)
             .property("bottom-margin", 8)
             .build();
+        view.add_css_class("repo-editor");
         let renderer = crate::line_gutter::install(view.upcast_ref());
         view.imp().line_numbers.replace(Some(renderer));
         view

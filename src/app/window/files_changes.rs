@@ -16,6 +16,8 @@ use gtk::prelude::{
 };
 
 use super::*;
+use sourceview5::prelude::ViewExt;
+
 use crate::chrome;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
@@ -888,13 +890,18 @@ pub(crate) fn conflict_source_view(
     view.set_editable(editable);
     view.set_cursor_visible(editable);
     view.set_monospace(true);
+    view.set_show_line_numbers(false);
+    view.set_highlight_current_line(false);
     view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_pixels_inside_wrap(8);
     view.set_hexpand(true);
     view.set_vexpand(true);
     view.set_top_margin(8);
     view.set_bottom_margin(8);
     view.set_left_margin(8);
     view.set_right_margin(8);
+    view.add_css_class("repo-editor");
+    crate::line_gutter::install(&view);
     view
 }
 

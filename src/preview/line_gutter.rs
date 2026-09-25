@@ -91,9 +91,10 @@ mod imp {
             let layout = renderer.create_pango_layout(Some(&text));
             let (tw, th) = layout.pixel_size();
             let (x, y) = renderer.align_cell(line, tw as f32, th as f32);
+            let color = line_number_rgba(&view);
             snapshot.save();
             snapshot.translate(&gtk::graphene::Point::new(x, y));
-            snapshot.append_layout(&layout, &renderer.color());
+            snapshot.append_layout(&layout, &color);
             snapshot.restore();
         }
     }
@@ -109,6 +110,26 @@ impl VisibleLineNumbers {
     pub fn new() -> Self {
         glib::Object::new()
     }
+}
+
+/// Scheme `line-numbers` ink, so the Files editor and Versions share one gutter.
+fn line_number_rgba(view: &sourceview5::View) -> gtk::gdk::RGBA {
+    if let Ok(buffer) = view.buffer().downcast::<sourceview5::Buffer>() {
+        if let Some(scheme) = buffer.style_scheme() {
+            if let Some(style) = scheme.style("line-numbers") {
+                if style.is_foreground_set() {
+                    if let Some(spec) = style.foreground() {
+                        if let Ok(rgba) = gtk::gdk::RGBA::parse(spec.as_str()) {
+                            return rgba;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut color = view.color();
+    color.set_alpha(0.55);
+    color
 }
 
 /// Remove the built-in line renderer (`GutterRendererLines` is-a Text) and use ours.
