@@ -540,7 +540,10 @@ pub(crate) fn handle_sidebar_key(
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
 ) -> glib::Propagation {
-    if reload.picker_open.get() || reload.editor.edited_menu_is_open() {
+    if reload.picker_open.get()
+        || reload.editor.edited_menu_is_open()
+        || reload.preview.version_menu.is_open()
+    {
         return glib::Propagation::Proceed;
     }
     let focus = gtk::prelude::RootExt::focus(window);

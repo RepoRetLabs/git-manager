@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.261"
+version: "0.1.262"
 status: current
 audience:
   - developers
@@ -155,6 +155,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.262 | Up and Down move the Versions commit list after Ctrl+B. The file tree does not take those keys (2026-09-24) |
 | 0.1.261 | The Versions commit list opens like Recent Edits. Ctrl+B opens that list while Versions is open (2026-09-24) |
 | 0.1.260 | Ctrl+Shift+V toggles Versions. While the Tools terminal is focused, that chord still pastes (2026-09-24) |
 | 0.1.259 | Versions uses the markdown Split half. The divider stays on Before, so Current does not jump 1px (2026-09-24) |

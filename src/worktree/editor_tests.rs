@@ -1050,6 +1050,14 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("EditedMenuNav::Close"));
     const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
     assert!(SIDEBAR.contains("edited_menu_is_open"));
+    let sidebar_key = SIDEBAR
+        .find("fn handle_sidebar_key")
+        .expect("handle_sidebar_key");
+    let sidebar_key_body = &SIDEBAR[sidebar_key..sidebar_key + 500];
+    assert!(
+        sidebar_key_body.contains("version_menu.is_open()"),
+        "arrow keys must reach the Versions list, not the file tree"
+    );
     assert!(CSS.contains("button.flat.file-edited-row.edited-nav-current"));
     assert!(EDITOR.contains("fn edited_row_span"));
     assert!(EDITOR.contains(".vexpand(true)"));
