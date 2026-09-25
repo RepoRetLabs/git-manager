@@ -2311,6 +2311,23 @@ impl EditorPane {
         self.toggle_pin_rel(&rel);
     }
 
+    /// True when `rel` is stored in this worktree's pin list.
+    #[must_use]
+    pub(crate) fn worklist_has_pin(&self, rel: &Path) -> bool {
+        let Some(text) = rel.to_str() else {
+            return false;
+        };
+        self.edited_pins.borrow().iter().any(|pin| pin == text)
+    }
+
+    /// Pin or unpin one worktree file. Used by the Files tree menu.
+    pub(crate) fn toggle_worklist_pin_path(&self, rel: &Path) {
+        let Some(text) = rel.to_str() else {
+            return;
+        };
+        self.toggle_pin_rel(text);
+    }
+
     /// Delete while Worklist is open. Unpins the hovered or highlighted row.
     pub(crate) fn unpin_worklist_target(&self) {
         if !self.edited_open.get() {

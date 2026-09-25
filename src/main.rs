@@ -99,7 +99,7 @@ fn on_startup(app: &adw::Application) {
     app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
     app.set_accels_for_action("win.toggle-index", &["<Control>i"]);
     app.set_accels_for_action("win.edited-files", &["<Control>b"]);
-    app.set_accels_for_action("win.worklist-pin", &["<Control><Shift>period"]);
+    app.set_accels_for_action("win.worklist-pin", editor::worklist_pin_accels());
     app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
     app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
     app.set_accels_for_action("win.find", &["<Control>f"]);

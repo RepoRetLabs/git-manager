@@ -741,7 +741,8 @@ pub(crate) fn show_tree_context(
         }
     }
     sync_tree_paste_enabled(reload);
-    let model = tree_menu_model(target);
+    let pinned = rel.is_some_and(|path| !is_dir && reload.editor.worklist_has_pin(path));
+    let model = tree_menu_model(target, pinned);
     let popover = &reload.changes.tree_menu;
     let click = parent.upcast_ref::<gtk::Widget>();
     let host = tree_menu_host_widget(click);

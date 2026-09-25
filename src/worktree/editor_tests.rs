@@ -1072,6 +1072,12 @@ fn worklist_pins_stay_first_after_a_commit() {
     assert!(!worklist_closes_on_action("win.worklist-pin"));
     assert!(!worklist_closes_on_action("win.save-file"));
     assert!(worklist_nav_actions().contains(&"win.show-github-tab"));
+    assert!(worklist_pin_chord(true, false, true, true, false, false));
+    assert!(worklist_pin_chord(false, true, true, true, false, false));
+    assert!(!worklist_pin_chord(true, false, true, false, false, false));
+    assert!(!worklist_pin_chord(true, false, true, true, true, false));
+    assert_eq!(tree_pin_menu_label(false), "Pin to Worklist");
+    assert_eq!(tree_pin_menu_label(true), "Unpin from Worklist");
 }
 
 #[test]
@@ -1125,7 +1131,9 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(include_str!("../app/chrome.rs").contains("Pin file"));
     assert!(!include_str!("../app/chrome.rs").contains("Recent Edits"));
     assert!(include_str!("../main.rs").contains("win.worklist-pin"));
-    assert!(include_str!("../main.rs").contains("<Control><Shift>period"));
+    assert!(include_str!("../main.rs").contains("worklist_pin_accels"));
+    assert!(POLICY.contains("<Control><Shift>period"));
+    assert!(POLICY.contains("<Control><Shift>greater"));
     assert!(EDITOR.contains("fn edited_menu_move"));
     assert!(EDITOR.contains("fn edited_menu_activate"));
     assert!(EDITOR.contains("edited-nav-current"));

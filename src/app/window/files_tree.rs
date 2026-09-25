@@ -337,6 +337,7 @@ pub(crate) fn wire_tree_context_menu(reload: &HistoryReload) {
     sync_tree_paste_enabled(reload);
     add("delete", workdir::TreeMenuItem::Delete);
     add("versions", workdir::TreeMenuItem::Versions);
+    add("pin-worklist", workdir::TreeMenuItem::PinWorklist);
     add("properties", workdir::TreeMenuItem::Properties);
     add("expand-all", workdir::TreeMenuItem::ExpandAll);
     add("collapse-all", workdir::TreeMenuItem::CollapseAll);
@@ -420,10 +421,21 @@ pub(crate) fn handle_tree_menu(reload: &HistoryReload, item: workdir::TreeMenuIt
         workdir::TreeMenuAction::Rename => prompt_tree_rename(reload),
         workdir::TreeMenuAction::Delete => confirm_tree_delete(reload),
         workdir::TreeMenuAction::Versions => open_tree_file_versions(reload),
+        workdir::TreeMenuAction::PinWorklist => pin_tree_file_to_worklist(reload),
         workdir::TreeMenuAction::Properties => show_tree_properties(reload),
         workdir::TreeMenuAction::ExpandAll => tree_expand_all(reload),
         workdir::TreeMenuAction::CollapseAll => tree_collapse_all(reload),
     }
+}
+
+fn pin_tree_file_to_worklist(reload: &HistoryReload) {
+    let Some(rel) = current_tree_rel(reload) else {
+        return;
+    };
+    if current_tree_is_dir(reload, &rel) {
+        return;
+    }
+    reload.editor.toggle_worklist_pin_path(&rel);
 }
 
 pub(crate) fn open_tree_file_versions(reload: &HistoryReload) {
@@ -729,7 +741,7 @@ pub(crate) fn tree_menu_host_widget(click: &gtk::Widget) -> gtk::Widget {
         .unwrap_or_else(|| click.clone())
 }
 
-pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
+pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget, pinned: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     let mut section = gio::Menu::new();
     let mut last_kind = None;
@@ -741,8 +753,9 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             | workdir::TreeMenuItem::Rename => 1,
             workdir::TreeMenuItem::Delete => 2,
             workdir::TreeMenuItem::ExpandAll | workdir::TreeMenuItem::CollapseAll => 3,
-            workdir::TreeMenuItem::Versions => 4,
-            workdir::TreeMenuItem::Properties => 5,
+            workdir::TreeMenuItem::PinWorklist => 4,
+            workdir::TreeMenuItem::Versions => 5,
+            workdir::TreeMenuItem::Properties => 6,
         };
         if last_kind.is_some_and(|k| k != kind) {
             menu.append_section(None, &section);
@@ -756,6 +769,7 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget) -> gio::Menu {
             workdir::TreeMenuItem::Paste => "Paste",
             workdir::TreeMenuItem::Rename => "Rename",
             workdir::TreeMenuItem::Delete => "Delete",
+            workdir::TreeMenuItem::PinWorklist => editor::tree_pin_menu_label(pinned),
             workdir::TreeMenuItem::Versions => "Versions",
             workdir::TreeMenuItem::Properties => "Properties",
             workdir::TreeMenuItem::ExpandAll => "Expand All",

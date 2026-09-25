@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Ctrl+Shift+.** pins or unpins the file open on the **Files** tab. Shift makes that key `greater`, so both names are bound. The Tools terminal keeps the chord. Right-click a file in the worktree for **Pin to Worklist** (or **Unpin from Worklist** when it is already pinned).
 - The open **Worklist** header uses the same 12px corners on top as the list uses on the bottom. Closing drops the list first, then eases the button back, so the header does not leave a gap. Navigation chords close the list. Those chords are the live shortcuts for switching tabs, Open Repository, the GitHub catalog, and the other navigation actions.
 - The open **Worklist** header and the list under it use one width, the room the path has before the other header controls. With a file open and the list closed, a pin to the right of that button pins the open file.
 - An open **Worklist** keeps **Worklist (Ctrl+B)** on the button when no file is selected. When a file is selected, that button keeps the file path.

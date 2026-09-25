@@ -622,6 +622,36 @@ pub fn worklist_closes_on_action(action: &str) -> bool {
     worklist_nav_actions().contains(&action)
 }
 
+/// Ctrl+Shift+. pins the file open on the Files tab.
+/// Shift makes the keyval `greater` on a US layout, so both names match.
+#[must_use]
+pub fn worklist_pin_accels() -> &'static [&'static str] {
+    &["<Control><Shift>period", "<Control><Shift>greater"]
+}
+
+/// True for Ctrl+Shift+. with no Alt or Super.
+#[must_use]
+pub fn worklist_pin_chord(
+    period: bool,
+    greater: bool,
+    control: bool,
+    shift: bool,
+    alt: bool,
+    super_mod: bool,
+) -> bool {
+    (period || greater) && control && shift && !alt && !super_mod
+}
+
+/// Files-tree label for pinning the clicked file.
+#[must_use]
+pub fn tree_pin_menu_label(pinned: bool) -> &'static str {
+    if pinned {
+        "Unpin from Worklist"
+    } else {
+        "Pin to Worklist"
+    }
+}
+
 /// The path menu opens when two or more uncommitted files can be opened.
 #[must_use]
 pub fn edited_file_menu_active(openable: usize) -> bool {

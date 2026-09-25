@@ -1256,10 +1256,13 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(empty.contains(&TreeMenuItem::NewFile));
     assert!(empty.contains(&TreeMenuItem::Paste));
     assert!(file.contains(&TreeMenuItem::Versions));
+    assert!(file.contains(&TreeMenuItem::PinWorklist));
     assert!(file.contains(&TreeMenuItem::Properties));
+    assert!(!folder.contains(&TreeMenuItem::PinWorklist));
     assert!(!folder.contains(&TreeMenuItem::Versions));
     assert!(folder.contains(&TreeMenuItem::Properties));
     assert!(!empty.contains(&TreeMenuItem::Versions));
+    assert!(!empty.contains(&TreeMenuItem::PinWorklist));
     assert!(!empty.contains(&TreeMenuItem::Properties));
     assert_eq!(file.last(), Some(&TreeMenuItem::Properties));
     assert_eq!(folder.last(), Some(&TreeMenuItem::Properties));
@@ -1283,6 +1286,7 @@ fn t7_tree_menu_items_file_has_copy_delete_empty_does_not() {
     assert!(!many.contains(&TreeMenuItem::ExpandAll));
     assert!(!many.contains(&TreeMenuItem::CollapseAll));
     assert!(!many.contains(&TreeMenuItem::Versions));
+    assert!(!many.contains(&TreeMenuItem::PinWorklist));
 }
 
 #[test]
@@ -1340,6 +1344,14 @@ fn t9_tree_menu_maps_to_existing_actions() {
     assert_eq!(
         tree_menu_action(TreeMenuItem::Versions),
         TreeMenuAction::Versions
+    );
+    assert_eq!(
+        tree_menu_action(TreeMenuItem::PinWorklist),
+        TreeMenuAction::PinWorklist
+    );
+    assert_eq!(
+        tree_menu_action_name(TreeMenuItem::PinWorklist),
+        "tree.pin-worklist"
     );
     assert_eq!(
         tree_menu_action(TreeMenuItem::Properties),

@@ -22,6 +22,31 @@ use crate::pane::{self, ToolsPaneMode};
 use crate::settings::KEY_PROJECTS_FOLDER;
 use crate::workdir;
 
+/// Ctrl+Shift+. on the Files tab pins the open file. The terminal keeps the chord.
+fn files_pin_chord(
+    window: &adw::ApplicationWindow,
+    reload: &HistoryReload,
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> bool {
+    if reload.changes.tab.get() != crate::workdir::RepoTab::Repository {
+        return false;
+    }
+    let in_tools =
+        gtk::prelude::RootExt::focus(window).is_some_and(|widget| focus_is_tools_widget(&widget));
+    if in_tools {
+        return false;
+    }
+    editor::worklist_pin_chord(
+        key == gtk::gdk::Key::period,
+        key == gtk::gdk::Key::greater,
+        mods.contains(gtk::gdk::ModifierType::CONTROL_MASK),
+        mods.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+        mods.contains(gtk::gdk::ModifierType::ALT_MASK),
+        mods.contains(gtk::gdk::ModifierType::SUPER_MASK),
+    )
+}
+
 /// Close Worklist when the chord is a live accelerator for a navigation action.
 fn worklist_nav_key(
     window: &adw::ApplicationWindow,
@@ -767,6 +792,10 @@ pub(crate) fn wire_window(
                     if worklist_nav_key(&window, key, mods) {
                         reload.editor.dismiss_edited_menu();
                     }
+                }
+                if files_pin_chord(&window, &reload, key, mods) {
+                    reload.editor.toggle_worklist_pin();
+                    return glib::Propagation::Stop;
                 }
                 return glib::Propagation::Proceed;
             }

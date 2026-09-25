@@ -1369,6 +1369,7 @@ pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindo
         app.set_accels_for_action("win.find-prev", &[]);
         app.set_accels_for_action("win.toggle-versions", &[]);
         app.set_accels_for_action("win.toggle-line-changes", &[]);
+        app.set_accels_for_action("win.worklist-pin", &[]);
     } else {
         app.set_accels_for_action("win.commit", &["<Control>Return"]);
         app.set_accels_for_action("win.stage-all", &["<Control>plus", "<Control>KP_Add"]);
@@ -1385,6 +1386,7 @@ pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindo
         app.set_accels_for_action("win.find-prev", &["<Shift>F3"]);
         app.set_accels_for_action("win.toggle-versions", &["<Control><Shift>v"]);
         app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
+        app.set_accels_for_action("win.worklist-pin", crate::editor::worklist_pin_accels());
     }
 }
 
