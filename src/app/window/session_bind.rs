@@ -249,12 +249,29 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     ));
     reload.picker_host.add_controller(dismiss);
     reload.editor.bind_menu_host(&reload.picker_host);
+    reload.preview.version_menu.bind_host(&reload.picker_host);
     let edited_dismiss = gtk::GestureClick::new();
     edited_dismiss.set_propagation_phase(gtk::PropagationPhase::Capture);
     edited_dismiss.connect_pressed(clone!(
         #[strong]
         reload,
         move |gesture, _, x, y| {
+            if reload.preview.version_menu.is_open() {
+                let (button, list) = reload
+                    .preview
+                    .version_menu
+                    .dismiss_bounds(&reload.picker_host);
+                let (Some(button), Some(list)) = (button, list) else {
+                    return;
+                };
+                let on_button = point_in_rect(x, y, button.0, button.1, button.2, button.3);
+                let on_panel = point_in_rect(x, y, list.0, list.1, list.2, list.3);
+                if editor::edited_menu_press_closes(true, on_button, on_panel) {
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                    reload.preview.version_menu.dismiss();
+                }
+                return;
+            }
             if !reload.editor.edited_menu_is_open() {
                 return;
             }
@@ -285,6 +302,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
                     });
                 }
                 let (x, y, w, h) = picker_overlay_rect(cached);
+                return Some(gtk::gdk::Rectangle::new(x, y, w, h));
+            }
+            if child.has_css_class("file-versions-list") {
+                let (x, y, w, h) = reload.preview.version_menu.rect();
                 return Some(gtk::gdk::Rectangle::new(x, y, w, h));
             }
             if child.has_css_class("file-edited-dropdown") {
@@ -693,6 +714,19 @@ pub(crate) fn wire_window(
                 return glib::Propagation::Stop;
             }
             if !reload.picker_open.get() {
+                if reload.preview.version_menu.is_open() {
+                    if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
+                        match action {
+                            editor::EditedMenuNav::Prev => reload.preview.version_menu.move_nav(-1),
+                            editor::EditedMenuNav::Next => reload.preview.version_menu.move_nav(1),
+                            editor::EditedMenuNav::Activate => {
+                                reload.preview.version_menu.activate()
+                            }
+                            editor::EditedMenuNav::Close => reload.preview.version_menu.dismiss(),
+                        }
+                        return glib::Propagation::Stop;
+                    }
+                }
                 if reload.editor.edited_menu_is_open() {
                     if let Some(action) = editor::EditorPane::edited_menu_key_action(key, mods) {
                         match action {
@@ -869,13 +903,38 @@ pub(crate) fn wire_window(
         reload.editor.connect_edited_menu_active(clone!(
             #[strong]
             edited_files,
-            move |on| edited_files.set_enabled(on)
+            #[strong]
+            reload,
+            move |on| {
+                edited_files.set_enabled(on || reload.preview.version_bar.is_visible());
+            }
         ));
         edited_files.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| reload.editor.toggle_edited_menu()
+            move |_, _| {
+                if reload.preview.version_bar.is_visible() {
+                    reload.editor.dismiss_edited_menu();
+                    reload.preview.version_menu.toggle();
+                } else {
+                    reload.preview.version_menu.dismiss();
+                    reload.editor.toggle_edited_menu();
+                }
+            }
         ));
+        reload.preview.version_bar.connect_notify_local(
+            Some("visible"),
+            clone!(
+                #[strong]
+                edited_files,
+                #[strong]
+                reload,
+                move |bar, _| {
+                    edited_files
+                        .set_enabled(bar.is_visible() || reload.editor.edited_files_accel_on());
+                }
+            ),
+        );
         window.add_action(&edited_files);
         let md_nav_back = gio::SimpleAction::new("md-nav-back", None);
         md_nav_back.connect_activate(clone!(

@@ -46,10 +46,10 @@ use super::scroll_sync::{self, RestoreTarget, ScrollAnchor, ScrollDriver};
 
 const FILE_CHROME_END_PAD: i32 = 8;
 /// Same duration and easing as the Open Repository list (`PICKER_ANIM_MS`).
-const FILE_EDITED_MENU_MS: u32 = 220;
-const FILE_EDITED_MENU_MAX_H: i32 = 320;
+pub(crate) const FILE_EDITED_MENU_MS: u32 = 220;
+pub(crate) const FILE_EDITED_MENU_MAX_H: i32 = 320;
 /// Overlap so the list meets the path control, as the repository list meets its button.
-const FILE_EDITED_JOIN: i32 = 1;
+pub(crate) const FILE_EDITED_JOIN: i32 = 1;
 /// Matches `.file-undo-sizer` / `.file-redo-sizer` so the editor-half pair does not overlap.
 const UNDO_SLOT: i32 = 38;
 const FILE_CHROME_TOP_PAD: i32 = 2;
@@ -2201,6 +2201,12 @@ impl EditorPane {
     #[must_use]
     pub(crate) fn edited_menu_is_open(&self) -> bool {
         self.edited_open.get()
+    }
+
+    /// Recent Edits can open, so Ctrl+B stays live when Versions is closed.
+    #[must_use]
+    pub(crate) fn edited_files_accel_on(&self) -> bool {
+        self.path_stack.visible_child_name().as_deref() == Some("menu")
     }
 
     /// Cached overlay rectangle. Empty cache is 1×1.

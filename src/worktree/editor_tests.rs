@@ -1208,14 +1208,14 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
     assert!(CSS.contains(".file-versions-bar"));
-    assert!(CSS.contains("dropdown.file-versions-dropdown"));
+    assert!(CSS.contains("button.file-versions-menu"));
     assert!(CSS.contains("button.file-versions-text"));
     assert!(CSS.contains("button.flat.circular.file-versions-tool"));
     assert!(CSS.contains(".preview-pane-header"));
     let dropdown = {
         let start = CSS
-            .find("dropdown.file-versions-dropdown {")
-            .expect("dropdown css");
+            .find("button.file-versions-menu {")
+            .expect("version menu css");
         &CSS[start..start + 120]
     };
     assert!(dropdown.contains("min-width: 0"));

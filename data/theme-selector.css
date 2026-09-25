@@ -1057,7 +1057,7 @@ button.flat.circular.md-index-toggle:checked {
   min-width: 0;
 }
 
-dropdown.file-versions-dropdown {
+button.file-versions-menu {
   min-width: 0;
   min-height: 34px;
 }

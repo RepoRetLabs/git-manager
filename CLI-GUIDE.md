@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.260"
+version: "0.1.261"
 status: current
 audience:
   - developers
@@ -132,7 +132,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+= | Cycle Tools sessions (completed tasks first). With three or more, keep Ctrl held and press = to move in the list; release Ctrl to switch |
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
 | Ctrl+I | Toggle markdown heading Index (header button). Hidden in Editor |
-| Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open). Up and Down move the highlight and scroll the list with it. Enter opens that file. Escape closes the list |
+| Ctrl+B | Open or close **Recent Edits** (no file selected and at least one uncommitted file, or two or more while a file is open). While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list |
 | Alt+Left | Files markdown Preview: previous linked file (header Back, or mouse Back). The button shows in Preview and in Split. Does nothing in Editor |
 | Alt+Right | Files markdown Preview: next linked file after Back (header Forward, or mouse Forward). The button shows in Preview and in Split. Does nothing in Editor. Opening a different file clears Forward |
 | Ctrl+S | Flush the open Files-tab buffer now (auto-save also runs after a quiet moment and on leave) |
@@ -155,6 +155,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.261 | The Versions commit list opens like Recent Edits. Ctrl+B opens that list while Versions is open (2026-09-24) |
 | 0.1.260 | Ctrl+Shift+V toggles Versions. While the Tools terminal is focused, that chord still pastes (2026-09-24) |
 | 0.1.259 | Versions uses the markdown Split half. The divider stays on Before, so Current does not jump 1px (2026-09-24) |
 | 0.1.258 | The Files editor, Versions, and other source views use one line-number gutter, so the source keeps its shape (2026-09-24) |

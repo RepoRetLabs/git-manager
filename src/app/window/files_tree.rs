@@ -1981,6 +1981,7 @@ fn enter_file_versions(reload: &HistoryReload) {
 }
 
 pub(crate) fn leave_file_versions(reload: &HistoryReload) {
+    reload.preview.version_menu.dismiss();
     reload.editor.versions_commits.borrow_mut().clear();
     reload.editor.versions_index.set(0);
     reload.preview.version_bar.set_visible(false);
@@ -2081,7 +2082,6 @@ fn first_changed_file_version(repo: &Path, rel: &Path, commits: &[git::CommitInf
 }
 
 fn fill_version_dropdown(reload: &HistoryReload, commits: &[git::CommitInfo]) {
-    reload.preview.version_drop_syncing.set(true);
     let labels: Vec<String> = commits
         .iter()
         .map(|commit| {
@@ -2092,12 +2092,7 @@ fn fill_version_dropdown(reload: &HistoryReload, commits: &[git::CommitInfo]) {
             )
         })
         .collect();
-    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-    reload
-        .preview
-        .version_dropdown
-        .set_model(Some(&gtk::StringList::new(&refs)));
-    reload.preview.version_drop_syncing.set(false);
+    reload.preview.version_menu.set_rows(labels);
 }
 
 pub(crate) fn step_file_version(reload: &HistoryReload, delta: i32) {

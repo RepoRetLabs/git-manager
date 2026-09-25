@@ -19,12 +19,14 @@ mod session;
 mod session_bind;
 mod sidebar;
 mod tools_host;
+mod version_menu;
 
 #[cfg(test)]
 pub(crate) const WINDOW_ORACLE: &str = concat!(
     include_str!("mod.rs"),
     include_str!("session.rs"),
     include_str!("preview_host.rs"),
+    include_str!("version_menu.rs"),
     include_str!("hunk_nav.rs"),
     include_str!("picker.rs"),
     include_str!("library_picker.rs"),

@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Versions commit list uses the Recent Edits overlay. **Ctrl+B** opens it while Versions is open. Up, Down, Enter, and Escape behave the same way.
 - **Ctrl+Shift+V** toggles Files **Versions**. While the Tools terminal is focused, that chord still pastes.
 - Opening Versions from markdown Split no longer shifts Current 1px to the right. The divider stays on Before, and the pair uses the same half as Split.
 - The Files editor, Versions, and other source views use one line-number gutter. Opening Versions no longer reflows the source into a different column.

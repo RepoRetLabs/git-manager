@@ -10,8 +10,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
-    AdjustmentExt, BoxExt, ButtonExt, Cast, ListItemExt, ObjectExt, PopoverExt, SettingsExt,
-    TextBufferExt, TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
+    AdjustmentExt, BoxExt, ButtonExt, Cast, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
+    TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
 use sourceview5::prelude::BufferExt;
 
@@ -434,11 +434,7 @@ impl PreviewPane {
         self.version_next.set_sensitive(index > 0);
         self.version_bar.set_visible(count > 0);
         self.open_button.set_visible(false);
-        self.version_drop_syncing.set(true);
-        if (index as u32) != self.version_dropdown.selected() {
-            self.version_dropdown.set_selected(index as u32);
-        }
-        self.version_drop_syncing.set(false);
+        self.version_menu.show_current(index);
         self.clear_hunk_chrome();
     }
 
@@ -467,21 +463,22 @@ impl PreviewPane {
             reload,
             move |_| step_file_version(&reload, -1)
         ));
-        self.version_dropdown.connect_selected_notify(clone!(
+        self.version_menu.set_on_pick(clone!(
             #[strong]
             reload,
-            move |dropdown| {
-                if reload.preview.version_drop_syncing.get() {
-                    return;
-                }
-                let index = dropdown.selected() as usize;
-                if index == u32::MAX as usize {
-                    return;
-                }
+            move |index| {
                 if index == reload.editor.versions_index.get() {
                     return;
                 }
                 show_file_version_at(&reload, index);
+            }
+        ));
+        self.version_menu.button.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                reload.editor.dismiss_edited_menu();
+                reload.preview.version_menu.toggle();
             }
         ));
         self.version_close.connect_clicked(clone!(
@@ -497,84 +494,6 @@ impl PreviewPane {
             move |button| confirm_restore_file_version(&reload, button)
         ));
     }
-}
-
-const VERSION_DROPDOWN_POPUP_WIDTH: i32 = 480;
-
-fn version_dropdown_factory(compact: bool) -> gtk::SignalListItemFactory {
-    let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(move |_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let label = gtk::Label::builder().xalign(0.0).hexpand(true).build();
-        if compact {
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            label.set_max_width_chars(28);
-        } else {
-            label.set_ellipsize(gtk::pango::EllipsizeMode::None);
-        }
-        item.set_child(Some(&label));
-    });
-    factory.connect_bind(|_, item| {
-        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
-            return;
-        };
-        let Some(label) = item.child().and_downcast::<gtk::Label>() else {
-            return;
-        };
-        let Some(value) = item.item().and_downcast::<gtk::StringObject>() else {
-            return;
-        };
-        label.set_label(&value.string());
-    });
-    factory
-}
-
-fn drop_down_popover(dropdown: &gtk::DropDown) -> Option<gtk::Popover> {
-    let mut child = dropdown.first_child();
-    while let Some(node) = child {
-        if let Ok(popover) = node.clone().downcast::<gtk::Popover>() {
-            return Some(popover);
-        }
-        child = node.next_sibling();
-    }
-    None
-}
-
-fn widen_version_dropdown_popup(dropdown: &gtk::DropDown) {
-    let Some(popover) = drop_down_popover(dropdown) else {
-        return;
-    };
-    if popover.width_request() != VERSION_DROPDOWN_POPUP_WIDTH {
-        popover.set_width_request(VERSION_DROPDOWN_POPUP_WIDTH);
-    }
-}
-
-fn bind_wide_version_popup(dropdown: &gtk::DropDown) {
-    dropdown.connect_realize(|dropdown| {
-        let Some(popover) = drop_down_popover(dropdown) else {
-            return;
-        };
-        widen_version_dropdown_popup(dropdown);
-        popover.connect_map(clone!(
-            #[weak]
-            dropdown,
-            move |_| {
-                widen_version_dropdown_popup(&dropdown);
-            }
-        ));
-        popover.connect_notify_local(
-            Some("width-request"),
-            clone!(
-                #[weak]
-                dropdown,
-                move |_, _| {
-                    widen_version_dropdown_popup(&dropdown);
-                }
-            ),
-        );
-    });
 }
 
 fn hunk_icon_button(icon: &str, tooltip: &str) -> gtk::Button {
@@ -660,16 +579,7 @@ pub(crate) fn build_preview_pane(
         move |button| open_worktree_file(button, &opened_repo, &current_path)
     ));
     let hunk = build_hunk_nav();
-    let version_dropdown = gtk::DropDown::builder()
-        .hexpand(true)
-        .halign(gtk::Align::Fill)
-        .valign(gtk::Align::Center)
-        .tooltip_text("Jump to a version")
-        .build();
-    version_dropdown.add_css_class("file-versions-dropdown");
-    version_dropdown.set_factory(Some(&version_dropdown_factory(true)));
-    version_dropdown.set_list_factory(Some(&version_dropdown_factory(false)));
-    bind_wide_version_popup(&version_dropdown);
+    let version_menu = super::version_menu::VersionMenu::new();
     let version_prev = hunk_icon_button("go-previous-symbolic", "Older version");
     let version_next = hunk_icon_button("go-next-symbolic", "Newer version");
     let version_message =
@@ -721,7 +631,7 @@ pub(crate) fn build_preview_pane(
     version_bar.set_overflow(gtk::Overflow::Hidden);
     version_bar.set_visible(false);
     version_bar.append(&version_prev);
-    version_bar.append(&version_dropdown);
+    version_bar.append(&version_menu.button);
     version_bar.append(&version_next);
     let version_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     version_actions.add_css_class("file-versions-actions");
@@ -893,8 +803,7 @@ pub(crate) fn build_preview_pane(
         version_bar,
         version_prev,
         version_next,
-        version_dropdown,
-        version_drop_syncing: Rc::new(Cell::new(false)),
+        version_menu,
         version_message,
         version_message_body,
         version_restore,
