@@ -2624,7 +2624,9 @@ impl EditorPane {
         {
             return;
         }
-        let (_, measured, _, _) = self.edited_rows.measure(gtk::Orientation::Vertical, width);
+        // Unconstrained height. Measuring at a narrow width reports wrapped
+        // rows, then the panel stays taller than the single-line list.
+        let (_, measured, _, _) = self.edited_rows.measure(gtk::Orientation::Vertical, -1);
         let (full, visible) = edited_menu_heights(rows, measured, FILE_EDITED_MENU_MAX_H);
         self.edited_w.set(width);
         self.edited_rows_n.set(rows);
@@ -2876,12 +2878,16 @@ impl EditorPane {
     fn edited_target_w(&self) -> i32 {
         let button_w = self.path_menu.width().max(1);
         let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
-        worklist_shared_width(
-            button_w,
-            rows_nat,
-            self.clear_pins_width(),
-            self.path_limit_px(),
-        )
+        let header_w = self.header_row.width().max(1);
+        let x = self
+            .path_menu
+            .compute_bounds(&self.header_row)
+            .map(|bounds| bounds.x().round() as i32)
+            .unwrap_or(0);
+        // Remainder of the header row, not the path label's character cap.
+        // That cap ellipsizes the button text and was clipping these rows.
+        let room = header_w.saturating_sub(x).saturating_sub(8).max(button_w);
+        worklist_shared_width(button_w, rows_nat, self.clear_pins_width(), room)
     }
 
     fn sync_header_pin(&self) {
