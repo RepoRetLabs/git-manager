@@ -3,15 +3,28 @@
 use super::*;
 use gtk::gio;
 
-pub fn compile_time_client_id() -> &'static str {
-    option_env!("GIT_MANAGER_GITHUB_CLIENT_ID")
-        .unwrap_or("")
-        .trim()
+/// Public GitHub App client ID shipped with Git Manager.
+/// A packager may pass a different non-empty `GIT_MANAGER_GITHUB_CLIENT_ID`.
+/// An empty build option does not remove this ID.
+pub const BAKED_GITHUB_CLIENT_ID: &str = "Iv23lighLZSXV5IVcem5";
+
+/// Build-time client ID. Empty or missing env keeps [`BAKED_GITHUB_CLIENT_ID`].
+#[must_use]
+pub fn client_id_from_build(env_value: Option<&str>) -> &str {
+    match env_value.map(str::trim) {
+        Some(id) if !id.is_empty() => id,
+        _ => BAKED_GITHUB_CLIENT_ID,
+    }
 }
 
-/// Public client ID for device flow. The packager ID wins. If that build
-/// value is empty, a client ID already saved on this machine is used.
-/// Preferences does not show a field for it.
+/// Client ID compiled into this binary.
+#[must_use]
+pub fn compile_time_client_id() -> &'static str {
+    client_id_from_build(option_env!("GIT_MANAGER_GITHUB_CLIENT_ID"))
+}
+
+/// Public client ID for device flow. The baked or packager ID wins.
+/// A saved ID is used only when the binary has none. Preferences does not show a field.
 #[must_use]
 pub fn resolve_client_id(compile_time: &str, stored: &str) -> String {
     let compile_time = compile_time.trim();

@@ -465,6 +465,18 @@ fn t11_soup3_constructs_without_sending_empty_client_id_ok() {
 }
 
 #[test]
+fn baked_client_id_ships_when_the_build_option_is_empty() {
+    assert!(BAKED_GITHUB_CLIENT_ID.starts_with("Iv"));
+    assert!(BAKED_GITHUB_CLIENT_ID.len() >= 16);
+    assert_eq!(client_id_from_build(None), BAKED_GITHUB_CLIENT_ID);
+    assert_eq!(client_id_from_build(Some("")), BAKED_GITHUB_CLIENT_ID);
+    assert_eq!(client_id_from_build(Some("  ")), BAKED_GITHUB_CLIENT_ID);
+    assert_eq!(client_id_from_build(Some("Iv1.packager")), "Iv1.packager");
+    assert!(!compile_time_client_id().is_empty());
+    assert!(compile_time_client_id().starts_with("Iv"));
+}
+
+#[test]
 fn effective_client_id_prefers_build_then_saved() {
     assert_eq!(resolve_client_id("Iv1.build", "Iv1.saved"), "Iv1.build");
     assert_eq!(resolve_client_id("", "Iv1.saved"), "Iv1.saved");
