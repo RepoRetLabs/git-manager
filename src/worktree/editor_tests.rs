@@ -913,11 +913,12 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
             .iter()
             .map(|row| row.rel.as_str())
             .collect::<Vec<_>>(),
-        vec!["README.md", "new.txt", "src/added.rs", "src/conflict.rs"]
+        vec!["new.txt", "src/added.rs", "src/conflict.rs"]
     );
-    assert!(menu.rows[0].current);
-    assert!(!menu.rows[1].current);
-    assert_eq!(menu.rows[0].label, "./README.md");
+    assert!(menu.rows[0].highlight);
+    assert!(!menu.rows[1].highlight);
+    assert!(menu.rows.iter().all(|row| row.rel != "README.md"));
+    assert_eq!(menu.rows[0].label, "./new.txt");
     assert_eq!(edited_file_label("src/added.rs"), "./src/added.rs");
     assert_eq!(edited_menu_button_label(""), WORKLIST_LABEL);
     assert_eq!(edited_menu_button_label("./README.md"), "./README.md");
@@ -948,7 +949,7 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(edited_path_shows_menu(1, false));
     assert!(!edited_path_shows_menu(0, false));
     assert!(!edited_path_shows_menu(1, true));
-    assert_eq!(one.rows.len(), 1);
+    assert!(one.rows.is_empty());
     let from_clean = edited_file_menu(&entries, &[], 0, Some("src/clean.rs"));
     assert!(from_clean.active);
     assert!(from_clean.rows.iter().all(|row| !row.current));
@@ -1018,9 +1019,26 @@ fn worklist_orders_newest_modified_first() {
             .iter()
             .map(|row| row.rel.as_str())
             .collect::<Vec<_>>(),
-        vec!["new-a.txt", "new-b.txt", "mid.txt", "old.txt"]
+        vec!["new-a.txt", "new-b.txt", "old.txt"]
     );
-    assert!(menu.rows[2].current);
+    assert!(menu.rows[2].highlight);
+    assert!(menu.rows.iter().all(|row| row.rel != "mid.txt"));
+    let middle = edited_file_menu(
+        &entries,
+        &["a.md".into(), "mid.txt".into(), "z.md".into()],
+        3,
+        Some("mid.txt"),
+    );
+    assert_eq!(
+        middle
+            .rows
+            .iter()
+            .map(|row| row.rel.as_str())
+            .collect::<Vec<_>>(),
+        vec!["a.md", "z.md", "new-a.txt", "new-b.txt", "old.txt"]
+    );
+    assert!(middle.rows[1].highlight);
+    assert_eq!(middle.rows[1].rel, "z.md");
     assert!(menu.rows.iter().all(|row| row.rel != "gone.txt"));
     assert!(menu.rows.iter().all(|row| !row.pinned));
 }
@@ -1043,13 +1061,10 @@ fn worklist_pins_stay_first_after_a_commit() {
             .iter()
             .map(|row| (row.rel.as_str(), row.pinned))
             .collect::<Vec<_>>(),
-        vec![
-            ("clean.md", true),
-            ("pinned-dirty.rs", true),
-            ("dirty-new.rs", false),
-        ]
+        vec![("clean.md", true), ("pinned-dirty.rs", true),]
     );
-    assert!(menu.rows[2].current);
+    assert!(menu.rows[1].highlight);
+    assert!(menu.rows.iter().all(|row| row.rel != "dirty-new.rs"));
     let one_pin = edited_file_menu(&entries[..1], &["clean.md".into()], 1, Some("dirty-new.rs"));
     assert!(one_pin.active);
     let stored_only = edited_file_menu(&[], &[], 2, Some("dirty-new.rs"));

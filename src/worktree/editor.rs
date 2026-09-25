@@ -2459,7 +2459,7 @@ impl EditorPane {
             .edited_rows_shown
             .borrow()
             .iter()
-            .position(|row| row.current);
+            .position(|row| row.highlight);
         let initial = edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current);
         self.paint_edited_nav(initial);
         let pane = self.clone();
@@ -2497,7 +2497,7 @@ impl EditorPane {
                     .edited_rows_shown
                     .borrow()
                     .iter()
-                    .position(|row| row.current);
+                    .position(|row| row.highlight);
                 let Some(index) =
                     edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current)
                 else {

@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Worklist leaves out the file already shown in the header when that file is pinned or edited. The next row is highlighted. If that file was last, the new last row is highlighted.
 - Worklist rows are wide enough for the file name again. The list height follows the single-line rows, so there is no empty band under the last file.
 - **Ctrl+Shift+.** pins or unpins the file open on the **Files** tab. Shift makes that key `greater`, so both names are bound. The Tools terminal keeps the chord. Right-click a file in the worktree for **Pin to Worklist** (or **Unpin from Worklist** when it is already pinned).
 - The open **Worklist** header uses the same 12px corners on top as the list uses on the bottom. Closing drops the list first, then eases the button back, so the header does not leave a gap. Navigation chords close the list. Those chords are the live shortcuts for switching tabs, Open Repository, the GitHub catalog, and the other navigation actions.

@@ -425,6 +425,8 @@ pub struct EditedFileMenuRow {
     pub label: String,
     pub current: bool,
     pub pinned: bool,
+    /// Keyboard highlight when the list opens. The header file is not a row.
+    pub highlight: bool,
 }
 
 /// Openable uncommitted paths. Active at two or more while a file is open.
@@ -530,6 +532,10 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
 /// Other openable paths follow, newest worktree modification first.
 /// The same time keeps path order. `stored_pins` keeps the menu available
 /// when every pinned file is missing, so Clear all Pins can still run.
+///
+/// The file already shown in the header is left out when it is pinned or
+/// edited. The row that followed it is highlighted; if it was last, the new
+/// last row is highlighted.
 #[must_use]
 pub fn edited_file_menu(
     entries: &[EditedCandidate],
@@ -539,12 +545,7 @@ pub fn edited_file_menu(
 ) -> EditedFileMenu {
     let mut rows = Vec::new();
     for rel in pins {
-        rows.push(EditedFileMenuRow {
-            rel: rel.clone(),
-            label: edited_file_label(rel),
-            current: current == Some(rel.as_str()),
-            pinned: true,
-        });
+        rows.push(worklist_row(rel, true));
     }
     let mut rest: Vec<&EditedCandidate> = entries
         .iter()
@@ -556,17 +557,46 @@ pub fn edited_file_menu(
             .cmp(&a.modified_ms)
             .then_with(|| a.rel.cmp(&b.rel))
     });
-    for entry in rest {
-        rows.push(EditedFileMenuRow {
-            rel: entry.rel.clone(),
-            label: edited_file_label(&entry.rel),
-            current: current == Some(entry.rel.as_str()),
-            pinned: false,
-        });
+    for entry in &rest {
+        rows.push(worklist_row(&entry.rel, false));
+    }
+    let listed = rows.len();
+    let highlight = omit_header_worklist_row(&mut rows, current);
+    if let Some(index) = highlight {
+        if let Some(row) = rows.get_mut(index) {
+            row.highlight = true;
+        }
     }
     EditedFileMenu {
-        active: stored_pins > 0 || edited_path_shows_menu(rows.len(), current.is_some()),
+        active: stored_pins > 0 || edited_path_shows_menu(listed, current.is_some()),
         rows,
+    }
+}
+
+fn worklist_row(rel: &str, pinned: bool) -> EditedFileMenuRow {
+    EditedFileMenuRow {
+        rel: rel.to_string(),
+        label: edited_file_label(rel),
+        current: false,
+        pinned,
+        highlight: false,
+    }
+}
+
+/// Drop the header file. Returns the index to highlight in the shortened list.
+fn omit_header_worklist_row(
+    rows: &mut Vec<EditedFileMenuRow>,
+    current: Option<&str>,
+) -> Option<usize> {
+    let rel = current?;
+    let index = rows.iter().position(|row| row.rel == rel)?;
+    rows.remove(index);
+    if rows.is_empty() {
+        None
+    } else if index < rows.len() {
+        Some(index)
+    } else {
+        Some(rows.len() - 1)
     }
 }
 
