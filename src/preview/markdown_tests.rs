@@ -666,9 +666,10 @@ fn t44_prose_block_type_matches_document() {
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("adw::Clamp"));
-    assert!(EDITOR.contains("fn follow_column_width"));
-    assert!(EDITOR.contains("set_maximum_size(width)"));
+    assert!(EDITOR.contains("MD_PREVIEW_CLAMP_PX"));
+    assert!(EDITOR.contains("tightening_threshold(MD_PREVIEW_CLAMP_PX)"));
     assert!(EDITOR.contains("LengthUnit::Px"));
+    assert!(!EDITOR.contains("fn follow_column_width"));
     assert!(!EDITOR.contains("maximum_size(506)"));
     assert!(EDITOR.contains("repo-md-list"));
     assert!(EDITOR.contains("repo-md-hr"));
@@ -2864,7 +2865,7 @@ fn t23_markdown_preview_constrains_width() {
             .find("editor_disable_scroll_to_focus")
             .expect("scroll")];
     assert!(body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
-    assert!(body.contains("follow_column_width"));
+    assert!(body.contains("MD_PREVIEW_CLAMP_PX"));
     assert!(!body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
 }
 

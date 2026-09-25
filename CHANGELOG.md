@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Markdown Split Preview fills its half of the file view. The measure no longer tightens that pane into a narrow centered column.
 - Opening or closing Tools reflows wrapped lines with the column. Preview and the editor keep wrap while the pane moves, instead of holding the old line breaks until it stops.
 - Opening a markdown file while Tools is already open shows Preview, Editor, or held Split beside the pane. Held Split no longer leaves a blank column between Preview and Tools.
 - With Tools open, switching repositories no longer centers **Select a file** under the pane. That empty page sits in the column beside Tools.

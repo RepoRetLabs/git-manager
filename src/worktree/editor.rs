@@ -793,11 +793,13 @@ impl EditorPane {
         md_box.add_css_class("repo-md");
         md_box.set_hexpand(true);
         md_box.set_valign(gtk::Align::Start);
-        // The measure follows the column. A fixed 46rem cap stayed put while
-        // Tools changed the width, so Preview did not reflow with the pane.
+        // High cap so the pane width is the measure. A smaller cap, or one
+        // copied from an early scroll width, tightens Preview into a narrow
+        // centered column in Split. Below this cap the child gets the full
+        // allocation, so Tools still reflows the prose.
         let md_clamp = adw::Clamp::builder()
-            .maximum_size(1)
-            .tightening_threshold(1)
+            .maximum_size(MD_PREVIEW_CLAMP_PX)
+            .tightening_threshold(MD_PREVIEW_CLAMP_PX)
             .unit(adw::LengthUnit::Px)
             .hexpand(true)
             .child(&md_box)
@@ -810,7 +812,6 @@ impl EditorPane {
             .vexpand(true)
             .child(&md_clamp)
             .build();
-        follow_column_width(&md_scroll, &md_clamp);
         editor_disable_scroll_to_focus(&md_scroll);
         scroll.add_css_class("md-split-editor");
         md_scroll.add_css_class("md-split-preview");
@@ -4153,18 +4154,9 @@ fn bind_display(
     );
 }
 
-/// Preview prose uses the scrolled column width, so Tools open/close reflows it.
-fn follow_column_width(scroll: &gtk::ScrolledWindow, clamp: &adw::Clamp) {
-    let clamp = clamp.clone();
-    scroll.connect_notify_local(Some("width"), move |scroll, _| {
-        let width = scroll.width();
-        if width <= 1 || clamp.maximum_size() == width {
-            return;
-        }
-        clamp.set_maximum_size(width);
-        clamp.set_tightening_threshold(width);
-    });
-}
+/// Above a file column. AdwClamp shrinks the child once the pane is wider
+/// than this, which centered a narrow Preview in Split.
+const MD_PREVIEW_CLAMP_PX: i32 = 8192;
 
 fn apply_wrap(view: &sourceview5::View, wrap: bool) {
     if wrap {
