@@ -73,6 +73,24 @@ pub fn visible_pins(workdir: &Path, pins: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Worktree-root file pinned when Preferences → Pin root README.md is on.
+pub const ROOT_README: &str = "README.md";
+
+/// Pin `README.md` at the worktree root when that file exists and is not pinned yet.
+pub fn ensure_root_readme_pin(workdir: &Path) -> bool {
+    if !pin_file_present(workdir, ROOT_README) {
+        return false;
+    }
+    let mut pins = load_pins(workdir);
+    if pins.iter().any(|path| path == ROOT_README) {
+        return false;
+    }
+    if !pin_path(&mut pins, ROOT_README) {
+        return false;
+    }
+    store_pins(workdir, &pins).is_ok()
+}
+
 /// Append `rel` when it is new. An existing pin stays where it is.
 /// Returns false when `rel` is not a worktree-relative file path.
 #[must_use]
@@ -211,6 +229,18 @@ mod tests {
         assert_eq!(pins, vec!["c.rs".to_string()]);
         pins.clear();
         assert!(pins.is_empty());
+    }
+
+    #[test]
+    fn root_readme_pin_appends_when_the_file_exists() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let workdir = tmp.path();
+        assert!(!ensure_root_readme_pin(workdir));
+        fs::write(workdir.join(ROOT_README), "# hi\n").expect("readme");
+        assert!(ensure_root_readme_pin(workdir));
+        assert_eq!(load_pins(workdir), vec![ROOT_README.to_string()]);
+        assert!(!ensure_root_readme_pin(workdir));
+        assert_eq!(load_pins(workdir), vec![ROOT_README.to_string()]);
     }
 
     #[test]

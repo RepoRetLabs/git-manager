@@ -762,6 +762,9 @@ pub(crate) fn load_history(path: &Path, reload: &HistoryReload) {
         }
     }
     *reload.opened_repo.borrow_mut() = Some(path.clone());
+    if crate::settings::pin_root_readme(reload.settings.as_ref()) {
+        let _ = crate::editor::ensure_root_readme_pin(&path);
+    }
     pane::tools_session_touch(&mut reload.tools_session_mru.borrow_mut(), &path);
     if isolate {
         reset_repo_view(reload);

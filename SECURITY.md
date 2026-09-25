@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (GUI does not POST GitHub token refresh), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.103"
+version: "0.1.104"
 status: current
 audience:
   - security
@@ -43,7 +43,7 @@ Local history viewer. Nothing phones home.
 | **Runtime CDN** | Forbidden |
 | **User-repo contents** | Shown only on this machine. Never uploaded, logged to a vendor, or copied into this project’s git |
 
-Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**), never secrets, diffs, or file contents.
+Working application ID is `io.github.gitmanager.GitManager` (replace when a real GitHub/GitLab owner exists; never `org.gnome.*`). GSettings path `/io/github/gitmanager/GitManager/` and XDG still hold **paths and UI state** (style, display line numbers, wrap, line-change-only, pin-root-readme, recent repository **paths**, optional **projects folder** path, optional Git **name** and **email** strings for Initiate Git autofill, optional GitHub **login** string, optional public GitHub App **client ID**), never secrets, diffs, or file contents.
 
 ---
 
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.104 | GSettings `pin-root-readme` (default off) may pin root `README.md` into `.git-mgr/worklist/pins.json` on repository open (2026-09-25) |
 | 0.1.103 | Writes: silent `.git-mgr/worklist/pins.json` for Worklist pins (relative paths only; a commit does not clear them) (2026-09-25) |
 | 0.1.102 | Writes: Files editor auto-save is a continuous jailed worktree write (no per-save confirm, no git add, no hooks). Commit, GitHub discard, and Restore stay confirmed (2026-09-22) |
 | 0.1.101 | Untrusted content + Libraries: PDF first page via hayro; raster/SVG `image`/`resvg`; not poppler-glib / WebKit (2026-09-20) |

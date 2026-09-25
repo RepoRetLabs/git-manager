@@ -855,6 +855,26 @@ pub(crate) fn wire_window(
             }
         ));
         window.add_action(&preferences);
+        if let Some(settings) = reload.settings.clone() {
+            settings.connect_changed(
+                Some(crate::settings::KEY_PIN_ROOT_README),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |settings, _| {
+                        if !settings.boolean(crate::settings::KEY_PIN_ROOT_README) {
+                            return;
+                        }
+                        let Some(root) = reload.opened_repo.borrow().clone() else {
+                            return;
+                        };
+                        if editor::ensure_root_readme_pin(&root) {
+                            refresh_changes(&reload);
+                        }
+                    }
+                ),
+            );
+        }
     }
     {
         let open_repository = gio::SimpleAction::new("open-repository", None);

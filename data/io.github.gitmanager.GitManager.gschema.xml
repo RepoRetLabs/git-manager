@@ -25,12 +25,17 @@
     <key name="line-change-only" type="b">
       <default>false</default>
       <summary>Line change only</summary>
-      <description>Whether the before/after preview hides unchanged lines and shows only added or removed rows.</description>
+      <description>Whether the before/after preview hides unchanged lines and shows only added or removed rows. Default off. Preferences does not show this switch. Ctrl+L and the preview delta button still toggle it.</description>
     </key>
     <key name="scroll-sync" type="b">
       <default>true</default>
       <summary>Synchronize scrolling</summary>
-      <description>When true, Editor and Viewer scroll positions stay aligned in markdown split view (heading span at 20% viewport y). Default true. Off in Viewer-only and Editor-only.</description>
+      <description>Kept for existing installs. The app always synchronizes Editor and Viewer in markdown split view. Preferences does not show this switch.</description>
+    </key>
+    <key name="pin-root-readme" type="b">
+      <default>false</default>
+      <summary>Pin root README.md</summary>
+      <description>When true, opening a repository pins README.md at the worktree root in Worklist if that file exists. Default off. Turning it off does not remove a pin already stored.</description>
     </key>
     <key name="show-index" type="b">
       <default>false</default>

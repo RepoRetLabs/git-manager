@@ -1539,10 +1539,16 @@ fn t28_scroll_sync_schema_default_on() {
 }
 
 #[test]
-fn t29_preferences_binds_scroll_sync() {
+fn t29_preferences_hides_retired_display_switches() {
     const PREFS: &str = include_str!("../app/preferences.rs");
-    assert!(PREFS.contains("Synchronize scrolling"));
-    assert!(PREFS.contains("KEY_SCROLL_SYNC"));
+    assert!(!PREFS.contains("Synchronize scrolling"));
+    assert!(!PREFS.contains("Line change only"));
+    assert!(PREFS.contains("Pin root README.md"));
+    assert!(PREFS.contains("KEY_PIN_ROOT_README"));
+    assert!(include_str!("../app/settings.rs").contains("fn scroll_sync"));
+    let sync = include_str!("../app/settings.rs");
+    let body = sync.split("fn scroll_sync").nth(1).expect("scroll_sync");
+    assert!(body.contains("true"));
 }
 
 #[test]

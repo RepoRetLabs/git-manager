@@ -22,9 +22,7 @@ use crate::markdown;
 use crate::pane;
 use crate::preview::media::PreviewKind;
 use crate::preview::media_view::MediaView;
-use crate::settings::{
-    self, KEY_SCROLL_SYNC, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT,
-};
+use crate::settings::{self, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS, KEY_WRAP_TEXT};
 use crate::slide::{self, wrap_preview_idle, PreviewSlideLayout};
 use crate::theme;
 
@@ -36,6 +34,7 @@ mod md_split;
 #[path = "pins.rs"]
 mod pins;
 pub(crate) use md_split::*;
+pub(crate) use pins::ensure_root_readme_pin;
 #[path = "md_preview.rs"]
 mod md_preview;
 pub(crate) use md_preview::*;
@@ -1318,14 +1317,6 @@ impl EditorPane {
         let Some(settings) = settings.cloned() else {
             return;
         };
-        settings.connect_changed(Some(KEY_SCROLL_SYNC), {
-            let pane = self.clone();
-            move |settings, _| {
-                pane.scroll_sync.set(settings.boolean(KEY_SCROLL_SYNC));
-                pane.push_scroll_sync();
-                pane.restore_scroll_sync();
-            }
-        });
         settings.connect_changed(Some(KEY_SHOW_INDEX), {
             let pane = self.clone();
             move |settings, _| {

@@ -17,8 +17,10 @@ pub const KEY_STYLE_VARIANT: &str = "style-variant";
 pub const KEY_SHOW_LINE_NUMBERS: &str = "show-line-numbers";
 pub const KEY_WRAP_TEXT: &str = "wrap-text";
 pub const KEY_LINE_CHANGE_ONLY: &str = "line-change-only";
-/// Split Editor/Viewer heading-span scroll sync. Default on.
+/// Split Editor/Viewer heading-span scroll sync. The app keeps this on.
 pub const KEY_SCROLL_SYNC: &str = "scroll-sync";
+/// Pin `README.md` at the worktree root when a repository opens. Default off.
+pub const KEY_PIN_ROOT_README: &str = "pin-root-readme";
 /// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+I toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
@@ -155,12 +157,20 @@ impl fmt::Display for GithubLoginError {
 
 impl std::error::Error for GithubLoginError {}
 
-/// Split scroll-sync. Default true when settings are missing.
+/// Split scroll-sync stays on. Preferences no longer exposes the switch.
 #[must_use]
-pub fn scroll_sync(settings: Option<&gio::Settings>) -> bool {
+pub fn scroll_sync(_settings: Option<&gio::Settings>) -> bool {
+    // `KEY_SCROLL_SYNC` stays in the schema for existing installs. It is not read.
+    let _schema_key = KEY_SCROLL_SYNC;
+    true
+}
+
+/// Auto-pin the root README. Default off when settings are missing.
+#[must_use]
+pub fn pin_root_readme(settings: Option<&gio::Settings>) -> bool {
     settings
-        .map(|settings| settings.boolean(KEY_SCROLL_SYNC))
-        .unwrap_or(true)
+        .map(|settings| settings.boolean(KEY_PIN_ROOT_README))
+        .unwrap_or(false)
 }
 
 /// Heading Index visibility. Default false when settings are missing.
