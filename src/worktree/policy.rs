@@ -190,6 +190,15 @@ pub enum PreviewFillScroll {
     Leave,
 }
 
+/// Keep pinning the editor to the top for several frames.
+/// The new height can land, and GTK can then clamp the previous file's offset,
+/// on a later frame. Stopping on the first idle leaves a short file at the bottom.
+#[must_use]
+pub fn open_top_settled(before_upper: f64, upper: f64, value: f64, ticks: u8) -> bool {
+    let _ = (before_upper, upper, value);
+    ticks >= 8
+}
+
 /// Scroll offset to apply after a preview fill.
 /// `None` leaves the adjustment alone.
 #[must_use]

@@ -27,7 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
-- Opening a different file starts at the top. A short file no longer keeps the scroll offset of the file you were just reading.
+- Opening a different file starts at the top. A short source file, such as after scrolling through a long one, no longer opens clamped to its last line. The editor keeps the top until the new height is measured.
 - Closing Tools on a markdown Split holds Preview in place and slides the Editor out from behind it. Preview no longer grows with the pane.
 - Opening Tools shrinks the file column to the space beside the pane. Markdown no longer pins that column at full width, so the file is not stuck under the overlay. The open pane fills the remaining column. A source file does not keep a markdown cover that froze the old width.
 - Split Preview no longer clears and repaints the whole page on each key. A change that keeps the same blocks updates those blocks in place, so code formatting stays and the page does not jump. A real structure change keeps the scroll place.

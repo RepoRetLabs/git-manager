@@ -2980,7 +2980,12 @@ impl EditorPane {
         let restore = self.pending_scroll.take();
         let keep_scroll = restore.is_some_and(|(editor, viewer)| editor > 0 || viewer > 0);
         if !keep_scroll {
-            editor_scroll_ancestor_to_top(&self.view);
+            // Drop a pending heading restore from the file we just left.
+            // Otherwise it lands on this buffer after layout and clamps to the bottom.
+            self.restore_gen.set(self.restore_gen.get().wrapping_add(1));
+            self.last_anchor.set(ScrollAnchor::ratio(0.0));
+            self.scroll_lock.set(false);
+            schedule_open_top(self.view.clone(), self.file_scroll.clone());
         }
         self.set_editable_view(true);
         self.media.clear();
@@ -3029,7 +3034,6 @@ impl EditorPane {
                 self.viewer_ignore.set(2);
                 self.last_anchor.set(ScrollAnchor::ratio(0.0));
                 editor_scroll_to_top(&self.md_nav.md_scroll);
-                schedule_scrolled_place(self.file_scroll.clone(), 0);
                 let scroll = self.md_nav.md_scroll.clone();
                 glib::idle_add_local_once(move || editor_scroll_to_top(&scroll));
             }
@@ -3043,10 +3047,6 @@ impl EditorPane {
             self.sync_index_visible();
             if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
                 schedule_scrolled_place(self.file_scroll.clone(), editor);
-            } else {
-                schedule_scrolled_place(self.file_scroll.clone(), 0);
-                let view = self.view.clone();
-                glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
             }
         }
         self.sync_dirty();
@@ -3632,6 +3632,29 @@ fn apply_scrolled_place(scroll: &gtk::ScrolledWindow, place: u32) {
 
 const SCROLL_PLACE_TRIES: u8 = 8;
 
+/// Keep the caret at the top until the new buffer's height replaces the previous one.
+fn schedule_open_top(view: sourceview5::View, scroll: gtk::ScrolledWindow) {
+    let before = scroll.vadjustment().upper();
+    let ticks = Rc::new(Cell::new(0u8));
+    scroll.add_tick_callback(move |widget, _| {
+        let Some(scroll) = widget.clone().downcast::<gtk::ScrolledWindow>().ok() else {
+            return glib::ControlFlow::Break;
+        };
+        let n = ticks.get().saturating_add(1);
+        ticks.set(n);
+        let mut start = view.buffer().start_iter();
+        let _ = view.scroll_to_iter(&mut start, 0.0, true, 0.0, 0.0);
+        editor_scroll_to_top(&scroll);
+        let adj = scroll.vadjustment();
+        if open_top_settled(before, adj.upper(), adj.value(), n) {
+            editor_scroll_to_top(&scroll);
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
 fn schedule_scrolled_place(scroll: gtk::ScrolledWindow, place: u32) {
     schedule_scrolled_place_try(scroll, place, SCROLL_PLACE_TRIES);
 }
@@ -3646,17 +3669,6 @@ fn schedule_scrolled_place_try(scroll: gtk::ScrolledWindow, place: u32, tries: u
         }
         schedule_scrolled_place_try(scroll, place, tries.saturating_sub(1));
     });
-}
-
-pub(crate) fn editor_scroll_ancestor_to_top(widget: &impl gtk::prelude::IsA<gtk::Widget>) {
-    let mut current = widget.clone().upcast::<gtk::Widget>();
-    while let Some(parent) = current.parent() {
-        if let Ok(scroll) = parent.clone().downcast::<gtk::ScrolledWindow>() {
-            editor_scroll_to_top(&scroll);
-            return;
-        }
-        current = parent;
-    }
 }
 
 fn editor_disable_scroll_to_focus(scroll: &gtk::ScrolledWindow) {

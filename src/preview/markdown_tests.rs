@@ -695,7 +695,7 @@ fn t48_open_file_scrolls_to_top() {
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR.find("fn rebuild_markdown_preview").expect("rebuild")];
     assert!(body.contains("editor_place_insert_start"));
-    assert!(body.contains("editor_scroll_ancestor_to_top"));
+    assert!(body.contains("schedule_open_top"));
     assert!(body.contains("pending_fragment"));
     assert!(body.contains("editor_scroll_to_top"));
     assert!(EDITOR.contains("fn editor_disable_scroll_to_focus"));

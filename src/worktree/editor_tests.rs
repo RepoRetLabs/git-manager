@@ -1450,6 +1450,10 @@ fn open_file_scrolls_preview_to_the_top() {
         Some(840.0)
     );
     assert_eq!(preview_fill_held(PreviewFillScroll::Leave, 840.0), None);
+    assert!(!open_top_settled(4000.0, 140.0, 0.0, 3));
+    assert!(!open_top_settled(4000.0, 140.0, 900.0, 3));
+    assert!(open_top_settled(4000.0, 140.0, 0.0, 8));
+    assert!(include_str!("editor.rs").contains("fn schedule_open_top"));
     const EDITOR: &str = include_str!("editor.rs");
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR
