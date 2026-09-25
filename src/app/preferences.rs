@@ -1,5 +1,5 @@
 //! `AdwPreferencesDialog`. Display holds line numbers, Index, and line wrap.
-//! Worklist holds the root README pin.
+//! Repository holds repository preferences, including the root README pin.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -55,7 +55,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     display.add(&wrap_lines);
     page.add(&display);
 
-    let worklist = adw::PreferencesGroup::builder().title("Worklist").build();
+    let repository = adw::PreferencesGroup::builder().title("Repository").build();
     let pin_readme = adw::SwitchRow::builder()
         .title("Pin root README.md")
         .subtitle("Pin README.md at the repository root in Worklist when a repository opens")
@@ -63,8 +63,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     settings
         .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
         .build();
-    worklist.add(&pin_readme);
-    page.add(&worklist);
+    repository.add(&pin_readme);
+    page.add(&repository);
 
     dialog.add(&page);
     dialog.add(&library_page(parent.as_ref(), settings, &dialog));

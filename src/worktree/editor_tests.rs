@@ -1545,7 +1545,7 @@ fn t29_preferences_hides_retired_display_switches() {
     assert!(!PREFS.contains("Line change only"));
     assert!(PREFS.contains("Pin root README.md"));
     assert!(PREFS.contains("KEY_PIN_ROOT_README"));
-    assert!(PREFS.contains("title(\"Worklist\")"));
+    assert!(PREFS.contains("title(\"Repository\")"));
     assert!(!PREFS.contains("title(\"Line Wrap\")"));
     assert!(include_str!("../app/settings.rs").contains("fn scroll_sync"));
     let sync = include_str!("../app/settings.rs");

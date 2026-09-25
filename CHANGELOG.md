@@ -63,7 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- **Preferences** lists **Pin root README.md** under **Worklist**. **Wrap Lines Automatically** sits under **Display**.
+- **Preferences** lists **Pin root README.md** under **Repository**. **Wrap Lines Automatically** sits under **Display**.
 - **Preferences** can turn on **Pin root README.md**. Opening a repository then pins `README.md` at the worktree root in Worklist when that file exists. Turning the switch off leaves a pin that is already stored. **Synchronize scrolling** is no longer a switch; markdown Split stays synchronized. **Line change only** is no longer a switch and stays off until **Ctrl+L** or the preview delta button.
 - With a file selected, a path longer than the ellipsized label width no longer leaves the Worklist header wider than the list. Both use the full path, including **Clear all Pins**, and the name is not cut off.
 - Worklist leaves out the file already shown in the header when that file is pinned or edited. The first remaining row is highlighted. With a file selected, the list height matches those remaining rows.
