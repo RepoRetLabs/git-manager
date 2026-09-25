@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.286"
+version: "0.1.287"
 status: current
 audience:
   - developers
@@ -109,7 +109,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Open Repository** | No | Below Light / Dark / Follow System. Same as **Ctrl+O**: toggle the HeaderBar repository list |
-| **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
+| **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup. The one-time code is a monospace block with a copy icon; the icon shows Copied, then returns |
 | **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
 | **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**), **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
 
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.287 | Sign in with GitHub shows the device code in a monospace block with a copy icon (2026-09-25) |
 | 0.1.286 | The public GitHub client ID is baked into the app. An empty build option does not remove it (2026-09-25) |
 | 0.1.285 | GitHub sign-in uses a saved public client ID when the build has none (2026-09-25) |
 | 0.1.284 | Preferences is one page. Projects folder is under Repository. **GitHub Account** off signs out and blocks sign-in. No client ID field (2026-09-25) |

@@ -3,6 +3,12 @@
 use super::*;
 use gtk::gio;
 
+/// Copy icon beside the device-flow code. Not a Versions copy control.
+#[must_use]
+pub fn github_device_code_copy_icon() -> &'static str {
+    "edit-copy-symbolic"
+}
+
 /// Public GitHub App client ID shipped with Git Manager.
 /// A packager may pass a different non-empty `GIT_MANAGER_GITHUB_CLIENT_ID`.
 /// An empty build option does not remove this ID.

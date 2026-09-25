@@ -54,12 +54,7 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         }
     };
 
-    let code = gtk::Label::builder()
-        .label(&device.user_code)
-        .selectable(true)
-        .css_classes(["monospace", "title-1"])
-        .halign(gtk::Align::Center)
-        .build();
+    let code = github_device_code_row(&device.user_code);
     let dialog = adw::AlertDialog::builder()
         .heading("Sign in with GitHub")
         .body("Enter this code on GitHub.")
@@ -113,6 +108,90 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
     );
     dialog.present(Some(&reload.overlay));
     schedule_github_poll(session, reload.clone(), github_poll_delay(device.interval));
+}
+
+/// Code block for the device `user_code`. Copy writes that code only.
+fn github_device_code_row(user_code: &str) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.add_css_class("github-sign-code");
+    row.set_halign(gtk::Align::Center);
+    let label = gtk::Label::builder()
+        .label(user_code)
+        .selectable(true)
+        .css_classes(["monospace", "title-1", "github-sign-code-text"])
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .build();
+    row.append(&label);
+    row.append(&github_device_copy_button(user_code));
+    row
+}
+
+fn github_device_copy_button(user_code: &str) -> gtk::Button {
+    let payload = Rc::new(user_code.to_string());
+    let icon = gtk::Image::from_icon_name(github::github_device_code_copy_icon());
+    icon.set_pixel_size(16);
+    let copied = gtk::Label::builder()
+        .label("Copied")
+        .css_classes(["github-sign-copied"])
+        .build();
+    let stack = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .transition_duration(200)
+        .build();
+    stack.add_named(&icon, Some("copy"));
+    stack.add_named(&copied, Some("copied"));
+    stack.set_visible_child_name("copy");
+    let button = gtk::Button::builder()
+        .child(&stack)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .tooltip_text("Copy")
+        .css_classes(["flat", "github-sign-copy"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Copy")]);
+    let pending = Rc::new(RefCell::new(None::<glib::SourceId>));
+    button.connect_clicked(clone!(
+        #[strong]
+        payload,
+        #[strong]
+        pending,
+        #[weak]
+        stack,
+        #[weak]
+        button,
+        move |_| {
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(payload.as_str());
+            }
+            stack.set_visible_child_name("copied");
+            button.add_css_class("copied");
+            button.set_tooltip_text(Some("Copied"));
+            button.update_property(&[gtk::accessible::Property::Label("Copied")]);
+            if let Some(id) = pending.borrow_mut().take() {
+                id.remove();
+            }
+            let pending_clear = pending.clone();
+            let id = glib::timeout_add_local_once(
+                Duration::from_millis(1600),
+                clone!(
+                    #[weak]
+                    stack,
+                    #[weak]
+                    button,
+                    move || {
+                        pending_clear.replace(None);
+                        stack.set_visible_child_name("copy");
+                        button.remove_css_class("copied");
+                        button.set_tooltip_text(Some("Copy"));
+                        button.update_property(&[gtk::accessible::Property::Label("Copy")]);
+                    }
+                ),
+            );
+            pending.replace(Some(id));
+        }
+    ));
+    button
 }
 
 pub(crate) fn open_github_verification(reload: &HistoryReload, uri: &str) {

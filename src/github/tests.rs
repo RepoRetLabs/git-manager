@@ -465,6 +465,20 @@ fn t11_soup3_constructs_without_sending_empty_client_id_ok() {
 }
 
 #[test]
+fn sign_in_dialog_code_block_has_copy() {
+    let src = include_str!("../app/window/github_auth.rs");
+    assert!(src.contains("fn github_device_code_row"));
+    assert!(src.contains("github_device_code_copy_icon"));
+    assert_eq!(github_device_code_copy_icon(), "edit-copy-symbolic");
+    assert!(src.contains("github-sign-code"));
+    assert!(src.contains("github-sign-copy"));
+    let css = include_str!("../../data/theme-selector.css");
+    assert!(css.contains(".github-sign-code {"));
+    assert!(css.contains(".github-sign-code-text"));
+    assert!(css.contains(".github-sign-copy.copied"));
+}
+
+#[test]
 fn baked_client_id_ships_when_the_build_option_is_empty() {
     assert!(BAKED_GITHUB_CLIENT_ID.starts_with("Iv"));
     assert!(BAKED_GITHUB_CLIENT_ID.len() >= 16);

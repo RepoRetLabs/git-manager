@@ -1549,6 +1549,52 @@ textview.repo-md-yaml > text {
   animation: repo-md-copied 0.4s ease;
 }
 
+.github-sign-code {
+  background-color: alpha(@theme_fg_color, 0.06);
+  border: 1px solid alpha(@theme_fg_color, 0.08);
+  border-radius: 10px;
+  padding: 6px 6px 6px 14px;
+}
+
+.github-sign-code-text {
+  font-family: monospace;
+  padding: 4px 0;
+}
+
+.github-sign-copy {
+  color: alpha(@theme_fg_color, 0.55);
+  min-height: 0;
+  min-width: 0;
+  padding: 6px;
+  border-radius: 8px;
+}
+
+.github-sign-copy:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
+  color: @theme_fg_color;
+}
+
+.github-sign-copied {
+  color: @success_color;
+  font-size: 0.75em;
+}
+
+.github-sign-copy.copied {
+  animation: github-sign-copied 0.4s ease;
+}
+
+@keyframes github-sign-copied {
+  0% {
+    opacity: 0.45;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 @keyframes repo-md-copied {
   0% {
     opacity: 0.45;
