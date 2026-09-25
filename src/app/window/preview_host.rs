@@ -701,6 +701,8 @@ pub(crate) fn build_preview_pane(
         .css_classes(["flat", "circular", "version-commit-close"])
         .build();
     version_commit_close.update_property(&[gtk::accessible::Property::Label("Close".into())]);
+    // The card must not open with Close focused, or Enter dismisses it.
+    version_commit_close.set_focusable(false);
     let version_commit_head = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_commit_head.add_css_class("version-commit-head");
     version_commit_head.append(&version_commit_titles);
@@ -798,6 +800,18 @@ pub(crate) fn build_preview_pane(
         #[strong]
         version_message_popover,
         move |_| version_message_popover.popdown()
+    ));
+    version_message_popover.connect_show(clone!(
+        #[strong]
+        version_commit_history,
+        move |_| {
+            let version_commit_history = version_commit_history.clone();
+            glib::idle_add_local_once(move || {
+                if version_commit_history.is_sensitive() {
+                    let _ = version_commit_history.grab_focus();
+                }
+            });
+        }
     ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");

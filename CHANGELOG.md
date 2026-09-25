@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Versions **Commit message** gives Enter to **History**. Opening that commit places its top on the bottom edge of the tabs.
 - Versions **Commit message** has a close button at the top right. **History** on that card opens the commit and keeps the list scrolled there.
 - Versions **Commit message** opens without selecting the message text. **History** on the right of the short id and author switches to the History tab and opens that commit.
 - Versions **Commit message** uses the History layout: date and short id, subject, the message, then the short id and author. Clicking the short id copies the full id. **Ctrl+I** opens it while Versions is open. Otherwise Ctrl+I still toggles the markdown Index.

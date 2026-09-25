@@ -810,6 +810,27 @@ pub(crate) fn history_reveal_scroll_px(index: usize, row_px: i32) -> f64 {
     f64::from(row_px.max(1)) * index as f64
 }
 
+/// Scroll target so the commit's top meets the list viewport.
+/// A live allocation wins. `0` from an unallocated later row falls back
+/// to the uniform-row estimate.
+#[must_use]
+pub(crate) fn history_commit_scroll_y(bounds_y: Option<f64>, index: usize, row_px: i32) -> f64 {
+    if let Some(y) = bounds_y {
+        if y > 0.0 || index == 0 {
+            return y.max(0.0);
+        }
+    }
+    history_reveal_scroll_px(index, row_px)
+}
+
+fn history_commit_top_px(reload: &HistoryReload, stored: usize) -> f64 {
+    let bounds_y = history_expander_at(reload, stored).and_then(|row| {
+        row.compute_bounds(&reload.list)
+            .map(|bounds| f64::from(bounds.y()))
+    });
+    history_commit_scroll_y(bounds_y, stored, history_row_px(reload))
+}
+
 fn place_history_scroll(reload: &HistoryReload, px: f64) {
     let Some(scroll) = history_scrolled(reload) else {
         return;
@@ -838,7 +859,7 @@ pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
 }
 
 fn scroll_history_to_stored(reload: &HistoryReload, stored: usize) {
-    let px = history_reveal_scroll_px(stored, history_row_px(reload));
+    let px = history_commit_top_px(reload, stored);
     reload.history_scroll_pin.set(Some(px));
     let (start, end) = reload.history_window.get();
     if stored < start || stored >= end {
@@ -849,10 +870,12 @@ fn scroll_history_to_stored(reload: &HistoryReload, stored: usize) {
     place_history_scroll(reload, px);
     let reload = reload.clone();
     glib::idle_add_local_once(move || {
-        let Some(px) = reload.history_scroll_pin.take() else {
+        let Some(_) = reload.history_scroll_pin.take() else {
             return;
         };
-        place_history_scroll(&reload, px);
+        // Allocation is ready here, so the row top meets the viewport
+        // under the tab bar instead of the uniform-row estimate.
+        place_history_scroll(&reload, history_commit_top_px(&reload, stored));
     });
 }
 
@@ -1333,9 +1356,10 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        history_concat_page, history_expander_subtitle, history_first_visible_index,
-        history_oids_match_prefix, history_page_is_current, history_reveal_scroll_px,
-        history_reveal_step, history_viewport_covers, history_window_range, HistoryRevealStep,
+        history_commit_scroll_y, history_concat_page, history_expander_subtitle,
+        history_first_visible_index, history_oids_match_prefix, history_page_is_current,
+        history_reveal_scroll_px, history_reveal_step, history_viewport_covers,
+        history_window_range, HistoryRevealStep,
     };
     use crate::git;
 
@@ -1379,6 +1403,10 @@ mod tests {
         assert_eq!(history_reveal_scroll_px(0, 48), 0.0);
         assert_eq!(history_reveal_scroll_px(3, 48), 144.0);
         assert_eq!(history_reveal_scroll_px(3, 0), 3.0);
+        assert_eq!(history_commit_scroll_y(Some(120.5), 4, 48), 120.5);
+        assert_eq!(history_commit_scroll_y(None, 3, 48), 144.0);
+        assert_eq!(history_commit_scroll_y(Some(0.0), 5, 48), 240.0);
+        assert_eq!(history_commit_scroll_y(Some(0.0), 0, 48), 0.0);
         let history = include_str!("history_list.rs");
         let apply = history
             .find("pub(crate) fn apply_history_window")

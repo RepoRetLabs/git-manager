@@ -1185,6 +1185,8 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(PREVIEW.contains("commit-history"));
     assert!(PREVIEW.contains("version-commit-close"));
     assert!(PREVIEW.contains("window-close-symbolic"));
+    assert!(PREVIEW.contains("version_commit_close.set_focusable(false)"));
+    assert!(PREVIEW.contains("version_commit_history.grab_focus()"));
     assert!(PREVIEW.contains("open_history_commit"));
     assert_eq!(
         version_commit_title("2026-09-13 14:02", "abc1234"),
