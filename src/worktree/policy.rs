@@ -190,13 +190,24 @@ pub enum PreviewFillScroll {
     Leave,
 }
 
-/// Keep pinning the editor to the top for several frames.
-/// The new height can land, and GTK can then clamp the previous file's offset,
-/// on a later frame. Stopping on the first idle leaves a short file at the bottom.
+/// Past GTK's 200ms smooth-scroll before a stable top counts.
+pub const OPEN_TOP_MIN_FRAMES: u8 = 20;
+
+/// Top readings in a row that mean a coasting scroll has stopped writing.
+pub const OPEN_TOP_STABLE_FRAMES: u8 = 8;
+
+/// Give up the pin so a later user scroll is not trapped. About 1.5s at 60Hz.
+pub const OPEN_TOP_MAX_FRAMES: u8 = 90;
+
+/// Stop pinning a newly opened file to line 1.
+/// Eight frames loses to a touchpad fling: GTK keeps writing the previous
+/// file's offset, and a short file clamps that offset to its last line.
 #[must_use]
-pub fn open_top_settled(before_upper: f64, upper: f64, value: f64, ticks: u8) -> bool {
-    let _ = (before_upper, upper, value);
-    ticks >= 8
+pub fn open_top_done(frames: u8, frames_at_top: u8) -> bool {
+    if frames >= OPEN_TOP_MAX_FRAMES {
+        return true;
+    }
+    frames >= OPEN_TOP_MIN_FRAMES && frames_at_top >= OPEN_TOP_STABLE_FRAMES
 }
 
 /// Scroll offset to apply after a preview fill.

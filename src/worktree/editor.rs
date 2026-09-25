@@ -203,6 +203,8 @@ pub(crate) struct EditorPane {
     last_anchor: Rc<Cell<ScrollAnchor>>,
     last_driver: Rc<Cell<ScrollDriver>>,
     restore_gen: Rc<Cell<u32>>,
+    /// Non-zero while a new file must stay at line 1. A user scroll clears it.
+    open_top_gen: Rc<Cell<u32>>,
     pending_scroll: Rc<Cell<Option<(u32, u32)>>>,
     viewer_ignore: Rc<Cell<u8>>,
     viewer_queued: Rc<Cell<bool>>,
@@ -991,6 +993,7 @@ impl EditorPane {
             last_anchor: Rc::new(Cell::new(ScrollAnchor::ratio(0.0))),
             last_driver: Rc::new(Cell::new(ScrollDriver::Viewer)),
             restore_gen: Rc::new(Cell::new(0)),
+            open_top_gen: Rc::new(Cell::new(0)),
             pending_scroll: Rc::new(Cell::new(None)),
             viewer_ignore: Rc::new(Cell::new(0)),
             viewer_queued: Rc::new(Cell::new(false)),
@@ -1094,6 +1097,7 @@ impl EditorPane {
             }
         ));
         pane.wire_markdown_scroll(settings);
+        pane.wire_open_top_cancel();
         pane.md_index.connect_jump({
             let pane = pane.clone();
             move |line| pane.reveal_heading(line)
@@ -1166,7 +1170,12 @@ impl EditorPane {
     fn wire_markdown_scroll(&self, settings: Option<&gio::Settings>) {
         self.file_scroll.vadjustment().connect_value_changed({
             let pane = self.clone();
-            move |_| pane.arm_editor_scroll()
+            move |_| {
+                if pane.hold_open_top() {
+                    return;
+                }
+                pane.arm_editor_scroll();
+            }
         });
         self.md_nav.md_scroll.vadjustment().connect_value_changed({
             let pane = self.clone();
@@ -1196,6 +1205,42 @@ impl EditorPane {
                 pane.play_index_slide(if pane.show_index.get() { 0.0 } else { 1.0 });
             }
         });
+    }
+
+    /// Wheel and scrollbar input end the open-at-top pin. A coasting fling does not.
+    fn wire_open_top_cancel(&self) {
+        let scroll_events =
+            gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        scroll_events.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll_events.connect_scroll({
+            let pane = self.clone();
+            move |_, _, _| {
+                pane.open_top_gen.set(0);
+                glib::Propagation::Proceed
+            }
+        });
+        self.view.add_controller(scroll_events);
+        let click = gtk::GestureClick::new();
+        click.set_button(1);
+        click.connect_pressed({
+            let pane = self.clone();
+            move |_, _, _, _| {
+                pane.open_top_gen.set(0);
+            }
+        });
+        self.file_scroll.vscrollbar().add_controller(click);
+    }
+
+    /// While a new file is opening, put back a coasting scroll that is not at the top.
+    fn hold_open_top(&self) -> bool {
+        if self.open_top_gen.get() == 0 {
+            return false;
+        }
+        let adj = self.file_scroll.vadjustment();
+        if adj.value() > 0.5 {
+            adj.set_value(0.0);
+        }
+        true
     }
 
     #[must_use]
@@ -2979,13 +3024,23 @@ impl EditorPane {
         }
         let restore = self.pending_scroll.take();
         let keep_scroll = restore.is_some_and(|(editor, viewer)| editor > 0 || viewer > 0);
+        // A new generation stops the previous file's pin. Zero leaves Back / Forward alone.
+        let gen = self.open_top_gen.get().wrapping_add(1).max(1);
         if !keep_scroll {
             // Drop a pending heading restore from the file we just left.
             // Otherwise it lands on this buffer after layout and clamps to the bottom.
             self.restore_gen.set(self.restore_gen.get().wrapping_add(1));
             self.last_anchor.set(ScrollAnchor::ratio(0.0));
             self.scroll_lock.set(false);
-            schedule_open_top(self.view.clone(), self.file_scroll.clone());
+            self.open_top_gen.set(gen);
+            schedule_open_top(
+                self.view.clone(),
+                self.file_scroll.clone(),
+                gen,
+                self.open_top_gen.clone(),
+            );
+        } else {
+            self.open_top_gen.set(0);
         }
         self.set_editable_view(true);
         self.media.clear();
@@ -3632,27 +3687,91 @@ fn apply_scrolled_place(scroll: &gtk::ScrolledWindow, place: u32) {
 
 const SCROLL_PLACE_TRIES: u8 = 8;
 
-/// Keep the caret at the top until the new buffer's height replaces the previous one.
-fn schedule_open_top(view: sourceview5::View, scroll: gtk::ScrolledWindow) {
-    let before = scroll.vadjustment().upper();
-    let ticks = Rc::new(Cell::new(0u8));
+/// Keep a newly opened source view on line 1.
+/// `set_value(0)` for a few frames loses to a touchpad fling, which writes the
+/// previous file's offset again. On a short file that offset is the last line.
+/// Turning kinetic scrolling off cancels that fling. A value that is already 0
+/// does not emit, so the text view can keep the old y offset; nudging the
+/// upper bound forces the emit that parks the screen on the first line.
+fn schedule_open_top(
+    view: sourceview5::View,
+    scroll: gtk::ScrolledWindow,
+    gen: u32,
+    open_top_gen: Rc<Cell<u32>>,
+) {
+    cancel_scroll_coast(&scroll);
+    let buffer = view.buffer();
+    let start = buffer.start_iter();
+    let mark = buffer.create_mark(None, &start, true);
+    view.scroll_to_mark(&mark, 0.0, true, 0.0, 0.0);
+    force_editor_top(&scroll);
+    let frames = Rc::new(Cell::new(0u8));
+    let at_top = Rc::new(Cell::new(0u8));
     scroll.add_tick_callback(move |widget, _| {
+        if open_top_gen.get() != gen {
+            buffer.delete_mark(&mark);
+            return glib::ControlFlow::Break;
+        }
         let Some(scroll) = widget.clone().downcast::<gtk::ScrolledWindow>().ok() else {
+            buffer.delete_mark(&mark);
             return glib::ControlFlow::Break;
         };
-        let n = ticks.get().saturating_add(1);
-        ticks.set(n);
-        let mut start = view.buffer().start_iter();
-        let _ = view.scroll_to_iter(&mut start, 0.0, true, 0.0, 0.0);
-        editor_scroll_to_top(&scroll);
-        let adj = scroll.vadjustment();
-        if open_top_settled(before, adj.upper(), adj.value(), n) {
-            editor_scroll_to_top(&scroll);
+        let n = frames.get().saturating_add(1);
+        frames.set(n);
+        let top = source_view_at_top(&view, &scroll);
+        let stable = if top {
+            at_top.get().saturating_add(1)
+        } else {
+            0
+        };
+        at_top.set(stable);
+        if !top {
+            force_editor_top(&scroll);
+        }
+        if open_top_done(n, stable) {
+            open_top_gen.set(0);
+            buffer.delete_mark(&mark);
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
         }
     });
+}
+
+fn cancel_scroll_coast(scroll: &gtk::ScrolledWindow) {
+    let kinetic = scroll.is_kinetic_scrolling();
+    if kinetic {
+        scroll.set_kinetic_scrolling(false);
+        scroll.set_kinetic_scrolling(true);
+    } else {
+        scroll.set_kinetic_scrolling(true);
+        scroll.set_kinetic_scrolling(false);
+    }
+}
+
+fn source_view_at_top(view: &sourceview5::View, scroll: &gtk::ScrolledWindow) -> bool {
+    if scroll.vadjustment().value() > 0.5 {
+        return false;
+    }
+    let rect = view.visible_rect();
+    let (iter, _) = view.line_at_y(rect.y());
+    iter.line() == 0 && rect.y() <= 1
+}
+
+fn force_editor_top(scroll: &gtk::ScrolledWindow) {
+    let adj = scroll.vadjustment();
+    let upper = adj.upper();
+    let room = upper - adj.page_size();
+    if room < 1.0 {
+        adj.set_upper(upper + 64.0);
+    }
+    if adj.value() <= 0.5 {
+        adj.set_value(1.0);
+    }
+    adj.set_value(0.0);
+    if room < 1.0 {
+        adj.set_upper(upper);
+    }
 }
 
 fn schedule_scrolled_place(scroll: gtk::ScrolledWindow, place: u32) {

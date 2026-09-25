@@ -1450,10 +1450,13 @@ fn open_file_scrolls_preview_to_the_top() {
         Some(840.0)
     );
     assert_eq!(preview_fill_held(PreviewFillScroll::Leave, 840.0), None);
-    assert!(!open_top_settled(4000.0, 140.0, 0.0, 3));
-    assert!(!open_top_settled(4000.0, 140.0, 900.0, 3));
-    assert!(open_top_settled(4000.0, 140.0, 0.0, 8));
+    assert!(!open_top_done(8, 8), "eight frames still loses to a fling");
+    assert!(!open_top_done(OPEN_TOP_MIN_FRAMES, 3));
+    assert!(open_top_done(OPEN_TOP_MIN_FRAMES, OPEN_TOP_STABLE_FRAMES));
+    assert!(open_top_done(OPEN_TOP_MAX_FRAMES, 0));
     assert!(include_str!("editor.rs").contains("fn schedule_open_top"));
+    assert!(include_str!("editor.rs").contains("fn cancel_scroll_coast"));
+    assert!(include_str!("editor.rs").contains("fn force_editor_top"));
     const EDITOR: &str = include_str!("editor.rs");
     let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
     let body = &EDITOR[show..EDITOR
@@ -1515,6 +1518,84 @@ fn t49_index_list_scroll_does_not_move_document() {
     assert!(!INDEX.contains("apply_anchor_to_preview"));
     assert!(!INDEX.contains("push_scroll_sync"));
     assert!(INDEX.contains("connect_row_activated"));
+}
+
+fn pump_ms(ms: u64) {
+    let ctx = gtk::glib::MainContext::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    while std::time::Instant::now() < end {
+        let _ = ctx.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(4));
+    }
+}
+
+fn source_top_line(pane: &EditorPane) -> i32 {
+    use gtk::prelude::TextViewExt;
+    let rect = pane.view.visible_rect();
+    let (iter, _) = pane.view.line_at_y(rect.y());
+    iter.line()
+}
+
+/// README scrolled to the bottom, then meson_options.txt. A fling keeps writing
+/// the old offset for longer than a few frames. The gutter must end on line 1.
+/// Ignored in `cargo test`: GTK init is process-wide and the runner uses worker threads.
+#[test]
+#[ignore = "GTK window; run alone with a display"]
+fn scrolled_markdown_then_short_source_opens_at_line_one() {
+    use gtk::prelude::{AdjustmentExt, GtkWindowExt};
+
+    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return;
+    }
+    adw::init().expect("adw");
+    let pane = EditorPane::new(None);
+    let win = gtk::Window::new();
+    win.set_default_size(1100, 760);
+    win.set_child(Some(&pane.stack));
+    win.present();
+    pump_ms(200);
+
+    let long: String = (1..=180)
+        .map(|i| format!("## Heading {i}\n\nParagraph {i} of the scrolled readme.\n\n"))
+        .collect();
+    pane.show_file(
+        Path::new("README.md"),
+        "README.md",
+        None,
+        &long,
+        Path::new("README.md"),
+        None,
+    );
+    pump_ms(500);
+    let editor = pane.file_scroll.vadjustment();
+    editor.set_value((editor.upper() - editor.page_size()).max(0.0));
+    pump_ms(100);
+
+    let short = "option(\n  'github-client-id',\n  type: 'string',\n  value: '',\n  description: 'Optional packager default.',\n)\n";
+    pane.show_file(
+        Path::new("meson_options.txt"),
+        "meson_options.txt",
+        None,
+        short,
+        Path::new("meson_options.txt"),
+        None,
+    );
+    let fling_until = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    let ctx = gtk::glib::MainContext::default();
+    while std::time::Instant::now() < fling_until {
+        pane.file_scroll.vadjustment().set_value(5000.0);
+        let _ = ctx.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(8));
+    }
+    pump_ms(600);
+    let line = source_top_line(&pane);
+    let value = pane.file_scroll.vadjustment().value();
+    win.close();
+    assert!(
+        value <= 0.5,
+        "coasting scroll left the short file at offset {value}"
+    );
+    assert_eq!(line, 0, "short file opened on line {}", line + 1);
 }
 
 #[test]
