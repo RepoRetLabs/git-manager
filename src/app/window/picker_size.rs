@@ -1571,7 +1571,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("Select a repository"));
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
     assert!(WINDOW.contains("fn refresh_github_catalog_about"));
-    assert!(WINDOW.contains("fn refresh_github_catalog_update"));
+    assert!(!WINDOW.contains("fn refresh_github_catalog_update"));
+    assert!(WINDOW.contains("open_row.append(&pull_push)"));
+    assert!(WINDOW.contains("library-github-push"));
     assert!(WINDOW.contains("GITHUB_CATALOG_OPEN"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CLONE"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
@@ -1589,6 +1591,22 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
     assert!(PICKER.contains("library-github-pull-push"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_PUSH"));
+    assert!(PICKER.contains("open_row.append(&pull_push)"));
+    let catalog_row = PICKER
+        .find("pub(crate) fn library_github_repo_row")
+        .expect("catalog row");
+    let catalog_row_end = PICKER[catalog_row..]
+        .find("\npub(crate) fn paint_github_catalog_row_cloned")
+        .expect("cloned paint after row");
+    let catalog_row_body = &PICKER[catalog_row..catalog_row + catalog_row_end];
+    assert!(
+        catalog_row_body.contains("set_catalog_row_push_highlight"),
+        "rows with commits to push must light up: {catalog_row_body}"
+    );
+    assert!(
+        !catalog_row_body.contains("GITHUB_CATALOG_PULL_PUSH"),
+        "Pull / Push stays on the details pane: {catalog_row_body}"
+    );
     let pull_push = PICKER
         .find("fn activate_github_catalog_pull_push")
         .expect("catalog pull push");
@@ -1638,7 +1656,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(PICKER.contains("git::fetch_and_pull_upstream"));
     assert!(!PICKER.contains("fn run_github_catalog_fetch"));
-    assert!(PICKER.contains("git::catalog_update_need_for_path"));
+    assert!(
+        !PICKER.contains("git::catalog_update_need_for_path"),
+        "selecting a catalog row must not ls-remote"
+    );
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_COMPLETE"));
     assert!(PICKER.contains("fn present_github_catalog_pull_conflicts"));
     assert!(PICKER.contains("fn present_github_catalog_pull_dirty"));
@@ -1720,6 +1741,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(!CSS.contains("row.library-github-cloned"));
+    assert!(CSS.contains(".boxed-list > row.library-github-push"));
+    assert!(CSS.contains("row.library-github-push image.library-github-catalog-mark"));
     assert!(CSS.contains("button.library-github-catalog {"));
     assert!(CSS.contains("min-height: 34px"));
     assert!(CSS.contains("button.library-github-catalog image"));

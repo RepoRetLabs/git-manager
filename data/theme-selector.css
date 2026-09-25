@@ -115,9 +115,18 @@ button.library-github-catalog image {
 }
 
 button.library-github-pull-push {
-  min-height: 28px;
+  min-height: 34px;
   padding-top: 0;
   padding-bottom: 0;
+}
+
+.boxed-list > row.library-github-push {
+  background-color: alpha(@accent_color, 0.16);
+}
+
+row.library-github-push image.library-github-catalog-mark {
+  color: @accent_color;
+  animation: tools-done-glow 3s ease-in-out infinite;
 }
 
 image.library-github-mark {

@@ -339,6 +339,7 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) check_spin: gtk::Spinner,
     pub(crate) open_row: gtk::Box,
     pub(crate) open: gtk::Button,
+    pub(crate) pull_push: gtk::Button,
     pub(crate) clone: gtk::Button,
     pub(crate) on_github: gtk::Button,
     pub(crate) refresh: gtk::Button,

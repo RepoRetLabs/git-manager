@@ -1043,12 +1043,35 @@ fn build_github_catalog_preview(
         .css_classes(["flat", "link", "change-github-open"])
         .sensitive(false)
         .build();
+    let pull_push = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_PULL_PUSH)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .hexpand(false)
+        .css_classes(["file-versions-text", "library-github-pull-push"])
+        .visible(false)
+        .build();
+    pull_push.set_tooltip_text(Some(
+        "Pull, then push unpublished commits. Conflicts and a dirty worktree are handled first.",
+    ));
+    pull_push.update_property(&[gtk::accessible::Property::Label(
+        github::GITHUB_CATALOG_PULL_PUSH,
+    )]);
     open.connect_clicked(clone!(
         #[strong]
         reload,
         move |_| {
             if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
                 activate_github_catalog_primary(&reload, &slug);
+            }
+        }
+    ));
+    pull_push.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
+                activate_github_catalog_pull_push(&reload, &slug);
             }
         }
     ));
@@ -1085,6 +1108,7 @@ fn build_github_catalog_preview(
     open_row.set_hexpand(true);
     open_row.append(&check_spin);
     open_row.append(&open);
+    open_row.append(&pull_push);
     page.append(&stats);
     page.append(&open_row);
     page.append(&clone);
@@ -1100,6 +1124,7 @@ fn build_github_catalog_preview(
         check_spin,
         open_row,
         open,
+        pull_push,
         clone,
         on_github,
         refresh,
@@ -1191,29 +1216,16 @@ pub(crate) fn library_github_repo_row(
         .build();
     let icon = gtk::Image::from_icon_name("github-symbolic");
     icon.set_valign(gtk::Align::Center);
+    icon.add_css_class("library-github-catalog-mark");
     row.add_prefix(&icon);
-    if let Some(path) = local_path.as_ref() {
-        let ahead = git::unpublished_ahead_count(path);
-        let pull_push = gtk::Button::builder()
-            .label(github::GITHUB_CATALOG_PULL_PUSH)
-            .valign(gtk::Align::Center)
-            .css_classes(["suggested-action", "pill", "library-github-pull-push"])
-            .visible(github::github_catalog_pull_push_visible(ahead))
-            .build();
-        pull_push.set_tooltip_text(Some(
-            "Pull, then push unpublished commits. Conflicts and a dirty worktree are handled first.",
-        ));
-        pull_push.update_property(&[gtk::accessible::Property::Label(
-            github::GITHUB_CATALOG_PULL_PUSH,
-        )]);
-        let slug = repo.slug();
-        pull_push.connect_clicked(clone!(
-            #[strong]
-            reload,
-            move |_| activate_github_catalog_pull_push(&reload, &slug)
-        ));
-        row.add_suffix(&pull_push);
-    }
+    let ahead = local_path
+        .as_ref()
+        .and_then(|path| git::unpublished_ahead_count(path));
+    set_catalog_row_push_highlight(
+        &row,
+        &icon,
+        github::github_catalog_row_push_highlight(ahead),
+    );
     let suffix_name = github::github_catalog_row_suffix_icon(cloned);
     let suffix = gtk::Button::builder()
         .icon_name(suffix_name)
@@ -1277,11 +1289,21 @@ pub(crate) fn paint_github_catalog_row_cloned(
     }
 }
 
-fn catalog_row_pull_push_button(row: &adw::ActionRow) -> Option<gtk::Button> {
-    fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
-        if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
-            if button.has_css_class("library-github-pull-push") {
-                return Some(button);
+fn set_catalog_row_push_highlight(row: &adw::ActionRow, mark: &gtk::Image, highlight: bool) {
+    if highlight {
+        row.add_css_class("library-github-push");
+        mark.add_css_class("library-github-push");
+    } else {
+        row.remove_css_class("library-github-push");
+        mark.remove_css_class("library-github-push");
+    }
+}
+
+fn catalog_row_mark(row: &adw::ActionRow) -> Option<gtk::Image> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Image> {
+        if let Ok(image) = widget.clone().downcast::<gtk::Image>() {
+            if image.has_css_class("library-github-catalog-mark") {
+                return Some(image);
             }
         }
         let mut child = widget.first_child();
@@ -1316,7 +1338,7 @@ pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Pa
     else {
         return;
     };
-    let show = github::github_catalog_pull_push_visible(ahead);
+    let highlight = github::github_catalog_row_push_highlight(ahead);
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
@@ -1327,8 +1349,8 @@ pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Pa
             i += 1;
             continue;
         }
-        if let Some(button) = catalog_row_pull_push_button(action) {
-            button.set_visible(show);
+        if let Some(mark) = catalog_row_mark(action) {
+            set_catalog_row_push_highlight(action, &mark, highlight);
         }
         return;
     }
@@ -1403,6 +1425,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         set_github_catalog_about_loading(&pane, false);
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
         pane.open_row.set_visible(false);
+        pane.pull_push.set_visible(false);
         pane.clone.set_visible(false);
         pane.clone.set_sensitive(false);
         pane.on_github.set_sensitive(false);
@@ -1422,12 +1445,14 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.subtitle
         .set_text(&github::github_catalog_row_subtitle(private, cloned));
     pane.open_row.set_visible(cloned);
+    pane.pull_push
+        .set_visible(github::github_catalog_pull_push_visible(cloned));
+    pane.pull_push.set_sensitive(true);
     pane.clone.set_visible(!cloned);
     pane.clone.set_sensitive(!cloned);
     pane.on_github.set_sensitive(true);
     if cloned {
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Checking);
-        refresh_github_catalog_update(reload, slug);
+        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
     } else {
         set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Clone);
     }
@@ -1669,8 +1694,9 @@ fn set_github_catalog_primary(
     } else {
         pane.check_spin.stop();
     }
-    pane.open
-        .set_label(github::github_catalog_primary_label(primary));
+    if primary != github::GithubCatalogPrimary::Clone {
+        pane.open.set_label(github::GITHUB_CATALOG_OPEN);
+    }
     let can_click = matches!(
         primary,
         github::GithubCatalogPrimary::Open | github::GithubCatalogPrimary::Pull
@@ -1678,95 +1704,6 @@ fn set_github_catalog_primary(
     pane.open.set_sensitive(can_click);
     pane.open
         .set_visible(primary != github::GithubCatalogPrimary::Clone);
-}
-
-fn refresh_github_catalog_update(reload: &HistoryReload, slug: &str) {
-    if !github::github_catalog_update_check_is_allowed(github::GithubNetworkReason::UserAction) {
-        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
-        }
-        return;
-    }
-    let key = slug.to_ascii_lowercase();
-    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
-        return;
-    };
-    let remotes = git::list_remotes(&path).unwrap_or_default();
-    let url = git::default_remote_name(&remotes)
-        .and_then(|name| {
-            remotes
-                .iter()
-                .find(|remote| remote.name == name)
-                .map(|remote| remote.url.clone())
-        })
-        .unwrap_or_default();
-    let auth = github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserAction);
-    let gen = reload.github_catalog_update_gen.get().saturating_add(1);
-    reload.github_catalog_update_gen.set(gen);
-    reload.github_catalog_update_inflight.set(true);
-    let fetch_slug = slug.to_string();
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let result =
-            git::catalog_update_need_for_path(&path, auth.as_ref()).map_err(|err| err.to_string());
-        let _ = tx.send(result);
-    });
-    let rx = RefCell::new(rx);
-    glib::timeout_add_local(
-        Duration::from_millis(50),
-        clone!(
-            #[strong]
-            reload,
-            move || match rx.borrow_mut().try_recv() {
-                Ok(result) => {
-                    apply_github_catalog_update(&reload, gen, &fetch_slug, result);
-                    glib::ControlFlow::Break
-                }
-                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    if gen == reload.github_catalog_update_gen.get() {
-                        reload.github_catalog_update_inflight.set(false);
-                        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-                            set_github_catalog_primary(
-                                &reload,
-                                &pane,
-                                github::GithubCatalogPrimary::Open,
-                            );
-                        }
-                    }
-                    glib::ControlFlow::Break
-                }
-            }
-        ),
-    );
-}
-
-fn apply_github_catalog_update(
-    reload: &HistoryReload,
-    gen: u64,
-    slug: &str,
-    result: Result<git::CatalogUpdateNeed, String>,
-) {
-    if gen != reload.github_catalog_update_gen.get() {
-        return;
-    }
-    reload.github_catalog_update_inflight.set(false);
-    if !reload
-        .github_catalog_selected
-        .borrow()
-        .as_deref()
-        .is_some_and(|selected| selected.eq_ignore_ascii_case(slug))
-    {
-        return;
-    }
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
-    let primary = match result {
-        Ok(need) => github::github_catalog_primary_from_need(need),
-        Err(_) => github::GithubCatalogPrimary::Open,
-    };
-    set_github_catalog_primary(reload, &pane, primary);
 }
 
 fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
@@ -1939,8 +1876,7 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         .unwrap_or("");
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-        set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Checking);
-        pane.open.set_label(github::GITHUB_CATALOG_PULL);
+        pane.pull_push.set_sensitive(false);
     }
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
     reload.github_catalog_update_gen.set(gen);
@@ -1963,7 +1899,12 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                        pane.pull_push.set_sensitive(true);
+                    }
+                    glib::ControlFlow::Break
+                }
             }
         ),
     );
@@ -1976,6 +1917,12 @@ fn apply_github_catalog_pull(
     path: &Path,
     result: Result<git::PullResult, String>,
 ) {
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        pane.pull_push.set_sensitive(true);
+        if pane.open.is_visible() {
+            pane.open.set_label(github::GITHUB_CATALOG_OPEN);
+        }
+    }
     if gen != reload.github_catalog_update_gen.get() {
         return;
     }
@@ -1987,22 +1934,16 @@ fn apply_github_catalog_pull(
     {
         return;
     }
-    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
-        return;
-    };
     match result {
         Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
         }
         Ok(git::PullResult::Conflicts) => {
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Open);
             present_github_catalog_pull_conflicts(reload, path, slug);
         }
         Err(err) => {
-            set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::Pull);
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
                 present_github_catalog_pull_conflicts(reload, path, slug);
             } else if github::github_catalog_pull_error_is_dirty(&err) {

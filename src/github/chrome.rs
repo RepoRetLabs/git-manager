@@ -437,12 +437,19 @@ pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
     }
 }
 
-/// Catalog **Pull / Push** is only for unpublished local commits.
+/// Details **Pull / Push** shows for a cloned repository (a local GitHub connection).
 ///
-/// Behind-only and idle rows stay on the preview **Pull** / **Open** control.
-/// `None` (no upstream) is hidden. Click still runs [`github_sync_plan`].
+/// Cloud-only rows stay **Clone**. Click still runs [`github_sync_plan`].
 #[must_use]
-pub fn github_catalog_pull_push_visible(unpublished_ahead: Option<usize>) -> bool {
+pub fn github_catalog_pull_push_visible(connected: bool) -> bool {
+    connected
+}
+
+/// Catalog list row lights up when this worktree has commits to push.
+///
+/// Behind-only and idle clones stay plain. `None` (no upstream) does not light up.
+#[must_use]
+pub fn github_catalog_row_push_highlight(unpublished_ahead: Option<usize>) -> bool {
     unpublished_ahead.is_some_and(|ahead| ahead > 0)
 }
 
@@ -453,6 +460,8 @@ pub enum GithubCatalogPrimary {
     Checking,
     Open,
     Clone,
+    /// Kept for the need map. The details **Open** button no longer becomes Pull.
+    #[cfg_attr(not(test), allow(dead_code))]
     Pull,
 }
 
@@ -460,7 +469,7 @@ pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
 pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 pub const GITHUB_CATALOG_PULL: &str = "Pull";
-/// Catalog list control for a cloned row that has unpublished commits.
+/// Details control to the right of **Open** for a cloned repository.
 pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull / Push";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
@@ -524,6 +533,7 @@ pub fn github_catalog_pull_error_is_merge_in_progress(err: &str) -> bool {
 }
 
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static str {
     match primary {
         GithubCatalogPrimary::Checking => GITHUB_CATALOG_CHECKING,
@@ -534,6 +544,7 @@ pub fn github_catalog_primary_label(primary: GithubCatalogPrimary) -> &'static s
 }
 
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn github_catalog_primary_from_need(
     need: crate::git::CatalogUpdateNeed,
 ) -> GithubCatalogPrimary {

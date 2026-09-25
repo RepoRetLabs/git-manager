@@ -1432,9 +1432,11 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     );
     assert_eq!(GITHUB_CATALOG_PULL_COMPLETE, "Pull complete.");
     assert_eq!(GITHUB_CATALOG_PULL_PUSH, "Pull / Push");
-    assert!(!github_catalog_pull_push_visible(None));
-    assert!(!github_catalog_pull_push_visible(Some(0)));
-    assert!(github_catalog_pull_push_visible(Some(1)));
+    assert!(!github_catalog_pull_push_visible(false));
+    assert!(github_catalog_pull_push_visible(true));
+    assert!(!github_catalog_row_push_highlight(None));
+    assert!(!github_catalog_row_push_highlight(Some(0)));
+    assert!(github_catalog_row_push_highlight(Some(1)));
     assert_eq!(GITHUB_CATALOG_REFRESH, "Refresh");
     assert_eq!(GITHUB_CATALOG_REFRESHING, "Refreshing…");
     assert_eq!(GITHUB_CATALOG_REFRESH_ICON, "view-refresh-symbolic");
