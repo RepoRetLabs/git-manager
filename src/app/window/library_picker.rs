@@ -1061,36 +1061,40 @@ fn build_github_catalog_preview(
         #[strong]
         reload,
         move |_| {
-            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
-                activate_github_catalog_primary(&reload, &slug);
-            }
+            let Some(slug) = catalog_selected_slug(&reload) else {
+                return;
+            };
+            activate_github_catalog_primary(&reload, &slug);
         }
     ));
     pull_push.connect_clicked(clone!(
         #[strong]
         reload,
         move |_| {
-            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
-                activate_github_catalog_pull_push(&reload, &slug);
-            }
+            let Some(slug) = catalog_selected_slug(&reload) else {
+                return;
+            };
+            activate_github_catalog_pull_push(&reload, &slug);
         }
     ));
     clone.connect_clicked(clone!(
         #[strong]
         reload,
         move |_| {
-            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
-                confirm_github_clone(&reload, &slug);
-            }
+            let Some(slug) = catalog_selected_slug(&reload) else {
+                return;
+            };
+            confirm_github_clone(&reload, &slug);
         }
     ));
     on_github.connect_clicked(clone!(
         #[strong]
         reload,
         move |_| {
-            if let Some(slug) = reload.github_catalog_selected.borrow().clone() {
-                open_github_catalog_browser(&reload, &slug);
-            }
+            let Some(slug) = catalog_selected_slug(&reload) else {
+                return;
+            };
+            open_github_catalog_browser(&reload, &slug);
         }
     ));
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -2162,6 +2166,14 @@ fn present_github_catalog_signed_out(reload: &HistoryReload) {
         ),
     );
     dialog.present(Some(&reload.overlay));
+}
+
+/// Selected catalog slug with the `Ref` already dropped.
+///
+/// Open closes the dialog on this stack. `connect_closed` then
+/// `borrow_mut`s the same cell, so the guard must not still be live.
+fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
+    reload.github_catalog_selected.borrow().clone()
 }
 
 pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {

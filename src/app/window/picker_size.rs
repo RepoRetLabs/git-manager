@@ -1630,6 +1630,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_initial_slug"));
     assert!(PICKER.contains("github_catalog_opened_slug"));
     assert!(PICKER.contains("github_catalog_dialog.borrow_mut().take()"));
+    assert!(PICKER.contains("fn catalog_selected_slug"));
+    assert!(
+        !PICKER.contains("if let Some(slug) = reload.github_catalog_selected.borrow().clone()"),
+        "Open must drop the selection Ref before close"
+    );
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(CHROME.contains("fn github_catalog_initial_slug"));
     assert!(CHROME.contains("object-select-symbolic"));
