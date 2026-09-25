@@ -194,6 +194,115 @@ fn github_device_copy_button(user_code: &str) -> gtk::Button {
     button
 }
 
+fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: &str) {
+    if !github::github_list_repos_is_allowed(github::GithubNetworkReason::SignIn) {
+        return;
+    }
+    let workdir = github_repos_cache_workdirs(reload).into_iter().next();
+    let open_repo = reload
+        .opened_repo
+        .borrow()
+        .as_ref()
+        .and_then(|path| library_github_ref(path));
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let login = login.to_string();
+    let login_done = login.clone();
+    let access_token = access_token.to_string();
+    let status = gtk::Label::builder()
+        .label(github::github_warmup_label(0, 0, Duration::ZERO))
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    let bar = gtk::ProgressBar::builder().fraction(0.0).build();
+    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    box_.append(&status);
+    box_.append(&bar);
+    let dialog = adw::AlertDialog::builder()
+        .heading("Preparing GitHub")
+        .extra_child(&box_)
+        .build();
+    dialog.present(Some(&reload.overlay));
+    let started = Instant::now();
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, usize, bool)>();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let _ = tx.send((0, 1, false));
+        let listed = client.list_user_repos(&transport, &access_token);
+        let Ok(list) = listed else {
+            let _ = tx.send((1, 1, true));
+            return;
+        };
+        if let Some(root) = workdir.as_ref() {
+            let _ = github::store_github_repos_cache(root, &login, &list);
+        }
+        let total = 1 + list.repos.len();
+        let _ = tx.send((1, total, false));
+        let mut abouts = std::collections::HashMap::new();
+        for (index, repo) in list.repos.iter().enumerate() {
+            let target = github::GithubRepoRef {
+                owner: repo.owner.clone(),
+                name: repo.name.clone(),
+            };
+            if github::github_get_repo_about_is_allowed(github::GithubNetworkReason::SignIn) {
+                if let Ok(about) = client.get_repo_about(&transport, &access_token, &target) {
+                    if open_repo
+                        .as_ref()
+                        .is_some_and(|open| open.owner == target.owner && open.name == target.name)
+                    {
+                        if let Some(root) = workdir.as_ref() {
+                            let _ = github::store_repo_about_cache(root, &target, &about);
+                        }
+                    }
+                    abouts.insert(repo.slug().to_ascii_lowercase(), about);
+                }
+            }
+            let _ = tx.send((2 + index, total, false));
+        }
+        if let Some(root) = workdir.as_ref() {
+            let _ = github::store_github_catalog_about_cache(root, &login, &abouts);
+        }
+        let _ = tx.send((total, total, true));
+    });
+    let rx = std::cell::RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            dialog,
+            #[strong]
+            status,
+            #[strong]
+            bar,
+            move || match rx.borrow_mut().try_recv() {
+                Ok((done, total, finished)) => {
+                    bar.set_fraction(github::github_warmup_fraction(done, total));
+                    status.set_text(&github::github_warmup_label(done, total, started.elapsed()));
+                    if finished {
+                        dialog.close();
+                        *reload.github_repos.borrow_mut() = Vec::new();
+                        hydrate_github_repos_from_disk(&reload);
+                        fill_library(&reload);
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new(&format!("Signed in as {login_done}.")));
+                        glib::ControlFlow::Break
+                    } else {
+                        glib::ControlFlow::Continue
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    dialog.close();
+                    glib::ControlFlow::Break
+                }
+            }
+        ),
+    );
+}
+
 pub(crate) fn open_github_verification(reload: &HistoryReload, uri: &str) {
     match github::verification_uri_to_open(uri) {
         Ok(ok_uri) => {
@@ -385,13 +494,12 @@ pub(crate) fn finish_github_sign_in_success(
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {
                 fill_account_menu(&reload.account_menu, reload.settings.as_ref());
+                let signed_in = !user.login.trim().is_empty();
+                sync_github_catalog_chrome(reload, signed_in);
                 if reload.sidebar_mode.get() == git::SidebarMode::GitHub {
                     sync_github_home(reload);
                 }
-                reload.overlay.add_toast(adw::Toast::new(&format!(
-                    "Signed in as {}. Refresh repositories to list them. Private repos need the App installed with All repositories.",
-                    user.login
-                )));
+                start_github_cache_warmup(reload, &user.login, &tokens.access_token);
             }
             Err(err) => {
                 let _ = store.delete();

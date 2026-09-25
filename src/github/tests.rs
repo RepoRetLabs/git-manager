@@ -1331,6 +1331,11 @@ fn t3_picker_expand_may_list_open_must_not() {
 fn t4_picker_github_catalog_button_follows_sign_in() {
     assert!(github_catalog_button_visible(true));
     assert!(!github_catalog_button_visible(false));
+    assert!(github_catalog_shortcut_enabled(true));
+    assert!(!github_catalog_shortcut_enabled(false));
+    assert_eq!(github_warmup_fraction(0, 0), 0.0);
+    assert_eq!(github_warmup_fraction(1, 4), 0.25);
+    assert!(github_warmup_label(0, 4, std::time::Duration::from_secs(0)).contains("Estimating"));
     assert!(!github_picker_open_uses_transport());
 }
 
@@ -2163,6 +2168,10 @@ fn t22_get_repo_about_not_on_mode_enter() {
     assert!(github_get_repo_about_is_allowed(
         GithubNetworkReason::UserRefresh
     ));
+    assert!(github_get_repo_about_is_allowed(
+        GithubNetworkReason::SignIn
+    ));
+    assert!(github_list_repos_is_allowed(GithubNetworkReason::SignIn));
     assert!(!github_get_repo_about_is_allowed(
         GithubNetworkReason::ModeEnter
     ));

@@ -863,6 +863,20 @@ pub(crate) fn wire_window(
         window.add_action(&preferences);
         if let Some(settings) = reload.settings.clone() {
             settings.connect_changed(
+                Some(crate::settings::KEY_GITHUB_ACCOUNT),
+                clone!(
+                    #[strong]
+                    reload,
+                    move |settings, _| {
+                        let signed_in = !crate::settings::load_github_login(Some(settings))
+                            .trim()
+                            .is_empty();
+                        sync_github_catalog_chrome(&reload, signed_in);
+                        fill_account_menu(&reload.account_menu, Some(settings));
+                    }
+                ),
+            );
+            settings.connect_changed(
                 Some(crate::settings::KEY_PIN_ROOT_README),
                 clone!(
                     #[strong]

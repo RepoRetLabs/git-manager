@@ -526,9 +526,13 @@ pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
 
 /// Heading button and `win.github-catalog` share signed-in enablement (T4).
 pub(crate) fn sync_github_catalog_chrome(reload: &HistoryReload, signed_in: bool) {
-    let show = github::github_catalog_button_visible(signed_in);
-    reload.github_catalog.set_enabled(show);
-    reload.library_github_button.set_visible(show);
+    let account_on = settings::github_account_enabled(reload.settings.as_ref());
+    reload
+        .github_catalog
+        .set_enabled(github::github_catalog_shortcut_enabled(account_on));
+    reload
+        .library_github_button
+        .set_visible(github::github_catalog_button_visible(signed_in));
 }
 
 pub(crate) fn paint_library_from_cache(reload: &HistoryReload) {
@@ -603,10 +607,16 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
 }
 
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
+    if !github::github_catalog_shortcut_enabled(settings::github_account_enabled(
+        reload.settings.as_ref(),
+    )) {
+        return;
+    }
     let signed_in = !settings::load_github_login(reload.settings.as_ref())
         .trim()
         .is_empty();
-    if !github::github_catalog_button_visible(signed_in) {
+    if !signed_in {
+        present_github_catalog_signed_out(reload);
         return;
     }
     hydrate_github_repos_from_disk(reload);
@@ -1955,6 +1965,38 @@ pub(crate) fn present_github_catalog_pull_assist(
         }
         on_continue();
     });
+    dialog.present(Some(&reload.overlay));
+}
+
+fn present_github_catalog_signed_out(reload: &HistoryReload) {
+    let note = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_SIGNED_OUT)
+        .wrap(true)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .build();
+    let dialog = adw::AlertDialog::builder()
+        .heading("GitHub")
+        .extra_child(&note)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("sign-in", "Sign in");
+    dialog.set_response_appearance("sign-in", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("sign-in"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |dialog, response| {
+                if response == "sign-in" {
+                    dialog.close();
+                    start_github_sign_in(&reload);
+                }
+            }
+        ),
+    );
     dialog.present(Some(&reload.overlay));
 }
 

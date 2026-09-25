@@ -165,6 +165,8 @@ pub enum GithubNetworkReason {
     UserAction,
     /// User clicked Refresh on the GitHub pane.
     UserRefresh,
+    /// User finished Sign in. Filling `.git-mgr` GitHub cache is part of that action.
+    SignIn,
     /// First click on the Pull requests row when the list is empty (T14).
     FirstEnter,
     /// Opening a local repository.
@@ -194,7 +196,9 @@ pub fn github_clone_is_allowed(reason: GithubNetworkReason) -> bool {
 pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
         reason,
-        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+        GithubNetworkReason::UserRefresh
+            | GithubNetworkReason::FirstEnter
+            | GithubNetworkReason::SignIn
     )
 }
 
@@ -220,13 +224,15 @@ pub fn github_list_issues_is_allowed(reason: GithubNetworkReason) -> bool {
 }
 
 /// Account-page About (`GET /repos/…`) runs on first open of the slide-down,
-/// first select of a Ctrl+Shift+O catalog row, or an explicit Refresh. Not
-/// tab enter, picker open, or a timer.
+/// first select of a Ctrl+Shift+O catalog row, sign-in cache fill, or an
+/// explicit Refresh. Not tab enter, picker open, or a timer.
 #[must_use]
 pub fn github_get_repo_about_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
         reason,
-        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+        GithubNetworkReason::UserRefresh
+            | GithubNetworkReason::FirstEnter
+            | GithubNetworkReason::SignIn
     )
 }
 
@@ -371,6 +377,36 @@ pub fn github_catalog_initial_slug(
 #[must_use]
 pub fn github_catalog_button_visible(signed_in: bool) -> bool {
     signed_in
+}
+
+/// Ctrl+Shift+O stays available while GitHub Account is on, including signed out.
+#[must_use]
+pub fn github_catalog_shortcut_enabled(account_on: bool) -> bool {
+    account_on
+}
+
+/// Signed-out Ctrl+Shift+O body. No repository rows.
+pub const GITHUB_CATALOG_SIGNED_OUT: &str = "Sign in to use GitHub Account features.";
+
+/// Progress caption while sign-in fills `.git-mgr` GitHub cache.
+#[must_use]
+pub fn github_warmup_fraction(done: usize, total: usize) -> f64 {
+    if total == 0 {
+        return 0.0;
+    }
+    (done as f64 / total as f64).clamp(0.0, 1.0)
+}
+
+/// `Preparing GitHub 2/5. About 12 seconds left`
+#[must_use]
+pub fn github_warmup_label(done: usize, total: usize, elapsed: std::time::Duration) -> String {
+    let fraction = github_warmup_fraction(done, total);
+    let eta = crate::git::clone_eta_copy(elapsed, fraction);
+    if total == 0 {
+        format!("Preparing GitHub. {eta}")
+    } else {
+        format!("Preparing GitHub {done}/{total}. {eta}")
+    }
 }
 
 /// Catalog row subtitle: visibility plus local state (T10). Not the Open/Clone verbs.
