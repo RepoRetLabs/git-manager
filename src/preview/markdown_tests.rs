@@ -1847,7 +1847,8 @@ fn t65_save_and_discard_are_standard_buttons_left_of_the_path() {
     assert!(save.contains("min-height: 34px"));
     assert!(save.contains("padding: 0"));
     assert!(save.contains("background-color: alpha(@theme_fg_color, 0.08)"));
-    assert!(!save.contains("transition"));
+    assert!(save.contains("transition: background-color 160ms ease"));
+    assert!(!save.contains("min-width 160ms"));
     assert!(!save.contains("file-action-discard"));
     let sizer = css_rule(CSS, ".file-actions-sizer {");
     assert!(sizer.contains("min-width: 38px"));
@@ -2867,6 +2868,65 @@ fn t23_markdown_preview_constrains_width() {
     assert!(body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
     assert!(body.contains("MD_PREVIEW_CLAMP_PX"));
     assert!(!body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
+}
+
+#[test]
+fn t90_file_toolbar_buttons_share_hover() {
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    let hover = css_rule(CSS, "button.flat.circular.file-undo:hover,");
+    for marker in [
+        "file-redo:hover",
+        "file-nav-back:hover",
+        "file-nav-forward:hover",
+        "md-index-toggle:hover",
+        "file-versions:hover",
+        "file-action-save:hover",
+        "file-versions-tool:hover",
+        "file-versions-changes:hover",
+        "preview-hunk-toggle:hover",
+        ".media-chrome-bar button.flat:hover",
+        "background-color: alpha(@theme_fg_color, 0.16)",
+    ] {
+        assert!(hover.contains(marker), "hover ladder missing {marker}");
+    }
+    assert!(!hover.contains('#'));
+    let press = css_rule(CSS, "button.flat.circular.file-undo:active,");
+    assert!(press.contains("background-color: alpha(@theme_fg_color, 0.22)"));
+    assert!(press.contains("file-nav-forward:active"));
+    assert!(press.contains(".media-chrome-bar button.flat:active"));
+    let held = css_rule(CSS, "button.flat.circular.md-index-toggle:checked:hover,");
+    assert!(held.contains("file-versions:checked:hover"));
+    assert!(held.contains("file-versions:checked:active"));
+    assert!(held.contains("background-color: alpha(@theme_fg_color, 0.22)"));
+    let index_on = css_rule(CSS, "button.flat.circular.md-index-toggle:checked {");
+    assert!(index_on.contains("background-color: alpha(@theme_fg_color, 0.16)"));
+    let versions_on = css_rule(CSS, "button.flat.circular.file-versions:checked {");
+    assert!(versions_on.contains("background-color: alpha(@theme_fg_color, 0.16)"));
+    let diff_on = css_rule(CSS, "button.flat.circular.file-versions-changes:checked,");
+    assert!(diff_on.contains("preview-hunk-toggle:checked"));
+    assert!(diff_on.contains("background-color: alpha(@theme_fg_color, 0.16)"));
+    assert!(diff_on.contains("color: @accent_color"));
+    let mode_on = css_rule(CSS, ".md-mode button.flat:checked {");
+    assert!(mode_on.contains("background-color: alpha(@theme_fg_color, 0.16)"));
+    let mode_hover = css_rule(CSS, ".md-mode button.flat:hover {");
+    assert!(mode_hover.contains("background-color: alpha(@theme_fg_color, 0.16)"));
+    let mode = css_rule(CSS, ".md-mode button.flat {");
+    assert!(mode.contains("background-color 160ms ease"));
+    let quiet = css_rule(CSS, "button.flat.circular.file-undo:disabled:hover,");
+    assert!(quiet.contains("file-nav-back:disabled:hover"));
+    assert!(quiet.contains("file-nav-forward:disabled:active"));
+    assert!(quiet.contains("file-versions-tool:disabled:hover"));
+    assert!(quiet.contains("background-color: alpha(@theme_fg_color, 0.08)"));
+    assert!(quiet.contains("color: alpha(@theme_fg_color, 0.72)"));
+    let media_off = css_rule(CSS, ".media-chrome-bar button.flat:disabled,");
+    assert!(media_off.contains(":disabled:hover"));
+    assert!(media_off.contains("background-color: transparent"));
+    let path = css_rule(CSS, "button.flat.file-edited-menu {");
+    assert!(path.contains("transition: background-color 160ms ease"));
+    let mode_off = css_rule(CSS, ".md-mode button.flat:disabled:not(:checked),");
+    assert!(mode_off.contains(":disabled:not(:checked):hover"));
+    assert!(mode_off.contains("background-color: transparent"));
+    assert!(!CSS.contains(":has("));
 }
 
 fn css_rule<'a>(css: &'a str, opener: &str) -> &'a str {

@@ -584,11 +584,12 @@ button.flat.circular.preview-hunk-toggle {
   min-height: 34px;
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
 }
 
 button.flat.circular.file-versions-changes:checked,
 button.flat.circular.preview-hunk-toggle:checked {
-  background-color: alpha(@theme_fg_color, 0.12);
+  background-color: alpha(@theme_fg_color, 0.16);
   color: @accent_color;
 }
 
@@ -812,6 +813,10 @@ list.repo-tree.files-drop-insert-end {
   padding: 4px 8px;
 }
 
+.media-chrome-bar button.flat {
+  transition: background-color 160ms ease;
+}
+
 .media-page-label {
   min-width: 4em;
   padding: 0 6px;
@@ -875,12 +880,32 @@ list.repo-tree.files-drop-insert-end {
   min-height: 34px;
   padding: 0;
   border-radius: 999px;
-  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease;
+  transition: min-width 160ms ease, padding 160ms ease, opacity 160ms ease,
+    background-color 160ms ease;
+}
+
+.md-mode button.flat:hover {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+.md-mode button.flat:active {
+  background-color: alpha(@theme_fg_color, 0.22);
 }
 
 .md-mode button.flat:checked {
-  background-color: alpha(@theme_fg_color, 0.12);
+  background-color: alpha(@theme_fg_color, 0.16);
   opacity: 1;
+}
+
+.md-mode button.flat:checked:hover,
+.md-mode button.flat:checked:active {
+  background-color: alpha(@theme_fg_color, 0.22);
+}
+
+.md-mode button.flat:disabled:not(:checked),
+.md-mode button.flat:disabled:not(:checked):hover,
+.md-mode button.flat:disabled:not(:checked):active {
+  background-color: transparent;
 }
 
 .md-mode:not(:hover):not(.md-mode-expanded) button.flat:not(:checked) {
@@ -923,6 +948,7 @@ button.flat.file-edited-menu {
   padding: 0 8px;
   background: none;
   box-shadow: none;
+  transition: background-color 160ms ease, border-radius 160ms ease;
 }
 
 label.heading.recent-edits-idle {
@@ -970,6 +996,7 @@ button.flat.file-nav-forward {
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
   border-radius: 0;
+  transition: background-color 160ms ease;
 }
 
 button.flat.file-nav-back {
@@ -994,6 +1021,7 @@ button.flat.circular.file-redo {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
+  transition: background-color 160ms ease;
   background-color: alpha(@theme_fg_color, 0.08);
 }
 
@@ -1017,10 +1045,11 @@ button.flat.circular.md-index-toggle {
   min-height: 34px;
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
 }
 
 button.flat.circular.md-index-toggle:checked {
-  background-color: alpha(@theme_fg_color, 0.12);
+  background-color: alpha(@theme_fg_color, 0.16);
 }
 
 .file-versions-sizer {
@@ -1047,6 +1076,8 @@ button.flat.circular.file-versions-tool {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
+  background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
 }
 
 .preview-pane-header {
@@ -1059,6 +1090,11 @@ button.flat.circular.file-versions {
   min-height: 34px;
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
+}
+
+button.flat.circular.file-versions:checked {
+  background-color: alpha(@theme_fg_color, 0.16);
 }
 
 /* One standard 34px header Save button. Stays hidden; auto-save writes. Ctrl+S still flushes. */
@@ -1072,6 +1108,7 @@ button.flat.circular.file-action-save {
   min-height: 34px;
   padding: 0;
   background-color: alpha(@theme_fg_color, 0.08);
+  transition: background-color 160ms ease;
 }
 
 button.flat.circular.file-action-save,
@@ -1083,6 +1120,76 @@ button.flat.circular.file-action-save:checked {
 
 button.flat.circular.file-action-save > image {
   color: @accent_color;
+}
+
+/* Shared pointer motion for the file preview and editor toolbars.
+   Rest stays on each button. Hover and press ease the fill. A checked
+   Index, Versions, view mode, or media Fit/Fill stays selected and still
+   answers the pointer. Disabled does not brighten. */
+button.flat.circular.file-undo:hover,
+button.flat.circular.file-redo:hover,
+button.flat.file-nav-back:hover,
+button.flat.file-nav-forward:hover,
+button.flat.circular.md-index-toggle:hover,
+button.flat.circular.file-versions:hover,
+button.flat.circular.file-action-save:hover,
+button.flat.circular.file-versions-tool:hover,
+button.flat.circular.file-versions-changes:hover,
+button.flat.circular.preview-hunk-toggle:hover,
+.media-chrome-bar button.flat:hover {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+button.flat.circular.file-undo:active,
+button.flat.circular.file-redo:active,
+button.flat.file-nav-back:active,
+button.flat.file-nav-forward:active,
+button.flat.circular.md-index-toggle:active,
+button.flat.circular.file-versions:active,
+button.flat.circular.file-action-save:active,
+button.flat.circular.file-versions-tool:active,
+button.flat.circular.file-versions-changes:active,
+button.flat.circular.preview-hunk-toggle:active,
+.media-chrome-bar button.flat:active {
+  background-color: alpha(@theme_fg_color, 0.22);
+}
+
+button.flat.circular.md-index-toggle:checked:hover,
+button.flat.circular.md-index-toggle:checked:active,
+button.flat.circular.file-versions:checked:hover,
+button.flat.circular.file-versions:checked:active,
+button.flat.circular.file-versions-changes:checked:hover,
+button.flat.circular.file-versions-changes:checked:active,
+button.flat.circular.preview-hunk-toggle:checked:hover,
+button.flat.circular.preview-hunk-toggle:checked:active,
+.media-chrome-bar button.flat:checked:hover,
+.media-chrome-bar button.flat:checked:active {
+  background-color: alpha(@theme_fg_color, 0.22);
+}
+
+.media-chrome-bar button.flat:checked {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+button.flat.circular.file-undo:disabled:hover,
+button.flat.circular.file-undo:disabled:active,
+button.flat.circular.file-redo:disabled:hover,
+button.flat.circular.file-redo:disabled:active,
+button.flat.file-nav-back:disabled:hover,
+button.flat.file-nav-back:disabled:active,
+button.flat.file-nav-forward:disabled:hover,
+button.flat.file-nav-forward:disabled:active,
+button.flat.circular.file-versions-tool:disabled,
+button.flat.circular.file-versions-tool:disabled:hover,
+button.flat.circular.file-versions-tool:disabled:active {
+  color: alpha(@theme_fg_color, 0.72);
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+.media-chrome-bar button.flat:disabled,
+.media-chrome-bar button.flat:disabled:hover,
+.media-chrome-bar button.flat:disabled:active {
+  background-color: transparent;
 }
 
 /* Repository markdown Preview. Named GTK colors only. */

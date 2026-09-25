@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Files preview and editor toolbar buttons share one hover. The fill eases lighter, a press goes further, and Index, Versions, and the active view mode stay filled while on. A disabled button does not brighten.
 - Markdown Split Preview fills its half of the file view. The measure no longer tightens that pane into a narrow centered column.
 - Opening or closing Tools reflows wrapped lines with the column. Preview and the editor keep wrap while the pane moves, instead of holding the old line breaks until it stops.
 - Opening a markdown file while Tools is already open shows Preview, Editor, or held Split beside the pane. Held Split no longer leaves a blank column between Preview and Tools.
