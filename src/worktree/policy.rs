@@ -534,8 +534,7 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
 /// when every pinned file is missing, so Clear all Pins can still run.
 ///
 /// The file already shown in the header is left out when it is pinned or
-/// edited. The row that followed it is highlighted; if it was last, the new
-/// last row is highlighted.
+/// edited. Opening the list highlights the first remaining row.
 #[must_use]
 pub fn edited_file_menu(
     entries: &[EditedCandidate],
@@ -561,12 +560,7 @@ pub fn edited_file_menu(
         rows.push(worklist_row(&entry.rel, false));
     }
     let listed = rows.len();
-    let highlight = omit_header_worklist_row(&mut rows, current);
-    if let Some(index) = highlight {
-        if let Some(row) = rows.get_mut(index) {
-            row.highlight = true;
-        }
-    }
+    omit_header_worklist_row(&mut rows, current);
     EditedFileMenu {
         active: stored_pins > 0 || edited_path_shows_menu(listed, current.is_some()),
         rows,
@@ -583,20 +577,13 @@ fn worklist_row(rel: &str, pinned: bool) -> EditedFileMenuRow {
     }
 }
 
-/// Drop the header file. Returns the index to highlight in the shortened list.
-fn omit_header_worklist_row(
-    rows: &mut Vec<EditedFileMenuRow>,
-    current: Option<&str>,
-) -> Option<usize> {
-    let rel = current?;
-    let index = rows.iter().position(|row| row.rel == rel)?;
-    rows.remove(index);
-    if rows.is_empty() {
-        None
-    } else if index < rows.len() {
-        Some(index)
-    } else {
-        Some(rows.len() - 1)
+/// Drop the header file. The first remaining row is the open highlight.
+fn omit_header_worklist_row(rows: &mut Vec<EditedFileMenuRow>, current: Option<&str>) {
+    let Some(rel) = current else {
+        return;
+    };
+    if let Some(index) = rows.iter().position(|row| row.rel == rel) {
+        rows.remove(index);
     }
 }
 

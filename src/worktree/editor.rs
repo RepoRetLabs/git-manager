@@ -2624,8 +2624,9 @@ impl EditorPane {
         {
             return;
         }
-        // Unconstrained height. Measuring at a narrow width reports wrapped
-        // rows, then the panel stays taller than the single-line list.
+        // Drop a previous minimum. After the header file leaves the list,
+        // that minimum was still one row tall and showed as empty space.
+        self.edited_rows.set_size_request(-1, -1);
         let (_, measured, _, _) = self.edited_rows.measure(gtk::Orientation::Vertical, -1);
         let (full, visible) = edited_menu_heights(rows, measured, FILE_EDITED_MENU_MAX_H);
         self.edited_w.set(width);
