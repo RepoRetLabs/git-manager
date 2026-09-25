@@ -1192,6 +1192,28 @@ pub(crate) fn library_github_repo_row(
     let icon = gtk::Image::from_icon_name("github-symbolic");
     icon.set_valign(gtk::Align::Center);
     row.add_prefix(&icon);
+    if let Some(path) = local_path.as_ref() {
+        let ahead = git::unpublished_ahead_count(path);
+        let pull_push = gtk::Button::builder()
+            .label(github::GITHUB_CATALOG_PULL_PUSH)
+            .valign(gtk::Align::Center)
+            .css_classes(["suggested-action", "pill", "library-github-pull-push"])
+            .visible(github::github_catalog_pull_push_visible(ahead))
+            .build();
+        pull_push.set_tooltip_text(Some(
+            "Pull, then push unpublished commits. Conflicts and a dirty worktree are handled first.",
+        ));
+        pull_push.update_property(&[gtk::accessible::Property::Label(
+            github::GITHUB_CATALOG_PULL_PUSH,
+        )]);
+        let slug = repo.slug();
+        pull_push.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| activate_github_catalog_pull_push(&reload, &slug)
+        ));
+        row.add_suffix(&pull_push);
+    }
     let suffix_name = github::github_catalog_row_suffix_icon(cloned);
     let suffix = gtk::Button::builder()
         .icon_name(suffix_name)
@@ -1250,6 +1272,63 @@ pub(crate) fn paint_github_catalog_row_cloned(
             )]);
             suffix.set_can_target(false);
             suffix.set_focusable(false);
+        }
+        return;
+    }
+}
+
+fn catalog_row_pull_push_button(row: &adw::ActionRow) -> Option<gtk::Button> {
+    fn walk(widget: &gtk::Widget) -> Option<gtk::Button> {
+        if let Ok(button) = widget.clone().downcast::<gtk::Button>() {
+            if button.has_css_class("library-github-pull-push") {
+                return Some(button);
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(node) = child {
+            if let Some(found) = walk(&node) {
+                return Some(found);
+            }
+            child = node.next_sibling();
+        }
+        None
+    }
+    walk(row.upcast_ref())
+}
+
+pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Path) {
+    let repos = reload.github_repos.borrow().clone();
+    let ahead = if let Some(snap) = library::cache::snapshot_library_row(path, &repos) {
+        let ahead = snap.unpublished_ahead;
+        let _ = library::cache::store_library_row_cache(path, &snap);
+        ahead
+    } else {
+        git::unpublished_ahead_count(path)
+    };
+    let Some(list) = reload.github_catalog_list.borrow().clone() else {
+        return;
+    };
+    let Some(slug) = reload
+        .github_catalog_locals
+        .borrow()
+        .iter()
+        .find_map(|(slug, local)| (local.as_path() == path).then(|| slug.clone()))
+    else {
+        return;
+    };
+    let show = github::github_catalog_pull_push_visible(ahead);
+    let mut i = 0;
+    while let Some(row) = list.row_at_index(i) {
+        let Some(action) = row.downcast_ref::<adw::ActionRow>() else {
+            i += 1;
+            continue;
+        };
+        if !action.title().eq_ignore_ascii_case(&slug) {
+            i += 1;
+            continue;
+        }
+        if let Some(button) = catalog_row_pull_push_button(action) {
+            button.set_visible(show);
         }
         return;
     }
@@ -1690,6 +1769,119 @@ fn apply_github_catalog_update(
     set_github_catalog_primary(reload, &pane, primary);
 }
 
+fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
+    let key = slug.to_ascii_lowercase();
+    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
+        return;
+    };
+    let remotes = match git::list_remotes(&path) {
+        Ok(remotes) => remotes,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list remotes: {err}")));
+            return;
+        }
+    };
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let cache = reload.github_repos.borrow().clone();
+    let status = git::load_status(&path).ok();
+    let head_born = status
+        .as_ref()
+        .is_some_and(|status| !status.unborn && !status.detached);
+    let basename = recents::basename_label(&path);
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    let plan = github::github_publish_plan(
+        pairs.iter().copied(),
+        &login,
+        &cache,
+        Some(basename.as_str()),
+        head_born,
+    );
+    match plan.need {
+        github::PublishNeed::SignInFirst => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Sign in with GitHub to create a repository and push.",
+            ));
+            return;
+        }
+        github::PublishNeed::RefuseUnborn => {
+            reload.overlay.add_toast(adw::Toast::new(
+                "Commit locally before creating a GitHub repository and pushing.",
+            ));
+            return;
+        }
+        github::PublishNeed::CreateAndPush
+        | github::PublishNeed::RefuseOtherOwner
+        | github::PublishNeed::PushExisting => {}
+    }
+    let (ahead, behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
+    let has_conflicts = status
+        .as_ref()
+        .is_some_and(git::WorktreeStatus::has_conflicts);
+    let dirty = status.as_ref().is_some_and(|status| !status.is_clean());
+    let need = github::github_sync_plan(plan.need, has_conflicts, dirty, ahead, behind, None);
+    match need {
+        github::GithubSyncNeed::CreateAndPush => {
+            if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
+                present_github_create(
+                    reload,
+                    GithubCreateMode::CreateAndPush { keep_origin: false },
+                    &plan.suggested_name,
+                );
+            } else {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "Open this repository, then use Push, to create it on GitHub.",
+                ));
+            }
+        }
+        github::GithubSyncNeed::Conflicts => {
+            present_github_catalog_pull_conflicts(reload, &path, slug);
+        }
+        github::GithubSyncNeed::PullDirty => {
+            let slug = slug.to_string();
+            present_github_catalog_pull_dirty(
+                reload,
+                &path,
+                github::GITHUB_CATALOG_PULL_OPEN,
+                clone!(
+                    #[strong]
+                    reload,
+                    move || {
+                        open_github_catalog_local(&reload, &slug);
+                    }
+                ),
+            );
+        }
+        github::GithubSyncNeed::Pull => run_github_catalog_pull(reload, slug),
+        github::GithubSyncNeed::Idle => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Already up to date."));
+            refresh_catalog_pull_push_button(reload, &path);
+        }
+        github::GithubSyncNeed::Push { .. } => {
+            if plan.need == github::PublishNeed::RefuseOtherOwner {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "This github.com remote belongs to another account. Push still uses that remote.",
+                ));
+            }
+            confirm_catalog_row_push(
+                reload,
+                &path,
+                slug,
+                &remotes,
+                &login,
+                head_born,
+                &plan.suggested_name,
+            );
+        }
+    }
+}
+
 fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
     let primary = *reload.github_catalog_primary.borrow();
     match primary {
@@ -1700,7 +1892,7 @@ fn activate_github_catalog_primary(reload: &HistoryReload, slug: &str) {
     }
 }
 
-fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
+pub(crate) fn run_github_catalog_pull(reload: &HistoryReload, slug: &str) {
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
@@ -1837,9 +2029,14 @@ fn apply_github_catalog_pull(
     if reload.opened_repo.borrow().as_deref() == Some(path) {
         reload_history_scope(path, reload);
     }
+    refresh_catalog_pull_push_button(reload, path);
 }
 
-fn present_github_catalog_pull_conflicts(reload: &HistoryReload, path: &Path, slug: &str) {
+pub(crate) fn present_github_catalog_pull_conflicts(
+    reload: &HistoryReload,
+    path: &Path,
+    slug: &str,
+) {
     let files = git::load_conflicts(path).unwrap_or_default();
     let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();
     let slug = slug.to_string();
@@ -2026,7 +2223,7 @@ fn present_github_catalog_signed_out(reload: &HistoryReload) {
     dialog.present(Some(&reload.overlay));
 }
 
-fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
+pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;

@@ -114,6 +114,12 @@ button.library-github-catalog image {
   color: @theme_fg_color;
 }
 
+button.library-github-pull-push {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 image.library-github-mark {
   color: @theme_fg_color;
 }

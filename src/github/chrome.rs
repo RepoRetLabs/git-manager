@@ -437,6 +437,15 @@ pub fn github_catalog_row_suffix_icon(cloned: bool) -> &'static str {
     }
 }
 
+/// Catalog **Pull / Push** is only for unpublished local commits.
+///
+/// Behind-only and idle rows stay on the preview **Pull** / **Open** control.
+/// `None` (no upstream) is hidden. Click still runs [`github_sync_plan`].
+#[must_use]
+pub fn github_catalog_pull_push_visible(unpublished_ahead: Option<usize>) -> bool {
+    unpublished_ahead.is_some_and(|ahead| ahead > 0)
+}
+
 /// Primary catalog preview control (cloned rows). Clone stays a separate button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubCatalogPrimary {
@@ -451,6 +460,8 @@ pub const GITHUB_CATALOG_CHECKING: &str = "Checking for updates";
 pub const GITHUB_CATALOG_OPEN: &str = "Open";
 pub const GITHUB_CATALOG_CLONE: &str = "Clone";
 pub const GITHUB_CATALOG_PULL: &str = "Pull";
+/// Catalog list control for a cloned row that has unpublished commits.
+pub const GITHUB_CATALOG_PULL_PUSH: &str = "Pull / Push";
 pub const GITHUB_CATALOG_PULL_COMPLETE: &str = "Pull complete.";
 pub const GITHUB_CATALOG_REFRESH: &str = "Refresh";
 pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";

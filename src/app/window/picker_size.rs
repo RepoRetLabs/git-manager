@@ -1587,6 +1587,27 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_row_suffix_icon"));
     assert!(PICKER.contains("GITHUB_CATALOG_ON_DEVICE"));
     assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
+    assert!(PICKER.contains("library-github-pull-push"));
+    assert!(PICKER.contains("GITHUB_CATALOG_PULL_PUSH"));
+    let pull_push = PICKER
+        .find("fn activate_github_catalog_pull_push")
+        .expect("catalog pull push");
+    let pull_push_end = PICKER[pull_push..]
+        .find("\nfn activate_github_catalog_primary")
+        .expect("primary after pull push");
+    let pull_push_body = &PICKER[pull_push..pull_push + pull_push_end];
+    assert!(
+        pull_push_body.contains("github_sync_plan"),
+        "catalog Pull / Push must classify before it acts: {pull_push_body}"
+    );
+    assert!(pull_push_body.contains("present_github_catalog_pull_conflicts"));
+    assert!(pull_push_body.contains("present_github_catalog_pull_dirty"));
+    assert!(pull_push_body.contains("run_github_catalog_pull"));
+    assert!(pull_push_body.contains("confirm_catalog_row_push"));
+    assert!(
+        !pull_push_body.contains("confirm_push("),
+        "catalog Pull / Push must not use the open-repo Push entry"
+    );
     assert!(PICKER.contains("fn close_github_catalog"));
     assert!(PICKER.contains("github_catalog_initial_slug"));
     assert!(PICKER.contains("github_catalog_opened_slug"));
@@ -1853,6 +1874,11 @@ fn github_sync_account_primary_t11_t14() {
         push_body.contains("present_push_confirm"),
         "Push need still confirms: {push_body}"
     );
+    assert!(
+        push_body.contains("present_github_catalog_pull_conflicts"),
+        "a catalog push that is behind must use the conflict dialog: {push_body}"
+    );
+    assert!(push_body.contains("run_github_catalog_pull"));
     assert!(!push_body.contains("force"));
     assert!(WATCH.contains("git::push_action(&readiness)"));
     assert!(!WATCH.contains("PushAction::Force"));

@@ -243,8 +243,29 @@ pub(crate) fn confirm_push(reload: &HistoryReload) {
             &login,
             head_born,
             &plan.suggested_name,
+            None,
         ),
     }
+}
+
+pub(crate) fn confirm_catalog_row_push(
+    reload: &HistoryReload,
+    path: &Path,
+    slug: &str,
+    remotes: &[git::RemoteInfo],
+    login: &str,
+    head_born: bool,
+    suggested_name: &str,
+) {
+    confirm_push_existing(
+        reload,
+        path,
+        remotes,
+        login,
+        head_born,
+        suggested_name,
+        Some(slug),
+    );
 }
 
 fn confirm_push_existing(
@@ -254,6 +275,7 @@ fn confirm_push_existing(
     login: &str,
     head_born: bool,
     suggested_name: &str,
+    catalog_slug: Option<&str>,
 ) {
     if !github::github_push_diagnostic_is_allowed(github::GithubNetworkReason::UserAction) {
         return;
@@ -314,11 +336,57 @@ fn confirm_push_existing(
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Already up to date with {remote_name}."
             )));
+            if catalog_slug.is_some() {
+                refresh_catalog_pull_push_button(reload, path);
+            }
         }
-        git::PushAction::ConfirmPush => present_push_confirm(reload, path, remotes, &remote_name),
+        git::PushAction::ConfirmPush => {
+            let branch = if catalog_slug.is_some() {
+                git::load_status(path)
+                    .ok()
+                    .and_then(|status| status.branch)
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| "HEAD".to_string())
+            } else {
+                reload
+                    .selected_branch
+                    .borrow()
+                    .clone()
+                    .filter(|name| name != VIEW_ALL_LABEL)
+                    .unwrap_or_else(|| "HEAD".to_string())
+            };
+            present_push_confirm(reload, path, remotes, &remote_name, &branch);
+        }
         git::PushAction::PauseForPull => {
             let status = git::load_status(path).ok();
-            if status
+            if let Some(slug) = catalog_slug {
+                if status
+                    .as_ref()
+                    .is_some_and(git::WorktreeStatus::has_conflicts)
+                {
+                    present_github_catalog_pull_conflicts(reload, path, slug);
+                } else if status.as_ref().is_some_and(|status| !status.is_clean()) {
+                    let slug = slug.to_string();
+                    present_github_catalog_pull_dirty(
+                        reload,
+                        path,
+                        github::GITHUB_CATALOG_PULL_OPEN,
+                        clone!(
+                            #[strong]
+                            reload,
+                            move || {
+                                open_github_catalog_local(&reload, &slug);
+                            }
+                        ),
+                    );
+                } else if github::github_sync_pull_is_allowed(
+                    github::GithubNetworkReason::UserConfirm,
+                ) {
+                    run_github_catalog_pull(reload, slug);
+                } else {
+                    present_push_pause(reload, path, &remote_name, &readiness);
+                }
+            } else if status
                 .as_ref()
                 .is_some_and(git::WorktreeStatus::has_conflicts)
             {
@@ -474,6 +542,7 @@ fn apply_github_sync_pull(
             reload_history_scope(path, reload);
         }
     }
+    refresh_catalog_pull_push_button(reload, path);
 }
 
 pub(crate) fn present_push_confirm(
@@ -481,13 +550,8 @@ pub(crate) fn present_push_confirm(
     path: &std::path::Path,
     remotes: &[git::RemoteInfo],
     remote_name: &str,
+    branch: &str,
 ) {
-    let branch = reload
-        .selected_branch
-        .borrow()
-        .clone()
-        .filter(|name| name != VIEW_ALL_LABEL)
-        .unwrap_or_else(|| "HEAD".to_string());
     let dialog = adw::AlertDialog::builder()
         .heading(format!("Push {branch}?"))
         .body(format!(
@@ -664,7 +728,7 @@ pub(crate) fn execute_push(
             git::push_current_branch_with_progress(&path, auth.as_ref(), Some(&progress_tx))
                 .map_err(|err| err.to_string());
         drop(progress_tx);
-        let _ = done_tx.send(result);
+        let _ = done_tx.send((path, result));
     });
     let progress_rx = Rc::new(RefCell::new(progress_rx));
     let done_rx = Rc::new(RefCell::new(done_rx));
@@ -678,7 +742,7 @@ pub(crate) fn execute_push(
                     apply_push_progress(&reload, progress);
                 }
                 match done_rx.borrow_mut().try_recv() {
-                    Ok(result) => {
+                    Ok((path, result)) => {
                         while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
                             apply_push_progress(&reload, progress);
                         }
@@ -688,13 +752,14 @@ pub(crate) fn execute_push(
                                 reload.overlay.add_toast(adw::Toast::new(&format!(
                                     "Pushed to {remote} ({dst})."
                                 )));
-                                if let Some(path) = reload.opened_repo.borrow().clone() {
+                                if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
                                     reload_history_scope(&path, &reload);
                                     sync_github_publish_bar(
                                         &reload,
                                         reload.changes.last.borrow().as_ref(),
                                     );
                                 }
+                                refresh_catalog_pull_push_button(&reload, &path);
                             }
                             Err(err) => reload
                                 .overlay
