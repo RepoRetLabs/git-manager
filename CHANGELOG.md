@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Worklist** pins stay at the top in the order they were pinned, including after a commit. Hover a row for **Pin**, or right-click, or press **Ctrl+Shift+.** (that chord pins the open file when the list is closed). **Delete** unpins the hovered or highlighted row. **Clear all Pins** sits on the right of the **Worklist** heading. Pins are `{workdir}/.git-mgr/worklist/pins.json` (relative paths only).
 - **Worklist** (Ctrl+B) is the Files edited-files list. With no file selected the control reads **Worklist (Ctrl+B)**. Rows are the worktree modification time, newest at the top. The same time keeps path order. The shortcut help names **Worklist**.
 - The Files header stays up when no file is selected. Undo and Redo stay in that bar and are disabled. Versions is hidden until a file is open.
 - With no file selected, the edited-files control reads **Recent Edits (Ctrl+B)**. One or more uncommitted files open that list. A selected file still shows its path, and the menu still waits for two or more.

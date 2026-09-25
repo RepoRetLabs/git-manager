@@ -904,7 +904,7 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
             modified_ms: 0,
         },
     ];
-    let menu = edited_file_menu(&entries, Some("README.md"));
+    let menu = edited_file_menu(&entries, &[], 0, Some("README.md"));
     assert!(menu.active);
     assert!(edited_file_menu_active(2));
     assert!(!edited_file_menu_active(1));
@@ -925,9 +925,9 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(worklist_label_idle(true, false));
     assert!(!worklist_label_idle(true, true));
     assert!(!worklist_label_idle(false, false));
-    let one = edited_file_menu(&entries[..1], Some("README.md"));
+    let one = edited_file_menu(&entries[..1], &[], 0, Some("README.md"));
     assert!(!one.active);
-    let one_idle = edited_file_menu(&entries[..1], None);
+    let one_idle = edited_file_menu(&entries[..1], &[], 0, None);
     assert!(one_idle.active);
     assert_eq!(edited_menu_nav_index(3, None, 1), Some(0));
     assert_eq!(edited_menu_nav_index(3, Some(0), 1), Some(1));
@@ -949,7 +949,7 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(!edited_path_shows_menu(0, false));
     assert!(!edited_path_shows_menu(1, true));
     assert_eq!(one.rows.len(), 1);
-    let from_clean = edited_file_menu(&entries, Some("src/clean.rs"));
+    let from_clean = edited_file_menu(&entries, &[], 0, Some("src/clean.rs"));
     assert!(from_clean.active);
     assert!(from_clean.rows.iter().all(|row| !row.current));
     assert_eq!(file_path_max_px(1000, 80, 120, false, 500, 12), 788);
@@ -1012,7 +1012,7 @@ fn worklist_orders_newest_modified_first() {
         row("new-a.txt", Modified, 40),
         row("gone.txt", Deleted, 99),
     ];
-    let menu = edited_file_menu(&entries, Some("mid.txt"));
+    let menu = edited_file_menu(&entries, &[], 0, Some("mid.txt"));
     assert_eq!(
         menu.rows
             .iter()
@@ -1022,6 +1022,41 @@ fn worklist_orders_newest_modified_first() {
     );
     assert!(menu.rows[2].current);
     assert!(menu.rows.iter().all(|row| row.rel != "gone.txt"));
+    assert!(menu.rows.iter().all(|row| !row.pinned));
+}
+
+#[test]
+fn worklist_pins_stay_first_after_a_commit() {
+    use EditedFileKind::Modified;
+    let row = |rel: &str, modified_ms: i64| EditedCandidate {
+        rel: rel.into(),
+        staged: None,
+        unstaged: Some(Modified),
+        modified_ms,
+    };
+    let entries = vec![row("dirty-new.rs", 90), row("pinned-dirty.rs", 1)];
+    let pins = vec!["clean.md".to_string(), "pinned-dirty.rs".to_string()];
+    let menu = edited_file_menu(&entries, &pins, pins.len(), Some("dirty-new.rs"));
+    assert!(menu.active);
+    assert_eq!(
+        menu.rows
+            .iter()
+            .map(|row| (row.rel.as_str(), row.pinned))
+            .collect::<Vec<_>>(),
+        vec![
+            ("clean.md", true),
+            ("pinned-dirty.rs", true),
+            ("dirty-new.rs", false),
+        ]
+    );
+    assert!(menu.rows[2].current);
+    let one_pin = edited_file_menu(&entries[..1], &["clean.md".into()], 1, Some("dirty-new.rs"));
+    assert!(one_pin.active);
+    let stored_only = edited_file_menu(&[], &[], 2, Some("dirty-new.rs"));
+    assert!(stored_only.active);
+    assert!(stored_only.rows.is_empty());
+    assert_eq!(worklist_rows_cap(320), 286);
+    assert_eq!(worklist_panel_height(32), 66);
 }
 
 #[test]
@@ -1072,7 +1107,10 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
     assert!(include_str!("../app/chrome.rs").contains("Worklist"));
+    assert!(include_str!("../app/chrome.rs").contains("Pin file"));
     assert!(!include_str!("../app/chrome.rs").contains("Recent Edits"));
+    assert!(include_str!("../main.rs").contains("win.worklist-pin"));
+    assert!(include_str!("../main.rs").contains("<Control><Shift>period"));
     assert!(EDITOR.contains("fn edited_menu_move"));
     assert!(EDITOR.contains("fn edited_menu_activate"));
     assert!(EDITOR.contains("edited-nav-current"));
@@ -1083,6 +1121,12 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("edited_menu_move"));
     assert!(BIND.contains("edited_menu_activate"));
     assert!(BIND.contains("EditedMenuNav::Close"));
+    assert!(BIND.contains("EditedMenuNav::Unpin"));
+    assert!(BIND.contains("worklist-pin"));
+    assert!(EDITOR.contains("Clear all Pins"));
+    assert!(EDITOR.contains("view-pin-symbolic"));
+    assert!(EDITOR.contains("fn toggle_worklist_pin"));
+    assert!(EDITOR.contains("fn unpin_worklist_target"));
     const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
     assert!(SIDEBAR.contains("edited_menu_is_open"));
     let sidebar_key = SIDEBAR

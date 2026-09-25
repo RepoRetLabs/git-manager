@@ -723,6 +723,7 @@ pub(crate) fn wire_window(
                                 reload.preview.version_menu.activate()
                             }
                             editor::EditedMenuNav::Close => reload.preview.version_menu.dismiss(),
+                            editor::EditedMenuNav::Unpin => {}
                         }
                         return glib::Propagation::Stop;
                     }
@@ -734,6 +735,7 @@ pub(crate) fn wire_window(
                             editor::EditedMenuNav::Next => reload.editor.edited_menu_move(1),
                             editor::EditedMenuNav::Activate => reload.editor.edited_menu_activate(),
                             editor::EditedMenuNav::Close => reload.editor.dismiss_edited_menu(),
+                            editor::EditedMenuNav::Unpin => reload.editor.unpin_worklist_target(),
                         }
                         return glib::Propagation::Stop;
                     }
@@ -956,6 +958,13 @@ pub(crate) fn wire_window(
             ),
         );
         window.add_action(&edited_files);
+        let worklist_pin = gio::SimpleAction::new("worklist-pin", None);
+        worklist_pin.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.editor.toggle_worklist_pin()
+        ));
+        window.add_action(&worklist_pin);
         let md_nav_back = gio::SimpleAction::new("md-nav-back", None);
         md_nav_back.connect_activate(clone!(
             #[strong]

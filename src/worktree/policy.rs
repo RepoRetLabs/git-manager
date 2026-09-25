@@ -418,12 +418,13 @@ pub struct EditedCandidate {
     pub modified_ms: i64,
 }
 
-/// One row in the Files path menu.
+/// One row in the Worklist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditedFileMenuRow {
     pub rel: String,
     pub label: String,
     pub current: bool,
+    pub pinned: bool,
 }
 
 /// Openable uncommitted paths. Active at two or more while a file is open.
@@ -485,6 +486,7 @@ pub enum EditedMenuNav {
     Next,
     Activate,
     Close,
+    Unpin,
 }
 
 /// Highlight index after Up or Down. Stops at the ends. Empty list is none.
@@ -524,29 +526,61 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
     }
 }
 
-/// Menu of openable uncommitted paths, newest worktree modification first.
-/// The same time keeps path order.
+/// Height of the Worklist heading (title and Clear all Pins).
+pub const WORKLIST_HEAD_PX: i32 = 34;
+
+/// Row area under the Worklist heading, inside the menu cap.
 #[must_use]
-pub fn edited_file_menu(entries: &[EditedCandidate], current: Option<&str>) -> EditedFileMenu {
-    let mut picked: Vec<&EditedCandidate> = entries
+pub fn worklist_rows_cap(max_h: i32) -> i32 {
+    max_h.saturating_sub(WORKLIST_HEAD_PX).max(1)
+}
+
+/// Panel height for the heading plus the visible rows.
+#[must_use]
+pub fn worklist_panel_height(rows_visible: i32) -> i32 {
+    rows_visible.saturating_add(WORKLIST_HEAD_PX).max(1)
+}
+
+/// Worklist rows. Pins come first, in pin order, including a clean file.
+/// Other openable paths follow, newest worktree modification first.
+/// The same time keeps path order. `stored_pins` keeps the menu available
+/// when every pinned file is missing, so Clear all Pins can still run.
+#[must_use]
+pub fn edited_file_menu(
+    entries: &[EditedCandidate],
+    pins: &[String],
+    stored_pins: usize,
+    current: Option<&str>,
+) -> EditedFileMenu {
+    let mut rows = Vec::new();
+    for rel in pins {
+        rows.push(EditedFileMenuRow {
+            rel: rel.clone(),
+            label: edited_file_label(rel),
+            current: current == Some(rel.as_str()),
+            pinned: true,
+        });
+    }
+    let mut rest: Vec<&EditedCandidate> = entries
         .iter()
         .filter(|entry| edited_file_openable(entry.staged, entry.unstaged))
+        .filter(|entry| pins.iter().all(|pin| pin != &entry.rel))
         .collect();
-    picked.sort_by(|a, b| {
+    rest.sort_by(|a, b| {
         b.modified_ms
             .cmp(&a.modified_ms)
             .then_with(|| a.rel.cmp(&b.rel))
     });
-    let rows = picked
-        .into_iter()
-        .map(|entry| EditedFileMenuRow {
+    for entry in rest {
+        rows.push(EditedFileMenuRow {
             rel: entry.rel.clone(),
             label: edited_file_label(&entry.rel),
             current: current == Some(entry.rel.as_str()),
-        })
-        .collect::<Vec<_>>();
+            pinned: false,
+        });
+    }
     EditedFileMenu {
-        active: edited_path_shows_menu(rows.len(), current.is_some()),
+        active: stored_pins > 0 || edited_path_shows_menu(rows.len(), current.is_some()),
         rows,
     }
 }

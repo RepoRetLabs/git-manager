@@ -977,7 +977,7 @@ fn sync_edited_file_menu(reload: &HistoryReload) {
                 .collect()
         })
         .unwrap_or_default();
-    reload.editor.set_edited_candidates(rows);
+    reload.editor.set_edited_candidates(root.as_deref(), rows);
 }
 
 pub(crate) fn refresh_changes(reload: &HistoryReload) {

@@ -13,7 +13,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, GestureExt, LayoutManagerExt,
-    TextBufferExt, TextViewExt, WidgetExt,
+    PopoverExt, TextBufferExt, TextViewExt, WidgetExt,
 };
 use sourceview5::prelude::*;
 
@@ -33,6 +33,8 @@ mod policy;
 pub use policy::*;
 #[path = "md_split.rs"]
 mod md_split;
+#[path = "pins.rs"]
+mod pins;
 pub(crate) use md_split::*;
 #[path = "md_preview.rs"]
 mod md_preview;
@@ -127,6 +129,14 @@ pub(crate) struct EditorPane {
     path_slot: gtk::Box,
     edited_arrow: gtk::Image,
     edited_candidates: Rc<RefCell<Vec<EditedCandidate>>>,
+    edited_root: Rc<RefCell<Option<PathBuf>>>,
+    edited_pins: Rc<RefCell<Vec<String>>>,
+    edited_hover: Rc<Cell<Option<usize>>>,
+    edited_heading: gtk::Box,
+    clear_pins: gtk::Button,
+    pin_popover: gtk::Popover,
+    pin_menu_btn: gtk::Button,
+    pin_menu_rel: Rc<RefCell<Option<String>>>,
     on_edited_file: Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
     header_row: gtk::Overlay,
     header_path: Rc<RefCell<String>>,
@@ -333,12 +343,44 @@ impl EditorPane {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .build();
+        let edited_heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        edited_heading.add_css_class("file-edited-heading");
+        edited_heading.set_hexpand(true);
+        let edited_title = gtk::Label::builder()
+            .label("Worklist")
+            .halign(gtk::Align::Start)
+            .hexpand(true)
+            .css_classes(["heading"])
+            .build();
+        let clear_pins = gtk::Button::builder()
+            .label("Clear all Pins")
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
+            .has_frame(false)
+            .sensitive(false)
+            .css_classes(["flat", "file-edited-clear-pins"])
+            .tooltip_text("Remove every pin from this repository")
+            .build();
+        edited_heading.append(&edited_title);
+        edited_heading.append(&clear_pins);
+        let pin_menu_btn = gtk::Button::builder()
+            .label("Pin")
+            .has_frame(false)
+            .css_classes(["flat"])
+            .build();
+        let pin_popover = gtk::Popover::builder()
+            .autohide(true)
+            .has_arrow(true)
+            .child(&pin_menu_btn)
+            .build();
+        let pin_menu_rel: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let edited_panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         edited_panel.add_css_class("file-edited-dropdown");
         edited_panel.set_overflow(gtk::Overflow::Hidden);
         edited_panel.set_can_target(false);
         edited_panel.set_opacity(0.0);
         edited_panel.set_visible(false);
+        edited_panel.append(&edited_heading);
         edited_panel.append(&edited_scroll);
         let edited_h = Rc::new(Cell::new(1));
         let edited_w = Rc::new(Cell::new(1));
@@ -932,6 +974,14 @@ impl EditorPane {
             path_slot,
             edited_arrow,
             edited_candidates: Rc::new(RefCell::new(Vec::new())),
+            edited_root: Rc::new(RefCell::new(None)),
+            edited_pins: Rc::new(RefCell::new(Vec::new())),
+            edited_hover: Rc::new(Cell::new(None)),
+            edited_heading,
+            clear_pins,
+            pin_popover,
+            pin_menu_btn,
+            pin_menu_rel,
             on_edited_file: Rc::new(RefCell::new(None)),
             header_row,
             header_path,
@@ -1029,6 +1079,22 @@ impl EditorPane {
             #[strong]
             pane,
             move |_| pane.toggle_edited_menu()
+        ));
+        pane.clear_pins.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| pane.clear_worklist_pins()
+        ));
+        pane.pin_menu_btn.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| {
+                let rel = pane.pin_menu_rel.borrow().clone();
+                pane.pin_popover.popdown();
+                if let Some(rel) = rel {
+                    pane.toggle_pin_rel(&rel);
+                }
+            }
         ));
         pane.buf.connect_changed(clone!(
             #[strong]
@@ -2174,10 +2240,36 @@ impl EditorPane {
         *self.on_autosave.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Replace the uncommitted paths that feed the Files path menu.
-    pub(crate) fn set_edited_candidates(&self, rows: Vec<EditedCandidate>) {
+    /// Replace the uncommitted paths that feed Worklist. `root` is the open
+    /// worktree; pins load from `.git-mgr/worklist/pins.json` there.
+    pub(crate) fn set_edited_candidates(&self, root: Option<&Path>, rows: Vec<EditedCandidate>) {
+        *self.edited_root.borrow_mut() = root.map(Path::to_path_buf);
         *self.edited_candidates.borrow_mut() = rows;
         self.refresh_edited_menu();
+    }
+
+    /// Ctrl+Shift+. Pins the hovered or highlighted Worklist row, or the open file.
+    pub(crate) fn toggle_worklist_pin(&self) {
+        let Some(rel) = self.worklist_target_rel() else {
+            return;
+        };
+        self.toggle_pin_rel(&rel);
+    }
+
+    /// Delete while Worklist is open. Unpins the hovered or highlighted row.
+    pub(crate) fn unpin_worklist_target(&self) {
+        if !self.edited_open.get() {
+            return;
+        }
+        let Some(rel) = self.worklist_row_rel() else {
+            return;
+        };
+        if !self.edited_pins.borrow().iter().any(|pin| pin == &rel) {
+            return;
+        }
+        let mut pins = self.edited_pins.borrow().clone();
+        pins::unpin_path(&mut pins, &rel);
+        self.write_pins(pins);
     }
 
     pub(crate) fn connect_edited_file(&self, f: impl Fn(&Path) + 'static) {
@@ -2272,7 +2364,7 @@ impl EditorPane {
             return;
         };
         self.edited_target.set(target_h);
-        self.assign_edited_scroll_content(width, target_h);
+        self.assign_edited_scroll_content(width, target_h.saturating_sub(WORKLIST_HEAD_PX).max(1));
         self.edited_scroll
             .set_vscrollbar_policy(gtk::PolicyType::Never);
         self.edited_open.set(true);
@@ -2304,6 +2396,7 @@ impl EditorPane {
         if !self.edited_open.get() {
             return;
         }
+        self.edited_hover.set(None);
         let len = self.edited_rows_shown.borrow().len();
         let Some(index) = edited_menu_nav_index(len, self.edited_nav.get(), delta) else {
             return;
@@ -2333,10 +2426,11 @@ impl EditorPane {
                 index
             }
         };
-        let Some(button) = self
-            .edited_row_widget(index)
-            .and_then(|widget| widget.downcast::<gtk::Button>().ok())
-        else {
+        let Some(button) = self.edited_row_widget(index).and_then(|widget| {
+            widget
+                .first_child()
+                .and_then(|child| child.downcast::<gtk::Button>().ok())
+        }) else {
             return;
         };
         button.emit_clicked();
@@ -2417,6 +2511,7 @@ impl EditorPane {
             }
             gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => Some(EditedMenuNav::Activate),
             gtk::gdk::Key::Escape => Some(EditedMenuNav::Close),
+            gtk::gdk::Key::Delete | gtk::gdk::Key::KP_Delete => Some(EditedMenuNav::Unpin),
             _ => None,
         }
     }
@@ -2426,6 +2521,8 @@ impl EditorPane {
             return;
         }
         self.edited_open.set(false);
+        self.edited_hover.set(None);
+        self.pin_popover.popdown();
         self.paint_edited_nav(None);
         let from = self.edited_alloc.get().map(|alloc| alloc.3).unwrap_or(1);
         self.play_edited_height(from.max(1), 1, true);
@@ -2444,11 +2541,12 @@ impl EditorPane {
             return;
         }
         let (_, measured, _, _) = self.edited_rows.measure(gtk::Orientation::Vertical, width);
-        let (full, visible) = edited_menu_heights(rows, measured, FILE_EDITED_MENU_MAX_H);
+        let (full, visible) =
+            edited_menu_heights(rows, measured, worklist_rows_cap(FILE_EDITED_MENU_MAX_H));
         self.edited_w.set(width);
         self.edited_rows_n.set(rows);
         self.edited_full.set(full);
-        self.edited_target.set(visible);
+        self.edited_target.set(worklist_panel_height(visible));
         if self.edited_rows.size_request().1 != full {
             self.edited_rows.set_size_request(-1, full);
         }
@@ -2518,7 +2616,11 @@ impl EditorPane {
 
     fn edited_target_w(&self) -> i32 {
         let button_w = self.path_menu.width().max(1);
-        let (_, nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
+        let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
+        let (_, head_nat, _, _) = self
+            .edited_heading
+            .measure(gtk::Orientation::Horizontal, -1);
+        let nat = rows_nat.max(head_nat);
         let header_w = self.header_row.width().max(1);
         let x = self
             .path_menu
@@ -2592,10 +2694,63 @@ impl EditorPane {
         }
     }
 
+    fn worklist_row_rel(&self) -> Option<String> {
+        let index = self.edited_hover.get().or_else(|| self.edited_nav.get())?;
+        self.edited_rows_shown
+            .borrow()
+            .get(index)
+            .map(|row| row.rel.clone())
+    }
+
+    fn worklist_target_rel(&self) -> Option<String> {
+        if self.edited_open.get() {
+            if let Some(rel) = self.worklist_row_rel() {
+                return Some(rel);
+            }
+        }
+        self.current_rel
+            .borrow()
+            .as_ref()
+            .and_then(|path| path.to_str().map(str::to_owned))
+    }
+
+    fn toggle_pin_rel(&self, rel: &str) {
+        let mut pins = self.edited_pins.borrow().clone();
+        if !pins::toggle_pin(&mut pins, rel) {
+            return;
+        }
+        self.write_pins(pins);
+    }
+
+    fn clear_worklist_pins(&self) {
+        self.write_pins(Vec::new());
+    }
+
+    fn write_pins(&self, pins: Vec<String>) {
+        let Some(root) = self.edited_root.borrow().clone() else {
+            return;
+        };
+        if pins::store_pins(&root, &pins).is_ok() {
+            self.refresh_edited_menu();
+        }
+    }
+
+    fn popup_pin_menu(&self, rel: &str, anchor: &gtk::Widget) {
+        let pinned = self.edited_pins.borrow().iter().any(|pin| pin == rel);
+        self.pin_menu_btn
+            .set_label(if pinned { "Unpin" } else { "Pin" });
+        *self.pin_menu_rel.borrow_mut() = Some(rel.to_string());
+        self.pin_popover.unparent();
+        self.pin_popover.set_parent(anchor);
+        self.pin_popover.popup();
+    }
+
     fn fill_edited_rows(&self, rows: &[EditedFileMenuRow]) {
+        self.pin_popover.popdown();
+        self.pin_popover.unparent();
         let pane = self.clone();
         let close: Rc<dyn Fn()> = Rc::new(move || pane.close_edited_menu());
-        fill_edited_rows_into(&self.edited_rows, rows, &close, &self.on_edited_file);
+        fill_edited_rows_into(self, &self.edited_rows, rows, &close, &self.on_edited_file);
     }
 
     fn refresh_edited_menu(&self) {
@@ -2604,7 +2759,23 @@ impl EditorPane {
             .borrow()
             .as_ref()
             .and_then(|path| path.to_str().map(str::to_owned));
-        let menu = edited_file_menu(&self.edited_candidates.borrow(), current.as_deref());
+        let root = self.edited_root.borrow().clone();
+        let stored = root
+            .as_ref()
+            .map(|root| pins::load_pins(root))
+            .unwrap_or_default();
+        let visible = root
+            .as_ref()
+            .map(|root| pins::visible_pins(root, &stored))
+            .unwrap_or_default();
+        *self.edited_pins.borrow_mut() = stored.clone();
+        self.clear_pins.set_sensitive(!stored.is_empty());
+        let menu = edited_file_menu(
+            &self.edited_candidates.borrow(),
+            &visible,
+            stored.len(),
+            current.as_deref(),
+        );
         self.edited_arrow.set_visible(menu.active);
         let changed = self.edited_rows_shown.borrow().as_slice() != menu.rows.as_slice();
         if changed {
@@ -4045,13 +4216,14 @@ fn edited_row_span(rows: &gtk::Box, index: usize) -> Option<(f64, f64)> {
 }
 
 fn fill_edited_rows_into(
+    pane: &EditorPane,
     rows_box: &gtk::Box,
     rows: &[EditedFileMenuRow],
     close: &Rc<dyn Fn()>,
     on_pick: &Rc<RefCell<Option<Rc<dyn Fn(&Path)>>>>,
 ) {
     clear_box(rows_box);
-    for row in rows {
+    for (index, row) in rows.iter().enumerate() {
         let label = gtk::Label::builder()
             .label(&row.label)
             .xalign(0.0)
@@ -4065,17 +4237,17 @@ fn fill_edited_rows_into(
             mark.set_pixel_size(16);
             line.append(&mark);
         }
-        let item = gtk::Button::builder()
+        let path_btn = gtk::Button::builder()
             .child(&line)
             .has_frame(false)
             .hexpand(true)
-            .css_classes(["flat", "file-edited-row"])
+            .css_classes(["flat", "file-edited-path"])
             .build();
         let rel = row.rel.clone();
-        let close = Rc::clone(close);
+        let close_pick = Rc::clone(close);
         let hook = on_pick.clone();
-        item.connect_clicked(move |_| {
-            close();
+        path_btn.connect_clicked(move |_| {
+            close_pick();
             let rel = rel.clone();
             let hook = hook.clone();
             // Let the menu finish laying out before the file load blocks the frame.
@@ -4085,6 +4257,43 @@ fn fill_edited_rows_into(
                 }
             });
         });
+        let pin_btn = gtk::Button::from_icon_name("view-pin-symbolic");
+        pin_btn.set_has_frame(false);
+        pin_btn.set_tooltip_text(Some(if row.pinned { "Unpin" } else { "Pin" }));
+        pin_btn.add_css_class("flat");
+        pin_btn.add_css_class("file-edited-pin");
+        if row.pinned {
+            pin_btn.add_css_class("pinned");
+        }
+        let pin_rel = row.rel.clone();
+        let pin_pane = pane.clone();
+        pin_btn.connect_clicked(move |_| pin_pane.toggle_pin_rel(&pin_rel));
+        let item = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        item.add_css_class("file-edited-row");
+        item.append(&path_btn);
+        item.append(&pin_btn);
+        let hover = gtk::EventControllerMotion::new();
+        let hover_pane = pane.clone();
+        hover.connect_enter(move |_, _, _| hover_pane.edited_hover.set(Some(index)));
+        let leave_pane = pane.clone();
+        hover.connect_leave(move |_| {
+            if leave_pane.edited_hover.get() == Some(index) {
+                leave_pane.edited_hover.set(None);
+            }
+        });
+        item.add_controller(hover);
+        let menu_click = gtk::GestureClick::new();
+        menu_click.set_button(3);
+        menu_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let menu_rel = row.rel.clone();
+        let menu_pane = pane.clone();
+        menu_click.connect_pressed(move |gesture, _, _, _| {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            if let Some(widget) = gesture.widget() {
+                menu_pane.popup_pin_menu(&menu_rel, &widget);
+            }
+        });
+        item.add_controller(menu_click);
         rows_box.append(&item);
     }
 }
