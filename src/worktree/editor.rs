@@ -2440,6 +2440,10 @@ impl EditorPane {
         ) else {
             return;
         };
+        let width = width.max(
+            self.menu_button_text_px()
+                .saturating_add(self.clear_pins_width()),
+        );
         self.edited_target.set(target_h);
         self.assign_edited_scroll_content(width, target_h);
         self.edited_scroll
@@ -2697,6 +2701,7 @@ impl EditorPane {
         self.clear_pins.set_visible(true);
         self.clear_pins.set_opacity(0.0);
         self.path_menu.set_hexpand(true);
+        self.menu_label.set_max_width_chars(-1);
         self.edited_bar.add_css_class("file-edited-open");
         self.path_menu.add_css_class("file-edited-open");
         self.edited_panel.add_css_class("file-edited-joined");
@@ -2711,6 +2716,7 @@ impl EditorPane {
         self.path_menu.remove_css_class("file-edited-open");
         self.edited_panel.remove_css_class("file-edited-joined");
         paint_header(&self.header, &self.menu_label, &self.header_path.borrow());
+        self.sync_path_cap();
         self.sync_header_pin();
     }
 
@@ -2876,19 +2882,40 @@ impl EditorPane {
         anim.play();
     }
 
-    fn edited_target_w(&self) -> i32 {
-        let button_w = self.path_menu.width().max(1);
+    /// Full path width. An ellipsized label's allocated width stops near 30
+    /// characters, which left the open header wider than the list.
+    fn menu_button_text_px(&self) -> i32 {
+        let text = self.menu_label.text();
+        let layout = self.menu_label.create_pango_layout(Some(&text));
+        let (text_w, _) = layout.pixel_size();
+        let (_, label_nat, _, _) = self.menu_label.measure(gtk::Orientation::Horizontal, -1);
+        let (_, button_nat, _, _) = self.path_menu.measure(gtk::Orientation::Horizontal, -1);
+        let chrome = button_nat.saturating_sub(label_nat).max(0);
+        text_w.saturating_add(chrome).max(button_nat).max(1)
+    }
+
+    fn rows_text_px(&self) -> i32 {
+        let mut text_w = 0;
+        for row in self.edited_rows_shown.borrow().iter() {
+            let layout = self.menu_label.create_pango_layout(Some(&row.label));
+            let (w, _) = layout.pixel_size();
+            text_w = text_w.max(w);
+        }
         let (_, rows_nat, _, _) = self.edited_rows.measure(gtk::Orientation::Horizontal, -1);
+        // Pin button and the row's horizontal padding sit beside the name.
+        text_w.saturating_add(48).max(rows_nat)
+    }
+
+    fn edited_target_w(&self) -> i32 {
+        let button_w = self.menu_button_text_px();
         let header_w = self.header_row.width().max(1);
         let x = self
             .path_menu
             .compute_bounds(&self.header_row)
             .map(|bounds| bounds.x().round() as i32)
             .unwrap_or(0);
-        // Remainder of the header row, not the path label's character cap.
-        // That cap ellipsizes the button text and was clipping these rows.
         let room = header_w.saturating_sub(x).saturating_sub(8).max(button_w);
-        worklist_shared_width(button_w, rows_nat, self.clear_pins_width(), room)
+        worklist_shared_width(button_w, self.rows_text_px(), self.clear_pins_width(), room)
     }
 
     fn sync_header_pin(&self) {
@@ -3063,7 +3090,11 @@ impl EditorPane {
         };
         let chars = label_chars_for_px(&self.header, max_px.saturating_sub(arrow));
         self.header.set_max_width_chars(chars);
-        self.menu_label.set_max_width_chars(chars);
+        if self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open") {
+            self.menu_label.set_max_width_chars(-1);
+        } else {
+            self.menu_label.set_max_width_chars(chars);
+        }
     }
 
     pub(crate) fn cancel_autosave(&self) {

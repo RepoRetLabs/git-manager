@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- With a file selected, a path longer than the ellipsized label width no longer leaves the Worklist header wider than the list. Both use the full path, including **Clear all Pins**, and the name is not cut off.
 - Worklist leaves out the file already shown in the header when that file is pinned or edited. The first remaining row is highlighted. With a file selected, the list height matches those remaining rows.
 - Worklist rows are wide enough for the file name again. The list height follows the single-line rows, so there is no empty band under the last file.
 - **Ctrl+Shift+.** pins or unpins the file open on the **Files** tab. Shift makes that key `greater`, so both names are bound. The Tools terminal keeps the chord. Right-click a file in the worktree for **Pin to Worklist** (or **Unpin from Worklist** when it is already pinned).

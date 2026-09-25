@@ -592,9 +592,12 @@ fn omit_header_worklist_row(rows: &mut Vec<EditedFileMenuRow>, current: Option<&
 #[must_use]
 pub fn worklist_shared_width(button_w: i32, rows_w: i32, clear_w: i32, cap: i32) -> i32 {
     let button_w = button_w.max(1);
-    let want = rows_w.max(button_w.saturating_add(clear_w)).max(button_w);
+    // The open bar is the path plus Clear all Pins. The list matches that,
+    // even when the path is longer than the label's ellipsized width.
+    let floor = button_w.saturating_add(clear_w.max(0)).max(button_w);
+    let want = rows_w.max(floor);
     if cap > 0 {
-        want.min(cap.max(button_w)).max(1)
+        want.min(cap.max(floor)).max(floor)
     } else {
         want
     }

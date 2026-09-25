@@ -1070,8 +1070,9 @@ fn worklist_pins_stay_first_after_a_commit() {
     assert!(stored_only.active);
     assert!(stored_only.rows.is_empty());
     assert_eq!(worklist_shared_width(80, 200, 40, 300), 200);
-    assert_eq!(worklist_shared_width(80, 200, 40, 100), 100);
-    assert_eq!(worklist_shared_width(180, 40, 40, 100), 180);
+    assert_eq!(worklist_shared_width(80, 200, 40, 100), 120);
+    assert_eq!(worklist_shared_width(180, 40, 40, 100), 220);
+    assert_eq!(worklist_shared_width(400, 80, 40, 200), 440);
     assert_eq!(worklist_shared_width(80, 40, 20, 0), 100);
     assert!(worklist_header_pin_shown(true, false, true));
     assert!(!worklist_header_pin_shown(true, true, true));
