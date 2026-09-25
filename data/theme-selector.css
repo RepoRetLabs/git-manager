@@ -861,6 +861,12 @@ popover.version-commit box.version-commit-head {
   padding: 8px 10px 6px;
 }
 
+popover.version-commit button.version-commit-close {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
 popover.version-commit label.version-commit-title {
   font-weight: 700;
 }

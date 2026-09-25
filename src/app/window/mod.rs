@@ -670,6 +670,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         history_inflight: Rc::new(Cell::new(false)),
         history_reveal_id: Rc::new(RefCell::new(None)),
         history_reveal_retried: Rc::new(Cell::new(false)),
+        history_scroll_pin: Rc::new(Cell::new(None)),
         preview: preview.clone(),
         editor: editor.clone(),
         selected_file: selected_file.clone(),

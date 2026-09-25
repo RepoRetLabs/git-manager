@@ -468,6 +468,7 @@ fn bind_history_scroll(reload: &HistoryReload) {
             if reload.history_window_lock.get() {
                 return;
             }
+            reload.history_scroll_pin.set(None);
             let row = history_row_px(&reload) as f64;
             if row <= 0.0 {
                 return;
@@ -614,7 +615,8 @@ pub(crate) fn apply_history_window(
     }
     let slice: Vec<CommitInfo> = reload.stored.borrow()[range.clone()].to_vec();
     let adj = history_scrolled(reload).map(|scroll| scroll.vadjustment());
-    let value = adj.as_ref().map(gtk::Adjustment::value).unwrap_or(0.0);
+    let captured = adj.as_ref().map(gtk::Adjustment::value).unwrap_or(0.0);
+    let value = reload.history_scroll_pin.get().unwrap_or(captured);
     reload.history_window_lock.set(true);
     reload.list.remove_all();
     reload.expanders.borrow_mut().clear();
@@ -785,7 +787,7 @@ fn checked_out_branch_name(path: &Path) -> Option<String> {
 
 fn open_stored_history_commit(reload: &HistoryReload, index: usize) {
     reload.history_open.set(Some(index));
-    history_ensure_visible(reload, index);
+    scroll_history_to_stored(reload, index);
     if let Some(row) = history_expander_at(reload, index) {
         row.set_expanded(true);
     }
@@ -797,6 +799,26 @@ fn open_stored_history_commit(reload: &HistoryReload, index: usize) {
         },
         false,
     );
+    // Focus and the list rebuild both move the adjustment. Place the
+    // commit again after those, and once more on idle.
+    scroll_history_to_stored(reload, index);
+}
+
+/// Pixel offset of a stored History row when every row is `row_px` tall.
+#[must_use]
+pub(crate) fn history_reveal_scroll_px(index: usize, row_px: i32) -> f64 {
+    f64::from(row_px.max(1)) * index as f64
+}
+
+fn place_history_scroll(reload: &HistoryReload, px: f64) {
+    let Some(scroll) = history_scrolled(reload) else {
+        return;
+    };
+    let adj = scroll.vadjustment();
+    let max = (adj.upper() - adj.page_size()).max(0.0);
+    reload.history_window_lock.set(true);
+    adj.set_value(px.clamp(0.0, max));
+    reload.history_window_lock.set(false);
 }
 
 fn finish_history_reveal_missing(reload: &HistoryReload) {
@@ -812,15 +834,26 @@ pub(crate) fn history_ensure_visible(reload: &HistoryReload, stored: usize) {
     if stored >= start && stored < end {
         return;
     }
-    let vis = history_visible_count(reload);
-    let first = stored.saturating_sub(vis / 2);
-    apply_history_window(reload, first, vis, false);
-    if let Some(scroll) = history_scrolled(reload) {
-        let px = history_row_px(reload) as f64 * stored as f64;
-        reload.history_window_lock.set(true);
-        scroll.vadjustment().set_value(px);
-        reload.history_window_lock.set(false);
+    scroll_history_to_stored(reload, stored);
+}
+
+fn scroll_history_to_stored(reload: &HistoryReload, stored: usize) {
+    let px = history_reveal_scroll_px(stored, history_row_px(reload));
+    reload.history_scroll_pin.set(Some(px));
+    let (start, end) = reload.history_window.get();
+    if stored < start || stored >= end {
+        let vis = history_visible_count(reload);
+        let first = stored.saturating_sub(vis / 2);
+        apply_history_window(reload, first, vis, false);
     }
+    place_history_scroll(reload, px);
+    let reload = reload.clone();
+    glib::idle_add_local_once(move || {
+        let Some(px) = reload.history_scroll_pin.take() else {
+            return;
+        };
+        place_history_scroll(&reload, px);
+    });
 }
 
 /// History expander copy is plain text (`use-markup` off). Do not Pango-escape:
@@ -1301,8 +1334,8 @@ pub(crate) fn format_commit_time(seconds: i64) -> String {
 mod tests {
     use super::{
         history_concat_page, history_expander_subtitle, history_first_visible_index,
-        history_oids_match_prefix, history_page_is_current, history_reveal_step,
-        history_viewport_covers, history_window_range, HistoryRevealStep,
+        history_oids_match_prefix, history_page_is_current, history_reveal_scroll_px,
+        history_reveal_step, history_viewport_covers, history_window_range, HistoryRevealStep,
     };
     use crate::git;
 
@@ -1343,6 +1376,16 @@ mod tests {
             history_reveal_step(None, true, true, false, false, false),
             HistoryRevealStep::Missing
         );
+        assert_eq!(history_reveal_scroll_px(0, 48), 0.0);
+        assert_eq!(history_reveal_scroll_px(3, 48), 144.0);
+        assert_eq!(history_reveal_scroll_px(3, 0), 3.0);
+        let history = include_str!("history_list.rs");
+        let apply = history
+            .find("pub(crate) fn apply_history_window")
+            .expect("apply");
+        assert!(history[apply..apply + 5000].contains("history_scroll_pin"));
+        let jump = history.find("fn scroll_history_to_stored").expect("scroll");
+        assert!(history[jump..jump + 1200].contains("history_scroll_pin.take()"));
     }
 
     #[test]

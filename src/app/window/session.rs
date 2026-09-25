@@ -187,6 +187,9 @@ pub(crate) struct HistoryReload {
     pub(crate) history_reveal_id: Rc<RefCell<Option<String>>>,
     /// True after a reveal already switched to the checked-out branch.
     pub(crate) history_reveal_retried: Rc<Cell<bool>>,
+    /// Scroll offset a History rebuild must keep. A jump sets this so the
+    /// rebuild does not restore the previous offset and hide the commit.
+    pub(crate) history_scroll_pin: Rc<Cell<Option<f64>>>,
     pub(crate) preview: PreviewPane,
     pub(crate) editor: editor::EditorPane,
     pub(crate) selected_file: Rc<RefCell<Option<gtk::ListBoxRow>>>,

@@ -688,10 +688,23 @@ pub(crate) fn build_preview_pane(
         .single_line_mode(true)
         .css_classes(["version-commit-subject"])
         .build();
-    let version_commit_head = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let version_commit_titles = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    version_commit_titles.set_hexpand(true);
+    version_commit_titles.append(&version_commit_title);
+    version_commit_titles.append(&version_commit_subject);
+    let version_commit_close = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .has_frame(false)
+        .valign(gtk::Align::Start)
+        .halign(gtk::Align::End)
+        .tooltip_text("Close")
+        .css_classes(["flat", "circular", "version-commit-close"])
+        .build();
+    version_commit_close.update_property(&[gtk::accessible::Property::Label("Close".into())]);
+    let version_commit_head = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_commit_head.add_css_class("version-commit-head");
-    version_commit_head.append(&version_commit_title);
-    version_commit_head.append(&version_commit_subject);
+    version_commit_head.append(&version_commit_titles);
+    version_commit_head.append(&version_commit_close);
     let version_message_body = gtk::Label::builder()
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
@@ -781,6 +794,11 @@ pub(crate) fn build_preview_pane(
         .css_classes(["version-commit"])
         .build();
     version_message_popover.set_parent(&version_message);
+    version_commit_close.connect_clicked(clone!(
+        #[strong]
+        version_message_popover,
+        move |_| version_message_popover.popdown()
+    ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");
     version_bar.set_hexpand(false);
