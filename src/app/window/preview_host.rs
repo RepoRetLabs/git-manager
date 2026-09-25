@@ -412,6 +412,9 @@ impl PreviewPane {
     pub(crate) fn set_time_machine_chrome(
         &self,
         id: &str,
+        short_id: &str,
+        author: &str,
+        subject: &str,
         when: &str,
         message: &str,
         index: usize,
@@ -427,8 +430,7 @@ impl PreviewPane {
         self.after_title.set_hexpand(false);
         self.hunk.toggle.set_visible(false);
         self.hide_hunk_nav();
-        self.version_message_body
-            .set_label(&editor::time_machine_message_text(id, when, message));
+        self.paint_version_commit(id, short_id, author, subject, when, message);
         self.version_message.set_sensitive(!id.is_empty());
         self.version_prev.set_sensitive(index + 1 < count);
         self.version_next.set_sensitive(index > 0);
@@ -477,6 +479,7 @@ impl PreviewPane {
             #[strong]
             reload,
             move |_| {
+                reload.preview.dismiss_version_message();
                 reload.editor.dismiss_edited_menu();
                 reload.preview.version_menu.toggle();
             }
@@ -493,6 +496,53 @@ impl PreviewPane {
             reload,
             move |button| confirm_restore_file_version(&reload, button)
         ));
+        self.version_message.connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| reload.preview.toggle_version_message()
+        ));
+    }
+
+    pub(crate) fn dismiss_version_message(&self) {
+        self.version_message_popover.popdown();
+    }
+
+    /// Open or close the History-style commit card. The commit list closes
+    /// so the two overlays do not stack.
+    pub(crate) fn toggle_version_message(&self) {
+        if !self.version_bar.is_visible() || !self.version_message.is_sensitive() {
+            return;
+        }
+        if self.version_message_popover.is_visible() {
+            self.version_message_popover.popdown();
+            return;
+        }
+        self.version_menu.dismiss();
+        self.version_message_popover.popup();
+    }
+
+    fn paint_version_commit(
+        &self,
+        id: &str,
+        short_id: &str,
+        author: &str,
+        subject: &str,
+        when: &str,
+        message: &str,
+    ) {
+        self.version_commit_title
+            .set_label(&editor::version_commit_title(when, short_id));
+        self.version_commit_subject.set_label(subject);
+        self.version_commit_subject.set_visible(!subject.is_empty());
+        self.version_message_body.set_label(message);
+        self.version_commit_author.set_label(author);
+        self.version_commit_author.set_visible(!author.is_empty());
+        *self.version_commit_full_id.borrow_mut() = id.to_string();
+        *self.version_commit_short_id.borrow_mut() = short_id.to_string();
+        self.version_commit_hash.set_visible(!short_id.is_empty());
+        if !self.version_commit_hash.has_css_class("copied") {
+            self.version_commit_hash.set_label(short_id);
+        }
     }
 }
 
@@ -596,8 +646,8 @@ pub(crate) fn build_preview_pane(
     let version_menu = super::version_menu::VersionMenu::new();
     let version_prev = version_step_button("go-previous-symbolic", "Older version", "<Alt>Left");
     let version_next = version_step_button("go-next-symbolic", "Newer version", "<Alt>Right");
-    let version_message =
-        hunk_icon_button(editor::versions_commit_message_icon(), "Commit message");
+    let message_tip = crate::chrome::tooltip_with_shortcut("Commit message", "<Control>i");
+    let version_message = hunk_icon_button(editor::versions_commit_message_icon(), &message_tip);
     let copy_tip = crate::chrome::tooltip_with_shortcut("Copy into current file", "Return");
     let version_restore = hunk_icon_button(editor::versions_copy_icon(), &copy_tip);
     version_restore.add_css_class("file-versions-restore");
@@ -615,29 +665,96 @@ pub(crate) fn build_preview_pane(
     header_text_buttons.add_widget(&version_close);
     version_prev.set_sensitive(false);
     version_next.set_sensitive(false);
+    let version_commit_title = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .single_line_mode(true)
+        .css_classes(["version-commit-title"])
+        .build();
+    let version_commit_subject = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .single_line_mode(true)
+        .css_classes(["version-commit-subject"])
+        .build();
+    let version_commit_head = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    version_commit_head.add_css_class("version-commit-head");
+    version_commit_head.append(&version_commit_title);
+    version_commit_head.append(&version_commit_subject);
     let version_message_body = gtk::Label::builder()
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
-        .max_width_chars(48)
+        .width_chars(46)
+        .max_width_chars(46)
         .selectable(true)
-        .margin_start(12)
-        .margin_end(12)
-        .margin_top(8)
-        .margin_bottom(8)
+        .css_classes(["commit-message", "monospace"])
         .build();
+    let version_message_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .max_content_height(240)
+        .child(&version_message_body)
+        .css_classes(["version-commit-message"])
+        .build();
+    let version_commit_full_id = Rc::new(RefCell::new(String::new()));
+    let version_commit_short_id = Rc::new(RefCell::new(String::new()));
+    let version_commit_hash = gtk::Button::builder()
+        .has_frame(false)
+        .css_classes(["flat", "commit-hash", "monospace"])
+        .tooltip_text("Copy commit id")
+        .build();
+    version_commit_hash.connect_clicked(clone!(
+        #[strong]
+        version_commit_full_id,
+        #[strong]
+        version_commit_short_id,
+        move |button| {
+            let full_id = version_commit_full_id.borrow().clone();
+            if full_id.is_empty() {
+                return;
+            }
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&full_id);
+            }
+            button.set_label("Copied");
+            button.add_css_class("copied");
+            let button = button.clone();
+            let version_commit_short_id = version_commit_short_id.clone();
+            glib::timeout_add_local_once(Duration::from_millis(900), move || {
+                button.set_label(&version_commit_short_id.borrow());
+                button.remove_css_class("copied");
+            });
+        }
+    ));
+    let version_commit_author = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let author_lead = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    author_lead.set_hexpand(true);
+    let author_trail = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    author_trail.set_hexpand(true);
+    let version_commit_meta = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    version_commit_meta.add_css_class("version-commit-meta");
+    version_commit_meta.append(&version_commit_hash);
+    version_commit_meta.append(&author_lead);
+    version_commit_meta.append(&version_commit_author);
+    version_commit_meta.append(&author_trail);
+    let version_commit_card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    version_commit_card.add_css_class("version-commit");
+    version_commit_card.append(&version_commit_head);
+    version_commit_card.append(&version_message_scroll);
+    version_commit_card.append(&version_commit_meta);
     let version_message_popover = gtk::Popover::builder()
         .autohide(true)
         .has_arrow(true)
-        .child(&version_message_body)
+        .child(&version_commit_card)
+        .css_classes(["version-commit"])
         .build();
     version_message_popover.set_parent(&version_message);
-    version_message.connect_clicked(clone!(
-        #[strong]
-        version_message_popover,
-        move |_| {
-            version_message_popover.popup();
-        }
-    ));
     let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     version_bar.add_css_class("file-versions-bar");
     version_bar.set_hexpand(false);
@@ -820,7 +937,14 @@ pub(crate) fn build_preview_pane(
         version_next,
         version_menu,
         version_message,
+        version_commit_title,
+        version_commit_subject,
         version_message_body,
+        version_commit_author,
+        version_commit_hash,
+        version_commit_full_id,
+        version_commit_short_id,
+        version_message_popover,
         version_restore,
         version_close,
         version_bound: Rc::new(Cell::new(false)),

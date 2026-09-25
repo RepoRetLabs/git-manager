@@ -914,6 +914,7 @@ pub(crate) fn wire_window(
             reload,
             move |_, _| {
                 if reload.preview.version_bar.is_visible() {
+                    reload.preview.dismiss_version_message();
                     reload.editor.dismiss_edited_menu();
                     reload.preview.version_menu.toggle();
                 } else {
@@ -934,6 +935,9 @@ pub(crate) fn wire_window(
                 move |bar, _| {
                     edited_files
                         .set_enabled(bar.is_visible() || reload.editor.edited_files_accel_on());
+                    if !bar.is_visible() {
+                        reload.preview.dismiss_version_message();
+                    }
                     sync_version_step_accels(&window, bar.is_visible());
                 }
             ),
@@ -967,6 +971,13 @@ pub(crate) fn wire_window(
             move |_, _| step_file_version(&reload, -1)
         ));
         window.add_action(&version_newer);
+        let version_message = gio::SimpleAction::new("version-message", None);
+        version_message.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| reload.preview.toggle_version_message()
+        ));
+        window.add_action(&version_message);
     }
     {
         debug_assert_eq!(

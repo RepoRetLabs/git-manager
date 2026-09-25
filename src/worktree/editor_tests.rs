@@ -1175,19 +1175,33 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(PREVIEW.contains("\"<Alt>Left\""));
     assert!(PREVIEW.contains("\"<Alt>Right\""));
     assert!(PREVIEW.contains("tooltip_with_shortcut(\"Copy into current file\", \"Return\")"));
+    assert!(PREVIEW.contains("tooltip_with_shortcut(\"Commit message\", \"<Control>i\")"));
+    assert!(PREVIEW.contains("commit-message"));
+    assert!(PREVIEW.contains("commit-hash"));
+    assert!(PREVIEW.contains("version-commit-subject"));
+    assert!(PREVIEW.contains("fn toggle_version_message"));
+    assert_eq!(
+        version_commit_title("2026-09-13 14:02", "abc1234"),
+        "2026-09-13 14:02  abc1234"
+    );
     const BIND: &str = include_str!("../app/window/session_bind.rs");
     assert!(BIND.contains("version-older"));
     assert!(BIND.contains("version-newer"));
+    assert!(BIND.contains("version-message"));
     assert!(BIND.contains("sync_version_step_accels"));
     const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
     assert!(SIDEBAR.contains("fn sync_version_step_accels"));
     assert!(SIDEBAR.contains("win.version-older\", &[\"<Alt>Left\"]"));
     assert!(SIDEBAR.contains("win.version-newer\", &[\"<Alt>Right\"]"));
+    assert!(SIDEBAR.contains("win.version-message\", &[\"<Control>i\"]"));
+    assert!(SIDEBAR.contains("win.toggle-index\", &[\"<Control>i\"]"));
     assert!(SIDEBAR.contains("version_restore.emit_clicked()"));
     assert!(SIDEBAR.contains("focus_is_tools_widget"));
     assert!(SIDEBAR.contains("repo-tree-filter"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
     assert!(CSS.contains("button.flat.file-edited-menu.file-versions-step"));
+    assert!(CSS.contains("popover.version-commit"));
+    assert!(CSS.contains("version-commit-message"));
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));
@@ -1229,13 +1243,7 @@ fn file_versions_sensitive_only_for_real_files() {
         version_dropdown_label("2026-09-13 14:02", "abc1234", "add extra"),
         "2026-09-13 14:02  abc1234  add extra",
     );
-    assert!(
-        time_machine_message_text("deadbeef", "2026-09-13 14:02", "add extra").contains("deadbeef")
-    );
-    assert!(
-        time_machine_message_text("deadbeef", "2026-09-13 14:02", "add extra")
-            .contains("2026-09-13 14:02")
-    );
+    assert!(include_str!("../app/chrome.rs").contains("\"Commit message\", \"<Ctrl>i\""));
     assert!(CSS.contains(".file-versions-sizer {"));
     assert!(CSS.contains("button.flat.circular.file-versions {"));
     assert!(CSS.contains(".file-versions-bar"));

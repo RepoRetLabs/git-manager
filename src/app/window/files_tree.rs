@@ -2127,9 +2127,16 @@ pub(crate) fn show_file_version_at(reload: &HistoryReload, index: usize) {
             let message = git::load_commit_preview(&repo, &commit.id)
                 .map(|preview| preview.message)
                 .unwrap_or_else(|_| commit.subject.clone());
-            reload
-                .preview
-                .set_time_machine_chrome(&commit.id, &when, &message, index, count);
+            reload.preview.set_time_machine_chrome(
+                &commit.id,
+                &commit.short_id,
+                &commit.author_name,
+                &commit.subject,
+                &when,
+                &message,
+                index,
+                count,
+            );
             reload.content_host.set_visible_child_name("preview");
         }
         Err(err) => reload

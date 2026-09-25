@@ -746,19 +746,10 @@ pub fn version_dropdown_label(when: &str, short_id: &str, subject: &str) -> Stri
     label
 }
 
-/// Commit-message popover: copyable id, date, then the message.
+/// History expander title, reused by the Versions commit-message card.
 #[must_use]
-pub fn time_machine_message_text(id: &str, when: &str, message: &str) -> String {
-    let mut text = id.to_string();
-    if !when.is_empty() {
-        text.push('\n');
-        text.push_str(when);
-    }
-    if !message.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(message);
-    }
-    text
+pub fn version_commit_title(when: &str, short_id: &str) -> String {
+    format!("{when}  {short_id}")
 }
 
 #[must_use]

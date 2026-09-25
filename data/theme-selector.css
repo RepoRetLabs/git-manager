@@ -852,6 +852,43 @@ list.repo-tree.files-drop-insert-end {
   opacity: 0.45;
 }
 
+/* Versions Commit message: same type and meta bar as a History commit. */
+popover.version-commit contents {
+  padding: 0;
+}
+
+popover.version-commit box.version-commit-head {
+  padding: 8px 10px 6px;
+}
+
+popover.version-commit label.version-commit-title {
+  font-weight: 700;
+}
+
+popover.version-commit label.version-commit-subject {
+  font-size: 0.833em;
+  font-weight: 400;
+  color: alpha(@window_fg_color, 0.55);
+}
+
+popover.version-commit scrolledwindow.version-commit-message {
+  background-color: @view_bg_color;
+}
+
+popover.version-commit box.version-commit-meta {
+  background-color: color-mix(in srgb, @view_bg_color 82%, @window_fg_color 18%);
+  border-top: 1px solid alpha(@window_fg_color, 0.16);
+  padding: 4px 8px;
+}
+
+popover.version-commit button.commit-hash {
+  font-size: 82%;
+  font-weight: 400;
+  min-height: 0;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
 /* Markdown Viewer / Split / Editor: same 34px circular as Index; fan-out on hover.
    Compact slot is 54px (34 + 10 + 10). Hover grows the sizer to 102px (3 × 34)
    toward the path. Versions is packed after this cluster, at the far right. */

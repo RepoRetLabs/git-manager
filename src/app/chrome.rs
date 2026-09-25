@@ -102,6 +102,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Editor", "<Ctrl><Alt>3");
     add_shortcut(&tree, "Versions", "<Ctrl><Shift>v");
     add_shortcut(&tree, "Index", "<Ctrl>i");
+    add_shortcut(&tree, "Commit message", "<Ctrl>i");
     add_shortcut(&tree, "Recent Edits", "<Ctrl>b");
     add_shortcut(&tree, "Back", "<Alt>Left");
     add_shortcut(&tree, "Forward", "<Alt>Right");
