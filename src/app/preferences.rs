@@ -1,4 +1,5 @@
-//! `AdwPreferencesDialog` following GNOME Text Editor’s Display / Line Wrap groups.
+//! `AdwPreferencesDialog`. Display holds line numbers, Index, and line wrap.
+//! Worklist holds the root README pin.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -47,6 +48,14 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
         .build();
     settings.bind(KEY_SHOW_INDEX, &show_index, "active").build();
     display.add(&show_index);
+    let wrap_lines = adw::SwitchRow::builder()
+        .title("Wrap Lines Automatically")
+        .build();
+    settings.bind(KEY_WRAP_TEXT, &wrap_lines, "active").build();
+    display.add(&wrap_lines);
+    page.add(&display);
+
+    let worklist = adw::PreferencesGroup::builder().title("Worklist").build();
     let pin_readme = adw::SwitchRow::builder()
         .title("Pin root README.md")
         .subtitle("Pin README.md at the repository root in Worklist when a repository opens")
@@ -54,16 +63,8 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     settings
         .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
         .build();
-    display.add(&pin_readme);
-    page.add(&display);
-
-    let wrap = adw::PreferencesGroup::builder().title("Line Wrap").build();
-    let wrap_lines = adw::SwitchRow::builder()
-        .title("Wrap Lines Automatically")
-        .build();
-    settings.bind(KEY_WRAP_TEXT, &wrap_lines, "active").build();
-    wrap.add(&wrap_lines);
-    page.add(&wrap);
+    worklist.add(&pin_readme);
+    page.add(&worklist);
 
     dialog.add(&page);
     dialog.add(&library_page(parent.as_ref(), settings, &dialog));
