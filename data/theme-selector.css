@@ -203,16 +203,12 @@ scrolledwindow.change-github-about-edit-scroll {
   min-height: 160px;
 }
 
-grid.preview-split,
+.preview-split,
 .preview-before,
 .preview-after,
 .preview-before > scrolledwindow,
 .preview-after > scrolledwindow {
   min-width: 0;
-}
-
-.preview-after {
-  border-left: 1px solid @borders;
 }
 
 /* Canvas matches the Git History panel. Commit rows sit on a quiet

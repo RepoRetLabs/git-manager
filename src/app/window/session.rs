@@ -72,7 +72,7 @@ pub(crate) struct PreviewPane {
     pub(crate) empty_slide: PreviewSlideLayout,
     pub(crate) binary_slide: PreviewSlideLayout,
     pub(crate) media_slide: PreviewSlideLayout,
-    pub(crate) preview_grid: gtk::Grid,
+    pub(crate) preview_grid: gtk::Box,
     pub(crate) after_only: Rc<Cell<bool>>,
     pub(crate) slide_progress: Rc<Cell<f64>>,
     pub(crate) slide_anim: Rc<RefCell<Option<adw::SpringAnimation>>>,

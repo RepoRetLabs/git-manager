@@ -27,6 +27,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening Versions from markdown Split no longer shifts Current 1px to the right. The divider stays on Before, and the pair uses the same half as Split.
 - The Files editor, Versions, and other source views use one line-number gutter. Opening Versions no longer reflows the source into a different column.
 - Files **Versions** puts framed **Close** on the right of After, where **Open** sits. **Open** stays hidden while Versions is open. Commit message and Copy stay on the right of Before.
 - Files preview and editor toolbar buttons share one hover. The fill eases lighter, a press goes further, and Index, Versions, and the active view mode stay filled while on. A disabled button does not brighten.

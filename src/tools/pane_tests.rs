@@ -430,6 +430,12 @@ fn t11_pane_rules_are_shared_start_and_end() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("add_css_class(\"pane-rule-start\")"));
     assert!(WINDOW.contains("add_css_class(\"pane-rule-end\")"));
+    assert!(WINDOW.contains("before_col.add_css_class(\"pane-rule-start\")"));
+    assert!(WINDOW.contains("MdSplitLayout::new()"));
+    assert!(
+        !CSS.contains(".preview-after {\n  border-left:"),
+        "After must not inset Current; the divider stays on Before"
+    );
     assert!(WINDOW.contains("add_css_class(\"pane-split\")"));
 }
 

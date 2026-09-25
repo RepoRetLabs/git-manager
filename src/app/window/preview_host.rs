@@ -167,16 +167,14 @@ impl PreviewPane {
         self.stop_preview_slide();
         self.after_only.set(after_only);
         self.align.after_only.set(after_only);
-        self.preview_grid.remove(&self.after_col);
+        // Hide Before instead of reparenting. The split layout then gives
+        // After the full width, and the divider stays on Before.
+        self.before_col.set_visible(!after_only);
+        self.after_col.set_visible(true);
+        self.preview_grid.queue_allocate();
         if after_only {
-            self.preview_grid.remove(&self.before_col);
-            self.preview_grid.attach(&self.after_col, 0, 0, 1, 1);
-            self.preview_grid.set_column_homogeneous(false);
             self.apply_preview_slide(0.0);
         } else {
-            self.preview_grid.attach(&self.before_col, 0, 0, 1, 1);
-            self.preview_grid.attach(&self.after_col, 1, 0, 1, 1);
-            self.preview_grid.set_column_homogeneous(true);
             schedule_preview_height_align(&self.before_view, &self.after_view, &self.align);
         }
     }
@@ -822,14 +820,20 @@ pub(crate) fn build_preview_pane(
         &align,
     );
     before_col.add_css_class("preview-before");
+    before_col.add_css_class("pane-rule-start");
+    before_col.add_css_class("md-split-preview");
     after_col.add_css_class("preview-after");
-    let preview_page = gtk::Grid::new();
+    after_col.add_css_class("md-split-editor");
+    // Same half and divider as markdown Split. A border on After, or a
+    // GtkGrid remainder pixel on Before, shifted Current 1px to the right.
+    let preview_layout = editor::MdSplitLayout::new();
+    let preview_page = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     preview_page.add_css_class("preview-split");
-    preview_page.set_column_homogeneous(true);
     preview_page.set_hexpand(true);
     preview_page.set_vexpand(true);
-    preview_page.attach(&before_col, 0, 0, 1, 1);
-    preview_page.attach(&after_col, 1, 0, 1, 1);
+    preview_page.set_layout_manager(Some(preview_layout));
+    preview_page.append(&before_col);
+    preview_page.append(&after_col);
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
     preview_overlay.set_vexpand(true);
