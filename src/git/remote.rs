@@ -152,6 +152,23 @@ pub enum CatalogUpdateNeed {
     Pull,
 }
 
+/// `ls-remote` plus a local graph against the advertised tip.
+///
+/// [`CatalogSyncFacts::counts_known`] is false when that tip is not in the
+/// local object database. Ahead and behind are then zero; the caller keeps
+/// the tracking-ref graph for any count it already has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CatalogSyncFacts {
+    /// Same classify as [`catalog_update_need_for_path`].
+    pub need: CatalogUpdateNeed,
+    /// Commits on HEAD that are not on the remote tip, when that tip is local.
+    pub ahead: usize,
+    /// Commits on the remote tip that are not on HEAD, when that tip is local.
+    pub behind: usize,
+    /// Remote tip object is already local, so [`Self::ahead`] and [`Self::behind`] are exact.
+    pub counts_known: bool,
+}
+
 /// Classify HEAD vs tracking vs advertised remote tip.
 ///
 /// `ahead_behind` is `graph_ahead_behind(head, remote)` when tracking already
@@ -178,24 +195,44 @@ pub fn catalog_update_need(
     }
 }
 
+fn catalog_sync_even() -> CatalogSyncFacts {
+    CatalogSyncFacts {
+        need: CatalogUpdateNeed::Current,
+        ahead: 0,
+        behind: 0,
+        counts_known: true,
+    }
+}
+
 /// `ls-remote` plus local graph. Does not fetch, merge, or checkout.
 pub fn catalog_update_need_for_path(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<CatalogUpdateNeed, git2::Error> {
+    catalog_sync_facts_for_path(path, https_auth).map(|facts| facts.need)
+}
+
+/// `ls-remote` plus ahead/behind when the advertised tip is already local.
+///
+/// Does not fetch, merge, or checkout. A missing tip object is
+/// [`CatalogUpdateNeed::Fetch`] with [`CatalogSyncFacts::counts_known`] false.
+pub fn catalog_sync_facts_for_path(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<CatalogSyncFacts, git2::Error> {
     let repo = open_repository(path)?;
     let head = match repo.head() {
         Ok(head) => head,
         Err(err) if is_unborn_or_missing_head(&err) => {
-            return Ok(CatalogUpdateNeed::Current);
+            return Ok(catalog_sync_even());
         }
         Err(err) => return Err(err),
     };
     if repo.head_detached()? || !head.is_branch() {
-        return Ok(CatalogUpdateNeed::Current);
+        return Ok(catalog_sync_even());
     }
     let Some(head_oid) = head.target() else {
-        return Ok(CatalogUpdateNeed::Current);
+        return Ok(catalog_sync_even());
     };
     let branch = head
         .shorthand()
@@ -205,23 +242,35 @@ pub fn catalog_update_need_for_path(
     drop(head);
     let remotes = remotes_of(&repo)?;
     let Some(remote_name) = default_remote_name(&remotes).map(str::to_owned) else {
-        return Ok(CatalogUpdateNeed::Current);
+        return Ok(catalog_sync_even());
     };
     let tracking = upstream_tracking_oid(&repo, &branch)?;
     drop(repo);
     let remote_oid = ls_remote_branch_oid(path, &remote_name, &branch, https_auth)?;
-    let ahead_behind = if tracking == Some(remote_oid) {
-        let repo = open_repository(path)?;
+    let repo = open_repository(path)?;
+    let counts_known = repo.find_commit(remote_oid).is_ok();
+    let ahead_behind = if counts_known {
         repo.graph_ahead_behind(head_oid, remote_oid).ok()
     } else {
         None
     };
-    Ok(catalog_update_need(
+    let (ahead, behind) = ahead_behind.unwrap_or((0, 0));
+    let need = catalog_update_need(
         Some(head_oid),
         tracking,
         Some(remote_oid),
-        ahead_behind,
-    ))
+        if tracking == Some(remote_oid) {
+            ahead_behind
+        } else {
+            None
+        },
+    );
+    Ok(CatalogSyncFacts {
+        need,
+        ahead,
+        behind,
+        counts_known,
+    })
 }
 
 /// Pack or transfer counts for one Push progress tick.

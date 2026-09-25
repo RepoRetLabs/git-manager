@@ -583,7 +583,7 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
     };
-    let (_publish, need, _ahead) =
+    let (_publish, need, _ahead, _behind) =
         github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
     if need == github::GithubSyncNeed::CreateAndPush {
         return;

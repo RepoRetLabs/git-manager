@@ -28,7 +28,7 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
-fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label, gtk::Image) {
+fn github_account_button() -> (gtk::Button, gtk::Label, gtk::Image) {
     let mark = gtk::Image::from_icon_name("github-symbolic");
     mark.set_pixel_size(16);
     mark.set_valign(gtk::Align::Center);
@@ -44,17 +44,15 @@ fn github_account_toggle() -> (gtk::ToggleButton, gtk::Label, gtk::Image) {
     inner.set_valign(gtk::Align::Center);
     inner.append(&mark);
     inner.append(&login);
-    let button = gtk::ToggleButton::builder()
+    let button = gtk::Button::builder()
         .child(&inner)
         .has_frame(false)
         .halign(gtk::Align::Start)
-        .tooltip_text(chrome::tooltip_with_shortcut(
-            "GitHub account",
-            "<Control><Shift>g",
-        ))
+        .action_name("win.github-catalog")
+        .tooltip_text("GitHub repositories (Ctrl+Shift+O)")
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label("GitHub account")]);
+    button.update_property(&[gtk::accessible::Property::Label("GitHub repositories")]);
     (button, login, mark)
 }
 
@@ -540,7 +538,7 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
-    let (github_account, publish_label, github_account_mark) = github_account_toggle();
+    let (github_account, publish_label, github_account_mark) = github_account_button();
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
@@ -640,7 +638,6 @@ pub(crate) fn build_changes_pane(
         github_account_mark,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
-        github_account_syncing: Rc::new(Cell::new(false)),
         undo_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
@@ -1521,11 +1518,12 @@ pub(crate) fn github_sync_catalog_need_for_open(
 pub(crate) fn github_account_sync_facts(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
-) -> (github::PublishNeed, github::GithubSyncNeed, usize) {
+) -> (github::PublishNeed, github::GithubSyncNeed, usize, usize) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return (
             github::PublishNeed::SignInFirst,
             github::GithubSyncNeed::Idle,
+            0,
             0,
         );
     };
@@ -1551,7 +1549,7 @@ pub(crate) fn github_account_sync_facts(
     let dirty = status.is_some_and(|status| !status.is_clean());
     let catalog_need = github_sync_catalog_need_for_open(reload);
     let need = github::github_sync_plan(publish, has_conflicts, dirty, ahead, behind, catalog_need);
-    (publish, need, ahead)
+    (publish, need, ahead, behind)
 }
 
 #[must_use]
@@ -1568,7 +1566,7 @@ pub(crate) fn sync_github_publish_bar(
 ) {
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
-    let (_publish, need, ahead) = github_account_sync_facts(reload, status);
+    let (_publish, need, ahead, behind) = github_account_sync_facts(reload, status);
     let show_bar = github_account_bar_visible(signed_in);
     reload.changes.publish_bar.set_visible(show_bar);
     if !show_bar {
@@ -1611,7 +1609,7 @@ pub(crate) fn sync_github_publish_bar(
         let push = if checking {
             github::GITHUB_CATALOG_CHECKING.to_string()
         } else {
-            github::github_sync_primary_label(need, ahead)
+            github::github_sync_primary_label(need, ahead, behind)
         };
         reload.github_home.publish_push.set_label(&push);
         reload
@@ -1819,9 +1817,6 @@ pub(crate) fn set_stash_files_open(reload: &HistoryReload, on: bool) {
     reload.changes.stash_files_syncing.set(false);
     if on {
         reload.changes.github_account_open.set(false);
-        reload.changes.github_account_syncing.set(true);
-        reload.changes.github_account.set_active(false);
-        reload.changes.github_account_syncing.set(false);
     }
     let animate = reload.opened_repo.borrow().is_some();
     paint_stash_files_cover(reload, animate);
@@ -1871,13 +1866,7 @@ fn bind_stash_files(reload: &HistoryReload) {
 }
 
 pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
-    if reload.changes.github_account_syncing.get() {
-        return;
-    }
     reload.changes.github_account_open.set(on);
-    reload.changes.github_account_syncing.set(true);
-    reload.changes.github_account.set_active(on);
-    reload.changes.github_account_syncing.set(false);
     if on {
         reload.changes.stash_files_open.set(false);
         reload.changes.stash_files_syncing.set(true);
@@ -1911,16 +1900,6 @@ fn bind_github_account(reload: &HistoryReload) {
         return;
     }
     reload.changes.github_account_bound.set(true);
-    reload.changes.github_account.connect_toggled(clone!(
-        #[strong]
-        reload,
-        move |button| {
-            if reload.changes.github_account_syncing.get() {
-                return;
-            }
-            set_github_account_open(&reload, button.is_active());
-        }
-    ));
 }
 
 fn bind_stash_save(reload: &HistoryReload) {

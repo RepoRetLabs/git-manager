@@ -2357,6 +2357,28 @@ fn catalog_ls_remote_need_matches_origin() {
 }
 
 #[test]
+fn catalog_sync_facts_counts_known_tip() {
+    let (origin, _parent, dest) = clone_fixture();
+    let even = catalog_sync_facts_for_path(&dest, None).expect("even");
+    assert_eq!(even.need, CatalogUpdateNeed::Current);
+    assert!(even.counts_known);
+    assert_eq!((even.ahead, even.behind), (0, 0));
+
+    extra_commit(origin.path(), "origin newer", "newer\n", 1_800_000_900);
+    let stale = catalog_sync_facts_for_path(&dest, None).expect("stale");
+    assert_eq!(stale.need, CatalogUpdateNeed::Fetch);
+    assert!(!stale.counts_known);
+    assert_eq!(stale.behind, 0);
+
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    let behind = catalog_sync_facts_for_path(&dest, None).expect("behind");
+    assert_eq!(behind.need, CatalogUpdateNeed::Pull);
+    assert!(behind.counts_known);
+    assert_eq!(behind.behind, 1);
+    assert_eq!(behind.ahead, 0);
+}
+
+#[test]
 fn catalog_fetch_and_pull_fast_forwards_origin() {
     let (origin, _parent, dest) = clone_fixture();
     extra_commit(origin.path(), "origin newer", "newer\n", 1_800_000_820);

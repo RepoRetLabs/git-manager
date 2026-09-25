@@ -1615,9 +1615,21 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("primary after pull push");
     let pull_push_body = &PICKER[pull_push..pull_push + pull_push_end];
     assert!(
-        pull_push_body.contains("github_sync_plan"),
-        "catalog Pull / Push must classify before it acts: {pull_push_body}"
+        PICKER.contains("fn classify_catalog_pull_push"),
+        "catalog Pull / Push must classify before it acts"
     );
+    let classify = PICKER
+        .find("fn classify_catalog_pull_push")
+        .expect("classify");
+    let classify_end = PICKER[classify..]
+        .find("\nfn paint_catalog_pull_push_label")
+        .expect("paint after classify");
+    let classify_body = &PICKER[classify..classify + classify_end];
+    assert!(
+        classify_body.contains("github_sync_plan"),
+        "catalog Pull / Push must classify before it acts: {classify_body}"
+    );
+    assert!(classify_body.contains("catalog_graph_for_path"));
     assert!(pull_push_body.contains("present_github_catalog_pull_conflicts"));
     assert!(pull_push_body.contains("present_github_catalog_pull_dirty"));
     assert!(pull_push_body.contains("run_github_catalog_pull"));
@@ -1661,9 +1673,40 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(PICKER.contains("git::fetch_and_pull_upstream"));
     assert!(!PICKER.contains("fn run_github_catalog_fetch"));
+    let request_check = PICKER
+        .find("fn request_github_catalog_sync_check")
+        .expect("catalog view check gate");
+    let request_end = PICKER[request_check..]
+        .find("\nfn start_github_catalog_sync_check")
+        .expect("start after request");
+    let request_body = &PICKER[request_check..request_check + request_end];
+    assert!(request_body.contains("GithubNetworkReason::FirstEnter"));
+    assert!(!request_body.contains("GithubNetworkReason::PickerOpen"));
+    assert!(!request_body.contains("GithubNetworkReason::Timer"));
+    let sync_check = PICKER
+        .find("fn start_github_catalog_sync_check")
+        .expect("one catalog view check");
+    let sync_check_end = PICKER[sync_check..]
+        .find("\nfn apply_github_catalog_sync_check")
+        .expect("apply after catalog view check");
+    let sync_check_body = &PICKER[sync_check..sync_check + sync_check_end];
+    assert!(
+        sync_check_body.contains("git::catalog_sync_facts_for_path"),
+        "viewing one repository checks that tip: {sync_check_body}"
+    );
+    assert!(sync_check_body.contains("std::thread::spawn"));
+    assert!(
+        !present_body.contains("catalog_sync_facts_for_path"),
+        "opening the catalog must not ls-remote every row: {present_body}"
+    );
+    assert!(
+        !present_body.contains("start_github_catalog_sync_check"),
+        "opening the catalog must not start the view check: {present_body}"
+    );
+    assert!(PICKER.contains("github_sync_primary_label"));
     assert!(
         !PICKER.contains("git::catalog_update_need_for_path"),
-        "selecting a catalog row must not ls-remote"
+        "the view check uses catalog_sync_facts_for_path"
     );
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_COMPLETE"));
     assert!(PICKER.contains("fn present_github_catalog_pull_conflicts"));
@@ -1828,6 +1871,10 @@ fn github_sync_account_primary_t11_t14() {
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(FILES.contains("github_sync_plan"));
     assert!(FILES.contains("github_sync_primary_label"));
+    assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
+    assert!(FILES.contains("action_name(\"win.github-catalog\")"));
+    assert!(FILES.contains("GitHub repositories (Ctrl+Shift+O)"));
+    assert!(!FILES.contains("github_account.set_active"));
     assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));
     assert!(CHROME.contains("\"Pull\""));

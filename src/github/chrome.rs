@@ -258,8 +258,9 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
-/// Catalog `ls-remote` on selecting a cloned row (UserAction / FirstEnter)
-/// to decide whether Pull is needed. Not picker open, tab enter, timers, or FileMonitor.
+/// One `ls-remote` when a cloned repository is shown in GitHub repositories
+/// (UserAction / FirstEnter). Not the whole list, picker open, tab enter,
+/// timers, or FileMonitor.
 #[must_use]
 pub fn github_catalog_update_check_is_allowed(reason: GithubNetworkReason) -> bool {
     matches!(
@@ -269,7 +270,7 @@ pub fn github_catalog_update_check_is_allowed(reason: GithubNetworkReason) -> bo
 }
 
 /// Account slide-down `ls-remote` (Ctrl+Shift+G / opening the cover). Same
-/// allowlist as catalog row select. Not picker open, tab enter, or timers.
+/// allowlist as the one catalog view check. Not picker open, tab enter, or timers.
 #[must_use]
 #[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
 pub fn github_sync_check_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -970,16 +971,28 @@ fn github_sync_push_copy(ahead: usize) -> String {
     }
 }
 
-/// Account primary label. Checking for updates is a UI overlay, not a need row.
+fn github_sync_pull_copy(behind: usize) -> String {
+    match behind {
+        0 => GITHUB_CATALOG_PULL.to_string(),
+        1 => "Pull 1 Commit".to_string(),
+        n if n > crate::git::UNPUBLISHED_AHEAD_CAP => {
+            format!("Pull {}+ Commits", crate::git::UNPUBLISHED_AHEAD_CAP)
+        }
+        n => format!("Pull {n} Commits"),
+    }
+}
+
+/// Account and catalog primary label. Checking for updates is a UI overlay, not a need row.
 ///
 /// `ahead` is the create-and-push count; [`GithubSyncNeed::Push`] uses its own.
+/// `behind` is the pull count. Zero behind stays **Pull** (tip not counted yet).
 #[must_use]
 #[cfg_attr(not(test), allow(dead_code))] // S3 wires the account primary
-pub fn github_sync_primary_label(need: GithubSyncNeed, ahead: usize) -> String {
+pub fn github_sync_primary_label(need: GithubSyncNeed, ahead: usize, behind: usize) -> String {
     match need {
         GithubSyncNeed::CreateAndPush => github_sync_push_copy(ahead),
         GithubSyncNeed::Conflicts => GITHUB_CATALOG_PULL_RESOLVE.to_string(),
-        GithubSyncNeed::PullDirty | GithubSyncNeed::Pull => GITHUB_CATALOG_PULL.to_string(),
+        GithubSyncNeed::PullDirty | GithubSyncNeed::Pull => github_sync_pull_copy(behind),
         GithubSyncNeed::Push { ahead: n } => github_sync_push_copy(n),
         GithubSyncNeed::Idle => GITHUB_SYNC_IDLE.to_string(),
     }

@@ -287,6 +287,13 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_about_inflight_slug: Rc<RefCell<Option<String>>>,
     pub(crate) github_catalog_update_gen: Rc<Cell<u64>>,
     pub(crate) github_catalog_update_inflight: Rc<Cell<bool>>,
+    /// Paths whose one catalog `ls-remote` already finished.
+    pub(crate) github_catalog_sync_checked: Rc<RefCell<HashSet<PathBuf>>>,
+    /// Worktree whose catalog `ls-remote` is running. One at a time.
+    pub(crate) github_catalog_sync_inflight: Rc<RefCell<Option<PathBuf>>>,
+    /// Latest viewed path waiting for the in-flight check to finish.
+    pub(crate) github_catalog_sync_pending: Rc<RefCell<Option<PathBuf>>>,
+    pub(crate) github_catalog_sync_facts: Rc<RefCell<HashMap<PathBuf, git::CatalogSyncFacts>>>,
     pub(crate) github_catalog_primary: Rc<RefCell<github::GithubCatalogPrimary>>,
     pub(crate) github_catalog_refresh_pulse: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) github_pulls: Rc<RefCell<Vec<github::GithubPull>>>,
@@ -495,11 +502,12 @@ pub(crate) struct ChangesPane {
     pub(crate) undo_bar: gtk::Box,
     pub(crate) publish_bar: gtk::Box,
     pub(crate) publish_label: gtk::Label,
-    pub(crate) github_account: gtk::ToggleButton,
+    /// Packed on `publish_bar`. `win.github-catalog` handles the click.
+    #[allow(dead_code)]
+    pub(crate) github_account: gtk::Button,
     pub(crate) github_account_mark: gtk::Image,
     pub(crate) github_account_open: Rc<Cell<bool>>,
     pub(crate) github_account_bound: Rc<Cell<bool>>,
-    pub(crate) github_account_syncing: Rc<Cell<bool>>,
     pub(crate) undo_bound: Rc<Cell<bool>>,
     pub(crate) composer: gtk::Box,
     pub(crate) subject: gtk::TextView,

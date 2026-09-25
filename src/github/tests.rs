@@ -2316,7 +2316,7 @@ fn t1_sync_create_and_push_wins() {
         GithubSyncNeed::CreateAndPush
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::CreateAndPush, 4),
+        github_sync_primary_label(GithubSyncNeed::CreateAndPush, 4, 2),
         "Push 4 Commits"
     );
 }
@@ -2332,7 +2332,7 @@ fn t2_sync_conflicts_wins_over_pull_push() {
         GithubSyncNeed::Conflicts
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Conflicts, 0),
+        github_sync_primary_label(GithubSyncNeed::Conflicts, 0, 1),
         GITHUB_CATALOG_PULL_RESOLVE
     );
 }
@@ -2348,12 +2348,24 @@ fn t3_sync_dirty_behind_is_pull_dirty_clean_is_pull() {
         GithubSyncNeed::Pull
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::PullDirty, 0),
+        github_sync_primary_label(GithubSyncNeed::PullDirty, 0, 2),
+        "Pull 2 Commits"
+    );
+    assert_eq!(
+        github_sync_primary_label(GithubSyncNeed::Pull, 0, 0),
         GITHUB_CATALOG_PULL
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Pull, 0),
-        GITHUB_CATALOG_PULL
+        github_sync_primary_label(GithubSyncNeed::Pull, 0, 1),
+        "Pull 1 Commit"
+    );
+    assert_eq!(
+        github_sync_primary_label(
+            GithubSyncNeed::Pull,
+            0,
+            crate::git::UNPUBLISHED_AHEAD_CAP + 1
+        ),
+        format!("Pull {}+ Commits", crate::git::UNPUBLISHED_AHEAD_CAP)
     );
 }
 
@@ -2392,11 +2404,11 @@ fn t5_sync_ahead_only_is_push_even_is_idle() {
         GithubSyncNeed::Idle
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Push { ahead: 1 }, 0),
+        github_sync_primary_label(GithubSyncNeed::Push { ahead: 1 }, 0, 0),
         "Push 1 Commit"
     );
     assert_eq!(
-        github_sync_primary_label(GithubSyncNeed::Idle, 9),
+        github_sync_primary_label(GithubSyncNeed::Idle, 9, 4),
         "All commits are Pushed"
     );
 }

@@ -26,6 +26,11 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Files markdown Preview worktree links keep a **Back** control (left of Index; Alt+Left; mouse Back). It returns to the previous file and its scroll place. Heading `#fragment` clicks still scroll this Preview. Tree clicks are not recorded. Dirty leave still asks Save / Discard / Cancel.
 - Files-tab **drag-and-drop**: dragging over a folder uses the selected row style; holding **1 second** expands that folder. A **2px** insertion line shows where a copy would land (that file’s parent, or the list end for the worktree root). Drop is still copy into the jailed dest (not move; files are not auto-opened).
 
+#### Changed
+
+- Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
+- **GitHub repositories** **Pull / Push** shows the same counts as the account primary: **Push N Commits**, **Pull N Commits** (**Pull** when that count is not known), **Resolve conflicts**, or disabled **All commits are Pushed**. Viewing one cloned repository runs one `ls-remote` for that worktree. **Open** stays **Open**. Listing the catalog does not fetch those rows. Pull does not auto-push.
+
 #### Fixed
 
 - **Open** in **GitHub repositories** opens the local repository again. The click no longer aborts with `RefCell already borrowed` while the catalog dialog closes.
