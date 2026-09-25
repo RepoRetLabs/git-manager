@@ -65,6 +65,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Preparing GitHub** uses the same width and height as **GitHub repositories**, with the GitHub mark at the top of the content.
 - **Ctrl+Shift+O** still opens when **GitHub Account** is on and you are signed out. The catalog has no repositories and says to sign in. **Sign in** opens the normal sign-in dialog. After sign-in, **Preparing GitHub** lists repositories and stores About in `.git-mgr` with a progress bar and a time estimate.
 - **Sign in with GitHub** shows the one-time code in a monospace block. A copy icon beside it copies that code and briefly shows Copied.
 - **Preferences** is one page. **Projects folder** sits under **Repository**. **GitHub Account** can be turned off; if you are signed in, a dialog warns that you will be signed out, then sign-in stays blocked. The client ID field is gone. Sign-in uses the built-in public client ID only.

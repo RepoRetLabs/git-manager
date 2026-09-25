@@ -472,6 +472,9 @@ fn sign_in_dialog_code_block_has_copy() {
     assert_eq!(github_device_code_copy_icon(), "edit-copy-symbolic");
     assert!(src.contains("github-sign-code"));
     assert!(src.contains("github-sign-copy"));
+    assert!(src.contains("GITHUB_CATALOG_SPLIT_WIDTH"));
+    assert!(src.contains("GITHUB_CATALOG_DIALOG_HEIGHT"));
+    assert!(src.contains("github-symbolic"));
     let css = include_str!("../../data/theme-selector.css");
     assert!(css.contains(".github-sign-code {"));
     assert!(css.contains(".github-sign-code-text"));

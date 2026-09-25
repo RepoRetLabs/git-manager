@@ -208,18 +208,41 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     let login = login.to_string();
     let login_done = login.clone();
     let access_token = access_token.to_string();
+    let logo = gtk::Image::from_icon_name("github-symbolic");
+    logo.set_pixel_size(64);
+    logo.add_css_class("change-github-account-logo");
+    logo.set_halign(gtk::Align::Center);
     let status = gtk::Label::builder()
         .label(github::github_warmup_label(0, 0, Duration::ZERO))
         .wrap(true)
-        .xalign(0.0)
+        .justify(gtk::Justification::Center)
+        .halign(gtk::Align::Center)
+        .hexpand(true)
         .build();
-    let bar = gtk::ProgressBar::builder().fraction(0.0).build();
-    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    box_.append(&status);
-    box_.append(&bar);
-    let dialog = adw::AlertDialog::builder()
-        .heading("Preparing GitHub")
-        .extra_child(&box_)
+    let bar = gtk::ProgressBar::builder()
+        .fraction(0.0)
+        .hexpand(true)
+        .build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    body.set_margin_top(24);
+    body.set_margin_bottom(24);
+    body.set_margin_start(24);
+    body.set_margin_end(24);
+    body.append(&logo);
+    body.append(&status);
+    body.append(&bar);
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(true);
+    header.set_title_widget(Some(&adw::WindowTitle::new("Preparing GitHub", "")));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&body));
+    let dialog = adw::Dialog::builder()
+        .title("Preparing GitHub")
+        .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
+        .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
+        .follows_content_size(false)
+        .child(&view)
         .build();
     dialog.present(Some(&reload.overlay));
     let started = Instant::now();

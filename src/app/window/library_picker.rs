@@ -514,6 +514,8 @@ pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
 pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 360;
 /// List plus preview.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
+/// Catalog dialog height. Preparing GitHub uses the same size.
+pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 480;
 /// About pane min height so long descriptions scroll instead of growing the dialog.
 pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = 72;
 
@@ -704,7 +706,7 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     let dialog = adw::Dialog::builder()
         .title("GitHub repositories")
         .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
-        .content_height(480)
+        .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
         .follows_content_size(false)
         .child(&view)
         .build();
