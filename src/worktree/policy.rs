@@ -179,6 +179,28 @@ pub fn markdown_preview_yields(blocks: usize, fence_chars: usize) -> bool {
     blocks > MD_PREVIEW_SYNC_BLOCKS || fence_chars > MD_PREVIEW_SYNC_FENCE_CHARS
 }
 
+/// How a preview fill treats the scrolled window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreviewFillScroll {
+    /// Same file, live edit. Keep the pixel offset.
+    Preserve,
+    /// A different file. Open at the top.
+    Top,
+    /// Back / Forward or a heading fragment owns the adjustment.
+    Leave,
+}
+
+/// Scroll offset to apply after a preview fill.
+/// `None` leaves the adjustment alone.
+#[must_use]
+pub fn preview_fill_held(kind: PreviewFillScroll, current: f64) -> Option<f64> {
+    match kind {
+        PreviewFillScroll::Preserve => Some(current),
+        PreviewFillScroll::Top => Some(0.0),
+        PreviewFillScroll::Leave => None,
+    }
+}
+
 /// Header Save stays hidden. Auto-save writes the buffer; Ctrl+S still flushes.
 /// Typing must not reveal the icon. `editable` and `dirty` do not show it.
 #[must_use]

@@ -38,15 +38,23 @@ pub(crate) struct MdPreviewNav {
     pub(crate) painted_blocks: Rc<RefCell<Vec<markdown::MdBlock>>>,
     /// Ignore preview scroll events while a full rebuild collapses the adjustment.
     pub(crate) scroll_hold: Rc<Cell<bool>>,
+    /// Set by the file open before the fill. Live edits stay on Preserve.
+    pub(crate) fill_scroll: Rc<Cell<super::PreviewFillScroll>>,
 }
 
 pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreviewNav) {
     let blocks = markdown::parse_markdown(text);
+    let held = super::preview_fill_held(nav.fill_scroll.get(), nav.md_scroll.vadjustment().value());
     if patch_markdown_preview(host, &blocks, nav) {
         nav.scroll_hold.set(false);
+        if let Some(held) = held {
+            let gen = nav.fill_gen.get().wrapping_add(1);
+            nav.fill_gen.set(gen);
+            nav.scroll_hold.set(true);
+            finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
+        }
         return;
     }
-    let held = nav.md_scroll.vadjustment().value();
     nav.scroll_hold.set(true);
     let gen = nav.fill_gen.get().wrapping_add(1);
     nav.fill_gen.set(gen);
@@ -60,7 +68,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         append_md_blocks(host, nav, &blocks, &mut seen.borrow_mut());
         nav.painted_blocks.replace(blocks);
         finish_md_fragment(nav);
-        finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
+        restore_preview_fill_scroll(nav, held, gen);
         return;
     }
     let take = super::MD_PREVIEW_CHUNK.min(blocks.len());
@@ -69,7 +77,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
     if rest.borrow().is_empty() {
         nav.painted_blocks.replace(blocks);
         finish_md_fragment(nav);
-        finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
+        restore_preview_fill_scroll(nav, held, gen);
         return;
     }
     let painted = blocks;
@@ -89,7 +97,7 @@ pub(crate) fn fill_markdown_preview(host: &gtk::Box, text: &str, nav: &MdPreview
         if done {
             nav.painted_blocks.replace(painted.clone());
             finish_md_fragment(&nav);
-            finish_preview_scroll(&nav, held, super::SCROLL_PLACE_TRIES, gen);
+            restore_preview_fill_scroll(&nav, held, gen);
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
@@ -232,6 +240,14 @@ fn rebind_top_headings(host: &gtk::Box, blocks: &[markdown::MdBlock], nav: &MdPr
             nav.heading_at.borrow_mut().push((*line, widget));
         }
     }
+}
+
+fn restore_preview_fill_scroll(nav: &MdPreviewNav, held: Option<f64>, gen: u64) {
+    let Some(held) = held else {
+        nav.scroll_hold.set(false);
+        return;
+    };
+    finish_preview_scroll(nav, held, super::SCROLL_PLACE_TRIES, gen);
 }
 
 fn finish_preview_scroll(nav: &MdPreviewNav, held: f64, tries: u8, gen: u64) {

@@ -1443,6 +1443,25 @@ fn t39_prod_scroll_path_has_no_webview_scripts() {
 }
 
 #[test]
+fn open_file_scrolls_preview_to_the_top() {
+    assert_eq!(preview_fill_held(PreviewFillScroll::Top, 840.0), Some(0.0));
+    assert_eq!(
+        preview_fill_held(PreviewFillScroll::Preserve, 840.0),
+        Some(840.0)
+    );
+    assert_eq!(preview_fill_held(PreviewFillScroll::Leave, 840.0), None);
+    const EDITOR: &str = include_str!("editor.rs");
+    let show = EDITOR.find("pub(crate) fn show_file").expect("show_file");
+    let body = &EDITOR[show..EDITOR
+        .find("fn schedule_markdown_preview_rebuild")
+        .expect("sched")];
+    assert!(body.contains("PreviewFillScroll::Top"));
+    assert!(body.contains("PreviewFillScroll::Leave"));
+    assert!(body.contains("PreviewFillScroll::Preserve"));
+    assert!(include_str!("md_preview.rs").contains("preview_fill_held"));
+}
+
+#[test]
 fn t40_fragment_jump_and_open_file_top_remain() {
     const EDITOR: &str = concat!(include_str!("editor.rs"), include_str!("md_preview.rs"),);
     assert!(EDITOR.contains("fn md_jump_fragment"));

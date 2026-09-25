@@ -892,6 +892,7 @@ impl EditorPane {
             fill_gen: Rc::new(Cell::new(0)),
             painted_blocks: Rc::new(RefCell::new(Vec::new())),
             scroll_hold: Rc::new(Cell::new(false)),
+            fill_scroll: Rc::new(Cell::new(PreviewFillScroll::Preserve)),
         };
         let show_index = settings::show_index(settings);
         let pane = Self {
@@ -2990,6 +2991,13 @@ impl EditorPane {
             .replace(workdir.map(std::path::Path::to_path_buf));
         if markdown::is_markdown_path(rel) {
             let keep_fragment = self.md_nav.pending_fragment.borrow().is_some();
+            self.md_nav
+                .fill_scroll
+                .set(if keep_fragment || keep_scroll {
+                    PreviewFillScroll::Leave
+                } else {
+                    PreviewFillScroll::Top
+                });
             self.set_md_mode_chrome(true);
             self.pages.set_visible_child_name("work");
             let mode = self.md_view_for_markdown();
@@ -3021,9 +3029,11 @@ impl EditorPane {
                 self.viewer_ignore.set(2);
                 self.last_anchor.set(ScrollAnchor::ratio(0.0));
                 editor_scroll_to_top(&self.md_nav.md_scroll);
+                schedule_scrolled_place(self.file_scroll.clone(), 0);
                 let scroll = self.md_nav.md_scroll.clone();
                 glib::idle_add_local_once(move || editor_scroll_to_top(&scroll));
             }
+            self.md_nav.fill_scroll.set(PreviewFillScroll::Preserve);
         } else {
             self.set_md_mode_chrome(false);
             self.pages.set_visible_child_name("work");
@@ -3034,6 +3044,7 @@ impl EditorPane {
             if let Some((editor, _)) = restore.filter(|_| keep_scroll) {
                 schedule_scrolled_place(self.file_scroll.clone(), editor);
             } else {
+                schedule_scrolled_place(self.file_scroll.clone(), 0);
                 let view = self.view.clone();
                 glib::idle_add_local_once(move || editor_scroll_ancestor_to_top(&view));
             }
