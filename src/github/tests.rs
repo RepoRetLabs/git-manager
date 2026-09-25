@@ -475,6 +475,10 @@ fn sign_in_dialog_code_block_has_copy() {
     assert!(src.contains("GITHUB_CATALOG_SPLIT_WIDTH"));
     assert!(src.contains("GITHUB_CATALOG_DIALOG_HEIGHT"));
     assert!(src.contains("github-symbolic"));
+    assert!(src.contains("StackTransitionType::Crossfade"));
+    assert!(src.contains("interpolate_size(false)"));
+    assert!(src.contains("present_github_catalog_in"));
+    assert!(src.contains("github_reveal_catalog_after_warmup"));
     let css = include_str!("../../data/theme-selector.css");
     assert!(css.contains(".github-sign-code {"));
     assert!(css.contains(".github-sign-code-text"));

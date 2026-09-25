@@ -65,6 +65,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Signing in from **Ctrl+Shift+O** crossfades **Preparing GitHub** into **GitHub repositories** in that same window when the cache write finishes.
 - **Preparing GitHub** uses the same width and height as **GitHub repositories**, with the GitHub mark at the top of the content.
 - **Ctrl+Shift+O** still opens when **GitHub Account** is on and you are signed out. The catalog has no repositories and says to sign in. **Sign in** opens the normal sign-in dialog. After sign-in, **Preparing GitHub** lists repositories and stores About in `.git-mgr` with a progress bar and a time estimate.
 - **Sign in with GitHub** shows the one-time code in a monospace block. A copy icon beside it copies that code and briefly shows Copied.

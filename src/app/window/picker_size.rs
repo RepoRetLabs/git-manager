@@ -1504,6 +1504,18 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(!WINDOW.contains("\"pill\", \"library-github-catalog\""));
     assert!(WINDOW.contains("fn present_github_catalog"));
+    let reuse = PICKER
+        .find("let reuse_host = host.is_some()")
+        .expect("catalog host reuse");
+    let reuse_body = &PICKER[reuse..reuse + 520];
+    assert!(
+        reuse_body.contains("host.set_title(\"GitHub repositories\")"),
+        "reused Preparing GitHub dialog must retitle in place: {reuse_body}"
+    );
+    assert!(
+        reuse_body.contains("set_visible_child_name(\"catalog\")"),
+        "reused dialog must crossfade to the catalog page: {reuse_body}"
+    );
     assert!(WINDOW.contains("github_clone_confirm_body"));
     assert!(WINDOW.contains("clone_repository_with_progress"));
     assert!(WINDOW.contains("add_response(\"cancel\", \"Cancel\")"));

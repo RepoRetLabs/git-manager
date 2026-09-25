@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.289"
+version: "0.1.290"
 status: current
 audience:
   - developers
@@ -120,7 +120,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Files / GitHub / History tab |
 | Ctrl+Shift+G | GitHub tab and signed-in account slide-down |
 | Ctrl+O | Toggle repository list |
-| Ctrl+Shift+O | GitHub catalog when signed in. With **GitHub Account** on and signed out, the chord opens with no repositories and **Sign in** starts the normal sign-in dialog. After sign-in, **Preparing GitHub** is the same size as **GitHub repositories**, with the GitHub mark at the top, a progress bar, and a time estimate while it writes the `.git-mgr` GitHub cache |
+| Ctrl+Shift+O | GitHub catalog when signed in. With **GitHub Account** on and signed out, the chord opens with no repositories and **Sign in** starts the normal sign-in dialog. After sign-in from that chord, **Preparing GitHub** crossfades into **GitHub repositories** in the same window. Other sign-ins still close **Preparing GitHub** when the cache write finishes. The window matches **GitHub repositories**, with the GitHub mark at the top, a progress bar, and a time estimate while it writes the `.git-mgr` GitHub cache |
 | F9 / Ctrl+[ | Toggle left sidebar |
 | F4 / Ctrl+] | Toggle Tools pane |
 | Ctrl+Shift+} | Open Tools maximized / restore half width |
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.290 | Sign-in from Ctrl+Shift+O crossfades **Preparing GitHub** into **GitHub repositories** in the same window (2026-09-25) |
 | 0.1.289 | **Preparing GitHub** matches the **GitHub repositories** window and shows the GitHub mark (2026-09-25) |
 | 0.1.288 | Ctrl+Shift+O opens while signed out and asks you to sign in. Sign-in then fills `.git-mgr` GitHub cache with progress and a time estimate (2026-09-25) |
 | 0.1.287 | Sign in with GitHub shows the device code in a monospace block with a copy icon (2026-09-25) |

@@ -276,6 +276,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_empty: Rc<RefCell<Option<gtk::Label>>>,
     pub(crate) github_catalog_pane: Rc<RefCell<Option<GithubCatalogPane>>>,
     pub(crate) github_catalog_dialog: Rc<RefCell<Option<adw::Dialog>>>,
+    /// Ctrl+Shift+O sign-in should turn Preparing GitHub into the catalog.
+    pub(crate) github_reveal_catalog_after_warmup: Rc<Cell<bool>>,
     pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
     pub(crate) github_catalog_about: Rc<RefCell<HashMap<String, github::GithubRepoAbout>>>,

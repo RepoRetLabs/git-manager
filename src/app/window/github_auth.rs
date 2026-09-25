@@ -237,12 +237,21 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&body));
+    let pages = gtk::Stack::builder()
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .transition_duration(280)
+        .interpolate_size(false)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    pages.add_named(&view, Some("preparing"));
+    pages.set_visible_child_name("preparing");
     let dialog = adw::Dialog::builder()
         .title("Preparing GitHub")
         .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
         .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
         .follows_content_size(false)
-        .child(&view)
+        .child(&pages)
         .build();
     dialog.present(Some(&reload.overlay));
     let started = Instant::now();
@@ -304,10 +313,17 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
                     bar.set_fraction(github::github_warmup_fraction(done, total));
                     status.set_text(&github::github_warmup_label(done, total, started.elapsed()));
                     if finished {
-                        dialog.close();
                         *reload.github_repos.borrow_mut() = Vec::new();
                         hydrate_github_repos_from_disk(&reload);
                         fill_library(&reload);
+                        let reveal = reload.github_reveal_catalog_after_warmup.get();
+                        reload.github_reveal_catalog_after_warmup.set(false);
+                        if reveal && dialog.is_visible() {
+                            reload.github_repos_network_ok.set(true);
+                            present_github_catalog_in(&reload, Some(dialog.clone()));
+                        } else {
+                            dialog.close();
+                        }
                         reload
                             .overlay
                             .add_toast(adw::Toast::new(&format!("Signed in as {login_done}.")));
@@ -371,6 +387,7 @@ pub(crate) fn cancel_github_sign_in(
         id.remove();
     }
     reload.github_sign_in_busy.set(false);
+    reload.github_reveal_catalog_after_warmup.set(false);
 }
 
 pub(crate) fn schedule_github_poll(
@@ -463,6 +480,7 @@ pub(crate) fn finish_github_sign_in_error(
         return;
     };
     reload.github_sign_in_busy.set(false);
+    reload.github_reveal_catalog_after_warmup.set(false);
     dialog.close();
     reload.overlay.add_toast(adw::Toast::new(message));
 }

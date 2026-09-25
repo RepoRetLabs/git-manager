@@ -621,6 +621,10 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
         present_github_catalog_signed_out(reload);
         return;
     }
+    present_github_catalog_in(reload, None);
+}
+
+pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw::Dialog>) {
     hydrate_github_repos_from_disk(reload);
     hydrate_github_catalog_about_from_disk(reload);
     let list = gtk::ListBox::builder()
@@ -703,13 +707,30 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&body));
-    let dialog = adw::Dialog::builder()
-        .title("GitHub repositories")
-        .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
-        .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
-        .follows_content_size(false)
-        .child(&view)
-        .build();
+    view.set_hexpand(true);
+    view.set_vexpand(true);
+    let reuse_host = host.is_some();
+    let dialog = if let Some(host) = host {
+        host.set_title("GitHub repositories");
+        if let Some(stack) = host
+            .child()
+            .and_then(|child| child.downcast::<gtk::Stack>().ok())
+        {
+            stack.add_named(&view, Some("catalog"));
+            stack.set_visible_child_name("catalog");
+        } else {
+            host.set_child(Some(&view));
+        }
+        host
+    } else {
+        adw::Dialog::builder()
+            .title("GitHub repositories")
+            .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
+            .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
+            .follows_content_size(false)
+            .child(&view)
+            .build()
+    };
     refresh.connect_clicked(clone!(
         #[strong]
         reload,
@@ -793,7 +814,9 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
             finish_github_catalog_refresh_progress(&reload);
         }
     ));
-    dialog.present(Some(&reload.overlay));
+    if !reuse_host {
+        dialog.present(Some(&reload.overlay));
+    }
     glib::idle_add_local_once(clone!(
         #[strong]
         list,
@@ -1994,6 +2017,7 @@ fn present_github_catalog_signed_out(reload: &HistoryReload) {
             move |dialog, response| {
                 if response == "sign-in" {
                     dialog.close();
+                    reload.github_reveal_catalog_after_warmup.set(true);
                     start_github_sign_in(&reload);
                 }
             }
