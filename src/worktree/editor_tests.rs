@@ -1159,6 +1159,24 @@ fn file_versions_sensitive_only_for_real_files() {
     assert!(EDITOR.contains("file-versions"));
     assert!(EDITOR.contains("document-open-recent-symbolic"));
     assert!(EDITOR.contains("fn header_versions_button"));
+    assert!(EDITOR.contains("tooltip_with_shortcut"));
+    assert!(EDITOR.contains("\"<Control><Shift>v\""));
+    assert!(include_str!("../main.rs").contains("win.toggle-versions"));
+    assert!(include_str!("../main.rs").contains("\"<Control><Shift>v\""));
+    assert!(include_str!("../app/window/session_bind.rs").contains("toggle-versions"));
+    assert!(include_str!("../app/window/session_bind.rs")
+        .contains("versions.set_active(!versions.is_active())"));
+    const SIDEBAR: &str = include_str!("../app/window/sidebar.rs");
+    let accels = SIDEBAR
+        .find("fn sync_sidebar_accels_for_tools_focus")
+        .expect("accels");
+    let accels_body = &SIDEBAR[accels
+        ..SIDEBAR
+            .find("pub(crate) fn clear_sidebar_file_preview")
+            .expect("clear")];
+    assert!(accels_body.contains("win.toggle-versions\", &[]"));
+    assert!(accels_body.contains("win.toggle-versions\", &[\"<Control><Shift>v\"]"));
+    assert!(include_str!("../app/chrome.rs").contains("\"Versions\", \"<Ctrl><Shift>v\""));
     assert!(EDITOR.contains("fn sync_file_versions"));
     assert!(EDITOR.contains("ToggleButton"));
     assert!(!EDITOR.contains("file_restore"));

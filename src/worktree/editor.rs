@@ -3854,7 +3854,10 @@ fn header_versions_button() -> gtk::ToggleButton {
     let btn = gtk::ToggleButton::builder()
         .child(&image)
         .has_frame(false)
-        .tooltip_text("Versions")
+        .tooltip_text(chrome::tooltip_with_shortcut(
+            "Versions",
+            "<Control><Shift>v",
+        ))
         .css_classes(["flat", "circular", "file-versions"])
         .valign(gtk::Align::Center)
         .sensitive(false)

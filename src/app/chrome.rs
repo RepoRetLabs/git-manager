@@ -55,7 +55,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "Close Tools tab", "<Ctrl><Shift>w");
     add_shortcut(&general, "Switch session", "<Ctrl>equal");
     add_shortcut(&general, "Tools copy", "<Ctrl><Shift>c");
-    add_shortcut(&general, "Tools paste", "<Ctrl><Shift>v");
+    add_shortcut(&general, "Tools paste (terminal focused)", "<Ctrl><Shift>v");
     add_shortcut(&general, "Tools select all", "<Ctrl><Shift>a");
     add_shortcut(&general, "Commit", "<Ctrl>Return");
     add_shortcut(&general, "Preferences", "<Ctrl>comma");
@@ -100,6 +100,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&tree, "Viewer", "<Ctrl><Alt>1");
     add_shortcut(&tree, "Viewer + Editor", "<Ctrl><Alt>2");
     add_shortcut(&tree, "Editor", "<Ctrl><Alt>3");
+    add_shortcut(&tree, "Versions", "<Ctrl><Shift>v");
     add_shortcut(&tree, "Index", "<Ctrl>i");
     add_shortcut(&tree, "Recent Edits", "<Ctrl>b");
     add_shortcut(&tree, "Back", "<Alt>Left");

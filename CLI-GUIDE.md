@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.259"
+version: "0.1.260"
 status: current
 audience:
   - developers
@@ -102,7 +102,7 @@ The local-branch dropdown is on the HeaderBar (walks a ref; does not checkout or
 
 ## Tools pane
 
-F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. The pane chrome starts with a maximize control (`focus-legacy-systray-symbolic`, mirrored at rest and original when maximized) then New tab, then tabs. A single open tab still paints as a tab (title-sized pill, not a full-width title). **Ctrl+Shift+}** opens the pane maximized (or restores half width if it is already covering). Selecting a file that paints Files, GitHub, History, or Stashed preview restores half width (it does not hide the pane). Markdown files keep the last Viewer / Split / Editor choice. On Split, Preview holds its place while Tools opens or closes and the Editor slides with the pane. Viewer-only and Editor-only fill the space beside Tools. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+Shift+W** closes the selected Tools tab (confirmed if a command is still running). Right-click a tab (Shift+right-click when a TUI captures the mouse) for the GNOME Terminal menu: **Copy**, **Copy as HTML**, **Paste**, **Select All**. **Ctrl+Shift+C** / **Ctrl+Shift+V** / **Ctrl+Shift+A** (and **Shift+Insert** paste) match that app. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). With three or more, the list is last-access order (current session first, like Alt+Tab). Keep Ctrl held and press **=** to move the highlight; release Ctrl to switch (Enter or a click still work). Unviewed completed tasks jump first (even when the session list would otherwise open). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Ctrl+O ring like a dial. When that task finishes (PTY still open), a desktop notification, in-app toast, and the system `complete` sound fire so you can switch session. An accent dot on the **right of the path text** in the HeaderBar path button (Ctrl+O), a matching dot to the left of that repo's icon in the Switch session list, and a pulsing accent glow on that repo's ring (Ctrl+O and Switch session) stay until you open it. Ctrl+O worktree rows keep the icon glow only (no extra left complete-dot). Trust for the PTY: [SECURITY.md](./SECURITY.md).
+F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`$SHELL` in the worktree). Hide with F4, Ctrl+], last-tab close, or Esc in the pane. The pane chrome starts with a maximize control (`focus-legacy-systray-symbolic`, mirrored at rest and original when maximized) then New tab, then tabs. A single open tab still paints as a tab (title-sized pill, not a full-width title). **Ctrl+Shift+}** opens the pane maximized (or restores half width if it is already covering). Selecting a file that paints Files, GitHub, History, or Stashed preview restores half width (it does not hide the pane). Markdown files keep the last Viewer / Split / Editor choice. On Split, Preview holds its place while Tools opens or closes and the Editor slides with the pane. Viewer-only and Editor-only fill the space beside Tools. While Tools is open, the markdown **Index** is a temporary overlay (open it from the header button or Ctrl+I; it hides when the pointer leaves). **Ctrl+Shift+T** new tab. **Ctrl+Shift+W** closes the selected Tools tab (confirmed if a command is still running). Right-click a tab (Shift+right-click when a TUI captures the mouse) for the GNOME Terminal menu: **Copy**, **Copy as HTML**, **Paste**, **Select All**. **Ctrl+Shift+C** / **Ctrl+Shift+A** (and **Shift+Insert** paste) match that app. **Ctrl+Shift+V** pastes only while the terminal is focused; otherwise it toggles Versions. **Ctrl+=** cycles worktrees that have an active session (**Switch session**). With three or more, the list is last-access order (current session first, like Alt+Tab). Keep Ctrl held and press **=** to move the highlight; release Ctrl to switch (Enter or a click still work). Unviewed completed tasks jump first (even when the session list would otherwise open). A foreground command (not the idle `$SHELL`) pulses **Switch session** and spins the Ctrl+O ring like a dial. When that task finishes (PTY still open), a desktop notification, in-app toast, and the system `complete` sound fire so you can switch session. An accent dot on the **right of the path text** in the HeaderBar path button (Ctrl+O), a matching dot to the left of that repo's icon in the Switch session list, and a pulsing accent glow on that repo's ring (Ctrl+O and Switch session) stay until you open it. Ctrl+O worktree rows keep the icon glow only (no extra left complete-dot). Trust for the PTY: [SECURITY.md](./SECURITY.md).
 
 ## Primary menu
 
@@ -126,7 +126,8 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+Shift+} | Open Tools maximized / restore half width |
 | Ctrl+Shift+T | New Tools tab |
 | Ctrl+Shift+W | Close selected Tools tab |
-| Ctrl+Shift+C / Ctrl+Shift+V / Ctrl+Shift+A | Tools Copy / Paste / Select All |
+| Ctrl+Shift+C / Ctrl+Shift+A | Tools Copy / Select All |
+| Ctrl+Shift+V | Toggle **Versions** for the open file. While the Tools terminal is focused, this pastes |
 | Shift+Insert | Tools Paste |
 | Ctrl+= | Cycle Tools sessions (completed tasks first). With three or more, keep Ctrl held and press = to move in the list; release Ctrl to switch |
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
@@ -154,6 +155,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.260 | Ctrl+Shift+V toggles Versions. While the Tools terminal is focused, that chord still pastes (2026-09-24) |
 | 0.1.259 | Versions uses the markdown Split half. The divider stays on Before, so Current does not jump 1px (2026-09-24) |
 | 0.1.258 | The Files editor, Versions, and other source views use one line-number gutter, so the source keeps its shape (2026-09-24) |
 | 0.1.257 | Files Versions Close sits on the right of After, where Open sits. Open stays hidden while Versions is open (2026-09-24) |

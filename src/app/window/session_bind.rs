@@ -844,6 +844,19 @@ pub(crate) fn wire_window(
             move |_, _| reload.editor.choose_md_view(editor::MdViewMode::Editor)
         ));
         window.add_action(&md_view_editor);
+        let toggle_versions = gio::SimpleAction::new("toggle-versions", None);
+        toggle_versions.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                let versions = &reload.editor.versions;
+                if !versions.is_visible() || !versions.is_sensitive() {
+                    return;
+                }
+                versions.set_active(!versions.is_active());
+            }
+        ));
+        window.add_action(&toggle_versions);
         let toggle_index = gio::SimpleAction::new("toggle-index", None);
         toggle_index.connect_activate(clone!(
             #[strong]
