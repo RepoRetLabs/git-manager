@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Worklist** (Ctrl+B) is the Files edited-files list. With no file selected the control reads **Worklist (Ctrl+B)**. Rows are the worktree modification time, newest at the top. The same time keeps path order. The shortcut help names **Worklist**.
 - The Files header stays up when no file is selected. Undo and Redo stay in that bar and are disabled. Versions is hidden until a file is open.
 - With no file selected, the edited-files control reads **Recent Edits (Ctrl+B)**. One or more uncommitted files open that list. A selected file still shows its path, and the menu still waits for two or more.
 - Recent Edits (Ctrl+B) takes Up and Down to move the highlight and Enter to open that file. Escape closes the list.

@@ -407,12 +407,15 @@ pub enum EditedFileKind {
     Conflicted,
 }
 
-/// One status path considered for the Files path menu.
+/// One status path considered for the Worklist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditedCandidate {
     pub rel: String,
     pub staged: Option<EditedFileKind>,
     pub unstaged: Option<EditedFileKind>,
+    /// Worktree modification time, milliseconds since the Unix epoch.
+    /// Unreadable paths are 0 and sort last.
+    pub modified_ms: i64,
 }
 
 /// One row in the Files path menu.
@@ -453,14 +456,14 @@ pub fn edited_file_label(rel: &str) -> String {
 }
 
 /// Edited-files control when no file is selected.
-pub const RECENT_EDITS_LABEL: &str = "Recent Edits (Ctrl+B)";
+pub const WORKLIST_LABEL: &str = "Worklist (Ctrl+B)";
 
 /// Dim class when that label is showing and nothing can be opened.
 pub const RECENT_EDITS_IDLE_CLASS: &str = "recent-edits-idle";
 
-/// The Recent Edits label is inactive when no file is open and the menu has no rows.
+/// The Worklist label is inactive when no file is open and the menu has no rows.
 #[must_use]
-pub fn recent_edits_label_idle(display_path_empty: bool, menu_active: bool) -> bool {
+pub fn worklist_label_idle(display_path_empty: bool, menu_active: bool) -> bool {
     display_path_empty && !menu_active
 }
 
@@ -469,13 +472,13 @@ pub fn recent_edits_label_idle(display_path_empty: bool, menu_active: bool) -> b
 #[must_use]
 pub fn edited_menu_button_label(display_path: &str) -> &str {
     if display_path.is_empty() {
-        RECENT_EDITS_LABEL
+        WORKLIST_LABEL
     } else {
         display_path
     }
 }
 
-/// Keyboard move inside the open Recent Edits list.
+/// Keyboard move inside the open Worklist.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EditedMenuNav {
     Prev,
@@ -521,12 +524,21 @@ pub fn edited_path_shows_menu(openable: usize, file_open: bool) -> bool {
     }
 }
 
-/// Menu of openable uncommitted paths, in the order given (status path order).
+/// Menu of openable uncommitted paths, newest worktree modification first.
+/// The same time keeps path order.
 #[must_use]
 pub fn edited_file_menu(entries: &[EditedCandidate], current: Option<&str>) -> EditedFileMenu {
-    let rows = entries
+    let mut picked: Vec<&EditedCandidate> = entries
         .iter()
         .filter(|entry| edited_file_openable(entry.staged, entry.unstaged))
+        .collect();
+    picked.sort_by(|a, b| {
+        b.modified_ms
+            .cmp(&a.modified_ms)
+            .then_with(|| a.rel.cmp(&b.rel))
+    });
+    let rows = picked
+        .into_iter()
         .map(|entry| EditedFileMenuRow {
             rel: entry.rel.clone(),
             label: edited_file_label(&entry.rel),

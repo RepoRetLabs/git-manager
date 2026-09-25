@@ -926,6 +926,24 @@ pub(crate) fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gt
     box_
 }
 
+/// Worktree modification time in milliseconds since the Unix epoch.
+/// A missing, refused, or unreadable path is 0 so it sorts last.
+fn worktree_modified_ms(root: &Path, rel: &str) -> i64 {
+    let Ok(abs) = workdir::jail_abs(root, Path::new(rel)) else {
+        return 0;
+    };
+    let Ok(meta) = std::fs::metadata(&abs) else {
+        return 0;
+    };
+    let Ok(modified) = meta.modified() else {
+        return 0;
+    };
+    let Ok(elapsed) = modified.duration_since(std::time::UNIX_EPOCH) else {
+        return 0;
+    };
+    i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+}
+
 fn edited_kind(kind: Option<git::StatusKind>) -> Option<crate::editor::EditedFileKind> {
     kind.map(|kind| match kind {
         git::StatusKind::Untracked => crate::editor::EditedFileKind::Untracked,
@@ -937,6 +955,7 @@ fn edited_kind(kind: Option<git::StatusKind>) -> Option<crate::editor::EditedFil
 }
 
 fn sync_edited_file_menu(reload: &HistoryReload) {
+    let root = reload.opened_repo.borrow().clone();
     let rows = reload
         .changes
         .last
@@ -950,6 +969,10 @@ fn sync_edited_file_menu(reload: &HistoryReload) {
                     rel: entry.path.clone(),
                     staged: edited_kind(entry.staged),
                     unstaged: edited_kind(entry.unstaged),
+                    modified_ms: root
+                        .as_deref()
+                        .map(|root| worktree_modified_ms(root, &entry.path))
+                        .unwrap_or(0),
                 })
                 .collect()
         })

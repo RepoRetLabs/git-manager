@@ -118,7 +118,7 @@ pub(crate) struct EditorPane {
     edited_full: Rc<Cell<i32>>,
     edited_target: Rc<Cell<i32>>,
     edited_open: Rc<Cell<bool>>,
-    /// Highlighted Recent Edits row while the menu is open.
+    /// Highlighted Worklist row while the menu is open.
     edited_nav: Rc<Cell<Option<usize>>>,
     edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     edited_anim_gen: Rc<Cell<u32>>,
@@ -2203,7 +2203,7 @@ impl EditorPane {
         self.edited_open.get()
     }
 
-    /// Recent Edits can open, so Ctrl+B stays live when Versions is closed.
+    /// Worklist can open, so Ctrl+B stays live when Versions is closed.
     #[must_use]
     pub(crate) fn edited_files_accel_on(&self) -> bool {
         self.path_stack.visible_child_name().as_deref() == Some("menu")
@@ -2299,7 +2299,7 @@ impl EditorPane {
         });
     }
 
-    /// Up or Down while Recent Edits is open.
+    /// Up or Down while Worklist is open.
     pub(crate) fn edited_menu_move(&self, delta: i32) {
         if !self.edited_open.get() {
             return;
@@ -2311,7 +2311,7 @@ impl EditorPane {
         self.paint_edited_nav(Some(index));
     }
 
-    /// Enter while Recent Edits is open. Opens the highlighted file.
+    /// Enter while Worklist is open. Opens the highlighted file.
     pub(crate) fn edited_menu_activate(&self) {
         if !self.edited_open.get() {
             return;
@@ -2394,7 +2394,7 @@ impl EditorPane {
         }
     }
 
-    /// Up, Down, Enter, and Escape for the open Recent Edits list.
+    /// Up, Down, Enter, and Escape for the open Worklist list.
     /// Ctrl, Alt, and Super stay with their own shortcuts.
     #[must_use]
     pub(crate) fn edited_menu_key_action(
@@ -2629,7 +2629,7 @@ impl EditorPane {
         if let Some(hook) = self.on_edited_menu_active.borrow().clone() {
             hook(menu.active);
         }
-        if recent_edits_label_idle(self.header_path.borrow().is_empty(), menu.active) {
+        if worklist_label_idle(self.header_path.borrow().is_empty(), menu.active) {
             self.header.add_css_class(RECENT_EDITS_IDLE_CLASS);
         } else {
             self.header.remove_css_class(RECENT_EDITS_IDLE_CLASS);
@@ -4022,7 +4022,7 @@ fn replace_all_in_buffer(ctx: &sourceview5::SearchContext, replacement: &str) {
     let _ = ctx.replace_all(replacement);
 }
 
-/// Content offset of one Recent Edits row, from the heights of the rows above it.
+/// Content offset of one Worklist row, from the heights of the rows above it.
 fn edited_row_span(rows: &gtk::Box, index: usize) -> Option<(f64, f64)> {
     let mut top = 0.0;
     let mut at = 0usize;

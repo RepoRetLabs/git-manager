@@ -1,4 +1,4 @@
-//! Versions commit list. Same overlay, keys, and motion as Recent Edits.
+//! Versions commit list. Same overlay, keys, and motion as Worklist.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

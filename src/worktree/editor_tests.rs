@@ -871,31 +871,37 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
             rel: "README.md".into(),
             staged: None,
             unstaged: Some(Modified),
+            modified_ms: 0,
         },
         EditedCandidate {
             rel: "gone.rs".into(),
             staged: None,
             unstaged: Some(Deleted),
+            modified_ms: 0,
         },
         EditedCandidate {
             rel: "staged-del.rs".into(),
             staged: Some(Deleted),
             unstaged: None,
+            modified_ms: 0,
         },
         EditedCandidate {
             rel: "new.txt".into(),
             staged: None,
             unstaged: Some(Untracked),
+            modified_ms: 0,
         },
         EditedCandidate {
             rel: "src/added.rs".into(),
             staged: Some(Added),
             unstaged: None,
+            modified_ms: 0,
         },
         EditedCandidate {
             rel: "src/conflict.rs".into(),
             staged: Some(Conflicted),
             unstaged: Some(Conflicted),
+            modified_ms: 0,
         },
     ];
     let menu = edited_file_menu(&entries, Some("README.md"));
@@ -913,12 +919,12 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
     assert!(!menu.rows[1].current);
     assert_eq!(menu.rows[0].label, "./README.md");
     assert_eq!(edited_file_label("src/added.rs"), "./src/added.rs");
-    assert_eq!(edited_menu_button_label(""), RECENT_EDITS_LABEL);
+    assert_eq!(edited_menu_button_label(""), WORKLIST_LABEL);
     assert_eq!(edited_menu_button_label("./README.md"), "./README.md");
-    assert_eq!(RECENT_EDITS_LABEL, "Recent Edits (Ctrl+B)");
-    assert!(recent_edits_label_idle(true, false));
-    assert!(!recent_edits_label_idle(true, true));
-    assert!(!recent_edits_label_idle(false, false));
+    assert_eq!(WORKLIST_LABEL, "Worklist (Ctrl+B)");
+    assert!(worklist_label_idle(true, false));
+    assert!(!worklist_label_idle(true, true));
+    assert!(!worklist_label_idle(false, false));
     let one = edited_file_menu(&entries[..1], Some("README.md"));
     assert!(!one.active);
     let one_idle = edited_file_menu(&entries[..1], None);
@@ -991,6 +997,34 @@ fn edited_file_menu_lists_openable_uncommitted_paths() {
 }
 
 #[test]
+fn worklist_orders_newest_modified_first() {
+    use EditedFileKind::{Deleted, Modified};
+    let row = |rel: &str, kind: EditedFileKind, modified_ms: i64| EditedCandidate {
+        rel: rel.into(),
+        staged: None,
+        unstaged: Some(kind),
+        modified_ms,
+    };
+    let entries = vec![
+        row("old.txt", Modified, 10),
+        row("mid.txt", Modified, 20),
+        row("new-b.txt", Modified, 40),
+        row("new-a.txt", Modified, 40),
+        row("gone.txt", Deleted, 99),
+    ];
+    let menu = edited_file_menu(&entries, Some("mid.txt"));
+    assert_eq!(
+        menu.rows
+            .iter()
+            .map(|row| row.rel.as_str())
+            .collect::<Vec<_>>(),
+        vec!["new-a.txt", "new-b.txt", "mid.txt", "old.txt"]
+    );
+    assert!(menu.rows[2].current);
+    assert!(menu.rows.iter().all(|row| row.rel != "gone.txt"));
+}
+
+#[test]
 fn edited_file_menu_comes_from_status_not_keystrokes() {
     const EDITOR: &str = include_str!("editor.rs");
     assert!(EDITOR.contains("file-edited-menu"));
@@ -1037,7 +1071,8 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(clear_min < set_max);
     assert!(include_str!("../main.rs").contains("win.edited-files"));
     assert!(include_str!("../main.rs").contains("<Control>b"));
-    assert!(include_str!("../app/chrome.rs").contains("Recent Edits"));
+    assert!(include_str!("../app/chrome.rs").contains("Worklist"));
+    assert!(!include_str!("../app/chrome.rs").contains("Recent Edits"));
     assert!(EDITOR.contains("fn edited_menu_move"));
     assert!(EDITOR.contains("fn edited_menu_activate"));
     assert!(EDITOR.contains("edited-nav-current"));
