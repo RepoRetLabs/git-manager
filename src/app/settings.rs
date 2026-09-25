@@ -21,6 +21,8 @@ pub const KEY_LINE_CHANGE_ONLY: &str = "line-change-only";
 pub const KEY_SCROLL_SYNC: &str = "scroll-sync";
 /// Pin `README.md` at the worktree root when a repository opens. Default off.
 pub const KEY_PIN_ROOT_README: &str = "pin-root-readme";
+/// When false, GitHub sign-in is blocked and a signed-in session is cleared.
+pub const KEY_GITHUB_ACCOUNT: &str = "github-account";
 /// Markdown heading Index on the Files work page. Default off. Header button and Ctrl+I toggle.
 pub const KEY_SHOW_INDEX: &str = "show-index";
 /// User-granted directory for the in-app worktree library. Path only; empty if unset.
@@ -32,6 +34,7 @@ pub const KEY_GIT_USER_EMAIL: &str = "git-user-email";
 /// Public GitHub login for chrome. Never a token, password, or key. Empty is signed out.
 pub const KEY_GITHUB_LOGIN: &str = "github-login";
 /// Public GitHub App client ID (Iv1.…). Not a secret. Empty means unset.
+#[allow(dead_code)] // Preferences no longer shows or reads a user client ID.
 pub const KEY_GITHUB_CLIENT_ID: &str = "github-client-id";
 
 const SCHEMA_XML: &str = "io.github.gitmanager.GitManager.gschema.xml";
@@ -165,6 +168,14 @@ pub fn scroll_sync(_settings: Option<&gio::Settings>) -> bool {
     true
 }
 
+/// GitHub Account switch. Default on when settings are missing.
+#[must_use]
+pub fn github_account_enabled(settings: Option<&gio::Settings>) -> bool {
+    settings
+        .map(|settings| settings.boolean(KEY_GITHUB_ACCOUNT))
+        .unwrap_or(true)
+}
+
 /// Auto-pin the root README. Default off when settings are missing.
 #[must_use]
 pub fn pin_root_readme(settings: Option<&gio::Settings>) -> bool {
@@ -216,12 +227,14 @@ fn github_login_looks_like_token(value: &str) -> bool {
 }
 
 /// Trim a public GitHub App client ID. Empty after trim is unset. Token-shaped values are refused.
+#[allow(dead_code)]
 pub fn normalize_github_client_id(value: &str) -> Result<String, GithubLoginError> {
     normalize_github_login(value)
 }
 
 /// Load the public GitHub App client ID. Empty means unset.
 #[must_use]
+#[allow(dead_code)]
 pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
     let Some(settings) = settings else {
         return String::new();
@@ -230,6 +243,7 @@ pub fn load_github_client_id(settings: Option<&gio::Settings>) -> String {
 }
 
 /// Store a public GitHub App client ID (trimmed). Empty clears the key. Token-shaped values are not written.
+#[allow(dead_code)]
 pub fn store_github_client_id(
     settings: Option<&gio::Settings>,
     client_id: &str,
@@ -373,6 +387,7 @@ mod tests {
         );
         assert_eq!(store_github_login(None, "  ada  "), Ok(()));
         assert_eq!(load_github_login(None), "");
+        assert!(github_account_enabled(None));
     }
 
     #[test]

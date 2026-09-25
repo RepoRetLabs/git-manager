@@ -63,6 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Preferences** is one page. **Projects folder** sits under **Repository**. **GitHub Account** can be turned off; if you are signed in, a dialog warns that you will be signed out, then sign-in stays blocked. The client ID field is gone. Sign-in uses the built-in public client ID only.
 - **Preferences** lists **Pin root README.md** under **Repository**. **Wrap Lines Automatically** sits under **Display**.
 - **Preferences** can turn on **Pin root README.md**. Opening a repository then pins `README.md` at the worktree root in Worklist when that file exists. Turning the switch off leaves a pin that is already stored. **Synchronize scrolling** is no longer a switch; markdown Split stays synchronized. **Line change only** is no longer a switch and stays off until **Ctrl+L** or the preview delta button.
 - With a file selected, a path longer than the ellipsized label width no longer leaves the Worklist header wider than the list. Both use the full path, including **Clear all Pins**, and the name is not cut off.

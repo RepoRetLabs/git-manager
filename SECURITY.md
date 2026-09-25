@@ -1,7 +1,7 @@
 ---
 title: Git Manager Security
 description: Trust boundary for Git Manager—privilege, network, secrets (GUI does not POST GitHub token refresh), and confirmed writes. Open when changing sockets, libsecret, or jailed disk writes; in-app verbs live in CLI-GUIDE.
-version: "0.1.104"
+version: "0.1.105"
 status: current
 audience:
   - security
@@ -102,6 +102,7 @@ Primary OS: **Linux (Debian 13)**.
 
 | Version | Notes |
 |---------|--------|
+| 0.1.105 | Preferences no longer accepts a GitHub client ID. `github-account` off blocks sign-in and clears a signed-in session (2026-09-25) |
 | 0.1.104 | GSettings `pin-root-readme` (default off) may pin root `README.md` into `.git-mgr/worklist/pins.json` on repository open (2026-09-25) |
 | 0.1.103 | Writes: silent `.git-mgr/worklist/pins.json` for Worklist pins (relative paths only; a commit does not clear them) (2026-09-25) |
 | 0.1.102 | Writes: Files editor auto-save is a continuous jailed worktree write (no per-save confirm, no git add, no hooks). Commit, GitHub discard, and Restore stay confirmed (2026-09-22) |

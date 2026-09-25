@@ -86,6 +86,9 @@ pub(crate) fn is_dialog_dismissed(err: &glib::Error) -> bool {
 
 pub(crate) fn fill_account_menu(menu: &gio::Menu, settings: Option<&gio::Settings>) {
     menu.remove_all();
+    if !crate::settings::github_account_enabled(settings) {
+        return;
+    }
     match github::account_chrome(&settings::load_github_login(settings)) {
         github::AccountChrome::SignedOut => {
             menu.append(

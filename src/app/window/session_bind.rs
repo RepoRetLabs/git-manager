@@ -1,6 +1,7 @@
 //! Signal bind after `HistoryReload` is built.
 
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -848,9 +849,14 @@ pub(crate) fn wire_window(
             window,
             #[strong]
             settings,
+            #[strong]
+            reload,
             move |_, _| {
                 if let Some(settings) = settings.as_ref() {
-                    crate::preferences::present(&window, settings);
+                    let reload_out = reload.clone();
+                    let on_sign_out: Rc<dyn Fn()> =
+                        Rc::new(move || do_github_sign_out(&reload_out));
+                    crate::preferences::present(&window, settings, on_sign_out);
                 }
             }
         ));

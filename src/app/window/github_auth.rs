@@ -4,16 +4,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use adw::prelude::*;
-use gtk::gio;
-use gtk::glib;
-use gtk::glib::clone;
-use gtk::prelude::EditableExt;
-
 use super::*;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
 use crate::settings::{self};
+use adw::prelude::*;
+use gtk::gio;
+use gtk::glib;
+use gtk::glib::clone;
 
 use super::session::HistoryReload;
 pub(crate) struct GithubSignInSession {
@@ -27,67 +25,21 @@ pub(crate) struct GithubSignInSession {
     dialog: adw::AlertDialog,
 }
 
-pub(crate) fn prompt_github_client_id(reload: &HistoryReload) {
-    let row = adw::EntryRow::builder()
-        .title("Client ID")
-        .text(github::compile_time_client_id())
-        .build();
-    let fields = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    fields.append(&row);
-    let dialog = adw::AlertDialog::builder()
-        .heading("GitHub App client ID")
-        .body("This is the public Client ID from a GitHub App with Device Flow enabled (Iv1.…). It is not a secret. You can also set it in Preferences.")
-        .extra_child(&fields)
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("save", "Continue");
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("save"));
-    dialog.set_close_response("cancel");
-    dialog.set_response_enabled("save", !row.text().trim().is_empty());
-    row.connect_changed(clone!(
-        #[strong]
-        dialog,
-        move |row| {
-            dialog.set_response_enabled("save", !row.text().trim().is_empty());
-        }
-    ));
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            row,
-            move |_, response| {
-                if response != "save" {
-                    return;
-                }
-                match settings::store_github_client_id(
-                    reload.settings.as_ref(),
-                    row.text().as_str(),
-                ) {
-                    Ok(()) => start_github_sign_in(&reload),
-                    Err(err) => {
-                        reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
-                    }
-                }
-            }
-        ),
-    );
-    dialog.present(Some(&reload.overlay));
-}
-
 pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
     if reload.github_sign_in_busy.get() {
         return;
     }
+    if !settings::github_account_enabled(reload.settings.as_ref()) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("GitHub Account is off."));
+        return;
+    }
     let client_id = github::effective_client_id(reload.settings.as_ref());
     if client_id.is_empty() {
-        prompt_github_client_id(reload);
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("GitHub sign-in is not available."));
         return;
     }
     reload.github_sign_in_busy.set(true);

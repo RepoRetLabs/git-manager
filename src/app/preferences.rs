@@ -1,6 +1,8 @@
 //! `AdwPreferencesDialog`. Display holds line numbers, Index, and line wrap.
-//! Repository holds repository preferences, including the root README pin.
+//! Repository holds the projects folder and the root README pin.
+//! GitHub Account can block sign-in. The client ID is not shown.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -13,12 +15,17 @@ use gtk::prelude::{Cast, SettingsExtManual, WidgetExt};
 
 use crate::recents;
 use crate::settings::{
-    self, KEY_GITHUB_CLIENT_ID, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
+    self, KEY_GITHUB_ACCOUNT, KEY_PIN_ROOT_README, KEY_SHOW_INDEX, KEY_SHOW_LINE_NUMBERS,
     KEY_WRAP_TEXT,
 };
 
 /// Present preferences. Theme light/dark/follow lives on the primary menu.
-pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
+/// `on_sign_out` clears a GitHub session when GitHub Account is turned off.
+pub fn present(
+    parent: &impl IsA<gtk::Widget>,
+    settings: &gio::Settings,
+    on_sign_out: Rc<dyn Fn()>,
+) {
     let dialog = adw::PreferencesDialog::new();
     dialog.add_css_class("preferences");
 
@@ -63,32 +70,110 @@ pub fn present(parent: &impl IsA<gtk::Widget>, settings: &gio::Settings) {
     settings
         .bind(KEY_PIN_ROOT_README, &pin_readme, "active")
         .build();
+    add_projects_folder(&repository, parent.as_ref(), settings, &dialog);
     repository.add(&pin_readme);
     page.add(&repository);
 
+    let github = adw::PreferencesGroup::builder().title("GitHub").build();
+    let account = adw::SwitchRow::builder()
+        .title("GitHub Account")
+        .subtitle("Turn off to sign out and block sign-in.")
+        .active(settings::github_account_enabled(Some(settings)))
+        .build();
+    wire_github_account(&account, parent.as_ref(), settings, &on_sign_out);
+    github.add(&account);
+    page.add(&github);
+
     dialog.add(&page);
-    dialog.add(&library_page(parent.as_ref(), settings, &dialog));
     dialog.present(Some(parent));
 }
 
-fn library_page(
+fn wire_github_account(
+    row: &adw::SwitchRow,
+    parent: &gtk::Widget,
+    settings: &gio::Settings,
+    on_sign_out: &Rc<dyn Fn()>,
+) {
+    let guard = Rc::new(Cell::new(false));
+    row.connect_active_notify(clone!(
+        #[strong]
+        parent,
+        #[strong]
+        settings,
+        #[strong]
+        on_sign_out,
+        #[strong]
+        guard,
+        move |row| {
+            if guard.get() {
+                return;
+            }
+            if row.is_active() {
+                let _ = settings.set_boolean(KEY_GITHUB_ACCOUNT, true);
+                return;
+            }
+            if settings::load_github_login(Some(&settings)).is_empty() {
+                let _ = settings.set_boolean(KEY_GITHUB_ACCOUNT, false);
+                return;
+            }
+            confirm_github_account_off(&parent, &settings, row, &guard, &on_sign_out);
+        }
+    ));
+}
+
+fn confirm_github_account_off(
+    parent: &gtk::Widget,
+    settings: &gio::Settings,
+    row: &adw::SwitchRow,
+    guard: &Rc<Cell<bool>>,
+    on_sign_out: &Rc<dyn Fn()>,
+) {
+    let ask = adw::AlertDialog::builder()
+        .heading("Sign out of GitHub?")
+        .body("Turning off GitHub Account signs you out.")
+        .build();
+    ask.add_response("cancel", "Cancel");
+    ask.add_response("sign-out", "Sign out");
+    ask.set_response_appearance("sign-out", adw::ResponseAppearance::Destructive);
+    ask.set_default_response(Some("cancel"));
+    ask.set_close_response("cancel");
+    let window = parent
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    ask.connect_response(
+        None,
+        clone!(
+            #[strong]
+            settings,
+            #[strong]
+            row,
+            #[strong]
+            guard,
+            #[strong]
+            on_sign_out,
+            move |_, response| {
+                if response == "sign-out" {
+                    on_sign_out();
+                    let _ = settings.set_boolean(KEY_GITHUB_ACCOUNT, false);
+                    return;
+                }
+                guard.set(true);
+                row.set_active(true);
+                guard.set(false);
+            }
+        ),
+    );
+    ask.present(window.as_ref());
+}
+
+fn add_projects_folder(
+    group: &adw::PreferencesGroup,
     parent: &gtk::Widget,
     settings: &gio::Settings,
     dialog: &adw::PreferencesDialog,
-) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::builder()
-        .title("Library")
-        .icon_name("folder-symbolic")
-        .build();
-    let group = adw::PreferencesGroup::builder()
-        .title("Projects folder")
-        .description(
-            "Git Manager will list repositories under this folder. This is a user grant, not a sandbox. Open and Files can still open a repository outside this folder.",
-        )
-        .build();
-
+) {
     let row = adw::ActionRow::builder()
-        .title("Folder")
+        .title("Projects folder")
         .activatable(false)
         .build();
     let choose = gtk::Button::builder()
@@ -143,21 +228,6 @@ fn library_page(
     ));
 
     group.add(&row);
-    page.add(&group);
-
-    let github = adw::PreferencesGroup::builder()
-        .title("GitHub")
-        .description(
-            "Public GitHub App client ID (Iv1.…). Enable Device Flow. Repository permission Metadata must be Read. Install the App on the account with All repositories (Sign in alone lists public repos). Not a token or password. Sign in is in the primary menu.",
-        )
-        .build();
-    let client_id = adw::EntryRow::builder().title("Client ID").build();
-    settings
-        .bind(KEY_GITHUB_CLIENT_ID, &client_id, "text")
-        .build();
-    github.add(&client_id);
-    page.add(&github);
-    page
 }
 
 fn pick_projects_folder(

@@ -1546,6 +1546,10 @@ fn t29_preferences_hides_retired_display_switches() {
     assert!(PREFS.contains("Pin root README.md"));
     assert!(PREFS.contains("KEY_PIN_ROOT_README"));
     assert!(PREFS.contains("title(\"Repository\")"));
+    assert!(PREFS.contains("GitHub Account"));
+    assert!(PREFS.contains("Projects folder"));
+    assert!(!PREFS.contains("title(\"Library\")"));
+    assert!(!PREFS.contains("Client ID"));
     assert!(!PREFS.contains("title(\"Line Wrap\")"));
     assert!(include_str!("../app/settings.rs").contains("fn scroll_sync"));
     let sync = include_str!("../app/settings.rs");

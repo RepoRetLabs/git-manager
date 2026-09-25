@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.283"
+version: "0.1.284"
 status: current
 audience:
   - developers
@@ -111,7 +111,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | **Open Repository** | No | Below Light / Dark / Follow System. Same as **Ctrl+O**: toggle the HeaderBar repository list |
 | **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup |
 | **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
-| **Preferences** | No | Display (line numbers, **Show Index**, wrap), Repository (**Pin root README.md**), projects folder, public GitHub App client ID. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
+| **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**), **GitHub Account** (off signs out and blocks sign-in). No client ID field. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
 
 ## Shortcuts
 
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.284 | Preferences is one page. Projects folder is under Repository. **GitHub Account** off signs out and blocks sign-in. No client ID field (2026-09-25) |
 | 0.1.283 | Preferences puts **Pin root README.md** under Repository (2026-09-25) |
 | 0.1.282 | Preferences puts **Pin root README.md** under Worklist and line wrap under Display (2026-09-25) |
 | 0.1.281 | Preferences can pin root **README.md** in Worklist. Synchronize scrolling stays on. Line changes only stays off until toggled in a preview (2026-09-25) |

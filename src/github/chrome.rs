@@ -9,13 +9,9 @@ pub fn compile_time_client_id() -> &'static str {
         .trim()
 }
 
-/// GSettings client id if set, else [`compile_time_client_id`]. Empty means none yet.
+/// Compile-time public client ID only. A value typed in Preferences is ignored.
 #[must_use]
-pub fn effective_client_id(settings: Option<&gio::Settings>) -> String {
-    let stored = crate::settings::load_github_client_id(settings);
-    if !stored.is_empty() {
-        return stored;
-    }
+pub fn effective_client_id(_settings: Option<&gio::Settings>) -> String {
     compile_time_client_id().to_string()
 }
 
