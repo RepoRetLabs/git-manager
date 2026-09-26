@@ -1605,6 +1605,17 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("open_row.append(&pull_push)"));
     assert!(PICKER.contains("github_catalog_confirm_slug"));
     assert!(PICKER.contains("Key::Return"));
+    assert!(
+        PICKER.contains("let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone()")
+    );
+    assert!(
+        !PICKER.contains("if let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone()")
+    );
+    assert!(PICKER.contains("fn restore_catalog_scroll"));
+    assert!(PICKER.contains("github_catalog_row_quiet"));
+    assert!(WINDOW.contains("github_catalog_rows_same"));
+    assert!(WINDOW.contains("fill_github_catalog_rows(reload, &list, &empty, false)"));
+    assert!(WINDOW.contains("fill_github_catalog_rows(reload, &list, &empty, true)"));
     let catalog_row = PICKER
         .find("pub(crate) fn library_github_repo_row")
         .expect("catalog row");

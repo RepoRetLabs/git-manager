@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.321"
+version: "0.1.322"
 status: current
 audience:
   - developers
@@ -120,7 +120,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Files / GitHub / History tab |
 | Ctrl+Shift+G | **Repository Management** (account page), signed in or not. Closes that page when it is open and there are files to commit |
 | Ctrl+O | Toggle repository list |
-| Ctrl+Shift+O | GitHub catalog when signed in. With **GitHub Account** on and signed out, the chord opens with no repositories and **Sign in** starts the normal sign-in dialog. After sign-in from that chord, **Preparing GitHub** crossfades into **GitHub Center** in the same window. Other sign-ins still close **Preparing GitHub** when the cache write finishes. The window matches **GitHub Center**, with the GitHub mark at the top, a progress bar, and a time estimate while it writes the `.git-mgr` GitHub cache |
+| Ctrl+Shift+O | GitHub catalog when signed in. With **GitHub Account** on and signed out, the chord opens with no repositories and **Sign in** starts the normal sign-in dialog. After sign-in from that chord, **Preparing GitHub** crossfades into **GitHub Center** in the same window. Other sign-ins still close **Preparing GitHub** when the cache write finishes. The window matches **GitHub Center**, with the GitHub mark at the top, a progress bar, and a time estimate while it writes the `.git-mgr` GitHub cache. Opening **GitHub Center** refreshes the list in the background and leaves the scroll position and the selected row where they are. **Enter** confirms **Confirm Push** |
 | F9 / Ctrl+[ | Toggle left sidebar |
 | F4 / Ctrl+] | Toggle Tools pane |
 | Ctrl+Shift+} | Open Tools maximized / restore half width |
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.322 | **Enter** confirms **Confirm Push**. A **GitHub Center** refresh keeps the list where it is (2026-09-26) |
 | 0.1.321 | **Open** and **Pull / Push** share the row equally. Idle copy is **All commits Pushed**. **Ctrl+Shift+P** matches **Repository Management** Push. **Enter** confirms that push (2026-09-26) |
 | 0.1.320 | **Pull / Push** with no conflict runs without a confirm dialog. **Push** from **Repository Management** turns that button into highlighted **Confirm Push**. **Open** is not colored then (2026-09-26) |
 | 0.1.319 | **Create & Push** opens the progress window immediately and shows each step. **Cancel** or closing the window stops it. A lost connection is reported (2026-09-26) |

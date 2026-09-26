@@ -2024,18 +2024,22 @@ fn apply_github_repos_fetch(
             let previous = reload.github_repos.borrow().clone();
             let n = listed.repos.len();
             let hint = github::github_private_list_hint(&listed);
-            let unchanged = github::github_repo_lists_match(&reload.github_repos.borrow(), &listed.repos);
+            let unchanged = github::github_repo_lists_match(&previous, &listed.repos);
+            let same_rows =
+                unchanged || github::github_catalog_rows_same(&previous, &listed.repos);
             reload
                 .github_installation_count
                 .set(listed.installation_count);
             if !unchanged {
                 *reload.github_repos.borrow_mut() = listed.repos.clone();
+            }
+            if !same_rows {
                 paint_github_repo_list(reload, true);
                 if let (Some(list), Some(empty)) = (
                     reload.github_catalog_list.borrow().clone(),
                     reload.github_catalog_empty.borrow().clone(),
                 ) {
-                    fill_github_catalog_rows(reload, &list, &empty);
+                    fill_github_catalog_rows(reload, &list, &empty, false);
                 }
                 if rebuild_picker {
                     fill_library(reload);
@@ -2046,7 +2050,7 @@ fn apply_github_repos_fetch(
             }
             store_github_repos_list_cache(reload, &listed);
             reload.github_repos_network_ok.set(true);
-            let had_cache = unchanged && reason == github::GithubNetworkReason::FirstEnter;
+            let had_cache = same_rows && reason == github::GithubNetworkReason::FirstEnter;
             if let Some(hint) = hint {
                 if reason == github::GithubNetworkReason::UserRefresh || !had_cache {
                     reload.overlay.add_toast(adw::Toast::new(

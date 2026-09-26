@@ -417,6 +417,21 @@ pub fn github_repo_lists_match(left: &[GithubRemoteRepo], right: &[GithubRemoteR
     })
 }
 
+/// Same GitHub Center rows (slug, visibility, clone URL). `pushed_at` may differ.
+/// A background refresh uses this so a timestamp change does not rebuild the list.
+#[must_use]
+pub fn github_catalog_rows_same(left: &[GithubRemoteRepo], right: &[GithubRemoteRepo]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter().zip(right).all(|(a, b)| {
+        a.owner.eq_ignore_ascii_case(&b.owner)
+            && a.name.eq_ignore_ascii_case(&b.name)
+            && a.private == b.private
+            && a.clone_url == b.clone_url
+    })
+}
+
 #[cfg(test)]
 mod repos_cache_tests {
     use super::*;
@@ -440,6 +455,7 @@ mod repos_cache_tests {
         let body = github_repos_cache_body("alice", &list);
         let parsed = parse_github_repos_cache(&body, "Alice").expect("parse");
         assert!(github_repo_lists_match(&parsed.repos, &list.repos));
+        assert!(github_catalog_rows_same(&parsed.repos, &list.repos));
         assert_eq!(parsed.installation_count, 1);
         assert!(parse_github_repos_cache(&body, "bob").is_none());
         assert!(parse_github_repos_cache(
@@ -447,6 +463,27 @@ mod repos_cache_tests {
             "alice"
         )
         .is_none());
+    }
+
+    #[test]
+    fn github_catalog_rows_same_ignores_pushed_at() {
+        let left = sample_list().repos;
+        let mut right = left.clone();
+        assert!(github_catalog_rows_same(&left, &right));
+        right[0].pushed_at_unix = Some(10);
+        assert!(github_catalog_rows_same(&left, &right));
+        assert!(!github_repo_lists_match(&left, &right));
+        right[0].private = true;
+        assert!(!github_catalog_rows_same(&left, &right));
+        right[0].private = false;
+        right.push(GithubRemoteRepo {
+            owner: "acme".into(),
+            name: "other".into(),
+            clone_url: "https://github.com/acme/other.git".into(),
+            private: false,
+            pushed_at_unix: Some(1),
+        });
+        assert!(!github_catalog_rows_same(&left, &right));
     }
 
     #[test]

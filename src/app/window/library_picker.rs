@@ -1,9 +1,10 @@
 //! library picker helpers for the window shell.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -814,6 +815,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         local_list,
         move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
             if row.is_none() && local_list.selected_row().is_some() {
                 return;
             }
@@ -833,6 +837,9 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         list,
         move |_, row| {
+            if reload.github_catalog_row_quiet.get() {
+                return;
+            }
             if row.is_none() {
                 return;
             }
@@ -871,7 +878,8 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 return glib::Propagation::Proceed;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
-                if let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone() {
+                let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone();
+                if let Some(slug) = confirm_slug {
                     activate_github_catalog_pull_push(&reload, &slug);
                     return glib::Propagation::Stop;
                 }
@@ -906,7 +914,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     *reload.github_catalog_empty.borrow_mut() = Some(empty.clone());
     *reload.github_catalog_pane.borrow_mut() = Some(pane);
     *reload.github_catalog_dialog.borrow_mut() = Some(dialog.clone());
-    fill_github_catalog_rows(reload, &list, &empty);
+    fill_github_catalog_rows(reload, &list, &empty, true);
     refresh_github_repos(reload, github::GithubNetworkReason::FirstEnter, false);
     dialog.connect_closed(clone!(
         #[strong]
@@ -1337,11 +1345,58 @@ fn build_github_catalog_preview(
     (page, pane)
 }
 
+/// Drops the catalog-row quiet flag when a refresh rebuild finishes.
+struct CatalogRowQuiet(Rc<Cell<bool>>);
+
+impl Drop for CatalogRowQuiet {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+fn catalog_scroll_offset(list: &gtk::ListBox) -> Option<(gtk::ScrolledWindow, f64)> {
+    let mut parent = list.parent();
+    while let Some(node) = parent {
+        if let Ok(scroll) = node.clone().downcast::<gtk::ScrolledWindow>() {
+            return Some((scroll.clone(), scroll.vadjustment().value()));
+        }
+        parent = node.parent();
+    }
+    None
+}
+
+/// Put the list back after a rebuild. Row height is not known until allocate.
+fn restore_catalog_scroll(scroll: gtk::ScrolledWindow, value: f64) {
+    let tries = Cell::new(0u8);
+    glib::idle_add_local(move || {
+        let n = tries.get();
+        tries.set(n.saturating_add(1));
+        let adj = scroll.vadjustment();
+        let max = (adj.upper() - adj.page_size()).max(0.0);
+        let waiting = value > 0.5 && max + 0.5 < value;
+        if waiting && n < 30 {
+            return glib::ControlFlow::Continue;
+        }
+        adj.set_value(value.min(max));
+        glib::ControlFlow::Break
+    });
+}
+
 pub(crate) fn fill_github_catalog_rows(
     reload: &HistoryReload,
     list: &gtk::ListBox,
     empty: &gtk::Label,
+    focus: bool,
 ) {
+    let place = if focus {
+        None
+    } else {
+        catalog_scroll_offset(list)
+    };
+    let _quiet = (!focus).then(|| {
+        reload.github_catalog_row_quiet.set(true);
+        CatalogRowQuiet(Rc::clone(&reload.github_catalog_row_quiet))
+    });
     let keep = reload.github_catalog_selected.borrow().clone();
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
@@ -1360,6 +1415,9 @@ pub(crate) fn fill_github_catalog_rows(
             select_github_catalog_local(reload);
         } else {
             paint_github_catalog_preview(reload, None);
+        }
+        if let Some((scroll, value)) = place {
+            restore_catalog_scroll(scroll, value);
         }
         return;
     }
@@ -1406,7 +1464,21 @@ pub(crate) fn fill_github_catalog_rows(
         github::github_catalog_initial_slug(keep.as_deref(), opened.as_deref(), &cache)
     {
         unselect_github_catalog_local(reload);
-        select_github_catalog_slug(list, &slug);
+        select_github_catalog_slug(list, &slug, focus);
+    }
+    if !focus {
+        if show_local && !keep_listed {
+            list.unselect_all();
+            paint_github_catalog_local(reload);
+        } else if let Some(slug) = list.selected_row().and_then(|row| {
+            row.downcast_ref::<adw::ActionRow>()
+                .map(|action| action.title().to_string())
+        }) {
+            paint_github_catalog_preview(reload, Some(&slug));
+        }
+    }
+    if let Some((scroll, value)) = place {
+        restore_catalog_scroll(scroll, value);
     }
 }
 
@@ -1574,7 +1646,7 @@ pub(crate) fn repaint_github_catalog_if_open(reload: &HistoryReload) {
     let Some(empty) = reload.github_catalog_empty.borrow().clone() else {
         return;
     };
-    fill_github_catalog_rows(reload, &list, &empty);
+    fill_github_catalog_rows(reload, &list, &empty, false);
 }
 
 fn github_catalog_opened_slug(reload: &HistoryReload) -> Option<String> {
@@ -1758,7 +1830,7 @@ fn catalog_row_suffix_button(row: &adw::ActionRow) -> Option<gtk::Button> {
     walk(row.upcast_ref())
 }
 
-fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
+fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str, focus: bool) {
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         if row
@@ -1766,14 +1838,18 @@ fn select_github_catalog_slug(list: &gtk::ListBox, slug: &str) {
             .is_some_and(|action| action.title().eq_ignore_ascii_case(slug))
         {
             list.select_row(Some(&row));
-            catalog_focus_selected_row(list);
+            if focus {
+                catalog_focus_selected_row(list);
+            }
             return;
         }
         i += 1;
     }
     if let Some(row) = list.row_at_index(0) {
         list.select_row(Some(&row));
-        catalog_focus_selected_row(list);
+        if focus {
+            catalog_focus_selected_row(list);
+        }
     }
 }
 
@@ -2607,11 +2683,12 @@ fn note_catalog_sync_pulled(reload: &HistoryReload, path: &Path) {
 }
 
 fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
-    let armed = reload
-        .github_catalog_confirm_slug
-        .borrow()
-        .as_deref()
-        .is_some_and(|armed| armed.eq_ignore_ascii_case(slug));
+    let armed = {
+        let guard = reload.github_catalog_confirm_slug.borrow();
+        guard
+            .as_deref()
+            .is_some_and(|armed| armed.eq_ignore_ascii_case(slug))
+    };
     if armed {
         reload.github_catalog_confirm_slug.borrow_mut().take();
     }

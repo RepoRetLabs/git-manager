@@ -284,6 +284,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
     /// Slug whose **Pull / Push** button is the confirm control. Set from Repository Management.
     pub(crate) github_catalog_confirm_slug: Rc<RefCell<Option<String>>>,
+    /// While a catalog refresh rebuilds rows, selection signals must not clear the preview.
+    pub(crate) github_catalog_row_quiet: Rc<Cell<bool>>,
     /// Suggested name for the GitHub Center create form. Consumed when the local row is painted.
     pub(crate) github_catalog_create_name: Rc<RefCell<Option<String>>>,
     /// Create & Push keeps an existing origin when the GitHub repository was missing.
