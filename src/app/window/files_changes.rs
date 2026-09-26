@@ -1630,6 +1630,20 @@ pub(crate) fn github_account_sync_facts(
     (publish, need, ahead, behind)
 }
 
+fn paint_cover_sign_in(reload: &HistoryReload, show: bool) {
+    let linked = github_home_repo(reload).is_some();
+    let label = github::github_cover_sign_in_label(linked);
+    let button = &reload.github_home.cover_sign_in;
+    button.set_visible(show);
+    button.set_label(label);
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    if github::github_cover_sign_in_suggested(linked) {
+        button.add_css_class("suggested-action");
+    } else {
+        button.remove_css_class("suggested-action");
+    }
+}
+
 pub(crate) fn sync_github_publish_bar(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
@@ -1640,10 +1654,7 @@ pub(crate) fn sync_github_publish_bar(
     let repo_open = reload.opened_repo.borrow().is_some();
     let show_bar = github_account_bar_visible(repo_open);
     reload.changes.publish_bar.set_visible(show_bar);
-    reload
-        .github_home
-        .cover_sign_in
-        .set_visible(show_bar && !signed_in);
+    paint_cover_sign_in(reload, show_bar && !signed_in);
     if !show_bar {
         if github_account_view_open(reload) {
             set_github_account_open(reload, false);

@@ -1906,7 +1906,15 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("cover_sign_in"));
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
     assert!(HOME.contains("account_page.append(&cover_sign_in)"));
-    assert!(HOME.contains("AccountChrome::SIGN_IN_LABEL"));
+    let cover = HOME.find("let cover_sign_in").expect("cover sign-in");
+    let cover_body = &HOME[cover..cover + 500];
+    assert!(cover_body.contains("file-versions-text"));
+    assert!(cover_body.contains("library-github-pull-push"));
+    assert!(!cover_body.contains("\"pill\""));
+    assert!(FILES.contains("github_cover_sign_in_label"));
+    assert!(FILES.contains("github_cover_sign_in_suggested"));
+    assert!(HOME.contains("let show = repo_open"));
+    assert!(HOME.contains("show && signed_in && repo.is_some()"));
     assert!(!FILES.contains("github_account.set_active"));
     assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));

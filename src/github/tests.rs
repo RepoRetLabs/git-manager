@@ -528,6 +528,20 @@ fn t12_account_chrome_signed_out_and_signed_in() {
         }
     );
     assert_eq!(AccountChrome::SIGN_IN_LABEL, "Sign in with GitHub");
+    assert_eq!(
+        AccountChrome::SIGN_IN_OPTIONAL_LABEL,
+        "Sign in with GitHub (optional)"
+    );
+    assert_eq!(
+        github_cover_sign_in_label(true),
+        AccountChrome::SIGN_IN_LABEL
+    );
+    assert_eq!(
+        github_cover_sign_in_label(false),
+        AccountChrome::SIGN_IN_OPTIONAL_LABEL
+    );
+    assert!(github_cover_sign_in_suggested(true));
+    assert!(!github_cover_sign_in_suggested(false));
     assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
     assert_eq!(AccountChrome::CATALOG_LABEL, "GitHub");
     assert_eq!(

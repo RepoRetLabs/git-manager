@@ -203,7 +203,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .label(github::AccountChrome::SIGN_IN_LABEL)
         .action_name("win.github-sign-in")
         .halign(gtk::Align::Center)
-        .css_classes(["pill", "suggested-action"])
+        .css_classes(["file-versions-text", "library-github-pull-push"])
         .visible(false)
         .build();
     cover_sign_in.update_property(&[gtk::accessible::Property::Label(
@@ -695,8 +695,9 @@ fn persist_github_about(
 pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) {
     bind_github_about(reload);
     let repo = github_home_repo(reload);
-    let local = signed_in && repo.is_none() && reload.opened_repo.borrow().is_some();
-    let show = signed_in && (repo.is_some() || local);
+    let repo_open = reload.opened_repo.borrow().is_some();
+    let local = repo.is_none() && repo_open;
+    let show = repo_open;
     let slug = repo.as_ref().map(github::GithubRepoRef::slug);
     let stale = slug.as_deref() != reload.github_about_repo.borrow().as_deref();
     if !show || stale {
@@ -720,6 +721,21 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         if show {
             hydrate_github_about(reload, repo);
             overlay_pending_open_about(reload);
+            if !reload.github_about_loaded.get() {
+                let description = reload
+                    .opened_repo
+                    .borrow()
+                    .as_ref()
+                    .and_then(|path| crate::worktree::data::load_local_about(path))
+                    .unwrap_or_default();
+                *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
+                    description,
+                    stars: 0,
+                    watching: 0,
+                    forks: 0,
+                });
+                reload.github_about_loaded.set(true);
+            }
         }
     } else if local {
         let description = reload
@@ -736,10 +752,13 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         });
         reload.github_about_loaded.set(true);
     }
-    reload.github_home.about_stats.set_visible(!local);
+    reload
+        .github_home
+        .about_stats
+        .set_visible(signed_in && !local);
     paint_github_repo_kind(reload, show);
     paint_github_about(reload, show);
-    if show && repo.is_some() && github_account_view_open(reload) {
+    if show && signed_in && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
     }
 }

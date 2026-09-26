@@ -64,6 +64,8 @@ pub enum AccountChrome {
 impl AccountChrome {
     /// Menu label when signed out.
     pub const SIGN_IN_LABEL: &'static str = "Sign in with GitHub";
+    /// Account page when the open worktree has no github.com remote.
+    pub const SIGN_IN_OPTIONAL_LABEL: &'static str = "Sign in with GitHub (optional)";
     /// Menu label when signed in.
     pub const SIGN_OUT_LABEL: &'static str = "Sign out";
     /// Primary-menu / catalog button label (replaces “Signed in as …”).
@@ -457,6 +459,22 @@ pub fn github_warmup_label(done: usize, total: usize, elapsed: std::time::Durati
 /// Catalog row subtitle: visibility plus local state (T10). Not the Open/Clone verbs.
 pub const GITHUB_CATALOG_ON_DEVICE: &str = "On device";
 pub const GITHUB_CATALOG_CLOUD_STORED: &str = "Cloud stored";
+
+/// Account-page sign-in label. Linked worktrees keep **Sign in with GitHub**.
+#[must_use]
+pub fn github_cover_sign_in_label(linked: bool) -> &'static str {
+    if linked {
+        AccountChrome::SIGN_IN_LABEL
+    } else {
+        AccountChrome::SIGN_IN_OPTIONAL_LABEL
+    }
+}
+
+/// Accent only when the open worktree is already a GitHub repository.
+#[must_use]
+pub fn github_cover_sign_in_suggested(linked: bool) -> bool {
+    linked
+}
 
 /// Designation for the open worktree. Local when it is not a GitHub repository.
 /// A linked worktree is on this computer, so the place is **On device**.
