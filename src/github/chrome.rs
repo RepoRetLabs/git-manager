@@ -364,7 +364,7 @@ pub fn github_catalog_show_local_row(opened: bool, listed_slug: Option<&str>) ->
 /// Section label above that one local row.
 pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
 /// Subtitle for the open worktree that is not in the GitHub list.
-pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Not on GitHub";
+pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// Tooltip on that action.
@@ -443,6 +443,16 @@ pub fn github_warmup_label(done: usize, total: usize, elapsed: std::time::Durati
 /// Catalog row subtitle: visibility plus local state (T10). Not the Open/Clone verbs.
 pub const GITHUB_CATALOG_ON_DEVICE: &str = "On device";
 pub const GITHUB_CATALOG_CLOUD_STORED: &str = "Cloud stored";
+
+/// Designation for the open worktree. Local when it is not a GitHub repository.
+/// A linked worktree is on this computer, so the place is **On device**.
+#[must_use]
+pub fn github_open_repo_designation(linked: bool, private: bool) -> String {
+    if !linked {
+        return GITHUB_CATALOG_LOCAL_SUBTITLE.to_string();
+    }
+    github_catalog_row_subtitle(private, true)
+}
 
 #[must_use]
 pub fn github_catalog_row_subtitle(private: bool, cloned: bool) -> String {

@@ -156,10 +156,20 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     about_box.set_visible(false);
     about_box.append(&about_editor.root);
     about_box.append(&about_stats);
+    let repo_kind = gtk::Label::builder()
+        .label(github::GITHUB_CATALOG_LOCAL_SUBTITLE)
+        .halign(gtk::Align::Center)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build();
+    repo_kind.update_property(&[gtk::accessible::Property::Label("Repository kind")]);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Fill);
     account_actions.set_valign(gtk::Align::Start);
     account_actions.set_hexpand(true);
+    account_actions.append(&repo_kind);
     account_actions.append(&about_box);
     account_actions.append(&publish_row);
     account_actions.append(&publish_progress);
@@ -319,6 +329,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sync_checked_path: Rc::new(RefCell::new(None)),
         publish_progress,
         about_box,
+        repo_kind,
         about_text,
         about_stats,
         about_edit,
@@ -713,10 +724,35 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         reload.github_about_loaded.set(true);
     }
     reload.github_home.about_stats.set_visible(!local);
+    paint_github_repo_kind(reload, show);
     paint_github_about(reload, show);
     if show && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
     }
+}
+
+fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
+    reload.github_home.repo_kind.set_visible(show);
+    if !show {
+        return;
+    }
+    let linked = github_home_repo(reload).is_some();
+    let private = linked && open_repo_is_private(reload);
+    reload
+        .github_home
+        .repo_kind
+        .set_text(&github::github_open_repo_designation(linked, private));
+}
+
+fn open_repo_is_private(reload: &HistoryReload) -> bool {
+    let Some(repo) = github_home_repo(reload) else {
+        return false;
+    };
+    reload.github_repos.borrow().iter().any(|row| {
+        row.owner.eq_ignore_ascii_case(&repo.owner)
+            && row.name.eq_ignore_ascii_case(&repo.name)
+            && row.private
+    })
 }
 
 fn paint_github_about_text(reload: &HistoryReload, description: &str) {

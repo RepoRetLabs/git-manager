@@ -1497,7 +1497,16 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("label.change-github-missing-repo"));
     assert!(WINDOW.contains("set_valign(gtk::Align::Start)"));
     assert!(WINDOW.contains("Open from GitHub"));
+    assert!(WINDOW.contains("account_actions.append(&repo_kind)"));
     assert!(WINDOW.contains("account_actions.append(&about_box)"));
+    let kind_at = WINDOW
+        .find("account_actions.append(&repo_kind)")
+        .expect("repo kind");
+    let about_after = WINDOW[kind_at..].find("account_actions.append(&about_box)");
+    assert!(
+        about_after.is_some(),
+        "repository designation sits above About"
+    );
     assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
     let about_at = WINDOW
         .find("account_actions.append(&about_box)")

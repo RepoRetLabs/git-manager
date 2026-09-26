@@ -385,6 +385,8 @@ pub(crate) struct GitHubHomePane {
     pub(crate) sync_checked_path: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) publish_progress: gtk::ProgressBar,
     pub(crate) about_box: gtk::Box,
+    /// Local Repository, or Public/Private · On device, above About.
+    pub(crate) repo_kind: gtk::Label,
     pub(crate) about_text: gtk::TextView,
     pub(crate) about_stats: gtk::Box,
     pub(crate) about_edit: gtk::Button,
