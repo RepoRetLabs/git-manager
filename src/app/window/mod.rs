@@ -795,6 +795,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         push_inflight: Rc::new(Cell::new(false)),
         push_pulse: Rc::new(RefCell::new(None)),
         push_determinate: Rc::new(Cell::new(false)),
+        create_push_popup: Rc::new(RefCell::new(None)),
         close_repository: close_repository.clone(),
         save_file: save_file.clone(),
         undo: undo.clone(),

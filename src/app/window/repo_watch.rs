@@ -577,7 +577,7 @@ pub(crate) fn present_push_confirm(
                 if response != "push" {
                     return;
                 }
-                execute_push(&reload, &path, &remotes, &remote_name);
+                execute_push(&reload, &path, &remotes, &remote_name, false);
             }
         ),
     );
@@ -646,6 +646,74 @@ pub(crate) fn present_push_pause(
     dialog.present(Some(&reload.overlay));
 }
 
+fn present_create_push_popup(reload: &HistoryReload) {
+    let bar = gtk::ProgressBar::builder()
+        .hexpand(true)
+        .pulse_step(0.08)
+        .build();
+    bar.update_property(&[gtk::accessible::Property::Label("Upload progress")]);
+    let status = gtk::Label::builder()
+        .label("Pushing…")
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .build();
+    let eta = gtk::Label::builder()
+        .label("Estimating time…")
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .build();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    body.set_margin_top(18);
+    body.set_margin_bottom(18);
+    body.set_margin_start(18);
+    body.set_margin_end(18);
+    body.append(&status);
+    body.append(&bar);
+    body.append(&eta);
+    let dialog = adw::Dialog::builder()
+        .title(github::GITHUB_CATALOG_CREATE_PUSH)
+        .content_width(360)
+        .content_height(140)
+        .follows_content_size(false)
+        .can_close(false)
+        .child(&body)
+        .build();
+    dialog.present(Some(&reload.overlay));
+    *reload.create_push_popup.borrow_mut() = Some(super::session::CreatePushPopup {
+        dialog,
+        bar,
+        status,
+        eta,
+        started: std::time::Instant::now(),
+    });
+}
+
+fn paint_create_push_popup(reload: &HistoryReload, progress: git::PushProgress) {
+    let popup = reload.create_push_popup.borrow();
+    let Some(popup) = popup.as_ref() else {
+        return;
+    };
+    let copy = git::push_progress_copy(progress);
+    popup.status.set_label(&copy);
+    let fraction = git::push_progress_fraction(progress);
+    if progress.total == 0 {
+        popup.bar.pulse();
+        popup.eta.set_label("Estimating time…");
+        return;
+    }
+    popup.bar.set_fraction(fraction);
+    popup
+        .eta
+        .set_label(&git::clone_eta_copy(popup.started.elapsed(), fraction));
+}
+
+fn close_create_push_popup(reload: &HistoryReload) {
+    if let Some(popup) = reload.create_push_popup.borrow_mut().take() {
+        popup.dialog.close();
+    }
+}
+
 fn begin_push_progress(reload: &HistoryReload, text: &str) {
     reload.push_inflight.set(true);
     reload.push_determinate.set(false);
@@ -669,6 +737,9 @@ fn begin_push_progress(reload: &HistoryReload, text: &str) {
                 }
                 if !reload.push_determinate.get() {
                     for_each_transfer_bar(&reload, gtk::ProgressBar::pulse);
+                    if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
+                        popup.bar.pulse();
+                    }
                 }
                 glib::ControlFlow::Continue
             }
@@ -694,6 +765,7 @@ fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
     let copy = git::push_progress_copy(progress);
     if progress.total == 0 {
         for_each_transfer_bar(reload, |bar| bar.set_text(Some(&copy)));
+        paint_create_push_popup(reload, progress);
         return;
     }
     reload.push_determinate.set(true);
@@ -702,10 +774,12 @@ fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
         bar.set_fraction(fraction);
         bar.set_text(Some(&copy));
     });
+    paint_create_push_popup(reload, progress);
 }
 
 fn finish_push_progress(reload: &HistoryReload) {
     stop_push_pulse(reload);
+    close_create_push_popup(reload);
     reload.push_inflight.set(false);
     reload.push_determinate.set(false);
     for_each_transfer_bar(reload, |bar| {
@@ -721,12 +795,16 @@ pub(crate) fn execute_push(
     path: &std::path::Path,
     remotes: &[git::RemoteInfo],
     remote_name: &str,
+    popup: bool,
 ) {
     if reload.push_inflight.get() {
         reload
             .overlay
             .add_toast(adw::Toast::new("A push is already in progress."));
         return;
+    }
+    if popup {
+        present_create_push_popup(reload);
     }
     let url = remotes
         .iter()

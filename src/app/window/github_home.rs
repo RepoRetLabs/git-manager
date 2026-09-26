@@ -3000,7 +3000,7 @@ pub(crate) fn do_github_create(
                 let remote_name = git::default_remote_name(&remotes)
                     .unwrap_or("origin")
                     .to_string();
-                execute_push(reload, &path, &remotes, &remote_name);
+                execute_push(reload, &path, &remotes, &remote_name, true);
             }
             Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Created {} on GitHub, but remotes could not be listed: {err}",

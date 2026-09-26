@@ -1687,6 +1687,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));
+    assert!(WINDOW.contains("fn present_create_push_popup"));
+    assert!(WINDOW.contains("can_close(false)"));
+    assert!(WINDOW.contains("clone_eta_copy(popup.started.elapsed(), fraction)"));
+    assert!(WINDOW.contains("execute_push(reload, &path, &remotes, &remote_name, true)"));
     assert!(WINDOW.contains("push_current_branch_with_progress"));
     assert!(WINDOW.contains("std::thread::spawn"));
     let restore = WINDOW

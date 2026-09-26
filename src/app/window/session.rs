@@ -331,6 +331,8 @@ pub(crate) struct HistoryReload {
     pub(crate) push_inflight: Rc<Cell<bool>>,
     pub(crate) push_pulse: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) push_determinate: Rc<Cell<bool>>,
+    /// Create & Push upload popup. Absent for an ordinary push.
+    pub(crate) create_push_popup: Rc<RefCell<Option<CreatePushPopup>>>,
     pub(crate) close_repository: gio::SimpleAction,
     pub(crate) save_file: gio::SimpleAction,
     pub(crate) undo: gio::SimpleAction,
@@ -339,6 +341,15 @@ pub(crate) struct HistoryReload {
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
+}
+
+/// Simple Create & Push upload popup.
+pub(crate) struct CreatePushPopup {
+    pub(crate) dialog: adw::Dialog,
+    pub(crate) bar: gtk::ProgressBar,
+    pub(crate) status: gtk::Label,
+    pub(crate) eta: gtk::Label,
+    pub(crate) started: Instant,
 }
 
 /// Ctrl+Shift+O catalog marketplace preview (About + Open/Pull/Clone).
