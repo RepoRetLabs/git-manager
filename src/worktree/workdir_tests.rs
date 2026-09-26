@@ -1187,9 +1187,9 @@ fn t3_tabs_row_is_switcher_only() {
     assert!(body.contains("files_page.append(&tree_actions)"));
     assert!(body.contains("changes_page.append(&composer)"));
     assert!(!body.contains("commits_page.append(&composer)"));
-    assert!(body.contains("github_body.append(&undo_bar)"));
+    assert!(body.contains("commits_page.append(&undo_bar)"));
     assert!(body.contains("commits_page.append(&github_cover_stack)"));
-    assert!(!body.contains("commits_page.append(&undo_bar)"));
+    assert!(!body.contains("github_body.append(&undo_bar)"));
     assert!(body.contains("tabs.append(&tab_history)"));
     assert!(body.contains("tabs.set_homogeneous(true)"));
     assert!(body.contains("workdir::TAB_FILES"));

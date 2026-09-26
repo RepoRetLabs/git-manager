@@ -1542,8 +1542,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("account_scroll"));
     assert!(!WINDOW.contains("about_box.set_width_request(280)"));
     assert!(WINDOW.contains("github_cover_stack"));
-    assert!(WINDOW.contains("github_body.append(&undo_bar)"));
-    assert!(!WINDOW.contains("commits_page.append(&undo_bar)"));
+    assert!(WINDOW.contains("commits_page.append(&undo_bar)"));
+    assert!(!WINDOW.contains("github_body.append(&undo_bar)"));
     assert!(WINDOW.contains(".add_named(&github_home.account_scroll"));
     assert!(WINDOW.contains("github_stat_column(\"Stars\")"));
     assert!(WINDOW.contains("github_stat_column(\"Watching\")"));
