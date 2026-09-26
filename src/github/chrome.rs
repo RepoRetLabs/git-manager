@@ -394,6 +394,8 @@ pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Local Repository";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
+/// Repository Management arms this label on the catalog **Pull / Push** button.
+pub const GITHUB_CATALOG_CONFIRM_PUSH: &str = "Confirm Push";
 /// Tooltip on that action.
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 

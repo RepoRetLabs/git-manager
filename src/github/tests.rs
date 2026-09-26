@@ -1449,6 +1449,7 @@ fn t10c_catalog_opens_on_listed_worktree() {
         github_open_repo_designation(true, true),
         "Private · On device"
     );
+    assert_eq!(GITHUB_CATALOG_CONFIRM_PUSH, "Confirm Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH, "Create & Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH_TIP, "Create & Push to GitHub");
     assert!(github_clean_account_visible(true));

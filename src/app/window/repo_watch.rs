@@ -390,21 +390,10 @@ fn confirm_push_existing(
             }
         }
         git::PushAction::ConfirmPush => {
-            let branch = if catalog_slug.is_some() {
-                git::load_status(path)
-                    .ok()
-                    .and_then(|status| status.branch)
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or_else(|| "HEAD".to_string())
-            } else {
-                reload
-                    .selected_branch
-                    .borrow()
-                    .clone()
-                    .filter(|name| name != VIEW_ALL_LABEL)
-                    .unwrap_or_else(|| "HEAD".to_string())
-            };
-            present_push_confirm(reload, path, remotes, &remote_name, &branch);
+            execute_push(reload, path, remotes, &remote_name, false);
+            if catalog_slug.is_some() {
+                refresh_catalog_pull_push_button(reload, path);
+            }
         }
         git::PushAction::PauseForPull => {
             let status = git::load_status(path).ok();
@@ -594,6 +583,7 @@ fn apply_github_sync_pull(
     refresh_catalog_pull_push_button(reload, path);
 }
 
+#[allow(dead_code)]
 pub(crate) fn present_push_confirm(
     reload: &HistoryReload,
     path: &std::path::Path,

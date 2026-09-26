@@ -1556,7 +1556,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("github_tab_push(&reload)"));
     let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
-    let tab_push_body = &WINDOW[tab_push..tab_push + 900];
+    let tab_push_body = &WINDOW[tab_push..tab_push + 1600];
     let open_catalog = tab_push_body
         .find("present_github_catalog(reload)")
         .expect("open catalog");

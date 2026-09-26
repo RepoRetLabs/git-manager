@@ -1644,6 +1644,12 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(pull_push_body.contains("run_github_catalog_pull"));
     assert!(pull_push_body.contains("confirm_catalog_row_push"));
     assert!(
+        PICKER.contains("arm_catalog_push_confirm"),
+        "Repository Management Push confirms on the Pull / Push button"
+    );
+    assert!(PICKER.contains("GITHUB_CATALOG_CONFIRM_PUSH"));
+    assert!(PICKER.contains("pane.open.remove_css_class(\"suggested-action\")"));
+    assert!(
         !pull_push_body.contains("confirm_push("),
         "catalog Pull / Push must not use the open-repo Push entry"
     );
@@ -2027,8 +2033,12 @@ fn github_sync_account_primary_t11_t14() {
         .expect("conflicts after push existing");
     let push_body = &WATCH[push..push + push_end];
     assert!(
-        push_body.contains("present_push_confirm"),
-        "Push need still confirms: {push_body}"
+        push_body.contains("execute_push"),
+        "a push with no conflict runs without a confirm dialog: {push_body}"
+    );
+    assert!(
+        !push_body.contains("present_push_confirm"),
+        "a push with no conflict must not open the confirm dialog: {push_body}"
     );
     assert!(
         push_body.contains("present_github_catalog_pull_conflicts"),

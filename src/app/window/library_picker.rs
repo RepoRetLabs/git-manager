@@ -630,10 +630,25 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         return;
     };
     let key = slug.to_ascii_lowercase();
-    if !reload.github_catalog_locals.borrow().contains_key(&key) {
+    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
+        return;
+    };
+    let Ok(class) = classify_catalog_pull_push(reload, &path) else {
+        return;
+    };
+    if matches!(class.need, github::GithubSyncNeed::Push { .. }) {
+        arm_catalog_push_confirm(reload, &slug, &path);
         return;
     }
     activate_github_catalog_pull_push(reload, &slug);
+}
+
+fn arm_catalog_push_confirm(reload: &HistoryReload, slug: &str, path: &Path) {
+    *reload.github_catalog_confirm_slug.borrow_mut() = Some(slug.to_string());
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    paint_catalog_pull_push_label(reload, &pane, path);
 }
 
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
@@ -892,6 +907,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_pane.borrow_mut().take();
             reload.github_catalog_dialog.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
+            reload.github_catalog_confirm_slug.borrow_mut().take();
             reload.github_catalog_about_edit_key.borrow_mut().take();
             let gen = reload.github_catalog_update_gen.get().saturating_add(1);
             reload.github_catalog_update_gen.set(gen);
@@ -1917,9 +1933,11 @@ pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
 }
 
 pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
+    reload.github_catalog_confirm_slug.borrow_mut().take();
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
+    pane.open.add_css_class("suggested-action");
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
     };
@@ -1967,6 +1985,8 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.stats.set_visible(true);
     pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
+        reload.github_catalog_confirm_slug.borrow_mut().take();
+        pane.open.add_css_class("suggested-action");
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
         pane.logo
             .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
@@ -1990,6 +2010,15 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.logo.set_icon_name(Some("github-symbolic"));
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
+    let same_confirm = reload
+        .github_catalog_confirm_slug
+        .borrow()
+        .as_deref()
+        .is_some_and(|armed| armed.eq_ignore_ascii_case(slug));
+    if !same_confirm {
+        reload.github_catalog_confirm_slug.borrow_mut().take();
+        pane.open.add_css_class("suggested-action");
+    }
     *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
     let key = slug.to_ascii_lowercase();
     let local = reload.github_catalog_locals.borrow().get(&key).cloned();
@@ -2277,6 +2306,9 @@ fn set_github_catalog_primary(
     pane.open.set_sensitive(can_click);
     pane.open
         .set_visible(primary != github::GithubCatalogPrimary::Clone);
+    if reload.github_catalog_confirm_slug.borrow().is_some() {
+        pane.open.remove_css_class("suggested-action");
+    }
 }
 
 struct CatalogPullPushClass {
@@ -2385,11 +2417,33 @@ fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPan
     let suggested = github_sync_primary_suggested(class.need);
     let can_click = suggested && !checking && !reload.push_inflight.get();
     pane.pull_push.set_sensitive(can_click);
-    if suggested && !checking {
+    let confirming = catalog_push_confirm_matches(reload, path);
+    if confirming {
+        let label = github::GITHUB_CATALOG_CONFIRM_PUSH;
+        pane.pull_push.set_label(label);
+        pane.pull_push
+            .update_property(&[gtk::accessible::Property::Label(label)]);
         pane.pull_push.add_css_class("suggested-action");
+        pane.pull_push.set_sensitive(true);
+        pane.open.remove_css_class("suggested-action");
+    } else if suggested && !checking {
+        pane.pull_push.add_css_class("suggested-action");
+        pane.open.add_css_class("suggested-action");
     } else {
         pane.pull_push.remove_css_class("suggested-action");
+        pane.open.add_css_class("suggested-action");
     }
+}
+
+fn catalog_push_confirm_matches(reload: &HistoryReload, path: &Path) -> bool {
+    let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone() else {
+        return false;
+    };
+    reload
+        .github_catalog_locals
+        .borrow()
+        .get(&slug.to_ascii_lowercase())
+        .is_some_and(|local| local == path)
 }
 
 fn paint_catalog_pull_push_if_open(reload: &HistoryReload, path: &Path) {
@@ -2530,6 +2584,14 @@ fn note_catalog_sync_pulled(reload: &HistoryReload, path: &Path) {
 }
 
 fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
+    let armed = reload
+        .github_catalog_confirm_slug
+        .borrow()
+        .as_deref()
+        .is_some_and(|armed| armed.eq_ignore_ascii_case(slug));
+    if armed {
+        reload.github_catalog_confirm_slug.borrow_mut().take();
+    }
     let key = slug.to_ascii_lowercase();
     let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
         return;
