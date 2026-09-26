@@ -905,7 +905,10 @@ pub(crate) struct GithubAboutEditor {
 /// About block shared by the GitHub tab and GitHub repositories.
 ///
 /// The text view is the scrolled frame's only child so it wraps, scrolls,
-/// and takes keystrokes. Edit flips `editable` on that same view.
+/// and takes keystrokes. The frame starts non-focusable so it does not take
+/// the catalog list's keys. A non-focusable scrolled window also refuses
+/// focus for its child, so Edit marks the frame focusable before the text
+/// view grabs focus. Save clears both.
 pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let heading = gtk::Label::builder()
         .label("About")
@@ -1010,9 +1013,17 @@ pub(crate) fn about_readout_draft(view: &gtk::TextView) -> String {
     }
 }
 
+fn about_edit_frame(view: &gtk::TextView) -> Option<gtk::ScrolledWindow> {
+    view.parent()
+        .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
+}
+
 pub(crate) fn github_about_show_read(view: &gtk::TextView, button: &gtk::Button) {
     view.set_editable(false);
     view.set_cursor_visible(false);
+    if let Some(frame) = about_edit_frame(view) {
+        frame.set_can_focus(false);
+    }
     button.set_icon_name("document-edit-symbolic");
     button.set_tooltip_text(Some("Edit About"));
     button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
@@ -1022,9 +1033,13 @@ pub(crate) fn github_about_show_edit(view: &gtk::TextView, button: &gtk::Button,
     view.remove_css_class("dim-label");
     view.buffer().set_text(text);
     let buffer = view.buffer();
-    buffer.place_cursor(&buffer.end_iter());
+    let end = buffer.end_iter();
+    buffer.place_cursor(&end);
     view.set_editable(true);
     view.set_cursor_visible(true);
+    if let Some(frame) = about_edit_frame(view) {
+        frame.set_can_focus(true);
+    }
     button.set_icon_name("document-save-symbolic");
     button.set_tooltip_text(Some("Save About"));
     button.update_property(&[gtk::accessible::Property::Label("Save About")]);
@@ -1032,6 +1047,9 @@ pub(crate) fn github_about_show_edit(view: &gtk::TextView, button: &gtk::Button,
     let view = view.clone();
     glib::idle_add_local_once(move || {
         if view.is_editable() {
+            if let Some(frame) = about_edit_frame(&view) {
+                frame.set_can_focus(true);
+            }
             view.grab_focus();
         }
     });

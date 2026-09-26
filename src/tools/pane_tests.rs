@@ -1511,6 +1511,19 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("set_editable(true)"));
     assert!(WINDOW.contains("set_editable(false)"));
     assert!(WINDOW.contains(".child(&view)"));
+    let show_edit = WINDOW.find("fn github_about_show_edit").expect("show edit");
+    let show_edit_body = &WINDOW[show_edit..show_edit + 900];
+    let frame_focus = show_edit_body
+        .find("frame.set_can_focus(true)")
+        .expect("frame must focus before the text view");
+    let grab = show_edit_body
+        .find("view.grab_focus()")
+        .expect("grab focus");
+    assert!(
+        frame_focus < grab,
+        "a non-focusable scrolled window blocks the About text view"
+    );
+    assert!(WINDOW.contains("frame.set_can_focus(false)"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));
