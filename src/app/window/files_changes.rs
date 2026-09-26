@@ -1678,16 +1678,18 @@ pub(crate) fn sync_github_publish_bar(
         } else {
             github_tab_primary_copy(need, ahead, behind, synced)
         };
-        reload.github_home.publish_push.set_label(&push);
-        reload
-            .github_home
-            .publish_push
-            .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
+        if !reload.push_inflight.get() {
+            reload.github_home.publish_push.set_label(&push);
+            reload
+                .github_home
+                .publish_push
+                .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
+        }
         let suggested = github_sync_primary_suggested(need);
         let can_click =
             github_tab_primary_can_click(need, synced, checking, reload.push_inflight.get());
         reload.github_home.publish_push.set_sensitive(can_click);
-        if suggested && !checking {
+        if suggested && !checking && !reload.push_inflight.get() {
             reload
                 .github_home
                 .publish_push

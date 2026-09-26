@@ -2570,6 +2570,20 @@ fn push_progress_fraction_and_copy() {
         }),
         "Pushing 2/5"
     );
+    assert_eq!(
+        push_progress_button_copy(PushProgress {
+            current: 0,
+            total: 0
+        }),
+        "Pushing…"
+    );
+    assert_eq!(
+        push_progress_button_copy(PushProgress {
+            current: 1,
+            total: 10
+        }),
+        "1 / 10"
+    );
 }
 
 #[test]

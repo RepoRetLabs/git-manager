@@ -520,7 +520,7 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
     let path = path.to_path_buf();
     let (tx, rx) = std::sync::mpsc::channel();
-    begin_push_progress(reload, "Pulling…");
+    begin_push_progress(reload, "Pulling…", false);
     std::thread::spawn(move || {
         let result = git::fetch_and_pull_upstream(&path, &name, auth.as_ref())
             .map_err(|err| err.to_string());
@@ -788,17 +788,25 @@ pub(crate) fn close_create_push_popup(reload: &HistoryReload) {
     }
 }
 
-fn begin_push_progress(reload: &HistoryReload, text: &str) {
+fn begin_push_progress(reload: &HistoryReload, text: &str, on_button: bool) {
     reload.push_inflight.set(true);
     reload.push_determinate.set(false);
     reload.push.set_enabled(false);
     reload.github_home.publish_push.set_sensitive(false);
-    for_each_transfer_bar(reload, |bar| {
-        bar.set_fraction(0.0);
-        bar.set_text(Some(text));
-        bar.set_visible(true);
-        bar.pulse();
-    });
+    if on_button {
+        paint_push_button_copy(reload, text);
+        for_each_transfer_bar(reload, |bar| {
+            bar.set_visible(false);
+            bar.set_fraction(0.0);
+        });
+    } else {
+        for_each_transfer_bar(reload, |bar| {
+            bar.set_fraction(0.0);
+            bar.set_text(Some(text));
+            bar.set_visible(true);
+            bar.pulse();
+        });
+    }
     stop_push_pulse(reload);
     let pulse = glib::timeout_add_local(
         std::time::Duration::from_millis(100),
@@ -810,7 +818,11 @@ fn begin_push_progress(reload: &HistoryReload, text: &str) {
                     return glib::ControlFlow::Break;
                 }
                 if !reload.push_determinate.get() {
-                    for_each_transfer_bar(&reload, gtk::ProgressBar::pulse);
+                    for_each_transfer_bar(&reload, |bar| {
+                        if bar.is_visible() {
+                            bar.pulse();
+                        }
+                    });
                     if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
                         popup.bar.pulse();
                     }
@@ -820,6 +832,56 @@ fn begin_push_progress(reload: &HistoryReload, text: &str) {
         ),
     );
     *reload.push_pulse.borrow_mut() = Some(pulse);
+}
+
+/// Count on the inactive Push button. The separate bar stays hidden.
+fn paint_push_button_copy(reload: &HistoryReload, text: &str) {
+    let button = &reload.github_home.publish_push;
+    button.set_label(text);
+    button.set_sensitive(false);
+    button.remove_css_class("suggested-action");
+    button.update_property(&[gtk::accessible::Property::Label(text)]);
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if !pane.pull_push.is_visible() {
+        return;
+    }
+    pane.pull_push.set_label(text);
+    pane.pull_push.set_sensitive(false);
+    pane.pull_push.remove_css_class("suggested-action");
+    pane.pull_push
+        .update_property(&[gtk::accessible::Property::Label(text)]);
+}
+
+fn restore_catalog_push_button(reload: &HistoryReload) {
+    let showing_count = reload
+        .github_catalog_pane
+        .borrow()
+        .as_ref()
+        .is_some_and(|pane| {
+            let label = pane.pull_push.label().unwrap_or_default();
+            label.as_str() == "Pushing…" || label.contains(" / ")
+        });
+    if !showing_count {
+        return;
+    }
+    let path = reload
+        .github_catalog_selected
+        .borrow()
+        .as_ref()
+        .and_then(|slug| {
+            reload
+                .github_catalog_locals
+                .borrow()
+                .get(&slug.to_ascii_lowercase())
+                .cloned()
+        })
+        .or_else(|| reload.opened_repo.borrow().clone());
+    let Some(path) = path else {
+        return;
+    };
+    refresh_catalog_pull_push_button(reload, &path);
 }
 
 fn stop_push_pulse(reload: &HistoryReload) {
@@ -836,18 +898,12 @@ fn for_each_transfer_bar(reload: &HistoryReload, mut paint: impl FnMut(&gtk::Pro
 }
 
 fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
-    let copy = git::push_progress_copy(progress);
+    paint_push_button_copy(reload, &git::push_progress_button_copy(progress));
     if progress.total == 0 {
-        for_each_transfer_bar(reload, |bar| bar.set_text(Some(&copy)));
         paint_create_push_popup(reload, progress);
         return;
     }
     reload.push_determinate.set(true);
-    let fraction = git::push_progress_fraction(progress);
-    for_each_transfer_bar(reload, |bar| {
-        bar.set_fraction(fraction);
-        bar.set_text(Some(&copy));
-    });
     paint_create_push_popup(reload, progress);
 }
 
@@ -862,6 +918,7 @@ fn finish_push_progress(reload: &HistoryReload) {
     });
     reload.push.set_enabled(true);
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+    restore_catalog_push_button(reload);
 }
 
 pub(crate) fn execute_push(
@@ -912,7 +969,7 @@ pub(crate) fn execute_push(
     let path = path.to_path_buf();
     let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    begin_push_progress(reload, "Pushing…");
+    begin_push_progress(reload, "Pushing…", true);
     std::thread::spawn(move || {
         let result = git::push_current_branch_with_progress(
             &path,

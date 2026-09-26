@@ -352,6 +352,16 @@ pub fn push_progress_copy(progress: PushProgress) -> String {
     }
 }
 
+/// Short count for the inactive Push button. Unknown size stays **Pushing…**.
+#[must_use]
+pub fn push_progress_button_copy(progress: PushProgress) -> String {
+    if progress.total == 0 {
+        "Pushing…".to_string()
+    } else {
+        format!("{} / {}", progress.current, progress.total)
+    }
+}
+
 /// Push the current local branch to its upstream, else `{default}/{branch}`.
 /// No force. Refuses detached HEAD and missing remotes.
 /// `https_auth` is optional GitHub HTTPS OAuth; SSH remotes ignore it.

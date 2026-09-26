@@ -1693,6 +1693,9 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));
+    assert!(WINDOW.contains("fn paint_push_button_copy"));
+    assert!(WINDOW.contains("begin_push_progress(reload, \"Pushing…\", true)"));
+    assert!(WINDOW.contains("push_progress_button_copy"));
     assert!(WINDOW.contains("github_refresh_missing_repo_is_allowed(reason)"));
     assert!(WINDOW.contains("fn note_github_deleted_remotes"));
     assert!(WINDOW.contains("fn apply_github_deleted_remotes"));

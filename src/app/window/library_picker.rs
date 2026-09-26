@@ -2475,6 +2475,11 @@ fn classify_catalog_pull_push(
 }
 
 fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPane, path: &Path) {
+    if reload.push_inflight.get() {
+        pane.pull_push.set_sensitive(false);
+        pane.pull_push.remove_css_class("suggested-action");
+        return;
+    }
     let signed_in = !settings::load_github_login(reload.settings.as_ref())
         .trim()
         .is_empty();
