@@ -2077,6 +2077,20 @@ fn t12c_bad_github_credentials_are_not_a_missing_repo() {
         "could not resolve host"
     ));
     assert!(!github_fetch_error_is_missing_repo("authentication failed"));
+    assert!(github_git_error_is_connection_lost(
+        "failed to connect to github.com: connection timed out"
+    ));
+    assert!(github_git_error_is_connection_lost(
+        "the remote end hung up unexpectedly"
+    ));
+    assert!(!github_git_error_is_connection_lost("Bad credentials"));
+    assert!(!github_git_error_is_connection_lost(
+        "remote repository not found"
+    ));
+    assert!(github_git_error_is_cancelled("push cancelled"));
+    assert!(!github_git_error_is_cancelled(
+        "failed to connect to github.com"
+    ));
 }
 
 #[test]

@@ -2510,7 +2510,7 @@ fn file_url_push_updates_other_repo() {
     drop(src_repo);
     let (tx, rx) = std::sync::mpsc::channel();
     let (remote, dst) =
-        push_current_branch_with_progress(src.path(), None, Some(&tx)).expect("push");
+        push_current_branch_with_progress(src.path(), None, Some(&tx), None).expect("push");
     drop(rx);
     assert_eq!(remote, "origin");
     assert_eq!(dst, "refs/heads/main");

@@ -2979,6 +2979,243 @@ pub(crate) fn present_github_create(
     }
 }
 
+enum GithubCreateJob {
+    Created(github::GithubRemoteRepo),
+    NameTaken,
+    SessionInvalid,
+    Forbidden,
+    Cancelled,
+    ConnectionLost,
+    Failed(String),
+}
+
+fn create_job_from_error(err: github::GitHubError) -> GithubCreateJob {
+    match err {
+        github::GitHubError::SessionInvalid => GithubCreateJob::SessionInvalid,
+        github::GitHubError::HttpStatus(403) => GithubCreateJob::Forbidden,
+        other => {
+            let text = other.to_string();
+            if github::github_git_error_is_connection_lost(&text) {
+                GithubCreateJob::ConnectionLost
+            } else {
+                GithubCreateJob::Failed(text)
+            }
+        }
+    }
+}
+
+fn reenable_catalog_create_push(reload: &HistoryReload) {
+    if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+        pane.create_push.set_sensitive(true);
+    }
+}
+
+/// Network create for Create & Push. The progress window opens before any request.
+fn launch_github_create_and_push(
+    reload: &HistoryReload,
+    name: String,
+    private: bool,
+    description: Option<String>,
+    keep_origin: bool,
+    add_origin: bool,
+    make_folder: bool,
+    login: String,
+    access_token: String,
+    client_id: String,
+) {
+    present_create_push_popup(reload);
+    set_create_push_step(reload, "Checking repository name…");
+    if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+        pane.create_push.set_sensitive(false);
+    }
+    let cancel = reload
+        .create_push_popup
+        .borrow()
+        .as_ref()
+        .map(|popup| std::sync::Arc::clone(&popup.cancel))
+        .unwrap_or_else(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let (step_tx, step_rx) = mpsc::channel::<&'static str>();
+    let (done_tx, done_rx) = mpsc::channel();
+    let worker_name = name.clone();
+    std::thread::spawn(move || {
+        let cancelled = || cancel.load(std::sync::atomic::Ordering::SeqCst);
+        if cancelled() {
+            let _ = done_tx.send(GithubCreateJob::Cancelled);
+            return;
+        }
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let login = login.trim();
+        if !login.is_empty()
+            && github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm)
+        {
+            let repo = github::GithubRepoRef {
+                owner: login.to_string(),
+                name: worker_name.clone(),
+            };
+            match client.repo_name_exists(&transport, &access_token, &repo) {
+                Ok(true) => {
+                    let _ = done_tx.send(GithubCreateJob::NameTaken);
+                    return;
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    let _ = done_tx.send(create_job_from_error(err));
+                    return;
+                }
+            }
+        }
+        if cancelled() {
+            let _ = done_tx.send(GithubCreateJob::Cancelled);
+            return;
+        }
+        let _ = step_tx.send("Creating repository…");
+        let created = match client.create_user_repo(
+            &transport,
+            &access_token,
+            &worker_name,
+            private,
+            description.as_deref(),
+        ) {
+            Ok(repo) => repo,
+            Err(err) => {
+                let _ = done_tx.send(create_job_from_error(err));
+                return;
+            }
+        };
+        if cancelled() {
+            let _ = done_tx.send(GithubCreateJob::Created(created));
+            return;
+        }
+        let _ = done_tx.send(GithubCreateJob::Created(created));
+    });
+    let step_rx = RefCell::new(step_rx);
+    let done_rx = RefCell::new(done_rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            name,
+            move || {
+                while let Ok(step) = step_rx.borrow_mut().try_recv() {
+                    set_create_push_step(&reload, step);
+                }
+                if let Some(popup) = reload.create_push_popup.borrow().as_ref() {
+                    if !reload.push_determinate.get() {
+                        popup.bar.pulse();
+                    }
+                }
+                match done_rx.borrow_mut().try_recv() {
+                    Ok(job) => {
+                        let cancelled =
+                            reload
+                                .create_push_popup
+                                .borrow()
+                                .as_ref()
+                                .is_some_and(|popup| {
+                                    popup.cancel.load(std::sync::atomic::Ordering::SeqCst)
+                                });
+                        apply_github_create_job(
+                            &reload,
+                            job,
+                            &name,
+                            keep_origin,
+                            add_origin,
+                            make_folder,
+                            cancelled,
+                        );
+                        glib::ControlFlow::Break
+                    }
+                    Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        close_create_push_popup(&reload);
+                        reenable_catalog_create_push(&reload);
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "The connection was lost. The repository was not created.",
+                        ));
+                        glib::ControlFlow::Break
+                    }
+                }
+            }
+        ),
+    );
+}
+
+fn apply_github_create_job(
+    reload: &HistoryReload,
+    job: GithubCreateJob,
+    name: &str,
+    keep_origin: bool,
+    add_origin: bool,
+    make_folder: bool,
+    cancelled: bool,
+) {
+    if cancelled {
+        close_create_push_popup(reload);
+        reenable_catalog_create_push(reload);
+        if let GithubCreateJob::Created(created) = job {
+            reload.overlay.add_toast(adw::Toast::new(&format!(
+                "Cancelled. {} was created on GitHub. The upload did not start.",
+                created.slug()
+            )));
+        } else {
+            reload.overlay.add_toast(adw::Toast::new("Cancelled."));
+        }
+        return;
+    }
+    let login = settings::load_github_login(reload.settings.as_ref());
+    match job {
+        GithubCreateJob::Created(created) => {
+            set_create_push_step(reload, "Preparing upload…");
+            finish_created_github_repo(reload, created, true, keep_origin, add_origin, make_folder);
+        }
+        GithubCreateJob::Cancelled => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            reload.overlay.add_toast(adw::Toast::new("Cancelled."));
+        }
+        GithubCreateJob::NameTaken => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            remember_taken_github_name(reload, login.trim(), name);
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&github::github_publish_name_taken_copy(
+                    name,
+                )));
+        }
+        GithubCreateJob::SessionInvalid => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            present_github_session_invalid(
+                reload,
+                github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+            );
+        }
+        GithubCreateJob::Forbidden => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            reload.overlay.add_toast(adw::Toast::new(
+                "GitHub needs Repository Administration (write). Update the App, then Sign out and Sign in.",
+            ));
+        }
+        GithubCreateJob::ConnectionLost => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            reload.overlay.add_toast(adw::Toast::new(
+                "The connection was lost. The repository was not created.",
+            ));
+        }
+        GithubCreateJob::Failed(text) => {
+            close_create_push_popup(reload);
+            reenable_catalog_create_push(reload);
+            reload.overlay.add_toast(adw::Toast::new(&text));
+        }
+    }
+}
+
 /// Create the GitHub repository from the GitHub Center local form and push.
 pub(crate) fn submit_catalog_create_and_push(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
@@ -3058,6 +3295,21 @@ pub(crate) fn do_github_create(
             )));
         return;
     }
+    if push {
+        launch_github_create_and_push(
+            reload,
+            name.to_string(),
+            private,
+            description.map(str::to_string),
+            keep_origin,
+            add_origin,
+            make_folder,
+            login,
+            tokens.access_token,
+            github::effective_client_id(reload.settings.as_ref()),
+        );
+        return;
+    }
     if !login.trim().is_empty()
         && github::github_check_repo_name_is_allowed(github::GithubNetworkReason::UserConfirm)
     {
@@ -3112,9 +3364,23 @@ pub(crate) fn do_github_create(
             return;
         }
     };
+    finish_created_github_repo(reload, created, push, keep_origin, add_origin, make_folder);
+}
+
+fn finish_created_github_repo(
+    reload: &HistoryReload,
+    created: github::GithubRemoteRepo,
+    push: bool,
+    keep_origin: bool,
+    add_origin: bool,
+    make_folder: bool,
+) {
     let url = match github::github_origin_url(&created) {
         Ok(url) => url,
         Err(err) => {
+            if push {
+                close_create_push_popup(reload);
+            }
             reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             return;
         }
@@ -3140,6 +3406,9 @@ pub(crate) fn do_github_create(
                     }
                 }
                 Err(err) => {
+                    if push {
+                        close_create_push_popup(reload);
+                    }
                     reload.overlay.add_toast(adw::Toast::new(&format!(
                         "Created {} on GitHub, but origin was not set: {err}",
                         created.slug()
@@ -3151,6 +3420,7 @@ pub(crate) fn do_github_create(
     }
     if push && after.push && after.skip_diagnostic_fetch {
         let Some(path) = reload.opened_repo.borrow().clone() else {
+            close_create_push_popup(reload);
             reload.overlay.add_toast(adw::Toast::new(&format!(
                 "Created {} on GitHub. Open a repository to push.",
                 created.slug()
@@ -3164,10 +3434,13 @@ pub(crate) fn do_github_create(
                     .to_string();
                 execute_push(reload, &path, &remotes, &remote_name, true);
             }
-            Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-                "Created {} on GitHub, but remotes could not be listed: {err}",
-                created.slug()
-            ))),
+            Err(err) => {
+                close_create_push_popup(reload);
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Created {} on GitHub, but remotes could not be listed: {err}",
+                    created.slug()
+                )));
+            }
         }
         return;
     }

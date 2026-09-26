@@ -151,12 +151,24 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
 }
 
 fn report_github_transport_error(reload: &HistoryReload, url: &str, err: &str, verb: &str) {
+    if github::github_git_error_is_cancelled(err) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Upload cancelled."));
+        return;
+    }
     let github_https = url.trim().starts_with("https://github.com/");
     if github_https && github::github_git_error_is_bad_credentials(err) {
         super::github_auth::present_github_session_invalid(
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         );
+        return;
+    }
+    if github_https && github::github_git_error_is_connection_lost(err) {
+        reload.overlay.add_toast(adw::Toast::new(
+            "The connection was lost. The upload did not finish.",
+        ));
         return;
     }
     reload
@@ -681,14 +693,14 @@ pub(crate) fn present_push_pause(
     dialog.present(Some(&reload.overlay));
 }
 
-fn present_create_push_popup(reload: &HistoryReload) {
+pub(crate) fn present_create_push_popup(reload: &HistoryReload) {
     let bar = gtk::ProgressBar::builder()
         .hexpand(true)
         .pulse_step(0.08)
         .build();
     bar.update_property(&[gtk::accessible::Property::Label("Upload progress")]);
     let status = gtk::Label::builder()
-        .label("Pushing…")
+        .label("Checking repository name…")
         .halign(gtk::Align::Start)
         .xalign(0.0)
         .build();
@@ -698,6 +710,13 @@ fn present_create_push_popup(reload: &HistoryReload) {
         .xalign(0.0)
         .css_classes(["dim-label"])
         .build();
+    let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cancel = gtk::Button::builder()
+        .label("Cancel")
+        .halign(gtk::Align::Center)
+        .css_classes(["file-versions-text"])
+        .build();
+    cancel.update_property(&[gtk::accessible::Property::Label("Cancel")]);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
@@ -708,16 +727,30 @@ fn present_create_push_popup(reload: &HistoryReload) {
     body.append(&status);
     body.append(&bar);
     body.append(&eta);
-    // Previous window was 360×131 (47px header + 84px body). This is 1.5× wide
-    // and 1.25× tall, fixed. The body stays vertically centered in that area.
+    body.append(&cancel);
+    // Fixed content area. Wider than the first progress window, tall enough
+    // for the step line, bar, estimate, and Cancel. The body stays centered.
     let dialog = adw::Dialog::builder()
         .title(github::GITHUB_CATALOG_CREATE_PUSH)
         .content_width(540)
-        .content_height(117)
+        .content_height(160)
         .follows_content_size(false)
-        .can_close(false)
+        .can_close(true)
         .child(&body)
         .build();
+    let flag = std::sync::Arc::clone(&cancel_flag);
+    cancel.connect_clicked(clone!(
+        #[strong]
+        dialog,
+        move |_| {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            dialog.force_close();
+        }
+    ));
+    let flag = std::sync::Arc::clone(&cancel_flag);
+    dialog.connect_closed(move |_| {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
     dialog.present(Some(&reload.overlay));
     *reload.create_push_popup.borrow_mut() = Some(super::session::CreatePushPopup {
         dialog,
@@ -725,7 +758,18 @@ fn present_create_push_popup(reload: &HistoryReload) {
         status,
         eta,
         started: std::time::Instant::now(),
+        cancel: cancel_flag,
     });
+}
+
+pub(crate) fn set_create_push_step(reload: &HistoryReload, label: &str) {
+    let popup = reload.create_push_popup.borrow();
+    let Some(popup) = popup.as_ref() else {
+        return;
+    };
+    popup.status.set_label(label);
+    popup.bar.pulse();
+    popup.eta.set_label("Estimating time…");
 }
 
 fn paint_create_push_popup(reload: &HistoryReload, progress: git::PushProgress) {
@@ -747,10 +791,9 @@ fn paint_create_push_popup(reload: &HistoryReload, progress: git::PushProgress) 
         .set_label(&git::clone_eta_copy(popup.started.elapsed(), fraction));
 }
 
-fn close_create_push_popup(reload: &HistoryReload) {
+pub(crate) fn close_create_push_popup(reload: &HistoryReload) {
     if let Some(popup) = reload.create_push_popup.borrow_mut().take() {
-        // `close()` is ignored while `can_close` is false, so a finished push
-        // stayed on the last count (for example 105/105).
+        // force_close still runs after the user has already closed the window.
         popup.dialog.force_close();
     }
 }
@@ -850,15 +893,26 @@ pub(crate) fn execute_push(
         .map(|remote| remote.url.clone())
         .unwrap_or_default();
     if github_https_session_is_corrupt(&url_for_auth) {
+        if popup {
+            close_create_push_popup(reload);
+        }
         super::github_auth::present_github_session_invalid(
             reload,
             github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
         );
         return;
     }
-    if popup {
+    if popup && reload.create_push_popup.borrow().is_none() {
         present_create_push_popup(reload);
     }
+    if popup {
+        set_create_push_step(reload, "Pushing…");
+    }
+    let cancel = reload
+        .create_push_popup
+        .borrow()
+        .as_ref()
+        .map(|popup| std::sync::Arc::clone(&popup.cancel));
     let url = remotes
         .iter()
         .find(|remote| remote.name == remote_name)
@@ -870,9 +924,13 @@ pub(crate) fn execute_push(
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     begin_push_progress(reload, "Pushing…");
     std::thread::spawn(move || {
-        let result =
-            git::push_current_branch_with_progress(&path, auth.as_ref(), Some(&progress_tx))
-                .map_err(|err| err.to_string());
+        let result = git::push_current_branch_with_progress(
+            &path,
+            auth.as_ref(),
+            Some(&progress_tx),
+            cancel.as_deref(),
+        )
+        .map_err(|err| err.to_string());
         drop(progress_tx);
         let _ = done_tx.send((path, result));
     });
@@ -894,9 +952,16 @@ pub(crate) fn execute_push(
                         while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
                             apply_push_progress(&reload, progress);
                         }
+                        let user_cancelled = reload
+                            .create_push_popup
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|popup| {
+                                popup.cancel.load(std::sync::atomic::Ordering::SeqCst)
+                            });
                         finish_push_progress(&reload);
                         match result {
-                            Ok((remote, dst)) => {
+                            Ok((remote, dst)) if !user_cancelled => {
                                 reload.overlay.add_toast(adw::Toast::new(&format!(
                                     "Pushed to {remote} ({dst})."
                                 )));
@@ -909,7 +974,26 @@ pub(crate) fn execute_push(
                                 }
                                 refresh_catalog_pull_push_button(&reload, &path);
                             }
+                            Ok(_) => {
+                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+                                    pane.create_push.set_sensitive(true);
+                                }
+                                reload
+                                    .overlay
+                                    .add_toast(adw::Toast::new("Upload cancelled."));
+                            }
+                            Err(_err) if user_cancelled => {
+                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+                                    pane.create_push.set_sensitive(true);
+                                }
+                                reload
+                                    .overlay
+                                    .add_toast(adw::Toast::new("Upload cancelled."));
+                            }
                             Err(err) => {
+                                if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+                                    pane.create_push.set_sensitive(true);
+                                }
                                 report_github_transport_error(&reload, &url_for_auth, &err, "push")
                             }
                         }

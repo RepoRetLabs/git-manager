@@ -350,6 +350,8 @@ pub(crate) struct CreatePushPopup {
     pub(crate) status: gtk::Label,
     pub(crate) eta: gtk::Label,
     pub(crate) started: Instant,
+    /// Set when the user closes the window or presses Cancel.
+    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Ctrl+Shift+O catalog marketplace preview (About + Open/Pull/Clone).

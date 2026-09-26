@@ -3,6 +3,7 @@
 use super::*;
 use std::fmt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use auth_git2::GitAuthenticator;
 
@@ -359,14 +360,16 @@ pub fn push_current_branch(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
 ) -> Result<(String, String), git2::Error> {
-    push_current_branch_with_progress(path, https_auth, None)
+    push_current_branch_with_progress(path, https_auth, None, None)
 }
 
 /// Same as [`push_current_branch`], reporting pack/transfer counts when `progress` is set.
+/// `cancelled` stops the push at the next credential, side-band, or negotiation check.
 pub fn push_current_branch_with_progress(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,
     progress: Option<&std::sync::mpsc::Sender<PushProgress>>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<(String, String), git2::Error> {
     let repo = open_repository(path)?;
     if repo.head_detached()? {
@@ -388,7 +391,22 @@ pub fn push_current_branch_with_progress(
     let authenticator = git_authenticator(https_auth);
     let git_config = repo.config()?;
     let mut callbacks = git2::RemoteCallbacks::new();
-    callbacks.credentials(authenticator.credentials(&git_config));
+    let mut creds = authenticator.credentials(&git_config);
+    callbacks.credentials(move |url, username, allowed| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err(git2::Error::from_str("push cancelled"));
+        }
+        creds(url, username, allowed)
+    });
+    callbacks
+        .sideband_progress(move |_| !cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)));
+    callbacks.push_negotiation(move |_| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            Err(git2::Error::from_str("push cancelled"))
+        } else {
+            Ok(())
+        }
+    });
     if let Some(tx) = progress {
         let pack_tx = tx.clone();
         let send_tx = tx.clone();

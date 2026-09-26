@@ -1338,6 +1338,43 @@ pub fn github_git_error_is_bad_credentials(err: &str) -> bool {
         || err.contains("authentication replay")
 }
 
+/// Git or HTTP failure caused by a dropped connection. Not a bad sign-in.
+#[must_use]
+pub fn github_git_error_is_connection_lost(err: &str) -> bool {
+    let err = err.to_ascii_lowercase();
+    if github_git_error_is_bad_credentials(&err)
+        || err.contains("cancelled")
+        || err.contains("canceled")
+    {
+        return false;
+    }
+    err.contains("could not resolve")
+        || err.contains("name or service not known")
+        || err.contains("temporary failure in name resolution")
+        || err.contains("could not connect")
+        || err.contains("failed to connect")
+        || err.contains("connection refused")
+        || err.contains("connection reset")
+        || err.contains("connection timed out")
+        || err.contains("operation timed out")
+        || err.contains("timed out")
+        || err.contains("network is unreachable")
+        || err.contains("network unreachable")
+        || err.contains("no route to host")
+        || err.contains("early eof")
+        || err.contains("hung up")
+        || err.contains("connection closed")
+        || err.contains("recv failure")
+        || err.contains("broken pipe")
+}
+
+/// User stopped Create & Push. Not a credential or connection failure.
+#[must_use]
+pub fn github_git_error_is_cancelled(err: &str) -> bool {
+    let err = err.to_ascii_lowercase();
+    err.contains("push cancelled") || err.contains("cancelled") || err.contains("canceled")
+}
+
 /// Local github.com remotes a completed account list should confirm with
 /// `GET /repos/…` before the worktree remote is removed.
 ///
