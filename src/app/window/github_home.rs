@@ -1019,6 +1019,8 @@ pub(crate) fn github_about_tab_frame_px() -> i32 {
 
 fn apply_github_about_frame_height(editor: &GithubAboutEditor, height: i32) {
     editor.view.set_height_request(height);
+    // GTK rejects a minimum taller than the current maximum.
+    editor.frame.set_max_content_height(-1);
     editor.frame.set_min_content_height(height);
     editor.frame.set_max_content_height(height);
 }

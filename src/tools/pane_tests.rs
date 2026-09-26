@@ -1530,6 +1530,20 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_about_tab_frame_px"));
     assert!(WINDOW.contains("GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2"));
+    let frame_height = WINDOW
+        .find("fn apply_github_about_frame_height")
+        .expect("about frame height");
+    let frame_body = &WINDOW[frame_height..frame_height + 400];
+    let clear_max = frame_body
+        .find("set_max_content_height(-1)")
+        .expect("clear max before raising min");
+    let set_min = frame_body
+        .find("set_min_content_height(height)")
+        .expect("set min");
+    assert!(
+        clear_max < set_min,
+        "GTK rejects a minimum taller than the current maximum"
+    );
     assert!(WINDOW.contains("fn github_create_dialog_width"));
     assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 400"));
     assert!(WINDOW.contains("follows_content_size(false)"));
