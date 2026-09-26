@@ -129,7 +129,8 @@ row.library-github-push image.library-github-catalog-mark {
   animation: tools-done-glow 3s ease-in-out infinite;
 }
 
-image.library-github-mark {
+image.library-github-mark,
+image.library-github-local-mark {
   color: @theme_fg_color;
 }
 

@@ -349,6 +349,27 @@ pub fn github_catalog_slug_for_opened(
         .map(GithubRemoteRepo::slug)
 }
 
+/// Separate catalog row for the open worktree when it is not a listed GitHub repository.
+#[must_use]
+pub fn github_catalog_show_local_row(opened: bool, listed_slug: Option<&str>) -> bool {
+    opened
+        && listed_slug
+            .map(str::trim)
+            .filter(|slug| !slug.is_empty())
+            .is_none()
+}
+
+/// Section label above that one local row.
+pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
+/// Subtitle for the open worktree that is not in the GitHub list.
+pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Not on GitHub";
+/// Preview copy for that row.
+pub const GITHUB_CATALOG_LOCAL_ABOUT: &str = "This repository is only on this computer.";
+/// Details and row action. Confirm still runs Create and push.
+pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
+/// Tooltip on that action.
+pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
+
 /// Row to select when filling the catalog: keep, else opened, else first.
 #[must_use]
 pub fn github_catalog_initial_slug(

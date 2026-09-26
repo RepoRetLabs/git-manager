@@ -1640,6 +1640,11 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(PICKER.contains("fn close_github_catalog"));
     assert!(PICKER.contains("github_catalog_initial_slug"));
+    assert!(PICKER.contains("github_catalog_show_local_row"));
+    assert!(PICKER.contains("fn paint_github_catalog_local"));
+    assert!(PICKER.contains("GITHUB_CATALOG_CREATE_PUSH"));
+    assert!(PICKER.contains("library-github-local"));
+    assert!(PICKER.contains("fn catalog_local_key"));
     assert!(PICKER.contains("github_catalog_opened_slug"));
     assert!(PICKER.contains("github_catalog_dialog.borrow_mut().take()"));
     assert!(PICKER.contains("fn catalog_selected_slug"));
@@ -1670,6 +1675,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(
         !present_body.contains("pull_upstream"),
         "opening the catalog must not pull: {present_body}"
+    );
+    assert!(
+        !present_body.contains("present_github_create"),
+        "opening the catalog must not create a repository: {present_body}"
     );
     assert!(PICKER.contains("git::fetch_and_pull_upstream"));
     assert!(!PICKER.contains("fn run_github_catalog_fetch"));

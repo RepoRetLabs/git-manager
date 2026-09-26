@@ -1375,6 +1375,15 @@ fn t10c_catalog_opens_on_listed_worktree() {
         github_catalog_initial_slug(Some("acme/gone"), Some("acme/app"), &listed).as_deref(),
         Some("acme/app")
     );
+    assert!(!github_catalog_show_local_row(false, None));
+    assert!(!github_catalog_show_local_row(false, Some("acme/app")));
+    assert!(github_catalog_show_local_row(true, None));
+    assert!(github_catalog_show_local_row(true, Some("  ")));
+    assert!(!github_catalog_show_local_row(true, Some("acme/app")));
+    assert_eq!(GITHUB_CATALOG_LOCAL_HEADING, "On this computer");
+    assert_eq!(GITHUB_CATALOG_LOCAL_SUBTITLE, "Not on GitHub");
+    assert_eq!(GITHUB_CATALOG_CREATE_PUSH, "Create & Push");
+    assert_eq!(GITHUB_CATALOG_CREATE_PUSH_TIP, "Create & Push to GitHub");
 }
 
 #[test]

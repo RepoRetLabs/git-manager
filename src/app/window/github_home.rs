@@ -2742,6 +2742,7 @@ pub(crate) fn do_github_create(
             match git::add_origin(&path, &url) {
                 Ok(()) => {
                     sync_github_home(reload);
+                    repaint_github_catalog_if_open(reload);
                     if !push {
                         reload.overlay.add_toast(adw::Toast::new(&format!(
                             "Created {} and set origin.",

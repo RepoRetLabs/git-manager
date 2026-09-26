@@ -29,6 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
+- **GitHub repositories** puts the open repository in its own row above the GitHub list when that repository is not on GitHub (**On this computer**, **Not on GitHub**). **Create & Push** opens the existing create-and-push dialog. A repository that is already in the list stays a normal row.
 - **GitHub repositories** **Pull / Push** shows the same counts as the account primary: **Push N Commits**, **Pull N Commits** (**Pull** when that count is not known), **Resolve conflicts**, or disabled **All commits are Pushed**. Viewing one cloned repository runs one `ls-remote` for that worktree. **Open** stays **Open**. Listing the catalog does not fetch those rows. Pull does not auto-push.
 
 #### Fixed
