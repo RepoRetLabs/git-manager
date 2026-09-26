@@ -151,6 +151,8 @@ fn t3c_tab_shortcuts_are_bound() {
     assert!(MAIN.contains("<Control>3"));
     assert!(MAIN.contains("win.show-github-account"));
     assert!(MAIN.contains("<Control><Shift>g"));
+    assert!(MAIN.contains("win.push"));
+    assert!(MAIN.contains("<Control><Shift>p"));
     const CHROME: &str = include_str!("../app/chrome.rs");
     assert!(CHROME.contains("Files tab"));
     assert!(CHROME.contains("<Ctrl>1"));
@@ -160,6 +162,8 @@ fn t3c_tab_shortcuts_are_bound() {
     assert!(CHROME.contains("<Ctrl>3"));
     assert!(CHROME.contains("Repository Management"));
     assert!(CHROME.contains("<Ctrl><Shift>g"));
+    assert!(CHROME.contains("Pull / Push"));
+    assert!(CHROME.contains("<Ctrl><Shift>p"));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("fn activate_files_tab"));
     assert!(WINDOW.contains("fn activate_github_tab"));

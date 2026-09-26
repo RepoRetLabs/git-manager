@@ -1687,7 +1687,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_sync_primary_label"));
     assert!(WINDOW.contains("GITHUB_CATALOG_CHECKING"));
     assert!(WINDOW.contains("GITHUB_CATALOG_PULL"));
-    assert!(WINDOW.contains("All commits are Pushed"));
+    assert!(WINDOW.contains("All commits Pushed"));
+    assert!(!WINDOW.contains("All commits are Pushed"));
     assert!(WINDOW.contains("set_sensitive(can_click)"));
     assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));

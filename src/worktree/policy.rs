@@ -622,6 +622,7 @@ pub fn worklist_nav_actions() -> &'static [&'static str] {
         "win.open-repository-list",
         "win.github-catalog",
         "win.show-github-account",
+        "win.push",
         "win.filter-files",
         "win.toggle-history",
         "win.toggle-tools",

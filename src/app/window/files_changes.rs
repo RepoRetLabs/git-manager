@@ -1519,7 +1519,7 @@ pub(crate) fn github_publish_bar_visible(
 #[cfg(test)]
 pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     match ahead {
-        0 => "All commits are Pushed".to_string(),
+        0 => "All commits Pushed".to_string(),
         1 => "Push 1 Commit".to_string(),
         n if n > git::UNPUBLISHED_AHEAD_CAP => {
             format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
@@ -4327,7 +4327,7 @@ mod discard_copy_tests {
         );
         assert_eq!(
             github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, false),
-            "All commits are Pushed"
+            "All commits Pushed"
         );
         assert!(github_tab_primary_can_click(
             github::GithubSyncNeed::Idle,
@@ -4341,7 +4341,7 @@ mod discard_copy_tests {
             false,
             false
         ));
-        assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
+        assert_eq!(github_publish_bar_copy(0), "All commits Pushed");
         assert!(!undo_commit_visible(true, false, true, true));
         assert_eq!(stash_files_cover_child(true), "stashed");
         assert_eq!(stash_files_cover_child(false), "changes");

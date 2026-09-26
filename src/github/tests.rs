@@ -2575,7 +2575,7 @@ fn t5_sync_ahead_only_is_push_even_is_idle() {
     );
     assert_eq!(
         github_sync_primary_label(GithubSyncNeed::Idle, 9, 4),
-        "All commits are Pushed"
+        "All commits Pushed"
     );
 }
 

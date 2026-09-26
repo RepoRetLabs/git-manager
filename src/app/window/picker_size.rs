@@ -1579,6 +1579,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
     assert!(WINDOW.contains("fn refresh_github_catalog_about"));
     assert!(!WINDOW.contains("fn refresh_github_catalog_update"));
+    assert!(WINDOW.contains("open_row.set_homogeneous(true)"));
     assert!(WINDOW.contains("open_row.append(&pull_push)"));
     assert!(WINDOW.contains("library-github-push"));
     assert!(WINDOW.contains("GITHUB_CATALOG_OPEN"));
@@ -1600,7 +1601,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("css_classes([\"flat\", \"circular\"])"));
     assert!(PICKER.contains("library-github-pull-push"));
     assert!(PICKER.contains("GITHUB_CATALOG_PULL_PUSH"));
+    assert!(PICKER.contains("open_row.set_homogeneous(true)"));
     assert!(PICKER.contains("open_row.append(&pull_push)"));
+    assert!(PICKER.contains("github_catalog_confirm_slug"));
+    assert!(PICKER.contains("Key::Return"));
     let catalog_row = PICKER
         .find("pub(crate) fn library_github_repo_row")
         .expect("catalog row");
@@ -1947,8 +1951,10 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));
     assert!(CHROME.contains("\"Pull\""));
-    assert!(CHROME.contains("All commits are Pushed"));
-    assert!(FILES.contains("All commits are Pushed"));
+    assert!(CHROME.contains("All commits Pushed"));
+    assert!(FILES.contains("All commits Pushed"));
+    assert!(!CHROME.contains("All commits are Pushed"));
+    assert!(!FILES.contains("All commits are Pushed"));
     assert!(HOME.contains("publish_row.append(&publish_push)"));
     assert!(HOME.contains("account_actions.append(&publish_row)"));
     assert!(!HOME.contains("account_actions.append(&publish_pull)"));

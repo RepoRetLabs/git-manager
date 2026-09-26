@@ -1056,7 +1056,7 @@ pub fn github_sync_plan(
     GithubSyncNeed::Idle
 }
 
-const GITHUB_SYNC_IDLE: &str = "All commits are Pushed";
+const GITHUB_SYNC_IDLE: &str = "All commits Pushed";
 
 fn github_sync_push_copy(ahead: usize) -> String {
     match ahead {

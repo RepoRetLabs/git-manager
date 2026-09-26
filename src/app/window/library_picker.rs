@@ -608,9 +608,9 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
     "GitHub repository".to_string()
 }
 
-/// GitHub tab **Push** or **GitHub Center**. Opens **GitHub Center**. A listed
-/// GitHub repository that is not already current then runs **Pull / Push**.
-/// A local repository, or one that is already current, only opens the window.
+/// GitHub tab **Push** (`win.push`, Ctrl+Shift+P). Opens **GitHub Center**.
+/// A push arms highlighted **Confirm Push** (Enter runs it). Other needs run
+/// **Pull / Push**. A local repository, or one already current, only opens the window.
 pub(crate) fn github_tab_push(reload: &HistoryReload) {
     if reload.push_inflight.get() {
         reload
@@ -649,6 +649,10 @@ fn arm_catalog_push_confirm(reload: &HistoryReload, slug: &str, path: &Path) {
         return;
     };
     paint_catalog_pull_push_label(reload, &pane, path);
+    if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+        dialog.set_default_widget(Some(&pane.pull_push));
+    }
+    pane.pull_push.grab_focus();
 }
 
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
@@ -865,6 +869,12 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .is_some_and(|pane| github_about_is_editing(&pane.about))
             {
                 return glib::Propagation::Proceed;
+            }
+            if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+                if let Some(slug) = reload.github_catalog_confirm_slug.borrow().clone() {
+                    activate_github_catalog_pull_push(&reload, &slug);
+                    return glib::Propagation::Stop;
+                }
             }
             if catalog_local_key(&list, &local_list, key) {
                 return glib::Propagation::Stop;
@@ -1192,8 +1202,8 @@ fn build_github_catalog_preview(
     let pull_push = gtk::Button::builder()
         .label(github::GITHUB_CATALOG_PULL_PUSH)
         .valign(gtk::Align::Center)
-        .halign(gtk::Align::End)
-        .hexpand(false)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
         .css_classes(["file-versions-text", "library-github-pull-push"])
         .visible(false)
         .build();
@@ -1270,10 +1280,14 @@ fn build_github_catalog_preview(
     page.append(&create_fields);
     page.append(&about_editor.root);
     page.append(&create_private);
+    let open_slot = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    open_slot.set_hexpand(true);
+    open_slot.append(&check_spin);
+    open_slot.append(&open);
     let open_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     open_row.set_hexpand(true);
-    open_row.append(&check_spin);
-    open_row.append(&open);
+    open_row.set_homogeneous(true);
+    open_row.append(&open_slot);
     open_row.append(&pull_push);
     let push_progress = gtk::ProgressBar::builder()
         .show_text(true)
@@ -2426,12 +2440,21 @@ fn paint_catalog_pull_push_label(reload: &HistoryReload, pane: &GithubCatalogPan
         pane.pull_push.add_css_class("suggested-action");
         pane.pull_push.set_sensitive(true);
         pane.open.remove_css_class("suggested-action");
+        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+            dialog.set_default_widget(Some(&pane.pull_push));
+        }
     } else if suggested && !checking {
         pane.pull_push.add_css_class("suggested-action");
         pane.open.add_css_class("suggested-action");
+        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+            dialog.set_default_widget(None::<&gtk::Widget>);
+        }
     } else {
         pane.pull_push.remove_css_class("suggested-action");
         pane.open.add_css_class("suggested-action");
+        if let Some(dialog) = reload.github_catalog_dialog.borrow().clone() {
+            dialog.set_default_widget(None::<&gtk::Widget>);
+        }
     }
 }
 

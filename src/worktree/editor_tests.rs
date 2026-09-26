@@ -1079,6 +1079,7 @@ fn worklist_pins_stay_first_after_a_commit() {
     assert!(!worklist_header_pin_shown(false, false, true));
     assert!(!worklist_header_pin_shown(true, false, false));
     assert!(worklist_closes_on_action("win.show-github-tab"));
+    assert!(worklist_closes_on_action("win.push"));
     assert!(worklist_closes_on_action("win.show-history-tab"));
     assert!(worklist_closes_on_action("win.open-repository-list"));
     assert!(worklist_closes_on_action("win.github-catalog"));
