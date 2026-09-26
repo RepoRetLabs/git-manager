@@ -476,6 +476,18 @@ pub fn github_cover_sign_in_suggested(linked: bool) -> bool {
     linked
 }
 
+/// Sign in stays on the account page and is clickable only while GitHub Account is on.
+#[must_use]
+pub fn github_cover_sign_in_sensitive(account_on: bool) -> bool {
+    account_on
+}
+
+/// Open from GitHub stays visible for a linked worktree and is clickable only while GitHub Account is on.
+#[must_use]
+pub fn github_open_from_github_sensitive(account_on: bool, linked: bool) -> bool {
+    account_on && linked
+}
+
 /// Designation for the open worktree. Local when it is not a GitHub repository.
 /// A linked worktree is on this computer, so the place is **On device**.
 #[must_use]

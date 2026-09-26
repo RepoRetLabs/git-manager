@@ -11,8 +11,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ButtonExt, Cast, EventControllerExt, GestureExt, TextBufferExt, TextViewExt, ToggleButtonExt,
-    WidgetExt,
+    ActionableExt, ButtonExt, Cast, EventControllerExt, GestureExt, TextBufferExt, TextViewExt,
+    ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -1642,6 +1642,10 @@ fn paint_cover_sign_in(reload: &HistoryReload, show: bool) {
     } else {
         button.remove_css_class("suggested-action");
     }
+    let account_on = settings::github_account_enabled(reload.settings.as_ref());
+    let enabled = github::github_cover_sign_in_sensitive(account_on);
+    button.set_sensitive(enabled);
+    button.set_action_name(enabled.then_some("win.github-sign-in"));
 }
 
 pub(crate) fn sync_github_publish_bar(

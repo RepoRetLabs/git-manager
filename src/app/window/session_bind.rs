@@ -873,6 +873,7 @@ pub(crate) fn wire_window(
                             .is_empty();
                         sync_github_catalog_chrome(&reload, signed_in);
                         fill_account_menu(&reload.account_menu, Some(settings));
+                        sync_github_home(&reload);
                     }
                 ),
             );
