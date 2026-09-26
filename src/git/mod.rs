@@ -31,7 +31,8 @@
 //! fetch, push, or merge. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
 //! are that graph (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
 //! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
-//! userinfo. [`discard_unstaged`] copies index bytes onto one worktree path
+//! userinfo. [`remove_named_remotes`] deletes named remotes and their branch
+//! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
 //! [`discard_unstaged_all`] does the same for every unstaged path and skips
 //! conflicted paths.

@@ -2003,6 +2003,7 @@ fn apply_github_repos_fetch(
     finish_github_catalog_refresh_progress(reload);
     match result {
         Ok(listed) => {
+            let previous = reload.github_repos.borrow().clone();
             let n = listed.repos.len();
             let hint = github::github_private_list_hint(&listed);
             let unchanged = github::github_repo_lists_match(&reload.github_repos.borrow(), &listed.repos);
@@ -2043,6 +2044,9 @@ fn apply_github_repos_fetch(
                     if n == 1 { "y" } else { "ies" }
                 )));
             }
+            if github::github_refresh_missing_repo_is_allowed(reason) {
+                note_github_deleted_remotes(reload, gen, &previous, &listed);
+            }
         }
         Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(reload, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
@@ -2053,6 +2057,146 @@ fn apply_github_repos_fetch(
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }
         }
+    }
+}
+
+fn note_github_deleted_remotes(
+    reload: &HistoryReload,
+    gen: u64,
+    previous: &[github::GithubRemoteRepo],
+    listed: &github::GithubRepoList,
+) {
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let mut local = Vec::new();
+    for path in github_repos_cache_workdirs(reload) {
+        let Ok(remotes) = git::list_remotes(&path) else {
+            continue;
+        };
+        for remote in remotes {
+            if let Some(repo) = github::parse_github_repo_url(&remote.url) {
+                local.push(repo);
+            }
+        }
+    }
+    let candidates =
+        github::github_refresh_deleted_candidates(&login, &listed.repos, previous, &local);
+    if candidates.is_empty() {
+        return;
+    }
+    let store = github::LibsecretTokenStore::new();
+    let Ok(Some(tokens)) = store.load() else {
+        return;
+    };
+    let client_id = github::effective_client_id(reload.settings.as_ref());
+    let access_token = tokens.access_token;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let transport = github::Soup3Transport::new();
+        let client = github::GitHubClient::new(client_id);
+        let mut gone = Vec::new();
+        let mut session_invalid = false;
+        for repo in candidates {
+            match client.repo_name_exists(&transport, &access_token, &repo) {
+                Ok(false) => gone.push(repo),
+                Ok(true) => {}
+                Err(github::GitHubError::SessionInvalid) => {
+                    session_invalid = true;
+                    break;
+                }
+                Err(_) => {}
+            }
+        }
+        let _ = tx.send((gone, session_invalid));
+    });
+    let rx = RefCell::new(rx);
+    glib::timeout_add_local(
+        Duration::from_millis(50),
+        clone!(
+            #[strong]
+            reload,
+            move || match rx.borrow_mut().try_recv() {
+                Ok((gone, session_invalid)) => {
+                    if gen == reload.github_repos_fetch_gen.get() {
+                        apply_github_deleted_remotes(&reload, &gone, session_invalid);
+                    }
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            }
+        ),
+    );
+}
+
+fn apply_github_deleted_remotes(
+    reload: &HistoryReload,
+    gone: &[github::GithubRepoRef],
+    session_invalid: bool,
+) {
+    if session_invalid {
+        present_github_session_invalid(reload, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST);
+    }
+    if gone.is_empty() {
+        return;
+    }
+    let fresh = reload.github_repos.borrow().clone();
+    let mut detached = Vec::new();
+    for path in github_repos_cache_workdirs(reload) {
+        let Ok(remotes) = git::list_remotes(&path) else {
+            continue;
+        };
+        let names: Vec<String> = remotes
+            .iter()
+            .filter(|remote| {
+                github::parse_github_repo_url(&remote.url).is_some_and(|repo| {
+                    gone.iter().any(|dead| {
+                        dead.owner.eq_ignore_ascii_case(&repo.owner)
+                            && dead.name.eq_ignore_ascii_case(&repo.name)
+                    })
+                })
+            })
+            .map(|remote| remote.name.clone())
+            .collect();
+        if names.is_empty() {
+            continue;
+        }
+        let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        match git::remove_named_remotes(&path, &name_refs) {
+            Ok(removed) if !removed.is_empty() => {
+                if let Some(snap) = library::cache::snapshot_library_row(&path, &fresh) {
+                    let _ = library::cache::store_library_row_cache(&path, &snap);
+                }
+                for remote in &remotes {
+                    if !removed.iter().any(|name| name == &remote.name) {
+                        continue;
+                    }
+                    let Some(repo) = github::parse_github_repo_url(&remote.url) else {
+                        continue;
+                    };
+                    let slug = repo.slug();
+                    if !detached.iter().any(|have| have == &slug) {
+                        detached.push(slug);
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(err) => {
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Could not detach GitHub remote: {err}"
+                )));
+            }
+        }
+    }
+    if detached.is_empty() {
+        return;
+    }
+    sync_github_home(reload);
+    repaint_github_catalog_if_open(reload);
+    schedule_library_hints(reload);
+    for slug in detached {
+        reload.overlay.add_toast(adw::Toast::new(&format!(
+            "{slug} is no longer on this GitHub account. This copy is only on this computer now."
+        )));
     }
 }
 

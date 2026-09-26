@@ -36,6 +36,58 @@ fn remotes_of(repo: &git2::Repository) -> Result<Vec<RemoteInfo>, git2::Error> {
     Ok(out)
 }
 
+/// Delete named remotes and clear `branch.<name>.remote` / `.merge` when
+/// that upstream named one of them. Does not connect. Local commits stay.
+pub fn remove_named_remotes(path: &Path, names: &[&str]) -> Result<Vec<String>, git2::Error> {
+    let repo = open_repository(path)?;
+    let mut want = Vec::new();
+    for name in names {
+        if name.is_empty() || want.iter().any(|have: &String| have == *name) {
+            continue;
+        }
+        if repo.find_remote(name).is_ok() {
+            want.push((*name).to_string());
+        }
+    }
+    if want.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut tracked = Vec::new();
+    if let Ok(branches) = repo.branches(Some(git2::BranchType::Local)) {
+        for item in branches {
+            let Ok((branch, _)) = item else {
+                continue;
+            };
+            let Ok(Some(branch_name)) = branch.name() else {
+                continue;
+            };
+            if branch_name.is_empty() {
+                continue;
+            }
+            let key = format!("branch.{branch_name}.remote");
+            let Ok(configured) = repo.config()?.get_string(&key) else {
+                continue;
+            };
+            if want.iter().any(|name| name == &configured) {
+                tracked.push(branch_name.to_string());
+            }
+        }
+    }
+    let mut removed = Vec::new();
+    for name in &want {
+        repo.remote_delete(name)?;
+        removed.push(name.clone());
+    }
+    if !tracked.is_empty() {
+        let mut config = repo.config()?;
+        for branch_name in &tracked {
+            let _ = config.remove(&format!("branch.{branch_name}.remote"));
+            let _ = config.remove(&format!("branch.{branch_name}.merge"));
+        }
+    }
+    Ok(removed)
+}
+
 /// `origin` if present, else the first remote.
 #[must_use]
 pub fn default_remote_name(remotes: &[RemoteInfo]) -> Option<&str> {

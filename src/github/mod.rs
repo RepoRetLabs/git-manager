@@ -31,7 +31,9 @@
 //! the Ctrl+O GitHub catalog may list (`FirstEnter`). Viewing one cloned
 //! repository in that catalog may `ls-remote` once (`UserAction` / `FirstEnter`;
 //! not the whole list, not picker open); catalog Pull fetches then merges.
-//! Picker match
+//! Refresh and the first catalog open may `GET /repos/{owner}/{name}` for a
+//! local github.com remote missing from that list. A 404 is not found.
+//! Tab enter does not. Picker match
 //! helpers ([`github_picker_badge`], [`github_picker_uncloned`]) are local
 //! slug compares (T1–T8). Push classify ([`github_publish_plan`]) uses local
 //! remotes, login, and HEAD-born only (publish T1–T6). Combined account

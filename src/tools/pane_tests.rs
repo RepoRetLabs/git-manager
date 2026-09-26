@@ -1687,6 +1687,10 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));
+    assert!(WINDOW.contains("github_refresh_missing_repo_is_allowed(reason)"));
+    assert!(WINDOW.contains("fn note_github_deleted_remotes"));
+    assert!(WINDOW.contains("fn apply_github_deleted_remotes"));
+    assert!(WINDOW.contains("remove_named_remotes"));
     assert!(WINDOW.contains("fn present_create_push_popup"));
     assert!(WINDOW.contains("can_close(false)"));
     assert!(WINDOW.contains("clone_eta_copy(popup.started.elapsed(), fraction)"));

@@ -220,6 +220,17 @@ pub fn github_list_repos_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
+/// `GET /repos/{owner}/{name}` for a local remote missing from a completed
+/// account list. Refresh and the first catalog open only. Not tab enter,
+/// sign-in, picker open, or a timer.
+#[must_use]
+pub fn github_refresh_missing_repo_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserRefresh | GithubNetworkReason::FirstEnter
+    )
+}
+
 /// Create runs only after an explicit confirm (T11).
 #[must_use]
 pub fn github_create_repo_is_allowed(reason: GithubNetworkReason) -> bool {
@@ -1291,6 +1302,44 @@ pub fn github_fetch_error_is_missing_repo(err: &str) -> bool {
         || err.contains("does not exist")
         || err.contains("couldn't find")
         || err.contains("could not find")
+}
+
+/// Local github.com remotes a completed account list should confirm with
+/// `GET /repos/…` before the worktree remote is removed.
+///
+/// A remote is a candidate when its owner/name is absent from `fresh` and
+/// either `previous` listed it or `login` owns it. A third-party remote that
+/// was never on this account is left alone. Does not open a socket.
+#[must_use]
+pub fn github_refresh_deleted_candidates(
+    login: &str,
+    fresh: &[GithubRemoteRepo],
+    previous: &[GithubRemoteRepo],
+    local: &[GithubRepoRef],
+) -> Vec<GithubRepoRef> {
+    let login = login.trim();
+    let mut out = Vec::new();
+    for repo in local {
+        if fresh.iter().any(|row| github_picker_slug_eq(repo, row)) {
+            continue;
+        }
+        let was_listed = previous.iter().any(|row| github_picker_slug_eq(repo, row));
+        let owns = !login.is_empty() && repo.owner.eq_ignore_ascii_case(login);
+        if !was_listed && !owns {
+            continue;
+        }
+        if out.iter().any(|have: &GithubRepoRef| {
+            have.owner.eq_ignore_ascii_case(&repo.owner)
+                && have.name.eq_ignore_ascii_case(&repo.name)
+        }) {
+            continue;
+        }
+        out.push(GithubRepoRef {
+            owner: repo.owner.clone(),
+            name: repo.name.clone(),
+        });
+    }
+    out
 }
 
 /// Classify Push for this worktree. Cache does not change [`PublishNeed`] (T2); it is for T15.

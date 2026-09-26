@@ -1969,6 +1969,37 @@ fn git_watch_relative_lists_git_metadata() {
 }
 
 #[test]
+fn remove_named_remotes_drops_that_remote_and_its_upstream() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    repo.remote("origin", "https://github.com/acme/app.git")
+        .expect("origin");
+    repo.remote("upstream", "https://github.com/other/lib.git")
+        .expect("upstream");
+    {
+        let mut cfg = repo.config().expect("config");
+        cfg.set_str("branch.main.remote", "origin").expect("remote");
+        cfg.set_str("branch.main.merge", "refs/heads/main")
+            .expect("merge");
+    }
+    let head = repo.head().expect("head").target();
+    drop(repo);
+    let removed = remove_named_remotes(tmp.path(), &["origin", "missing"]).expect("remove");
+    assert_eq!(removed, vec!["origin".to_string()]);
+    let remotes = list_remotes(tmp.path()).expect("list");
+    assert_eq!(remotes.len(), 1);
+    assert_eq!(remotes[0].name, "upstream");
+    let repo = open_repository(tmp.path()).expect("reopen");
+    let cfg = repo.config().expect("config");
+    assert!(cfg.get_string("branch.main.remote").is_err());
+    assert!(cfg.get_string("branch.main.merge").is_err());
+    assert_eq!(repo.head().expect("head").target(), head);
+    assert!(remove_named_remotes(tmp.path(), &["origin"])
+        .expect("again")
+        .is_empty());
+}
+
+#[test]
 fn list_remotes_is_local_config_only() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());

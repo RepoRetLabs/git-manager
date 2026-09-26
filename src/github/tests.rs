@@ -891,6 +891,24 @@ fn t10_clone_is_explicit_confirm() {
     assert!(github_list_repos_is_allowed(
         GithubNetworkReason::UserRefresh
     ));
+    assert!(github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::UserRefresh
+    ));
+    assert!(github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::FirstEnter
+    ));
+    assert!(!github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::SignIn
+    ));
+    assert!(!github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::ModeEnter
+    ));
+    assert!(!github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::Timer
+    ));
+    assert!(!github_refresh_missing_repo_is_allowed(
+        GithubNetworkReason::OpenRepo
+    ));
     assert!(!github_list_repos_is_allowed(
         GithubNetworkReason::ModeEnter
     ));
@@ -1986,6 +2004,47 @@ fn t11_publish_after_create_skips_fetch_and_may_push() {
     let after = github_publish_after_create(true, false);
     assert!(after.push);
     assert!(after.skip_diagnostic_fetch);
+}
+
+#[test]
+fn t12b_refresh_deleted_candidates_are_missing_account_repos() {
+    let fresh = [picker_remote("acme", "kept")];
+    let previous = [
+        picker_remote("acme", "kept"),
+        picker_remote("acme", "gone"),
+        GithubRemoteRepo::new("other", "lib", "https://github.com/other/lib.git", true),
+    ];
+    let local = [
+        picker_local("acme", "kept"),
+        picker_local("ACME", "gone"),
+        picker_local("acme", "only-local"),
+        picker_local("other", "lib"),
+        picker_local("torvalds", "linux"),
+    ];
+    let slugs: Vec<String> = github_refresh_deleted_candidates("acme", &fresh, &previous, &local)
+        .iter()
+        .map(GithubRepoRef::slug)
+        .collect();
+    assert_eq!(
+        slugs,
+        vec![
+            "ACME/gone".to_string(),
+            "acme/only-local".to_string(),
+            "other/lib".to_string(),
+        ]
+    );
+    assert!(
+        github_refresh_deleted_candidates("acme", &fresh, &fresh, &local)
+            .iter()
+            .any(|repo| repo.name == "only-local")
+    );
+    assert!(github_refresh_deleted_candidates(
+        "",
+        &fresh,
+        &fresh,
+        &[picker_local("torvalds", "linux")]
+    )
+    .is_empty());
 }
 
 #[test]
