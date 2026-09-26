@@ -132,6 +132,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
     let about_editor = build_github_about_editor();
     let about_edit = about_editor.button.clone();
+    let about_cancel = about_editor.cancel.clone();
     let about_text = about_editor.view.clone();
     let (stars_col, about_stars) = github_stat_column("Stars");
     let (watching_col, about_watching) = github_stat_column("Watching");
@@ -316,6 +317,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         about_text,
         about_stats,
         about_edit,
+        about_cancel,
         about_stars,
         about_watching,
         about_forks,
@@ -673,6 +675,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
             github_about_show_read(
                 &reload.github_home.about_text,
                 &reload.github_home.about_edit,
+                &reload.github_home.about_cancel,
             );
         }
         reload.github_about.borrow_mut().take();
@@ -896,6 +899,8 @@ pub(crate) struct GithubAboutEditor {
     pub root: gtk::Box,
     /// Edit icon until the box is open, then the save icon.
     pub button: gtk::Button,
+    /// Shown beside Save. Drops the unsaved text.
+    pub cancel: gtk::Button,
     /// The framed description. Read-only until Edit, then the same view.
     pub view: gtk::TextView,
     /// Catalog list spinner. Hidden on the GitHub tab.
@@ -924,6 +929,14 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         .css_classes(["flat", "circular", "change-github-about-edit"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
+    let cancel = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .has_frame(false)
+        .tooltip_text("Cancel")
+        .visible(false)
+        .css_classes(["flat", "circular", "change-github-about-edit"])
+        .build();
+    cancel.update_property(&[gtk::accessible::Property::Label("Cancel About")]);
     let spin = gtk::Spinner::builder()
         .valign(gtk::Align::Center)
         .halign(gtk::Align::End)
@@ -937,6 +950,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     header.set_hexpand(true);
     header.append(&heading);
     header.append(&spin);
+    header.append(&cancel);
     header.append(&button);
     let view = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
@@ -983,6 +997,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     GithubAboutEditor {
         root,
         button,
+        cancel,
         view,
         spin,
     }
@@ -1018,18 +1033,28 @@ fn about_edit_frame(view: &gtk::TextView) -> Option<gtk::ScrolledWindow> {
         .and_then(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
 }
 
-pub(crate) fn github_about_show_read(view: &gtk::TextView, button: &gtk::Button) {
+pub(crate) fn github_about_show_read(
+    view: &gtk::TextView,
+    button: &gtk::Button,
+    cancel: &gtk::Button,
+) {
     view.set_editable(false);
     view.set_cursor_visible(false);
     if let Some(frame) = about_edit_frame(view) {
         frame.set_can_focus(false);
     }
+    cancel.set_visible(false);
     button.set_icon_name("document-edit-symbolic");
     button.set_tooltip_text(Some("Edit About"));
     button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
 }
 
-pub(crate) fn github_about_show_edit(view: &gtk::TextView, button: &gtk::Button, text: &str) {
+pub(crate) fn github_about_show_edit(
+    view: &gtk::TextView,
+    button: &gtk::Button,
+    cancel: &gtk::Button,
+    text: &str,
+) {
     view.remove_css_class("dim-label");
     view.buffer().set_text(text);
     let buffer = view.buffer();
@@ -1040,6 +1065,7 @@ pub(crate) fn github_about_show_edit(view: &gtk::TextView, button: &gtk::Button,
     if let Some(frame) = about_edit_frame(view) {
         frame.set_can_focus(true);
     }
+    cancel.set_visible(true);
     button.set_icon_name("document-save-symbolic");
     button.set_tooltip_text(Some("Save About"));
     button.update_property(&[gtk::accessible::Property::Label("Save About")]);
@@ -1064,6 +1090,7 @@ pub(crate) fn toggle_github_about_edit(reload: &HistoryReload) {
         github_about_show_read(
             &reload.github_home.about_text,
             &reload.github_home.about_edit,
+            &reload.github_home.about_cancel,
         );
         paint_github_about(reload, true);
         return;
@@ -1071,8 +1098,21 @@ pub(crate) fn toggle_github_about_edit(reload: &HistoryReload) {
     github_about_show_edit(
         &reload.github_home.about_text,
         &reload.github_home.about_edit,
+        &reload.github_home.about_cancel,
         &about_readout_draft(&reload.github_home.about_text),
     );
+}
+
+fn cancel_open_about_edit(reload: &HistoryReload) {
+    if !github_about_is_editing(&reload.github_home.about_text) {
+        return;
+    }
+    github_about_show_read(
+        &reload.github_home.about_text,
+        &reload.github_home.about_edit,
+        &reload.github_home.about_cancel,
+    );
+    paint_github_about(reload, true);
 }
 
 /// Write About on a worktree. Linked repositories also `PATCH`.
@@ -1153,6 +1193,7 @@ fn note_open_about_description(reload: &HistoryReload, path: &Path, description:
         github_about_show_read(
             &reload.github_home.about_text,
             &reload.github_home.about_edit,
+            &reload.github_home.about_cancel,
         );
     }
     {
@@ -1188,6 +1229,7 @@ fn publish_uploaded_about(
             github_about_show_read(
                 &reload.github_home.about_text,
                 &reload.github_home.about_edit,
+                &reload.github_home.about_cancel,
             );
         }
         if let Some(path) = reload.opened_repo.borrow().clone() {
@@ -1296,6 +1338,13 @@ fn bind_github_about(reload: &HistoryReload) {
         reload,
         move |_| {
             present_github_about_edit(&reload);
+        }
+    ));
+    reload.github_home.about_cancel.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            cancel_open_about_edit(&reload);
         }
     ));
 }

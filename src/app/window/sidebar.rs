@@ -557,6 +557,7 @@ pub(crate) fn handle_sidebar_key(
             || widget_has_css_ancestor(widget, "tools-session-list")
             || widget_has_css_ancestor(widget, "repo-find")
             || widget_has_css_ancestor(widget, "repo-tree-filter")
+            || widget_has_css_ancestor(widget, "change-github-about")
             || focus_is_tools_widget(widget)
     });
     if reload.preview.version_bar.is_visible()
@@ -590,6 +591,7 @@ pub(crate) fn handle_sidebar_key(
             || widget_has_css_ancestor(widget, "repo-editor")
             || widget_has_css_ancestor(widget, "repo-find")
             || widget_has_css_ancestor(widget, "repo-tree-filter")
+            || widget_has_css_ancestor(widget, "change-github-about")
     }) {
         return glib::Propagation::Proceed;
     }

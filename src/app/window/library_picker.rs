@@ -1012,6 +1012,7 @@ fn build_github_catalog_preview(
     let about_editor = build_github_about_editor();
     let about = about_editor.view.clone();
     let about_edit = about_editor.button.clone();
+    let about_cancel = about_editor.cancel.clone();
     let about_spin = about_editor.spin.clone();
     about_edit.set_visible(false);
     let (stars_col, stars) = catalog_stat_column("Stars");
@@ -1130,6 +1131,11 @@ fn build_github_catalog_preview(
         reload,
         move |_| toggle_catalog_about_edit(&reload)
     ));
+    about_cancel.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| cancel_catalog_about_edit(&reload)
+    ));
     on_github.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1165,6 +1171,7 @@ fn build_github_catalog_preview(
         subtitle,
         about,
         about_edit,
+        about_cancel,
         about_spin,
         stars,
         watching,
@@ -1654,7 +1661,7 @@ fn toggle_catalog_about_edit(reload: &HistoryReload) {
         if !save_catalog_about(reload, &description) {
             return;
         }
-        github_about_show_read(&pane.about, &pane.about_edit);
+        github_about_show_read(&pane.about, &pane.about_edit, &pane.about_cancel);
         reload.github_catalog_about_edit_key.borrow_mut().take();
         paint_about_readout(
             &pane.about,
@@ -1669,8 +1676,21 @@ fn toggle_catalog_about_edit(reload: &HistoryReload) {
     github_about_show_edit(
         &pane.about,
         &pane.about_edit,
+        &pane.about_cancel,
         &about_readout_draft(&pane.about),
     );
+}
+
+fn cancel_catalog_about_edit(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if !github_about_is_editing(&pane.about) {
+        return;
+    }
+    github_about_show_read(&pane.about, &pane.about_edit, &pane.about_cancel);
+    reload.github_catalog_about_edit_key.borrow_mut().take();
+    repaint_open_catalog_about(reload);
 }
 
 fn catalog_about_target_key(reload: &HistoryReload) -> Option<String> {
@@ -1733,7 +1753,7 @@ fn catalog_about_release_edit(reload: &HistoryReload, pane: &GithubCatalogPane, 
     let editing = github_about_is_editing(&pane.about);
     let same = reload.github_catalog_about_edit_key.borrow().as_deref() == Some(key);
     if editing && !same {
-        github_about_show_read(&pane.about, &pane.about_edit);
+        github_about_show_read(&pane.about, &pane.about_edit, &pane.about_cancel);
         reload.github_catalog_about_edit_key.borrow_mut().take();
     }
 }
