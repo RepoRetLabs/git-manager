@@ -940,35 +940,16 @@ fn apply_github_about_fetch(
     }
 }
 
+#[allow(dead_code)]
 const ABOUT_EDIT_MARGIN: i32 = 48;
-const ABOUT_EDIT_FALLBACK_WIDTH: i32 = 800;
-const ABOUT_EDIT_FALLBACK_HEIGHT: i32 = 600;
+#[allow(dead_code)]
 const CREATE_DIALOG_PREF_WIDTH: i32 = 400;
 
-/// Create GitHub repository dialog width, never larger than the window minus a margin.
+/// Width cap formerly used by the create dialog. Tests still pin the formula.
 #[must_use]
+#[allow(dead_code)]
 pub(crate) fn github_create_dialog_width(window_width: i32) -> i32 {
     CREATE_DIALOG_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
-}
-
-fn github_about_edit_host_size(overlay: &adw::ToastOverlay) -> (i32, i32) {
-    let Some(win) = overlay_window(overlay) else {
-        return (ABOUT_EDIT_FALLBACK_WIDTH, ABOUT_EDIT_FALLBACK_HEIGHT);
-    };
-    let width = win.width();
-    let height = win.height();
-    (
-        if width > 0 {
-            width
-        } else {
-            ABOUT_EDIT_FALLBACK_WIDTH
-        },
-        if height > 0 {
-            height
-        } else {
-            ABOUT_EDIT_FALLBACK_HEIGHT
-        },
-    )
 }
 
 #[derive(Clone)]
@@ -2407,7 +2388,7 @@ pub(crate) fn confirm_github_create(reload: &HistoryReload) {
 }
 
 /// Hide Adwaita EntryRow's `document-edit-symbolic` (class `edit-icon`).
-fn hide_entry_row_edit_icon(row: &adw::EntryRow) {
+pub(crate) fn hide_entry_row_edit_icon(row: &adw::EntryRow) {
     fn walk(widget: &gtk::Widget) {
         if let Some(image) = widget.downcast_ref::<gtk::Image>() {
             let edit = image.has_css_class("edit-icon")
@@ -2456,8 +2437,7 @@ fn paint_github_create_name_mark(icon: &gtk::Image, mark: github::GithubPublishN
 }
 
 fn apply_github_create_name_status(
-    dialog: &adw::AlertDialog,
-    confirm_id: &str,
+    confirm: &gtk::Button,
     name_row: &adw::EntryRow,
     name_icon: &gtk::Image,
     name_spin: &gtk::Spinner,
@@ -2480,7 +2460,7 @@ fn apply_github_create_name_status(
     } else {
         false
     };
-    dialog.set_response_enabled(confirm_id, enabled);
+    confirm.set_sensitive(enabled);
     paint_github_create_name_mark(
         name_icon,
         github::github_publish_name_mark(status, remote_taken),
@@ -2498,8 +2478,7 @@ fn apply_github_create_name_status(
 }
 
 fn begin_github_create_name_lookup(
-    dialog: &adw::AlertDialog,
-    confirm_id: &'static str,
+    confirm: &gtk::Button,
     name_row: &adw::EntryRow,
     name_icon: &gtk::Image,
     name_spin: &gtk::Spinner,
@@ -2541,7 +2520,7 @@ fn begin_github_create_name_lookup(
         Duration::from_millis(50),
         clone!(
             #[strong]
-            dialog,
+            confirm,
             #[strong]
             name_row,
             #[strong]
@@ -2581,8 +2560,7 @@ fn begin_github_create_name_lookup(
                                 );
                             }
                             apply_github_create_name_status(
-                                &dialog,
-                                confirm_id,
+                                &confirm,
                                 &name_row,
                                 &name_icon,
                                 &name_spin,
@@ -2596,8 +2574,7 @@ fn begin_github_create_name_lookup(
                         Err(_) => {
                             failed.borrow_mut().insert(key.clone());
                             apply_github_create_name_status(
-                                &dialog,
-                                confirm_id,
+                                &confirm,
                                 &name_row,
                                 &name_icon,
                                 &name_spin,
@@ -2616,8 +2593,7 @@ fn begin_github_create_name_lookup(
                     if gen == lookup_gen.get() {
                         failed.borrow_mut().insert(key.clone());
                         apply_github_create_name_status(
-                            &dialog,
-                            confirm_id,
+                            &confirm,
                             &name_row,
                             &name_icon,
                             &name_spin,
@@ -2654,150 +2630,16 @@ fn remember_taken_github_name(reload: &HistoryReload, login: &str, name: &str) {
     );
 }
 
-pub(crate) fn present_github_create(
+/// Name check for the GitHub Center local-repository form.
+pub(crate) fn bind_catalog_create_name(
     reload: &HistoryReload,
-    mode: GithubCreateMode,
-    suggested_name: &str,
+    name_row: &adw::EntryRow,
+    name_icon: &gtk::Image,
+    name_spin: &gtk::Spinner,
+    confirm: &gtk::Button,
 ) {
-    let create_and_push = matches!(mode, GithubCreateMode::CreateAndPush { .. });
-    if create_and_push {
-        if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
-            return;
-        }
-    } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
-    }
     let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = reload.github_repos.borrow().clone();
-    let can_origin = reload.opened_repo.borrow().is_some() && !github_open_has_origin(reload);
-    let grant = settings::load_projects_folder(reload.settings.as_ref());
-    let (id_name, id_email) = settings::load_git_identity(reload.settings.as_ref());
-    let can_folder = grant.is_some() && git::git_identity_ready(&id_name, &id_email);
-    let name_row = adw::EntryRow::builder()
-        .title("Name")
-        .show_apply_button(false)
-        .build();
-    let name_spin = gtk::Spinner::builder()
-        .valign(gtk::Align::Center)
-        .width_request(16)
-        .height_request(16)
-        .opacity(0.0)
-        .css_classes(["change-github-create-name-spin"])
-        .build();
-    name_spin.update_property(&[gtk::accessible::Property::Label("Checking name")]);
-    let name_icon = gtk::Image::builder()
-        .icon_name(github::github_publish_name_ok_icon())
-        .pixel_size(16)
-        .valign(gtk::Align::Center)
-        .opacity(0.0)
-        .css_classes(["change-github-create-name-mark"])
-        .build();
-    name_icon.update_property(&[gtk::accessible::Property::Label("Name status")]);
-    name_row.add_css_class("change-github-create-field");
-    name_row.add_suffix(&name_spin);
-    name_row.add_suffix(&name_icon);
-    hide_entry_row_edit_icon(&name_row);
-    let owner_row = adw::ActionRow::builder()
-        .title("Owner")
-        .subtitle(login.trim())
-        .build();
-    owner_row.set_visible(!login.trim().is_empty());
-    let about_row = adw::EntryRow::builder()
-        .title("About")
-        .show_apply_button(false)
-        .css_classes(["change-github-create-field"])
-        .build();
-    if let Some(path) = reload.opened_repo.borrow().clone() {
-        if let Some(description) = crate::worktree::data::load_local_about(&path) {
-            if !description.is_empty() {
-                about_row.set_text(&description);
-            }
-        }
-    }
-    let private_row = adw::SwitchRow::builder()
-        .title("Private")
-        .active(github::github_publish_private_default())
-        .build();
-    let origin_row = adw::SwitchRow::builder()
-        .title("Set origin on this repository")
-        .subtitle("Refused if origin already exists.")
-        .active(can_origin && !create_and_push)
-        .visible(can_origin && !create_and_push)
-        .build();
-    let folder_row = adw::SwitchRow::builder()
-        .title("Create empty folder in projects")
-        .subtitle("Init locally and set origin. No README on GitHub.")
-        .active(can_folder && !can_origin && !create_and_push)
-        .visible(can_folder && !create_and_push)
-        .build();
-    if can_origin && can_folder && !create_and_push {
-        origin_row.connect_active_notify(clone!(
-            #[strong]
-            folder_row,
-            move |row| {
-                if row.is_active() {
-                    folder_row.set_active(false);
-                }
-            }
-        ));
-        folder_row.connect_active_notify(clone!(
-            #[strong]
-            origin_row,
-            move |row| {
-                if row.is_active() {
-                    origin_row.set_active(false);
-                }
-            }
-        ));
-    }
-    let fields = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .hexpand(true)
-        .css_classes(["boxed-list", "change-github-create-fields"])
-        .build();
-    fields.append(&name_row);
-    fields.append(&owner_row);
-    fields.append(&about_row);
-    fields.append(&private_row);
-    fields.append(&origin_row);
-    fields.append(&folder_row);
-    let extra = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    extra.add_css_class("change-github-create-extra");
-    extra.set_hexpand(true);
-    extra.set_overflow(gtk::Overflow::Hidden);
-    extra.append(&fields);
-    let body = if create_and_push {
-        "Creates an empty repository on github.com (no README), sets origin if needed, and pushes. This is not a force push."
-    } else {
-        "Creates an empty repository on github.com (no README, no force)."
-    };
-    let (host_w, _) = github_about_edit_host_size(&reload.overlay);
-    let width = github_create_dialog_width(host_w);
-    extra.set_size_request(width, -1);
-    fields.set_hexpand(true);
-    let dialog = adw::AlertDialog::builder()
-        .heading("Create GitHub repository")
-        .body(body)
-        .content_width(width)
-        .follows_content_size(false)
-        .build();
-    dialog.set_extra_child(Some(&extra));
-    dialog.add_response("cancel", "Cancel");
-    let confirm_id: &'static str = if create_and_push {
-        "create-and-push"
-    } else {
-        "create"
-    };
-    let confirm_label = if create_and_push {
-        "Create and push"
-    } else {
-        "Create"
-    };
-    dialog.add_response(confirm_id, confirm_label);
-    dialog.set_response_appearance(confirm_id, adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    let cache = Rc::new(RefCell::new(cache));
+    let cache = Rc::new(RefCell::new(reload.github_repos.borrow().clone()));
     let remote = Rc::new(RefCell::new(HashMap::<String, bool>::new()));
     let failed = Rc::new(RefCell::new(HashSet::<String>::new()));
     let lookup_gen = Rc::new(Cell::new(0u64));
@@ -2815,7 +2657,7 @@ pub(crate) fn present_github_create(
     let first_lookup = Rc::new(Cell::new(true));
     name_row.connect_changed(clone!(
         #[strong]
-        dialog,
+        confirm,
         #[strong]
         name_icon,
         #[strong]
@@ -2851,8 +2693,7 @@ pub(crate) fn present_github_create(
             let remote_taken = remote.borrow().get(&key).copied();
             let lookup_ok = can_lookup && !failed.borrow().contains(&key);
             apply_github_create_name_status(
-                &dialog,
-                confirm_id,
+                &confirm,
                 name_row,
                 &name_icon,
                 &name_spin,
@@ -2868,50 +2709,17 @@ pub(crate) fn present_github_create(
             {
                 return;
             }
-            let delay_ms = if first_lookup.get() {
-                first_lookup.set(false);
-                0
-            } else {
-                github::GITHUB_CREATE_NAME_LOOKUP_MS
-            };
             let gen = lookup_gen.get();
-            apply_github_create_name_status(
-                &dialog,
-                confirm_id,
-                name_row,
-                &name_icon,
-                &name_spin,
-                &login,
-                &cache.borrow(),
-                None,
-                true,
-                true,
-            );
-            if delay_ms == 0 {
-                begin_github_create_name_lookup(
-                    &dialog,
-                    confirm_id,
-                    name_row,
-                    &name_icon,
-                    &name_spin,
-                    login.clone(),
-                    &cache,
-                    &remote,
-                    &failed,
-                    &lookup_gen,
-                    &reload,
-                    &access_token,
-                    &client_id,
-                    name,
-                    gen,
-                );
-                return;
-            }
-            let id = glib::timeout_add_local_once(
-                Duration::from_millis(delay_ms),
+            let delay = if first_lookup.replace(false) {
+                Duration::from_millis(0)
+            } else {
+                Duration::from_millis(github::GITHUB_CREATE_NAME_LOOKUP_MS)
+            };
+            let id = glib::timeout_add_local(
+                delay,
                 clone!(
                     #[strong]
-                    dialog,
+                    confirm,
                     #[strong]
                     name_row,
                     #[strong]
@@ -2929,22 +2737,23 @@ pub(crate) fn present_github_create(
                     #[strong]
                     lookup_gen,
                     #[strong]
-                    reload,
-                    #[strong]
                     debounce,
+                    #[strong]
+                    reload,
                     #[strong]
                     access_token,
                     #[strong]
                     client_id,
+                    #[strong]
+                    name,
                     move || {
                         debounce.borrow_mut().take();
                         begin_github_create_name_lookup(
-                            &dialog,
-                            confirm_id,
+                            &confirm,
                             &name_row,
                             &name_icon,
                             &name_spin,
-                            login,
+                            login.clone(),
                             &cache,
                             &remote,
                             &failed,
@@ -2952,79 +2761,97 @@ pub(crate) fn present_github_create(
                             &reload,
                             &access_token,
                             &client_id,
-                            name,
+                            name.clone(),
                             gen,
                         );
+                        glib::ControlFlow::Break
                     }
                 ),
             );
             *debounce.borrow_mut() = Some(id);
         }
     ));
-    if suggested_name.is_empty() {
-        apply_github_create_name_status(
-            &dialog,
-            confirm_id,
-            &name_row,
-            &name_icon,
-            &name_spin,
-            &login,
-            &cache.borrow(),
-            None,
-            can_lookup,
-            false,
-        );
-    } else {
-        name_row.set_text(suggested_name);
+    apply_github_create_name_status(
+        confirm,
+        name_row,
+        name_icon,
+        name_spin,
+        &login,
+        &cache.borrow(),
+        None,
+        can_lookup,
+        false,
+    );
+}
+
+/// Open GitHub Center on the local repository form. Create & Push uses that form.
+pub(crate) fn present_github_create(
+    reload: &HistoryReload,
+    mode: GithubCreateMode,
+    suggested_name: &str,
+) {
+    let create_and_push = matches!(mode, GithubCreateMode::CreateAndPush { .. });
+    if create_and_push {
+        if !github::github_create_and_push_is_allowed(github::GithubNetworkReason::UserConfirm) {
+            return;
+        }
+    } else if !github::github_create_repo_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
     }
     let keep_origin = matches!(mode, GithubCreateMode::CreateAndPush { keep_origin: true });
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            name_row,
-            #[strong]
-            about_row,
-            #[strong]
-            private_row,
-            #[strong]
-            origin_row,
-            #[strong]
-            folder_row,
-            move |_, response| {
-                if response != confirm_id {
-                    return;
-                }
-                let name = name_row.text().as_str().trim().to_string();
-                let description = github::github_clamp_repo_description(about_row.text().as_str());
-                let description = if description.is_empty() {
-                    None
-                } else {
-                    Some(description)
-                };
-                if let Some(path) = reload.opened_repo.borrow().clone() {
-                    let _ = crate::worktree::data::store_local_about(
-                        &path,
-                        description.as_deref().unwrap_or(""),
-                        false,
-                    );
-                }
-                do_github_create(
-                    &reload,
-                    &name,
-                    private_row.is_active(),
-                    description.as_deref(),
-                    origin_row.is_visible() && origin_row.is_active(),
-                    folder_row.is_visible() && folder_row.is_active(),
-                    create_and_push,
-                    keep_origin,
-                );
-            }
-        ),
+    reload.github_catalog_create_keep_origin.set(keep_origin);
+    *reload.github_catalog_create_name.borrow_mut() = Some(suggested_name.to_string());
+    present_github_catalog(reload);
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if !pane.local_box.is_visible() {
+        reload.github_catalog_create_name.borrow_mut().take();
+        reload.overlay.add_toast(adw::Toast::new(
+            "Open a local repository that is not on GitHub.",
+        ));
+        return;
+    }
+    if !suggested_name.is_empty() {
+        pane.create_name.set_text(suggested_name);
+    }
+}
+
+/// Create the GitHub repository from the GitHub Center local form and push.
+pub(crate) fn submit_catalog_create_and_push(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if !pane.create_push.is_sensitive() {
+        return;
+    }
+    let name = pane.create_name.text().trim().to_string();
+    let buffer = pane.about.buffer();
+    let raw = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    let description = github::github_clamp_repo_description(raw.as_str());
+    let description = if description.is_empty() {
+        None
+    } else {
+        Some(description)
+    };
+    if let Some(path) = reload.opened_repo.borrow().clone() {
+        let _ = crate::worktree::data::store_local_about(
+            &path,
+            description.as_deref().unwrap_or(""),
+            false,
+        );
+    }
+    let keep_origin = reload.github_catalog_create_keep_origin.get();
+    do_github_create(
+        reload,
+        &name,
+        pane.create_private.is_active(),
+        description.as_deref(),
+        false,
+        false,
+        true,
+        keep_origin,
     );
-    dialog.present(Some(&reload.overlay));
 }
 
 pub(crate) fn do_github_create(

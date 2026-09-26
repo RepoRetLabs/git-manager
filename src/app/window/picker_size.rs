@@ -1651,6 +1651,15 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("github_catalog_initial_slug"));
     assert!(PICKER.contains("github_catalog_show_local_row"));
     assert!(PICKER.contains("fn paint_github_catalog_local"));
+    assert!(PICKER.contains("create_fields.set_visible(true)"));
+    assert!(PICKER.contains("title(\"Name\")"));
+    assert!(PICKER.contains("title(\"Owner\")"));
+    assert!(PICKER.contains("title(\"Private\")"));
+    assert!(PICKER.contains("submit_catalog_create_and_push"));
+    const CREATE_HOME: &str = include_str!("github_home.rs");
+    assert!(CREATE_HOME.contains("fn present_github_create"));
+    assert!(CREATE_HOME.contains("present_github_catalog(reload)"));
+    assert!(!CREATE_HOME.contains("heading(\"Create GitHub repository\")"));
     assert!(PICKER.contains("GITHUB_CATALOG_CREATE_PUSH"));
     assert!(PICKER.contains("library-github-local"));
     assert!(PICKER.contains("fn catalog_local_key"));

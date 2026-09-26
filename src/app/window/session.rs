@@ -282,6 +282,10 @@ pub(crate) struct HistoryReload {
     pub(crate) github_reveal_catalog_after_warmup: Rc<Cell<bool>>,
     pub(crate) github_catalog_locals: Rc<RefCell<HashMap<String, PathBuf>>>,
     pub(crate) github_catalog_selected: Rc<RefCell<Option<String>>>,
+    /// Suggested name for the GitHub Center create form. Consumed when the local row is painted.
+    pub(crate) github_catalog_create_name: Rc<RefCell<Option<String>>>,
+    /// Create & Push keeps an existing origin when the GitHub repository was missing.
+    pub(crate) github_catalog_create_keep_origin: Rc<Cell<bool>>,
     /// Catalog About editor target (`local` or `owner/name`). Empty when reading.
     pub(crate) github_catalog_about_edit_key: Rc<RefCell<Option<String>>>,
     pub(crate) github_catalog_about: Rc<RefCell<HashMap<String, github::GithubRepoAbout>>>,
@@ -356,6 +360,11 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) push_progress: gtk::ProgressBar,
     pub(crate) clone: gtk::Button,
     pub(crate) create_push: gtk::Button,
+    /// Name, owner, and private fields for a local repository that is not on GitHub.
+    pub(crate) create_fields: gtk::ListBox,
+    pub(crate) create_name: adw::EntryRow,
+    pub(crate) create_owner: adw::ActionRow,
+    pub(crate) create_private: adw::SwitchRow,
     pub(crate) stats: gtk::Box,
     pub(crate) local_box: gtk::Box,
     pub(crate) local_list: gtk::ListBox,

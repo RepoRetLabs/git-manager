@@ -1583,26 +1583,26 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn github_create_dialog_width"));
     assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 400"));
     assert!(WINDOW.contains("follows_content_size(false)"));
-    assert!(WINDOW.contains("title(\"About\")"));
+    assert!(WINDOW.contains(".label(\"About\")"));
     assert!(!WINDOW.contains("title(\"Description\")"));
     assert!(WINDOW.contains("apply_github_create_name_status"));
     assert!(WINDOW.contains("repo_name_exists"));
     assert!(WINDOW.contains("github_publish_name_ok_icon"));
     assert!(WINDOW.contains("github_publish_name_bad_icon"));
     assert!(WINDOW.contains("GITHUB_CREATE_NAME_LOOKUP_MS"));
-    assert!(WINDOW.contains("name_row.add_suffix(&name_icon)"));
+    assert!(WINDOW.contains("create_name.add_suffix(&create_name_icon)"));
     assert!(WINDOW.contains("name_icon.set_tooltip_text"));
     assert!(WINDOW.contains("github_publish_name_mark_tooltip"));
     assert!(WINDOW.contains("show_apply_button(false)"));
     assert!(WINDOW.contains("fn hide_entry_row_edit_icon"));
-    assert!(WINDOW.contains("hide_entry_row_edit_icon(&name_row)"));
+    assert!(WINDOW.contains("hide_entry_row_edit_icon(&create_name)"));
     assert!(WINDOW.contains("first_lookup"));
     assert!(WINDOW.contains("fn begin_github_create_name_lookup"));
     let connect_name = WINDOW
         .find("name_row.connect_changed")
         .expect("connect_changed");
     let fill_name = WINDOW
-        .rfind("name_row.set_text(suggested_name)")
+        .rfind("create_name.set_text(suggested_name)")
         .expect("set_text after connect");
     assert!(
         connect_name < fill_name,

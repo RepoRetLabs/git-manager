@@ -1120,6 +1120,51 @@ fn build_github_catalog_preview(
     create_push.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_CREATE_PUSH,
     )]);
+    let create_name = adw::EntryRow::builder()
+        .title("Name")
+        .show_apply_button(false)
+        .build();
+    create_name.add_css_class("change-github-create-field");
+    let create_name_spin = gtk::Spinner::builder()
+        .valign(gtk::Align::Center)
+        .width_request(16)
+        .height_request(16)
+        .opacity(0.0)
+        .css_classes(["change-github-create-name-spin"])
+        .build();
+    create_name_spin.update_property(&[gtk::accessible::Property::Label("Checking name")]);
+    let create_name_icon = gtk::Image::builder()
+        .icon_name(github::github_publish_name_ok_icon())
+        .pixel_size(16)
+        .valign(gtk::Align::Center)
+        .opacity(0.0)
+        .css_classes(["change-github-create-name-mark"])
+        .build();
+    create_name_icon.update_property(&[gtk::accessible::Property::Label("Name status")]);
+    create_name.add_suffix(&create_name_spin);
+    create_name.add_suffix(&create_name_icon);
+    hide_entry_row_edit_icon(&create_name);
+    let create_owner = adw::ActionRow::builder().title("Owner").build();
+    let create_fields = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["boxed-list", "change-github-create-fields"])
+        .build();
+    create_fields.append(&create_name);
+    create_fields.append(&create_owner);
+    let create_private = adw::SwitchRow::builder()
+        .title("Private")
+        .active(github::github_publish_private_default())
+        .visible(false)
+        .build();
+    bind_catalog_create_name(
+        reload,
+        &create_name,
+        &create_name_icon,
+        &create_name_spin,
+        &create_push,
+    );
     let on_github = gtk::Button::builder()
         .label("Open on GitHub")
         .halign(gtk::Align::Fill)
@@ -1205,7 +1250,9 @@ fn build_github_catalog_preview(
     page.append(&logo);
     page.append(&title);
     page.append(&subtitle);
+    page.append(&create_fields);
     page.append(&about_editor.root);
+    page.append(&create_private);
     let open_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     open_row.set_hexpand(true);
     open_row.append(&check_spin);
@@ -1241,6 +1288,10 @@ fn build_github_catalog_preview(
         push_progress,
         clone,
         create_push,
+        create_fields,
+        create_name,
+        create_owner,
+        create_private,
         stats,
         local_box,
         local_list,
@@ -1459,11 +1510,7 @@ fn activate_github_catalog_create_push(reload: &HistoryReload) {
         head_born,
     );
     match plan.need {
-        github::PublishNeed::CreateAndPush => present_github_create(
-            reload,
-            GithubCreateMode::CreateAndPush { keep_origin: false },
-            &plan.suggested_name,
-        ),
+        github::PublishNeed::CreateAndPush => submit_catalog_create_and_push(reload),
         github::PublishNeed::RefuseUnborn => {
             reload.overlay.add_toast(adw::Toast::new(
                 "Commit locally before creating a GitHub repository and pushing.",
@@ -1889,8 +1936,19 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.clone.set_sensitive(false);
     pane.on_github.set_sensitive(false);
     pane.on_github.set_visible(false);
+    pane.create_fields.set_visible(true);
+    pane.create_private.set_visible(true);
+    let login = settings::load_github_login(reload.settings.as_ref());
+    pane.create_owner.set_subtitle(login.trim());
+    pane.create_owner.set_visible(!login.trim().is_empty());
+    if let Some(name) = reload.github_catalog_create_name.borrow_mut().take() {
+        if !name.is_empty() {
+            pane.create_name.set_text(&name);
+        }
+    } else if pane.create_name.text().trim().is_empty() {
+        pane.create_name.set_text(&recents::basename_label(&path));
+    }
     pane.create_push.set_visible(true);
-    pane.create_push.set_sensitive(true);
 }
 
 pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<&str>) {
@@ -1898,6 +1956,8 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     pane.create_push.set_visible(false);
+    pane.create_fields.set_visible(false);
+    pane.create_private.set_visible(false);
     pane.stats.set_visible(true);
     pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
@@ -2491,11 +2551,9 @@ fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
     match class.need {
         github::GithubSyncNeed::CreateAndPush => {
             if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
-                present_github_create(
-                    reload,
-                    GithubCreateMode::CreateAndPush { keep_origin: false },
-                    &class.suggested_name,
-                );
+                *reload.github_catalog_create_name.borrow_mut() =
+                    Some(class.suggested_name.clone());
+                paint_github_catalog_local(reload);
             } else {
                 reload.overlay.add_toast(adw::Toast::new(
                     "Open this repository, then use Push, to create it on GitHub.",
