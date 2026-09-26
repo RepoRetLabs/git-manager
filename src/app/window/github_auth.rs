@@ -15,11 +15,6 @@ use gtk::glib::clone;
 
 use super::session::HistoryReload;
 
-/// Shared window size for the sign-in repair confirm and the device-code dialog.
-pub(crate) const GITHUB_SIGN_IN_DIALOG_WIDTH: i32 = 420;
-/// Shared window size for the sign-in repair confirm and the device-code dialog.
-pub(crate) const GITHUB_SIGN_IN_DIALOG_HEIGHT: i32 = 360;
-
 pub(crate) struct GithubSignInSession {
     cancelled: bool,
     finished: bool,
@@ -65,9 +60,6 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         .heading("Sign in with GitHub")
         .body("Enter this code on GitHub.")
         .extra_child(&code)
-        .content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)
-        .content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)
-        .follows_content_size(false)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("open", "Open GitHub");
@@ -393,14 +385,11 @@ pub(crate) fn sync_github_fix_sign_in_button(reload: &HistoryReload) {
     }
 }
 
-/// Advise sign-out, then open the device-code dialog at the same size.
+/// Advise sign-out, then open the device-code dialog. Same alert sizing as sign-in.
 pub(crate) fn present_github_fix_sign_in(reload: &HistoryReload, parent: &impl IsA<gtk::Widget>) {
     let dialog = adw::AlertDialog::builder()
         .heading(github::AccountChrome::GITHUB_FIX_SIGN_IN_HEADING)
         .body(github::AccountChrome::GITHUB_FIX_SIGN_IN_BODY)
-        .content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)
-        .content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)
-        .follows_content_size(false)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("repair", github::AccountChrome::GITHUB_FIX_SIGN_IN_CONFIRM);
@@ -648,24 +637,31 @@ mod github_sign_in_session {
         const AUTH: &str = include_str!("github_auth.rs");
         const HOME: &str = include_str!("github_home.rs");
         const PICKER: &str = include_str!("library_picker.rs");
-        assert!(
-            AUTH.matches("content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)")
-                .count()
-                >= 2
-        );
-        assert!(
-            AUTH.matches("content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)")
-                .count()
-                >= 2
-        );
-        assert!(AUTH.matches("follows_content_size(false)").count() >= 2);
+        let sign_in = AUTH
+            .find("heading(\"Sign in with GitHub\")")
+            .expect("sign-in heading");
+        let sign_in_end = AUTH[sign_in..]
+            .find("dialog.add_response(\"cancel\", \"Cancel\")")
+            .expect("sign-in responses");
+        let sign_in_body = &AUTH[sign_in..sign_in + sign_in_end];
+        assert!(!sign_in_body.contains("content_width"));
+        assert!(!sign_in_body.contains("content_height"));
+        assert!(!sign_in_body.contains("follows_content_size"));
+        let fix = AUTH
+            .find("fn present_github_fix_sign_in")
+            .expect("fix dialog");
+        let fix_end = AUTH[fix..]
+            .find("fn open_github_verification")
+            .expect("after fix dialog");
+        let fix_body = &AUTH[fix..fix + fix_end];
+        assert!(!fix_body.contains("content_width"));
+        assert!(!fix_body.contains("content_height"));
+        assert!(!fix_body.contains("follows_content_size"));
         assert!(AUTH.contains("set_custom_title"));
         assert!(AUTH.contains("present_github_catalog"));
         assert!(HOME.contains("present_github_session_invalid"));
         assert!(PICKER.contains("header.pack_end(&fix_sign_in)"));
         assert!(PICKER.contains("present_github_fix_sign_in"));
-        assert_eq!(super::GITHUB_SIGN_IN_DIALOG_WIDTH, 420);
-        assert_eq!(super::GITHUB_SIGN_IN_DIALOG_HEIGHT, 360);
     }
 
     #[test]

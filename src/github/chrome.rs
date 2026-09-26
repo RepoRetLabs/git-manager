@@ -79,7 +79,7 @@ impl AccountChrome {
     pub const GITHUB_FIX_SIGN_IN: &'static str = "Fix sign-in error";
     /// Confirm heading before the device-code sign-in dialog.
     pub const GITHUB_FIX_SIGN_IN_HEADING: &'static str = "Sign out and sign in";
-    /// Confirm body. Same dialog size as the sign-in window.
+    /// Confirm body. The dialog uses the same alert sizing as Sign in with GitHub.
     pub const GITHUB_FIX_SIGN_IN_BODY: &'static str =
         "GitHub rejected this session. Sign out, then sign in again.";
     /// Confirm action. Signs out, then opens the sign-in dialog.
