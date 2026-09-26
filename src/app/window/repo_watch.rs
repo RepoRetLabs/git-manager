@@ -708,10 +708,13 @@ fn present_create_push_popup(reload: &HistoryReload) {
     body.append(&status);
     body.append(&bar);
     body.append(&eta);
+    // Previous window was 360×131 (47px header + 84px body). This is 1.5× wide
+    // and 1.25× tall, fixed. The body stays vertically centered in that area.
     let dialog = adw::Dialog::builder()
         .title(github::GITHUB_CATALOG_CREATE_PUSH)
-        .content_width(360)
-        .follows_content_size(true)
+        .content_width(540)
+        .content_height(117)
+        .follows_content_size(false)
         .can_close(false)
         .child(&body)
         .build();
@@ -746,7 +749,9 @@ fn paint_create_push_popup(reload: &HistoryReload, progress: git::PushProgress) 
 
 fn close_create_push_popup(reload: &HistoryReload) {
     if let Some(popup) = reload.create_push_popup.borrow_mut().take() {
-        popup.dialog.close();
+        // `close()` is ignored while `can_close` is false, so a finished push
+        // stayed on the last count (for example 105/105).
+        popup.dialog.force_close();
     }
 }
 
