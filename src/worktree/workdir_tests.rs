@@ -1620,7 +1620,7 @@ fn primary_menu_open_repository_toggles_list() {
 #[test]
 fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
     const CHROME: &str = include_str!("../app/chrome.rs");
-    assert!(CHROME.contains("GitHub repositories"));
+    assert!(CHROME.contains("GitHub Center"));
     assert!(CHROME.contains("<Ctrl><Shift>o"));
     assert!(CHROME.contains("New file"));
     assert!(CHROME.contains("<Ctrl>n"));

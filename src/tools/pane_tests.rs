@@ -1499,6 +1499,20 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Open from GitHub"));
     assert!(WINDOW.contains("account_actions.append(&about_box)"));
     assert!(WINDOW.contains("account_actions.append(&open_from_github)"));
+    let about_at = WINDOW
+        .find("account_actions.append(&about_box)")
+        .expect("about");
+    let actions = &WINDOW[about_at..about_at + 400];
+    let push_at = actions
+        .find("account_actions.append(&publish_row)")
+        .expect("push row");
+    let open_at = actions
+        .find("account_actions.append(&open_from_github)")
+        .expect("open from github");
+    assert!(
+        push_at < open_at,
+        "Open from GitHub sits under the Push button"
+    );
     assert!(WINDOW.contains("open_from_github"));
     assert!(WINDOW.contains("label(\"About\")"));
     assert!(WINDOW.contains("document-edit-symbolic"));

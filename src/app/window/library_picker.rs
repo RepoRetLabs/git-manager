@@ -608,9 +608,9 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
     "GitHub repository".to_string()
 }
 
-/// GitHub tab **Push**. Opens **GitHub repositories**. A listed GitHub
-/// repository then runs that window's **Pull / Push**. A local repository
-/// only opens the window.
+/// GitHub tab **Push** or **GitHub Center**. Opens **GitHub Center**. A listed
+/// GitHub repository that is not already current then runs **Pull / Push**.
+/// A local repository, or one that is already current, only opens the window.
 pub(crate) fn github_tab_push(reload: &HistoryReload) {
     if reload.push_inflight.get() {
         reload
@@ -619,7 +619,13 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         return;
     }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
+    let current = slug.is_some()
+        && github_account_sync_facts(reload, reload.changes.last.borrow().as_ref()).1
+            == github::GithubSyncNeed::Idle;
     present_github_catalog(reload);
+    if current {
+        return;
+    }
     let Some(slug) = slug else {
         return;
     };
@@ -725,7 +731,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     body.append(&split);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
-    header.set_title_widget(Some(&adw::WindowTitle::new("GitHub repositories", "")));
+    header.set_title_widget(Some(&adw::WindowTitle::new(
+        github::AccountChrome::GITHUB_CENTER,
+        "",
+    )));
     header.pack_start(&refresh);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
@@ -734,7 +743,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     view.set_vexpand(true);
     let reuse_host = host.is_some();
     let dialog = if let Some(host) = host {
-        host.set_title("GitHub repositories");
+        host.set_title(github::AccountChrome::GITHUB_CENTER);
         if let Some(stack) = host
             .child()
             .and_then(|child| child.downcast::<gtk::Stack>().ok())
@@ -747,7 +756,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         host
     } else {
         adw::Dialog::builder()
-            .title("GitHub repositories")
+            .title(github::AccountChrome::GITHUB_CENTER)
             .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
             .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
             .follows_content_size(false)

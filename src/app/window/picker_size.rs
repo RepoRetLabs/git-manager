@@ -1491,7 +1491,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("label(\"GitHub\")"));
     assert!(WINDOW.contains("\"file-versions-text\", \"library-github-catalog\""));
     assert!(WINDOW.contains("action_name(\"win.github-catalog\")"));
-    assert!(WINDOW.contains("GitHub repositories (Ctrl+Shift+O)"));
+    assert!(WINDOW.contains("GitHub Center (Ctrl+Shift+O)"));
     assert!(!WINDOW.contains("Shift+Ctrl+O"));
     assert!(PICKER.contains("fn sync_github_catalog_chrome"));
     let fill = PICKER
@@ -1509,7 +1509,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("catalog host reuse");
     let reuse_body = &PICKER[reuse..reuse + 520];
     assert!(
-        reuse_body.contains("host.set_title(\"GitHub repositories\")"),
+        reuse_body.contains("host.set_title(github::AccountChrome::GITHUB_CENTER)"),
         "reused Preparing GitHub dialog must retitle in place: {reuse_body}"
     );
     assert!(
@@ -1896,7 +1896,7 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("github_sync_primary_label"));
     assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
     assert!(FILES.contains("action_name(\"win.github-catalog\")"));
-    assert!(FILES.contains("GitHub repositories (Ctrl+Shift+O)"));
+    assert!(FILES.contains("GitHub Center (Ctrl+Shift+O)"));
     assert!(!FILES.contains("github_account.set_active"));
     assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));

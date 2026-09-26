@@ -43,6 +43,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The GitHub tab **About** box is 50% taller than the one in **GitHub repositories**. **Push** on that tab uses the same 34px button as **Pull / Push** there.
 - Raising that About frame no longer logs a GTK critical. The maximum height is cleared before the taller minimum is set.
 - GitHub tab **Push** opens **GitHub repositories**. When that repository is already on the GitHub account, **Pull / Push** runs there and the progress bar shows the transfer. A repository that is not on GitHub only opens the window.
+- **GitHub repositories** is renamed **GitHub Center**. On a synced repository that is already current, the tab button reads **GitHub Center** and opens that window. **Open from GitHub** sits under Push.
 - **Open** in **GitHub repositories** opens the local repository again. The click no longer aborts with `RefCell already borrowed` while the catalog dialog closes.
 - The public GitHub client ID is compiled into the app again. An empty packager option does not strip it. Preferences still does not show the field.
 - Turning **GitHub Account** back on and choosing **Sign in** no longer stops with “GitHub sign-in is not available” when this build has no client ID but one is already saved on the machine. The Preferences field stays hidden.

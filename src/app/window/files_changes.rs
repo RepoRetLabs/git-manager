@@ -49,10 +49,12 @@ fn github_account_button() -> (gtk::Button, gtk::Label, gtk::Image) {
         .has_frame(false)
         .halign(gtk::Align::Start)
         .action_name("win.github-catalog")
-        .tooltip_text("GitHub repositories (Ctrl+Shift+O)")
+        .tooltip_text("GitHub Center (Ctrl+Shift+O)")
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label("GitHub repositories")]);
+    button.update_property(&[gtk::accessible::Property::Label(
+        github::AccountChrome::GITHUB_CENTER,
+    )]);
     (button, login, mark)
 }
 
@@ -1521,6 +1523,38 @@ pub(crate) fn github_publish_bar_copy(ahead: usize) -> String {
     }
 }
 
+/// Tab primary copy. A synced repository that is already current reads **GitHub Center**.
+#[must_use]
+pub(crate) fn github_tab_primary_copy(
+    need: github::GithubSyncNeed,
+    ahead: usize,
+    behind: usize,
+    synced: bool,
+) -> String {
+    if synced && matches!(need, github::GithubSyncNeed::Idle) {
+        github::AccountChrome::GITHUB_CENTER.to_string()
+    } else {
+        github::github_sync_primary_label(need, ahead, behind)
+    }
+}
+
+/// Idle on a synced repository opens **GitHub Center** instead of staying disabled.
+#[must_use]
+pub(crate) fn github_tab_primary_can_click(
+    need: github::GithubSyncNeed,
+    synced: bool,
+    checking: bool,
+    inflight: bool,
+) -> bool {
+    if checking || inflight {
+        return false;
+    }
+    if synced && matches!(need, github::GithubSyncNeed::Idle) {
+        return true;
+    }
+    github_sync_primary_suggested(need)
+}
+
 #[must_use]
 pub(crate) fn github_sync_primary_suggested(need: github::GithubSyncNeed) -> bool {
     matches!(
@@ -1636,10 +1670,11 @@ pub(crate) fn sync_github_publish_bar(
             && github_account_view_open(reload)
             && need != github::GithubSyncNeed::CreateAndPush;
         paint_github_sync_check_spin(reload, checking);
+        let synced = github_home_repo(reload).is_some();
         let push = if checking {
             github::GITHUB_CATALOG_CHECKING.to_string()
         } else {
-            github::github_sync_primary_label(need, ahead, behind)
+            github_tab_primary_copy(need, ahead, behind, synced)
         };
         reload.github_home.publish_push.set_label(&push);
         reload
@@ -1647,7 +1682,8 @@ pub(crate) fn sync_github_publish_bar(
             .publish_push
             .update_property(&[gtk::accessible::Property::Label(push.as_str())]);
         let suggested = github_sync_primary_suggested(need);
-        let can_click = suggested && !reload.push_inflight.get() && !checking;
+        let can_click =
+            github_tab_primary_can_click(need, synced, checking, reload.push_inflight.get());
         reload.github_home.publish_push.set_sensitive(can_click);
         if suggested && !checking {
             reload
@@ -4275,6 +4311,26 @@ mod discard_copy_tests {
             github::GithubSyncNeed::Push { ahead: 2 }
         ));
         assert!(!github_sync_primary_suggested(github::GithubSyncNeed::Idle));
+        assert_eq!(
+            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, true),
+            github::AccountChrome::GITHUB_CENTER
+        );
+        assert_eq!(
+            github_tab_primary_copy(github::GithubSyncNeed::Idle, 0, 0, false),
+            "All commits are Pushed"
+        );
+        assert!(github_tab_primary_can_click(
+            github::GithubSyncNeed::Idle,
+            true,
+            false,
+            false
+        ));
+        assert!(!github_tab_primary_can_click(
+            github::GithubSyncNeed::Idle,
+            false,
+            false,
+            false
+        ));
         assert_eq!(github_publish_bar_copy(0), "All commits are Pushed");
         assert!(!undo_commit_visible(true, false, true, true));
         assert_eq!(stash_files_cover_child(true), "stashed");

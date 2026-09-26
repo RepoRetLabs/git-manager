@@ -47,7 +47,7 @@ pub fn shortcuts_window() -> gtk::ShortcutsWindow {
     add_shortcut(&general, "History tab", "<Ctrl>3");
     add_shortcut(&general, "GitHub account", "<Ctrl><Shift>g");
     add_shortcut(&general, "Repository list", "<Ctrl>O");
-    add_shortcut(&general, "GitHub repositories", "<Ctrl><Shift>o");
+    add_shortcut(&general, "GitHub Center", "<Ctrl><Shift>o");
     add_shortcut(&general, "Sidebar", "F9 <Ctrl>bracketleft");
     add_shortcut(&general, "Tools pane", "F4 <Ctrl>bracketright");
     add_shortcut(&general, "Maximize Tools pane", "<Ctrl><Shift>braceright");

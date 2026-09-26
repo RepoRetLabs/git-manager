@@ -161,9 +161,9 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_actions.set_valign(gtk::Align::Start);
     account_actions.set_hexpand(true);
     account_actions.append(&about_box);
-    account_actions.append(&open_from_github);
     account_actions.append(&publish_row);
     account_actions.append(&publish_progress);
+    account_actions.append(&open_from_github);
     let account_logo = gtk::Image::from_icon_name("github-symbolic");
     account_logo.set_pixel_size(64);
     account_logo.add_css_class("change-github-account-logo");
@@ -216,7 +216,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     let repos_heading = gtk::Label::builder()
-        .label("GitHub repositories")
+        .label(github::AccountChrome::GITHUB_CENTER)
         .halign(gtk::Align::Start)
         .css_classes(["heading"])
         .visible(false)
