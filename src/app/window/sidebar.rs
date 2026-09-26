@@ -635,9 +635,8 @@ pub(crate) fn handle_changes_sidebar_key(
         return handle_history_sidebar_key(reload, action);
     }
     if github_account_view_open(reload) {
-        if action == SidebarKey::Escape {
+        if action == SidebarKey::Escape && !github_clean_account_holds(reload) {
             set_github_account_open(reload, false);
-            return glib::Propagation::Stop;
         }
         return glib::Propagation::Stop;
     }

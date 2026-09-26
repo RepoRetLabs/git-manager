@@ -1879,6 +1879,13 @@ fn github_sync_account_primary_t11_t14() {
     const TREE: &str = include_str!("files_tree.rs");
     const CHROME: &str = include_str!("../../github/chrome.rs");
     assert!(FILES.contains("github_sync_plan"));
+    assert!(FILES.contains("github_clean_create_visible"));
+    assert!(FILES.contains("github_clean_account_visible"));
+    assert!(FILES.contains("clean_github.append(&clean_create)"));
+    assert!(FILES.contains("present_github_catalog(&reload)"));
+    assert!(FILES.contains("github_account_auto"));
+    assert!(CHROME.contains("fn github_clean_create_visible"));
+    assert!(CHROME.contains("fn github_clean_account_visible"));
     assert!(FILES.contains("github_sync_primary_label"));
     assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
     assert!(FILES.contains("action_name(\"win.github-catalog\")"));

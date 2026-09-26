@@ -122,11 +122,37 @@ pub(crate) fn build_changes_pane(
     clean_actions.set_halign(gtk::Align::Center);
     clean_actions.append(&undo_commit_clean);
     clean_actions.append(&stash_files_clean);
+    let clean_github_mark = gtk::Image::from_icon_name("github-symbolic");
+    clean_github_mark.set_pixel_size(16);
+    clean_github_mark.set_valign(gtk::Align::Center);
+    clean_github_mark.add_css_class("change-github-mark");
+    let clean_github_label = gtk::Label::builder()
+        .label("GitHub")
+        .css_classes(["heading"])
+        .build();
+    let clean_create = gtk::Button::builder()
+        .label(github::GITHUB_CATALOG_CREATE_PUSH)
+        .css_classes(["pill", "suggested-action"])
+        .build();
+    clean_create.set_tooltip_text(Some(github::GITHUB_CATALOG_CREATE_PUSH_TIP));
+    clean_create.update_property(&[gtk::accessible::Property::Label(
+        github::GITHUB_CATALOG_CREATE_PUSH,
+    )]);
+    let clean_github = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    clean_github.set_halign(gtk::Align::Center);
+    clean_github.set_visible(false);
+    clean_github.append(&clean_github_mark);
+    clean_github.append(&clean_github_label);
+    clean_github.append(&clean_create);
+    let clean_child = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    clean_child.set_halign(gtk::Align::Center);
+    clean_child.append(&clean_github);
+    clean_child.append(&clean_actions);
     let clean = adw::StatusPage::builder()
         .title("No local changes")
         .description("The working tree matches the current commit.")
         .icon_name("emblem-ok-symbolic")
-        .child(&clean_actions)
+        .child(&clean_child)
         .build();
 
     let unstaged = gtk::ListBox::builder()
@@ -631,6 +657,9 @@ pub(crate) fn build_changes_pane(
         stash_compare_bound: Rc::new(Cell::new(false)),
         undo_commit,
         undo_commit_clean,
+        clean_github,
+        clean_create,
+        github_account_auto: Rc::new(Cell::new(false)),
         undo_bar,
         publish_bar,
         publish_label,
@@ -1120,10 +1149,60 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
 fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stash_n: usize) {
     sync_undo_commit_visible(reload, Some(status));
     sync_github_publish_bar(reload, Some(status));
-    if status.is_clean() && stash_n == 0 {
+    let clean_page = status.is_clean() && stash_n == 0;
+    if clean_page {
         reload.changes.stack.set_visible_child_name("clean");
     } else {
         reload.changes.stack.set_visible_child_name("work");
+    }
+    sync_github_clean_chrome(reload, clean_page);
+}
+
+fn github_worktree_linked(reload: &HistoryReload) -> bool {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return false;
+    };
+    let Ok(remotes) = git::list_remotes(&path) else {
+        return false;
+    };
+    let pairs: Vec<(&str, &str)> = remotes
+        .iter()
+        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
+        .collect();
+    github::github_repo_from_remotes(pairs, Some("origin")).is_some()
+}
+
+pub(crate) fn github_clean_account_holds(reload: &HistoryReload) -> bool {
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
+    let clean = reload.changes.stack.visible_child_name().as_deref() == Some("clean");
+    github::github_clean_account_visible(signed_in, clean, github_worktree_linked(reload))
+}
+
+fn sync_github_clean_chrome(reload: &HistoryReload, clean_page: bool) {
+    let signed_in = !settings::load_github_login(reload.settings.as_ref())
+        .trim()
+        .is_empty();
+    let linked = github_worktree_linked(reload);
+    reload
+        .changes
+        .clean_github
+        .set_visible(github::github_clean_create_visible(
+            signed_in, clean_page, linked,
+        ));
+    if github::github_clean_account_visible(signed_in, clean_page, linked)
+        && !stash_files_view_open(reload)
+    {
+        reload.changes.github_account_auto.set(true);
+        if !github_account_view_open(reload) {
+            set_github_account_open(reload, true);
+        }
+    } else if reload.changes.github_account_auto.get() && !stash_files_view_open(reload) {
+        reload.changes.github_account_auto.set(false);
+        if github_account_view_open(reload) {
+            set_github_account_open(reload, false);
+        }
     }
 }
 
@@ -1900,6 +1979,11 @@ fn bind_github_account(reload: &HistoryReload) {
         return;
     }
     reload.changes.github_account_bound.set(true);
+    reload.changes.clean_create.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| present_github_catalog(&reload)
+    ));
 }
 
 fn bind_stash_save(reload: &HistoryReload) {

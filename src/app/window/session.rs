@@ -503,6 +503,11 @@ pub(crate) struct ChangesPane {
     pub(crate) stash_compare_bound: Rc<Cell<bool>>,
     pub(crate) undo_commit: gtk::Button,
     pub(crate) undo_commit_clean: gtk::Button,
+    /// GitHub + Create & Push on the clean page. Signed-in local worktree only.
+    pub(crate) clean_github: gtk::Box,
+    pub(crate) clean_create: gtk::Button,
+    /// Account page was opened because the linked worktree is clean.
+    pub(crate) github_account_auto: Rc<Cell<bool>>,
     pub(crate) undo_bar: gtk::Box,
     pub(crate) publish_bar: gtk::Box,
     pub(crate) publish_label: gtk::Label,

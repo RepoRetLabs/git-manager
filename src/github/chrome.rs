@@ -370,6 +370,18 @@ pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// Tooltip on that action.
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 
+/// Clean local worktree, signed in, no github.com remote: **Create & Push** on the GitHub tab.
+#[must_use]
+pub fn github_clean_create_visible(signed_in: bool, clean: bool, linked: bool) -> bool {
+    signed_in && clean && !linked
+}
+
+/// Clean linked worktree, signed in: the account page stays open.
+#[must_use]
+pub fn github_clean_account_visible(signed_in: bool, clean: bool, linked: bool) -> bool {
+    signed_in && clean && linked
+}
+
 /// Row to select when filling the catalog: keep, else opened, else first.
 #[must_use]
 pub fn github_catalog_initial_slug(

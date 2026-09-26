@@ -1384,6 +1384,14 @@ fn t10c_catalog_opens_on_listed_worktree() {
     assert_eq!(GITHUB_CATALOG_LOCAL_SUBTITLE, "Not on GitHub");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH, "Create & Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH_TIP, "Create & Push to GitHub");
+    assert!(github_clean_create_visible(true, true, false));
+    assert!(!github_clean_create_visible(true, true, true));
+    assert!(!github_clean_create_visible(true, false, false));
+    assert!(!github_clean_create_visible(false, true, false));
+    assert!(github_clean_account_visible(true, true, true));
+    assert!(!github_clean_account_visible(true, true, false));
+    assert!(!github_clean_account_visible(true, false, true));
+    assert!(!github_clean_account_visible(false, true, true));
 }
 
 #[test]
