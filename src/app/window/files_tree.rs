@@ -1054,6 +1054,16 @@ fn apply_github_tab(reload: &HistoryReload) {
 
 fn apply_github_account(reload: &HistoryReload) {
     show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
+    let open = github_account_view_open(reload);
+    let has_items = github_account_has_commit_items(reload.changes.last.borrow().as_ref());
+    if github_account_retracts(open, has_items) {
+        reload.changes.github_account_auto.set(false);
+        set_github_account_open(reload, false);
+        return;
+    }
+    if open {
+        return;
+    }
     let signed_in = !settings::load_github_login(reload.settings.as_ref())
         .trim()
         .is_empty();

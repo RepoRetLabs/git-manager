@@ -1898,6 +1898,10 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("action_name(\"win.show-github-account\")"));
     assert!(FILES.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
     assert!(FILES.contains("Repository Management (Ctrl+Shift+G)"));
+    assert!(FILES.contains("pan-down-symbolic"));
+    assert!(FILES.contains("pan-up-symbolic"));
+    assert!(FILES.contains("fn github_account_retracts"));
+    assert!(TREE.contains("github_account_retracts"));
     assert!(FILES.contains("github_account_bar_visible(repo_open)"));
     assert!(FILES.contains("cover_sign_in"));
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));

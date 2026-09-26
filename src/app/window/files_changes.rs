@@ -28,9 +28,24 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
-fn github_account_button() -> gtk::Button {
-    let button = gtk::Button::builder()
+fn github_account_button() -> (gtk::Button, gtk::Image) {
+    let label = gtk::Label::builder()
         .label(github::AccountChrome::REPOSITORY_MANAGEMENT)
+        .halign(gtk::Align::Start)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["heading"])
+        .build();
+    let arrow = gtk::Image::from_icon_name(github_account_arrow_icon(false));
+    arrow.set_pixel_size(12);
+    arrow.set_valign(gtk::Align::Center);
+    arrow.add_css_class("change-github-account-arrow");
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    inner.set_valign(gtk::Align::Center);
+    inner.append(&label);
+    inner.append(&arrow);
+    let button = gtk::Button::builder()
+        .child(&inner)
         .has_frame(false)
         .halign(gtk::Align::Start)
         .action_name("win.show-github-account")
@@ -40,7 +55,29 @@ fn github_account_button() -> gtk::Button {
     button.update_property(&[gtk::accessible::Property::Label(
         github::AccountChrome::REPOSITORY_MANAGEMENT,
     )]);
-    button
+    (button, arrow)
+}
+
+/// Disclosure arrow. Down while the account page is closed; up while it is open.
+#[must_use]
+pub(crate) fn github_account_arrow_icon(open: bool) -> &'static str {
+    if open {
+        "pan-up-symbolic"
+    } else {
+        "pan-down-symbolic"
+    }
+}
+
+/// The account page can close when it is open and the worktree has files to commit.
+#[must_use]
+pub(crate) fn github_account_retracts(open: bool, has_commit_items: bool) -> bool {
+    open && has_commit_items
+}
+
+/// Uncommitted paths (staged, unstaged, or conflicted) are items to commit.
+#[must_use]
+pub(crate) fn github_account_has_commit_items(status: Option<&git::WorktreeStatus>) -> bool {
+    status.is_some_and(|status| !status.is_clean())
 }
 
 fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
@@ -525,7 +562,7 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
-    let github_account = github_account_button();
+    let (github_account, github_account_arrow) = github_account_button();
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
@@ -622,6 +659,7 @@ pub(crate) fn build_changes_pane(
         undo_bar,
         publish_bar,
         github_account,
+        github_account_arrow,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
         undo_bound: Rc::new(Cell::new(false)),
@@ -1428,6 +1466,15 @@ fn paint_stash_files_cover(reload: &HistoryReload, animate: bool) {
         .set_visible_child_name(stash_files_cover_child(stash_files_view_open(reload)));
 }
 
+fn paint_github_account_arrow(reload: &HistoryReload) {
+    reload
+        .changes
+        .github_account_arrow
+        .set_icon_name(Some(github_account_arrow_icon(github_account_view_open(
+            reload,
+        ))));
+}
+
 fn paint_github_account_cover(reload: &HistoryReload, animate: bool) {
     reload
         .changes
@@ -1437,6 +1484,7 @@ fn paint_github_account_cover(reload: &HistoryReload, animate: bool) {
         .changes
         .github_cover_stack
         .set_visible_child_name(github_account_cover_child(github_account_view_open(reload)));
+    paint_github_account_arrow(reload);
 }
 
 #[must_use]
@@ -4255,6 +4303,12 @@ mod discard_copy_tests {
             github::AccountChrome::REPOSITORY_MANAGEMENT,
             "Repository Management"
         );
+        assert_eq!(github_account_arrow_icon(false), "pan-down-symbolic");
+        assert_eq!(github_account_arrow_icon(true), "pan-up-symbolic");
+        assert!(!github_account_retracts(false, true));
+        assert!(github_account_retracts(true, true));
+        assert!(!github_account_retracts(true, false));
+        assert!(!github_account_retracts(false, false));
         assert!(github_sync_primary_suggested(github::GithubSyncNeed::Pull));
         assert!(github_sync_primary_suggested(
             github::GithubSyncNeed::Push { ahead: 2 }

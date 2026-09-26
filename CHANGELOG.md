@@ -29,6 +29,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 #### Changed
 
 - The top of the GitHub tab reads **Repository Management** and opens the account page (**Ctrl+Shift+G**), signed in or not.
+- **Repository Management** shows a dropdown arrow. When the account page is open and there are files to commit, that control closes the page. With nothing to commit, the page stays open.
 - Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
 - **GitHub repositories** puts the open repository in its own row above the GitHub list when that repository is not on GitHub (**On this computer**, **Not on GitHub**). **Create & Push** opens the existing create-and-push dialog. A repository that is already in the list stays a normal row.
 - Signed in, the GitHub tab keeps the account page open once pending changes are committed or cleared. **Undo last commit** and **Stashed** stay visible under that page. Pending files close the page and return to Unstaged / Staged.
