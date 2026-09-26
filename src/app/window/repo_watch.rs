@@ -13,7 +13,7 @@ use gtk::prelude::{TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
-use crate::github::{self};
+use crate::github::{self, TokenStore};
 use crate::pane;
 use crate::recents;
 use crate::settings;
@@ -131,6 +131,13 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
         .find(|remote| remote.name == name)
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
+    if github_https_session_is_corrupt(url) {
+        super::github_auth::present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        );
+        return;
+    }
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     match git::fetch_remote(&path, &name, auth.as_ref()) {
         Ok(()) => {
@@ -139,9 +146,32 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
                 .add_toast(adw::Toast::new(&format!("Fetched from {name}.")));
             reload_history_scope(&path, reload);
         }
-        Err(err) => reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not fetch: {err}"))),
+        Err(err) => report_github_transport_error(reload, url, &err.to_string(), "fetch"),
+    }
+}
+
+fn report_github_transport_error(reload: &HistoryReload, url: &str, err: &str, verb: &str) {
+    let github_https = url.trim().starts_with("https://github.com/");
+    if github_https && github::github_git_error_is_bad_credentials(err) {
+        super::github_auth::present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        );
+        return;
+    }
+    reload
+        .overlay
+        .add_toast(adw::Toast::new(&format!("Could not {verb}: {err}")));
+}
+
+fn github_https_session_is_corrupt(url: &str) -> bool {
+    if !url.trim().starts_with("https://github.com/") {
+        return false;
+    }
+    let store = github::LibsecretTokenStore::new();
+    match store.load() {
+        Ok(Some(tokens)) => github::github_saved_token_is_corrupt(&tokens.access_token),
+        _ => false,
     }
 }
 
@@ -296,6 +326,13 @@ fn confirm_push_existing(
         .find(|remote| remote.name == remote_name)
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
+    if github_https_session_is_corrupt(url) {
+        super::github_auth::present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        );
+        return;
+    }
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     if let Err(err) = git::fetch_remote(path, &remote_name, auth.as_ref()) {
         let message = err.to_string();
@@ -318,9 +355,7 @@ fn confirm_push_existing(
             );
             return;
         }
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not fetch: {message}")));
+        report_github_transport_error(reload, url, &message, "fetch");
         return;
     }
     reload_history_scope(path, reload);
@@ -663,19 +698,20 @@ fn present_create_push_popup(reload: &HistoryReload) {
         .xalign(0.0)
         .css_classes(["dim-label"])
         .build();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    body.set_margin_top(18);
-    body.set_margin_bottom(18);
-    body.set_margin_start(18);
-    body.set_margin_end(18);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.set_margin_top(12);
+    body.set_margin_bottom(12);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    body.set_valign(gtk::Align::Center);
+    body.set_vexpand(true);
     body.append(&status);
     body.append(&bar);
     body.append(&eta);
     let dialog = adw::Dialog::builder()
         .title(github::GITHUB_CATALOG_CREATE_PUSH)
         .content_width(360)
-        .content_height(140)
-        .follows_content_size(false)
+        .follows_content_size(true)
         .can_close(false)
         .child(&body)
         .build();
@@ -803,6 +839,18 @@ pub(crate) fn execute_push(
             .add_toast(adw::Toast::new("A push is already in progress."));
         return;
     }
+    let url_for_auth = remotes
+        .iter()
+        .find(|remote| remote.name == remote_name)
+        .map(|remote| remote.url.clone())
+        .unwrap_or_default();
+    if github_https_session_is_corrupt(&url_for_auth) {
+        super::github_auth::present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        );
+        return;
+    }
     if popup {
         present_create_push_popup(reload);
     }
@@ -830,6 +878,8 @@ pub(crate) fn execute_push(
         clone!(
             #[strong]
             reload,
+            #[strong]
+            url_for_auth,
             move || {
                 while let Ok(progress) = progress_rx.borrow_mut().try_recv() {
                     apply_push_progress(&reload, progress);
@@ -854,9 +904,9 @@ pub(crate) fn execute_push(
                                 }
                                 refresh_catalog_pull_push_button(&reload, &path);
                             }
-                            Err(err) => reload
-                                .overlay
-                                .add_toast(adw::Toast::new(&format!("Could not push: {err}"))),
+                            Err(err) => {
+                                report_github_transport_error(&reload, &url_for_auth, &err, "push")
+                            }
                         }
                         glib::ControlFlow::Break
                     }

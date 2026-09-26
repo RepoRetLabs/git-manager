@@ -2048,6 +2048,38 @@ fn t12b_refresh_deleted_candidates_are_missing_account_repos() {
 }
 
 #[test]
+fn t12c_bad_github_credentials_are_not_a_missing_repo() {
+    assert!(github_saved_token_is_corrupt("not a token"));
+    assert!(github_saved_token_is_corrupt("ghu_\nbroken"));
+    assert!(github_saved_token_is_corrupt("ghu_short"));
+    assert!(!github_saved_token_is_corrupt(""));
+    assert!(!github_saved_token_is_corrupt("ghu_testaccesstokenfixture"));
+    assert!(!github_saved_token_is_corrupt(
+        "github_pat_11AAAAAAA0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ));
+    assert!(github_git_error_is_bad_credentials(
+        "too many redirects or authentication replays"
+    ));
+    assert!(github_git_error_is_bad_credentials(
+        "unexpected HTTP status code: 401"
+    ));
+    assert!(github_git_error_is_bad_credentials("Bad credentials"));
+    assert!(github_git_error_is_bad_credentials(
+        "remote authentication required but no callback set"
+    ));
+    assert!(!github_git_error_is_bad_credentials(
+        "remote repository not found"
+    ));
+    assert!(!github_git_error_is_bad_credentials(
+        "unexpected HTTP status code: 404"
+    ));
+    assert!(!github_git_error_is_bad_credentials(
+        "could not resolve host"
+    ));
+    assert!(!github_fetch_error_is_missing_repo("authentication failed"));
+}
+
+#[test]
 fn t12_missing_github_repo_keeps_origin() {
     assert!(github_fetch_error_is_missing_repo(
         "unexpected HTTP status code: 404"

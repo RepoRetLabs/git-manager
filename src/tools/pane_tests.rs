@@ -1697,6 +1697,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn apply_github_deleted_remotes"));
     assert!(WINDOW.contains("remove_named_remotes"));
     assert!(WINDOW.contains("fn present_create_push_popup"));
+    assert!(WINDOW.contains("set_valign(gtk::Align::Center)"));
+    assert!(WINDOW.contains("follows_content_size(true)"));
+    assert!(!WINDOW.contains("content_height(140)"));
+    assert!(WINDOW.contains("github_git_error_is_bad_credentials"));
+    assert!(WINDOW.contains("github_https_session_is_corrupt"));
     assert!(WINDOW.contains("can_close(false)"));
     assert!(WINDOW.contains("clone_eta_copy(popup.started.elapsed(), fraction)"));
     assert!(WINDOW.contains("execute_push(reload, &path, &remotes, &remote_name, true)"));

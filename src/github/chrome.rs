@@ -1304,6 +1304,40 @@ pub fn github_fetch_error_is_missing_repo(err: &str) -> bool {
         || err.contains("could not find")
 }
 
+/// Saved access token that cannot be a GitHub OAuth token. Empty is absent, not corrupt.
+#[must_use]
+pub fn github_saved_token_is_corrupt(token: &str) -> bool {
+    let token = token.trim();
+    if token.is_empty() {
+        return false;
+    }
+    let usable = token.len() >= 20
+        && token.is_ascii()
+        && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && (token.starts_with("ghu_")
+            || token.starts_with("gho_")
+            || token.starts_with("github_pat_"));
+    !usable
+}
+
+/// Git or HTTP failure that means the saved GitHub session was rejected.
+///
+/// A missing repository is not a credential error. Does not read the token.
+#[must_use]
+pub fn github_git_error_is_bad_credentials(err: &str) -> bool {
+    let err = err.to_ascii_lowercase();
+    if err.contains("404") || err.contains("not found") || err.contains("does not exist") {
+        return false;
+    }
+    err.contains("401")
+        || err.contains("bad credentials")
+        || err.contains("invalid credentials")
+        || err.contains("authentication failed")
+        || err.contains("authentication required")
+        || err.contains("failed to authenticate")
+        || err.contains("authentication replay")
+}
+
 /// Local github.com remotes a completed account list should confirm with
 /// `GET /repos/…` before the worktree remote is removed.
 ///
