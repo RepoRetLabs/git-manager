@@ -363,12 +363,13 @@ pub fn github_catalog_show_local_row(opened: bool, listed_slug: Option<&str>) ->
 pub const GITHUB_CATALOG_LOCAL_HEADING: &str = "On this computer";
 /// Subtitle for the open worktree that is not in the GitHub list.
 pub const GITHUB_CATALOG_LOCAL_SUBTITLE: &str = "Not on GitHub";
-/// Preview copy for that row.
-pub const GITHUB_CATALOG_LOCAL_ABOUT: &str = "This repository is only on this computer.";
 /// Details and row action. Confirm still runs Create and push.
 pub const GITHUB_CATALOG_CREATE_PUSH: &str = "Create & Push";
 /// Tooltip on that action.
 pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
+
+/// Shared About frame height on the GitHub tab and in GitHub repositories.
+pub const GITHUB_ABOUT_FRAME_PX: i32 = 72;
 
 /// Signed in and no pending file changes: the GitHub account page stays open.
 #[must_use]
@@ -907,6 +908,7 @@ pub fn github_account_create_hint() -> &'static str {
 
 /// Hint sits between the slide-down logo and Push only for Create-and-push.
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn github_account_create_hint_visible(need: PublishNeed) -> bool {
     need == PublishNeed::CreateAndPush
 }

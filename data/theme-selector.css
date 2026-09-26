@@ -200,6 +200,10 @@ label.change-github-about {
   min-width: 0;
 }
 
+scrolledwindow.change-github-about-frame {
+  min-height: 72px;
+}
+
 box.change-github-about-box {
   min-width: 0;
 }

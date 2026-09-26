@@ -517,7 +517,7 @@ pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 /// Catalog dialog height. Preparing GitHub uses the same size.
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 480;
 /// About pane min height so long descriptions scroll instead of growing the dialog.
-pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = 72;
+pub(crate) const GITHUB_CATALOG_ABOUT_MIN_HEIGHT: i32 = github::GITHUB_ABOUT_FRAME_PX;
 
 pub(crate) fn fill_library_github(reload: &HistoryReload, signed_in: bool) {
     sync_github_catalog_chrome(reload, signed_in);
@@ -1017,12 +1017,13 @@ fn build_github_catalog_preview(
     let about_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .vexpand(true)
         .hexpand(true)
         .min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
+        .max_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .can_focus(false)
+        .css_classes(["card", "change-github-about-frame"])
         .child(&about_box)
         .build();
     let about_heading = gtk::Label::builder()
@@ -1040,8 +1041,17 @@ fn build_github_catalog_preview(
         .opacity(0.0)
         .build();
     about_spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
+    let about_edit = gtk::Button::builder()
+        .icon_name("document-edit-symbolic")
+        .has_frame(false)
+        .tooltip_text("Edit About")
+        .visible(false)
+        .css_classes(["flat", "circular", "change-github-about-edit"])
+        .build();
+    about_edit.update_property(&[gtk::accessible::Property::Label("Edit About")]);
     let about_head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     about_head.append(&about_heading);
+    about_head.append(&about_edit);
     about_head.append(&about_spin);
     let (stars_col, stars) = catalog_stat_column("Stars");
     let (watching_col, watching) = catalog_stat_column("Watching");
@@ -1154,6 +1164,11 @@ fn build_github_catalog_preview(
         reload,
         move |_| activate_github_catalog_create_push(&reload)
     ));
+    about_edit.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| present_github_about_edit(&reload)
+    ));
     on_github.connect_clicked(clone!(
         #[strong]
         reload,
@@ -1189,6 +1204,7 @@ fn build_github_catalog_preview(
         title,
         subtitle,
         about,
+        about_edit,
         about_spin,
         stars,
         watching,
@@ -1669,7 +1685,7 @@ fn catalog_focus_selected_row(list: &gtk::ListBox) {
     }
 }
 
-fn paint_github_catalog_local(reload: &HistoryReload) {
+pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
@@ -1680,8 +1696,15 @@ fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.title.set_text(&recents::basename_label(&path));
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
-    pane.about.set_text(github::GITHUB_CATALOG_LOCAL_ABOUT);
-    pane.about.remove_css_class("dim-label");
+    let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
+    if description.is_empty() {
+        pane.about.set_text("No description");
+        pane.about.add_css_class("dim-label");
+    } else {
+        pane.about.set_text(&description);
+        pane.about.remove_css_class("dim-label");
+    }
+    pane.about_edit.set_visible(true);
     pane.stats.set_visible(false);
     set_github_catalog_about_loading(&pane, false);
     set_github_catalog_primary(reload, &pane, github::GithubCatalogPrimary::None);
@@ -1700,6 +1723,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     pane.create_push.set_visible(false);
+    pane.about_edit.set_visible(false);
     pane.stats.set_visible(true);
     pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {

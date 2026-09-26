@@ -160,6 +160,21 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .css_classes(["change-github-about", "dim-label"])
         .build();
     about_text.update_property(&[gtk::accessible::Property::Label("About")]);
+    let about_frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    about_frame.set_hexpand(true);
+    about_frame.append(&about_text);
+    let about_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .hexpand(true)
+        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
+        .can_focus(false)
+        .css_classes(["card", "change-github-about-frame"])
+        .child(&about_frame)
+        .build();
     let (stars_col, about_stars) = github_stat_column("Stars");
     let (watching_col, about_watching) = github_stat_column("Watching");
     let (forks_col, about_forks) = github_stat_column("Forks");
@@ -176,7 +191,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     about_box.add_css_class("change-github-about-box");
     about_box.set_visible(false);
     about_box.append(&about_header);
-    about_box.append(&about_text);
+    about_box.append(&about_scroll);
     about_box.append(&about_stats);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Fill);
@@ -342,6 +357,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         publish_progress,
         about_box,
         about_text,
+        about_stats,
         about_edit,
         about_stars,
         about_watching,
@@ -368,40 +384,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         issues_empty,
         issues_list,
     }
-}
-
-pub(crate) fn github_home_create_hint_visible(
-    reload: &HistoryReload,
-    signed_in: bool,
-    status: Option<&git::WorktreeStatus>,
-) -> bool {
-    if !signed_in {
-        return false;
-    }
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        return false;
-    };
-    let Ok(remotes) = git::list_remotes(&path) else {
-        return false;
-    };
-    let login = settings::load_github_login(reload.settings.as_ref());
-    let cache = reload.github_repos.borrow();
-    let head_born = status.is_some_and(|status| !status.unborn && !status.detached);
-    let basename = recents::basename_label(&path);
-    let pairs: Vec<(&str, &str)> = remotes
-        .iter()
-        .map(|remote| (remote.name.as_str(), remote.url.as_str()))
-        .collect();
-    github::github_account_create_hint_visible(
-        github::github_publish_plan(
-            pairs.iter().copied(),
-            &login,
-            &cache,
-            Some(basename.as_str()),
-            head_born,
-        )
-        .need,
-    )
 }
 
 pub(crate) fn github_home_repo(reload: &HistoryReload) -> Option<github::GithubRepoRef> {
@@ -704,7 +686,8 @@ fn persist_github_about(
 pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) {
     bind_github_about(reload);
     let repo = github_home_repo(reload);
-    let show = signed_in && repo.is_some();
+    let local = signed_in && repo.is_none() && reload.opened_repo.borrow().is_some();
+    let show = signed_in && (repo.is_some() || local);
     let slug = repo.as_ref().map(github::GithubRepoRef::slug);
     let stale = slug.as_deref() != reload.github_about_repo.borrow().as_deref();
     if !show || stale {
@@ -717,13 +700,36 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
             .set(reload.github_about_fetch_gen.get().wrapping_add(1));
         *reload.github_about_repo.borrow_mut() = slug.clone();
     }
-    if show {
-        if let Some(repo) = repo.as_ref() {
+    if let Some(repo) = repo.as_ref() {
+        if show {
             hydrate_github_about(reload, repo);
         }
+    } else if local {
+        let description = reload
+            .opened_repo
+            .borrow()
+            .as_ref()
+            .and_then(|path| crate::worktree::data::load_local_about(path))
+            .unwrap_or_default();
+        *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
+            description,
+            stars: 0,
+            watching: 0,
+            forks: 0,
+        });
+        reload.github_about_loaded.set(true);
     }
+    reload.github_home.about_stats.set_visible(!local);
+    reload
+        .github_home
+        .about_edit
+        .set_tooltip_text(Some(if local {
+            "Edit About"
+        } else {
+            "Edit About on GitHub"
+        }));
     paint_github_about(reload, show);
-    if show && github_account_view_open(reload) {
+    if show && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
     }
 }
@@ -928,13 +934,11 @@ pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
     if github::github_mode_enter_uses_transport() {
         return;
     }
-    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserConfirm) {
+    if github_home_repo(reload).is_none() {
+        present_local_about_edit(reload);
         return;
     }
-    if github_home_repo(reload).is_none() {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new("This repository has no github.com remote."));
+    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
     let current = reload
@@ -1052,6 +1056,107 @@ pub(crate) fn commit_github_about(reload: &HistoryReload, description: &str) {
             "GitHub needs Administration (write) to edit About. Update the App, then Sign out and Sign in.",
         )),
         Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
+    }
+}
+
+fn present_local_about_edit(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    let current = reload
+        .github_about
+        .borrow()
+        .as_ref()
+        .map(|about| about.description.clone())
+        .unwrap_or_default();
+    let (host_w, host_h) = github_about_edit_host_size(&reload.overlay);
+    let width = github_about_edit_width(host_w);
+    let view_max = github_about_edit_view_max_height(host_h);
+    let about_view = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .accepts_tab(false)
+        .hexpand(true)
+        .vexpand(true)
+        .top_margin(8)
+        .bottom_margin(8)
+        .left_margin(8)
+        .right_margin(8)
+        .css_classes(["change-github-about-edit-view"])
+        .build();
+    about_view.update_property(&[gtk::accessible::Property::Label("About")]);
+    about_view.buffer().set_text(&current);
+    let about_ph = composer_placeholder("Tell people about this repository");
+    let about_host = composer_field_overlay(&about_view, &about_ph);
+    bind_composer_placeholder(&about_view, &about_ph);
+    let about_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .propagate_natural_width(true)
+        .min_content_height(ABOUT_EDIT_MIN_HEIGHT)
+        .max_content_height(view_max)
+        .hexpand(true)
+        .vexpand(true)
+        .css_classes(["card", "change-github-about-edit-scroll"])
+        .child(&about_host)
+        .build();
+    let dialog = adw::AlertDialog::builder()
+        .heading("Edit About")
+        .body("Saved on this computer. It is sent when this repository is created on GitHub.")
+        .content_width(width)
+        .follows_content_size(true)
+        .build();
+    dialog.set_extra_child(Some(&about_scroll));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("save", "Save");
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("save"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            about_view,
+            move |_, response| {
+                if response != "save" {
+                    return;
+                }
+                commit_local_about(&reload, &composer_buffer_text(&about_view));
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+}
+
+fn commit_local_about(reload: &HistoryReload, description: &str) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let description = github::github_clamp_repo_description(description);
+    if let Err(err) = crate::worktree::data::store_local_about(&path, &description) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not save About: {err}")));
+        return;
+    }
+    *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
+        description,
+        stars: 0,
+        watching: 0,
+        forks: 0,
+    });
+    reload.github_about_loaded.set(true);
+    reload.github_home.about_stats.set_visible(false);
+    paint_github_about(reload, true);
+    if reload
+        .github_catalog_pane
+        .borrow()
+        .as_ref()
+        .is_some_and(|pane| pane.local_list.selected_row().is_some())
+    {
+        paint_github_catalog_local(reload);
     }
 }
 
@@ -2324,6 +2429,13 @@ pub(crate) fn present_github_create(
         .show_apply_button(false)
         .css_classes(["change-github-create-field"])
         .build();
+    if let Some(path) = reload.opened_repo.borrow().clone() {
+        if let Some(description) = crate::worktree::data::load_local_about(&path) {
+            if !description.is_empty() {
+                about_row.set_text(&description);
+            }
+        }
+    }
     let private_row = adw::SwitchRow::builder()
         .title("Private")
         .active(github::github_publish_private_default())
@@ -2614,6 +2726,12 @@ pub(crate) fn present_github_create(
                 } else {
                     Some(description)
                 };
+                if let Some(path) = reload.opened_repo.borrow().clone() {
+                    let _ = crate::worktree::data::store_local_about(
+                        &path,
+                        description.as_deref().unwrap_or(""),
+                    );
+                }
                 do_github_create(
                     &reload,
                     &name,

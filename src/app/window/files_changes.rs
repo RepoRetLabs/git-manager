@@ -1628,10 +1628,7 @@ pub(crate) fn sync_github_publish_bar(
         .and_then(|path| git::unpublished_ahead_count(path))
         .unwrap_or(0);
     paint_github_mark_unpublished(reload, github_publish_push_suggested(unpublished));
-    reload
-        .github_home
-        .missing_repo
-        .set_visible(github_home_create_hint_visible(reload, signed_in, status));
+    reload.github_home.missing_repo.set_visible(false);
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
     if show_push {

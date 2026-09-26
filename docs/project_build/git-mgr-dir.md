@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - ai-agents
@@ -41,6 +41,8 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 ```
 {workdir}/.git-mgr/
   library.json
+  data/
+    about.json
   worklist/
     pins.json
   github/
@@ -55,6 +57,8 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs` |
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
+| `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Later features add files here. | `src/worktree/data.rs` |
+| `.git-mgr/data/about.json` | Versioned local About (`version`, `description`). Edited on a repository that is not on GitHub yet. Create and push sends this description. Never tokens. | Edit About, or the Create About field |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
@@ -81,6 +85,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | Permanent local About in `data/about.json` (2026-09-25) |
 | 1.0.5 | Worklist pins in `worklist/pins.json` (2026-09-25) |
 | 1.0.4 | `library.json` stores upstream behind; pulse ignores `pushed_at` (2026-09-20) |
 | 1.0.3 | Ctrl+Shift+O catalog About `github/catalog-about.json` (2026-09-20) |
