@@ -93,7 +93,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .action_name("win.push")
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
-        .css_classes(["pill", "heading", "change-github-push"])
+        .css_classes([
+            "file-versions-text",
+            "library-github-pull-push",
+            "change-github-push",
+        ])
         .tooltip_text("Push unpublished commits")
         .visible(false)
         .build();
@@ -131,6 +135,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .build();
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
     let about_editor = build_github_about_editor();
+    apply_github_about_frame_height(&about_editor, github_about_tab_frame_px());
     let about_edit = about_editor.button.clone();
     let about_cancel = about_editor.cancel.clone();
     let about_text = about_editor.view.clone();
@@ -903,6 +908,8 @@ pub(crate) struct GithubAboutEditor {
     pub cancel: gtk::Button,
     /// The framed description. Read-only until Edit, then the same view.
     pub view: gtk::TextView,
+    /// Scrolled frame around [`Self::view`].
+    pub frame: gtk::ScrolledWindow,
     /// Catalog list spinner. Hidden on the GitHub tab.
     pub spin: gtk::Spinner,
 }
@@ -999,8 +1006,21 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
         button,
         cancel,
         view,
+        frame,
         spin,
     }
+}
+
+/// GitHub tab About frame, 50% taller than the shared catalog frame.
+#[must_use]
+pub(crate) fn github_about_tab_frame_px() -> i32 {
+    github::GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2
+}
+
+fn apply_github_about_frame_height(editor: &GithubAboutEditor, height: i32) {
+    editor.view.set_height_request(height);
+    editor.frame.set_min_content_height(height);
+    editor.frame.set_max_content_height(height);
 }
 
 pub(crate) fn paint_about_readout(view: &gtk::TextView, description: &str) {

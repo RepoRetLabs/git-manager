@@ -1528,6 +1528,8 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("frame.set_can_focus(false)"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
+    assert!(WINDOW.contains("fn github_about_tab_frame_px"));
+    assert!(WINDOW.contains("GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));
     assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 400"));
     assert!(WINDOW.contains("follows_content_size(false)"));
@@ -1613,6 +1615,13 @@ fn github_tab_stash_is_confirmed() {
     assert!(mark_block.contains("@theme_fg_color"));
     assert!(CSS.contains("color: @accent_color"));
     assert!(WINDOW.contains("change-github-push"));
+    let push_btn = WINDOW.find(".label(\"Push\")").expect("account Push");
+    let push_body = &WINDOW[push_btn..push_btn + 450];
+    assert!(
+        push_body.contains("library-github-pull-push"),
+        "GitHub tab Push must use the GitHub repositories button style"
+    );
+    assert!(!push_body.contains("\"pill\""));
     assert!(WINDOW.contains("github_publish_push_suggested"));
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
     assert!(WINDOW.contains("change-github-account"));
