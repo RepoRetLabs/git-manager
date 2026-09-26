@@ -204,6 +204,15 @@ scrolledwindow.change-github-about-frame {
   min-height: 72px;
 }
 
+scrolledwindow.change-github-about-frame label.change-github-about {
+  margin: 6px;
+}
+
+textview.change-github-about-edit-view,
+textview.change-github-about-edit-view text {
+  background: none;
+}
+
 box.change-github-about-box {
   min-width: 0;
 }

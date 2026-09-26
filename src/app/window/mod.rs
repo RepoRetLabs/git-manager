@@ -752,6 +752,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_reveal_catalog_after_warmup: Rc::new(Cell::new(false)),
         github_catalog_locals: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_selected: Rc::new(RefCell::new(None)),
+        github_catalog_about_edit_key: Rc::new(RefCell::new(None)),
         github_catalog_about: Rc::new(RefCell::new(HashMap::new())),
         github_catalog_about_fetched: Rc::new(RefCell::new(HashSet::new())),
         github_catalog_about_gen: Rc::new(Cell::new(0)),

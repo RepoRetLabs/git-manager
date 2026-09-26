@@ -794,6 +794,14 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         scroll,
         move |_, key, _, _| {
+            if reload
+                .github_catalog_pane
+                .borrow()
+                .as_ref()
+                .is_some_and(|pane| github_about_is_editing(&pane.about_stack))
+            {
+                return glib::Propagation::Proceed;
+            }
             if catalog_local_key(&list, &local_list, key) {
                 return glib::Propagation::Stop;
             }
@@ -835,6 +843,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             reload.github_catalog_pane.borrow_mut().take();
             reload.github_catalog_dialog.borrow_mut().take();
             reload.github_catalog_selected.borrow_mut().take();
+            reload.github_catalog_about_edit_key.borrow_mut().take();
             let gen = reload.github_catalog_update_gen.get().saturating_add(1);
             reload.github_catalog_update_gen.set(gen);
             reload.github_catalog_update_inflight.set(false);
@@ -996,63 +1005,17 @@ fn build_github_catalog_preview(
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dim-label"])
         .build();
-    let about = gtk::Label::builder()
-        .label("No description")
-        .halign(gtk::Align::Fill)
-        .hexpand(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .xalign(0.0)
-        .selectable(true)
-        .focusable(false)
-        .css_classes(["change-github-about", "dim-label"])
-        .build();
-    about.update_property(&[gtk::accessible::Property::Label("About")]);
-    let about_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    about_box.set_halign(gtk::Align::Fill);
-    about_box.set_hexpand(true);
-    about_box.add_css_class("change-github-about-box");
-    about_box.append(&about);
-    let about_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .hexpand(true)
-        .min_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
-        .max_content_height(GITHUB_CATALOG_ABOUT_MIN_HEIGHT)
-        .propagate_natural_width(false)
-        .propagate_natural_height(false)
-        .can_focus(false)
-        .css_classes(["card", "change-github-about-frame"])
-        .child(&about_box)
-        .build();
-    let about_heading = gtk::Label::builder()
-        .label("About")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .xalign(0.0)
-        .css_classes(["heading"])
-        .build();
-    let about_spin = gtk::Spinner::builder()
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::End)
-        .width_request(16)
-        .height_request(16)
-        .opacity(0.0)
-        .build();
-    about_spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
-    let about_edit = gtk::Button::builder()
-        .icon_name("document-edit-symbolic")
-        .has_frame(false)
-        .tooltip_text("Edit About")
-        .visible(false)
-        .css_classes(["flat", "circular", "change-github-about-edit"])
-        .build();
-    about_edit.update_property(&[gtk::accessible::Property::Label("Edit About")]);
-    let about_head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    about_head.append(&about_heading);
-    about_head.append(&about_edit);
-    about_head.append(&about_spin);
+    debug_assert_eq!(
+        GITHUB_CATALOG_ABOUT_MIN_HEIGHT,
+        github::GITHUB_ABOUT_FRAME_PX
+    );
+    let about_editor = build_github_about_editor();
+    let about = about_editor.label.clone();
+    let about_edit = about_editor.button.clone();
+    let about_view = about_editor.view.clone();
+    let about_stack = about_editor.stack.clone();
+    let about_spin = about_editor.spin.clone();
+    about_edit.set_visible(false);
     let (stars_col, stars) = catalog_stat_column("Stars");
     let (watching_col, watching) = catalog_stat_column("Watching");
     let (forks_col, forks) = catalog_stat_column("Forks");
@@ -1167,7 +1130,7 @@ fn build_github_catalog_preview(
     about_edit.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| present_github_about_edit(&reload)
+        move |_| toggle_catalog_about_edit(&reload)
     ));
     on_github.connect_clicked(clone!(
         #[strong]
@@ -1188,8 +1151,7 @@ fn build_github_catalog_preview(
     page.append(&logo);
     page.append(&title);
     page.append(&subtitle);
-    page.append(&about_head);
-    page.append(&about_scroll);
+    page.append(&about_editor.root);
     let open_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     open_row.set_hexpand(true);
     open_row.append(&check_spin);
@@ -1205,6 +1167,8 @@ fn build_github_catalog_preview(
         subtitle,
         about,
         about_edit,
+        about_view,
+        about_stack,
         about_spin,
         stars,
         watching,
@@ -1685,6 +1649,144 @@ fn catalog_focus_selected_row(list: &gtk::ListBox) {
     }
 }
 
+fn toggle_catalog_about_edit(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if github_about_is_editing(&pane.about_stack) {
+        let description = composer_buffer_text(&pane.about_view);
+        if !save_catalog_about(reload, &description) {
+            return;
+        }
+        github_about_show_read(&pane.about_stack, &pane.about_edit);
+        reload.github_catalog_about_edit_key.borrow_mut().take();
+        return;
+    }
+    let Some(key) = catalog_about_target_key(reload) else {
+        return;
+    };
+    *reload.github_catalog_about_edit_key.borrow_mut() = Some(key);
+    github_about_show_edit(
+        &pane.about_stack,
+        &pane.about_edit,
+        &pane.about_view,
+        &about_readout_draft(&pane.about),
+    );
+}
+
+fn catalog_about_target_key(reload: &HistoryReload) -> Option<String> {
+    let pane = reload.github_catalog_pane.borrow().clone()?;
+    if pane.local_list.selected_row().is_some() {
+        return Some("local".to_string());
+    }
+    let slug = reload.github_catalog_selected.borrow().clone()?;
+    let slug = slug.trim();
+    if slug.is_empty() {
+        None
+    } else {
+        Some(slug.to_ascii_lowercase())
+    }
+}
+
+fn save_catalog_about(reload: &HistoryReload, description: &str) -> bool {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return false;
+    };
+    if pane.local_list.selected_row().is_some() {
+        let Some(path) = reload.opened_repo.borrow().clone() else {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Could not save About."));
+            return false;
+        };
+        if !save_worktree_about(reload, &path, None, description) {
+            return false;
+        }
+        let shown = github::github_clamp_repo_description(description);
+        paint_about_readout(&pane.about, &shown);
+        return true;
+    }
+    let Some(slug) = reload.github_catalog_selected.borrow().clone() else {
+        return false;
+    };
+    let Some(repo) = github::parse_github_repo_url(&format!("https://github.com/{slug}")) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Could not save About."));
+        return false;
+    };
+    let key = slug.to_ascii_lowercase();
+    let local = reload.github_catalog_locals.borrow().get(&key).cloned();
+    let ok = if let Some(path) = local {
+        save_worktree_about(reload, &path, Some(&repo), description)
+    } else {
+        save_cloud_about(reload, &repo, description)
+    };
+    if ok {
+        let pending = catalog_pending_description(reload, &slug);
+        let shown = pending.unwrap_or_else(|| github::github_clamp_repo_description(description));
+        paint_about_readout(&pane.about, &shown);
+    }
+    ok
+}
+
+fn catalog_about_release_edit(reload: &HistoryReload, pane: &GithubCatalogPane, key: &str) {
+    let editing = github_about_is_editing(&pane.about_stack);
+    let same = reload.github_catalog_about_edit_key.borrow().as_deref() == Some(key);
+    if editing && !same {
+        github_about_show_read(&pane.about_stack, &pane.about_edit);
+        reload.github_catalog_about_edit_key.borrow_mut().take();
+    }
+}
+
+fn catalog_about_paint_text(
+    reload: &HistoryReload,
+    pane: &GithubCatalogPane,
+    key: &str,
+    description: &str,
+) {
+    catalog_about_release_edit(reload, pane, key);
+    let still = github_about_is_editing(&pane.about_stack)
+        && reload.github_catalog_about_edit_key.borrow().as_deref() == Some(key);
+    if still {
+        return;
+    }
+    paint_about_readout(&pane.about, description);
+}
+
+fn catalog_pending_description(reload: &HistoryReload, slug: &str) -> Option<String> {
+    let key = slug.to_ascii_lowercase();
+    if let Some(path) = reload.github_catalog_locals.borrow().get(&key) {
+        if let Some(text) = crate::worktree::data::pending_local_description(path) {
+            return Some(text);
+        }
+    }
+    for workdir in github_repos_cache_workdirs(reload) {
+        if let Some(text) = crate::worktree::data::load_pending_about(&workdir, &key) {
+            return Some(text);
+        }
+    }
+    None
+}
+
+pub(crate) fn repaint_open_catalog_about(reload: &HistoryReload) {
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    if pane.local_list.selected_row().is_some() {
+        paint_github_catalog_local(reload);
+        return;
+    }
+    let Some(slug) = reload.github_catalog_selected.borrow().clone() else {
+        return;
+    };
+    let key = slug.to_ascii_lowercase();
+    let Some(about) = reload.github_catalog_about.borrow().get(&key).cloned() else {
+        return;
+    };
+    paint_github_catalog_about(reload, &pane, &slug, &about);
+}
+
 pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
@@ -1697,13 +1799,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
     let description = crate::worktree::data::load_local_about(&path).unwrap_or_default();
-    if description.is_empty() {
-        pane.about.set_text("No description");
-        pane.about.add_css_class("dim-label");
-    } else {
-        pane.about.set_text(&description);
-        pane.about.remove_css_class("dim-label");
-    }
+    catalog_about_paint_text(reload, &pane, "local", &description);
     pane.about_edit.set_visible(true);
     pane.stats.set_visible(false);
     set_github_catalog_about_loading(&pane, false);
@@ -1723,15 +1819,14 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         return;
     };
     pane.create_push.set_visible(false);
-    pane.about_edit.set_visible(false);
     pane.stats.set_visible(true);
     pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
         *reload.github_catalog_selected.borrow_mut() = None;
         pane.title.set_text("Select a repository");
         pane.subtitle.set_text("");
-        pane.about.set_text("No description");
-        pane.about.add_css_class("dim-label");
+        catalog_about_paint_text(reload, &pane, "", "");
+        pane.about_edit.set_visible(false);
         pane.stars.set_text("0");
         pane.watching.set_text("0");
         pane.forks.set_text("0");
@@ -1787,12 +1882,17 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
             }
         }
     }
+    pane.about_edit.set_visible(true);
     if let Some(about) = reload.github_catalog_about.borrow().get(&key).cloned() {
-        paint_github_catalog_about(&pane, &about);
+        paint_github_catalog_about(reload, &pane, slug, &about);
         set_github_catalog_about_loading(&pane, false);
+    } else if let Some(text) = catalog_pending_description(reload, slug) {
+        catalog_about_paint_text(reload, &pane, &key, &text);
+        pane.stars.set_text("0");
+        pane.watching.set_text("0");
+        pane.forks.set_text("0");
     } else {
-        pane.about.set_text("No description");
-        pane.about.add_css_class("dim-label");
+        catalog_about_paint_text(reload, &pane, &key, "");
         pane.stars.set_text("0");
         pane.watching.set_text("0");
         pane.forks.set_text("0");
@@ -1801,6 +1901,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
 }
 
 fn set_github_catalog_about_loading(pane: &GithubCatalogPane, loading: bool) {
+    pane.about_spin.set_visible(loading);
     pane.about_spin.set_opacity(if loading { 1.0 } else { 0.0 });
     if loading {
         pane.about_spin.start();
@@ -1845,14 +1946,18 @@ fn persist_github_catalog_about(
     let _ = github::upsert_github_catalog_about_cache(&workdir, login, slug, about);
 }
 
-fn paint_github_catalog_about(pane: &GithubCatalogPane, about: &github::GithubRepoAbout) {
-    if about.description.is_empty() {
-        pane.about.set_text("No description");
-        pane.about.add_css_class("dim-label");
-    } else {
-        pane.about.set_text(&about.description);
-        pane.about.remove_css_class("dim-label");
-    }
+fn paint_github_catalog_about(
+    reload: &HistoryReload,
+    pane: &GithubCatalogPane,
+    slug: &str,
+    about: &github::GithubRepoAbout,
+) {
+    let pending = catalog_pending_description(reload, slug);
+    let description = crate::worktree::data::about_description_with_pending(
+        &about.description,
+        pending.as_deref(),
+    );
+    catalog_about_paint_text(reload, pane, &slug.to_ascii_lowercase(), &description);
     pane.stars.set_text(&about.stars.to_string());
     pane.watching.set_text(&about.watching.to_string());
     pane.forks.set_text(&about.forks.to_string());
@@ -1992,7 +2097,7 @@ fn apply_github_catalog_about(
         .insert(key, about.clone());
     if selected {
         if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
-            paint_github_catalog_about(&pane, &about);
+            paint_github_catalog_about(reload, &pane, slug, &about);
             set_github_catalog_about_loading(&pane, false);
         }
     }

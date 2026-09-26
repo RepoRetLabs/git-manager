@@ -130,51 +130,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
-    let about_heading = gtk::Label::builder()
-        .label("About")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .xalign(0.0)
-        .css_classes(["heading"])
-        .build();
-    let about_edit = gtk::Button::builder()
-        .icon_name("document-edit-symbolic")
-        .has_frame(false)
-        .tooltip_text("Edit About on GitHub")
-        .css_classes(["flat", "circular", "change-github-about-edit"])
-        .build();
-    about_edit.update_property(&[gtk::accessible::Property::Label("Edit About")]);
-    let about_header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    about_header.set_hexpand(true);
-    about_header.append(&about_heading);
-    about_header.append(&about_edit);
-    let about_text = gtk::Label::builder()
-        .label("No description")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .xalign(0.0)
-        .selectable(true)
-        .css_classes(["change-github-about", "dim-label"])
-        .build();
-    about_text.update_property(&[gtk::accessible::Property::Label("About")]);
-    let about_frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    about_frame.set_hexpand(true);
-    about_frame.append(&about_text);
-    let about_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .hexpand(true)
-        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
-        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
-        .propagate_natural_width(false)
-        .propagate_natural_height(false)
-        .can_focus(false)
-        .css_classes(["card", "change-github-about-frame"])
-        .child(&about_frame)
-        .build();
+    let about_editor = build_github_about_editor();
+    let about_edit = about_editor.button.clone();
+    let about_text = about_editor.label.clone();
+    let about_view = about_editor.view.clone();
+    let about_stack = about_editor.stack.clone();
     let (stars_col, about_stars) = github_stat_column("Stars");
     let (watching_col, about_watching) = github_stat_column("Watching");
     let (forks_col, about_forks) = github_stat_column("Forks");
@@ -190,8 +150,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     about_box.set_hexpand(true);
     about_box.add_css_class("change-github-about-box");
     about_box.set_visible(false);
-    about_box.append(&about_header);
-    about_box.append(&about_scroll);
+    about_box.append(&about_editor.root);
     about_box.append(&about_stats);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Fill);
@@ -357,6 +316,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         publish_progress,
         about_box,
         about_text,
+        about_view,
+        about_stack,
         about_stats,
         about_edit,
         about_stars,
@@ -672,6 +633,27 @@ fn hydrate_github_about(reload: &HistoryReload, repo: &github::GithubRepoRef) {
     *reload.github_about_repo.borrow_mut() = Some(repo.slug());
 }
 
+fn overlay_pending_open_about(reload: &HistoryReload) {
+    let Some(path) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(text) = crate::worktree::data::pending_local_description(&path) else {
+        return;
+    };
+    let mut slot = reload.github_about.borrow_mut();
+    if let Some(about) = slot.as_mut() {
+        about.description = text;
+    } else {
+        *slot = Some(github::GithubRepoAbout {
+            description: text,
+            stars: 0,
+            watching: 0,
+            forks: 0,
+        });
+        reload.github_about_loaded.set(true);
+    }
+}
+
 fn persist_github_about(
     reload: &HistoryReload,
     repo: &github::GithubRepoRef,
@@ -691,6 +673,12 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     let slug = repo.as_ref().map(github::GithubRepoRef::slug);
     let stale = slug.as_deref() != reload.github_about_repo.borrow().as_deref();
     if !show || stale {
+        if github_about_is_editing(&reload.github_home.about_stack) {
+            github_about_show_read(
+                &reload.github_home.about_stack,
+                &reload.github_home.about_edit,
+            );
+        }
         reload.github_about.borrow_mut().take();
         reload.github_about_loaded.set(false);
         reload.github_about_fetched.set(false);
@@ -703,6 +691,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     if let Some(repo) = repo.as_ref() {
         if show {
             hydrate_github_about(reload, repo);
+            overlay_pending_open_about(reload);
         }
     } else if local {
         let description = reload
@@ -720,14 +709,6 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
         reload.github_about_loaded.set(true);
     }
     reload.github_home.about_stats.set_visible(!local);
-    reload
-        .github_home
-        .about_edit
-        .set_tooltip_text(Some(if local {
-            "Edit About"
-        } else {
-            "Edit About on GitHub"
-        }));
     paint_github_about(reload, show);
     if show && repo.is_some() && github_account_view_open(reload) {
         refresh_github_about(reload, github::GithubNetworkReason::FirstEnter);
@@ -735,21 +716,15 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
 }
 
 fn paint_github_about_text(reload: &HistoryReload, description: &str) {
-    if description.is_empty() {
-        reload.github_home.about_text.set_text("No description");
-        reload.github_home.about_text.add_css_class("dim-label");
-    } else {
-        reload.github_home.about_text.set_text(description);
-        reload.github_home.about_text.remove_css_class("dim-label");
+    if github_about_is_editing(&reload.github_home.about_stack) {
+        return;
     }
+    paint_about_readout(&reload.github_home.about_text, description);
 }
 
 pub(crate) fn paint_github_about(reload: &HistoryReload, show: bool) {
     reload.github_home.about_box.set_visible(show);
-    reload
-        .github_home
-        .about_edit
-        .set_sensitive(show && reload.github_about_loaded.get());
+    reload.github_home.about_edit.set_sensitive(show);
     if !show {
         paint_github_about_text(reload, "");
         reload.github_home.about_stars.set_text("0");
@@ -866,8 +841,13 @@ fn apply_github_about_fetch(
         return;
     }
     match result {
-        Ok(about) => {
+        Ok(mut about) => {
             persist_github_about(reload, &repo, &about);
+            if let Some(path) = reload.opened_repo.borrow().clone() {
+                if let Some(text) = crate::worktree::data::pending_local_description(&path) {
+                    about.description = text;
+                }
+            }
             *reload.github_about.borrow_mut() = Some(about);
             reload.github_about_loaded.set(true);
             *reload.github_about_repo.borrow_mut() = Some(slug.to_string());
@@ -883,31 +863,15 @@ fn apply_github_about_fetch(
     }
 }
 
-const ABOUT_EDIT_PREF_WIDTH: i32 = 520;
-const ABOUT_EDIT_PREF_HEIGHT: i32 = 280;
-const ABOUT_EDIT_MIN_HEIGHT: i32 = 160;
 const ABOUT_EDIT_MARGIN: i32 = 48;
 const ABOUT_EDIT_FALLBACK_WIDTH: i32 = 800;
 const ABOUT_EDIT_FALLBACK_HEIGHT: i32 = 600;
 const CREATE_DIALOG_PREF_WIDTH: i32 = 400;
 
-/// Preferred About editor width, never larger than the window minus a margin.
-#[must_use]
-pub(crate) fn github_about_edit_width(window_width: i32) -> i32 {
-    ABOUT_EDIT_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
-}
-
 /// Create GitHub repository dialog width, never larger than the window minus a margin.
 #[must_use]
 pub(crate) fn github_create_dialog_width(window_width: i32) -> i32 {
     CREATE_DIALOG_PREF_WIDTH.min(window_width.saturating_sub(ABOUT_EDIT_MARGIN).max(1))
-}
-
-/// Text view grows with the description until this cap (window minus a margin).
-#[must_use]
-pub(crate) fn github_about_edit_view_max_height(window_height: i32) -> i32 {
-    let inner = window_height.saturating_sub(ABOUT_EDIT_MARGIN).max(1);
-    ABOUT_EDIT_PREF_HEIGHT.min(inner).max(ABOUT_EDIT_MIN_HEIGHT)
 }
 
 fn github_about_edit_host_size(overlay: &adw::ToastOverlay) -> (i32, i32) {
@@ -930,234 +894,389 @@ fn github_about_edit_host_size(overlay: &adw::ToastOverlay) -> (i32, i32) {
     )
 }
 
-pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
-    if github::github_mode_enter_uses_transport() {
-        return;
-    }
-    if github_home_repo(reload).is_none() {
-        present_local_about_edit(reload);
-        return;
-    }
-    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
-    }
-    let current = reload
-        .github_about
-        .borrow()
-        .as_ref()
-        .map(|about| about.description.clone())
-        .unwrap_or_default();
-    let (host_w, host_h) = github_about_edit_host_size(&reload.overlay);
-    let width = github_about_edit_width(host_w);
-    let view_max = github_about_edit_view_max_height(host_h);
-    let about_view = gtk::TextView::builder()
+#[derive(Clone)]
+pub(crate) struct GithubAboutEditor {
+    /// Heading, edit/save button, and the framed text box.
+    pub root: gtk::Box,
+    /// Edit icon until the box is open, then the save icon.
+    pub button: gtk::Button,
+    /// Fixed description.
+    pub label: gtk::Label,
+    /// Same frame, shown only while editing.
+    pub view: gtk::TextView,
+    /// `read` or `edit`.
+    pub stack: gtk::Stack,
+    /// Catalog list spinner. Hidden on the GitHub tab.
+    pub spin: gtk::Spinner,
+}
+
+/// About block shared by the GitHub tab and GitHub repositories.
+pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
+    let heading = gtk::Label::builder()
+        .label("About")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .build();
+    let button = gtk::Button::builder()
+        .icon_name("document-edit-symbolic")
+        .has_frame(false)
+        .tooltip_text("Edit About")
+        .css_classes(["flat", "circular", "change-github-about-edit"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
+    let spin = gtk::Spinner::builder()
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .width_request(16)
+        .height_request(16)
+        .opacity(0.0)
+        .visible(false)
+        .build();
+    spin.update_property(&[gtk::accessible::Property::Label("Loading About")]);
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.set_hexpand(true);
+    header.append(&heading);
+    header.append(&spin);
+    header.append(&button);
+    let label = gtk::Label::builder()
+        .label("No description")
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .natural_wrap_mode(gtk::NaturalWrapMode::None)
+        .xalign(0.0)
+        .selectable(true)
+        .focusable(false)
+        .css_classes(["change-github-about", "dim-label"])
+        .build();
+    label.update_property(&[gtk::accessible::Property::Label("About")]);
+    let view = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .hexpand(true)
         .vexpand(true)
-        .top_margin(8)
-        .bottom_margin(8)
-        .left_margin(8)
-        .right_margin(8)
+        .top_margin(6)
+        .bottom_margin(6)
+        .left_margin(6)
+        .right_margin(6)
         .css_classes(["change-github-about-edit-view"])
         .build();
-    about_view.update_property(&[gtk::accessible::Property::Label("About")]);
-    about_view.buffer().set_text(&current);
-    let about_ph = composer_placeholder("Tell people about this repository");
-    let about_host = composer_field_overlay(&about_view, &about_ph);
-    bind_composer_placeholder(&about_view, &about_ph);
-    let about_scroll = gtk::ScrolledWindow::builder()
+    view.update_property(&[gtk::accessible::Property::Label("About")]);
+    let read = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    read.append(&label);
+    let stack = gtk::Stack::new();
+    stack.set_hexpand(true);
+    stack.set_vexpand(true);
+    stack.add_named(&read, Some("read"));
+    stack.add_named(&view, Some("edit"));
+    stack.set_visible_child_name("read");
+    let frame_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    frame_box.set_hexpand(true);
+    frame_box.add_css_class("change-github-about-box");
+    frame_box.append(&stack);
+    let frame = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .propagate_natural_height(true)
-        .propagate_natural_width(true)
-        .min_content_height(ABOUT_EDIT_MIN_HEIGHT)
-        .max_content_height(view_max)
         .hexpand(true)
-        .vexpand(true)
-        .css_classes(["card", "change-github-about-edit-scroll"])
-        .child(&about_host)
+        .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
+        .propagate_natural_width(false)
+        .propagate_natural_height(false)
+        .can_focus(false)
+        .css_classes(["card", "change-github-about-frame"])
+        .child(&frame_box)
         .build();
-    let dialog = adw::AlertDialog::builder()
-        .heading("Edit About")
-        .body("This updates the GitHub repository description.")
-        .content_width(width)
-        .follows_content_size(true)
-        .build();
-    dialog.set_extra_child(Some(&about_scroll));
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("save", "Save");
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("save"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            about_view,
-            move |_, response| {
-                if response != "save" {
-                    return;
-                }
-                commit_github_about(&reload, &composer_buffer_text(&about_view));
-            }
-        ),
-    );
-    dialog.present(Some(&reload.overlay));
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    root.set_halign(gtk::Align::Fill);
+    root.set_hexpand(true);
+    root.append(&header);
+    root.append(&frame);
+    GithubAboutEditor {
+        root,
+        button,
+        label,
+        view,
+        stack,
+        spin,
+    }
 }
 
-pub(crate) fn commit_github_about(reload: &HistoryReload, description: &str) {
-    if github::github_mode_enter_uses_transport() {
-        return;
+pub(crate) fn paint_about_readout(label: &gtk::Label, description: &str) {
+    if description.is_empty() {
+        label.set_text("No description");
+        label.add_css_class("dim-label");
+    } else {
+        label.set_text(description);
+        label.remove_css_class("dim-label");
     }
-    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserConfirm) {
-        return;
+}
+
+pub(crate) fn github_about_is_editing(stack: &gtk::Stack) -> bool {
+    stack.visible_child_name().as_deref() == Some("edit")
+}
+
+pub(crate) fn about_readout_draft(label: &gtk::Label) -> String {
+    if label.has_css_class("dim-label") {
+        String::new()
+    } else {
+        label.text().to_string()
     }
-    let Some(repo) = github_home_repo(reload) else {
-        return;
-    };
-    let description = github::github_clamp_repo_description(description);
-    if let Some(current) = reload.github_about.borrow().as_ref() {
-        if current.description == description {
+}
+
+pub(crate) fn github_about_show_read(stack: &gtk::Stack, button: &gtk::Button) {
+    stack.set_visible_child_name("read");
+    button.set_icon_name("document-edit-symbolic");
+    button.set_tooltip_text(Some("Edit About"));
+    button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
+}
+
+pub(crate) fn github_about_show_edit(
+    stack: &gtk::Stack,
+    button: &gtk::Button,
+    view: &gtk::TextView,
+    text: &str,
+) {
+    view.buffer().set_text(text);
+    stack.set_visible_child_name("edit");
+    button.set_icon_name("document-save-symbolic");
+    button.set_tooltip_text(Some("Save About"));
+    button.update_property(&[gtk::accessible::Property::Label("Save About")]);
+    view.grab_focus();
+}
+
+pub(crate) fn toggle_github_about_edit(reload: &HistoryReload) {
+    if github_about_is_editing(&reload.github_home.about_stack) {
+        let description = composer_buffer_text(&reload.github_home.about_view);
+        if !commit_github_about(reload, &description) {
             return;
         }
+        github_about_show_read(
+            &reload.github_home.about_stack,
+            &reload.github_home.about_edit,
+        );
+        paint_github_about(reload, true);
+        return;
+    }
+    github_about_show_edit(
+        &reload.github_home.about_stack,
+        &reload.github_home.about_edit,
+        &reload.github_home.about_view,
+        &about_readout_draft(&reload.github_home.about_text),
+    );
+}
+
+/// Write About on a worktree. Linked repositories also `PATCH`.
+///
+/// `false` only when the `.git-mgr` file could not be written. A failed send
+/// still returns `true`: the text is already on disk with `pending`.
+pub(crate) fn save_worktree_about(
+    reload: &HistoryReload,
+    path: &Path,
+    repo: Option<&github::GithubRepoRef>,
+    description: &str,
+) -> bool {
+    let description = github::github_clamp_repo_description(description);
+    if let Err(err) = crate::worktree::data::store_local_about(path, &description, repo.is_some()) {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new(&format!("Could not save About: {err}")));
+        return false;
+    }
+    let Some(repo) = repo else {
+        note_open_about_description(reload, path, &description);
+        repaint_open_catalog_about(reload);
+        return true;
+    };
+    match upload_repo_about(reload, repo, &description) {
+        Ok(about) => {
+            let _ = crate::worktree::data::store_local_about(path, &description, false);
+            clear_pending_about_caches(reload, &repo.slug());
+            let _ = github::store_repo_about_cache(path, repo, &about);
+            publish_uploaded_about(reload, repo, &about);
+            true
+        }
+        Err(err) => {
+            note_open_about_description(reload, path, &description);
+            reload.overlay.add_toast(adw::Toast::new(&err));
+            repaint_open_catalog_about(reload);
+            true
+        }
+    }
+}
+
+/// Cloud-only catalog row. The waiting text lives in `about-pending.json`.
+pub(crate) fn save_cloud_about(
+    reload: &HistoryReload,
+    repo: &github::GithubRepoRef,
+    description: &str,
+) -> bool {
+    let description = github::github_clamp_repo_description(description);
+    let caches = github_repos_cache_workdirs(reload);
+    let stored = caches.first().is_some_and(|workdir| {
+        crate::worktree::data::store_pending_about(workdir, &repo.slug(), &description).is_ok()
+    });
+    match upload_repo_about(reload, repo, &description) {
+        Ok(about) => {
+            clear_pending_about_caches(reload, &repo.slug());
+            publish_uploaded_about(reload, repo, &about);
+            true
+        }
+        Err(err) => {
+            if stored {
+                reload.overlay.add_toast(adw::Toast::new(&err));
+                true
+            } else {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "Could not save About. GitHub could not be reached.",
+                ));
+                false
+            }
+        }
+    }
+}
+
+fn note_open_about_description(reload: &HistoryReload, path: &Path, description: &str) {
+    if reload.opened_repo.borrow().as_deref() != Some(path) {
+        return;
+    }
+    if github_about_is_editing(&reload.github_home.about_stack) {
+        github_about_show_read(
+            &reload.github_home.about_stack,
+            &reload.github_home.about_edit,
+        );
+    }
+    {
+        let mut slot = reload.github_about.borrow_mut();
+        if let Some(about) = slot.as_mut() {
+            about.description = description.to_string();
+        } else {
+            *slot = Some(github::GithubRepoAbout {
+                description: description.to_string(),
+                stars: 0,
+                watching: 0,
+                forks: 0,
+            });
+        }
+    }
+    reload.github_about_loaded.set(true);
+    paint_about_readout(&reload.github_home.about_text, description);
+    reload
+        .github_home
+        .about_stats
+        .set_visible(github_home_repo(reload).is_some());
+}
+
+fn publish_uploaded_about(
+    reload: &HistoryReload,
+    repo: &github::GithubRepoRef,
+    about: &github::GithubRepoAbout,
+) {
+    let open_matches =
+        github_home_repo(reload).is_some_and(|open| open.slug().eq_ignore_ascii_case(&repo.slug()));
+    if open_matches {
+        if github_about_is_editing(&reload.github_home.about_stack) {
+            github_about_show_read(
+                &reload.github_home.about_stack,
+                &reload.github_home.about_edit,
+            );
+        }
+        if let Some(path) = reload.opened_repo.borrow().clone() {
+            let _ = github::store_repo_about_cache(&path, repo, about);
+            let _ = crate::worktree::data::store_local_about(&path, &about.description, false);
+        }
+        *reload.github_about.borrow_mut() = Some(about.clone());
+        reload.github_about_loaded.set(true);
+        reload.github_about_fetched.set(true);
+        *reload.github_about_repo.borrow_mut() = Some(repo.slug());
+        paint_about_readout(&reload.github_home.about_text, &about.description);
+        reload.github_home.about_stats.set_visible(true);
+        reload
+            .github_home
+            .about_stars
+            .set_text(&about.stars.to_string());
+        reload
+            .github_home
+            .about_watching
+            .set_text(&about.watching.to_string());
+        reload
+            .github_home
+            .about_forks
+            .set_text(&about.forks.to_string());
+    }
+    let key = repo.slug().to_ascii_lowercase();
+    reload
+        .github_catalog_about
+        .borrow_mut()
+        .insert(key.clone(), about.clone());
+    reload
+        .github_catalog_about_fetched
+        .borrow_mut()
+        .insert(key.clone());
+    let login = settings::load_github_login(reload.settings.as_ref());
+    let login = login.trim();
+    if !login.is_empty() {
+        if let Some(workdir) = github_repos_cache_workdirs(reload).into_iter().next() {
+            let _ = github::upsert_github_catalog_about_cache(&workdir, login, &key, about);
+        }
+    }
+    repaint_open_catalog_about(reload);
+}
+
+fn clear_pending_about_caches(reload: &HistoryReload, slug: &str) {
+    for workdir in github_repos_cache_workdirs(reload) {
+        let _ = crate::worktree::data::clear_pending_about(&workdir, slug);
+    }
+}
+
+fn upload_repo_about(
+    reload: &HistoryReload,
+    repo: &github::GithubRepoRef,
+    description: &str,
+) -> Result<github::GithubRepoAbout, String> {
+    if !github::github_update_repo_about_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return Err(
+            "Saved on this computer. GitHub will be updated when a connection works.".into(),
+        );
     }
     let store = github::LibsecretTokenStore::new();
     let tokens = match store.load() {
         Ok(Some(tokens)) => tokens,
         Ok(None) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new("Sign in with GitHub to edit About."));
-            return;
+            return Err(
+                "Saved on this computer. Sign in with GitHub to send the description.".into(),
+            );
         }
-        Err(err) => {
-            reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
-            return;
-        }
+        Err(err) => return Err(format!("Saved on this computer. {err}")),
     };
     let transport = github::Soup3Transport::new();
     let client = github::GitHubClient::new(github::effective_client_id(reload.settings.as_ref()));
-    match client.update_repo_about(&transport, &tokens.access_token, &repo, &description) {
-        Ok(about) => {
-            persist_github_about(reload, &repo, &about);
-            *reload.github_about.borrow_mut() = Some(about);
-            reload.github_about_loaded.set(true);
-            reload.github_about_fetched.set(true);
-            *reload.github_about_repo.borrow_mut() = Some(repo.slug());
-            paint_github_about(reload, true);
-        }
-        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub session is invalid. Sign out and Sign in again.",
-        )),
-        Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub needs Administration (write) to edit About. Update the App, then Sign out and Sign in.",
-        )),
-        Err(err) => reload.overlay.add_toast(adw::Toast::new(&err.to_string())),
-    }
-}
-
-fn present_local_about_edit(reload: &HistoryReload) {
-    if reload.opened_repo.borrow().is_none() {
-        return;
-    }
-    let current = reload
-        .github_about
-        .borrow()
-        .as_ref()
-        .map(|about| about.description.clone())
-        .unwrap_or_default();
-    let (host_w, host_h) = github_about_edit_host_size(&reload.overlay);
-    let width = github_about_edit_width(host_w);
-    let view_max = github_about_edit_view_max_height(host_h);
-    let about_view = gtk::TextView::builder()
-        .wrap_mode(gtk::WrapMode::WordChar)
-        .accepts_tab(false)
-        .hexpand(true)
-        .vexpand(true)
-        .top_margin(8)
-        .bottom_margin(8)
-        .left_margin(8)
-        .right_margin(8)
-        .css_classes(["change-github-about-edit-view"])
-        .build();
-    about_view.update_property(&[gtk::accessible::Property::Label("About")]);
-    about_view.buffer().set_text(&current);
-    let about_ph = composer_placeholder("Tell people about this repository");
-    let about_host = composer_field_overlay(&about_view, &about_ph);
-    bind_composer_placeholder(&about_view, &about_ph);
-    let about_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .propagate_natural_height(true)
-        .propagate_natural_width(true)
-        .min_content_height(ABOUT_EDIT_MIN_HEIGHT)
-        .max_content_height(view_max)
-        .hexpand(true)
-        .vexpand(true)
-        .css_classes(["card", "change-github-about-edit-scroll"])
-        .child(&about_host)
-        .build();
-    let dialog = adw::AlertDialog::builder()
-        .heading("Edit About")
-        .body("Saved on this computer. It is sent when this repository is created on GitHub.")
-        .content_width(width)
-        .follows_content_size(true)
-        .build();
-    dialog.set_extra_child(Some(&about_scroll));
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("save", "Save");
-    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("save"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            #[strong]
-            about_view,
-            move |_, response| {
-                if response != "save" {
-                    return;
-                }
-                commit_local_about(&reload, &composer_buffer_text(&about_view));
-            }
+    match client.update_repo_about(&transport, &tokens.access_token, repo, description) {
+        Ok(about) => Ok(about),
+        Err(github::GitHubError::SessionInvalid) => Err(
+            "Saved on this computer. GitHub session is invalid. Sign out and Sign in again.".into(),
         ),
-    );
-    dialog.present(Some(&reload.overlay));
+        Err(github::GitHubError::HttpStatus(403)) => {
+            Err("Saved on this computer. GitHub needs Administration (write) to edit About.".into())
+        }
+        Err(_) => {
+            Err("Saved on this computer. GitHub will be updated when a connection works.".into())
+        }
+    }
 }
 
-fn commit_local_about(reload: &HistoryReload, description: &str) {
+pub(crate) fn present_github_about_edit(reload: &HistoryReload) {
+    toggle_github_about_edit(reload);
+}
+
+pub(crate) fn commit_github_about(reload: &HistoryReload, description: &str) -> bool {
     let Some(path) = reload.opened_repo.borrow().clone() else {
-        return;
+        return false;
     };
-    let description = github::github_clamp_repo_description(description);
-    if let Err(err) = crate::worktree::data::store_local_about(&path, &description) {
-        reload
-            .overlay
-            .add_toast(adw::Toast::new(&format!("Could not save About: {err}")));
-        return;
-    }
-    *reload.github_about.borrow_mut() = Some(github::GithubRepoAbout {
-        description,
-        stars: 0,
-        watching: 0,
-        forks: 0,
-    });
-    reload.github_about_loaded.set(true);
-    reload.github_home.about_stats.set_visible(false);
-    paint_github_about(reload, true);
-    if reload
-        .github_catalog_pane
-        .borrow()
-        .as_ref()
-        .is_some_and(|pane| pane.local_list.selected_row().is_some())
-    {
-        paint_github_catalog_local(reload);
-    }
+    let repo = github_home_repo(reload);
+    save_worktree_about(reload, &path, repo.as_ref(), description)
 }
 
 fn bind_github_about(reload: &HistoryReload) {
@@ -2730,6 +2849,7 @@ pub(crate) fn present_github_create(
                     let _ = crate::worktree::data::store_local_about(
                         &path,
                         description.as_deref().unwrap_or(""),
+                        false,
                     );
                 }
                 do_github_create(
@@ -2980,28 +3100,7 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
 
 #[cfg(test)]
 mod about_edit_size_tests {
-    use super::{
-        github_about_edit_view_max_height, github_about_edit_width, github_create_dialog_width,
-        ABOUT_EDIT_MARGIN, ABOUT_EDIT_MIN_HEIGHT, ABOUT_EDIT_PREF_HEIGHT, ABOUT_EDIT_PREF_WIDTH,
-        CREATE_DIALOG_PREF_WIDTH,
-    };
-
-    #[test]
-    fn about_edit_width_follows_window_and_caps() {
-        assert_eq!(github_about_edit_width(2000), ABOUT_EDIT_PREF_WIDTH);
-        assert_eq!(github_about_edit_width(400), 400 - ABOUT_EDIT_MARGIN);
-        assert_eq!(github_about_edit_width(10), 1);
-    }
-
-    #[test]
-    fn about_edit_view_height_grows_within_window() {
-        assert_eq!(
-            github_about_edit_view_max_height(2000),
-            ABOUT_EDIT_PREF_HEIGHT
-        );
-        assert!(github_about_edit_view_max_height(180) >= ABOUT_EDIT_MIN_HEIGHT);
-        assert_eq!(github_about_edit_view_max_height(10), ABOUT_EDIT_MIN_HEIGHT);
-    }
+    use super::{github_create_dialog_width, ABOUT_EDIT_MARGIN, CREATE_DIALOG_PREF_WIDTH};
 
     #[test]
     fn create_dialog_width_follows_window_and_caps() {

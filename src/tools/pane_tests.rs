@@ -1502,8 +1502,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("open_from_github"));
     assert!(WINDOW.contains("label(\"About\")"));
     assert!(WINDOW.contains("document-edit-symbolic"));
+    assert!(WINDOW.contains("document-save-symbolic"));
+    assert!(WINDOW.contains("fn build_github_about_editor"));
+    assert!(WINDOW.contains("fn save_worktree_about"));
+    assert!(WINDOW.contains("fn save_cloud_about"));
+    assert!(WINDOW.contains("set_visible_child_name(\"read\")"));
+    assert!(WINDOW.contains("set_visible_child_name(\"edit\")"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
-    assert!(WINDOW.contains("fn github_about_edit_width"));
+    assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));
     assert!(WINDOW.contains("CREATE_DIALOG_PREF_WIDTH: i32 = 400"));
     assert!(WINDOW.contains("follows_content_size(false)"));
@@ -1535,7 +1541,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("Overflow::Hidden"));
     assert!(WINDOW.contains("name_spin.set_opacity"));
     assert!(WINDOW.contains("icon.set_opacity"));
-    assert!(WINDOW.contains("fn github_about_edit_view_max_height"));
+    assert!(WINDOW.contains("max_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("propagate_natural_height(true)"));
     assert!(WINDOW.contains("change-github-about-edit-view"));
     assert!(WINDOW.contains("NaturalWrapMode::None"));

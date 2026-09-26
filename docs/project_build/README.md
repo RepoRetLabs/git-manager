@@ -1,7 +1,7 @@
 ---
 title: "docs/project_build/ (git-manager)"
 description: Index of Git Manager build context (as-built src map, continuity overlay, and .git-mgr layout). Open before adding or splitting a source path.
-version: "1.1.2"
+version: "1.1.3"
 status: current
 audience:
   - ai-agents
@@ -26,6 +26,6 @@ Implementation / build context for the living `src/` tree.
 |------|--------|---------|
 | [src-map.md](./src-map.md) | current | As-built `src/<segment>/<module>` (org-v1 shipped) |
 | [continuity.md](./continuity.md) | current | Protected surfaces and gates for surgical edits |
-| [git-mgr-dir.md](./git-mgr-dir.md) | current | Reserved worktree `.git-mgr/` layout (GitHub About cache, Ctrl+O library snapshot, Worklist pins) |
+| [git-mgr-dir.md](./git-mgr-dir.md) | current | Reserved worktree `.git-mgr/` layout (GitHub About cache, local About, Ctrl+O library snapshot, Worklist pins) |
 
 Do not invent new top-level segments. Noun leaves stay under frozen segments ([quality-v1](../plan/archive/quality-v1/OOO.md)).
