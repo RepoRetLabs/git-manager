@@ -542,12 +542,12 @@ fn t12_account_chrome_signed_out_and_signed_in() {
     );
     assert!(github_cover_sign_in_suggested(true));
     assert!(!github_cover_sign_in_suggested(false));
-    assert!(github_cover_sign_in_sensitive(true));
-    assert!(!github_cover_sign_in_sensitive(false));
-    assert!(github_open_from_github_sensitive(true, true));
-    assert!(!github_open_from_github_sensitive(false, true));
-    assert!(!github_open_from_github_sensitive(true, false));
-    assert!(!github_open_from_github_sensitive(false, false));
+    assert!(github_cover_sign_in_visible(true));
+    assert!(!github_cover_sign_in_visible(false));
+    assert!(github_open_from_github_visible(true, true));
+    assert!(!github_open_from_github_visible(false, true));
+    assert!(!github_open_from_github_visible(true, false));
+    assert!(!github_open_from_github_visible(false, false));
     assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
     assert_eq!(AccountChrome::CATALOG_LABEL, "GitHub");
     assert_eq!(
@@ -1433,9 +1433,8 @@ fn t10c_catalog_opens_on_listed_worktree() {
     );
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH, "Create & Push");
     assert_eq!(GITHUB_CATALOG_CREATE_PUSH_TIP, "Create & Push to GitHub");
-    assert!(github_clean_account_visible(true, true));
-    assert!(!github_clean_account_visible(true, false));
-    assert!(!github_clean_account_visible(false, true));
+    assert!(github_clean_account_visible(true));
+    assert!(!github_clean_account_visible(false));
 }
 
 #[test]

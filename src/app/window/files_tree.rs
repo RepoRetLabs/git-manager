@@ -1047,7 +1047,9 @@ pub(crate) fn activate_github_account(reload: &HistoryReload) {
 
 fn apply_github_tab(reload: &HistoryReload) {
     show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
-    if !github_clean_account_holds(reload) {
+    if github_clean_account_holds(reload) {
+        sync_github_clean_chrome(reload, true);
+    } else {
         set_github_account_open(reload, false);
     }
 }

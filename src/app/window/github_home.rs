@@ -415,19 +415,17 @@ pub(crate) fn sync_github_browser_actions(
     chrome: github::GithubBrowserChrome,
 ) {
     let account_on = settings::github_account_enabled(reload.settings.as_ref());
-    reload
-        .github_open_repo
-        .set_enabled(github::github_open_from_github_sensitive(
-            account_on,
-            chrome.show_open,
-        ));
+    reload.github_open_repo.set_enabled(chrome.show_open);
     reload.github_compare.set_enabled(chrome.show_compare);
     reload.github_new_pr.set_enabled(chrome.show_new_pr);
     reload.github_home.open_repo.set_visible(chrome.show_open);
     reload
         .github_home
         .open_from_github
-        .set_visible(chrome.show_open);
+        .set_visible(github::github_open_from_github_visible(
+            account_on,
+            chrome.show_open,
+        ));
     reload.github_home.compare.set_visible(chrome.show_compare);
     reload.github_home.new_pr.set_visible(chrome.show_new_pr);
 }

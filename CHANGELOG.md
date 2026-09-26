@@ -35,6 +35,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - Signed out, **Repository Management** still shows the store location and **About** with **Edit**. A repository on GitHub keeps **Sign in with GitHub** in the accent color, on the same 34px button as **GitHub Center**. A repository only on this computer shows **Sign in with GitHub (optional)** with no accent.
 - Signed out, **Sign in with GitHub** sits below **About**.
 - With **GitHub Account** off, **Repository Management** stays available, including the store location and **About**. **Sign in with GitHub** and **Open from GitHub** stay in place and do not respond.
+- With **GitHub Account** off, **Sign in with GitHub** and **Open from GitHub** are hidden. On the GitHub tab, **Repository Management** stays open when every change is committed or stashed.
 - Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
 - **GitHub repositories** puts the open repository in its own row above the GitHub list when that repository is not on GitHub (**On this computer**, **Not on GitHub**). **Create & Push** opens the existing create-and-push dialog. A repository that is already in the list stays a normal row.
 - Signed in, the GitHub tab keeps the account page open once pending changes are committed or cleared. **Undo last commit** and **Stashed** stay visible under that page. Pending files close the page and return to Unstaged / Staged.

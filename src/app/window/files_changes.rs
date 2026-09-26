@@ -1153,23 +1153,17 @@ fn show_changes_stack(reload: &HistoryReload, status: &git::WorktreeStatus, stas
 }
 
 pub(crate) fn github_clean_account_holds(reload: &HistoryReload) -> bool {
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
     let clean = reload
         .changes
         .last
         .borrow()
         .as_ref()
         .is_some_and(git::WorktreeStatus::is_clean);
-    github::github_clean_account_visible(signed_in, clean)
+    github::github_clean_account_visible(clean)
 }
 
-fn sync_github_clean_chrome(reload: &HistoryReload, clean: bool) {
-    let signed_in = !settings::load_github_login(reload.settings.as_ref())
-        .trim()
-        .is_empty();
-    let show = github::github_clean_account_visible(signed_in, clean);
+pub(crate) fn sync_github_clean_chrome(reload: &HistoryReload, clean: bool) {
+    let show = github::github_clean_account_visible(clean);
     if show && !stash_files_view_open(reload) {
         reload.changes.github_account_auto.set(true);
         if !github_account_view_open(reload) {
@@ -1634,7 +1628,6 @@ fn paint_cover_sign_in(reload: &HistoryReload, show: bool) {
     let linked = github_home_repo(reload).is_some();
     let label = github::github_cover_sign_in_label(linked);
     let button = &reload.github_home.cover_sign_in;
-    button.set_visible(show);
     button.set_label(label);
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     if github::github_cover_sign_in_suggested(linked) {
@@ -1643,9 +1636,8 @@ fn paint_cover_sign_in(reload: &HistoryReload, show: bool) {
         button.remove_css_class("suggested-action");
     }
     let account_on = settings::github_account_enabled(reload.settings.as_ref());
-    let enabled = github::github_cover_sign_in_sensitive(account_on);
-    button.set_sensitive(enabled);
-    button.set_action_name(enabled.then_some("win.github-sign-in"));
+    button.set_visible(show && github::github_cover_sign_in_visible(account_on));
+    button.set_action_name(Some("win.github-sign-in"));
 }
 
 pub(crate) fn sync_github_publish_bar(

@@ -1924,8 +1924,8 @@ fn github_sync_account_primary_t11_t14() {
     assert!(!cover_body.contains("\"pill\""));
     assert!(FILES.contains("github_cover_sign_in_label"));
     assert!(FILES.contains("github_cover_sign_in_suggested"));
-    assert!(FILES.contains("github_cover_sign_in_sensitive"));
-    assert!(HOME.contains("github_open_from_github_sensitive"));
+    assert!(FILES.contains("github_cover_sign_in_visible"));
+    assert!(HOME.contains("github_open_from_github_visible"));
     assert!(HOME.contains("let show = repo_open"));
     assert!(HOME.contains("show && signed_in && repo.is_some()"));
     assert!(!FILES.contains("github_account.set_active"));

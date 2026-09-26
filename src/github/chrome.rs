@@ -389,10 +389,10 @@ pub const GITHUB_CATALOG_CREATE_PUSH_TIP: &str = "Create & Push to GitHub";
 /// Shared About frame height on the GitHub tab and in GitHub repositories.
 pub const GITHUB_ABOUT_FRAME_PX: i32 = 72;
 
-/// Signed in and no pending file changes: the GitHub account page stays open.
+/// No pending file changes: Repository Management stays open on the GitHub tab.
 #[must_use]
-pub fn github_clean_account_visible(signed_in: bool, clean: bool) -> bool {
-    signed_in && clean
+pub fn github_clean_account_visible(clean: bool) -> bool {
+    clean
 }
 
 /// Row to select when filling the catalog: keep, else opened, else first.
@@ -476,15 +476,15 @@ pub fn github_cover_sign_in_suggested(linked: bool) -> bool {
     linked
 }
 
-/// Sign in stays on the account page and is clickable only while GitHub Account is on.
+/// Sign in is on the account page only while GitHub Account is on.
 #[must_use]
-pub fn github_cover_sign_in_sensitive(account_on: bool) -> bool {
+pub fn github_cover_sign_in_visible(account_on: bool) -> bool {
     account_on
 }
 
-/// Open from GitHub stays visible for a linked worktree and is clickable only while GitHub Account is on.
+/// Open from GitHub is shown for a linked worktree only while GitHub Account is on.
 #[must_use]
-pub fn github_open_from_github_sensitive(account_on: bool, linked: bool) -> bool {
+pub fn github_open_from_github_visible(account_on: bool, linked: bool) -> bool {
     account_on && linked
 }
 
