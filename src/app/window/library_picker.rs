@@ -608,6 +608,28 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
     "GitHub repository".to_string()
 }
 
+/// GitHub tab **Push**. Opens **GitHub repositories**. A listed GitHub
+/// repository then runs that window's **Pull / Push**. A local repository
+/// only opens the window.
+pub(crate) fn github_tab_push(reload: &HistoryReload) {
+    if reload.push_inflight.get() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
+    let slug = github_home_repo(reload).map(|repo| repo.slug());
+    present_github_catalog(reload);
+    let Some(slug) = slug else {
+        return;
+    };
+    let key = slug.to_ascii_lowercase();
+    if !reload.github_catalog_locals.borrow().contains_key(&key) {
+        return;
+    }
+    activate_github_catalog_pull_push(reload, &slug);
+}
+
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     if !github::github_catalog_shortcut_enabled(settings::github_account_enabled(
         reload.settings.as_ref(),
@@ -1161,8 +1183,16 @@ fn build_github_catalog_preview(
     open_row.append(&check_spin);
     open_row.append(&open);
     open_row.append(&pull_push);
+    let push_progress = gtk::ProgressBar::builder()
+        .show_text(true)
+        .hexpand(true)
+        .visible(false)
+        .css_classes(["change-github-push-progress"])
+        .build();
+    push_progress.update_property(&[gtk::accessible::Property::Label("Pull or push progress")]);
     page.append(&stats);
     page.append(&open_row);
+    page.append(&push_progress);
     page.append(&clone);
     page.append(&create_push);
     page.append(&on_github);
@@ -1180,6 +1210,7 @@ fn build_github_catalog_preview(
         open_row,
         open,
         pull_push,
+        push_progress,
         clone,
         create_push,
         stats,
@@ -2544,6 +2575,10 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
     let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         pane.pull_push.set_sensitive(false);
+        pane.push_progress.set_text(Some("Pulling…"));
+        pane.push_progress.set_fraction(0.0);
+        pane.push_progress.set_visible(true);
+        pane.push_progress.pulse();
     }
     let gen = reload.github_catalog_update_gen.get().saturating_add(1);
     reload.github_catalog_update_gen.set(gen);
@@ -2565,7 +2600,14 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
                     apply_github_catalog_pull(&reload, gen, &fetch_slug, &path, result);
                     glib::ControlFlow::Break
                 }
-                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Empty) => {
+                    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+                        if pane.push_progress.is_visible() && !reload.push_inflight.get() {
+                            pane.push_progress.pulse();
+                        }
+                    }
+                    glib::ControlFlow::Continue
+                }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     let key = fetch_slug.to_ascii_lowercase();
                     if let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() {
@@ -2587,6 +2629,10 @@ fn apply_github_catalog_pull(
 ) {
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         pane.pull_push.set_sensitive(true);
+        if !reload.push_inflight.get() {
+            pane.push_progress.set_visible(false);
+            pane.push_progress.set_fraction(0.0);
+        }
         if pane.open.is_visible() {
             pane.open.set_label(github::GITHUB_CATALOG_OPEN);
         }

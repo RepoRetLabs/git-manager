@@ -351,6 +351,7 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) open_row: gtk::Box,
     pub(crate) open: gtk::Button,
     pub(crate) pull_push: gtk::Button,
+    pub(crate) push_progress: gtk::ProgressBar,
     pub(crate) clone: gtk::Button,
     pub(crate) create_push: gtk::Button,
     pub(crate) stats: gtk::Box,

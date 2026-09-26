@@ -1527,6 +1527,20 @@ fn github_tab_stash_is_confirmed() {
     );
     assert!(WINDOW.contains("frame.set_can_focus(false)"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
+    assert!(WINDOW.contains("github_tab_push(&reload)"));
+    let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
+    let tab_push_body = &WINDOW[tab_push..tab_push + 900];
+    let open_catalog = tab_push_body
+        .find("present_github_catalog(reload)")
+        .expect("open catalog");
+    let run_sync = tab_push_body
+        .find("activate_github_catalog_pull_push")
+        .expect("pull or push");
+    assert!(
+        open_catalog < run_sync,
+        "GitHub tab Push opens GitHub repositories before Pull / Push"
+    );
+    assert!(tab_push_body.contains("github_home_repo"));
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_about_tab_frame_px"));
     assert!(WINDOW.contains("GITHUB_ABOUT_FRAME_PX.saturating_mul(3) / 2"));

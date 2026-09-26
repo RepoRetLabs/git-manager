@@ -606,7 +606,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.push.connect_activate(clone!(
         #[strong]
         reload,
-        move |_, _| confirm_push(&reload)
+        move |_, _| github_tab_push(&reload)
     ));
     reload.close_repository.connect_activate(clone!(
         #[strong]

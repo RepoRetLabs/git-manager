@@ -145,6 +145,8 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
     }
 }
 
+/// Direct Push classifier. The GitHub tab button uses [`github_tab_push`].
+#[allow(dead_code)]
 pub(crate) fn confirm_push(reload: &HistoryReload) {
     if reload.push_inflight.get() {
         reload
@@ -649,11 +651,12 @@ fn begin_push_progress(reload: &HistoryReload, text: &str) {
     reload.push_determinate.set(false);
     reload.push.set_enabled(false);
     reload.github_home.publish_push.set_sensitive(false);
-    let bar = &reload.github_home.publish_progress;
-    bar.set_fraction(0.0);
-    bar.set_text(Some(text));
-    bar.set_visible(true);
-    bar.pulse();
+    for_each_transfer_bar(reload, |bar| {
+        bar.set_fraction(0.0);
+        bar.set_text(Some(text));
+        bar.set_visible(true);
+        bar.pulse();
+    });
     stop_push_pulse(reload);
     let pulse = glib::timeout_add_local(
         std::time::Duration::from_millis(100),
@@ -665,7 +668,7 @@ fn begin_push_progress(reload: &HistoryReload, text: &str) {
                     return glib::ControlFlow::Break;
                 }
                 if !reload.push_determinate.get() {
-                    reload.github_home.publish_progress.pulse();
+                    for_each_transfer_bar(&reload, gtk::ProgressBar::pulse);
                 }
                 glib::ControlFlow::Continue
             }
@@ -680,23 +683,35 @@ fn stop_push_pulse(reload: &HistoryReload) {
     }
 }
 
+fn for_each_transfer_bar(reload: &HistoryReload, mut paint: impl FnMut(&gtk::ProgressBar)) {
+    paint(&reload.github_home.publish_progress);
+    if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+        paint(&pane.push_progress);
+    }
+}
+
 fn apply_push_progress(reload: &HistoryReload, progress: git::PushProgress) {
-    let bar = &reload.github_home.publish_progress;
+    let copy = git::push_progress_copy(progress);
     if progress.total == 0 {
-        bar.set_text(Some(&git::push_progress_copy(progress)));
+        for_each_transfer_bar(reload, |bar| bar.set_text(Some(&copy)));
         return;
     }
     reload.push_determinate.set(true);
-    bar.set_fraction(git::push_progress_fraction(progress));
-    bar.set_text(Some(&git::push_progress_copy(progress)));
+    let fraction = git::push_progress_fraction(progress);
+    for_each_transfer_bar(reload, |bar| {
+        bar.set_fraction(fraction);
+        bar.set_text(Some(&copy));
+    });
 }
 
 fn finish_push_progress(reload: &HistoryReload) {
     stop_push_pulse(reload);
     reload.push_inflight.set(false);
     reload.push_determinate.set(false);
-    reload.github_home.publish_progress.set_visible(false);
-    reload.github_home.publish_progress.set_fraction(0.0);
+    for_each_transfer_bar(reload, |bar| {
+        bar.set_visible(false);
+        bar.set_fraction(0.0);
+    });
     reload.push.set_enabled(true);
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
