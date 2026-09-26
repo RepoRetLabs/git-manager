@@ -165,12 +165,23 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     repo_kind.update_property(&[gtk::accessible::Property::Label("Repository kind")]);
+    let cover_sign_in = gtk::Button::builder()
+        .label(github::AccountChrome::SIGN_IN_LABEL)
+        .action_name("win.github-sign-in")
+        .halign(gtk::Align::Center)
+        .css_classes(["file-versions-text", "library-github-pull-push"])
+        .visible(false)
+        .build();
+    cover_sign_in.update_property(&[gtk::accessible::Property::Label(
+        github::AccountChrome::SIGN_IN_LABEL,
+    )]);
     let account_actions = gtk::Box::new(gtk::Orientation::Vertical, 8);
     account_actions.set_halign(gtk::Align::Fill);
     account_actions.set_valign(gtk::Align::Start);
     account_actions.set_hexpand(true);
     account_actions.append(&repo_kind);
     account_actions.append(&about_box);
+    account_actions.append(&cover_sign_in);
     account_actions.append(&publish_row);
     account_actions.append(&publish_progress);
     account_actions.append(&open_from_github);
@@ -199,18 +210,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
-    let cover_sign_in = gtk::Button::builder()
-        .label(github::AccountChrome::SIGN_IN_LABEL)
-        .action_name("win.github-sign-in")
-        .halign(gtk::Align::Center)
-        .css_classes(["file-versions-text", "library-github-pull-push"])
-        .visible(false)
-        .build();
-    cover_sign_in.update_property(&[gtk::accessible::Property::Label(
-        github::AccountChrome::SIGN_IN_LABEL,
-    )]);
     account_page.append(&account_logo);
-    account_page.append(&cover_sign_in);
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()

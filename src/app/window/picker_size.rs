@@ -1905,7 +1905,18 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("github_account_bar_visible(repo_open)"));
     assert!(FILES.contains("cover_sign_in"));
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
-    assert!(HOME.contains("account_page.append(&cover_sign_in)"));
+    assert!(HOME.contains("account_actions.append(&cover_sign_in)"));
+    assert!(!HOME.contains("account_page.append(&cover_sign_in)"));
+    let about_at = HOME
+        .find("account_actions.append(&about_box)")
+        .expect("about");
+    let sign_at = HOME[about_at..]
+        .find("account_actions.append(&cover_sign_in)")
+        .expect("sign-in under About");
+    let push_at = HOME[about_at..]
+        .find("account_actions.append(&publish_row)")
+        .expect("push under sign-in");
+    assert!(sign_at < push_at, "sign-in sits under About and above Push");
     let cover = HOME.find("let cover_sign_in").expect("cover sign-in");
     let cover_body = &HOME[cover..cover + 500];
     assert!(cover_body.contains("file-versions-text"));
