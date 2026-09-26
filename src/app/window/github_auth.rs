@@ -14,6 +14,12 @@ use gtk::glib;
 use gtk::glib::clone;
 
 use super::session::HistoryReload;
+
+/// Shared window size for the sign-in repair confirm and the device-code dialog.
+pub(crate) const GITHUB_SIGN_IN_DIALOG_WIDTH: i32 = 420;
+/// Shared window size for the sign-in repair confirm and the device-code dialog.
+pub(crate) const GITHUB_SIGN_IN_DIALOG_HEIGHT: i32 = 360;
+
 pub(crate) struct GithubSignInSession {
     cancelled: bool,
     finished: bool,
@@ -59,6 +65,9 @@ pub(crate) fn start_github_sign_in(reload: &HistoryReload) {
         .heading("Sign in with GitHub")
         .body("Enter this code on GitHub.")
         .extra_child(&code)
+        .content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)
+        .content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)
+        .follows_content_size(false)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("open", "Open GitHub");
@@ -342,6 +351,80 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
     );
 }
 
+/// Clickable invalid-session notice. Opens GitHub Center, which offers the repair.
+pub(crate) fn present_github_session_invalid(reload: &HistoryReload, message: &str) {
+    reload.github_sign_in_repair.set(true);
+    sync_github_fix_sign_in_button(reload);
+    let label = gtk::Label::builder()
+        .label(message)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .build();
+    let open = gtk::Button::builder()
+        .child(&label)
+        .has_frame(false)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
+        .css_classes(["flat", "github-session-invalid-toast"])
+        .build();
+    open.update_property(&[gtk::accessible::Property::Label(message)]);
+    let toast = adw::Toast::new(message);
+    toast.set_custom_title(Some(&open));
+    toast.set_timeout(0);
+    let toast_click = toast.clone();
+    open.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            toast_click.dismiss();
+            present_github_catalog(&reload);
+        }
+    ));
+    reload.overlay.add_toast(toast);
+}
+
+pub(crate) fn sync_github_fix_sign_in_button(reload: &HistoryReload) {
+    let show = reload.github_sign_in_repair.get();
+    if let Some(pane) = reload.github_catalog_pane.borrow().as_ref() {
+        pane.fix_sign_in.set_visible(show);
+    }
+}
+
+/// Advise sign-out, then open the device-code dialog at the same size.
+pub(crate) fn present_github_fix_sign_in(reload: &HistoryReload, parent: &impl IsA<gtk::Widget>) {
+    let dialog = adw::AlertDialog::builder()
+        .heading(github::AccountChrome::GITHUB_FIX_SIGN_IN_HEADING)
+        .body(github::AccountChrome::GITHUB_FIX_SIGN_IN_BODY)
+        .content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)
+        .content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)
+        .follows_content_size(false)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("repair", github::AccountChrome::GITHUB_FIX_SIGN_IN_CONFIRM);
+    dialog.set_response_appearance("repair", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("repair"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "repair" {
+                    return;
+                }
+                if apply_github_sign_out(&reload, false) {
+                    start_github_sign_in(&reload);
+                }
+            }
+        ),
+    );
+    dialog.present(Some(parent));
+}
+
 pub(crate) fn open_github_verification(reload: &HistoryReload, uri: &str) {
     match github::verification_uri_to_open(uri) {
         Ok(ok_uri) => {
@@ -534,6 +617,8 @@ pub(crate) fn finish_github_sign_in_success(
     match client.get_user(&transport, &tokens.access_token) {
         Ok(user) => match settings::store_github_login(reload.settings.as_ref(), &user.login) {
             Ok(()) => {
+                reload.github_sign_in_repair.set(false);
+                sync_github_fix_sign_in_button(reload);
                 fill_account_menu(&reload.account_menu, reload.settings.as_ref());
                 let signed_in = !user.login.trim().is_empty();
                 sync_github_catalog_chrome(reload, signed_in);
@@ -557,6 +642,31 @@ pub(crate) fn finish_github_sign_in_success(
 #[cfg(test)]
 mod github_sign_in_session {
     use super::{github_sign_in_mark_done, github_sign_in_should_treat_close_as_cancel};
+
+    #[test]
+    fn session_invalid_repair_uses_one_dialog_size() {
+        const AUTH: &str = include_str!("github_auth.rs");
+        const HOME: &str = include_str!("github_home.rs");
+        const PICKER: &str = include_str!("library_picker.rs");
+        assert!(
+            AUTH.matches("content_width(GITHUB_SIGN_IN_DIALOG_WIDTH)")
+                .count()
+                >= 2
+        );
+        assert!(
+            AUTH.matches("content_height(GITHUB_SIGN_IN_DIALOG_HEIGHT)")
+                .count()
+                >= 2
+        );
+        assert!(AUTH.matches("follows_content_size(false)").count() >= 2);
+        assert!(AUTH.contains("set_custom_title"));
+        assert!(AUTH.contains("present_github_catalog"));
+        assert!(HOME.contains("present_github_session_invalid"));
+        assert!(PICKER.contains("header.pack_end(&fix_sign_in)"));
+        assert!(PICKER.contains("present_github_fix_sign_in"));
+        assert_eq!(super::GITHUB_SIGN_IN_DIALOG_WIDTH, 420);
+        assert_eq!(super::GITHUB_SIGN_IN_DIALOG_HEIGHT, 360);
+    }
 
     #[test]
     fn t15_close_after_finish_is_not_user_cancel() {

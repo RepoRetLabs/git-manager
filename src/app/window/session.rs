@@ -147,6 +147,8 @@ pub(crate) struct HistoryReload {
     pub(crate) picker_anim_gen: Rc<Cell<u32>>,
     pub(crate) account_menu: gio::Menu,
     pub(crate) github_sign_in_busy: Rc<Cell<bool>>,
+    /// GitHub rejected the saved session. GitHub Center shows **Fix sign-in error**.
+    pub(crate) github_sign_in_repair: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,
     pub(crate) library_github_button: gtk::Button,
     pub(crate) library_folders: gtk::ListBox,
@@ -362,6 +364,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) refresh_icon: gtk::Image,
     pub(crate) refresh_spin: gtk::Spinner,
     pub(crate) refresh_label: gtk::Label,
+    /// Header-end button. Visible while `github_sign_in_repair` is set.
+    pub(crate) fix_sign_in: gtk::Button,
 }
 
 /// GitHub workspace home: local login + remotes + browser Open/Compare/PR + clone list.

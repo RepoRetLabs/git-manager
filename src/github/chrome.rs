@@ -72,6 +72,18 @@ impl AccountChrome {
     pub const GITHUB_CENTER: &'static str = "GitHub Center";
     /// GitHub-tab header. Opens the account page (Ctrl+Shift+G).
     pub const REPOSITORY_MANAGEMENT: &'static str = "Repository Management";
+    /// Toast when GitHub rejects the saved session. Clicking it opens GitHub Center.
+    pub const GITHUB_SESSION_INVALID_TOAST: &'static str =
+        "GitHub session is invalid. Sign out and Sign in again.";
+    /// GitHub Center header button after that toast.
+    pub const GITHUB_FIX_SIGN_IN: &'static str = "Fix sign-in error";
+    /// Confirm heading before the device-code sign-in dialog.
+    pub const GITHUB_FIX_SIGN_IN_HEADING: &'static str = "Sign out and sign in";
+    /// Confirm body. Same dialog size as the sign-in window.
+    pub const GITHUB_FIX_SIGN_IN_BODY: &'static str =
+        "GitHub rejected this session. Sign out, then sign in again.";
+    /// Confirm action. Signs out, then opens the sign-in dialog.
+    pub const GITHUB_FIX_SIGN_IN_CONFIRM: &'static str = "Sign out and sign in";
 
     /// “Signed in as {login}”. `login` is not a secret.
     #[must_use]

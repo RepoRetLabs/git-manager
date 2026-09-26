@@ -531,6 +531,19 @@ fn t12_account_chrome_signed_out_and_signed_in() {
     assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
     assert_eq!(AccountChrome::CATALOG_LABEL, "GitHub");
     assert_eq!(
+        AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        "GitHub session is invalid. Sign out and Sign in again."
+    );
+    assert_eq!(AccountChrome::GITHUB_FIX_SIGN_IN, "Fix sign-in error");
+    assert_eq!(
+        AccountChrome::GITHUB_FIX_SIGN_IN_HEADING,
+        "Sign out and sign in"
+    );
+    assert_eq!(
+        AccountChrome::GITHUB_FIX_SIGN_IN_CONFIRM,
+        "Sign out and sign in"
+    );
+    assert_eq!(
         AccountChrome::REPOSITORY_MANAGEMENT,
         "Repository Management"
     );

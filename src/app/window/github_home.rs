@@ -906,9 +906,10 @@ fn apply_github_about_fetch(
             *reload.github_about_repo.borrow_mut() = Some(slug.to_string());
             paint_github_about(reload, true);
         }
-        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub session is invalid. Sign out and Sign in again.",
-        )),
+        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        ),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Update the App, then Sign out and Sign in.",
         )),
@@ -1186,6 +1187,14 @@ fn cancel_open_about_edit(reload: &HistoryReload) {
     paint_github_about(reload, true);
 }
 
+fn toast_github_about_send_error(reload: &HistoryReload, err: &str) {
+    if err.contains(github::AccountChrome::GITHUB_SESSION_INVALID_TOAST) {
+        present_github_session_invalid(reload, err);
+    } else {
+        reload.overlay.add_toast(adw::Toast::new(err));
+    }
+}
+
 /// Write About on a worktree. Linked repositories also `PATCH`.
 ///
 /// `false` only when the `.git-mgr` file could not be written. A failed send
@@ -1218,7 +1227,7 @@ pub(crate) fn save_worktree_about(
         }
         Err(err) => {
             note_open_about_description(reload, path, &description);
-            reload.overlay.add_toast(adw::Toast::new(&err));
+            toast_github_about_send_error(reload, &err);
             repaint_open_catalog_about(reload);
             true
         }
@@ -1244,7 +1253,7 @@ pub(crate) fn save_cloud_about(
         }
         Err(err) => {
             if stored {
-                reload.overlay.add_toast(adw::Toast::new(&err));
+                toast_github_about_send_error(reload, &err);
                 true
             } else {
                 reload.overlay.add_toast(adw::Toast::new(
@@ -1587,9 +1596,10 @@ pub(crate) fn refresh_github_pulls(reload: &HistoryReload, reason: github::Githu
                 if n == 1 { "" } else { "s" }
             )));
         }
-        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub session is invalid. Sign out and Sign in again.",
-        )),
+        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        ),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Pull requests (read). Update the App, then Sign out and Sign in.",
         )),
@@ -1776,9 +1786,10 @@ pub(crate) fn refresh_github_issues(reload: &HistoryReload, reason: github::Gith
                 if n == 1 { "" } else { "s" }
             )));
         }
-        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub session is invalid. Sign out and Sign in again.",
-        )),
+        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(
+            reload,
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+        ),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Issues (read). Update the App, then Sign out and Sign in.",
         )),
@@ -2029,9 +2040,7 @@ fn apply_github_repos_fetch(
                 )));
             }
         }
-        Err(github::GitHubError::SessionInvalid) => reload.overlay.add_toast(adw::Toast::new(
-            "GitHub session is invalid. Sign out and Sign in again.",
-        )),
+        Err(github::GitHubError::SessionInvalid) => present_github_session_invalid(reload, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST),
         Err(github::GitHubError::HttpStatus(403)) => reload.overlay.add_toast(adw::Toast::new(
             "GitHub needs Repository Metadata (read). Install the App on the account, then Sign out and Sign in.",
         )),
@@ -3056,9 +3065,10 @@ pub(crate) fn do_github_create(
             }
             Ok(false) => {}
             Err(github::GitHubError::SessionInvalid) => {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "GitHub session is invalid. Sign out and Sign in again.",
-                ));
+                present_github_session_invalid(
+                    reload,
+                    github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+                );
                 return;
             }
             Err(_) => {}
@@ -3073,9 +3083,10 @@ pub(crate) fn do_github_create(
     ) {
         Ok(repo) => repo,
         Err(github::GitHubError::SessionInvalid) => {
-            reload.overlay.add_toast(adw::Toast::new(
-                "GitHub session is invalid. Sign out and Sign in again.",
-            ));
+            present_github_session_invalid(
+                reload,
+                github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
+            );
             return;
         }
         Err(github::GitHubError::HttpStatus(403)) => {
@@ -3203,16 +3214,25 @@ pub(crate) fn github_poll_delay(seconds: u64) -> Duration {
 }
 
 pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
+    let _ = apply_github_sign_out(reload, true);
+}
+
+/// Clear the saved GitHub session. `announce` shows **Signed out** on success.
+/// Returns whether the token and login were cleared.
+pub(crate) fn apply_github_sign_out(reload: &HistoryReload, announce: bool) -> bool {
     let login = settings::load_github_login(reload.settings.as_ref());
     let mut store = github::LibsecretTokenStore::new();
     match github::sign_out_session(&mut store, reload.settings.as_ref()) {
         Ok(()) => {
+            reload.github_sign_in_repair.set(false);
+            sync_github_fix_sign_in_button(reload);
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
             set_github_account_open(reload, false);
             sync_github_home(reload);
-            if !login.is_empty() {
+            if announce && !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new("Signed out"));
             }
+            true
         }
         Err(err) => {
             fill_account_menu(&reload.account_menu, reload.settings.as_ref());
@@ -3221,6 +3241,7 @@ pub(crate) fn do_github_sign_out(reload: &HistoryReload) {
             if !login.is_empty() {
                 reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
             }
+            false
         }
     }
 }

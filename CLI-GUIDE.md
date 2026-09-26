@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.306"
+version: "0.1.307"
 status: current
 audience:
   - developers
@@ -109,7 +109,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Verb | Network? | Notes |
 |------|----------|--------|
 | **Open Repository** | No | Below Light / Dark / Follow System. Same as **Ctrl+O**: toggle the HeaderBar repository list |
-| **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup. The one-time code is a monospace block with a copy icon; the icon shows Copied, then returns |
+| **Sign in with GitHub** / **Sign out** | Explicit only | Device flow; tokens in libsecret. Not on startup. The one-time code is a monospace block with a copy icon; the icon shows Copied, then returns. A toast that says the GitHub session is invalid can be clicked. That opens **GitHub Center** with **Fix sign-in error** at the top right. That button asks you to sign out and sign in again. Confirming opens the sign-in dialog at the same size |
 | **GitHub** | Explicit list | Signed in only (replaces Signed in as …). Same as the Ctrl+O GitHub button: catalog dialog. **Ctrl+Shift+O** |
 | **Preferences** | No | One page: Display (line numbers, **Show Index**, wrap), Repository (projects folder, **Pin root README.md**), **GitHub Account** (off signs out and blocks sign-in). No client ID field. Sign-in uses the public client ID shipped in the app. An empty packager option does not remove it. A different non-empty packager ID replaces it. Markdown Split scrolling stays synchronized. **Show line changes** stays off until Ctrl+L or the preview delta button |
 
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.307 | An invalid GitHub session toast opens **GitHub Center**. **Fix sign-in error** confirms sign-out, then opens the sign-in dialog at the same size (2026-09-26) |
 | 0.1.306 | **Repository Management** shows a dropdown arrow. With files to commit, that control closes the account page (2026-09-26) |
 | 0.1.305 | The GitHub tab header reads **Repository Management** and opens the account page (**Ctrl+Shift+G**), signed in or not (2026-09-26) |
 | 0.1.304 | The GitHub tab mark and name opens the account page (**Ctrl+Shift+G**), signed in or not. **Ctrl+Shift+O** still opens **GitHub Center** (2026-09-26) |

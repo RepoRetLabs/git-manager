@@ -639,6 +639,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         picker_anim_gen: Rc::new(Cell::new(0)),
         account_menu: account_menu.clone(),
         github_sign_in_busy: Rc::new(Cell::new(false)),
+        github_sign_in_repair: Rc::new(Cell::new(false)),
         library_list: library_list.clone(),
         library_github_button: library_github_button.clone(),
         library_folders: library_folders.clone(),

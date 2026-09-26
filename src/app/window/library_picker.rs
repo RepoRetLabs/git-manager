@@ -708,12 +708,22 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_REFRESH,
     )]);
+    let fix_sign_in = gtk::Button::builder()
+        .label(github::AccountChrome::GITHUB_FIX_SIGN_IN)
+        .css_classes(["suggested-action"])
+        .visible(reload.github_sign_in_repair.get())
+        .build();
+    fix_sign_in.set_tooltip_text(Some(github::AccountChrome::GITHUB_FIX_SIGN_IN_BODY));
+    fix_sign_in.update_property(&[gtk::accessible::Property::Label(
+        github::AccountChrome::GITHUB_FIX_SIGN_IN,
+    )]);
     let (preview, pane) = build_github_catalog_preview(
         reload,
         refresh.clone(),
         refresh_icon.clone(),
         refresh_spin.clone(),
         refresh_label.clone(),
+        fix_sign_in.clone(),
     );
     list_col.append(&pane.local_box);
     list_col.append(&empty);
@@ -736,6 +746,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         "",
     )));
     header.pack_start(&refresh);
+    header.pack_end(&fix_sign_in);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(&body));
@@ -763,6 +774,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             .child(&view)
             .build()
     };
+    fix_sign_in.connect_clicked(clone!(
+        #[strong]
+        reload,
+        #[strong]
+        dialog,
+        move |_| present_github_fix_sign_in(&reload, &dialog)
+    ));
     let local_list = pane.local_list.clone();
     refresh.connect_clicked(clone!(
         #[strong]
@@ -1017,6 +1035,7 @@ fn build_github_catalog_preview(
     refresh_icon: gtk::Image,
     refresh_spin: gtk::Spinner,
     refresh_label: gtk::Label,
+    fix_sign_in: gtk::Button,
 ) -> (gtk::Box, GithubCatalogPane) {
     let logo = gtk::Image::from_icon_name("github-symbolic");
     logo.set_pixel_size(64);
@@ -1230,6 +1249,7 @@ fn build_github_catalog_preview(
         refresh_icon,
         refresh_spin,
         refresh_label,
+        fix_sign_in,
     };
     (page, pane)
 }

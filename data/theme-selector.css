@@ -147,6 +147,11 @@ box.github-account-page {
   min-width: 0;
 }
 
+button.github-session-invalid-toast {
+  padding: 0;
+  min-height: 0;
+}
+
 image.change-github-account-logo {
   color: @theme_fg_color;
   -gtk-icon-size: 64px;
