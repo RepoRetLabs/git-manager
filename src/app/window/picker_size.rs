@@ -1572,7 +1572,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("save_worktree_about"));
     assert!(PICKER.contains("save_cloud_about"));
     assert!(!PICKER.contains("present_github_about_edit"));
-    assert!(WINDOW.contains("frame_box.add_css_class(\"change-github-about-box\")"));
+    assert!(WINDOW.contains("\"change-github-about-frame\""));
+    assert!(WINDOW.contains("\"change-github-about-box\""));
     assert!(WINDOW.contains("SelectionMode::Single"));
     assert!(WINDOW.contains("Select a repository"));
     assert!(WINDOW.contains("fn paint_github_catalog_preview"));
@@ -1588,7 +1589,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(WINDOW.contains("refresh_spin.start()"));
     assert!(WINDOW.contains("GITHUB_CATALOG_REFRESH_ICON"));
     assert!(PICKER.contains("GITHUB_CATALOG_REFRESH_ICON"));
-    assert!(WINDOW.contains(".selectable(true)\n        .focusable(false)"));
+    assert!(WINDOW.contains(".editable(false)"));
+    assert!(WINDOW.contains(".cursor_visible(false)"));
+    assert!(WINDOW.contains(".child(&view)"));
     assert!(!PICKER.contains("host.add_overlay(&refresh_bar)"));
     assert!(WINDOW.contains("gtk::Spinner"));
     assert!(PICKER.contains("github_catalog_row_subtitle"));

@@ -1506,8 +1506,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn build_github_about_editor"));
     assert!(WINDOW.contains("fn save_worktree_about"));
     assert!(WINDOW.contains("fn save_cloud_about"));
-    assert!(WINDOW.contains("set_visible_child_name(\"read\")"));
-    assert!(WINDOW.contains("set_visible_child_name(\"edit\")"));
+    assert!(WINDOW.contains(".editable(false)"));
+    assert!(WINDOW.contains(".cursor_visible(false)"));
+    assert!(WINDOW.contains("set_editable(true)"));
+    assert!(WINDOW.contains("set_editable(false)"));
+    assert!(WINDOW.contains(".child(&view)"));
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("min_content_height(github::GITHUB_ABOUT_FRAME_PX)"));
     assert!(WINDOW.contains("fn github_create_dialog_width"));

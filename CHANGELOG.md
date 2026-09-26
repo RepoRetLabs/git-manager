@@ -37,6 +37,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **About** on the GitHub tab and in **GitHub repositories** is one text view inside the framed box. **Edit** makes that same text editable. **Save** returns it to fixed text. The two places use the same frame.
 - **Open** in **GitHub repositories** opens the local repository again. The click no longer aborts with `RefCell already borrowed` while the catalog dialog closes.
 - The public GitHub client ID is compiled into the app again. An empty packager option does not strip it. Preferences still does not show the field.
 - Turning **GitHub Account** back on and choosing **Sign in** no longer stops with “GitHub sign-in is not available” when this build has no client ID but one is already saved on the machine. The Preferences field stays hidden.

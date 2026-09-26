@@ -798,7 +798,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .github_catalog_pane
                 .borrow()
                 .as_ref()
-                .is_some_and(|pane| github_about_is_editing(&pane.about_stack))
+                .is_some_and(|pane| github_about_is_editing(&pane.about))
             {
                 return glib::Propagation::Proceed;
             }
@@ -1010,10 +1010,8 @@ fn build_github_catalog_preview(
         github::GITHUB_ABOUT_FRAME_PX
     );
     let about_editor = build_github_about_editor();
-    let about = about_editor.label.clone();
+    let about = about_editor.view.clone();
     let about_edit = about_editor.button.clone();
-    let about_view = about_editor.view.clone();
-    let about_stack = about_editor.stack.clone();
     let about_spin = about_editor.spin.clone();
     about_edit.set_visible(false);
     let (stars_col, stars) = catalog_stat_column("Stars");
@@ -1167,8 +1165,6 @@ fn build_github_catalog_preview(
         subtitle,
         about,
         about_edit,
-        about_view,
-        about_stack,
         about_spin,
         stars,
         watching,
@@ -1653,13 +1649,17 @@ fn toggle_catalog_about_edit(reload: &HistoryReload) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
-    if github_about_is_editing(&pane.about_stack) {
-        let description = composer_buffer_text(&pane.about_view);
+    if github_about_is_editing(&pane.about) {
+        let description = composer_buffer_text(&pane.about);
         if !save_catalog_about(reload, &description) {
             return;
         }
-        github_about_show_read(&pane.about_stack, &pane.about_edit);
+        github_about_show_read(&pane.about, &pane.about_edit);
         reload.github_catalog_about_edit_key.borrow_mut().take();
+        paint_about_readout(
+            &pane.about,
+            &github::github_clamp_repo_description(&description),
+        );
         return;
     }
     let Some(key) = catalog_about_target_key(reload) else {
@@ -1667,9 +1667,8 @@ fn toggle_catalog_about_edit(reload: &HistoryReload) {
     };
     *reload.github_catalog_about_edit_key.borrow_mut() = Some(key);
     github_about_show_edit(
-        &pane.about_stack,
+        &pane.about,
         &pane.about_edit,
-        &pane.about_view,
         &about_readout_draft(&pane.about),
     );
 }
@@ -1731,10 +1730,10 @@ fn save_catalog_about(reload: &HistoryReload, description: &str) -> bool {
 }
 
 fn catalog_about_release_edit(reload: &HistoryReload, pane: &GithubCatalogPane, key: &str) {
-    let editing = github_about_is_editing(&pane.about_stack);
+    let editing = github_about_is_editing(&pane.about);
     let same = reload.github_catalog_about_edit_key.borrow().as_deref() == Some(key);
     if editing && !same {
-        github_about_show_read(&pane.about_stack, &pane.about_edit);
+        github_about_show_read(&pane.about, &pane.about_edit);
         reload.github_catalog_about_edit_key.borrow_mut().take();
     }
 }
@@ -1746,7 +1745,7 @@ fn catalog_about_paint_text(
     description: &str,
 ) {
     catalog_about_release_edit(reload, pane, key);
-    let still = github_about_is_editing(&pane.about_stack)
+    let still = github_about_is_editing(&pane.about)
         && reload.github_catalog_about_edit_key.borrow().as_deref() == Some(key);
     if still {
         return;

@@ -132,9 +132,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     open_from_github.update_property(&[gtk::accessible::Property::Label("Open from GitHub")]);
     let about_editor = build_github_about_editor();
     let about_edit = about_editor.button.clone();
-    let about_text = about_editor.label.clone();
-    let about_view = about_editor.view.clone();
-    let about_stack = about_editor.stack.clone();
+    let about_text = about_editor.view.clone();
     let (stars_col, about_stars) = github_stat_column("Stars");
     let (watching_col, about_watching) = github_stat_column("Watching");
     let (forks_col, about_forks) = github_stat_column("Forks");
@@ -316,8 +314,6 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         publish_progress,
         about_box,
         about_text,
-        about_view,
-        about_stack,
         about_stats,
         about_edit,
         about_stars,
@@ -673,9 +669,9 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     let slug = repo.as_ref().map(github::GithubRepoRef::slug);
     let stale = slug.as_deref() != reload.github_about_repo.borrow().as_deref();
     if !show || stale {
-        if github_about_is_editing(&reload.github_home.about_stack) {
+        if github_about_is_editing(&reload.github_home.about_text) {
             github_about_show_read(
-                &reload.github_home.about_stack,
+                &reload.github_home.about_text,
                 &reload.github_home.about_edit,
             );
         }
@@ -716,7 +712,7 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
 }
 
 fn paint_github_about_text(reload: &HistoryReload, description: &str) {
-    if github_about_is_editing(&reload.github_home.about_stack) {
+    if github_about_is_editing(&reload.github_home.about_text) {
         return;
     }
     paint_about_readout(&reload.github_home.about_text, description);
@@ -900,17 +896,16 @@ pub(crate) struct GithubAboutEditor {
     pub root: gtk::Box,
     /// Edit icon until the box is open, then the save icon.
     pub button: gtk::Button,
-    /// Fixed description.
-    pub label: gtk::Label,
-    /// Same frame, shown only while editing.
+    /// The framed description. Read-only until Edit, then the same view.
     pub view: gtk::TextView,
-    /// `read` or `edit`.
-    pub stack: gtk::Stack,
     /// Catalog list spinner. Hidden on the GitHub tab.
     pub spin: gtk::Spinner,
 }
 
 /// About block shared by the GitHub tab and GitHub repositories.
+///
+/// The text view is the scrolled frame's only child so it wraps, scrolls,
+/// and takes keystrokes. Edit flips `editable` on that same view.
 pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let heading = gtk::Label::builder()
         .label("About")
@@ -940,54 +935,42 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     header.append(&heading);
     header.append(&spin);
     header.append(&button);
-    let label = gtk::Label::builder()
-        .label("No description")
-        .halign(gtk::Align::Start)
-        .hexpand(true)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .natural_wrap_mode(gtk::NaturalWrapMode::None)
-        .xalign(0.0)
-        .selectable(true)
-        .focusable(false)
-        .css_classes(["change-github-about", "dim-label"])
-        .build();
-    label.update_property(&[gtk::accessible::Property::Label("About")]);
     let view = gtk::TextView::builder()
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
+        .editable(false)
+        .cursor_visible(false)
         .hexpand(true)
-        .vexpand(true)
+        .vexpand(false)
+        .height_request(github::GITHUB_ABOUT_FRAME_PX)
         .top_margin(6)
         .bottom_margin(6)
         .left_margin(6)
         .right_margin(6)
-        .css_classes(["change-github-about-edit-view"])
+        .css_classes([
+            "change-github-about",
+            "change-github-about-edit-view",
+            "dim-label",
+        ])
         .build();
+    view.buffer().set_text("No description");
     view.update_property(&[gtk::accessible::Property::Label("About")]);
-    let read = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    read.append(&label);
-    let stack = gtk::Stack::new();
-    stack.set_hexpand(true);
-    stack.set_vexpand(true);
-    stack.add_named(&read, Some("read"));
-    stack.add_named(&view, Some("edit"));
-    stack.set_visible_child_name("read");
-    let frame_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    frame_box.set_hexpand(true);
-    frame_box.add_css_class("change-github-about-box");
-    frame_box.append(&stack);
     let frame = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
         .hexpand(true)
+        .vexpand(false)
         .min_content_height(github::GITHUB_ABOUT_FRAME_PX)
         .max_content_height(github::GITHUB_ABOUT_FRAME_PX)
         .propagate_natural_width(false)
         .propagate_natural_height(false)
         .can_focus(false)
-        .css_classes(["card", "change-github-about-frame"])
-        .child(&frame_box)
+        .css_classes([
+            "card",
+            "change-github-about-frame",
+            "change-github-about-box",
+        ])
+        .child(&view)
         .build();
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
     root.set_halign(gtk::Align::Fill);
@@ -997,73 +980,79 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     GithubAboutEditor {
         root,
         button,
-        label,
         view,
-        stack,
         spin,
     }
 }
 
-pub(crate) fn paint_about_readout(label: &gtk::Label, description: &str) {
+pub(crate) fn paint_about_readout(view: &gtk::TextView, description: &str) {
+    if view.is_editable() {
+        return;
+    }
     if description.is_empty() {
-        label.set_text("No description");
-        label.add_css_class("dim-label");
+        view.buffer().set_text("No description");
+        view.add_css_class("dim-label");
     } else {
-        label.set_text(description);
-        label.remove_css_class("dim-label");
+        view.buffer().set_text(description);
+        view.remove_css_class("dim-label");
     }
 }
 
-pub(crate) fn github_about_is_editing(stack: &gtk::Stack) -> bool {
-    stack.visible_child_name().as_deref() == Some("edit")
+pub(crate) fn github_about_is_editing(view: &gtk::TextView) -> bool {
+    view.is_editable()
 }
 
-pub(crate) fn about_readout_draft(label: &gtk::Label) -> String {
-    if label.has_css_class("dim-label") {
+pub(crate) fn about_readout_draft(view: &gtk::TextView) -> String {
+    if view.has_css_class("dim-label") {
         String::new()
     } else {
-        label.text().to_string()
+        composer_buffer_text(view)
     }
 }
 
-pub(crate) fn github_about_show_read(stack: &gtk::Stack, button: &gtk::Button) {
-    stack.set_visible_child_name("read");
+pub(crate) fn github_about_show_read(view: &gtk::TextView, button: &gtk::Button) {
+    view.set_editable(false);
+    view.set_cursor_visible(false);
     button.set_icon_name("document-edit-symbolic");
     button.set_tooltip_text(Some("Edit About"));
     button.update_property(&[gtk::accessible::Property::Label("Edit About")]);
 }
 
-pub(crate) fn github_about_show_edit(
-    stack: &gtk::Stack,
-    button: &gtk::Button,
-    view: &gtk::TextView,
-    text: &str,
-) {
+pub(crate) fn github_about_show_edit(view: &gtk::TextView, button: &gtk::Button, text: &str) {
+    view.remove_css_class("dim-label");
     view.buffer().set_text(text);
-    stack.set_visible_child_name("edit");
+    let buffer = view.buffer();
+    buffer.place_cursor(&buffer.end_iter());
+    view.set_editable(true);
+    view.set_cursor_visible(true);
     button.set_icon_name("document-save-symbolic");
     button.set_tooltip_text(Some("Save About"));
     button.update_property(&[gtk::accessible::Property::Label("Save About")]);
     view.grab_focus();
+    let view = view.clone();
+    glib::idle_add_local_once(move || {
+        if view.is_editable() {
+            view.grab_focus();
+        }
+    });
 }
 
 pub(crate) fn toggle_github_about_edit(reload: &HistoryReload) {
-    if github_about_is_editing(&reload.github_home.about_stack) {
-        let description = composer_buffer_text(&reload.github_home.about_view);
+    if github_about_is_editing(&reload.github_home.about_text) {
+        let description = composer_buffer_text(&reload.github_home.about_text);
         if !commit_github_about(reload, &description) {
             return;
         }
         github_about_show_read(
-            &reload.github_home.about_stack,
+            &reload.github_home.about_text,
             &reload.github_home.about_edit,
         );
         paint_github_about(reload, true);
         return;
     }
     github_about_show_edit(
-        &reload.github_home.about_stack,
+        &reload.github_home.about_text,
         &reload.github_home.about_edit,
-        &reload.github_home.about_view,
         &about_readout_draft(&reload.github_home.about_text),
     );
 }
@@ -1142,9 +1131,9 @@ fn note_open_about_description(reload: &HistoryReload, path: &Path, description:
     if reload.opened_repo.borrow().as_deref() != Some(path) {
         return;
     }
-    if github_about_is_editing(&reload.github_home.about_stack) {
+    if github_about_is_editing(&reload.github_home.about_text) {
         github_about_show_read(
-            &reload.github_home.about_stack,
+            &reload.github_home.about_text,
             &reload.github_home.about_edit,
         );
     }
@@ -1177,9 +1166,9 @@ fn publish_uploaded_about(
     let open_matches =
         github_home_repo(reload).is_some_and(|open| open.slug().eq_ignore_ascii_case(&repo.slug()));
     if open_matches {
-        if github_about_is_editing(&reload.github_home.about_stack) {
+        if github_about_is_editing(&reload.github_home.about_text) {
             github_about_show_read(
-                &reload.github_home.about_stack,
+                &reload.github_home.about_text,
                 &reload.github_home.about_edit,
             );
         }

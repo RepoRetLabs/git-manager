@@ -196,21 +196,25 @@ image.change-github-create-name-bad {
   color: @error_color;
 }
 
-label.change-github-about {
+label.change-github-about,
+textview.change-github-about {
   min-width: 0;
 }
 
 scrolledwindow.change-github-about-frame {
   min-height: 72px;
+  min-width: 0;
 }
 
-scrolledwindow.change-github-about-frame label.change-github-about {
-  margin: 6px;
-}
-
+textview.change-github-about,
+textview.change-github-about text,
 textview.change-github-about-edit-view,
 textview.change-github-about-edit-view text {
-  background: none;
+  background-color: transparent;
+}
+
+textview.change-github-about.dim-label text {
+  color: alpha(@window_fg_color, 0.55);
 }
 
 box.change-github-about-box {
