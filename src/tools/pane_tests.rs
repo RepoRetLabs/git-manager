@@ -1482,6 +1482,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("staying_on_commits"));
     assert!(WINDOW.contains("github_publish_bar_visible"));
     assert!(WINDOW.contains("from_icon_name(\"github-symbolic\")"));
+    assert!(WINDOW.contains("from_icon_name(APP_ICON_SYMBOLIC)"));
+    assert!(WINDOW.contains("fn paint_github_account_logo"));
+    assert!(WINDOW.contains(".set_icon_name(Some(icon))"));
+    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
+    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
     assert!(WINDOW.contains("account_logo.set_pixel_size(64)"));
     assert!(WINDOW.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
     assert!(!WINDOW.contains("github_account_mark"));

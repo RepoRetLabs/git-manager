@@ -17,6 +17,7 @@ use gtk::prelude::{ButtonExt, Cast, EditableExt, TextBufferExt, TextViewExt, Wid
 use super::*;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
+use crate::identity::APP_ICON_SYMBOLIC;
 use crate::library;
 use crate::recents;
 use crate::settings::{self};
@@ -185,10 +186,11 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_actions.append(&publish_row);
     account_actions.append(&publish_progress);
     account_actions.append(&open_from_github);
-    let account_logo = gtk::Image::from_icon_name("github-symbolic");
+    let account_logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
     account_logo.set_pixel_size(64);
     account_logo.add_css_class("change-github-account-logo");
     account_logo.set_halign(gtk::Align::Center);
+    account_logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -331,6 +333,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         sidebar,
         account_page,
         account_scroll,
+        account_logo,
         missing_repo,
         publish_push,
         check_spin,
@@ -767,12 +770,27 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
     }
 }
 
+fn paint_github_account_logo(reload: &HistoryReload, linked: bool) {
+    let icon = if linked {
+        "github-symbolic"
+    } else {
+        APP_ICON_SYMBOLIC
+    };
+    let label = if linked { "GitHub" } else { "Git Manager" };
+    reload.github_home.account_logo.set_icon_name(Some(icon));
+    reload
+        .github_home
+        .account_logo
+        .update_property(&[gtk::accessible::Property::Label(label)]);
+}
+
 fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {
     reload.github_home.repo_kind.set_visible(show);
+    let linked = show && github_home_repo(reload).is_some();
+    paint_github_account_logo(reload, linked);
     if !show {
         return;
     }
-    let linked = github_home_repo(reload).is_some();
     let private = linked && open_repo_is_private(reload);
     reload
         .github_home

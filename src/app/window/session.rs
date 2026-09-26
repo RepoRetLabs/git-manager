@@ -356,6 +356,8 @@ pub(crate) struct CreatePushPopup {
 #[derive(Clone)]
 pub(crate) struct GithubCatalogPane {
     pub(crate) title: gtk::Label,
+    /// GitHub mark for a listed repository. Git Manager icon for a local one.
+    pub(crate) logo: gtk::Image,
     pub(crate) subtitle: gtk::Label,
     pub(crate) about: gtk::TextView,
     pub(crate) about_edit: gtk::Button,
@@ -399,6 +401,8 @@ pub(crate) struct GitHubHomePane {
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_page: gtk::Box,
     pub(crate) account_scroll: gtk::ScrolledWindow,
+    /// GitHub mark when the open worktree is on GitHub. Git Manager icon otherwise.
+    pub(crate) account_logo: gtk::Image,
     pub(crate) missing_repo: gtk::Label,
     pub(crate) publish_push: gtk::Button,
     pub(crate) check_spin: gtk::Spinner,

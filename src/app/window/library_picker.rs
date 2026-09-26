@@ -1037,10 +1037,11 @@ fn build_github_catalog_preview(
     refresh_label: gtk::Label,
     fix_sign_in: gtk::Button,
 ) -> (gtk::Box, GithubCatalogPane) {
-    let logo = gtk::Image::from_icon_name("github-symbolic");
+    let logo = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
     logo.set_pixel_size(64);
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
+    logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     let title = gtk::Label::builder()
         .label("Select a repository")
         .halign(gtk::Align::Center)
@@ -1273,6 +1274,7 @@ fn build_github_catalog_preview(
     page.append(&on_github);
     let pane = GithubCatalogPane {
         title,
+        logo,
         subtitle,
         about,
         about_edit,
@@ -1409,9 +1411,10 @@ fn ensure_github_catalog_local_row(reload: &HistoryReload, list: &gtk::ListBox) 
         .activatable(false)
         .css_classes(["library-github-local"])
         .build();
-    let icon = gtk::Image::from_icon_name("folder-symbolic");
+    let icon = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
     icon.set_valign(gtk::Align::Center);
     icon.add_css_class("library-github-local-mark");
+    icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     row.add_prefix(&icon);
     let suffix = gtk::Button::builder()
         .icon_name("folder-upload-symbolic")
@@ -1921,6 +1924,9 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         return;
     };
     *reload.github_catalog_selected.borrow_mut() = None;
+    pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+    pane.logo
+        .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
     pane.subtitle
         .set_text(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
@@ -1961,6 +1967,9 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     pane.stats.set_visible(true);
     pane.on_github.set_visible(true);
     let Some(slug) = slug.filter(|s| !s.trim().is_empty()) else {
+        pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        pane.logo
+            .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
         *reload.github_catalog_selected.borrow_mut() = None;
         pane.title.set_text("Select a repository");
         pane.subtitle.set_text("");
@@ -1978,6 +1987,9 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.on_github.set_sensitive(false);
         return;
     };
+    pane.logo.set_icon_name(Some("github-symbolic"));
+    pane.logo
+        .update_property(&[gtk::accessible::Property::Label("GitHub")]);
     *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
     let key = slug.to_ascii_lowercase();
     let local = reload.github_catalog_locals.borrow().get(&key).cloned();
