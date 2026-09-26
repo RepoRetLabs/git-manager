@@ -28,34 +28,19 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
-fn github_account_button() -> (gtk::Button, gtk::Label, gtk::Image) {
-    let mark = gtk::Image::from_icon_name("github-symbolic");
-    mark.set_pixel_size(16);
-    mark.set_valign(gtk::Align::Center);
-    mark.add_css_class("change-github-mark");
-    let login = gtk::Label::builder()
-        .label("")
-        .halign(gtk::Align::Start)
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["heading"])
-        .build();
-    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    inner.set_valign(gtk::Align::Center);
-    inner.append(&mark);
-    inner.append(&login);
+fn github_account_button() -> gtk::Button {
     let button = gtk::Button::builder()
-        .child(&inner)
+        .label(github::AccountChrome::REPOSITORY_MANAGEMENT)
         .has_frame(false)
         .halign(gtk::Align::Start)
         .action_name("win.show-github-account")
-        .tooltip_text("GitHub (Ctrl+Shift+G)")
+        .tooltip_text("Repository Management (Ctrl+Shift+G)")
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(
-        github::AccountChrome::CATALOG_LABEL,
+        github::AccountChrome::REPOSITORY_MANAGEMENT,
     )]);
-    (button, login, mark)
+    button
 }
 
 fn stash_files_toggle() -> (gtk::ToggleButton, gtk::Label) {
@@ -540,7 +525,7 @@ pub(crate) fn build_changes_pane(
     stash_files_stack.add_named(&stash_files_scroll, Some("stashed"));
     change_menu.set_parent(&stash_files_stack);
     stash_files_stack.set_visible_child_name("changes");
-    let (github_account, publish_label, github_account_mark) = github_account_button();
+    let github_account = github_account_button();
     let publish_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     publish_bar.set_margin_start(12);
     publish_bar.set_margin_end(12);
@@ -636,9 +621,7 @@ pub(crate) fn build_changes_pane(
         github_account_auto: Rc::new(Cell::new(false)),
         undo_bar,
         publish_bar,
-        publish_label,
         github_account,
-        github_account_mark,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
         undo_bound: Rc::new(Cell::new(false)),
@@ -1466,7 +1449,7 @@ pub(crate) fn undo_commit_visible(
     has_status && !stash_open && !conflicted && tip_unpublished
 }
 
-/// GitHub-tab mark and name. Shown with a repository open, signed in or not.
+/// GitHub-tab **Repository Management**. Shown with a repository open, signed in or not.
 #[must_use]
 pub(crate) fn github_account_bar_visible(repo_open: bool) -> bool {
     repo_open
@@ -1478,27 +1461,7 @@ pub(crate) fn github_publish_push_visible(signed_in: bool) -> bool {
     signed_in
 }
 
-/// Adwaita suggested-action (system blue) when unpublished commits exist.
-#[must_use]
-pub(crate) fn github_publish_push_suggested(ahead: usize) -> bool {
-    ahead > 0
-}
-
-fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
-    if unpublished {
-        reload
-            .changes
-            .github_account_mark
-            .add_css_class("unpublished");
-    } else {
-        reload
-            .changes
-            .github_account_mark
-            .remove_css_class("unpublished");
-    }
-}
-
-/// GitHub-tab username bar. Visible when a repository is open.
+/// GitHub-tab **Repository Management** bar. Visible when a repository is open.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn github_publish_bar_visible(
@@ -1619,20 +1582,6 @@ pub(crate) fn github_account_sync_facts(
     (publish, need, ahead, behind)
 }
 
-#[must_use]
-pub(crate) fn github_publish_identity_copy(login: &str, slug: Option<&str>) -> String {
-    let identity = slug
-        .map(str::trim)
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or(login.trim())
-        .to_string();
-    if identity.is_empty() {
-        github::AccountChrome::CATALOG_LABEL.to_string()
-    } else {
-        identity
-    }
-}
-
 pub(crate) fn sync_github_publish_bar(
     reload: &HistoryReload,
     status: Option<&git::WorktreeStatus>,
@@ -1658,21 +1607,8 @@ pub(crate) fn sync_github_publish_bar(
             .remove_css_class("suggested-action");
         reload.github_home.missing_repo.set_visible(false);
         paint_github_sync_check_spin(reload, false);
-        paint_github_mark_unpublished(reload, false);
         return;
     }
-    let slug = github_home_repo(reload).map(|repo| repo.slug());
-    reload
-        .changes
-        .publish_label
-        .set_label(&github_publish_identity_copy(&login, slug.as_deref()));
-    let unpublished = reload
-        .opened_repo
-        .borrow()
-        .as_ref()
-        .and_then(|path| git::unpublished_ahead_count(path))
-        .unwrap_or(0);
-    paint_github_mark_unpublished(reload, github_publish_push_suggested(unpublished));
     reload.github_home.missing_repo.set_visible(false);
     let show_push = github_publish_push_visible(signed_in);
     reload.github_home.publish_push.set_visible(show_push);
@@ -4315,8 +4251,10 @@ mod discard_copy_tests {
         assert!(!github_publish_bar_visible(false, true, false, 3));
         assert!(github_publish_push_visible(true));
         assert!(!github_publish_push_visible(false));
-        assert!(github_publish_push_suggested(1));
-        assert!(!github_publish_push_suggested(0));
+        assert_eq!(
+            github::AccountChrome::REPOSITORY_MANAGEMENT,
+            "Repository Management"
+        );
         assert!(github_sync_primary_suggested(github::GithubSyncNeed::Pull));
         assert!(github_sync_primary_suggested(
             github::GithubSyncNeed::Push { ahead: 2 }
@@ -4357,20 +4295,6 @@ mod discard_copy_tests {
         assert_eq!(
             github_publish_bar_copy(git::UNPUBLISHED_AHEAD_CAP + 1),
             format!("Push {}+ Commits", git::UNPUBLISHED_AHEAD_CAP)
-        );
-        assert_eq!(
-            github_publish_identity_copy("octo", Some("acme/app")),
-            "acme/app"
-        );
-        assert_eq!(github_publish_identity_copy("octo", Some("  ")), "octo");
-        assert_eq!(github_publish_identity_copy("octo", None), "octo");
-        assert_eq!(
-            github_publish_identity_copy("", None),
-            github::AccountChrome::CATALOG_LABEL
-        );
-        assert_eq!(
-            github_publish_identity_copy("  ", Some(" ")),
-            github::AccountChrome::CATALOG_LABEL
         );
     }
 

@@ -158,7 +158,7 @@ fn t3c_tab_shortcuts_are_bound() {
     assert!(CHROME.contains("<Ctrl>2"));
     assert!(CHROME.contains("History tab"));
     assert!(CHROME.contains("<Ctrl>3"));
-    assert!(CHROME.contains("GitHub account"));
+    assert!(CHROME.contains("Repository Management"));
     assert!(CHROME.contains("<Ctrl><Shift>g"));
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("fn activate_files_tab"));

@@ -531,6 +531,10 @@ fn t12_account_chrome_signed_out_and_signed_in() {
     assert_eq!(AccountChrome::SIGN_OUT_LABEL, "Sign out");
     assert_eq!(AccountChrome::CATALOG_LABEL, "GitHub");
     assert_eq!(
+        AccountChrome::REPOSITORY_MANAGEMENT,
+        "Repository Management"
+    );
+    assert_eq!(
         AccountChrome::signed_in_label("octocat"),
         "Signed in as octocat"
     );

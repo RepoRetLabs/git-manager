@@ -1483,15 +1483,14 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("github_publish_bar_visible"));
     assert!(WINDOW.contains("from_icon_name(\"github-symbolic\")"));
     assert!(WINDOW.contains("account_logo.set_pixel_size(64)"));
-    assert!(WINDOW.contains("github_account_mark"));
-    assert!(WINDOW.contains("fn paint_github_mark_unpublished"));
-    assert!(WINDOW.contains("add_css_class(\"unpublished\")"));
+    assert!(WINDOW.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
+    assert!(!WINDOW.contains("github_account_mark"));
+    assert!(!WINDOW.contains("fn paint_github_mark_unpublished"));
     assert!(!WINDOW.contains("account_logo.add_css_class(\"unpublished\")"));
     assert!(WINDOW.contains("github_account_create_hint"));
     assert!(WINDOW.contains("account_page.append(&missing_repo)"));
     const CSS: &str = include_str!("../../data/theme-selector.css");
-    assert!(CSS.contains("image.change-github-mark"));
-    assert!(CSS.contains("image.change-github-mark.unpublished"));
+    assert!(!CSS.contains("image.change-github-mark"));
     assert!(CSS.contains("image.change-github-account-logo"));
     assert!(!CSS.contains("image.change-github-account-logo.unpublished"));
     assert!(CSS.contains("label.change-github-missing-repo"));
@@ -1655,15 +1654,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(CSS.contains("min-width: 0"));
     assert!(CSS.contains("scrolledwindow.change-github-about-edit-scroll"));
     assert!(!CSS.contains("scrolledwindow.change-github-about {"));
-    let mark = CSS
-        .find("image.change-github-mark {")
-        .expect("change-github-mark rule");
-    let mark_block = &CSS[mark..mark + 120];
-    assert!(
-        !mark_block.contains("-gtk-icon-style: regular"),
-        "regular style paints the file fill and ignores color: {mark_block}"
-    );
-    assert!(mark_block.contains("@theme_fg_color"));
+    assert!(CSS.contains("image.change-github-account-logo"));
     assert!(CSS.contains("color: @accent_color"));
     assert!(WINDOW.contains("change-github-push"));
     let push_btn = WINDOW.find(".label(\"Push\")").expect("account Push");
@@ -1673,7 +1664,6 @@ fn github_tab_stash_is_confirmed() {
         "GitHub tab Push must use the GitHub repositories button style"
     );
     assert!(!push_body.contains("\"pill\""));
-    assert!(WINDOW.contains("github_publish_push_suggested"));
     assert!(WINDOW.contains("add_css_class(\"suggested-action\")"));
     assert!(WINDOW.contains("change-github-account"));
     assert!(WINDOW.contains("github_account_view_open"));
@@ -1694,7 +1684,7 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("GITHUB_CATALOG_PULL"));
     assert!(WINDOW.contains("All commits are Pushed"));
     assert!(WINDOW.contains("set_sensitive(can_click)"));
-    assert!(WINDOW.contains("github_publish_identity_copy"));
+    assert!(WINDOW.contains("Repository Management"));
     assert!(WINDOW.contains("change-github-push-progress"));
     assert!(WINDOW.contains("fn begin_push_progress"));
     assert!(WINDOW.contains("push_current_branch_with_progress"));

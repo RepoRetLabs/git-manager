@@ -70,6 +70,8 @@ impl AccountChrome {
     pub const CATALOG_LABEL: &'static str = "GitHub";
     /// Ctrl+Shift+O window, shortcut, and the current-repo tab button.
     pub const GITHUB_CENTER: &'static str = "GitHub Center";
+    /// GitHub-tab header. Opens the account page (Ctrl+Shift+G).
+    pub const REPOSITORY_MANAGEMENT: &'static str = "Repository Management";
 
     /// “Signed in as {login}”. `login` is not a secret.
     #[must_use]

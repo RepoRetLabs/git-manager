@@ -1896,7 +1896,8 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("github_sync_primary_label"));
     assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
     assert!(FILES.contains("action_name(\"win.show-github-account\")"));
-    assert!(FILES.contains("GitHub (Ctrl+Shift+G)"));
+    assert!(FILES.contains("AccountChrome::REPOSITORY_MANAGEMENT"));
+    assert!(FILES.contains("Repository Management (Ctrl+Shift+G)"));
     assert!(FILES.contains("github_account_bar_visible(repo_open)"));
     assert!(FILES.contains("cover_sign_in"));
     assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
