@@ -109,10 +109,10 @@ pub fn repo_tab_for_ctrl_digit(digit: u8) -> Option<RepoTab> {
     }
 }
 
-/// Ctrl+Shift+G opens the GitHub account slide-down only when signed in.
+/// Ctrl+Shift+G opens the GitHub account slide-down signed in or out.
 #[must_use]
-pub fn github_account_shortcut_opens(signed_in: bool) -> bool {
-    signed_in
+pub fn github_account_shortcut_opens(_signed_in: bool) -> bool {
+    true
 }
 
 /// Sidebar landing tab after a successful open. Always Files (not History).

@@ -48,12 +48,12 @@ fn github_account_button() -> (gtk::Button, gtk::Label, gtk::Image) {
         .child(&inner)
         .has_frame(false)
         .halign(gtk::Align::Start)
-        .action_name("win.github-catalog")
-        .tooltip_text("GitHub Center (Ctrl+Shift+O)")
+        .action_name("win.show-github-account")
+        .tooltip_text("GitHub (Ctrl+Shift+G)")
         .css_classes(["flat", "heading", "change-github-account"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(
-        github::AccountChrome::GITHUB_CENTER,
+        github::AccountChrome::CATALOG_LABEL,
     )]);
     (button, login, mark)
 }
@@ -1466,10 +1466,10 @@ pub(crate) fn undo_commit_visible(
     has_status && !stash_open && !conflicted && tip_unpublished
 }
 
-/// GitHub-tab username control. Signed in only.
+/// GitHub-tab mark and name. Shown with a repository open, signed in or not.
 #[must_use]
-pub(crate) fn github_account_bar_visible(signed_in: bool) -> bool {
-    signed_in
+pub(crate) fn github_account_bar_visible(repo_open: bool) -> bool {
+    repo_open
 }
 
 /// Push inside the username slide-down. Signed in only.
@@ -1498,16 +1498,16 @@ fn paint_github_mark_unpublished(reload: &HistoryReload, unpublished: bool) {
     }
 }
 
-/// GitHub-tab username bar. Signed in only.
+/// GitHub-tab username bar. Visible when a repository is open.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn github_publish_bar_visible(
-    signed_in: bool,
+    repo_open: bool,
     _clean: bool,
     _stash_open: bool,
     _ahead: usize,
 ) -> bool {
-    github_account_bar_visible(signed_in)
+    github_account_bar_visible(repo_open)
 }
 
 #[must_use]
@@ -1621,10 +1621,16 @@ pub(crate) fn github_account_sync_facts(
 
 #[must_use]
 pub(crate) fn github_publish_identity_copy(login: &str, slug: Option<&str>) -> String {
-    slug.map(str::trim)
+    let identity = slug
+        .map(str::trim)
         .filter(|slug| !slug.is_empty())
         .unwrap_or(login.trim())
-        .to_string()
+        .to_string();
+    if identity.is_empty() {
+        github::AccountChrome::CATALOG_LABEL.to_string()
+    } else {
+        identity
+    }
 }
 
 pub(crate) fn sync_github_publish_bar(
@@ -1634,8 +1640,13 @@ pub(crate) fn sync_github_publish_bar(
     let login = settings::load_github_login(reload.settings.as_ref());
     let signed_in = !login.trim().is_empty();
     let (_publish, need, ahead, behind) = github_account_sync_facts(reload, status);
-    let show_bar = github_account_bar_visible(signed_in);
+    let repo_open = reload.opened_repo.borrow().is_some();
+    let show_bar = github_account_bar_visible(repo_open);
     reload.changes.publish_bar.set_visible(show_bar);
+    reload
+        .github_home
+        .cover_sign_in
+        .set_visible(show_bar && !signed_in);
     if !show_bar {
         if github_account_view_open(reload) {
             set_github_account_open(reload, false);
@@ -4353,6 +4364,14 @@ mod discard_copy_tests {
         );
         assert_eq!(github_publish_identity_copy("octo", Some("  ")), "octo");
         assert_eq!(github_publish_identity_copy("octo", None), "octo");
+        assert_eq!(
+            github_publish_identity_copy("", None),
+            github::AccountChrome::CATALOG_LABEL
+        );
+        assert_eq!(
+            github_publish_identity_copy("  ", Some(" ")),
+            github::AccountChrome::CATALOG_LABEL
+        );
     }
 
     #[test]

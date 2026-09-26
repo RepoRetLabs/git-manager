@@ -137,7 +137,7 @@ fn t3b_ctrl_digits_map_files_github_history() {
     assert_eq!(repo_tab_for_ctrl_digit(0), None);
     assert_eq!(repo_tab_for_ctrl_digit(4), None);
     assert!(github_account_shortcut_opens(true));
-    assert!(!github_account_shortcut_opens(false));
+    assert!(github_account_shortcut_opens(false));
 }
 
 #[test]

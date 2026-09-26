@@ -1895,8 +1895,13 @@ fn github_sync_account_primary_t11_t14() {
     assert!(CHROME.contains("fn github_clean_account_visible"));
     assert!(FILES.contains("github_sync_primary_label"));
     assert!(FILES.contains("github_sync_primary_label(need, ahead, behind)"));
-    assert!(FILES.contains("action_name(\"win.github-catalog\")"));
-    assert!(FILES.contains("GitHub Center (Ctrl+Shift+O)"));
+    assert!(FILES.contains("action_name(\"win.show-github-account\")"));
+    assert!(FILES.contains("GitHub (Ctrl+Shift+G)"));
+    assert!(FILES.contains("github_account_bar_visible(repo_open)"));
+    assert!(FILES.contains("cover_sign_in"));
+    assert!(!FILES.contains("action_name(\"win.github-catalog\")"));
+    assert!(HOME.contains("account_page.append(&cover_sign_in)"));
+    assert!(HOME.contains("AccountChrome::SIGN_IN_LABEL"));
     assert!(!FILES.contains("github_account.set_active"));
     assert!(FILES.contains("GITHUB_CATALOG_CHECKING"));
     assert!(CHROME.contains("Checking for updates"));
@@ -1929,6 +1934,24 @@ fn github_sync_account_primary_t11_t14() {
     assert!(check_body.contains("std::thread::spawn"));
     assert!(check_body.contains("GithubNetworkReason::FirstEnter"));
     assert!(!check_body.contains("GithubNetworkReason::ModeEnter"));
+    let login_gate = check_body
+        .find("login.trim().is_empty()")
+        .expect("signed-out account check returns before ls-remote");
+    let spawn_at = check_body
+        .find("std::thread::spawn")
+        .expect("account check spawn");
+    assert!(
+        login_gate < spawn_at,
+        "signed-out cover open must return before ls-remote"
+    );
+    let signed_out = HOME
+        .find("GitHubHomeCopy::SignedOut")
+        .expect("signed-out home");
+    let signed_in = HOME[signed_out..]
+        .find("GitHubHomeCopy::SignedIn")
+        .expect("signed-in home");
+    let signed_out_body = &HOME[signed_out..signed_out + signed_in];
+    assert!(signed_out_body.contains("sync_github_about_chrome(reload, false)"));
     let tab = TREE.find("fn apply_github_tab").expect("apply_github_tab");
     let tab_end = TREE[tab..]
         .find("\nfn apply_github_account")

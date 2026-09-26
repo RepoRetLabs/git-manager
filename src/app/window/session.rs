@@ -396,6 +396,8 @@ pub(crate) struct GitHubHomePane {
     pub(crate) about_forks: gtk::Label,
     pub(crate) open_from_github: gtk::Button,
     pub(crate) sign_in: gtk::Button,
+    /// Sign in on the account slide-down. Shown when a repository is open and signed out.
+    pub(crate) cover_sign_in: gtk::Button,
     pub(crate) login_label: gtk::Label,
     pub(crate) repo_label: gtk::Label,
     pub(crate) open_repo: gtk::Button,
@@ -517,7 +519,7 @@ pub(crate) struct ChangesPane {
     pub(crate) undo_bar: gtk::Box,
     pub(crate) publish_bar: gtk::Box,
     pub(crate) publish_label: gtk::Label,
-    /// Packed on `publish_bar`. `win.github-catalog` handles the click.
+    /// Packed on `publish_bar`. `win.show-github-account` handles the click.
     #[allow(dead_code)]
     pub(crate) github_account: gtk::Button,
     pub(crate) github_account_mark: gtk::Image,

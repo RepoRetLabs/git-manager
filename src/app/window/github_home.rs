@@ -199,7 +199,18 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
+    let cover_sign_in = gtk::Button::builder()
+        .label(github::AccountChrome::SIGN_IN_LABEL)
+        .action_name("win.github-sign-in")
+        .halign(gtk::Align::Center)
+        .css_classes(["pill", "suggested-action"])
+        .visible(false)
+        .build();
+    cover_sign_in.update_property(&[gtk::accessible::Property::Label(
+        github::AccountChrome::SIGN_IN_LABEL,
+    )]);
     account_page.append(&account_logo);
+    account_page.append(&cover_sign_in);
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()
@@ -339,6 +350,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         about_forks,
         open_from_github,
         sign_in,
+        cover_sign_in,
         login_label,
         repo_label,
         open_repo,
@@ -493,6 +505,7 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
             reload.github_home.sign_in.set_label(&action);
             reload.github_home.sign_in.set_visible(true);
             clear_github_about(reload);
+            sync_github_about_chrome(reload, false);
             reload.github_home.login_label.set_visible(false);
             if let Some(line) = repo_line {
                 reload.github_home.repo_label.set_text(&line);
