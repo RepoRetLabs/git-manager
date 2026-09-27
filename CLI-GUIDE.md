@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.341"
+version: "0.1.342"
 status: current
 audience:
   - developers
@@ -160,6 +160,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.342 | Files auto-save still writes keystrokes typed while the previous save is noticed on disk (2026-09-27) |
 | 0.1.341 | The Files list jumps to a visible name as you type it. The same letter moves to the next match. A one-second pause starts a new name (2026-09-27) |
 | 0.1.340 | Worklist keeps **Undo** and **Redo** in place. **Enter** on a Files row edits that file. **Esc** returns to the file list (2026-09-27) |
 | 0.1.339 | An empty repository shows **Empty Repository** in the Files list, with File (Ctrl+N) and Folder (Ctrl+Shift+N). Opening it replaces the previous file rows (2026-09-27) |

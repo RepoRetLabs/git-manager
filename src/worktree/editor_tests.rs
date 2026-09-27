@@ -442,6 +442,22 @@ fn autosave_mtime_mismatch_skips_the_write() {
     ));
     assert!(!autosave_refuses_stale_disk("alpha\n", "alpha\n"));
     assert!(autosave_refuses_stale_disk("alpha\n", "beta\n"));
+    assert!(autosave_echo_keeps_timer("hello", "hello"));
+    assert!(!autosave_echo_keeps_timer("hello", "hello!"));
+    assert!(!autosave_echo_keeps_timer("hello", "outside"));
+    const TREE_ECHO: &str = include_str!("../app/window/files_tree.rs");
+    let keep = TREE_ECHO
+        .find("DiskRefresh::KeepDirty")
+        .expect("keep dirty");
+    let keep_body = &TREE_ECHO[keep..keep + 900];
+    let echo_at = keep_body
+        .find("autosave_echo_keeps_timer")
+        .expect("own-save echo");
+    let cancel_at = keep_body.find("cancel_autosave").expect("outside cancel");
+    assert!(
+        echo_at < cancel_at,
+        "own-save echo must keep the quiet timer: {keep_body}"
+    );
     assert_eq!(
         disk_refresh_action(false, "alpha\n", "alpha\n"),
         DiskRefresh::Same

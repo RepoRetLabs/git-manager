@@ -258,6 +258,15 @@ pub fn autosave_refuses_stale_disk(last_written: &str, disk: &str) -> bool {
     last_written != disk
 }
 
+/// The file watch saw this editor's own write while newer keystrokes are still
+/// in the buffer. The quiet timer must keep running.
+/// Disk bytes that differ from the last write are an outside edit, and that
+/// timer is cancelled so it does not toast on every quiet period.
+#[must_use]
+pub fn autosave_echo_keeps_timer(last_written: &str, disk: &str) -> bool {
+    last_written == disk
+}
+
 /// What to do when the open Files buffer and the worktree file disagree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiskRefresh {

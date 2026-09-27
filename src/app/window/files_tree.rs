@@ -1195,15 +1195,24 @@ pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
             }
         }
         editor::DiskRefresh::KeepDirty => {
-            // A quiet autosave would refuse those bytes and toast again.
-            reload.editor.cancel_autosave();
-            let Some(mtime) = editor_disk_mtime(&repo, &rel) else {
-                return;
-            };
-            if reload.editor.claim_external_warn(mtime) {
-                reload.overlay.add_toast(adw::Toast::new(
-                    "This file changed on disk and was not saved.",
-                ));
+            let saved = reload.editor.saved_text().unwrap_or_default();
+            if editor::autosave_echo_keeps_timer(&saved, &disk) {
+                // Our own save, then more typing. Leave the quiet timer armed.
+                reload.editor.clear_external_warn();
+                if let Some(mtime) = editor_disk_mtime(&repo, &rel) {
+                    reload.editor.set_file_mtime(mtime, true);
+                }
+            } else {
+                // A real outside edit. A quiet autosave would refuse and toast again.
+                reload.editor.cancel_autosave();
+                let Some(mtime) = editor_disk_mtime(&repo, &rel) else {
+                    return;
+                };
+                if reload.editor.claim_external_warn(mtime) {
+                    reload.overlay.add_toast(adw::Toast::new(
+                        "This file changed on disk and was not saved.",
+                    ));
+                }
             }
         }
     }
