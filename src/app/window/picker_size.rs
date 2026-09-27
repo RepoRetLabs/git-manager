@@ -1990,8 +1990,12 @@ fn github_sync_account_primary_t11_t14() {
         "Repository Management clears the file preview"
     );
     assert!(open_body.contains("clear_account_push_default"));
-    assert!(FILES.contains("window.set_default_widget(Some(button))"));
+    assert!(open_body.contains("arm_account_push_default(reload, true)"));
+    assert!(FILES.contains("window.set_default_widget(Some(&button))"));
+    assert!(FILES.contains("Priority::LOW"));
     assert!(FILES.contains("button.grab_focus()"));
+    assert!(HOME.contains(".receives_default(true)"));
+    assert!(HOME.contains(".receives_default(false)"));
     let account = TREE
         .find("fn apply_github_account")
         .expect("apply_github_account");

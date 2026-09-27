@@ -94,6 +94,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .action_name("win.push")
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
+        .receives_default(true)
         .css_classes([
             "file-versions-text",
             "library-github-pull-push",
@@ -1004,6 +1005,7 @@ pub(crate) fn build_github_about_editor() -> GithubAboutEditor {
     let button = gtk::Button::builder()
         .icon_name("document-edit-symbolic")
         .has_frame(false)
+        .receives_default(false)
         .tooltip_text("Edit About")
         .css_classes(["flat", "circular", "change-github-about-edit"])
         .build();

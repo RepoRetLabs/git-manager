@@ -1961,6 +1961,9 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     drop(status);
     if on {
         refresh_github_sync_check(reload);
+        if reload.changes.tab.get() == workdir::RepoTab::Commits {
+            arm_account_push_default(reload, true);
+        }
     } else {
         clear_account_push_default(reload);
         if let Some(status) = reload.changes.last.borrow().as_ref() {
@@ -1970,19 +1973,29 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
 }
 
 /// Enter runs **Push** while Repository Management is open.
-/// `focus` is for the click and Ctrl+Shift+G. A later tab return only restores the default.
+/// `focus` moves the focus ring onto **Push** after the page finishes opening.
+/// **Edit** otherwise takes that ring when the cover appears.
 pub(crate) fn arm_account_push_default(reload: &HistoryReload, focus: bool) {
-    let button = &reload.github_home.publish_push;
+    let button = reload.github_home.publish_push.clone();
     if !button.is_visible() {
         return;
     }
-    let Some(window) = account_push_window(button) else {
-        return;
-    };
-    window.set_default_widget(Some(button));
-    if focus {
-        let _ = button.grab_focus();
+    if let Some(window) = account_push_window(&button) {
+        window.set_default_widget(Some(&button));
     }
+    if !focus {
+        return;
+    }
+    let reload = reload.clone();
+    glib::idle_add_local_full(glib::Priority::LOW, move || {
+        let still = reload.changes.tab.get() == workdir::RepoTab::Commits
+            && github_account_view_open(&reload)
+            && button.is_visible();
+        if still {
+            let _ = button.grab_focus();
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 pub(crate) fn clear_account_push_default(reload: &HistoryReload) {

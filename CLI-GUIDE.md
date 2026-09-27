@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.327"
+version: "0.1.328"
 status: current
 audience:
   - developers
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.328 | The focus ring stays on **Push** when **Repository Management** opens, including after a commit (2026-09-26) |
 | 0.1.327 | **Enter** runs **Push** after **Ctrl+Shift+G**, the **Repository Management** button, and **Ctrl+2** when that page opens on a clear worktree (2026-09-26) |
 | 0.1.326 | Opening **Repository Management** makes **Push** the button **Enter** runs (2026-09-26) |
 | 0.1.325 | A commit, and opening **Repository Management**, clears the selected file preview (2026-09-26) |
