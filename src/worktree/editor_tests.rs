@@ -530,6 +530,10 @@ fn show_file_reuse_keeps_the_undo_stack() {
     assert!(load_body.contains("begin_irreversible_action"));
     assert!(load_body.contains("set_text"));
     assert!(load_body.contains("enable_undo(true)"));
+    assert!(load_body.contains("entry.captured.clone_from(&loaded)"));
+    assert!(EDITOR.contains("fn note_history"));
+    assert!(EDITOR.contains("capture_history"));
+    assert!(EDITOR.contains("fn flush_undo_store"));
 }
 
 #[test]
@@ -564,6 +568,37 @@ fn per_file_undo_map_clears_on_commit_close_and_delete() {
         delete_body.contains("drop_undo_path"),
         "delete success drops that path: {delete_body}"
     );
+    let clear = EDITOR
+        .find("pub(crate) fn clear_undo_buffers")
+        .expect("clear");
+    let clear_body = &EDITOR[clear
+        ..EDITOR[clear..]
+            .find("pub(crate) fn drop_undo_path")
+            .expect("drop")
+            + clear];
+    assert!(clear_body.contains("flush_undo_store"));
+    let drop = EDITOR.find("pub(crate) fn drop_undo_path").expect("drop");
+    let drop_body = &EDITOR[drop..EDITOR[drop..]
+        .find("pub(crate) fn drop_committed_undo")
+        .expect("commit drop")
+        + drop];
+    assert!(drop_body.contains("flush_undo_store"));
+    let committed = EDITOR
+        .find("pub(crate) fn drop_committed_undo")
+        .expect("committed");
+    let committed_body = &EDITOR[committed
+        ..EDITOR[committed..]
+            .find("pub(crate) fn is_dirty")
+            .expect("dirty")
+            + committed];
+    assert!(committed_body.contains("entry.undo.clear()"));
+    assert!(committed_body.contains("flush_undo_store"));
+    let retarget = EDITOR
+        .find("pub(crate) fn retarget_undo_paths")
+        .expect("retarget");
+    let retarget_body =
+        &EDITOR[retarget..EDITOR[retarget..].find("fn live").expect("live") + retarget];
+    assert!(retarget_body.contains("flush_undo_store"));
     let preview = WINDOW
         .find("fn build_preview_pane")
         .expect("build_preview_pane");

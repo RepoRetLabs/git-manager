@@ -10,7 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
-- `{workdir}/.git-mgr/worklist/undo.json` can store per-file undo text (floor, baseline, undo and redo). Missing or bad files load empty. The editor does not use this file yet.
+- Settled edits in the Files editor write per-file undo text to `{workdir}/.git-mgr/worklist/undo.json`. Close, delete, and a successful commit clear those paths. Opening a file does not restore that history yet. Ctrl+Z and Ctrl+Y stay on the live buffer.
 - Worklist shows **Copy path** to the left of **Clear all Pins**. Click it, or press **Ctrl+C** while the list is open, to copy that row's path (`./<rel>`), or the open file when no row is highlighted. Closing the list leaves **Ctrl+C** with the Files tree and the editor. The Tools terminal keeps **Ctrl+C**.
 - Files tree rows keep a pin column and a change-dot column on the right. A Worklist pin shows in the pin column. A file that is not in HEAD shows a dot in the change-dot column. Those columns stay put when the pin or the dot appears or clears, so the name does not move. Folder names stay untinted.
 - **Ctrl+L** toggles **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps that chord.

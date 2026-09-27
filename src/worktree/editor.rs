@@ -67,6 +67,12 @@ struct FileUndo {
     original: String,
     /// Mtime stamped at first load and after each successful write. `None` skips the clobber guard.
     mtime: Option<SystemTime>,
+    /// Last buffer text recorded for the serializable stack.
+    captured: String,
+    /// Previous texts, oldest first. Not the live buffer.
+    undo: Vec<String>,
+    /// Next redo first.
+    redo: Vec<String>,
 }
 
 /// Live editor buffer. `EditorPane` is cloned, and a plain field replace would not reach other clones.
@@ -162,6 +168,10 @@ pub(crate) struct EditorPane {
     undo_settle_armed: Rc<Cell<bool>>,
     /// True while `undo()` / `redo()` is applying. `changed` then sees stale flags.
     history_applying: Rc<Cell<bool>>,
+    /// True when `history_applying` is a redo. Undo is the other direction.
+    history_redo: Rc<Cell<bool>>,
+    /// Debounced write of the serializable stacks. A newer edit resets it.
+    undo_flush: Rc<RefCell<Option<glib::SourceId>>>,
     /// Split: Undo and Redo are positioned at the editor half, not in the left flow.
     undo_anchor_half: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
@@ -975,6 +985,7 @@ impl EditorPane {
         let on_undo: Rc<RefCell<Option<Rc<dyn Fn(bool, bool)>>>> = Rc::new(RefCell::new(None));
         let undo_settle_armed = Rc::new(Cell::new(false));
         let history_applying = Rc::new(Cell::new(false));
+        let history_redo = Rc::new(Cell::new(false));
         let undo_files: Rc<RefCell<HashMap<PathBuf, FileUndo>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let header_path = Rc::new(RefCell::new(String::new()));
@@ -1055,6 +1066,8 @@ impl EditorPane {
             on_undo,
             undo_settle_armed,
             history_applying,
+            history_redo,
+            undo_flush: Rc::new(RefCell::new(None)),
             undo_anchor_half: undo_anchor_half.clone(),
             undo,
             redo,
@@ -2126,19 +2139,22 @@ impl EditorPane {
 
     /// Move stored undo buffers when a worktree path is renamed, including children of a folder.
     pub(crate) fn retarget_undo_paths(&self, from: &Path, to: &Path) {
-        let mut map = self.undo_files.borrow_mut();
-        let keys: Vec<PathBuf> = map.keys().cloned().collect();
-        let mut moved = Vec::new();
-        for key in keys {
-            let next = crate::workdir::retarget_rel(&key, from, to);
-            if next != key {
-                let entry = map.remove(&key).expect("undo path");
-                moved.push((next, entry));
+        {
+            let mut map = self.undo_files.borrow_mut();
+            let keys: Vec<PathBuf> = map.keys().cloned().collect();
+            let mut moved = Vec::new();
+            for key in keys {
+                let next = crate::workdir::retarget_rel(&key, from, to);
+                if next != key {
+                    let entry = map.remove(&key).expect("undo path");
+                    moved.push((next, entry));
+                }
+            }
+            for (next, entry) in moved {
+                map.insert(next, entry);
             }
         }
-        for (next, entry) in moved {
-            map.insert(next, entry);
-        }
+        self.flush_undo_store();
     }
 
     fn live(&self) -> sourceview5::Buffer {
@@ -2163,6 +2179,7 @@ impl EditorPane {
     }
 
     pub(crate) fn edit_undo(&self) {
+        self.history_redo.set(false);
         self.history_applying.set(true);
         let buf = self.live();
         if buf.can_undo() {
@@ -2173,6 +2190,7 @@ impl EditorPane {
     }
 
     pub(crate) fn edit_redo(&self) {
+        self.history_redo.set(true);
         self.history_applying.set(true);
         let buf = self.live();
         if buf.can_redo() {
@@ -2185,7 +2203,9 @@ impl EditorPane {
     /// Drop every retained file buffer. Close Repository.
     pub(crate) fn clear_undo_buffers(&self) {
         self.cancel_autosave();
+        self.cancel_undo_flush();
         self.undo_files.borrow_mut().clear();
+        self.flush_undo_store();
         self.detach_to_scratch();
         self.sync_undo_redo();
     }
@@ -2217,6 +2237,7 @@ impl EditorPane {
         if detached {
             self.detach_to_scratch();
         }
+        self.flush_undo_store();
         self.sync_undo_redo();
     }
 
@@ -2233,6 +2254,16 @@ impl EditorPane {
             buf.begin_irreversible_action();
             buf.end_irreversible_action();
         }
+        {
+            let mut map = self.undo_files.borrow_mut();
+            for path in paths {
+                if let Some(entry) = map.get_mut(path) {
+                    entry.undo.clear();
+                    entry.redo.clear();
+                }
+            }
+        }
+        self.flush_undo_store();
         self.sync_undo_redo();
     }
 
@@ -3247,6 +3278,80 @@ impl EditorPane {
         }
     }
 
+    fn cancel_undo_flush(&self) {
+        if let Some(id) = self.undo_flush.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
+    fn note_history(&self, rel: &Path, next: &str) {
+        let kind = if self.history_applying.get() {
+            if self.history_redo.get() {
+                super::undo::UndoCapture::Redo
+            } else {
+                super::undo::UndoCapture::Undo
+            }
+        } else {
+            super::undo::UndoCapture::Edit
+        };
+        let changed = {
+            let mut map = self.undo_files.borrow_mut();
+            let Some(entry) = map.get_mut(rel) else {
+                return;
+            };
+            super::undo::capture_history(
+                &mut entry.undo,
+                &mut entry.redo,
+                &mut entry.captured,
+                next,
+                kind,
+            )
+        };
+        if changed {
+            self.arm_undo_flush();
+        }
+    }
+
+    fn arm_undo_flush(&self) {
+        self.cancel_undo_flush();
+        let pane = self.clone();
+        let id = glib::timeout_add_local_once(AUTOSAVE_QUIET, move || {
+            pane.undo_flush.borrow_mut().take();
+            pane.flush_undo_store();
+        });
+        *self.undo_flush.borrow_mut() = Some(id);
+    }
+
+    /// Write serializable stacks for paths that still have undo or redo steps.
+    fn flush_undo_store(&self) {
+        self.cancel_undo_flush();
+        let Some(root) = self.edited_root.borrow().clone() else {
+            return;
+        };
+        let mut files = std::collections::BTreeMap::new();
+        for (path, entry) in self.undo_files.borrow().iter() {
+            if entry.undo.is_empty() && entry.redo.is_empty() {
+                continue;
+            }
+            let Some(rel) = path.to_str() else {
+                continue;
+            };
+            if !super::undo::undo_rel_ok(rel) {
+                continue;
+            }
+            files.insert(
+                rel.to_string(),
+                super::undo::FileUndoRecord {
+                    floor: entry.floor.clone(),
+                    original: entry.original.clone(),
+                    undo: entry.undo.clone(),
+                    redo: entry.redo.clone(),
+                },
+            );
+        }
+        let _ = super::undo::store_undo(&root, &files);
+    }
+
     fn arm_autosave(&self) {
         self.arm_autosave_after(AUTOSAVE_QUIET);
     }
@@ -3283,6 +3388,7 @@ impl EditorPane {
         if let Some(hook) = self.on_autosave.borrow().clone() {
             hook();
         }
+        self.flush_undo_store();
     }
 
     fn set_editable_view(&self, on: bool) {
@@ -4185,6 +4291,9 @@ impl EditorPane {
                 floor: String::new(),
                 original: String::new(),
                 mtime: None,
+                captured: String::new(),
+                undo: Vec::new(),
+                redo: Vec::new(),
             },
         );
         self.view.set_buffer(Some(&buf));
@@ -4197,16 +4306,24 @@ impl EditorPane {
         if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
             entry.floor.clone_from(&loaded);
             entry.original.clone_from(&loaded);
+            entry.captured.clone_from(&loaded);
+            entry.undo.clear();
+            entry.redo.clear();
         }
         self.original.replace(Some(loaded));
         // After the text is in. A watch during set_text would rebuild preview
         // and read the buffer again on the open click.
-        self.watch_file_buffer(&buf);
+        self.watch_file_buffer(rel, &buf);
     }
 
-    fn watch_file_buffer(&self, buf: &sourceview5::Buffer) {
+    fn watch_file_buffer(&self, rel: &Path, buf: &sourceview5::Buffer) {
         let pane = self.clone();
-        buf.connect_changed(move |_| {
+        let watched = rel.to_path_buf();
+        buf.connect_changed(move |buf| {
+            let next = buf
+                .text(&buf.start_iter(), &buf.end_iter(), true)
+                .to_string();
+            pane.note_history(&watched, &next);
             pane.last_edit.set(Some(Instant::now()));
             pane.sync_dirty_while_typing();
             pane.push_scroll_sync();

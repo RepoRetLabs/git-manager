@@ -1,7 +1,8 @@
 //! Worklist undo for one worktree. `{workdir}/.git-mgr/worklist/undo.json`.
 //!
 //! Keys are worktree-relative paths, the same strings as `EditorPane.undo_files`.
-//! The editor does not read or write this file yet. Not a user jailed write.
+//! Settled edits in the Files editor write this file. Opening a repository
+//! does not restore it into the buffer yet. Not a user jailed write.
 //! Never tokens.
 //!
 //! Version 1:
@@ -22,9 +23,7 @@
 //!
 //! `undo` is oldest first. `redo` is the next redo first.
 //! `floor` is the irreversible load. `original` is the dirty baseline.
-
-// The editor does not call this module yet. Tests are the callers.
-#![allow(dead_code)]
+//! `undo` does not include the live buffer text.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -39,6 +38,85 @@ pub const UNDO_MAX_BYTES: u64 = 2 * 1024 * 1024;
 const UNDO_MAX_FILES: usize = 64;
 const UNDO_MAX_STEPS: usize = 32;
 const UNDO_MAX_TEXT: usize = 256 * 1024;
+
+/// Why the buffer text changed. GTK still applies Ctrl+Z / Ctrl+Y.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndoCapture {
+    /// A user edit. The previous text becomes one undo step and redo clears.
+    Edit,
+    /// GTK undo already moved the buffer. Pop matching undo steps.
+    Undo,
+    /// GTK redo already moved the buffer. Pop matching redo steps.
+    Redo,
+}
+
+/// Move `captured` to `next` for one buffer change.
+/// `undo` is oldest first. `redo` is the next redo first.
+/// Returns true when the stacks change.
+#[must_use]
+pub fn capture_history(
+    undo: &mut Vec<String>,
+    redo: &mut Vec<String>,
+    captured: &mut String,
+    next: &str,
+    kind: UndoCapture,
+) -> bool {
+    if next == captured.as_str() {
+        return false;
+    }
+    if next.len() > UNDO_MAX_TEXT || captured.len() > UNDO_MAX_TEXT {
+        *captured = next.to_string();
+        return false;
+    }
+    match kind {
+        UndoCapture::Edit => {
+            push_capped(undo, captured.clone());
+            redo.clear();
+            *captured = next.to_string();
+            true
+        }
+        UndoCapture::Undo => apply_undo(undo, redo, captured, next),
+        UndoCapture::Redo => apply_redo(undo, redo, captured, next),
+    }
+}
+
+fn push_capped(stack: &mut Vec<String>, text: String) {
+    stack.push(text);
+    if stack.len() > UNDO_MAX_STEPS {
+        let extra = stack.len() - UNDO_MAX_STEPS;
+        stack.drain(0..extra);
+    }
+}
+
+fn apply_undo(
+    undo: &mut Vec<String>,
+    redo: &mut Vec<String>,
+    captured: &mut String,
+    next: &str,
+) -> bool {
+    push_capped(redo, std::mem::replace(captured, next.to_string()));
+    if let Some(pos) = undo.iter().rposition(|step| step == next) {
+        undo.truncate(pos);
+    } else {
+        undo.clear();
+    }
+    true
+}
+
+fn apply_redo(
+    undo: &mut Vec<String>,
+    redo: &mut Vec<String>,
+    captured: &mut String,
+    next: &str,
+) -> bool {
+    push_capped(undo, std::mem::replace(captured, next.to_string()));
+    if let Some(pos) = redo.iter().position(|step| step == next) {
+        redo.drain(0..=pos);
+    } else {
+        redo.clear();
+    }
+    true
+}
 
 /// One path's stored undo. Text snapshots, not a GtkSourceView buffer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +163,8 @@ pub fn undo_rel_ok(rel: &str) -> bool {
 }
 
 /// Load the document. Missing, oversized, corrupt, or unknown-version files are empty.
+/// Restore-on-open is a later task. Tests call this.
+#[allow(dead_code)]
 #[must_use]
 pub fn load_undo(workdir: &Path) -> BTreeMap<String, FileUndoRecord> {
     let path = undo_path(workdir);
@@ -196,6 +276,7 @@ fn json_string(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string())
 }
 
+#[allow(dead_code)]
 fn parse_undo(text: &str) -> Option<BTreeMap<String, FileUndoRecord>> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let map = value.as_object()?;
@@ -220,6 +301,7 @@ fn parse_undo(text: &str) -> Option<BTreeMap<String, FileUndoRecord>> {
     Some(out)
 }
 
+#[allow(dead_code)]
 fn parse_record(value: &serde_json::Value) -> Option<FileUndoRecord> {
     let map = value.as_object()?;
     let record = FileUndoRecord {
@@ -231,6 +313,7 @@ fn parse_record(value: &serde_json::Value) -> Option<FileUndoRecord> {
     record_ok(&record).then_some(record)
 }
 
+#[allow(dead_code)]
 fn parse_stack(value: &serde_json::Value) -> Option<Vec<String>> {
     let items = value.as_array()?;
     if items.len() > UNDO_MAX_STEPS {
@@ -258,6 +341,63 @@ mod tests {
             undo: vec!["loaded\n".to_string(), "edited\n".to_string()],
             redo: vec!["later\n".to_string()],
         }
+    }
+
+    #[test]
+    fn capture_edit_undo_redo_then_store_round_trip() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let mut undo = Vec::new();
+        let mut redo = Vec::new();
+        let mut captured = "a".to_string();
+        assert!(capture_history(
+            &mut undo,
+            &mut redo,
+            &mut captured,
+            "ab",
+            UndoCapture::Edit
+        ));
+        assert!(capture_history(
+            &mut undo,
+            &mut redo,
+            &mut captured,
+            "abc",
+            UndoCapture::Edit
+        ));
+        assert_eq!(undo, vec!["a".to_string(), "ab".to_string()]);
+        assert_eq!(captured, "abc");
+        assert!(redo.is_empty());
+        assert!(capture_history(
+            &mut undo,
+            &mut redo,
+            &mut captured,
+            "ab",
+            UndoCapture::Undo
+        ));
+        assert_eq!(undo, vec!["a".to_string()]);
+        assert_eq!(redo, vec!["abc".to_string()]);
+        assert_eq!(captured, "ab");
+        assert!(capture_history(
+            &mut undo,
+            &mut redo,
+            &mut captured,
+            "abc",
+            UndoCapture::Redo
+        ));
+        assert_eq!(undo, vec!["a".to_string(), "ab".to_string()]);
+        assert!(redo.is_empty());
+        assert_eq!(captured, "abc");
+        let mut files = BTreeMap::new();
+        files.insert(
+            "src/main.rs".to_string(),
+            FileUndoRecord {
+                floor: "a".to_string(),
+                original: "a".to_string(),
+                undo,
+                redo,
+            },
+        );
+        store_undo(tmp.path(), &files).expect("store");
+        assert_eq!(load_undo(tmp.path()), files);
     }
 
     #[test]
