@@ -1608,6 +1608,14 @@ fn file_versions_sensitive_only_for_real_files() {
     };
     assert!(header.contains("min-height: 38px"));
     assert!(header.contains("min-width: 0"));
+    let both = {
+        let start = CSS
+            .find(".preview-before > .preview-pane-header,")
+            .expect("both headers");
+        &CSS[start..start + 160]
+    };
+    assert!(both.contains(".preview-after > .preview-pane-header"));
+    assert!(both.contains("background-color: @window_bg_color"));
 }
 
 #[test]

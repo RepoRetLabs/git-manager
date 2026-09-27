@@ -69,6 +69,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- The Before preview header uses the same window background as After. The view paper on that column no longer shows through the header.
 - **About** on the GitHub tab and in **GitHub repositories** is one text view inside the framed box. **Edit** makes that same text editable. **Save** returns it to fixed text. The two places use the same frame.
 - **About** accepts typing after **Edit**. The framed scroller stays non-focusable while the text is fixed, and **Edit** makes that scroller focusable before the text view takes the keyboard. A non-focusable scroller was blocking the text view.
 - **About** has **Cancel** beside **Save**. It drops the unsaved text. Arrow keys move the cursor in the GitHub tab field instead of the sidebar list.

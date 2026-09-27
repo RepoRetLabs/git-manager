@@ -1312,6 +1312,7 @@ button.flat.circular.file-versions-tool {
 .preview-before > .preview-pane-header,
 .preview-after > .preview-pane-header {
   min-height: 38px;
+  background-color: @window_bg_color;
 }
 
 .file-versions-bar.linked > button.flat.file-versions-menu {
