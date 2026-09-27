@@ -864,6 +864,86 @@ fn row_is_uncommitted_for_status_paths_not_dirs_or_clean() {
 }
 
 #[test]
+fn files_row_chrome_shows_pin_then_dot_without_moving_columns() {
+    let dirty = ["src/a.rs"];
+    // Dirty and unpinned: change dot only.
+    assert!(!files_row_pin_visible(false, false));
+    assert!(files_row_change_dot_visible(false, &dirty, "src/a.rs"));
+    // Pinned and clean: pin only.
+    assert!(files_row_pin_visible(false, true));
+    assert!(!files_row_change_dot_visible(false, &dirty, "src/clean.rs"));
+    // Pinned and dirty: pin, then the dot.
+    assert!(files_row_pin_visible(false, true));
+    assert!(files_row_change_dot_visible(false, &dirty, "src/a.rs"));
+    // Clean and unpinned, and every directory: neither glyph.
+    assert!(!files_row_pin_visible(false, false));
+    assert!(!files_row_change_dot_visible(false, &[], "src/a.rs"));
+    assert!(!files_row_pin_visible(true, true));
+    assert!(!files_row_change_dot_visible(true, &dirty, "src"));
+
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    let slot = WINDOW.find("fn tree_chrome_slot").expect("slot");
+    let slot_end = WINDOW[slot..].find("fn show_row_glyph").expect("fade") + slot;
+    assert!(WINDOW[slot..slot_end].contains("set_size_request(TREE_ICON_PX, TREE_ICON_PX)"));
+    let fade_end = WINDOW[slot_end..]
+        .find("fn tree_row_chrome")
+        .expect("chrome")
+        + slot_end;
+    let fade_body = &WINDOW[slot_end..fade_end];
+    assert!(fade_body.contains("set_visible(true)"));
+    assert!(fade_body.contains("set_opacity"));
+    let chrome_end = WINDOW[fade_end..]
+        .find("fn append_tree_row")
+        .expect("append")
+        + fade_end;
+    let chrome_body = &WINDOW[fade_end..chrome_end];
+    let pin_at = chrome_body.find("view-pin-symbolic").expect("pin icon");
+    let dot_at = chrome_body
+        .find("media-record-symbolic")
+        .expect("change dot");
+    assert!(pin_at < dot_at, "pin column stays left of the change dot");
+    assert!(chrome_body.contains("changes-pending-dot"));
+    assert!(chrome_body.contains("files-row-pin"));
+    assert!(chrome_body.contains("files-row-change-dot"));
+    assert!(chrome_body.contains("tree_chrome_slot()"));
+    let append = WINDOW.find("fn append_tree_row").expect("append");
+    let append_end = WINDOW[append..]
+        .find("fn highlight_tree_place")
+        .expect("highlight")
+        + append;
+    let append_body = &WINDOW[append..append_end];
+    let name_at = append_body.find("box_.append(&name)").expect("name");
+    let chrome_at = append_body.find("tree_row_chrome").expect("chrome call");
+    assert!(name_at < chrome_at);
+    let highlight = WINDOW.find("fn highlight_tree_place").expect("highlight");
+    let highlight_end = WINDOW[highlight..]
+        .find("fn reveal_tree_path")
+        .expect("reveal")
+        + highlight;
+    let highlight_body = &WINDOW[highlight..highlight_end];
+    assert!(highlight_body.contains("worklist_has_pin"));
+    assert!(highlight_body.contains("sync_tree_row_chrome"));
+    assert!(highlight_body.contains("sync_name_uncommitted"));
+    assert!(WINDOW.contains("connect_pins_changed"));
+    assert!(WINDOW.contains("highlight_tree_place(&reload)"));
+    const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("fn connect_pins_changed"));
+    assert!(EDITOR.contains("on_pins_changed"));
+    const CSS: &str = include_str!("../../data/theme-selector.css");
+    for selector in [
+        "image.files-row-pin",
+        "image.files-row-change-dot",
+        "@accent_color",
+        "@accent_fg_color",
+    ] {
+        assert!(CSS.contains(selector), "missing {selector}");
+    }
+    let rule_at = CSS.find("image.files-row-pin").expect("pin rule");
+    let rule = &CSS[rule_at..rule_at + 500];
+    assert!(!rule.contains('#'));
+}
+
+#[test]
 fn edited_file_menu_lists_openable_uncommitted_paths() {
     use EditedFileKind::{Added, Conflicted, Deleted, Modified, Untracked};
     let entries = vec![

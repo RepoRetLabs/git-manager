@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Files tree rows keep a pin column and a change-dot column on the right. A Worklist pin shows in the pin column. A file that is not in HEAD shows a dot in the change-dot column. Those columns stay put when the pin or the dot appears or clears, so the name does not move. Folder names stay untinted.
 - **Ctrl+L** toggles **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps that chord.
 - Image and PDF previews (Files, GitHub, History) have **Fit** (default contain on the limiting side), **Fill**, zoom in/out (Ctrl+scroll or pinch at the pointer), and PDF **Previous** / **Next**. Multi-page PDFs stack back-to-back so the scroll wheel moves through pages. Pinch/Ctrl+scroll zoom is a uniform scale about the pointer (no idle layout hop).
 - Zoomed image preview: **click-hold and drag** pans the picture; a flick coasts (kinetic, iOS-style friction). Touchpad two-finger pan coasts from the same sampled pan velocity (GTK decelerate is px/s and was slamming to the edge). The pointer is grab / grabbing when the image can pan.

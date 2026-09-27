@@ -1270,6 +1270,63 @@ fn tree_sized_icon(image: gtk::Image) -> gtk::Image {
     image
 }
 
+/// Fixed 16px column. The glyph can fade; the slot does not.
+fn tree_chrome_slot() -> gtk::Box {
+    let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    slot.set_size_request(TREE_ICON_PX, TREE_ICON_PX);
+    slot.set_halign(gtk::Align::Center);
+    slot.set_valign(gtk::Align::Center);
+    slot.set_can_target(false);
+    slot
+}
+
+/// Keep the image in the layout so a hidden glyph still holds its column.
+fn show_row_glyph(widget: &gtk::Widget, show: bool) {
+    widget.set_visible(true);
+    widget.set_opacity(if show { 1.0 } else { 0.0 });
+    widget.set_can_target(false);
+    widget.update_state(&[gtk::accessible::State::Hidden(!show)]);
+}
+
+/// Trailing `[pin][change-dot]`. Both slots stay allocated on every row.
+fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool) -> gtk::Box {
+    let chrome = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    chrome.add_css_class("files-row-chrome");
+    chrome.set_halign(gtk::Align::End);
+    chrome.set_valign(gtk::Align::Center);
+    chrome.set_hexpand(false);
+    chrome.set_can_target(false);
+
+    let pin_slot = tree_chrome_slot();
+    let pin = tree_sized_icon(gtk::Image::from_icon_name("view-pin-symbolic"));
+    pin.add_css_class("files-row-pin");
+    pin.set_halign(gtk::Align::Center);
+    pin.set_valign(gtk::Align::Center);
+    pin.set_tooltip_text(Some("Pinned to Worklist"));
+    show_row_glyph(
+        pin.upcast_ref(),
+        editor::files_row_pin_visible(is_dir, pinned),
+    );
+    pin_slot.append(&pin);
+
+    let dot_slot = tree_chrome_slot();
+    let dot = tree_sized_icon(gtk::Image::from_icon_name("media-record-symbolic"));
+    dot.add_css_class("changes-pending-dot");
+    dot.add_css_class("files-row-change-dot");
+    dot.set_halign(gtk::Align::Center);
+    dot.set_valign(gtk::Align::Center);
+    dot.set_tooltip_text(Some("Uncommitted changes"));
+    show_row_glyph(
+        dot.upcast_ref(),
+        editor::files_row_change_dot_visible(is_dir, status_paths, rel),
+    );
+    dot_slot.append(&dot);
+
+    chrome.append(&pin_slot);
+    chrome.append(&dot_slot);
+    chrome
+}
+
 pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow) {
     let display = &row.node.name;
     let rel = row.node.rel.to_string_lossy().into_owned();
@@ -1307,6 +1364,12 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
         box_.append(&tree_sized_icon(file_mime_icon(&rel)));
     }
     box_.append(&name);
+    box_.append(&tree_row_chrome(
+        row.node.is_dir,
+        &status_refs,
+        &rel,
+        reload.editor.worklist_has_pin(Path::new(&rel)),
+    ));
     let widget = gtk::ListBoxRow::builder()
         .child(&box_)
         .activatable(true)
@@ -1373,9 +1436,8 @@ pub(crate) fn highlight_tree_place(reload: &HistoryReload) {
                 workdir::TreeHighlight::None => {}
             }
             let is_dir = tree_path_is_dir(reload, Path::new(&path));
-            if let Some(name) = tree_name_label(&row) {
-                sync_name_uncommitted(&name, is_dir, &status_refs, &path);
-            }
+            let pinned = reload.editor.worklist_has_pin(Path::new(&path));
+            sync_tree_row_chrome(&row, is_dir, &status_refs, &path, pinned);
         }
         i += 1;
     }
@@ -1431,6 +1493,45 @@ fn sync_name_uncommitted(
     } else {
         name.remove_css_class(class);
     }
+}
+
+fn sync_tree_row_chrome(
+    row: &gtk::ListBoxRow,
+    is_dir: bool,
+    status_paths: &[&str],
+    rel: &str,
+    pinned: bool,
+) {
+    if let Some(name) = tree_name_label(row) {
+        sync_name_uncommitted(&name, is_dir, status_paths, rel);
+    }
+    if let Some(pin) = tree_css_child(row, "files-row-pin") {
+        show_row_glyph(&pin, editor::files_row_pin_visible(is_dir, pinned));
+    }
+    if let Some(dot) = tree_css_child(row, "files-row-change-dot") {
+        show_row_glyph(
+            &dot,
+            editor::files_row_change_dot_visible(is_dir, status_paths, rel),
+        );
+    }
+}
+
+fn tree_css_child(row: &gtk::ListBoxRow, class: &str) -> Option<gtk::Widget> {
+    row.child().and_then(|child| find_css_class(&child, class))
+}
+
+fn find_css_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if widget.has_css_class(class) {
+        return Some(widget.clone());
+    }
+    let mut next = widget.first_child();
+    while let Some(child) = next {
+        if let Some(found) = find_css_class(&child, class) {
+            return Some(found);
+        }
+        next = child.next_sibling();
+    }
+    None
 }
 
 /// Expand ancestor folders, show `rel` as selected, and open it.

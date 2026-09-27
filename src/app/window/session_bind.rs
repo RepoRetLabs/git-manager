@@ -1061,6 +1061,11 @@ pub(crate) fn wire_window(
             reload,
             move |_rel| super::files_tree::activate_github_tab(&reload)
         ));
+        reload.editor.connect_pins_changed(clone!(
+            #[strong]
+            reload,
+            move || highlight_tree_place(&reload)
+        ));
         let worklist_pin = gio::SimpleAction::new("worklist-pin", None);
         worklist_pin.connect_activate(clone!(
             #[strong]

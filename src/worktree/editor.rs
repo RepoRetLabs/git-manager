@@ -124,6 +124,7 @@ pub(crate) struct EditorPane {
     edited_anim: Rc<RefCell<Option<adw::TimedAnimation>>>,
     edited_anim_gen: Rc<Cell<u32>>,
     on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
+    on_pins_changed: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     path_stack: gtk::Stack,
     path_slot: gtk::Box,
     edited_arrow: gtk::Image,
@@ -991,6 +992,7 @@ impl EditorPane {
             edited_anim: Rc::new(RefCell::new(None)),
             edited_anim_gen: Rc::new(Cell::new(0)),
             on_edited_menu_active: Rc::new(RefCell::new(None)),
+            on_pins_changed: Rc::new(RefCell::new(None)),
             path_stack,
             path_slot,
             edited_arrow,
@@ -2348,6 +2350,11 @@ impl EditorPane {
         *self.on_edited_menu_active.borrow_mut() = Some(Rc::new(f));
     }
 
+    /// Files tree repaints pin columns after Worklist pins are stored or reloaded.
+    pub(crate) fn connect_pins_changed(&self, f: impl Fn() + 'static) {
+        *self.on_pins_changed.borrow_mut() = Some(Rc::new(f));
+    }
+
     /// Parent the file list on the window overlay, above the preview.
     pub(crate) fn bind_menu_host(&self, host: &gtk::Overlay) {
         if self.menu_host.borrow().is_some() {
@@ -3047,6 +3054,9 @@ impl EditorPane {
         self.sync_path_tooltip(menu.active);
         self.sync_path_cap();
         self.sync_header_pin();
+        if let Some(hook) = self.on_pins_changed.borrow().clone() {
+            hook();
+        }
     }
 
     fn sync_path_tooltip(&self, menu_active: bool) {

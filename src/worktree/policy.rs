@@ -397,6 +397,18 @@ pub fn row_is_uncommitted(is_dir: bool, status_paths: &[&str], rel: &str) -> boo
     status_paths.contains(&rel)
 }
 
+/// Files-tree pin glyph. Directories are not pinned on the row.
+#[must_use]
+pub fn files_row_pin_visible(is_dir: bool, pinned: bool) -> bool {
+    !is_dir && pinned
+}
+
+/// Files-tree change dot. Same paths as the warning name class.
+#[must_use]
+pub fn files_row_change_dot_visible(is_dir: bool, status_paths: &[&str], rel: &str) -> bool {
+    row_is_uncommitted(is_dir, status_paths, rel)
+}
+
 /// One side of an uncommitted path. Git status maps onto this; policy stays git-free.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditedFileKind {

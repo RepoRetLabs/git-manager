@@ -790,6 +790,17 @@ list.repo-tree > row.commit-file .commit-file-name {
 list.repo-tree .commit-file-name.files-uncommitted {
   color: @warning_color;
 }
+/* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
+list.repo-tree > row.commit-file image.files-row-pin,
+list.repo-tree > row.commit-file image.files-row-change-dot {
+  color: @accent_color;
+}
+list.repo-tree > row.commit-file.selected image.files-row-pin,
+list.repo-tree > row.commit-file.selected image.files-row-change-dot,
+list.repo-tree > row.commit-file.drop-hover image.files-row-pin,
+list.repo-tree > row.commit-file.drop-hover image.files-row-change-dot {
+  color: @accent_fg_color;
+}
 list.repo-tree > row.commit-file.selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
