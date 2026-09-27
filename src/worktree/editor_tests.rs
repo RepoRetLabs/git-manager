@@ -770,6 +770,21 @@ fn file_header_stays_up_without_a_file_and_hides_versions() {
     assert!(WINDOW.contains("files_tree_escape(true)"));
     assert!(WINDOW.contains("FilesTreeEnter::EditFile"));
     assert!(WINDOW.contains("focus_files_tree(reload)"));
+    const SIDEBAR_ENTER: &str = include_str!("../app/window/sidebar.rs");
+    let tree_key = SIDEBAR_ENTER
+        .find("fn handle_tree_sidebar_key")
+        .expect("tree keys");
+    let activate = SIDEBAR_ENTER[tree_key..]
+        .find("SidebarKey::Activate =>")
+        .expect("tree activate")
+        + tree_key;
+    let activate_body = &SIDEBAR_ENTER[activate..activate + 900];
+    assert!(activate_body.contains("tree_cursor.borrow().clone()"));
+    assert!(
+        !activate_body.contains("if let Some(path) = reload.changes.tree_cursor.borrow()"),
+        "Enter must drop the cursor borrow before opening the row: {activate_body}"
+    );
+    assert!(activate_body.contains("FilesTreeEnter::ToggleDir"));
 }
 
 #[test]

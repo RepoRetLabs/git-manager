@@ -1284,16 +1284,20 @@ pub(crate) fn handle_tree_sidebar_key(
         SidebarKey::Expand => tree_expand_current(reload),
         SidebarKey::Collapse => tree_collapse_current(reload),
         SidebarKey::Activate => {
-            if let Some(path) = reload.changes.tree_cursor.borrow().clone() {
-                let is_dir = tree_current_is_dir(reload, &path);
-                match editor::files_tree_enter(is_dir) {
-                    editor::FilesTreeEnter::ToggleDir => select_tree_path(reload, &path, true),
-                    editor::FilesTreeEnter::EditFile => {
-                        if !reload.editor.shows(&path) {
-                            select_tree_path(reload, &path, false);
-                        }
-                        let _ = reload.editor.focus_for_edit();
+            // The cursor borrow must end before select_tree_path replaces it.
+            // An if-let keeps that borrow for the whole block and panics.
+            let path = reload.changes.tree_cursor.borrow().clone();
+            let Some(path) = path else {
+                return glib::Propagation::Stop;
+            };
+            let is_dir = tree_current_is_dir(reload, &path);
+            match editor::files_tree_enter(is_dir) {
+                editor::FilesTreeEnter::ToggleDir => select_tree_path(reload, &path, true),
+                editor::FilesTreeEnter::EditFile => {
+                    if !reload.editor.shows(&path) {
+                        select_tree_path(reload, &path, false);
                     }
+                    let _ = reload.editor.focus_for_edit();
                 }
             }
         }

@@ -73,6 +73,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Enter** on a folder in the Files list opens or closes that folder. It no longer closes the application.
 - Files auto-save still writes keystrokes that arrive while the previous save shows up on disk. That echo is this editor's own write. It no longer cancels the quiet timer. A different program changing the file still leaves those keystrokes unsaved.
 - Opening **Worklist** in the editor keeps **Undo** and **Redo** where they are. The path button no longer jumps to the left.
 - On the Files tab, **Enter** on the selected file moves the keyboard into the editor. **Esc** returns to the file list so the arrow keys move between files again. The file stays open.
