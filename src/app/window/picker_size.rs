@@ -1989,6 +1989,17 @@ fn github_sync_account_primary_t11_t14() {
         open_body.contains("deselect_change_file_preview"),
         "Repository Management clears the file preview"
     );
+    assert!(open_body.contains("clear_account_push_default"));
+    assert!(FILES.contains("window.set_default_widget(Some(button))"));
+    assert!(FILES.contains("button.grab_focus()"));
+    let account = TREE
+        .find("fn apply_github_account")
+        .expect("apply_github_account");
+    let account_body = &TREE[account..account + 900];
+    assert!(
+        account_body.contains("arm_account_push_default(reload, true)"),
+        "Ctrl+Shift+G makes Push the Enter button"
+    );
     let commit = WATCH.find("Created a local commit.").expect("commit toast");
     let commit_body = &WATCH[commit..commit + 400];
     assert!(

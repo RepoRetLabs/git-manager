@@ -1070,6 +1070,9 @@ fn apply_github_account(reload: &HistoryReload) {
         .trim()
         .is_empty();
     set_github_account_open(reload, workdir::github_account_shortcut_opens(signed_in));
+    if github_account_view_open(reload) {
+        arm_account_push_default(reload, true);
+    }
 }
 
 pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
@@ -1082,6 +1085,7 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
     reload.changes.tab.set(tab);
     match tab {
         workdir::RepoTab::Repository => {
+            clear_account_push_default(reload);
             reload.sidebar_mode.set(git::SidebarMode::Changes);
             reload.changes.inner.set_visible_child_name("files");
             reload.changes.tab_files.set_active(true);
@@ -1095,6 +1099,9 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             reload.changes.inner.set_visible_child_name("commits");
             reload.changes.tab_commits.set_active(true);
             reload.content_host.set_visible_child_name("preview");
+            if github_account_view_open(reload) {
+                arm_account_push_default(reload, false);
+            }
             if !staying_on_commits {
                 reload.editor.set_versions_active(false);
                 reload.preview.version_bar.set_visible(false);
@@ -1111,6 +1118,7 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             }
         }
         workdir::RepoTab::History => {
+            clear_account_push_default(reload);
             reload.editor.set_versions_active(false);
             reload.preview.version_bar.set_visible(false);
             reload.preview.reset_diff_titles();

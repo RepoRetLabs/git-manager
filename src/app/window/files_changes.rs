@@ -11,8 +11,8 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::IsA;
 use gtk::prelude::{
-    ActionableExt, ButtonExt, Cast, EventControllerExt, GestureExt, TextBufferExt, TextViewExt,
-    ToggleButtonExt, WidgetExt,
+    ActionableExt, ButtonExt, Cast, EventControllerExt, GestureExt, GtkWindowExt, TextBufferExt,
+    TextViewExt, ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -1958,14 +1958,50 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     sync_composer_visible(reload, status.as_ref());
     sync_undo_commit_visible(reload, status.as_ref());
     sync_github_publish_bar(reload, status.as_ref());
+    drop(status);
     if on {
         refresh_github_sync_check(reload);
-    }
-    if !on {
+    } else {
+        clear_account_push_default(reload);
         if let Some(status) = reload.changes.last.borrow().as_ref() {
             sync_changes_layout(reload, status, false);
         }
     }
+}
+
+/// Enter runs **Push** while Repository Management is open.
+/// `focus` is for the click and Ctrl+Shift+G. A later tab return only restores the default.
+pub(crate) fn arm_account_push_default(reload: &HistoryReload, focus: bool) {
+    let button = &reload.github_home.publish_push;
+    if !button.is_visible() {
+        return;
+    }
+    let Some(window) = account_push_window(button) else {
+        return;
+    };
+    window.set_default_widget(Some(button));
+    if focus {
+        let _ = button.grab_focus();
+    }
+}
+
+pub(crate) fn clear_account_push_default(reload: &HistoryReload) {
+    let button = &reload.github_home.publish_push;
+    let Some(window) = account_push_window(button) else {
+        return;
+    };
+    let armed = window
+        .default_widget()
+        .is_some_and(|widget| widget == button.clone().upcast::<gtk::Widget>());
+    if armed {
+        window.set_default_widget(None::<&gtk::Widget>);
+    }
+}
+
+fn account_push_window(button: &gtk::Button) -> Option<gtk::Window> {
+    button
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok())
 }
 
 fn bind_github_account(reload: &HistoryReload) {
