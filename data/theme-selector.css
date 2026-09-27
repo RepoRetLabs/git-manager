@@ -1315,6 +1315,18 @@ button.flat.circular.file-versions-tool {
   background-color: @window_bg_color;
 }
 
+/* The Before column shares the markdown viewer class, which paints the
+   text paper on the whole column. That paper was the header band. Keep
+   the paper on the diff and the header on the window, same as After. */
+.preview-before.md-split-preview {
+  background-color: @window_bg_color;
+}
+
+.preview-before > scrolledwindow,
+.preview-after > scrolledwindow {
+  background-color: @view_bg_color;
+}
+
 .file-versions-bar.linked > button.flat.file-versions-menu {
   min-height: 34px;
   padding-top: 0;

@@ -1616,6 +1616,13 @@ fn file_versions_sensitive_only_for_real_files() {
     };
     assert!(both.contains(".preview-after > .preview-pane-header"));
     assert!(both.contains("background-color: @window_bg_color"));
+    let column = {
+        let start = CSS
+            .find(".preview-before.md-split-preview {")
+            .expect("before column");
+        &CSS[start..start + 80]
+    };
+    assert!(column.contains("background-color: @window_bg_color"));
 }
 
 #[test]
