@@ -288,6 +288,13 @@ pub fn undo_redo_header_shown(
     !(markdown && tools_open && !edit_mode)
 }
 
+/// Undo and Redo leave the header while Worklist is open.
+/// They would sit on that bar beside Copy path and Clear all Pins.
+#[must_use]
+pub fn undo_redo_shown_with_worklist(header_shown: bool, worklist_open: bool) -> bool {
+    header_shown && !worklist_open
+}
+
 /// Split shows Undo and Redo at the left edge of the editor half.
 #[must_use]
 pub fn undo_redo_anchors_editor_half(split_half_visible: bool) -> bool {

@@ -2759,6 +2759,7 @@ impl EditorPane {
         self.edited_bar.add_css_class("file-edited-open");
         self.path_menu.add_css_class("file-edited-open");
         self.edited_panel.add_css_class("file-edited-joined");
+        self.sync_undo_redo();
     }
 
     fn restore_worklist_button(&self) {
@@ -2774,6 +2775,7 @@ impl EditorPane {
         paint_header(&self.header, &self.menu_label, &self.header_path.borrow());
         self.sync_path_cap();
         self.sync_header_pin();
+        self.sync_undo_redo();
     }
 
     fn play_edited_frame(
@@ -3403,13 +3405,16 @@ impl EditorPane {
         let open = self.header_row.is_visible();
         let can_undo = buf.can_undo();
         let can_redo = buf.can_redo();
-        let show = undo_redo_header_shown(
-            open,
-            self.md_mode.is_visible(),
-            self.tools_overlay.get(),
-            self.markdown_editor_shown(),
-            self.markdown_preview_shown(),
-            self.split_closing_under_tools(),
+        let show = undo_redo_shown_with_worklist(
+            undo_redo_header_shown(
+                open,
+                self.md_mode.is_visible(),
+                self.tools_overlay.get(),
+                self.markdown_editor_shown(),
+                self.markdown_preview_shown(),
+                self.split_closing_under_tools(),
+            ),
+            self.edited_open.get() || self.edited_bar.has_css_class("file-edited-open"),
         );
         let anchor = undo_redo_anchors_editor_half(show && self.split_half_visible());
         self.undo_anchor_half.set(anchor);

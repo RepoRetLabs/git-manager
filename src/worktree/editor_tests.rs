@@ -661,6 +661,8 @@ fn file_header_stays_up_without_a_file_and_hides_versions() {
     let sync = EDITOR.find("fn sync_undo_redo").expect("sync_undo_redo");
     let sync_body = &EDITOR[sync..EDITOR.find("fn sync_file_actions").expect("actions")];
     assert!(sync_body.contains("header_row.is_visible()"));
+    assert!(sync_body.contains("undo_redo_shown_with_worklist"));
+    assert!(sync_body.contains("file-edited-open"));
     let versions = EDITOR
         .find("fn sync_file_versions")
         .expect("sync_file_versions");
@@ -671,6 +673,9 @@ fn file_header_stays_up_without_a_file_and_hides_versions() {
     assert!(undo_redo_header_shown(
         true, false, false, false, false, false
     ));
+    assert!(!undo_redo_shown_with_worklist(true, true));
+    assert!(undo_redo_shown_with_worklist(true, false));
+    assert!(!undo_redo_shown_with_worklist(false, false));
 }
 
 #[test]
@@ -910,6 +915,10 @@ fn files_row_chrome_shows_pin_then_dot_without_moving_columns() {
     assert!(chrome_body.contains("set_pixel_size(TREE_CHANGE_DOT_PX)"));
     assert!(WINDOW.contains("const TREE_PIN_PX: i32 = 12;"));
     assert!(WINDOW.contains("const TREE_CHANGE_DOT_PX: i32 = 8;"));
+    assert!(WINDOW.contains("const TREE_CHROME_END_PAD: i32 = 2;"));
+    assert!(WINDOW.contains("set_margin_end(TREE_CHROME_END_PAD)"));
+    assert!(chrome_body.contains("set_halign(gtk::Align::End)"));
+    assert!(chrome_body.contains("TREE_CHROME_GAP"));
     assert!(WINDOW.contains("changes_pending.set_pixel_size(8)"));
     let append = WINDOW.find("fn append_tree_row").expect("append");
     let append_end = WINDOW[append..]
@@ -1292,6 +1301,14 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     let present_body =
         &EDITOR[present..EDITOR.find("fn restore_worklist_button").expect("restore")];
     assert!(!present_body.contains("set_label"));
+    assert!(present_body.contains("sync_undo_redo"));
+    let restore = EDITOR.find("fn restore_worklist_button").expect("restore");
+    let restore_body = &EDITOR[restore
+        ..EDITOR[restore..]
+            .find("fn play_edited_frame")
+            .expect("play")
+            + restore];
+    assert!(restore_body.contains("sync_undo_redo"));
     assert!(EDITOR.contains("file-edited-bar"));
     assert!(EDITOR.contains("file-edited-header-pin"));
     assert!(EDITOR.contains("fn sync_header_pin"));

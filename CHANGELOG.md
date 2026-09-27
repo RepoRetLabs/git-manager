@@ -30,6 +30,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Undo** and **Redo** hide while **Worklist** is open, so they do not sit on that bar beside **Copy path** and **Clear all Pins**. They return when the list closes.
+- The Files pin and change-dot sit together at the right edge of the row.
 - Worklist **Copy path** shows **Copied** after a click or **Ctrl+C**, then returns to the copy icon.
 - Files tree pins are a little smaller. The change-dot matches the GitHub tab dot. The two columns stay in the same place.
 - The top of the GitHub tab reads **Repository Management** and opens the account page (**Ctrl+Shift+G**), signed in or not.

@@ -1258,6 +1258,11 @@ const TREE_ICON_PX: i32 = 16;
 const TREE_PIN_PX: i32 = 12;
 /// Change-dot glyph. Same size as the GitHub-tab pending dot. The slot stays 16px.
 const TREE_CHANGE_DOT_PX: i32 = 8;
+/// Gap between the pin slot and the change-dot slot.
+/// End-aligned glyphs keep the same edge-to-edge gap as the old centered pair.
+const TREE_CHROME_GAP: i32 = 2;
+/// Inset after the change-dot. The pair sits at the row's right edge.
+const TREE_CHROME_END_PAD: i32 = 2;
 const TREE_ROW_Y_PAD: i32 = 3;
 
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
@@ -1294,7 +1299,7 @@ fn show_row_glyph(widget: &gtk::Widget, show: bool) {
 
 /// Trailing `[pin][change-dot]`. Both slots stay allocated on every row.
 fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool) -> gtk::Box {
-    let chrome = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let chrome = gtk::Box::new(gtk::Orientation::Horizontal, TREE_CHROME_GAP);
     chrome.add_css_class("files-row-chrome");
     chrome.set_halign(gtk::Align::End);
     chrome.set_valign(gtk::Align::Center);
@@ -1305,7 +1310,7 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     let pin = gtk::Image::from_icon_name("view-pin-symbolic");
     pin.set_pixel_size(TREE_PIN_PX);
     pin.add_css_class("files-row-pin");
-    pin.set_halign(gtk::Align::Center);
+    pin.set_halign(gtk::Align::End);
     pin.set_valign(gtk::Align::Center);
     pin.set_tooltip_text(Some("Pinned to Worklist"));
     show_row_glyph(
@@ -1319,7 +1324,7 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     dot.set_pixel_size(TREE_CHANGE_DOT_PX);
     dot.add_css_class("changes-pending-dot");
     dot.add_css_class("files-row-change-dot");
-    dot.set_halign(gtk::Align::Center);
+    dot.set_halign(gtk::Align::End);
     dot.set_valign(gtk::Align::Center);
     dot.set_tooltip_text(Some("Uncommitted changes"));
     show_row_glyph(
@@ -1350,7 +1355,7 @@ pub(crate) fn append_tree_row(reload: &HistoryReload, row: &workdir::VisibleRow)
     sync_name_uncommitted(&name, row.node.is_dir, &status_refs, &rel);
     let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     box_.set_margin_start(indent);
-    box_.set_margin_end(8);
+    box_.set_margin_end(TREE_CHROME_END_PAD);
     box_.set_margin_top(TREE_ROW_Y_PAD);
     box_.set_margin_bottom(TREE_ROW_Y_PAD);
     if row.node.is_dir {
