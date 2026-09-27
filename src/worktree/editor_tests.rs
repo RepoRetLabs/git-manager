@@ -2149,30 +2149,40 @@ fn restore_undo_history_when_the_file_is_opened_again() {
     let tmp = tempfile::tempdir().expect("temp");
     let root = tmp.path();
     let rel = Path::new("note.txt");
-    std::fs::write(root.join(rel), "abc").expect("file");
+    std::fs::write(root.join(rel), "hello world").expect("file");
+    let mut typed = Vec::new();
+    let mut text = String::new();
+    for ch in "hello world".chars() {
+        typed.push(text.clone());
+        text.push(ch);
+    }
     let mut files = BTreeMap::new();
     files.insert(
         "note.txt".to_string(),
         crate::worktree::undo::FileUndoRecord {
-            floor: "a".to_string(),
-            original: "abc".to_string(),
-            undo: vec!["a".to_string(), "ab".to_string()],
+            floor: String::new(),
+            original: "hello world".to_string(),
+            undo: typed,
             redo: Vec::new(),
         },
     );
     crate::worktree::undo::store_undo(root, &files).expect("store");
     let pane = EditorPane::new(None);
-    pane.show_file(rel, "note.txt", None, "abc", rel, Some(root));
+    pane.show_file(rel, "note.txt", None, "hello world", rel, Some(root));
     assert!(pane.can_undo(), "restored undo depth");
     pane.edit_undo();
-    assert_eq!(pane.buffer_text(), "ab");
+    assert_eq!(pane.buffer_text(), "hello");
+    assert!(pane.can_undo(), "the first word is still one step");
     pane.edit_undo();
-    assert_eq!(pane.buffer_text(), "a");
+    assert_eq!(pane.buffer_text(), "");
     assert!(!pane.can_undo());
+    assert!(pane.can_redo());
+    pane.edit_redo();
+    assert_eq!(pane.buffer_text(), "hello");
     let outside = crate::worktree::undo::FileUndoRecord {
-        floor: "a".to_string(),
-        original: "abc".to_string(),
-        undo: vec!["a".to_string()],
+        floor: String::new(),
+        original: "hello world".to_string(),
+        undo: vec![String::new()],
         redo: Vec::new(),
     };
     files.insert("note.txt".to_string(), outside);
