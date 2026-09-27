@@ -72,6 +72,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening an empty repository updates the Files list. The previous repository's files no longer stay on screen. The list shows **Empty Repository** and **Create a File (Ctrl+N) or a Folder (Ctrl+Shift+N).** A filter that matches nothing does not show that text.
 - Vendor `.deb` lintian accepts `git-mgr`. The `embedded-library freetype` match is skrifa's tricky-font name list (`HuaTianSongTi?`). The 0.3.0 Debian changelog trailer is Friday 18 Sep 2026.
 - The Before preview header uses the same window background as After. The text paper stays on the diff and no longer fills the header band.
 - **About** on the GitHub tab and in **GitHub repositories** is one text view inside the framed box. **Edit** makes that same text editable. **Save** returns it to fixed text. The two places use the same frame.

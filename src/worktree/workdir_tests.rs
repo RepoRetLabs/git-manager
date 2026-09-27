@@ -1643,6 +1643,29 @@ fn t13_shortcuts_overlay_lists_new_file_not_new_window() {
 }
 
 #[test]
+fn files_empty_notice_is_only_an_open_unfiltered_list() {
+    assert!(files_empty_visible(0, false, true));
+    assert!(!files_empty_visible(0, true, true));
+    assert!(!files_empty_visible(1, false, true));
+    assert!(!files_empty_visible(0, false, false));
+    const WORKDIR: &str = include_str!("workdir.rs");
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WORKDIR.contains("Empty Repository"));
+    assert!(WORKDIR.contains("Create a File (Ctrl+N) or a Folder (Ctrl+Shift+N)."));
+    assert!(WINDOW.contains("FILES_EMPTY_TITLE"));
+    assert!(WINDOW.contains("FILES_EMPTY_BODY"));
+    assert!(WINDOW.contains("fn sync_files_empty"));
+    assert!(WINDOW.contains("add_overlay(&files_empty)"));
+    let fill = WINDOW
+        .find("pub(crate) fn fill_tree_rows")
+        .expect("fill_tree_rows");
+    let body = &WINDOW[fill..WINDOW.find("fn tree_folder_icon_name").expect("icon")];
+    assert!(body.contains("listbox_widget_count"));
+    assert!(body.contains("widgets == count"));
+    assert!(body.contains("sync_files_empty"));
+}
+
+#[test]
 fn t1_tree_filter_whitespace_is_inactive() {
     assert!(!tree_filter_active(""));
     assert!(!tree_filter_active("   \t"));

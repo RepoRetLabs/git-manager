@@ -1232,6 +1232,7 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         clear_listbox(&reload.changes.files);
         reload.changes.tree_rows.replace(Vec::new());
+        sync_files_empty(reload, 0);
         return;
     };
     let query = reload.changes.tree_filter.text().to_string();
@@ -1266,8 +1267,13 @@ pub(crate) fn apply_tree_rows(reload: &HistoryReload) {
 }
 
 pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleRow>) {
+    let count = rows.len();
+    sync_files_empty(reload, count);
     let same = reload.changes.tree_rows.borrow().as_slice() == rows.as_slice();
-    if same {
+    // reset_repo_view clears tree_rows without removing ListBox rows. An empty
+    // repository then matches and would leave the previous files on screen.
+    let widgets = listbox_widget_count(&reload.changes.files);
+    if same && widgets == count {
         highlight_tree_place(reload);
         return;
     }
@@ -1685,6 +1691,13 @@ fn files_tree_viewport(scroll: &gtk::ScrolledWindow) -> Option<gtk::Viewport> {
         child = widget.first_child();
     }
     None
+}
+
+fn sync_files_empty(reload: &HistoryReload, row_count: usize) {
+    let filtering = workdir::tree_filter_active(&reload.changes.tree_filter.text());
+    let show =
+        workdir::files_empty_visible(row_count, filtering, reload.opened_repo.borrow().is_some());
+    reload.changes.files_empty.set_visible(show);
 }
 
 fn listbox_widget_count(list: &gtk::ListBox) -> usize {

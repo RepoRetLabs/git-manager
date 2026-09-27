@@ -1049,6 +1049,19 @@ pub fn tree_filter_active(query: &str) -> bool {
     !query.trim().is_empty()
 }
 
+/// Files-list title when the open worktree has no listed paths.
+pub const FILES_EMPTY_TITLE: &str = "Empty Repository";
+
+/// Files-list hint under [`FILES_EMPTY_TITLE`].
+pub const FILES_EMPTY_BODY: &str = "Create a File (Ctrl+N) or a Folder (Ctrl+Shift+N).";
+
+/// Show the empty-repository notice only for an open worktree with no rows
+/// and no active filter. A filter that matches nothing stays blank.
+#[must_use]
+pub fn files_empty_visible(row_count: usize, filtering: bool, repo_open: bool) -> bool {
+    repo_open && row_count == 0 && !filtering
+}
+
 fn tree_filter_tokens(query: &str) -> Vec<String> {
     query
         .split_whitespace()

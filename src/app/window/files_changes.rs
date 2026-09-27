@@ -326,6 +326,42 @@ pub(crate) fn build_changes_pane(
         .css_classes(["history-scroll"])
         .child(&files)
         .build();
+    let files_empty_title = gtk::Label::builder()
+        .label(workdir::FILES_EMPTY_TITLE)
+        .css_classes(["title-4"])
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .halign(gtk::Align::Center)
+        .can_target(false)
+        .build();
+    let files_empty_body = gtk::Label::builder()
+        .label(workdir::FILES_EMPTY_BODY)
+        .css_classes(["dim-label"])
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .halign(gtk::Align::Center)
+        .can_target(false)
+        .build();
+    let files_empty = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    files_empty.add_css_class("files-empty");
+    files_empty.set_halign(gtk::Align::Center);
+    files_empty.set_valign(gtk::Align::Center);
+    files_empty.set_margin_start(16);
+    files_empty.set_margin_end(16);
+    files_empty.set_can_target(false);
+    files_empty.set_visible(false);
+    files_empty.append(&files_empty_title);
+    files_empty.append(&files_empty_body);
+    files_empty.update_property(&[gtk::accessible::Property::Label(&format!(
+        "{}. {}",
+        workdir::FILES_EMPTY_TITLE,
+        workdir::FILES_EMPTY_BODY
+    ))]);
+    let files_host = gtk::Overlay::new();
+    files_host.set_vexpand(true);
+    files_host.set_hexpand(true);
+    files_host.set_child(Some(&files_scroll));
+    files_host.add_overlay(&files_empty);
     let tab_files = gtk::ToggleButton::builder()
         .label(workdir::TAB_FILES)
         .hexpand(true)
@@ -526,7 +562,7 @@ pub(crate) fn build_changes_pane(
     files_page.set_vexpand(true);
     files_page.set_hexpand(true);
     files_page.append(&tree_actions);
-    files_page.append(&files_scroll);
+    files_page.append(&files_host);
     let tree_menu = gtk::PopoverMenu::from_model(Some(&gio::Menu::new()));
     tree_menu.set_autohide(workdir::tree_menu_autohide());
     tree_menu.set_has_arrow(true);
@@ -678,6 +714,7 @@ pub(crate) fn build_changes_pane(
         ignore_tab: Rc::new(Cell::new(false)),
         inner,
         files,
+        files_empty,
         tab_files,
         tab_commits,
         tab_history,
@@ -1019,6 +1056,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         sync_undo_commit_visible(reload, None);
         sync_github_publish_bar(reload, None);
         clear_listbox(&reload.changes.files);
+        reload.changes.files_empty.set_visible(false);
         clear_listbox(&reload.changes.stashes);
         reload.changes.stash_current.replace(None);
         reload.changes.stash_listing.replace(Vec::new());

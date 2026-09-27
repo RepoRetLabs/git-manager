@@ -581,6 +581,8 @@ pub(crate) struct ChangesPane {
     pub(crate) ignore_tab: Rc<Cell<bool>>,
     pub(crate) inner: gtk::Stack,
     pub(crate) files: gtk::ListBox,
+    /// Centered on the file list when that list has no rows and the filter is clear.
+    pub(crate) files_empty: gtk::Box,
     pub(crate) tab_files: gtk::ToggleButton,
     pub(crate) tab_commits: gtk::ToggleButton,
     pub(crate) tab_history: gtk::ToggleButton,
