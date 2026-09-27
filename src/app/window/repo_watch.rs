@@ -12,6 +12,7 @@ use gtk::glib::clone;
 use gtk::prelude::{TextBufferExt, TextViewExt, WidgetExt};
 
 use super::*;
+use crate::editor;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
 use crate::pane;
@@ -38,7 +39,116 @@ pub(crate) fn start_repo_watch(reload: &HistoryReload, repo_path: &Path) {
             attach_watch(&path.join("remotes"), true, reload, &mut holders);
         }
     }
+    attach_worktree_watch(repo_path, reload, &mut holders);
     *reload.monitors.borrow_mut() = holders;
+}
+
+fn attach_worktree_watch(root: &Path, reload: &HistoryReload, holders: &mut Vec<gio::FileMonitor>) {
+    let seen = Rc::new(RefCell::new(std::collections::HashSet::<PathBuf>::new()));
+    watch_worktree_dir(root, root, reload, holders, &seen);
+}
+
+fn worktree_watch_full(reload: &HistoryReload, pending: usize) -> bool {
+    reload.monitors.borrow().len().saturating_add(pending) >= WORKTREE_WATCH_CAP
+}
+
+fn watch_worktree_dir(
+    root: &Path,
+    dir: &Path,
+    reload: &HistoryReload,
+    holders: &mut Vec<gio::FileMonitor>,
+    seen: &Rc<RefCell<std::collections::HashSet<PathBuf>>>,
+) {
+    // `holders` is only the batch still being attached. Directories created
+    // later must count the monitors already stored on the window.
+    if worktree_watch_full(reload, holders.len()) {
+        return;
+    }
+    if !seen.borrow_mut().insert(dir.to_path_buf()) {
+        return;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return;
+    };
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return;
+    }
+    let file = gio::File::for_path(dir);
+    let Ok(monitor) = file.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    else {
+        return;
+    };
+    let seen_cb = seen.clone();
+    let root_cb = root.to_path_buf();
+    monitor.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_, file, _, _| {
+            let Some(path) = file.path() else {
+                return;
+            };
+            if worktree_event_skipped(&root_cb, &path) {
+                return;
+            }
+            if path.is_dir() && !path.is_symlink() {
+                let mut extra = Vec::new();
+                watch_worktree_dir(&root_cb, &path, &reload, &mut extra, &seen_cb);
+                reload.monitors.borrow_mut().extend(extra);
+            }
+            schedule_files_disk_refresh(&reload);
+        }
+    ));
+    holders.push(monitor);
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if editor::worktree_watch_skips(name) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(child) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if child.is_dir() && !child.file_type().is_symlink() {
+            watch_worktree_dir(root, &path, reload, holders, seen);
+        }
+    }
+}
+
+fn worktree_event_skipped(root: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(root) else {
+        return true;
+    };
+    rel.components().any(|part| {
+        let std::path::Component::Normal(name) = part else {
+            return false;
+        };
+        name.to_str().is_some_and(editor::worktree_watch_skips)
+    })
+}
+
+const WORKTREE_WATCH_CAP: usize = 2048;
+
+/// Worktree saves: refresh the Files list and a clean open buffer. No network.
+pub(crate) fn schedule_files_disk_refresh(reload: &HistoryReload) {
+    if let Some(id) = reload.files_debounce.borrow_mut().take() {
+        id.remove();
+    }
+    let queued = reload.clone();
+    let id = glib::timeout_add_local_once(Duration::from_millis(300), move || {
+        queued.files_debounce.borrow_mut().take();
+        refresh_open_file_from_disk(&queued);
+        refresh_changes(&queued);
+        if queued.changes.tab.get() == workdir::RepoTab::Repository {
+            refresh_tree(&queued);
+        }
+    });
+    *reload.files_debounce.borrow_mut() = Some(id);
 }
 
 pub(crate) fn attach_watch(

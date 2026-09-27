@@ -143,6 +143,9 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     if let Some(id) = reload.debounce.borrow_mut().take() {
         id.remove();
     }
+    if let Some(id) = reload.files_debounce.borrow_mut().take() {
+        id.remove();
+    }
     reload.refreshing.set(false);
     reload.refresh_pending.set(false);
     *reload.opened_repo.borrow_mut() = None;
@@ -1147,6 +1150,79 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
     sync_changes_file_actions(reload);
 }
 
+/// Pull an outside save into the open Files editor.
+/// A clean buffer takes the new bytes. Unsaved typing stays, with one notice.
+pub(crate) fn refresh_open_file_from_disk(reload: &HistoryReload) {
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.editor.current_rel() else {
+        return;
+    };
+    if reload.editor.versions.is_active() {
+        return;
+    }
+    // SVG is valid text, but the Files page showing it is the image.
+    if reload.editor.showing_media() {
+        refresh_open_media_from_disk(reload, &repo, &rel);
+        return;
+    }
+    let Ok(file) = workdir::load_file(&repo, &rel) else {
+        return;
+    };
+    let Some(disk) = file.text else {
+        return;
+    };
+    match editor::disk_refresh_action(
+        reload.editor.is_dirty(),
+        &reload.editor.buffer_text(),
+        &disk,
+    ) {
+        editor::DiskRefresh::Same => {
+            reload.editor.clear_external_warn();
+            if let Some(mtime) = editor_disk_mtime(&repo, &rel) {
+                reload.editor.set_file_mtime(mtime, true);
+            }
+        }
+        editor::DiskRefresh::Reload => {
+            reload.editor.adopt_external_text(&disk);
+            if let Some(mtime) = editor_disk_mtime(&repo, &rel) {
+                reload.editor.set_file_mtime(mtime, true);
+            }
+        }
+        editor::DiskRefresh::KeepDirty => {
+            // A quiet autosave would refuse those bytes and toast again.
+            reload.editor.cancel_autosave();
+            let Some(mtime) = editor_disk_mtime(&repo, &rel) else {
+                return;
+            };
+            if reload.editor.claim_external_warn(mtime) {
+                reload.overlay.add_toast(adw::Toast::new(
+                    "This file changed on disk and was not saved.",
+                ));
+            }
+        }
+    }
+}
+
+fn refresh_open_media_from_disk(reload: &HistoryReload, repo: &Path, rel: &Path) {
+    let Some(kind) = media::preview_kind(rel, None) else {
+        return;
+    };
+    let Some(mtime) = editor_disk_mtime(repo, rel) else {
+        return;
+    };
+    if reload.editor.media_stamp_matches(mtime) {
+        return;
+    }
+    let cap = media::media_byte_cap(kind);
+    let Ok(Some(bytes)) = workdir::load_capped_bytes(repo, rel, cap) else {
+        return;
+    };
+    let _ = reload.editor.replace_media_if_changed(kind, &bytes);
+    reload.editor.note_media_stamp(mtime);
+}
+
 pub(crate) fn refresh_tree(reload: &HistoryReload) {
     reload.changes.tree_index.replace(Vec::new());
     apply_tree_rows(reload);
@@ -2024,6 +2100,7 @@ pub(crate) fn present_worktree_file(
 ) {
     restore_tools_half_for_file_preview(reload);
     if reload.editor.shows(&file.rel) {
+        refresh_open_file_from_disk(reload);
         reload.content_host.set_visible_child_name("editor");
         reload.editor.apply_markdown_tools_preview();
         reload.editor.jump_pending_fragment();

@@ -168,6 +168,12 @@ pub(crate) struct EditorPane {
     undo_settle_armed: Rc<Cell<bool>>,
     /// True while `undo()` / `redo()` is applying. `changed` then sees stale flags.
     history_applying: Rc<Cell<bool>>,
+    /// True while an outside save is replacing a clean buffer. Not an undo step.
+    disk_reload: Rc<Cell<bool>>,
+    /// Last outside mtime already reported while the buffer stayed dirty.
+    external_warn: Rc<RefCell<Option<SystemTime>>>,
+    /// Modification time of the bytes currently on the media page.
+    media_stamp: Rc<Cell<Option<SystemTime>>>,
     /// True when `history_applying` is a redo. Undo is the other direction.
     history_redo: Rc<Cell<bool>>,
     /// Debounced write of the serializable stacks. A newer edit resets it.
@@ -1068,6 +1074,9 @@ impl EditorPane {
             on_undo,
             undo_settle_armed,
             history_applying,
+            disk_reload: Rc::new(Cell::new(false)),
+            external_warn: Rc::new(RefCell::new(None)),
+            media_stamp: Rc::new(Cell::new(None)),
             history_redo,
             undo_flush: Rc::new(RefCell::new(None)),
             undo_dropped: Rc::new(RefCell::new(std::collections::HashSet::new())),
@@ -2365,6 +2374,78 @@ impl EditorPane {
         }
     }
 
+    /// Replace a clean buffer with bytes written outside this editor.
+    /// The new text is the floor. Scroll stays when the offset still fits.
+    pub(crate) fn adopt_external_text(&self, text: &str) {
+        self.disk_reload.set(true);
+        self.original.replace(Some(text.to_string()));
+        let buf = self.live();
+        let offset = buf.cursor_position();
+        buf.begin_irreversible_action();
+        buf.set_text(text);
+        buf.end_irreversible_action();
+        if offset >= 0 {
+            let at = offset.min(buf.char_count());
+            let iter = buf.iter_at_offset(at);
+            buf.place_cursor(&iter);
+        }
+        if let Some(rel) = self.current_rel.borrow().clone() {
+            if let Some(entry) = self.undo_files.borrow_mut().get_mut(&rel) {
+                entry.floor = text.to_string();
+                entry.original.clone_from(&entry.floor);
+                entry.captured.clone_from(&entry.floor);
+                entry.undo.clear();
+                entry.redo.clear();
+            }
+        }
+        self.disk_reload.set(false);
+        self.cancel_autosave();
+        self.external_warn.replace(None);
+        self.flush_undo_store();
+        self.sync_dirty();
+        self.sync_undo_redo();
+        if self.preview_visible() {
+            self.rebuild_markdown_preview();
+        }
+    }
+
+    /// True the first time this mtime is seen while the buffer stays dirty.
+    pub(crate) fn claim_external_warn(&self, mtime: SystemTime) -> bool {
+        let mut slot = self.external_warn.borrow_mut();
+        if slot.as_ref() == Some(&mtime) {
+            return false;
+        }
+        *slot = Some(mtime);
+        true
+    }
+
+    pub(crate) fn clear_external_warn(&self) {
+        self.external_warn.replace(None);
+    }
+
+    #[must_use]
+    pub(crate) fn showing_media(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("media")
+    }
+
+    #[must_use]
+    pub(crate) fn media_stamp_matches(&self, mtime: SystemTime) -> bool {
+        self.media_stamp.get() == Some(mtime)
+    }
+
+    pub(crate) fn note_media_stamp(&self, mtime: SystemTime) {
+        self.media_stamp.set(Some(mtime));
+    }
+
+    /// Decode `bytes` when they differ from the picture on screen.
+    /// The same bytes keep Fit, zoom, and the PDF page.
+    pub(crate) fn replace_media_if_changed(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
+        if self.media.same_bytes(bytes) {
+            return false;
+        }
+        self.media.show(kind, bytes)
+    }
+
     pub(crate) fn clear_file_mtime(&self) {
         let Some(rel) = self.current_rel.borrow().clone() else {
             return;
@@ -3299,6 +3380,9 @@ impl EditorPane {
     }
 
     fn note_history(&self, rel: &Path, next: &str) {
+        if self.disk_reload.get() {
+            return;
+        }
         let kind = if self.history_applying.get() {
             if self.history_redo.get() {
                 super::undo::UndoCapture::Redo
@@ -3641,6 +3725,7 @@ impl EditorPane {
         self.media.clear();
         self.pending_scroll.set(None);
         self.pages.set_visible_child_name("none");
+        self.media_stamp.set(None);
         self.sync_file_versions(false, false);
         self.sync_file_nav();
         self.sync_undo_redo();
@@ -3665,6 +3750,7 @@ impl EditorPane {
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
         self.media.clear();
+        self.media_stamp.set(None);
         self.pages.set_visible_child_name("binary");
         self.sync_file_versions(false, false);
         self.sync_file_nav();
@@ -3693,6 +3779,7 @@ impl EditorPane {
         self.drop_markdown_preview();
         self.md_index.set_headings(Vec::new());
         self.sync_index_visible();
+        self.media_stamp.set(None);
         self.pages.set_visible_child_name("media");
         self.sync_file_versions(true, false);
         self.sync_file_nav();
@@ -3737,6 +3824,7 @@ impl EditorPane {
         }
         self.set_editable_view(true);
         self.media.clear();
+        self.media_stamp.set(None);
         self.set_path_header(display_path, abs_tooltip);
         self.current_rel.borrow_mut().replace(rel.to_path_buf());
         self.refresh_edited_menu();
@@ -4388,6 +4476,9 @@ impl EditorPane {
         let pane = self.clone();
         let watched = rel.to_path_buf();
         buf.connect_changed(move |buf| {
+            if pane.disk_reload.get() {
+                return;
+            }
             let next = buf
                 .text(&buf.start_iter(), &buf.end_iter(), true)
                 .to_string();

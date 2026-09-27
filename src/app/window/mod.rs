@@ -804,6 +804,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         redo: redo.clone(),
         monitors: Rc::new(RefCell::new(Vec::new())),
         debounce: Rc::new(RefCell::new(None)),
+        files_debounce: Rc::new(RefCell::new(None)),
         refreshing: Rc::new(Cell::new(false)),
         refresh_pending: Rc::new(Cell::new(false)),
     };

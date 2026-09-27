@@ -258,6 +258,35 @@ pub fn autosave_refuses_stale_disk(last_written: &str, disk: &str) -> bool {
     last_written != disk
 }
 
+/// What to do when the open Files buffer and the worktree file disagree.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiskRefresh {
+    /// Bytes match. A timestamp touch does not reload.
+    Same,
+    /// The buffer has no unsaved typing. Show the new disk bytes.
+    Reload,
+    /// Unsaved typing stays. The caller tells the user.
+    KeepDirty,
+}
+
+/// `dirty` is unsaved editor typing, not merely “the path is uncommitted in Git”.
+#[must_use]
+pub fn disk_refresh_action(dirty: bool, buffer: &str, disk: &str) -> DiskRefresh {
+    if buffer == disk {
+        DiskRefresh::Same
+    } else if dirty {
+        DiskRefresh::KeepDirty
+    } else {
+        DiskRefresh::Reload
+    }
+}
+
+/// Directory names a worktree file watch must not descend into.
+#[must_use]
+pub fn worktree_watch_skips(name: &str) -> bool {
+    matches!(name, ".git" | ".git-mgr" | "target" | "node_modules")
+}
+
 /// Undo stays unless that path was in the successful commit.
 /// `saved` and `switched_away` are ignored: saving and switching files do not drop the stack.
 #[must_use]

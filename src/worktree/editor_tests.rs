@@ -442,13 +442,42 @@ fn autosave_mtime_mismatch_skips_the_write() {
     ));
     assert!(!autosave_refuses_stale_disk("alpha\n", "alpha\n"));
     assert!(autosave_refuses_stale_disk("alpha\n", "beta\n"));
+    assert_eq!(
+        disk_refresh_action(false, "alpha\n", "alpha\n"),
+        DiskRefresh::Same
+    );
+    assert_eq!(
+        disk_refresh_action(false, "alpha\n", "beta\n"),
+        DiskRefresh::Reload
+    );
+    assert_eq!(
+        disk_refresh_action(true, "alpha\n", "beta\n"),
+        DiskRefresh::KeepDirty
+    );
+    assert!(worktree_watch_skips(".git"));
+    assert!(worktree_watch_skips(".git-mgr"));
+    assert!(worktree_watch_skips("target"));
+    assert!(!worktree_watch_skips("src"));
+    const WATCH: &str = include_str!("../app/window/repo_watch.rs");
+    assert!(WATCH.contains("fn attach_worktree_watch"));
+    assert!(WATCH.contains("schedule_files_disk_refresh"));
+    assert!(WATCH.contains("fn worktree_watch_full"));
+    const TREE: &str = include_str!("../app/window/files_tree.rs");
+    assert!(TREE.contains("fn refresh_open_file_from_disk"));
+    assert!(TREE.contains("fn refresh_open_media_from_disk"));
+    assert!(TREE.contains("adopt_external_text"));
+    assert!(TREE.contains("DiskRefresh::KeepDirty"));
+    assert!(TREE.contains("cancel_autosave"));
     const EDITOR: &str = include_str!("editor.rs");
+    assert!(EDITOR.contains("if self.disk_reload.get()"));
+    assert!(EDITOR.contains("fn replace_media_if_changed"));
     let watch = EDITOR.find("fn watch_file_buffer").expect("watch");
     let watch_body = &EDITOR[watch
         ..EDITOR[watch..]
             .find("fn rebuild_search_context")
             .expect("next")
             + watch];
+    assert!(watch_body.contains("if pane.disk_reload.get()"));
     assert!(watch_body.contains("last_edit.set(Some(Instant::now()))"));
     assert!(watch_body.contains("arm_autosave"));
     assert!(

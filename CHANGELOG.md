@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- Files watches the worktree. A save from another program reloads the open file when the editor has no unsaved typing, reloads an open image or PDF, and refreshes the Files list. Unsaved typing stays, with the existing disk-change notice. `.git`, `.git-mgr`, `target`, and `node_modules` are not watched.
 - After-bar **Edit** opens that file on the Files tab, the same way as **Edit in Files**. Show line changes and hunk staging stay on After. Versions Older and Newer use After’s linked circular style on Before.
 - Reopening a file restores Undo in the same groups as the open editor. Typing `hello world` is two steps after a restart, not one step per letter.
 - Opening a file restores Undo and Redo from `{workdir}/.git-mgr/worklist/undo.json` when the file still matches the saved baseline. A different baseline keeps the file text and drops that path's history. Close, delete, and a successful commit still clear those paths. Ctrl+Z and Ctrl+Y stay on the live buffer.

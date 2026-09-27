@@ -494,6 +494,11 @@ impl MediaView {
         self.sync_chrome();
     }
 
+    #[must_use]
+    pub fn same_bytes(&self, bytes: &[u8]) -> bool {
+        self.bytes.borrow().as_deref() == Some(bytes)
+    }
+
     pub fn show(&self, kind: PreviewKind, bytes: &[u8]) -> bool {
         let pages = if kind == PreviewKind::Pdf {
             pdf::page_count(bytes).unwrap_or(1)

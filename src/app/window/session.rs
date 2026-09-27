@@ -344,6 +344,8 @@ pub(crate) struct HistoryReload {
     pub(crate) redo: gio::SimpleAction,
     pub(crate) monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
     pub(crate) debounce: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Worktree file saves. Separate from the `.git` refresh timer.
+    pub(crate) files_debounce: Rc<RefCell<Option<glib::SourceId>>>,
     pub(crate) refreshing: Rc<Cell<bool>>,
     pub(crate) refresh_pending: Rc<Cell<bool>>,
 }
