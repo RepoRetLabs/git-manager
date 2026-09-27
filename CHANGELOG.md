@@ -72,6 +72,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Opening **Worklist** in the editor keeps **Undo** and **Redo** where they are. The path button no longer jumps to the left.
+- On the Files tab, **Enter** on the selected file moves the keyboard into the editor. **Esc** returns to the file list so the arrow keys move between files again. The file stays open.
 - Opening an empty repository updates the Files list. The previous repository's files no longer stay on screen. The list shows **Empty Repository** and **Create a File (Ctrl+N) or a Folder (Ctrl+Shift+N).** A filter that matches nothing does not show that text.
 - Vendor `.deb` lintian accepts `git-mgr`. The `embedded-library freetype` match is skrifa's tricky-font name list (`HuaTianSongTi?`). The 0.3.0 Debian changelog trailer is Friday 18 Sep 2026.
 - The Before preview header uses the same window background as After. The text paper stays on the diff and no longer fills the header band.

@@ -3926,6 +3926,25 @@ impl EditorPane {
         }
     }
 
+    /// Files-tree Enter. Preview becomes the editor. The caret takes the keyboard.
+    pub(crate) fn focus_for_edit(&self) -> bool {
+        if self.current_rel.borrow().is_none() {
+            return false;
+        }
+        if self.pages.visible_child_name().as_deref() != Some("work") {
+            return false;
+        }
+        if self.md_mode.is_visible() && !self.editor_visible() {
+            self.show_source_page();
+            return true;
+        }
+        if !self.view.is_editable() {
+            return false;
+        }
+        self.view.grab_focus();
+        true
+    }
+
     fn ensure_editor_for_find(&self) {
         if self.md_mode.is_visible() && !self.editor_visible() {
             self.show_source_page();

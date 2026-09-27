@@ -317,11 +317,44 @@ pub fn undo_redo_header_shown(
     !(markdown && tools_open && !edit_mode)
 }
 
-/// Undo and Redo leave the header while Worklist is open.
-/// They would sit on that bar beside Copy path and Clear all Pins.
+/// Undo and Redo stay in the header while Worklist is open.
+/// Hiding them collapses their slots and shifts the path button left.
 #[must_use]
-pub fn undo_redo_shown_with_worklist(header_shown: bool, worklist_open: bool) -> bool {
-    header_shown && !worklist_open
+pub fn undo_redo_shown_with_worklist(header_shown: bool, _worklist_open: bool) -> bool {
+    header_shown
+}
+
+/// Enter on the Files tree. A folder still expands. A file takes the editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilesTreeEnter {
+    ToggleDir,
+    EditFile,
+}
+
+#[must_use]
+pub fn files_tree_enter(is_dir: bool) -> FilesTreeEnter {
+    if is_dir {
+        FilesTreeEnter::ToggleDir
+    } else {
+        FilesTreeEnter::EditFile
+    }
+}
+
+/// Esc on the Files tab. The editor gives the keyboard back to the file list.
+/// The list keeps the open file so the next arrow moves between files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilesTreeEscape {
+    ReturnToTree,
+    Deselect,
+}
+
+#[must_use]
+pub fn files_tree_escape(editor_focused: bool) -> FilesTreeEscape {
+    if editor_focused {
+        FilesTreeEscape::ReturnToTree
+    } else {
+        FilesTreeEscape::Deselect
+    }
 }
 
 /// Split shows Undo and Redo at the left edge of the editor half.

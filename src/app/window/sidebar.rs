@@ -583,6 +583,16 @@ pub(crate) fn handle_sidebar_key(
         reload.editor.hide_find();
         return glib::Propagation::Stop;
     }
+    if key == gtk::gdk::Key::Escape
+        && tree_files_active(reload)
+        && focus
+            .as_ref()
+            .is_some_and(|widget| widget_has_css_ancestor(widget, "repo-editor"))
+        && editor::files_tree_escape(true) == editor::FilesTreeEscape::ReturnToTree
+    {
+        focus_files_tree(reload);
+        return glib::Propagation::Stop;
+    }
     if focus.as_ref().is_some_and(|widget| {
         widget_has_css_ancestor(widget, "changes-composer")
             || widget_has_css_ancestor(widget, "history-branch")
@@ -1250,7 +1260,16 @@ pub(crate) fn handle_tree_sidebar_key(
         SidebarKey::Collapse => tree_collapse_current(reload),
         SidebarKey::Activate => {
             if let Some(path) = reload.changes.tree_cursor.borrow().clone() {
-                select_tree_path(reload, &path, true);
+                let is_dir = tree_current_is_dir(reload, &path);
+                match editor::files_tree_enter(is_dir) {
+                    editor::FilesTreeEnter::ToggleDir => select_tree_path(reload, &path, true),
+                    editor::FilesTreeEnter::EditFile => {
+                        if !reload.editor.shows(&path) {
+                            select_tree_path(reload, &path, false);
+                        }
+                        let _ = reload.editor.focus_for_edit();
+                    }
+                }
             }
         }
         SidebarKey::Escape => {
@@ -1262,7 +1281,9 @@ pub(crate) fn handle_tree_sidebar_key(
                 close_file_versions(reload);
                 return glib::Propagation::Stop;
             }
-            request_leave_editor(reload, PendingLeave::EscapeDeselect);
+            if editor::files_tree_escape(false) == editor::FilesTreeEscape::Deselect {
+                request_leave_editor(reload, PendingLeave::EscapeDeselect);
+            }
         }
         SidebarKey::Stage | SidebarKey::Unstage => return glib::Propagation::Stop,
     }

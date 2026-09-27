@@ -2428,6 +2428,27 @@ pub(crate) fn show_repository_editor(reload: &HistoryReload) {
     }
 }
 
+/// Esc from the editor. The open file stays selected so arrows move the list.
+pub(crate) fn focus_files_tree(reload: &HistoryReload) {
+    let rel = reload.changes.tree_cursor.borrow().clone();
+    if let Some(rel) = rel.as_deref() {
+        let mut index = 0i32;
+        while let Some(row) = reload.changes.files.row_at_index(index) {
+            if change_row_path(&row).is_some_and(|path| Path::new(&path) == rel) {
+                if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
+                    if let Some(viewport) = files_tree_viewport(&scroll) {
+                        viewport.set_scroll_to_focus(false);
+                    }
+                }
+                let _ = row.grab_focus();
+                return;
+            }
+            index += 1;
+        }
+    }
+    let _ = reload.changes.files.grab_focus();
+}
+
 pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
     reload.changes.tree_current.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
