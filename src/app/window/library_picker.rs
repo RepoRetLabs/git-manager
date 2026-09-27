@@ -656,7 +656,19 @@ fn arm_catalog_push_confirm(reload: &HistoryReload, slug: &str, path: &Path) {
     pane.pull_push.grab_focus();
 }
 
+/// Ctrl+Shift+O. An open GitHub Center closes instead of stacking another one.
+pub(crate) fn toggle_github_catalog(reload: &HistoryReload) {
+    if reload.github_catalog_dialog.borrow().is_some() {
+        close_github_catalog(reload);
+        return;
+    }
+    present_github_catalog(reload);
+}
+
 pub(crate) fn present_github_catalog(reload: &HistoryReload) {
+    if reload.github_catalog_dialog.borrow().is_some() {
+        return;
+    }
     if !github::github_catalog_shortcut_enabled(settings::github_account_enabled(
         reload.settings.as_ref(),
     )) {
@@ -868,7 +880,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         local_list,
         #[strong]
         scroll,
-        move |_, key, _, _| {
+        move |_, key, _, mods| {
             if reload
                 .github_catalog_pane
                 .borrow()
@@ -876,6 +888,13 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
                 .is_some_and(|pane| github_about_is_editing(&pane.about))
             {
                 return glib::Propagation::Proceed;
+            }
+            // The confirm button is the default widget, and a running push
+            // leaves it insensitive. AdwDialog then misses Escape, and the
+            // window chord does not reach Ctrl+Shift+O.
+            if catalog_dismiss_key(key, mods) {
+                close_github_catalog(&reload);
+                return glib::Propagation::Stop;
             }
             if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
                 let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone();
@@ -3170,6 +3189,20 @@ pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {
             "Could not open repository: {err}"
         ))),
     }
+}
+
+fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool {
+    if key == gtk::gdk::Key::Escape {
+        return !mods.contains(gtk::gdk::ModifierType::CONTROL_MASK)
+            && !mods.contains(gtk::gdk::ModifierType::ALT_MASK)
+            && !mods.contains(gtk::gdk::ModifierType::SHIFT_MASK)
+            && !mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
+    }
+    let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    let shift = mods.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+    let alt = mods.contains(gtk::gdk::ModifierType::ALT_MASK);
+    let super_key = mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
+    ctrl && shift && !alt && !super_key && matches!(key, gtk::gdk::Key::o | gtk::gdk::Key::O)
 }
 
 fn close_github_catalog(reload: &HistoryReload) {

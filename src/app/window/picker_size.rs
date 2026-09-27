@@ -1605,6 +1605,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(PICKER.contains("open_row.append(&pull_push)"));
     assert!(PICKER.contains("github_catalog_confirm_slug"));
     assert!(PICKER.contains("Key::Return"));
+    assert!(PICKER.contains("fn toggle_github_catalog"));
+    assert!(PICKER.contains("fn catalog_dismiss_key"));
+    assert!(PICKER.contains("Key::Escape"));
+    assert!(WINDOW.contains("toggle_github_catalog(&reload)"));
     assert!(
         PICKER.contains("let confirm_slug = reload.github_catalog_confirm_slug.borrow().clone()")
     );
