@@ -1092,6 +1092,41 @@ fn picker_typeahead_step_prefix_and_same_letter_cycle() {
 }
 
 #[test]
+fn files_list_typeahead_uses_visible_names() {
+    assert_eq!(files_typeahead_char(gtk::gdk::Key::r, false), Some('r'));
+    assert_eq!(files_typeahead_char(gtk::gdk::Key::space, false), Some(' '));
+    assert_eq!(files_typeahead_char(gtk::gdk::Key::Escape, false), None);
+    assert_eq!(files_typeahead_char(gtk::gdk::Key::r, true), None);
+    let labels = ["My Notes.txt", "readme.md", "src"];
+    let mut buffer = String::new();
+    assert_eq!(
+        picker_typeahead_step(&labels, None, &mut buffer, 'm', true),
+        Some(0)
+    );
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'y', false),
+        Some(0)
+    );
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, ' ', false),
+        Some(0)
+    );
+    assert_eq!(buffer, "my ");
+    assert_eq!(
+        picker_typeahead_step(&labels, Some(0), &mut buffer, 'r', true),
+        Some(1)
+    );
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("fn files_tree_typeahead"));
+    assert!(WINDOW.contains("fn files_typeahead_char"));
+    assert!(WINDOW.contains("row.node.name.clone()"));
+    assert!(WINDOW.contains("PICKER_TYPEAHEAD_MS"));
+    assert!(WINDOW.contains("files_tree_typeahead(reload, ch)"));
+    assert!(WINDOW.contains("focus_is_text_input"));
+    assert!(WINDOW.contains("clear_files_typeahead(reload)"));
+}
+
+#[test]
 fn library_status_paints_colored_icons_not_captions() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("library_hints: Rc<RefCell<Vec<(PathBuf, gtk::Image)>>>"));

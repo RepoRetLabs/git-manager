@@ -536,6 +536,21 @@ pub(crate) fn changes_nav_items(reload: &HistoryReload) -> Vec<(String, git::Sta
     items
 }
 
+fn focus_is_text_input(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(widget) = current {
+        if widget.downcast_ref::<gtk::TextView>().is_some()
+            || widget.downcast_ref::<gtk::Text>().is_some()
+            || widget.downcast_ref::<gtk::Entry>().is_some()
+            || widget.downcast_ref::<gtk::SearchEntry>().is_some()
+        {
+            return true;
+        }
+        current = widget.parent();
+    }
+    false
+}
+
 pub(crate) fn handle_sidebar_key(
     window: &adw::ApplicationWindow,
     reload: &HistoryReload,
@@ -625,6 +640,16 @@ pub(crate) fn handle_sidebar_key(
         }
     }
     let Some(action) = sidebar_key(key, mods, false) else {
+        if tree_files_active(reload) {
+            let restricting = picker_nav_restricting_mod(mods);
+            if let Some(ch) = files_typeahead_char(key, restricting) {
+                let typing = focus.as_ref().is_some_and(focus_is_text_input);
+                if !typing {
+                    files_tree_typeahead(reload, ch);
+                    return glib::Propagation::Stop;
+                }
+            }
+        }
         return glib::Propagation::Proceed;
     };
     match reload.sidebar_mode.get() {

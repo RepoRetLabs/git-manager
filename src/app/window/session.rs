@@ -598,6 +598,9 @@ pub(crate) struct ChangesPane {
     pub(crate) tree_current: Rc<RefCell<Option<PathBuf>>>,
     pub(crate) tree_picks: Rc<RefCell<Vec<PathBuf>>>,
     pub(crate) tree_rows: Rc<RefCell<Vec<workdir::VisibleRow>>>,
+    /// Typed name prefix for Files-list letter navigation. Cleared after one second.
+    pub(crate) tree_typeahead: Rc<RefCell<String>>,
+    pub(crate) tree_typeahead_at: Rc<Cell<Option<Instant>>>,
     /// Vertical place of the Files list. Folder open must not send it to the top.
     pub(crate) tree_scroll: Rc<TreeScrollHold>,
     pub(crate) tree_filter: gtk::SearchEntry,

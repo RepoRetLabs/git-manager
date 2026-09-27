@@ -730,6 +730,8 @@ pub(crate) fn build_changes_pane(
         tree_current: Rc::new(RefCell::new(None)),
         tree_picks: Rc::new(RefCell::new(Vec::new())),
         tree_rows: Rc::new(RefCell::new(Vec::new())),
+        tree_typeahead: Rc::new(RefCell::new(String::new())),
+        tree_typeahead_at: Rc::new(Cell::new(None)),
         tree_scroll: Rc::new(TreeScrollHold::new()),
         tree_filter,
         tree_index: Rc::new(RefCell::new(Vec::new())),

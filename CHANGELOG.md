@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- On the Files list, type the start of a visible file or folder name to jump to it. The same letter again moves to the next match. After one second the next letter starts a new name. The editor, Find, and Filter files keep what you type.
 - **Create New** on the Open Repository list (right of **Repositories**, left of **GitHub** when that button is shown). Same framed 34px style as **GitHub**. It asks for a folder name, creates that folder in the projects folder, then opens **Initiate Git**. **Ctrl+Shift+N** does this while the list is open. On the Files tab, with the list closed, **Ctrl+Shift+N** still creates a folder.
 - Files watches the worktree. A save from another program reloads the open file when the editor has no unsaved typing, reloads an open image or PDF, and refreshes the Files list. Unsaved typing stays, with the existing disk-change notice. `.git`, `.git-mgr`, `target`, and `node_modules` are not watched.
 - After-bar **Edit** opens that file on the Files tab, the same way as **Edit in Files**. Show line changes and hunk staging stay on After. Versions Older and Newer use After’s linked circular style on Before.

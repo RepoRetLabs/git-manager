@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::gio;
@@ -88,6 +88,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.tree_scroll.armed.set(false);
     reload.changes.tree_scroll.reveal.set(None);
     reload.changes.tree_scroll.saved.set(0.0);
+    clear_files_typeahead(reload);
     if let Some(scroll) = files_tree_scrolled(&reload.changes.files) {
         scroll.vadjustment().set_value(0.0);
     }
@@ -233,7 +234,10 @@ pub(crate) fn wire_repo_tree(reload: &HistoryReload) {
     reload.changes.tree_filter.connect_changed(clone!(
         #[strong]
         reload,
-        move |_| apply_tree_rows(&reload)
+        move |_| {
+            clear_files_typeahead(&reload);
+            apply_tree_rows(&reload);
+        }
     ));
     let drop = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
     drop.set_types(&[gtk::gdk::FileList::static_type(), String::static_type()]);
@@ -2450,6 +2454,7 @@ pub(crate) fn focus_files_tree(reload: &HistoryReload) {
 }
 
 pub(crate) fn deselect_tree_editor(reload: &HistoryReload) {
+    clear_files_typeahead(reload);
     reload.changes.tree_current.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
     highlight_tree_place(reload);
@@ -2494,6 +2499,7 @@ pub(crate) fn apply_tree_nav(reload: &HistoryReload, next: usize, items: &[PathB
 }
 
 pub(crate) fn navigate_tree(reload: &HistoryReload, delta: i32) {
+    clear_files_typeahead(reload);
     let items = tree_nav_items(reload);
     let len = workdir::tree_nav_len(items.len());
     let (selected, cursor) = tree_nav_place(reload, &items);
@@ -2505,6 +2511,7 @@ pub(crate) fn navigate_tree(reload: &HistoryReload, delta: i32) {
 }
 
 pub(crate) fn navigate_tree_edge(reload: &HistoryReload, home: bool) {
+    clear_files_typeahead(reload);
     let items = tree_nav_items(reload);
     let len = workdir::tree_nav_len(items.len());
     let next = if home {
@@ -2561,6 +2568,7 @@ pub(crate) fn tree_page_delta(reload: &HistoryReload) -> i32 {
 }
 
 pub(crate) fn tree_expand_current(reload: &HistoryReload) {
+    clear_files_typeahead(reload);
     let Some(path) = reload.changes.tree_cursor.borrow().clone() else {
         return;
     };
@@ -2581,6 +2589,7 @@ pub(crate) fn tree_expand_current(reload: &HistoryReload) {
 }
 
 pub(crate) fn tree_collapse_current(reload: &HistoryReload) {
+    clear_files_typeahead(reload);
     let Some(path) = reload.changes.tree_cursor.borrow().clone() else {
         return;
     };
@@ -2606,6 +2615,51 @@ pub(crate) fn tree_collapse_current(reload: &HistoryReload) {
         }
         workdir::TreeDrill::Expand | workdir::TreeDrill::None => {}
     }
+}
+
+/// Letter, digit, punctuation, or space. Control characters and shortcuts stay put.
+pub(crate) fn files_typeahead_char(key: gtk::gdk::Key, restricting_mod: bool) -> Option<char> {
+    if restricting_mod {
+        return None;
+    }
+    let ch = key.to_unicode()?;
+    if ch.is_control() {
+        return None;
+    }
+    Some(ch)
+}
+
+pub(crate) fn clear_files_typeahead(reload: &HistoryReload) {
+    reload.changes.tree_typeahead.borrow_mut().clear();
+    reload.changes.tree_typeahead_at.set(None);
+}
+
+/// Jump to the visible file or folder whose name starts with the typed letters.
+/// The same letter again moves to the next match. A one-second pause starts over.
+pub(crate) fn files_tree_typeahead(reload: &HistoryReload, ch: char) {
+    let rows = reload.changes.tree_rows.borrow();
+    let names: Vec<String> = rows.iter().map(|row| row.node.name.clone()).collect();
+    let items: Vec<PathBuf> = rows.iter().map(|row| row.node.rel.clone()).collect();
+    drop(rows);
+    if items.is_empty() {
+        return;
+    }
+    let now = Instant::now();
+    let restart = reload.changes.tree_typeahead_at.get().is_none_or(|at| {
+        picker_typeahead_should_restart(now.duration_since(at).as_millis(), PICKER_TYPEAHEAD_MS)
+    });
+    reload.changes.tree_typeahead_at.set(Some(now));
+    let (selected, cursor) = tree_nav_place(reload, &items);
+    let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let index = {
+        let mut buffer = reload.changes.tree_typeahead.borrow_mut();
+        picker_typeahead_step(&name_refs, selected.or(cursor), &mut buffer, ch, restart)
+    };
+    let Some(index) = index else {
+        return;
+    };
+    apply_tree_nav(reload, index, &items);
+    scroll_tree_cursor_into_view(reload);
 }
 
 pub(crate) fn tree_edit_from_gdk(
