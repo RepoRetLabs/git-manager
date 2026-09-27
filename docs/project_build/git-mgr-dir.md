@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.9"
+version: "1.0.10"
 status: current
 audience:
   - ai-agents
@@ -60,7 +60,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
-| `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening a file does not restore it yet. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
+| `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening the file restores Undo/Redo when the bytes still match the saved baseline. A different baseline drops that path and keeps the file text. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
 | `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Later features add files here. | `src/worktree/data.rs` |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
@@ -90,6 +90,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.10 | Opening a file restores `worklist/undo.json` when the bytes match the saved baseline (2026-09-27) |
 | 1.0.9 | Settled Files edits write `worklist/undo.json`. Open does not restore it (2026-09-27) |
 | 1.0.8 | Worklist undo document in `worklist/undo.json` (2026-09-27) |
 | 1.0.7 | About `pending` and `data/about-pending.json` for a description that could not reach GitHub (2026-09-25) |

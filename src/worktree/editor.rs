@@ -172,6 +172,8 @@ pub(crate) struct EditorPane {
     history_redo: Rc<Cell<bool>>,
     /// Debounced write of the serializable stacks. A newer edit resets it.
     undo_flush: Rc<RefCell<Option<glib::SourceId>>>,
+    /// Paths removed from the session map that must leave `undo.json`.
+    undo_dropped: Rc<RefCell<std::collections::HashSet<String>>>,
     /// Split: Undo and Redo are positioned at the editor half, not in the left flow.
     undo_anchor_half: Rc<Cell<bool>>,
     pub(crate) undo: gtk::Button,
@@ -1068,6 +1070,7 @@ impl EditorPane {
             history_applying,
             history_redo,
             undo_flush: Rc::new(RefCell::new(None)),
+            undo_dropped: Rc::new(RefCell::new(std::collections::HashSet::new())),
             undo_anchor_half: undo_anchor_half.clone(),
             undo,
             redo,
@@ -2146,6 +2149,9 @@ impl EditorPane {
             for key in keys {
                 let next = crate::workdir::retarget_rel(&key, from, to);
                 if next != key {
+                    if let Some(rel) = key.to_str() {
+                        self.undo_dropped.borrow_mut().insert(rel.to_string());
+                    }
                     let entry = map.remove(&key).expect("undo path");
                     moved.push((next, entry));
                 }
@@ -2205,7 +2211,10 @@ impl EditorPane {
         self.cancel_autosave();
         self.cancel_undo_flush();
         self.undo_files.borrow_mut().clear();
-        self.flush_undo_store();
+        self.undo_dropped.borrow_mut().clear();
+        if let Some(root) = self.edited_root.borrow().clone() {
+            let _ = super::undo::store_undo(&root, &std::collections::BTreeMap::new());
+        }
         self.detach_to_scratch();
         self.sync_undo_redo();
     }
@@ -2222,7 +2231,12 @@ impl EditorPane {
         let buffers: Vec<sourceview5::Buffer> = {
             let mut map = self.undo_files.borrow_mut();
             keys.into_iter()
-                .filter_map(|key| map.remove(&key).map(|entry| entry.buf))
+                .filter_map(|key| {
+                    if let Some(rel) = key.to_str() {
+                        self.undo_dropped.borrow_mut().insert(rel.to_string());
+                    }
+                    map.remove(&key).map(|entry| entry.buf)
+                })
                 .collect()
         };
         let live = self.live();
@@ -3328,14 +3342,18 @@ impl EditorPane {
         let Some(root) = self.edited_root.borrow().clone() else {
             return;
         };
-        let mut files = std::collections::BTreeMap::new();
+        let mut files = super::undo::load_undo(&root);
+        for rel in self.undo_dropped.borrow().iter() {
+            files.remove(rel);
+        }
         for (path, entry) in self.undo_files.borrow().iter() {
-            if entry.undo.is_empty() && entry.redo.is_empty() {
-                continue;
-            }
             let Some(rel) = path.to_str() else {
                 continue;
             };
+            if entry.undo.is_empty() && entry.redo.is_empty() {
+                files.remove(rel);
+                continue;
+            }
             if !super::undo::undo_rel_ok(rel) {
                 continue;
             }
@@ -3694,7 +3712,7 @@ impl EditorPane {
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
         if !self.reuse_file_buffer(rel) {
-            self.load_file_buffer(rel, text, language.as_ref());
+            self.load_file_buffer(rel, text, language.as_ref(), workdir);
             editor_place_insert_start(&self.live());
         }
         let restore = self.pending_scroll.take();
@@ -4277,8 +4295,29 @@ impl EditorPane {
     }
 
     /// First open this session. The irreversible load is the undo floor.
-    fn load_file_buffer(&self, rel: &Path, text: &str, language: Option<&sourceview5::Language>) {
+    /// A stored history is replayed only when `text` is still that file's
+    /// saved baseline. `reuse_file_buffer` does not read the store again.
+    fn load_file_buffer(
+        &self,
+        rel: &Path,
+        text: &str,
+        language: Option<&sourceview5::Language>,
+        workdir: Option<&Path>,
+    ) {
         let buf = sourceview5::Buffer::builder().enable_undo(true).build();
+        let loaded = text.to_string();
+        let plan = workdir.and_then(|root| self.take_undo_restore(root, rel, &loaded));
+        let base = plan
+            .as_ref()
+            .map(|plan| plan.floor.clone())
+            .unwrap_or_else(|| loaded.clone());
+        // Before style or the view touches the buffer.
+        buf.begin_irreversible_action();
+        buf.set_text(&base);
+        buf.end_irreversible_action();
+        if let Some(plan) = &plan {
+            replay_undo_plan(&buf, plan);
+        }
         if !editor_highlights(text.len()) {
             buf.set_highlight_syntax(false);
         }
@@ -4296,24 +4335,53 @@ impl EditorPane {
                 redo: Vec::new(),
             },
         );
-        self.view.set_buffer(Some(&buf));
-        self.buf.install(&buf);
-        self.rebuild_search_context(&buf);
-        let loaded = text.to_string();
-        buf.begin_irreversible_action();
-        buf.set_text(&loaded);
-        buf.end_irreversible_action();
-        if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
+        if let Some(plan) = plan {
+            if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
+                entry.floor.clone_from(&plan.floor);
+                entry.original.clone_from(&plan.original);
+                entry.captured.clone_from(&loaded);
+                entry.undo.clone_from(&plan.undo);
+                entry.redo.clone_from(&plan.redo);
+            }
+            self.original.replace(Some(plan.original));
+        } else if let Some(entry) = self.undo_files.borrow_mut().get_mut(rel) {
             entry.floor.clone_from(&loaded);
             entry.original.clone_from(&loaded);
             entry.captured.clone_from(&loaded);
             entry.undo.clear();
             entry.redo.clear();
+            self.original.replace(Some(loaded));
         }
-        self.original.replace(Some(loaded));
+        self.view.set_buffer(Some(&buf));
+        self.buf.install(&buf);
+        self.rebuild_search_context(&buf);
         // After the text is in. A watch during set_text would rebuild preview
-        // and read the buffer again on the open click.
+        // and record the replay as new edits.
         self.watch_file_buffer(rel, &buf);
+    }
+
+    /// `None` when there is no entry, or the file bytes are not the saved baseline.
+    /// An outside edit drops that path from `undo.json` and leaves the other paths.
+    fn take_undo_restore(
+        &self,
+        workdir: &Path,
+        rel: &Path,
+        disk: &str,
+    ) -> Option<super::undo::UndoReplay> {
+        let key = rel.to_str()?;
+        if !super::undo::undo_rel_ok(key) {
+            return None;
+        }
+        let mut files = super::undo::load_undo(workdir);
+        let record = files.get(key)?.clone();
+        match super::undo::plan_undo_restore(disk, &record) {
+            Some(plan) => Some(plan),
+            None => {
+                files.remove(key);
+                let _ = super::undo::store_undo(workdir, &files);
+                None
+            }
+        }
     }
 
     fn watch_file_buffer(&self, rel: &Path, buf: &sourceview5::Buffer) {
@@ -4346,6 +4414,23 @@ impl EditorPane {
         let ctx = sourceview5::SearchContext::new(buf, Some(&self.search_settings));
         ctx.set_highlight(self.search_bar.is_search_mode());
         *self.search_ctx.borrow_mut() = ctx;
+    }
+}
+
+fn replay_undo_plan(buf: &sourceview5::Buffer, plan: &super::undo::UndoReplay) {
+    for step in &plan.forward {
+        buf.begin_user_action();
+        let mut start = buf.start_iter();
+        let mut end = buf.end_iter();
+        buf.delete(&mut start, &mut end);
+        let mut start = buf.start_iter();
+        buf.insert(&mut start, step);
+        buf.end_user_action();
+    }
+    for _ in 0..plan.rewind {
+        if buf.can_undo() {
+            buf.undo();
+        }
     }
 }
 

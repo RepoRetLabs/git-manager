@@ -531,6 +531,7 @@ fn show_file_reuse_keeps_the_undo_stack() {
     assert!(load_body.contains("set_text"));
     assert!(load_body.contains("enable_undo(true)"));
     assert!(load_body.contains("entry.captured.clone_from(&loaded)"));
+    assert!(load_body.contains("plan_undo_restore"));
     assert!(EDITOR.contains("fn note_history"));
     assert!(EDITOR.contains("capture_history"));
     assert!(EDITOR.contains("fn flush_undo_store"));
@@ -576,7 +577,7 @@ fn per_file_undo_map_clears_on_commit_close_and_delete() {
             .find("pub(crate) fn drop_undo_path")
             .expect("drop")
             + clear];
-    assert!(clear_body.contains("flush_undo_store"));
+    assert!(clear_body.contains("store_undo"));
     let drop = EDITOR.find("pub(crate) fn drop_undo_path").expect("drop");
     let drop_body = &EDITOR[drop..EDITOR[drop..]
         .find("pub(crate) fn drop_committed_undo")
@@ -2132,4 +2133,66 @@ fn t53_index_is_on_markdown_work_page() {
     const TREE: &str = include_str!("../app/window/files_tree.rs");
     assert!(!TREE.contains("md_index"));
     assert!(!TREE.contains("MdIndex"));
+}
+
+/// Store on disk, new editor, open the file, Ctrl+Z walks the saved steps.
+/// Ignored in the suite: GTK init is process-wide.
+#[test]
+#[ignore = "GTK window; run alone with a display"]
+fn restore_undo_history_when_the_file_is_opened_again() {
+    use std::collections::BTreeMap;
+
+    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return;
+    }
+    adw::init().expect("adw");
+    let tmp = tempfile::tempdir().expect("temp");
+    let root = tmp.path();
+    let rel = Path::new("note.txt");
+    std::fs::write(root.join(rel), "abc").expect("file");
+    let mut files = BTreeMap::new();
+    files.insert(
+        "note.txt".to_string(),
+        crate::worktree::undo::FileUndoRecord {
+            floor: "a".to_string(),
+            original: "abc".to_string(),
+            undo: vec!["a".to_string(), "ab".to_string()],
+            redo: Vec::new(),
+        },
+    );
+    crate::worktree::undo::store_undo(root, &files).expect("store");
+    let pane = EditorPane::new(None);
+    pane.show_file(rel, "note.txt", None, "abc", rel, Some(root));
+    assert!(pane.can_undo(), "restored undo depth");
+    pane.edit_undo();
+    assert_eq!(pane.buffer_text(), "ab");
+    pane.edit_undo();
+    assert_eq!(pane.buffer_text(), "a");
+    assert!(!pane.can_undo());
+    let outside = crate::worktree::undo::FileUndoRecord {
+        floor: "a".to_string(),
+        original: "abc".to_string(),
+        undo: vec!["a".to_string()],
+        redo: Vec::new(),
+    };
+    files.insert("note.txt".to_string(), outside);
+    files.insert(
+        "other.txt".to_string(),
+        crate::worktree::undo::FileUndoRecord {
+            floor: "keep".to_string(),
+            original: "keep".to_string(),
+            undo: vec!["keep".to_string()],
+            redo: Vec::new(),
+        },
+    );
+    // other.txt has undo == original so plan refuses empty-looking... undo is ["keep"] and original is "keep".
+    // disk for other is not opened. note.txt disk will be "zzz" != original.
+    crate::worktree::undo::store_undo(root, &files).expect("restamp");
+    let pane = EditorPane::new(None);
+    pane.show_file(rel, "note.txt", None, "zzz", rel, Some(root));
+    assert!(!pane.can_undo());
+    assert_eq!(pane.buffer_text(), "zzz");
+    let left = crate::worktree::undo::load_undo(root);
+    assert!(!left.contains_key("note.txt"));
+    assert!(left.contains_key("other.txt"));
 }

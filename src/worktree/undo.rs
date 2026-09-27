@@ -1,8 +1,9 @@
 //! Worklist undo for one worktree. `{workdir}/.git-mgr/worklist/undo.json`.
 //!
 //! Keys are worktree-relative paths, the same strings as `EditorPane.undo_files`.
-//! Settled edits in the Files editor write this file. Opening a repository
-//! does not restore it into the buffer yet. Not a user jailed write.
+//! Settled edits in the Files editor write this file. Opening a file restores
+//! it when the bytes still match the saved baseline. A different baseline
+//! drops that path. Not a user jailed write.
 //! Never tokens.
 //!
 //! Version 1:
@@ -103,6 +104,58 @@ fn apply_undo(
     true
 }
 
+/// How to put a stored history back into a buffer.
+/// `forward` is applied after an irreversible `floor`, then `rewind` undos
+/// land on the file text so redo steps stay reachable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndoReplay {
+    pub floor: String,
+    pub original: String,
+    pub undo: Vec<String>,
+    pub redo: Vec<String>,
+    pub forward: Vec<String>,
+    pub rewind: usize,
+}
+
+/// Restore when `disk` is still the saved baseline.
+/// A different baseline, including a file that only happens to equal the old
+/// floor, is an outside edit: the caller keeps `disk` and drops the entry.
+#[must_use]
+pub fn plan_undo_restore(disk: &str, record: &FileUndoRecord) -> Option<UndoReplay> {
+    if disk != record.original {
+        return None;
+    }
+    if record.undo.is_empty() && record.redo.is_empty() {
+        return None;
+    }
+    let mut forward = Vec::new();
+    for step in &record.undo {
+        if step == &record.floor || forward.last() == Some(step) {
+            continue;
+        }
+        forward.push(step.clone());
+    }
+    if disk != record.floor && forward.last() != Some(&disk.to_string()) {
+        forward.push(disk.to_string());
+    }
+    for step in &record.redo {
+        if forward.last() != Some(step) {
+            forward.push(step.clone());
+        }
+    }
+    if forward.is_empty() {
+        return None;
+    }
+    Some(UndoReplay {
+        floor: record.floor.clone(),
+        original: record.original.clone(),
+        undo: record.undo.clone(),
+        redo: record.redo.clone(),
+        forward,
+        rewind: record.redo.len(),
+    })
+}
+
 fn apply_redo(
     undo: &mut Vec<String>,
     redo: &mut Vec<String>,
@@ -163,8 +216,6 @@ pub fn undo_rel_ok(rel: &str) -> bool {
 }
 
 /// Load the document. Missing, oversized, corrupt, or unknown-version files are empty.
-/// Restore-on-open is a later task. Tests call this.
-#[allow(dead_code)]
 #[must_use]
 pub fn load_undo(workdir: &Path) -> BTreeMap<String, FileUndoRecord> {
     let path = undo_path(workdir);
@@ -276,7 +327,6 @@ fn json_string(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string())
 }
 
-#[allow(dead_code)]
 fn parse_undo(text: &str) -> Option<BTreeMap<String, FileUndoRecord>> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let map = value.as_object()?;
@@ -301,7 +351,6 @@ fn parse_undo(text: &str) -> Option<BTreeMap<String, FileUndoRecord>> {
     Some(out)
 }
 
-#[allow(dead_code)]
 fn parse_record(value: &serde_json::Value) -> Option<FileUndoRecord> {
     let map = value.as_object()?;
     let record = FileUndoRecord {
@@ -313,7 +362,6 @@ fn parse_record(value: &serde_json::Value) -> Option<FileUndoRecord> {
     record_ok(&record).then_some(record)
 }
 
-#[allow(dead_code)]
 fn parse_stack(value: &serde_json::Value) -> Option<Vec<String>> {
     let items = value.as_array()?;
     if items.len() > UNDO_MAX_STEPS {
@@ -398,6 +446,32 @@ mod tests {
         );
         store_undo(tmp.path(), &files).expect("store");
         assert_eq!(load_undo(tmp.path()), files);
+    }
+
+    #[test]
+    fn restore_plan_replays_when_disk_matches_baseline_and_refuses_outside_edits() {
+        let record = FileUndoRecord {
+            floor: "a".to_string(),
+            original: "abc".to_string(),
+            undo: vec!["a".to_string(), "ab".to_string()],
+            redo: Vec::new(),
+        };
+        let plan = plan_undo_restore("abc", &record).expect("restore");
+        assert_eq!(plan.floor, "a");
+        assert_eq!(plan.forward, vec!["ab".to_string(), "abc".to_string()]);
+        assert_eq!(plan.rewind, 0);
+        assert!(plan_undo_restore("zzz", &record).is_none());
+        // Disk fell back to the floor while the baseline is the later text.
+        assert!(plan_undo_restore("a", &record).is_none());
+        let with_redo = FileUndoRecord {
+            floor: "a".to_string(),
+            original: "ab".to_string(),
+            undo: vec!["a".to_string()],
+            redo: vec!["abc".to_string()],
+        };
+        let plan = plan_undo_restore("ab", &with_redo).expect("redo");
+        assert_eq!(plan.forward, vec!["ab".to_string(), "abc".to_string()]);
+        assert_eq!(plan.rewind, 1);
     }
 
     #[test]
