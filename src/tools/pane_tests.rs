@@ -1009,6 +1009,10 @@ fn github_tab_preview_hunk_actions_from_after_header() {
     assert!(WINDOW.contains("preview-hunk-toggle"));
     assert!(WINDOW.contains("preview-diff-tools"));
     assert!(WINDOW.contains("preview_diff_tools.add_css_class(\"linked\")"));
+    assert!(WINDOW.contains("before_tools.add_css_class(\"linked\")"));
+    assert!(WINDOW.contains("before_tools.add_css_class(\"preview-diff-tools\")"));
+    assert!(WINDOW.contains("version_bar.add_css_class(\"linked\")"));
+    assert!(WINDOW.contains("fn bind_linked_tool_mirror"));
     assert!(WINDOW.contains("has_frame(false)"));
     assert!(WINDOW.contains("hunk_toggle_icon"));
     assert!(WINDOW.contains("hunk_toggle_tooltip"));

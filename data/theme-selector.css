@@ -1309,6 +1309,23 @@ button.flat.circular.file-versions-tool {
   min-height: 38px;
 }
 
+.preview-before > .preview-pane-header,
+.preview-after > .preview-pane-header {
+  min-height: 38px;
+}
+
+.file-versions-bar.linked > button.flat.file-versions-menu {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+.file-versions-bar.linked > button.flat.file-versions-menu:hover,
+.file-versions-bar.linked > button.flat.file-versions-menu:active {
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
 button.flat.circular.file-versions {
   min-width: 34px;
   min-height: 34px;

@@ -557,6 +557,71 @@ impl PreviewPane {
     }
 }
 
+/// Same icon button as After's linked tools. Clicks and the checked state
+/// follow `source`. Hidden while Versions owns the Before header.
+fn mirror_diff_toggle(icon: &str, tooltip: &str, class: &str) -> gtk::ToggleButton {
+    let image = gtk::Image::from_icon_name(icon);
+    image.set_pixel_size(16);
+    let button = gtk::ToggleButton::builder()
+        .child(&image)
+        .has_frame(false)
+        .tooltip_text(tooltip)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular", class])
+        .visible(false)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+    button
+}
+
+fn bind_linked_tool_mirror(
+    source: &gtk::ToggleButton,
+    mirror: &gtk::ToggleButton,
+    hidden_when: &impl glib::object::IsA<gtk::Widget>,
+    host: &impl glib::object::IsA<gtk::Widget>,
+) {
+    let lock = Rc::new(Cell::new(false));
+    let source_w = source.clone();
+    let mirror_w = mirror.clone();
+    let hidden_when = hidden_when.clone().upcast::<gtk::Widget>();
+    let hidden_paint = hidden_when.clone();
+    let host = host.clone().upcast::<gtk::Widget>();
+    let lock_paint = lock.clone();
+    let paint = Rc::new(move || {
+        let show = source_w.is_visible() && !hidden_paint.is_visible();
+        mirror_w.set_visible(show);
+        mirror_w.set_sensitive(show && source_w.is_sensitive());
+        if mirror_w.is_active() != source_w.is_active() {
+            lock_paint.set(true);
+            mirror_w.set_active(source_w.is_active());
+            lock_paint.set(false);
+        }
+        let mut any = false;
+        let mut child = host.first_child();
+        while let Some(widget) = child {
+            any |= widget.is_visible();
+            child = widget.next_sibling();
+        }
+        host.set_visible(any);
+    });
+    paint();
+    let paint_vis = paint.clone();
+    source.connect_notify_local(Some("visible"), move |_, _| paint_vis());
+    let paint_flag = paint.clone();
+    source.connect_notify_local(Some("sensitive"), move |_, _| paint_flag());
+    let paint_hide = paint.clone();
+    hidden_when.connect_notify_local(Some("visible"), move |_, _| paint_hide());
+    let paint_active = paint;
+    source.connect_toggled(move |_| paint_active());
+    let source = source.clone();
+    mirror.connect_toggled(move |button| {
+        if lock.get() {
+            return;
+        }
+        source.set_active(button.is_active());
+    });
+}
+
 fn version_step_button(icon: &str, tooltip: &str, accel: &str) -> gtk::Button {
     let image = gtk::Image::from_icon_name(icon);
     image.set_pixel_size(16);
@@ -565,7 +630,13 @@ fn version_step_button(icon: &str, tooltip: &str, accel: &str) -> gtk::Button {
         .valign(gtk::Align::Center)
         .has_frame(false)
         .tooltip_text(crate::chrome::tooltip_with_shortcut(tooltip, accel))
-        .css_classes(["flat", "file-edited-menu", "file-versions-step"])
+        .css_classes([
+            "flat",
+            "circular",
+            "file-edited-menu",
+            "file-versions-step",
+            "file-versions-tool",
+        ])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(tooltip.into())]);
     button
@@ -813,8 +884,10 @@ pub(crate) fn build_preview_pane(
             });
         }
     ));
-    let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let version_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     version_bar.add_css_class("file-versions-bar");
+    version_bar.add_css_class("linked");
+    version_bar.add_css_class("preview-diff-tools");
     version_bar.set_hexpand(false);
     version_bar.set_halign(gtk::Align::Start);
     version_bar.set_valign(gtk::Align::Center);
@@ -860,6 +933,27 @@ pub(crate) fn build_preview_pane(
     preview_diff_tools.set_valign(gtk::Align::Center);
     preview_diff_tools.append(&change_only);
     preview_diff_tools.append(&hunk.toggle);
+    let before_tools = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    before_tools.add_css_class("linked");
+    before_tools.add_css_class("preview-diff-tools");
+    before_tools.set_valign(gtk::Align::Center);
+    let before_change = mirror_diff_toggle(
+        editor::line_change_only_check_icon(),
+        &crate::chrome::tooltip_with_shortcut(
+            editor::line_change_only_check_tooltip(),
+            "<Control>l",
+        ),
+        "file-versions-changes",
+    );
+    let before_hunk = mirror_diff_toggle(
+        super::hunk_nav::hunk_toggle_icon(),
+        super::hunk_nav::hunk_toggle_tooltip(),
+        "preview-hunk-toggle",
+    );
+    before_tools.append(&before_change);
+    before_tools.append(&before_hunk);
+    bind_linked_tool_mirror(&change_only, &before_change, &version_bar, &before_tools);
+    bind_linked_tool_mirror(&hunk.toggle, &before_hunk, &version_bar, &before_tools);
     let before_when = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
         .visible(false)
@@ -913,6 +1007,7 @@ pub(crate) fn build_preview_pane(
     header_heights.add_widget(&before_header);
     header_heights.add_widget(&after_header);
     before_header.insert_child_after(&before_when, Some(&before_title));
+    before_header.insert_child_after(&before_tools, Some(&version_bar));
     after_header.insert_child_after(&after_when, Some(&after_title));
     bind_preview_scroll(&before_scroll, &after_scroll);
     connect_preview_height_align(

@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Before and After preview headers use the same linked circular tools. Show line changes and hunk staging sit on both. Versions Older and Newer use that same shape on Before.
 - Reopening a file restores Undo in the same groups as the open editor. Typing `hello world` is two steps after a restart, not one step per letter.
 - Opening a file restores Undo and Redo from `{workdir}/.git-mgr/worklist/undo.json` when the file still matches the saved baseline. A different baseline keeps the file text and drops that path's history. Close, delete, and a successful commit still clear those paths. Ctrl+Z and Ctrl+Y stay on the live buffer.
 - Worklist shows **Copy path** to the left of **Clear all Pins**. Click it, or press **Ctrl+C** while the list is open, to copy that row's path (`./<rel>`), or the open file when no row is highlighted. Closing the list leaves **Ctrl+C** with the Files tree and the editor. The Tools terminal keeps **Ctrl+C**.
