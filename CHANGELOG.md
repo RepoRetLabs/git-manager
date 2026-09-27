@@ -48,6 +48,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Enter** on **Confirm Push** confirms the push. A refresh while **GitHub Center** is open updates the list in the background and leaves the scroll position and the selected row where they are.
 - While a push runs, the **Push** button stays inactive and its label is the count, such as **1 / 10**. The separate transfer bar is not shown for that push.
 - **Escape** and **Ctrl+Shift+O** close **GitHub Center** after **Push** from **Repository Management** or **Ctrl+Shift+P**.
+- After a commit, the selected file preview clears. Opening **Repository Management** (**Ctrl+Shift+G**) clears it too.
 - A push or fetch that GitHub rejects because the credentials are bad, and a saved token that is not a GitHub token, shows **GitHub session is invalid. Sign out and Sign in again.** Clicking that notice opens **GitHub Center** with **Fix sign-in error**.
 - Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
 - **GitHub repositories** puts the open repository in its own row above the GitHub list when that repository is not on GitHub (**On this computer**, **Not on GitHub**). **Create & Push** opens the existing create-and-push dialog. A repository that is already in the list stays a normal row.

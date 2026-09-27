@@ -1985,6 +1985,16 @@ fn github_sync_account_primary_t11_t14() {
         open_body.contains("refresh_github_sync_check"),
         "cover open starts the account check: {open_body}"
     );
+    assert!(
+        open_body.contains("deselect_change_file_preview"),
+        "Repository Management clears the file preview"
+    );
+    let commit = WATCH.find("Created a local commit.").expect("commit toast");
+    let commit_body = &WATCH[commit..commit + 400];
+    assert!(
+        commit_body.contains("deselect_change_file_preview"),
+        "a commit clears the file preview"
+    );
     let check = HOME
         .find("pub(crate) fn refresh_github_sync_check")
         .expect("refresh_github_sync_check");

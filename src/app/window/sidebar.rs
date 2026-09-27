@@ -1295,6 +1295,14 @@ pub(crate) fn sync_changes_layout(
     reload.content_host.set_visible_child_name("preview");
     sync_composer_visible(reload, Some(status));
     if stash_files_view_open(reload) || github_account_view_open(reload) {
+        if github_account_view_open(reload) && status.is_clean() {
+            reload.changes.current.replace(None);
+            reload.preview.set_empty_copy(
+                "No local changes",
+                "The working tree matches the current commit.",
+            );
+            reload.preview.show_none();
+        }
         sync_changes_file_actions(reload);
         return;
     }
@@ -1304,10 +1312,18 @@ pub(crate) fn sync_changes_layout(
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
 pub(crate) fn paint_github_tab_preview(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    if stash_review_holds_preview(reload)
-        || stash_files_view_open(reload)
-        || github_account_view_open(reload)
-    {
+    if stash_review_holds_preview(reload) || stash_files_view_open(reload) {
+        return;
+    }
+    if github_account_view_open(reload) {
+        if status.is_clean() {
+            reload.changes.current.replace(None);
+            reload.preview.set_empty_copy(
+                "No local changes",
+                "The working tree matches the current commit.",
+            );
+            reload.preview.show_none();
+        }
         return;
     }
     if status.is_clean() {
@@ -1389,6 +1405,36 @@ pub(crate) fn sync_sidebar_accels_for_tools_focus(window: &adw::ApplicationWindo
         app.set_accels_for_action("win.toggle-line-changes", &["<Control>l"]);
         app.set_accels_for_action("win.worklist-pin", crate::editor::worklist_pin_accels());
     }
+}
+
+/// Drop the GitHub-tab file preview. The row is no longer selected.
+pub(crate) fn deselect_change_file_preview(reload: &HistoryReload) {
+    reload.changes.current.replace(None);
+    reload.changes.cursor.replace(None);
+    reload.changes.stash_current.replace(None);
+    clear_change_picks(reload);
+    paint_change_picks(reload);
+    clear_change_row_highlights(reload);
+    reload.preview.clear_stash_compare_chrome();
+    reload.preview.clear_hunk_chrome();
+    let clean = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .is_some_and(git::WorktreeStatus::is_clean);
+    if clean {
+        reload.preview.set_empty_copy(
+            "No local changes",
+            "The working tree matches the current commit.",
+        );
+    } else {
+        reload.preview.set_empty_copy(
+            "Select a file",
+            "Choose a path in the sidebar to compare before and after.",
+        );
+    }
+    reload.preview.show_none();
 }
 
 pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {

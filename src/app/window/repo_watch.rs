@@ -1259,6 +1259,7 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         reload.changes.subject.buffer().set_text("");
                         reload.changes.body.buffer().set_text("");
                         refresh_changes(&reload);
+                        deselect_change_file_preview(&reload);
                         reload_history_scope(&path, &reload);
                     }
                     Err(err) => {

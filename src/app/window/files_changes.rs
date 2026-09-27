@@ -1951,7 +1951,7 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     paint_stash_files_cover(reload, animate);
     paint_github_account_cover(reload, animate);
     if on {
-        reload.preview.clear_hunk_chrome();
+        deselect_change_file_preview(reload);
         sync_github_home(reload);
     }
     let status = reload.changes.last.borrow();
