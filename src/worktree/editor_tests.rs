@@ -1154,6 +1154,12 @@ fn worklist_pins_stay_first_after_a_commit() {
     assert_eq!(worklist_shared_width(180, 40, 40, 100), 220);
     assert_eq!(worklist_shared_width(400, 80, 40, 200), 440);
     assert_eq!(worklist_shared_width(80, 40, 20, 0), 100);
+    assert_eq!(worklist_copy_text("src/a.rs"), "./src/a.rs");
+    assert_eq!(worklist_copy_text(""), "./");
+    assert_eq!(worklist_copy_accel(true, false), &["<Control>c"]);
+    assert!(worklist_copy_accel(false, false).is_empty());
+    assert!(worklist_copy_accel(true, true).is_empty());
+    assert!(worklist_copy_accel(false, true).is_empty());
     assert!(worklist_header_pin_shown(true, false, true));
     assert!(!worklist_header_pin_shown(true, true, true));
     assert!(!worklist_header_pin_shown(false, false, true));
@@ -1243,6 +1249,31 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(BIND.contains("EditedMenuNav::Unpin"));
     assert!(BIND.contains("worklist-pin"));
     assert!(EDITOR.contains("Clear all Pins"));
+    let bar = EDITOR.find("edited_bar.append(&path_menu)").expect("bar");
+    let pin = EDITOR[bar..]
+        .find("edited_bar.append(&header_pin)")
+        .expect("pin");
+    let copy = EDITOR[bar..]
+        .find("edited_bar.append(&copy_path)")
+        .expect("copy");
+    let clear = EDITOR[bar..]
+        .find("edited_bar.append(&clear_pins)")
+        .expect("clear");
+    assert!(pin < copy && copy < clear);
+    assert!(EDITOR.contains("edit-copy-symbolic"));
+    assert!(EDITOR.contains("file-edited-copy-path"));
+    assert!(EDITOR.contains("fn copy_worklist_path"));
+    assert!(EDITOR.contains("worklist_copy_text"));
+    assert!(CSS.contains("button.flat.file-edited-copy-path"));
+    assert!(BIND.contains("copy-worklist-path"));
+    assert!(BIND.contains("connect_worklist_open"));
+    assert!(BIND.contains("sync_worklist_copy_accel"));
+    assert!(!include_str!("../main.rs").contains("win.copy-worklist-path"));
+    assert!(include_str!("../app/chrome.rs").contains("Copy Worklist path"));
+    const SIDEBAR_COPY: &str = include_str!("../app/window/sidebar.rs");
+    assert!(SIDEBAR_COPY.contains("fn sync_worklist_copy_accel"));
+    assert!(SIDEBAR_COPY.contains("win.copy-worklist-path"));
+    assert!(SIDEBAR_COPY.contains("worklist_copy_accel"));
     assert!(EDITOR.contains("Go to GitHub to Commit"));
     assert!(EDITOR.contains("fn play_edited_frame"));
     assert!(!EDITOR.contains("WORKLIST_HEADER"));

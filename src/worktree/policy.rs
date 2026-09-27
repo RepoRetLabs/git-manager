@@ -470,6 +470,23 @@ pub fn edited_file_label(rel: &str) -> String {
     }
 }
 
+/// Clipboard text for a Worklist path. Same `./<rel>` string as the row.
+#[must_use]
+pub fn worklist_copy_text(rel: &str) -> String {
+    edited_file_label(rel)
+}
+
+/// `<Control>c` copies the Worklist path only while that list is open
+/// and the Tools terminal is not focused.
+#[must_use]
+pub const fn worklist_copy_accel(menu_open: bool, tools_focused: bool) -> &'static [&'static str] {
+    if menu_open && !tools_focused {
+        &["<Control>c"]
+    } else {
+        &[]
+    }
+}
+
 /// Edited-files control when no file is selected.
 pub const WORKLIST_LABEL: &str = "Worklist (Ctrl+B)";
 
@@ -601,12 +618,13 @@ fn omit_header_worklist_row(rows: &mut Vec<EditedFileMenuRow>, current: Option<&
 
 /// One width for the open Worklist bar and the list under it.
 /// `cap` is the path's room before the header controls. `0` means uncapped.
+/// `trailing_w` is Copy path plus Clear all Pins.
 #[must_use]
-pub fn worklist_shared_width(button_w: i32, rows_w: i32, clear_w: i32, cap: i32) -> i32 {
+pub fn worklist_shared_width(button_w: i32, rows_w: i32, trailing_w: i32, cap: i32) -> i32 {
     let button_w = button_w.max(1);
-    // The open bar is the path plus Clear all Pins. The list matches that,
-    // even when the path is longer than the label's ellipsized width.
-    let floor = button_w.saturating_add(clear_w.max(0)).max(button_w);
+    // The open bar is the path plus the trailing controls. The list matches
+    // that, even when the path is longer than the label's ellipsized width.
+    let floor = button_w.saturating_add(trailing_w.max(0)).max(button_w);
     let want = rows_w.max(floor);
     if cap > 0 {
         want.min(cap.max(floor)).max(floor)

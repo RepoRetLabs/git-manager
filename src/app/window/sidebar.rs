@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, WidgetExt};
 
@@ -1442,6 +1443,23 @@ pub(crate) fn deselect_change_file_preview(reload: &HistoryReload) {
         );
     }
     reload.preview.show_none();
+}
+
+/// Bind Ctrl+C to Worklist copy only while that list is open.
+/// A focused Tools terminal keeps Ctrl+C. An empty binding leaves Files-tree copy alone.
+pub(crate) fn sync_worklist_copy_accel(window: &adw::ApplicationWindow, menu_open: bool) {
+    let Some(app) = window.application() else {
+        return;
+    };
+    let in_tools =
+        gtk::prelude::RootExt::focus(window).is_some_and(|widget| focus_is_tools_widget(&widget));
+    let accels = editor::worklist_copy_accel(menu_open, in_tools);
+    app.set_accels_for_action("win.copy-worklist-path", accels);
+    if let Some(action) = window.lookup_action("copy-worklist-path") {
+        if let Some(simple) = action.downcast_ref::<gio::SimpleAction>() {
+            simple.set_enabled(!accels.is_empty());
+        }
+    }
 }
 
 pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {

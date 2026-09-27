@@ -125,6 +125,7 @@ pub(crate) struct EditorPane {
     edited_anim_gen: Rc<Cell<u32>>,
     on_edited_menu_active: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     on_pins_changed: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    on_worklist_open: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
     path_stack: gtk::Stack,
     path_slot: gtk::Box,
     edited_arrow: gtk::Image,
@@ -135,6 +136,7 @@ pub(crate) struct EditorPane {
     edited_bar: gtk::Box,
     edited_bar_rest: Rc<Cell<i32>>,
     clear_pins: gtk::Button,
+    copy_path: gtk::Button,
     header_pin: gtk::Button,
     pin_popover: gtk::Popover,
     pin_menu_btn: gtk::Button,
@@ -357,6 +359,22 @@ impl EditorPane {
             .css_classes(["flat", "file-edited-clear-pins"])
             .tooltip_text("Remove every pin from this repository")
             .build();
+        let copy_path = gtk::Button::from_icon_name("edit-copy-symbolic");
+        copy_path.set_has_frame(false);
+        copy_path.set_valign(gtk::Align::Center);
+        copy_path.set_halign(gtk::Align::Center);
+        copy_path.set_visible(false);
+        copy_path.set_sensitive(false);
+        copy_path.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+            "Copy path",
+            "<Control>c",
+        )));
+        copy_path.add_css_class("flat");
+        copy_path.add_css_class("file-edited-copy-path");
+        copy_path.update_property(&[gtk::accessible::Property::Label("Copy path")]);
+        if let Some(image) = copy_path.child().and_downcast::<gtk::Image>() {
+            image.set_pixel_size(16);
+        }
         let header_pin = gtk::Button::from_icon_name("view-pin-symbolic");
         header_pin.set_has_frame(false);
         header_pin.set_valign(gtk::Align::Center);
@@ -373,6 +391,7 @@ impl EditorPane {
         edited_bar.set_overflow(gtk::Overflow::Hidden);
         edited_bar.append(&path_menu);
         edited_bar.append(&header_pin);
+        edited_bar.append(&copy_path);
         edited_bar.append(&clear_pins);
         let pin_menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
         pin_menu.add_css_class("worklist-menu");
@@ -993,6 +1012,7 @@ impl EditorPane {
             edited_anim_gen: Rc::new(Cell::new(0)),
             on_edited_menu_active: Rc::new(RefCell::new(None)),
             on_pins_changed: Rc::new(RefCell::new(None)),
+            on_worklist_open: Rc::new(RefCell::new(None)),
             path_stack,
             path_slot,
             edited_arrow,
@@ -1003,6 +1023,7 @@ impl EditorPane {
             edited_bar,
             edited_bar_rest: Rc::new(Cell::new(0)),
             clear_pins,
+            copy_path,
             header_pin,
             pin_popover,
             pin_menu_btn,
@@ -1111,6 +1132,11 @@ impl EditorPane {
             #[strong]
             pane,
             move |_| pane.clear_worklist_pins()
+        ));
+        pane.copy_path.connect_clicked(clone!(
+            #[strong]
+            pane,
+            move |_| pane.copy_worklist_path()
         ));
         pane.header_pin.connect_clicked(clone!(
             #[strong]
@@ -2355,6 +2381,11 @@ impl EditorPane {
         *self.on_pins_changed.borrow_mut() = Some(Rc::new(f));
     }
 
+    /// `true` when the Worklist list opens, `false` when it closes.
+    pub(crate) fn connect_worklist_open(&self, f: impl Fn(bool) + 'static) {
+        *self.on_worklist_open.borrow_mut() = Some(Rc::new(f));
+    }
+
     /// Parent the file list on the window overlay, above the preview.
     pub(crate) fn bind_menu_host(&self, host: &gtk::Overlay) {
         if self.menu_host.borrow().is_some() {
@@ -2440,6 +2471,7 @@ impl EditorPane {
         };
         let width = width.max(
             self.menu_button_text_px()
+                .saturating_add(self.copy_path_width())
                 .saturating_add(self.clear_pins_width()),
         );
         self.edited_target.set(target_h);
@@ -2464,6 +2496,7 @@ impl EditorPane {
             .position(|row| row.highlight);
         let initial = edited_menu_initial_index(self.edited_rows_shown.borrow().len(), current);
         self.paint_edited_nav(initial);
+        self.notify_worklist_open(true);
         let pane = self.clone();
         glib::idle_add_local_once(move || {
             if pane.edited_open.get() {
@@ -2535,6 +2568,7 @@ impl EditorPane {
         if let Some(index) = index {
             self.reveal_edited_nav_row(index);
         }
+        self.sync_copy_path();
     }
 
     fn edited_row_widget(&self, index: usize) -> Option<gtk::Widget> {
@@ -2607,6 +2641,7 @@ impl EditorPane {
         self.edited_hover.set(None);
         self.pin_popover.popdown();
         self.paint_edited_nav(None);
+        self.notify_worklist_open(false);
         let (x, y, width, height) = self.edited_alloc.get().unwrap_or((0, 0, 1, 1));
         let width = width.max(1);
         // Height first, at the open width. Shrinking the bar while the list is
@@ -2698,6 +2733,8 @@ impl EditorPane {
     fn present_worklist_header(&self) {
         self.clear_pins.set_visible(true);
         self.clear_pins.set_opacity(0.0);
+        self.copy_path.set_visible(true);
+        self.copy_path.set_opacity(0.0);
         self.path_menu.set_hexpand(true);
         self.menu_label.set_max_width_chars(-1);
         self.edited_bar.add_css_class("file-edited-open");
@@ -2708,6 +2745,8 @@ impl EditorPane {
     fn restore_worklist_button(&self) {
         self.clear_pins.set_opacity(0.0);
         self.clear_pins.set_visible(false);
+        self.copy_path.set_opacity(0.0);
+        self.copy_path.set_visible(false);
         self.path_menu.set_hexpand(false);
         self.edited_bar.set_size_request(-1, -1);
         self.edited_bar.remove_css_class("file-edited-open");
@@ -2754,7 +2793,9 @@ impl EditorPane {
                 pane.edited_bar.set_size_request(w, -1);
             }
             let fade = if close { 1.0 - t } else { t };
-            pane.clear_pins.set_opacity(fade.clamp(0.0, 1.0));
+            let fade = fade.clamp(0.0, 1.0);
+            pane.clear_pins.set_opacity(fade);
+            pane.copy_path.set_opacity(fade);
         });
         let anim =
             adw::TimedAnimation::new(&self.edited_panel, 0.0, 1.0, FILE_EDITED_MENU_MS, target);
@@ -2792,6 +2833,7 @@ impl EditorPane {
         self.show_edited_frame(x, y, width.max(1), height.max(1));
         self.edited_bar.set_size_request(width.max(1), -1);
         self.clear_pins.set_opacity(1.0);
+        self.copy_path.set_opacity(1.0);
         if self.edited_full.get() > height {
             self.edited_scroll
                 .set_vscrollbar_policy(gtk::PolicyType::Automatic);
@@ -2842,10 +2884,24 @@ impl EditorPane {
         nat.max(1)
     }
 
+    fn copy_path_width(&self) -> i32 {
+        let hidden = !self.copy_path.is_visible();
+        if hidden {
+            self.copy_path.set_visible(true);
+        }
+        let (_, nat, _, _) = self.copy_path.measure(gtk::Orientation::Horizontal, -1);
+        if hidden {
+            self.copy_path.set_visible(false);
+        }
+        nat.max(1)
+    }
+
     /// Ease the bar back to the closed button after the list has gone.
     fn shrink_worklist_bar(&self) {
         self.clear_pins.set_visible(false);
         self.clear_pins.set_opacity(0.0);
+        self.copy_path.set_visible(false);
+        self.copy_path.set_opacity(0.0);
         let from = self.edited_bar.width().max(self.edited_w.get()).max(1);
         let to = self.edited_bar_rest.get().max(1);
         if from == to {
@@ -2913,7 +2969,10 @@ impl EditorPane {
             .map(|bounds| bounds.x().round() as i32)
             .unwrap_or(0);
         let room = header_w.saturating_sub(x).saturating_sub(8).max(button_w);
-        worklist_shared_width(button_w, self.rows_text_px(), self.clear_pins_width(), room)
+        let trailing = self
+            .copy_path_width()
+            .saturating_add(self.clear_pins_width());
+        worklist_shared_width(button_w, self.rows_text_px(), trailing, room)
     }
 
     fn sync_header_pin(&self) {
@@ -2958,6 +3017,37 @@ impl EditorPane {
             .borrow()
             .as_ref()
             .and_then(|path| path.to_str().map(str::to_owned))
+    }
+
+    /// Highlighted or hovered Worklist row, otherwise the open file.
+    /// None when the list is closed or no path is chosen.
+    fn worklist_copy_rel(&self) -> Option<String> {
+        if !self.edited_open.get() {
+            return None;
+        }
+        self.worklist_target_rel()
+    }
+
+    fn sync_copy_path(&self) {
+        self.copy_path
+            .set_sensitive(self.worklist_copy_rel().is_some());
+    }
+
+    /// Copy `./<rel>` for the Worklist target. No-op when the list is closed.
+    pub(crate) fn copy_worklist_path(&self) {
+        let Some(rel) = self.worklist_copy_rel() else {
+            return;
+        };
+        let text = worklist_copy_text(&rel);
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(&text);
+        }
+    }
+
+    fn notify_worklist_open(&self, open: bool) {
+        if let Some(hook) = self.on_worklist_open.borrow().clone() {
+            hook(open);
+        }
     }
 
     fn toggle_pin_rel(&self, rel: &str) {
@@ -3054,6 +3144,7 @@ impl EditorPane {
         self.sync_path_tooltip(menu.active);
         self.sync_path_cap();
         self.sync_header_pin();
+        self.sync_copy_path();
         if let Some(hook) = self.on_pins_changed.borrow().clone() {
             hook();
         }
@@ -4510,11 +4601,15 @@ fn fill_edited_rows_into(
         item.append(&pin_btn);
         let hover = gtk::EventControllerMotion::new();
         let hover_pane = pane.clone();
-        hover.connect_enter(move |_, _, _| hover_pane.edited_hover.set(Some(index)));
+        hover.connect_enter(move |_, _, _| {
+            hover_pane.edited_hover.set(Some(index));
+            hover_pane.sync_copy_path();
+        });
         let leave_pane = pane.clone();
         hover.connect_leave(move |_| {
             if leave_pane.edited_hover.get() == Some(index) {
                 leave_pane.edited_hover.set(None);
+                leave_pane.sync_copy_path();
             }
         });
         item.add_controller(hover);

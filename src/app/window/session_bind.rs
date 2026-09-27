@@ -1056,6 +1056,23 @@ pub(crate) fn wire_window(
             ),
         );
         window.add_action(&edited_files);
+        let copy_worklist = gio::SimpleAction::new("copy-worklist-path", None);
+        copy_worklist.set_enabled(false);
+        copy_worklist.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| {
+                if reload.editor.edited_menu_is_open() {
+                    reload.editor.copy_worklist_path();
+                }
+            }
+        ));
+        window.add_action(&copy_worklist);
+        reload.editor.connect_worklist_open(clone!(
+            #[strong]
+            window,
+            move |open| sync_worklist_copy_accel(&window, open)
+        ));
         reload.editor.connect_worklist_github(clone!(
             #[strong]
             reload,
@@ -1232,11 +1249,19 @@ pub(crate) fn wire_window(
         move |_, key, _, mods| handle_sidebar_key(&window, &reload, key, mods)
     ));
     window.add_controller(changes_keys);
-    window.connect_notify_local(Some("focus-widget"), move |window, _| {
-        let in_tools = gtk::prelude::RootExt::focus(window)
-            .is_some_and(|widget| focus_is_tools_widget(&widget));
-        sync_sidebar_accels_for_tools_focus(window, in_tools);
-    });
+    window.connect_notify_local(
+        Some("focus-widget"),
+        clone!(
+            #[strong]
+            reload,
+            move |window, _| {
+                let in_tools = gtk::prelude::RootExt::focus(window)
+                    .is_some_and(|widget| focus_is_tools_widget(&widget));
+                sync_sidebar_accels_for_tools_focus(window, in_tools);
+                sync_worklist_copy_accel(window, reload.editor.edited_menu_is_open());
+            }
+        ),
+    );
     install_fullscreen_actions(window);
     wire_fullscreen_chrome(window, header, restore);
 

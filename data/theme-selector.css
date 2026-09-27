@@ -1082,6 +1082,14 @@ button.flat.file-edited-clear-pins {
   border-radius: 8px;
 }
 
+button.flat.file-edited-copy-path {
+  min-width: 28px;
+  min-height: 28px;
+  margin: 3px 2px 3px 4px;
+  padding: 0;
+  border-radius: 8px;
+}
+
 .worklist-menu {
   padding: 6px;
 }

@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.329"
+version: "0.1.330"
 status: current
 audience:
   - developers
@@ -133,7 +133,7 @@ F4 / Ctrl+] (or the HeaderBar tools button) opens a right overlay of VTE tabs (`
 | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 | Markdown Viewer / Split / Editor. The choice stays for every markdown file, including after Ctrl+= |
 | Ctrl+I | Toggle markdown heading Index (header button). Hidden in Editor. While **Versions** is open, the same chord opens or closes **Commit message** |
 | Ctrl+L | Toggle **Show line changes** on GitHub, History, and Versions previews. While the Tools terminal is focused, the terminal keeps Ctrl+L |
-| Ctrl+B | Open or close **Worklist** (no file selected and at least one uncommitted file, or two or more while a file is open, or any stored pin). Pinned files stay at the top in pin order, including after a commit. Other rows are newest worktree modification first; the same time keeps path order. While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list. **Delete** unpins the hovered or highlighted row |
+| Ctrl+B | Open or close **Worklist** (no file selected and at least one uncommitted file, or two or more while a file is open, or any stored pin). Pinned files stay at the top in pin order, including after a commit. Other rows are newest worktree modification first; the same time keeps path order. While **Versions** is open, the same chord opens or closes the commit list instead. Up and Down move the highlight and scroll the list with it. Enter opens that row. Escape closes the list. **Delete** unpins the hovered or highlighted row. While the list is open, **Copy path** sits to the left of **Clear all Pins**. Click it, or press **Ctrl+C**, to copy that row (`./<rel>`), or the open file when no row is highlighted. Closing the list gives **Ctrl+C** back to the Files tree and the editor. The Tools terminal keeps **Ctrl+C** |
 | Ctrl+Shift+. | On the **Files** tab, pin or unpin the open file. While **Worklist** is open, pin or unpin the hovered or highlighted row. The Tools terminal keeps the chord |
 | Alt+Left | Older version while **Versions** is open. Otherwise, markdown Preview Back (header Back, or mouse Back). The Back button shows in Preview and in Split, and does nothing in Editor |
 | Alt+Right | Newer version while **Versions** is open. Otherwise, markdown Preview Forward (header Forward, or mouse Forward). The Forward button shows in Preview and in Split, and does nothing in Editor. Opening a different file clears Forward |
@@ -158,6 +158,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.330 | Worklist **Copy path** sits left of **Clear all Pins**. **Ctrl+C** copies that path while the list is open (2026-09-26) |
 | 0.1.329 | Files rows keep a pin column and a change-dot column on the right. Empty columns stay the same width (2026-09-26) |
 | 0.1.328 | The focus ring stays on **Push** when **Repository Management** opens, including after a commit (2026-09-26) |
 | 0.1.327 | **Enter** runs **Push** after **Ctrl+Shift+G**, the **Repository Management** button, and **Ctrl+2** when that page opens on a clear worktree (2026-09-26) |
