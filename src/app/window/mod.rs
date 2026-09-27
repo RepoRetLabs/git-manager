@@ -808,6 +808,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         refresh_pending: Rc::new(Cell::new(false)),
     };
     wire_reload(&reload, &tools_new_tab);
+    reload.preview.bind_edit_in_files(&reload);
     glib::timeout_add_local(
         std::time::Duration::from_millis(20),
         clone!(

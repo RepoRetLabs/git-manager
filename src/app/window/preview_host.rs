@@ -450,6 +450,22 @@ impl PreviewPane {
         self.change_only_syncing.set(false);
     }
 
+    /// After-bar **Edit**. Same path as GitHub **Edit in Files**.
+    pub(crate) fn bind_edit_in_files(&self, reload: &HistoryReload) {
+        if self.edit_bound.get() {
+            return;
+        }
+        self.edit_bound.set(true);
+        let current_path = self.current_path.clone();
+        let reload = reload.clone();
+        self.open_button.connect_clicked(move |_| {
+            let Some(rel) = current_path.borrow().clone() else {
+                return;
+            };
+            super::files_changes::open_change_path_in_files(&reload, Path::new(&rel));
+        });
+    }
+
     pub(crate) fn bind_version_nav(&self, reload: &HistoryReload) {
         if self.version_bound.get() {
             return;
@@ -557,71 +573,6 @@ impl PreviewPane {
     }
 }
 
-/// Same icon button as After's linked tools. Clicks and the checked state
-/// follow `source`. Hidden while Versions owns the Before header.
-fn mirror_diff_toggle(icon: &str, tooltip: &str, class: &str) -> gtk::ToggleButton {
-    let image = gtk::Image::from_icon_name(icon);
-    image.set_pixel_size(16);
-    let button = gtk::ToggleButton::builder()
-        .child(&image)
-        .has_frame(false)
-        .tooltip_text(tooltip)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular", class])
-        .visible(false)
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
-    button
-}
-
-fn bind_linked_tool_mirror(
-    source: &gtk::ToggleButton,
-    mirror: &gtk::ToggleButton,
-    hidden_when: &impl glib::object::IsA<gtk::Widget>,
-    host: &impl glib::object::IsA<gtk::Widget>,
-) {
-    let lock = Rc::new(Cell::new(false));
-    let source_w = source.clone();
-    let mirror_w = mirror.clone();
-    let hidden_when = hidden_when.clone().upcast::<gtk::Widget>();
-    let hidden_paint = hidden_when.clone();
-    let host = host.clone().upcast::<gtk::Widget>();
-    let lock_paint = lock.clone();
-    let paint = Rc::new(move || {
-        let show = source_w.is_visible() && !hidden_paint.is_visible();
-        mirror_w.set_visible(show);
-        mirror_w.set_sensitive(show && source_w.is_sensitive());
-        if mirror_w.is_active() != source_w.is_active() {
-            lock_paint.set(true);
-            mirror_w.set_active(source_w.is_active());
-            lock_paint.set(false);
-        }
-        let mut any = false;
-        let mut child = host.first_child();
-        while let Some(widget) = child {
-            any |= widget.is_visible();
-            child = widget.next_sibling();
-        }
-        host.set_visible(any);
-    });
-    paint();
-    let paint_vis = paint.clone();
-    source.connect_notify_local(Some("visible"), move |_, _| paint_vis());
-    let paint_flag = paint.clone();
-    source.connect_notify_local(Some("sensitive"), move |_, _| paint_flag());
-    let paint_hide = paint.clone();
-    hidden_when.connect_notify_local(Some("visible"), move |_, _| paint_hide());
-    let paint_active = paint;
-    source.connect_toggled(move |_| paint_active());
-    let source = source.clone();
-    mirror.connect_toggled(move |button| {
-        if lock.get() {
-            return;
-        }
-        source.set_active(button.is_active());
-    });
-}
-
 fn version_step_button(icon: &str, tooltip: &str, accel: &str) -> gtk::Button {
     let image = gtk::Image::from_icon_name(icon);
     image.set_pixel_size(16);
@@ -711,19 +662,13 @@ pub(crate) fn build_preview_pane(
         .build();
     let current_path = Rc::new(RefCell::new(None::<String>));
     let open_button = gtk::Button::builder()
-        .label("Open")
+        .label("Edit")
         .valign(gtk::Align::Center)
         .sensitive(false)
-        .tooltip_text("Open this file in the default application")
+        .tooltip_text("Edit in Files")
         .css_classes(["file-versions-text"])
         .build();
-    open_button.connect_clicked(clone!(
-        #[strong]
-        opened_repo,
-        #[strong]
-        current_path,
-        move |button| open_worktree_file(button, &opened_repo, &current_path)
-    ));
+    open_button.update_property(&[gtk::accessible::Property::Label("Edit in Files".into())]);
     let hunk = build_hunk_nav();
     let version_menu = super::version_menu::VersionMenu::new();
     let version_prev = version_step_button("go-previous-symbolic", "Older version", "<Alt>Left");
@@ -933,27 +878,6 @@ pub(crate) fn build_preview_pane(
     preview_diff_tools.set_valign(gtk::Align::Center);
     preview_diff_tools.append(&change_only);
     preview_diff_tools.append(&hunk.toggle);
-    let before_tools = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    before_tools.add_css_class("linked");
-    before_tools.add_css_class("preview-diff-tools");
-    before_tools.set_valign(gtk::Align::Center);
-    let before_change = mirror_diff_toggle(
-        editor::line_change_only_check_icon(),
-        &crate::chrome::tooltip_with_shortcut(
-            editor::line_change_only_check_tooltip(),
-            "<Control>l",
-        ),
-        "file-versions-changes",
-    );
-    let before_hunk = mirror_diff_toggle(
-        super::hunk_nav::hunk_toggle_icon(),
-        super::hunk_nav::hunk_toggle_tooltip(),
-        "preview-hunk-toggle",
-    );
-    before_tools.append(&before_change);
-    before_tools.append(&before_hunk);
-    bind_linked_tool_mirror(&change_only, &before_change, &version_bar, &before_tools);
-    bind_linked_tool_mirror(&hunk.toggle, &before_hunk, &version_bar, &before_tools);
     let before_when = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
         .visible(false)
@@ -1007,7 +931,6 @@ pub(crate) fn build_preview_pane(
     header_heights.add_widget(&before_header);
     header_heights.add_widget(&after_header);
     before_header.insert_child_after(&before_when, Some(&before_title));
-    before_header.insert_child_after(&before_tools, Some(&version_bar));
     after_header.insert_child_after(&after_when, Some(&after_title));
     bind_preview_scroll(&before_scroll, &after_scroll);
     connect_preview_height_align(
@@ -1105,6 +1028,7 @@ pub(crate) fn build_preview_pane(
         version_restore,
         version_close,
         version_bound: Rc::new(Cell::new(false)),
+        edit_bound: Rc::new(Cell::new(false)),
         time_machine: Rc::new(Cell::new(false)),
         change_only,
         change_only_syncing: Rc::new(Cell::new(false)),
@@ -1249,53 +1173,6 @@ pub(crate) fn worktree_file_to_open(repo: &Path, rel: &str) -> Option<PathBuf> {
         return None;
     }
     Some(file)
-}
-
-pub(crate) fn open_worktree_file(
-    button: &gtk::Button,
-    opened_repo: &RefCell<Option<PathBuf>>,
-    current_path: &RefCell<Option<String>>,
-) {
-    let toast = |message: &str| {
-        if let Some(root) = button.root() {
-            if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
-                add_window_toast(&window, message);
-            }
-        }
-    };
-    let Some(repo) = opened_repo.borrow().clone() else {
-        toast("Open a repository first.");
-        return;
-    };
-    let Some(rel) = current_path.borrow().clone() else {
-        return;
-    };
-    let Some(path) = worktree_file_to_open(&repo, &rel) else {
-        toast("This file is not in the working tree.");
-        return;
-    };
-    let file = gio::File::for_path(&path);
-    let launcher = gtk::FileLauncher::new(Some(&file));
-    let parent = button
-        .root()
-        .and_then(|root| root.downcast::<gtk::Window>().ok());
-    launcher.launch(
-        parent.as_ref(),
-        None::<&gio::Cancellable>,
-        clone!(
-            #[weak]
-            button,
-            move |result| {
-                if let Err(err) = result {
-                    if let Some(root) = button.root() {
-                        if let Ok(window) = root.downcast::<adw::ApplicationWindow>() {
-                            add_window_toast(&window, &format!("Could not open file: {err}"));
-                        }
-                    }
-                }
-            }
-        ),
-    );
 }
 
 pub(crate) fn bind_preview_display(view: &PreviewDiffView, settings: Option<&gio::Settings>) {
