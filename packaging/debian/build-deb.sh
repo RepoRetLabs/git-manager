@@ -79,6 +79,16 @@ cp "$debian/copyright" "$docdir/copyright"
 gzip -9n -c "$debian/changelog" >"$docdir/changelog.gz"
 chmod -R u=rwX,go=rX "$docdir"
 
+# skrifa tricky-font names match lintian's freetype signature.
+override_src="$debian/${pkg_name}.lintian-overrides"
+if [ -f "$override_src" ]; then
+    overrides_dir="$staging/usr/share/lintian/overrides"
+    mkdir -p "$overrides_dir"
+    chmod 0755 "$staging/usr/share/lintian" "$overrides_dir"
+    cp "$override_src" "$overrides_dir/$pkg_name"
+    chmod 0644 "$overrides_dir/$pkg_name"
+fi
+
 installed_size=$(du -sk "$staging/usr" | cut -f1)
 
 mkdir -p "$staging/DEBIAN"

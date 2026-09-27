@@ -1,7 +1,7 @@
 ---
 title: "Debian packaging"
 description: How to build the vendor git-manager and git-manager-nautilus .debs; when Debian Policy applies.
-version: "1.2.2"
+version: "1.2.3"
 status: current
 audience:
   - developers
@@ -14,7 +14,7 @@ related:
   - ../../kit/RULES.md
   - ../../certification/README.md
   - ../../src/nautilus/README.md
-last_updated: "2026-09-18"
+last_updated: "2026-09-27"
 ---
 
 # Debian packaging
@@ -25,9 +25,22 @@ Vendor `.deb` for Debian 13. Files live here (`packaging/debian/`), **not** at r
 
 Daily tests stay uninstalled (`./src/build/run-dev.sh`). Debian Policy and FHS apply when producing an installable `.deb`. Host `lintian` is a packaging check on that recipe, not a product runtime Depends. Missing `lintian` prints a note and does not fail `build-deb.sh`. When `lintian` is present, the recipe prints its output and exits non-zero on errors (`E:`), not on warnings or info.
 
+`git-mgr` contains skrifa's tricky-font family names (`HuaTianSongTi?` and the rest of that list). Lintian reads that string as embedded FreeType. [git-manager.lintian-overrides](./git-manager.lintian-overrides) records the match. libfreetype stays the distro shared library pulled in by GTK. The 0.3.0 changelog trailer is Friday 18 Sep 2026. AppStream still warns `url-homepage-missing`: this tree has no published project URL (working application id; no git remote). The component id stays `io.github.gitmanager.GitManager`.
+
 Do not commit `.deb` files or the Meson/staging trees. `.gitignore` lists `*.deb`, `packaging/.build/`, and `packaging/staging/`.
 
 Do not call `gnome.post_install` in Meson; installed schema, desktop, and icon caches are dpkg triggers (glib via GTK, `hicolor-icon-theme` in Depends).
+
+## Files
+
+| File | Function |
+|------|----------|
+| [build-deb.sh](./build-deb.sh) | Meson release install, stage both packages, certify, and lintian |
+| [changelog](./changelog) | Native Debian changelog installed as `changelog.gz` |
+| [control](./control) | Binary control fields for `git-manager` |
+| [copyright](./copyright) | DEP-5 copyright installed for both packages |
+| [git-manager-nautilus.control](./git-manager-nautilus.control) | Binary control fields for the Architecture: all Files extension |
+| [git-manager.lintian-overrides](./git-manager.lintian-overrides) | Installed override for the skrifa FreeType name-list match |
 
 ## Build
 
@@ -37,7 +50,7 @@ From the repo root:
 ./packaging/debian/build-deb.sh
 ```
 
-The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright` and `changelog.gz` (native package), writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
+The script configures Meson `--prefix=/usr --buildtype=release` under `packaging/.build` (reuses the builddir when it already has `build.ninja`), compiles, installs into `packaging/staging`, strips `usr/bin/git-mgr` when present, gzips an uncompressed man page if Meson installed one, copies `copyright`, `changelog.gz` (native package), and `usr/share/lintian/overrides/git-manager`, writes `DEBIAN/control` (Installed-Size in disk KB) and `DEBIAN/md5sums`, then `dpkg-deb --root-owner-group --build`. `LIBGIT2_NO_VENDOR` stays set through [src/build/cargo.sh](../../src/build/cargo.sh). `src/build/certify.py --pre` runs before compile; `--post` inspects the stripped staged `git-mgr` after `dpkg-deb` (do not invent `last_certification.*` by hand).
 
 Writes `packaging/git-manager_0.3.0_amd64.deb` on amd64 and `packaging/git-manager-nautilus_0.3.0_all.deb` (gitignored). Inspect without installing:
 
@@ -55,6 +68,7 @@ Manual Files probe after `dpkg -i` of both packages: [src/nautilus/README.md](..
 
 | Version | Notes |
 |---------|--------|
+| 1.2.3 | Lintian override for the skrifa FreeType name list; 0.3.0 changelog weekday is Friday (2026-09-27) |
 | 1.2.2 | Deb filename 0.3.0 (2026-09-18) |
 | 1.2.0 | Optional `git-manager-nautilus` package (Architecture: all) |
 | 1.1.0 | Vendor `.deb` recipe notes |

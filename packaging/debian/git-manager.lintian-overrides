@@ -1,0 +1,4 @@
+# skrifa (hayro's font hinter) copies FreeType's tricky-font family names.
+# The list includes HuaTianSongTi?, lintian's embedded-library signature
+# for freetype. libfreetype is the distro shared library pulled in by GTK.
+git-manager: embedded-library freetype [usr/bin/git-mgr]

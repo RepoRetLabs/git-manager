@@ -70,6 +70,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Vendor `.deb` lintian accepts `git-mgr`. The `embedded-library freetype` match is skrifa's tricky-font name list (`HuaTianSongTi?`). The 0.3.0 Debian changelog trailer is Friday 18 Sep 2026.
 - The Before preview header uses the same window background as After. The text paper stays on the diff and no longer fills the header band.
 - **About** on the GitHub tab and in **GitHub repositories** is one text view inside the framed box. **Edit** makes that same text editable. **Save** returns it to fixed text. The two places use the same frame.
 - **About** accepts typing after **Edit**. The framed scroller stays non-focusable while the text is fixed, and **Edit** makes that scroller focusable before the text view takes the keyboard. A non-focusable scroller was blocking the text view.
