@@ -395,6 +395,57 @@ pub(crate) fn confirm_init_git(reload: &HistoryReload, grant: PathBuf, path: Pat
     );
 }
 
+pub(crate) const CREATE_REPOSITORY_BODY: &str = "The folder is created in the repository folder.";
+
+/// Name dialog, then the same Name / Email form as **Initiate Git**.
+pub(crate) fn prompt_library_create_repository(reload: &HistoryReload) {
+    let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Choose a repository folder first."));
+        return;
+    };
+    let entry = gtk::Entry::builder().activates_default(true).build();
+    let dialog = adw::AlertDialog::builder()
+        .heading("Create New")
+        .body(CREATE_REPOSITORY_BODY)
+        .build();
+    dialog.set_extra_child(Some(&entry));
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("create", "Create");
+    dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("create"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            entry,
+            move |_, response| {
+                if response != "create" {
+                    return;
+                }
+                let name = entry.text();
+                match library::create_repository_folder(&grant, name.as_str()) {
+                    Ok(path) => {
+                        fill_library(&reload);
+                        confirm_init_git(&reload, grant.clone(), path);
+                    }
+                    Err(err) => reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not create: {err}"))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(&reload.overlay));
+    glib::idle_add_local_once(move || {
+        let _ = entry.grab_focus();
+    });
+}
+
 pub(crate) const GIT_IDENTITY_INIT_BODY: &str = "Name and Email are required. They become Git user.name and user.email in this folder and are remembered for next time.";
 
 pub(crate) const GIT_IDENTITY_REPO_BODY: &str = "Name and Email are required. They become Git user.name and user.email in this repository and are remembered for next time.";

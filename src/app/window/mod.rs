@@ -114,6 +114,22 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         .hexpand(true)
         .css_classes(["heading"])
         .build();
+    let library_create_content = adw::ButtonContent::builder()
+        .icon_name("folder-new-symbolic")
+        .label("Create New")
+        .build();
+    let library_create_button = gtk::Button::builder()
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .css_classes([
+            "file-versions-text",
+            "library-github-catalog",
+            "library-create-repository",
+        ])
+        .build();
+    library_create_button.set_child(Some(&library_create_content));
+    library_create_button.set_tooltip_text(Some("Create New (Ctrl+Shift+N)"));
+    library_create_button.update_property(&[gtk::accessible::Property::Label("Create New")]);
     let library_github_content = adw::ButtonContent::builder()
         .icon_name("github-symbolic")
         .label("GitHub")
@@ -133,6 +149,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let library_heading_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     library_heading_row.set_hexpand(true);
     library_heading_row.append(&library_heading);
+    library_heading_row.append(&library_create_button);
     library_heading_row.append(&library_github_button);
     let library_choose = gtk::Button::builder()
         .label("Change Repo Folder")
@@ -641,6 +658,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_sign_in_busy: Rc::new(Cell::new(false)),
         github_sign_in_repair: Rc::new(Cell::new(false)),
         library_list: library_list.clone(),
+        library_create_button: library_create_button.clone(),
         library_github_button: library_github_button.clone(),
         library_folders: library_folders.clone(),
         library_folders_heading: library_folders_heading.clone(),

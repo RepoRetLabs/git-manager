@@ -262,6 +262,31 @@ pub(crate) fn picker_nav_restricting_mod(mods: gtk::gdk::ModifierType) -> bool {
     )
 }
 
+/// Ctrl+Shift+N while Open Repositories is open, or New folder on the Files tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CtrlShiftN {
+    CreateRepository,
+    NewFolder,
+}
+
+/// The open repository list wins, including on the Files tab.
+/// New folder runs only when that list is closed, the Files tab is showing,
+/// and a worktree is open.
+#[must_use]
+pub(crate) fn ctrl_shift_n_target(
+    picker_open: bool,
+    files_tab: bool,
+    repo_open: bool,
+) -> Option<CtrlShiftN> {
+    if picker_open {
+        Some(CtrlShiftN::CreateRepository)
+    } else if files_tab && repo_open {
+        Some(CtrlShiftN::NewFolder)
+    } else {
+        None
+    }
+}
+
 pub(crate) fn picker_key_action(
     key: gtk::gdk::Key,
     restricting_mod: bool,
@@ -645,13 +670,18 @@ pub(crate) fn click_closes_picker(
 pub(crate) fn collect_picker_nav_targets(reload: &HistoryReload) -> Vec<gtk::Widget> {
     let mut out = Vec::new();
     for section in library::picker_nav_sections(
-        reload.library_list.is_visible() || reload.library_github_button.is_visible(),
+        reload.library_list.is_visible()
+            || reload.library_create_button.is_visible()
+            || reload.library_github_button.is_visible(),
         reload.library_folders.is_visible(),
         reload.library_choose.is_visible(),
     ) {
         match section {
             library::PickerNavSection::Repositories => {
                 append_picker_list_nav_targets(&reload.library_list, &mut out);
+                if reload.library_create_button.is_visible() {
+                    out.push(reload.library_create_button.clone().upcast());
+                }
                 if reload.library_github_button.is_visible() {
                     out.push(reload.library_github_button.clone().upcast());
                 }

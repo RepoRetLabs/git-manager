@@ -10,10 +10,11 @@ pub(crate) mod recents;
 use std::cmp::Ordering;
 use std::fmt;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::git::{self, ResolveError};
+use crate::worktree::mgr;
 
 /// Maximum worktree rows returned by [`list_worktrees_under`].
 pub const LIBRARY_ROW_CAP: usize = 200;
@@ -40,6 +41,12 @@ impl LibraryError {
     fn dest_exists() -> Self {
         Self {
             message: "destination already exists".into(),
+        }
+    }
+
+    fn invalid_name() -> Self {
+        Self {
+            message: "invalid folder name".into(),
         }
     }
 }
@@ -361,6 +368,47 @@ pub fn resolve_clone_destination(grant: &Path, name: &str) -> Result<PathBuf, Li
         return Err(LibraryError::outside_grant());
     }
     Ok(dest)
+}
+
+/// One new folder directly under the projects grant.
+///
+/// Trims `name`. Refuses an empty name, `.`, `..`, `.git`, `.git-mgr`,
+/// separators, control characters, a path that is not a single child of the
+/// canonical grant, and a destination that already exists.
+pub fn create_repository_folder(grant: &Path, name: &str) -> Result<PathBuf, LibraryError> {
+    let name = name.trim();
+    if !repository_folder_name_ok(name) {
+        return Err(LibraryError::invalid_name());
+    }
+    let grant = fs::canonicalize(grant).map_err(|_| LibraryError::outside_grant())?;
+    let dest = grant.join(name);
+    if dest.parent() != Some(grant.as_path()) {
+        return Err(LibraryError::outside_grant());
+    }
+    if dest.symlink_metadata().is_ok() {
+        return Err(LibraryError::dest_exists());
+    }
+    fs::create_dir(&dest).map_err(|err| LibraryError {
+        message: err.to_string(),
+    })?;
+    Ok(dest)
+}
+
+/// Single folder component safe to create under the projects grant.
+#[must_use]
+pub fn repository_folder_name_ok(name: &str) -> bool {
+    if name.is_empty() || name == "." || name == ".." || name == ".git" || name == mgr::GIT_MGR_DIR
+    {
+        return false;
+    }
+    if name
+        .chars()
+        .any(|c| c.is_control() || c == '/' || c == '\\')
+    {
+        return false;
+    }
+    let mut components = Path::new(name).components();
+    matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none()
 }
 
 /// Local library badge. Never fetch.
@@ -993,6 +1041,34 @@ mod tests {
         init_repo(&grant.join("repo"));
         let err = resolve_clone_destination(&grant, "repo").expect_err("repo");
         assert!(err.to_string().contains("already"));
+        let _ = std::fs::remove_dir_all(&grant);
+    }
+
+    #[test]
+    fn create_repository_folder_then_init_stays_under_grant() {
+        let grant = unique_dir();
+        std::fs::create_dir_all(&grant).expect("grant");
+        let dest = create_repository_folder(&grant, " My Repo ").expect("create");
+        let grant = grant.canonicalize().expect("canon");
+        assert_eq!(dest.parent(), Some(grant.as_path()));
+        assert!(dest.is_dir());
+        assert!(repository_folder_name_ok("笔记"));
+        assert!(!repository_folder_name_ok(""));
+        assert!(!repository_folder_name_ok("."));
+        assert!(!repository_folder_name_ok(".."));
+        assert!(!repository_folder_name_ok(".git"));
+        assert!(!repository_folder_name_ok(".git-mgr"));
+        assert!(!repository_folder_name_ok("a/b"));
+        assert!(!repository_folder_name_ok("../escape"));
+        assert!(!repository_folder_name_ok("a\nb"));
+        assert!(create_repository_folder(&grant, "../escape").is_err());
+        assert!(create_repository_folder(&grant, ".git").is_err());
+        assert!(create_repository_folder(&grant, ".git-mgr").is_err());
+        assert!(create_repository_folder(&grant, " ").is_err());
+        let again = create_repository_folder(&grant, "My Repo").expect_err("exists");
+        assert!(again.to_string().contains("exists"));
+        let opened = init_from_library(&grant, &dest, "Ada", "ada@example.test").expect("init");
+        assert!(is_worktree_dir(&opened));
         let _ = std::fs::remove_dir_all(&grant);
     }
 }

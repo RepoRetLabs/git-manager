@@ -1546,16 +1546,19 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     let nav = WINDOW
         .find("library::PickerNavSection::Repositories =>")
         .expect("Repositories nav");
-    let nav_body = &WINDOW[nav..nav + 420];
+    let nav_body = &WINDOW[nav..nav + 720];
     let repos = nav_body
         .find("append_picker_list_nav_targets(&reload.library_list")
         .expect("repos first");
+    let create = nav_body
+        .find("library_create_button")
+        .expect("create after repos");
     let github = nav_body
         .find("library_github_button")
-        .expect("github after repos");
+        .expect("github after create");
     assert!(
-        repos < github,
-        "Ctrl+O keyboard cursor must start on the first repository, not the GitHub button: {nav_body}"
+        repos < create && create < github,
+        "Ctrl+O keyboard cursor must start on the first repository, then Create New, then GitHub: {nav_body}"
     );
     assert!(WINDOW.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
     assert!(WINDOW.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
@@ -1865,6 +1868,76 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(mark_sync_body.contains("tools-done-glow"));
     assert!(mark_sync_body.contains("3s"));
     assert!(!mark_sync_body.contains("1.5s"));
+}
+
+#[test]
+fn ctrl_shift_n_create_new_only_while_repository_list_is_open() {
+    assert_eq!(
+        ctrl_shift_n_target(true, true, true),
+        Some(CtrlShiftN::CreateRepository)
+    );
+    assert_eq!(
+        ctrl_shift_n_target(true, false, false),
+        Some(CtrlShiftN::CreateRepository)
+    );
+    assert_eq!(
+        ctrl_shift_n_target(false, true, true),
+        Some(CtrlShiftN::NewFolder)
+    );
+    assert_eq!(ctrl_shift_n_target(false, false, true), None);
+    assert_eq!(ctrl_shift_n_target(false, true, false), None);
+    const WINDOW: &str = crate::window::WINDOW_ORACLE;
+    assert!(WINDOW.contains("label(\"Create New\")"));
+    assert!(WINDOW.contains("icon_name(\"folder-new-symbolic\")"));
+    assert!(WINDOW.contains("\"library-create-repository\""));
+    assert!(WINDOW.contains("Create New (Ctrl+Shift+N)"));
+    assert!(WINDOW.contains("library_heading_row.append(&library_create_button)"));
+    assert!(WINDOW.contains("library_heading_row.append(&library_github_button)"));
+    let heading = WINDOW
+        .find("library_heading_row.append(&library_heading)")
+        .expect("heading");
+    let create = WINDOW
+        .find("library_heading_row.append(&library_create_button)")
+        .expect("create button");
+    let github = WINDOW
+        .find("library_heading_row.append(&library_github_button)")
+        .expect("github button");
+    assert!(
+        heading < create && create < github,
+        "Create New sits to the left of GitHub"
+    );
+    assert!(WINDOW.contains("fn prompt_library_create_repository"));
+    assert!(WINDOW.contains("CREATE_REPOSITORY_BODY"));
+    assert!(WINDOW.contains("The folder is created in the repository folder."));
+    assert!(WINDOW.contains("Choose a repository folder first."));
+    let prompt = WINDOW
+        .find("pub(crate) fn prompt_library_create_repository")
+        .expect("prompt");
+    let prompt_end = WINDOW[prompt..]
+        .find("pub(crate) const GIT_IDENTITY_INIT_BODY")
+        .expect("identity const after prompt");
+    let prompt_body = &WINDOW[prompt..prompt + prompt_end];
+    assert!(prompt_body.contains("library::create_repository_folder"));
+    assert!(prompt_body.contains("confirm_init_git"));
+    assert!(prompt_body.contains("grab_focus"));
+    let chord = WINDOW.find("fn ctrl_shift_n_target").expect("chord");
+    let activate = WINDOW[chord..]
+        .find("tree_new_folder.connect_activate")
+        .expect("new folder action");
+    let action = &WINDOW[chord + activate..chord + activate + 900];
+    assert!(action.contains("tree_files_active"));
+    assert!(action.contains("ctrl_shift_n_target"));
+    assert!(action.contains("CtrlShiftN::CreateRepository"));
+    assert!(action.contains("prompt_library_create_repository"));
+    assert!(action.contains("CtrlShiftN::NewFolder"));
+    assert!(action.contains("prompt_tree_create"));
+    const CHROME: &str = include_str!("../chrome.rs");
+    let general_start = CHROME.find("title(\"General\")").expect("general");
+    let general = &CHROME[general_start..CHROME.find("title(\"GitHub\")").unwrap_or(CHROME.len())];
+    assert!(general.contains("Create New"));
+    assert!(general.contains("<Ctrl><Shift>n"));
+    let files = CHROME.find("title(\"Files\")").expect("files");
+    assert!(CHROME[files..].contains("New folder"));
 }
 
 #[test]

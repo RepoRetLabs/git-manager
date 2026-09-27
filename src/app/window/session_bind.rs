@@ -225,6 +225,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_| pick_projects_folder_home(&reload)
     ));
+    reload.library_create_button.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| prompt_library_create_repository(&reload)
+    ));
     update_path_button(reload);
     reload.path_hint.connect_map(clone!(
         #[strong]
@@ -1152,10 +1157,15 @@ pub(crate) fn wire_window(
             #[strong]
             reload,
             move |_, _| {
-                if reload.opened_repo.borrow().is_none() {
-                    return;
+                let files_tab = tree_files_active(&reload);
+                let repo_open = reload.opened_repo.borrow().is_some();
+                match ctrl_shift_n_target(reload.picker_open.get(), files_tab, repo_open) {
+                    Some(CtrlShiftN::CreateRepository) => {
+                        prompt_library_create_repository(&reload);
+                    }
+                    Some(CtrlShiftN::NewFolder) => prompt_tree_create(&reload, true),
+                    None => {}
                 }
-                prompt_tree_create(&reload, true);
             }
         ));
         window.add_action(&tree_new_folder);

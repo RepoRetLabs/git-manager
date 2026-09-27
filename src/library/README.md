@@ -1,7 +1,7 @@
 ---
 title: "src/library/"
 description: Catalog of the projects-folder worktree list, recents, Ctrl+O needs-work status icons, picker keyboard sections, and .git-mgr library row cache. Open when changing library listing; not a sandbox.
-version: "1.0.7"
+version: "1.0.8"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../SECURITY.md
   - ../app/window/README.md
-last_updated: "2026-09-20"
+last_updated: "2026-09-27"
 ---
 
 # src/library/
@@ -24,7 +24,7 @@ Projects-folder listing (`stat` of `.git` only) and recents. Path grant, not a s
 
 | File | Function |
 |------|----------|
-| `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open; `NeedsWorkHint` icon/color for Ctrl+O (row map, not hidden suffix); picker nav sections Repositories / Folders / Change Repo Folder |
+| `mod.rs` | First-level worktrees under the projects grant; prefix jail on library-origin open; `create_repository_folder` makes one child of that grant for **Create New** (refuses `.`, `..`, `.git`, `.git-mgr`, separators, and an existing path); `NeedsWorkHint` icon/color for Ctrl+O (row map, not hidden suffix); picker nav sections Repositories / Folders / Change Repo Folder |
 | `cache.rs` | Ctrl+O row snapshot `{workdir}/.git-mgr/library.json` (local status, github.com slug, HEAD time, unpublished ahead, upstream behind, optional GitHub `pushed_at`); `library_github_needs_sync` (ahead or behind, not `pushed_at`); never tokens; never sockets |
 | `recents.rs` | Recent repository **paths** in GSettings (not contents or tokens) |
 

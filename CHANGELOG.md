@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Create New** on the Open Repository list (right of **Repositories**, left of **GitHub** when that button is shown). Same framed 34px style as **GitHub**. It asks for a folder name, creates that folder in the projects folder, then opens **Initiate Git**. **Ctrl+Shift+N** does this while the list is open. On the Files tab, with the list closed, **Ctrl+Shift+N** still creates a folder.
 - Files watches the worktree. A save from another program reloads the open file when the editor has no unsaved typing, reloads an open image or PDF, and refreshes the Files list. Unsaved typing stays, with the existing disk-change notice. `.git`, `.git-mgr`, `target`, and `node_modules` are not watched.
 - After-bar **Edit** opens that file on the Files tab, the same way as **Edit in Files**. Show line changes and hunk staging stay on After. Versions Older and Newer use After’s linked circular style on Before.
 - Reopening a file restores Undo in the same groups as the open editor. Typing `hello world` is two steps after a restart, not one step per letter.
@@ -34,6 +35,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Ctrl+Shift+N** creates a folder only on the Files tab. While Open Repository is open, including on the Files tab, that key runs **Create New**.
 - **Undo** and **Redo** hide while **Worklist** is open, so they do not sit on that bar beside **Copy path** and **Clear all Pins**. They return when the list closes.
 - The Files pin and change-dot sit together at the right edge of the row.
 - Worklist **Copy path** shows **Copied** after a click or **Ctrl+C**, then returns to the copy icon.

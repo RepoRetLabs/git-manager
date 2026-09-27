@@ -151,6 +151,7 @@ pub(crate) struct HistoryReload {
     /// GitHub rejected the saved session. GitHub Center shows **Fix sign-in error**.
     pub(crate) github_sign_in_repair: Rc<Cell<bool>>,
     pub(crate) library_list: gtk::ListBox,
+    pub(crate) library_create_button: gtk::Button,
     pub(crate) library_github_button: gtk::Button,
     pub(crate) library_folders: gtk::ListBox,
     pub(crate) library_folders_heading: gtk::Label,
