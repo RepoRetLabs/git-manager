@@ -2000,6 +2000,18 @@ fn github_sync_account_primary_t11_t14() {
         account_body.contains("arm_account_push_default(reload, true)"),
         "Ctrl+Shift+G makes Push the Enter button"
     );
+    let account_keys = WINDOW
+        .find("pub(crate) fn handle_changes_sidebar_key")
+        .expect("changes keys");
+    let account_keys_body = &WINDOW[account_keys..account_keys + 2200];
+    assert!(
+        account_keys_body.contains("SidebarKey::Activate"),
+        "Enter while Repository Management is open"
+    );
+    assert!(
+        account_keys_body.contains("button.emit_clicked()"),
+        "Enter runs Push: {account_keys_body}"
+    );
     let commit = WATCH.find("Created a local commit.").expect("commit toast");
     let commit_body = &WATCH[commit..commit + 400];
     assert!(
@@ -2041,6 +2053,10 @@ fn github_sync_account_primary_t11_t14() {
         .expect("account after tab");
     let tab_body = &TREE[tab..tab + tab_end];
     assert!(tab_body.contains("set_github_account_open(reload, false)"));
+    assert!(
+        tab_body.contains("arm_account_push_default(reload, true)"),
+        "Ctrl+2 on a clear page focuses Push for Enter"
+    );
     assert!(
         !tab_body.contains("catalog_update_need_for_path"),
         "Ctrl+2 must not ls-remote: {tab_body}"

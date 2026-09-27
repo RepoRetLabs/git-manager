@@ -637,6 +637,13 @@ pub(crate) fn handle_changes_sidebar_key(
         return handle_history_sidebar_key(reload, action);
     }
     if github_account_view_open(reload) {
+        if action == SidebarKey::Activate {
+            let button = &reload.github_home.publish_push;
+            if button.is_visible() && button.is_sensitive() {
+                button.emit_clicked();
+            }
+            return glib::Propagation::Stop;
+        }
         if action == SidebarKey::Escape && !github_clean_account_holds(reload) {
             set_github_account_open(reload, false);
         }

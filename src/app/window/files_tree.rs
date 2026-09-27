@@ -1049,6 +1049,9 @@ fn apply_github_tab(reload: &HistoryReload) {
     show_repo_tab_apply(reload, workdir::RepoTab::Commits, true);
     if github_clean_account_holds(reload) {
         sync_github_clean_chrome(reload, true);
+        if github_account_view_open(reload) {
+            arm_account_push_default(reload, true);
+        }
     } else {
         set_github_account_open(reload, false);
     }
