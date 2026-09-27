@@ -1254,6 +1254,10 @@ pub(crate) fn fill_tree_rows(reload: &HistoryReload, rows: Vec<workdir::VisibleR
 
 /// Nautilus list-view small (`NAUTILUS_LIST_ICON_SIZE_SMALL`).
 const TREE_ICON_PX: i32 = 16;
+/// Pin glyph, about 25% under the 16px row icons. The slot stays 16px.
+const TREE_PIN_PX: i32 = 12;
+/// Change-dot glyph. Same size as the GitHub-tab pending dot. The slot stays 16px.
+const TREE_CHANGE_DOT_PX: i32 = 8;
 const TREE_ROW_Y_PAD: i32 = 3;
 
 /// Collapsed: `folder-visiting-symbolic`; expanded: `folder-open-symbolic`.
@@ -1298,7 +1302,8 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     chrome.set_can_target(false);
 
     let pin_slot = tree_chrome_slot();
-    let pin = tree_sized_icon(gtk::Image::from_icon_name("view-pin-symbolic"));
+    let pin = gtk::Image::from_icon_name("view-pin-symbolic");
+    pin.set_pixel_size(TREE_PIN_PX);
     pin.add_css_class("files-row-pin");
     pin.set_halign(gtk::Align::Center);
     pin.set_valign(gtk::Align::Center);
@@ -1310,7 +1315,8 @@ fn tree_row_chrome(is_dir: bool, status_paths: &[&str], rel: &str, pinned: bool)
     pin_slot.append(&pin);
 
     let dot_slot = tree_chrome_slot();
-    let dot = tree_sized_icon(gtk::Image::from_icon_name("media-record-symbolic"));
+    let dot = gtk::Image::from_icon_name("media-record-symbolic");
+    dot.set_pixel_size(TREE_CHANGE_DOT_PX);
     dot.add_css_class("changes-pending-dot");
     dot.add_css_class("files-row-change-dot");
     dot.set_halign(gtk::Align::Center);

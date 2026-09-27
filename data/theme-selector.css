@@ -791,8 +791,12 @@ list.repo-tree .commit-file-name.files-uncommitted {
   color: @warning_color;
 }
 /* Pin then change-dot. Slots are 16px in the row builder so these glyphs do not move the name. */
-list.repo-tree > row.commit-file image.files-row-pin,
+list.repo-tree > row.commit-file image.files-row-pin {
+  -gtk-icon-size: 12px;
+  color: @accent_color;
+}
 list.repo-tree > row.commit-file image.files-row-change-dot {
+  -gtk-icon-size: 8px;
   color: @accent_color;
 }
 list.repo-tree > row.commit-file.selected image.files-row-pin,
@@ -1086,8 +1090,31 @@ button.flat.file-edited-copy-path {
   min-width: 28px;
   min-height: 28px;
   margin: 3px 2px 3px 4px;
-  padding: 0;
+  padding: 0 6px;
   border-radius: 8px;
+}
+
+.file-edited-copied-label {
+  color: @success_color;
+  font-size: 0.75em;
+  line-height: 1;
+}
+
+button.flat.file-edited-copy-path.copied {
+  color: @success_color;
+  animation: file-edited-copied 0.4s ease;
+}
+
+@keyframes file-edited-copied {
+  0% {
+    opacity: 0.45;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
 }
 
 .worklist-menu {

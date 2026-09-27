@@ -30,6 +30,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Worklist **Copy path** shows **Copied** after a click or **Ctrl+C**, then returns to the copy icon.
+- Files tree pins are a little smaller. The change-dot matches the GitHub tab dot. The two columns stay in the same place.
 - The top of the GitHub tab reads **Repository Management** and opens the account page (**Ctrl+Shift+G**), signed in or not.
 - **Repository Management** shows a dropdown arrow. When the account page is open and there are files to commit, that control closes the page. With nothing to commit, the page stays open.
 - A toast that says the GitHub session is invalid can be clicked. That opens **GitHub Center** with **Fix sign-in error** at the top right. That button asks you to sign out and sign in again, then opens the sign-in dialog at the same size.

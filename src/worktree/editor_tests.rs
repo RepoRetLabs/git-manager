@@ -906,6 +906,11 @@ fn files_row_chrome_shows_pin_then_dot_without_moving_columns() {
     assert!(chrome_body.contains("files-row-pin"));
     assert!(chrome_body.contains("files-row-change-dot"));
     assert!(chrome_body.contains("tree_chrome_slot()"));
+    assert!(chrome_body.contains("set_pixel_size(TREE_PIN_PX)"));
+    assert!(chrome_body.contains("set_pixel_size(TREE_CHANGE_DOT_PX)"));
+    assert!(WINDOW.contains("const TREE_PIN_PX: i32 = 12;"));
+    assert!(WINDOW.contains("const TREE_CHANGE_DOT_PX: i32 = 8;"));
+    assert!(WINDOW.contains("changes_pending.set_pixel_size(8)"));
     let append = WINDOW.find("fn append_tree_row").expect("append");
     let append_end = WINDOW[append..]
         .find("fn highlight_tree_place")
@@ -1263,6 +1268,12 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     assert!(EDITOR.contains("edit-copy-symbolic"));
     assert!(EDITOR.contains("file-edited-copy-path"));
     assert!(EDITOR.contains("fn copy_worklist_path"));
+    assert!(EDITOR.contains("fn flash_copy_path"));
+    assert!(EDITOR.contains("\"Copied\""));
+    assert!(EDITOR.contains("set_visible_child_name(\"copied\")"));
+    assert!(EDITOR.contains("StackTransitionType::Crossfade"));
+    assert!(CSS.contains("file-edited-copied-label"));
+    assert!(CSS.contains("@keyframes file-edited-copied"));
     assert!(EDITOR.contains("worklist_copy_text"));
     assert!(CSS.contains("button.flat.file-edited-copy-path"));
     assert!(BIND.contains("copy-worklist-path"));

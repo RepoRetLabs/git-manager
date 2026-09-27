@@ -137,6 +137,8 @@ pub(crate) struct EditorPane {
     edited_bar_rest: Rc<Cell<i32>>,
     clear_pins: gtk::Button,
     copy_path: gtk::Button,
+    copy_path_stack: gtk::Stack,
+    copy_path_flash: Rc<RefCell<Option<glib::SourceId>>>,
     header_pin: gtk::Button,
     pin_popover: gtk::Popover,
     pin_menu_btn: gtk::Button,
@@ -359,22 +361,31 @@ impl EditorPane {
             .css_classes(["flat", "file-edited-clear-pins"])
             .tooltip_text("Remove every pin from this repository")
             .build();
-        let copy_path = gtk::Button::from_icon_name("edit-copy-symbolic");
-        copy_path.set_has_frame(false);
-        copy_path.set_valign(gtk::Align::Center);
-        copy_path.set_halign(gtk::Align::Center);
-        copy_path.set_visible(false);
-        copy_path.set_sensitive(false);
-        copy_path.set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
-            "Copy path",
-            "<Control>c",
-        )));
-        copy_path.add_css_class("flat");
-        copy_path.add_css_class("file-edited-copy-path");
+        let copy_icon = gtk::Image::from_icon_name("edit-copy-symbolic");
+        copy_icon.set_pixel_size(16);
+        let copy_done = gtk::Label::builder()
+            .label("Copied")
+            .css_classes(["file-edited-copied-label"])
+            .build();
+        let copy_path_stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(200)
+            .build();
+        copy_path_stack.add_named(&copy_icon, Some("copy"));
+        copy_path_stack.add_named(&copy_done, Some("copied"));
+        copy_path_stack.set_visible_child_name("copy");
+        let copy_path = gtk::Button::builder()
+            .child(&copy_path_stack)
+            .has_frame(false)
+            .valign(gtk::Align::Center)
+            .halign(gtk::Align::Center)
+            .visible(false)
+            .sensitive(false)
+            .tooltip_text(chrome::tooltip_with_shortcut("Copy path", "<Control>c"))
+            .css_classes(["flat", "file-edited-copy-path"])
+            .build();
         copy_path.update_property(&[gtk::accessible::Property::Label("Copy path")]);
-        if let Some(image) = copy_path.child().and_downcast::<gtk::Image>() {
-            image.set_pixel_size(16);
-        }
+        let copy_path_flash = Rc::new(RefCell::new(None));
         let header_pin = gtk::Button::from_icon_name("view-pin-symbolic");
         header_pin.set_has_frame(false);
         header_pin.set_valign(gtk::Align::Center);
@@ -1024,6 +1035,8 @@ impl EditorPane {
             edited_bar_rest: Rc::new(Cell::new(0)),
             clear_pins,
             copy_path,
+            copy_path_stack,
+            copy_path_flash,
             header_pin,
             pin_popover,
             pin_menu_btn,
@@ -1138,6 +1151,12 @@ impl EditorPane {
             pane,
             move |_| pane.copy_worklist_path()
         ));
+        let copy_flash = pane.copy_path_flash.clone();
+        pane.copy_path.connect_destroy(move |_| {
+            if let Some(id) = copy_flash.borrow_mut().take() {
+                id.remove();
+            }
+        });
         pane.header_pin.connect_clicked(clone!(
             #[strong]
             pane,
@@ -3042,6 +3061,37 @@ impl EditorPane {
         if let Some(display) = gtk::gdk::Display::default() {
             display.clipboard().set_text(&text);
         }
+        self.flash_copy_path();
+    }
+
+    /// Crossfade the copy icon to **Copied**, then restore it.
+    fn flash_copy_path(&self) {
+        self.copy_path_stack.set_visible_child_name("copied");
+        self.copy_path.add_css_class("copied");
+        self.copy_path.set_tooltip_text(Some("Copied"));
+        self.copy_path
+            .update_property(&[gtk::accessible::Property::Label("Copied")]);
+        if let Some(id) = self.copy_path_flash.borrow_mut().take() {
+            id.remove();
+        }
+        let pane = self.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(1600), move || {
+            pane.copy_path_flash.borrow_mut().take();
+            pane.restore_copy_path_icon();
+        });
+        *self.copy_path_flash.borrow_mut() = Some(id);
+    }
+
+    fn restore_copy_path_icon(&self) {
+        self.copy_path_stack.set_visible_child_name("copy");
+        self.copy_path.remove_css_class("copied");
+        self.copy_path
+            .set_tooltip_text(Some(&chrome::tooltip_with_shortcut(
+                "Copy path",
+                "<Control>c",
+            )));
+        self.copy_path
+            .update_property(&[gtk::accessible::Property::Label("Copy path")]);
     }
 
     fn notify_worklist_open(&self, open: bool) {
