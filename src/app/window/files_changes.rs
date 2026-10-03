@@ -58,6 +58,37 @@ fn github_account_button() -> (gtk::Button, gtk::Image) {
     (button, arrow)
 }
 
+/// Refresh icon beside **Repository Management**. Shown only while that page is open.
+#[must_use]
+pub(crate) fn github_account_refresh_visible(open: bool) -> bool {
+    open
+}
+
+/// Ahead, behind, and catalog need from one stored `ls-remote` result.
+///
+/// GitHub Center and Repository Management both use this so the Pull / Push
+/// label and the pull count stay the same.
+#[must_use]
+pub(crate) fn github_sync_graph(
+    facts: Option<git::CatalogSyncFacts>,
+    local_ahead: usize,
+    local_behind: usize,
+) -> (usize, usize, Option<git::CatalogUpdateNeed>) {
+    let Some(facts) = facts else {
+        return (local_ahead, local_behind, None);
+    };
+    if facts.counts_known {
+        let need = if facts.behind > 0 {
+            Some(git::CatalogUpdateNeed::Pull)
+        } else {
+            Some(git::CatalogUpdateNeed::Current)
+        };
+        (local_ahead, facts.behind, need)
+    } else {
+        (local_ahead, local_behind, Some(facts.need))
+    }
+}
+
 /// Disclosure arrow. Down while the account page is closed; up while it is open.
 #[must_use]
 pub(crate) fn github_account_arrow_icon(open: bool) -> &'static str {
@@ -606,7 +637,18 @@ pub(crate) fn build_changes_pane(
     publish_bar.set_hexpand(true);
     publish_bar.set_valign(gtk::Align::Center);
     publish_bar.set_visible(false);
+    let github_account_refresh = gtk::Button::builder()
+        .icon_name(github::GITHUB_CATALOG_REFRESH_ICON)
+        .has_frame(false)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .tooltip_text("Refresh")
+        .css_classes(["flat", "change-github-account-refresh"])
+        .visible(false)
+        .build();
+    github_account_refresh.update_property(&[gtk::accessible::Property::Label("Refresh")]);
     publish_bar.append(&github_account);
+    publish_bar.append(&github_account_refresh);
     // Cover only the file lists. Undo last commit and Stashed stay below it.
     let github_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     github_body.set_vexpand(true);
@@ -696,6 +738,7 @@ pub(crate) fn build_changes_pane(
         publish_bar,
         github_account,
         github_account_arrow,
+        github_account_refresh,
         github_account_open: Rc::new(Cell::new(false)),
         github_account_bound: Rc::new(Cell::new(false)),
         undo_bound: Rc::new(Cell::new(false)),
@@ -1519,6 +1562,14 @@ fn paint_github_account_cover(reload: &HistoryReload, animate: bool) {
         .github_cover_stack
         .set_visible_child_name(github_account_cover_child(github_account_view_open(reload)));
     paint_github_account_arrow(reload);
+    paint_github_account_refresh(reload);
+}
+
+fn paint_github_account_refresh(reload: &HistoryReload) {
+    let open = github_account_view_open(reload);
+    let button = &reload.changes.github_account_refresh;
+    button.set_visible(github_account_refresh_visible(open));
+    button.set_sensitive(!reload.github_home.sync_check_inflight.get());
 }
 
 #[must_use]
@@ -1618,12 +1669,25 @@ pub(crate) fn github_sync_catalog_need_for_open(
 ) -> Option<git::CatalogUpdateNeed> {
     let open = reload.opened_repo.borrow();
     let path = open.as_ref()?;
-    reload
-        .github_home
-        .sync_catalog_need
-        .borrow()
-        .as_ref()
-        .and_then(|(stored, need)| (stored == path).then_some(*need))
+    let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let facts = reload.github_catalog_sync_facts.borrow().get(path).copied();
+    github_sync_graph(facts, local_ahead, local_behind).2
+}
+
+/// Record a finished pull so both Pull / Push buttons leave the pull count.
+pub(crate) fn note_github_sync_settled(reload: &HistoryReload, path: &Path) {
+    reload.github_catalog_sync_facts.borrow_mut().insert(
+        path.to_path_buf(),
+        git::CatalogSyncFacts {
+            need: git::CatalogUpdateNeed::Current,
+            ahead: 0,
+            behind: 0,
+            counts_known: true,
+        },
+    );
+    *reload.github_home.sync_catalog_need.borrow_mut() =
+        Some((path.to_path_buf(), git::CatalogUpdateNeed::Current));
+    *reload.github_home.sync_checked_path.borrow_mut() = Some(path.to_path_buf());
 }
 
 #[must_use]
@@ -1656,10 +1720,15 @@ pub(crate) fn github_account_sync_facts(
         head_born,
     )
     .need;
-    let (ahead, behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
+    let (local_ahead, local_behind) = git::unpublished_ahead_behind(&path).unwrap_or((0, 0));
+    let facts = reload
+        .github_catalog_sync_facts
+        .borrow()
+        .get(&path)
+        .copied();
+    let (ahead, behind, catalog_need) = github_sync_graph(facts, local_ahead, local_behind);
     let has_conflicts = status.is_some_and(git::WorktreeStatus::has_conflicts);
     let dirty = status.is_some_and(|status| !status.is_clean());
-    let catalog_need = github_sync_catalog_need_for_open(reload);
     let need = github::github_sync_plan(publish, has_conflicts, dirty, ahead, behind, catalog_need);
     (publish, need, ahead, behind)
 }
@@ -1690,6 +1759,7 @@ pub(crate) fn sync_github_publish_bar(
     let repo_open = reload.opened_repo.borrow().is_some();
     let show_bar = github_account_bar_visible(repo_open);
     reload.changes.publish_bar.set_visible(show_bar);
+    paint_github_account_refresh(reload);
     paint_cover_sign_in(reload, show_bar && !signed_in);
     if !show_bar {
         if github_account_view_open(reload) {
@@ -4446,6 +4516,22 @@ mod discard_copy_tests {
         );
         assert_eq!(github_account_arrow_icon(false), "pan-down-symbolic");
         assert_eq!(github_account_arrow_icon(true), "pan-up-symbolic");
+        assert!(!github_account_refresh_visible(false));
+        assert!(github_account_refresh_visible(true));
+        assert_eq!(github_sync_graph(None, 2, 0), (2, 0, None));
+        assert_eq!(
+            github_sync_graph(
+                Some(git::CatalogSyncFacts {
+                    need: git::CatalogUpdateNeed::Fetch,
+                    ahead: 0,
+                    behind: 4,
+                    counts_known: true,
+                }),
+                1,
+                0,
+            ),
+            (1, 4, Some(git::CatalogUpdateNeed::Pull))
+        );
         assert!(!github_account_retracts(false, true));
         assert!(github_account_retracts(true, true));
         assert!(!github_account_retracts(true, false));

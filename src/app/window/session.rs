@@ -563,6 +563,8 @@ pub(crate) struct ChangesPane {
     pub(crate) github_account: gtk::Button,
     /// Dropdown arrow on **Repository Management**. Down closed, up open.
     pub(crate) github_account_arrow: gtk::Image,
+    /// Refresh icon to the right of **Repository Management**. Visible while open.
+    pub(crate) github_account_refresh: gtk::Button,
     pub(crate) github_account_open: Rc<Cell<bool>>,
     pub(crate) github_account_bound: Rc<Cell<bool>>,
     pub(crate) undo_bound: Rc<Cell<bool>>,

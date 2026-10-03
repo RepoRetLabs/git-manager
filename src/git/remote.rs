@@ -257,7 +257,40 @@ fn catalog_sync_even() -> CatalogSyncFacts {
     }
 }
 
+/// `ls-remote`, then a fetch when that tip is not local, so behind is exact.
+///
+/// Does not merge or check out. [`CatalogUpdateNeed::Current`] does not fetch.
+pub fn catalog_sync_facts_counted(
+    path: &Path,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<CatalogSyncFacts, git2::Error> {
+    let facts = catalog_sync_facts_for_path(path, https_auth)?;
+    if facts.counts_known || facts.need == CatalogUpdateNeed::Current {
+        return Ok(facts);
+    }
+    let repo = open_repository(path)?;
+    let remotes = remotes_of(&repo)?;
+    let Some(remote_name) = default_remote_name(&remotes).map(str::to_owned) else {
+        return Ok(facts);
+    };
+    drop(repo);
+    fetch_remote(path, &remote_name, https_auth)?;
+    let (ahead, behind) = unpublished_ahead_behind(path).unwrap_or((0, 0));
+    let need = if behind > 0 {
+        CatalogUpdateNeed::Pull
+    } else {
+        CatalogUpdateNeed::Current
+    };
+    Ok(CatalogSyncFacts {
+        need,
+        ahead,
+        behind,
+        counts_known: true,
+    })
+}
+
 /// `ls-remote` plus local graph. Does not fetch, merge, or checkout.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn catalog_update_need_for_path(
     path: &Path,
     https_auth: Option<&HttpsPlaintextAuth>,

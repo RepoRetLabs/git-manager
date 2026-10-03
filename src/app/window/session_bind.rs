@@ -443,6 +443,16 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| activate_github_account(&reload)
     ));
+    reload
+        .changes
+        .github_account_refresh
+        .connect_clicked(clone!(
+            #[strong]
+            reload,
+            move |_| {
+                refresh_github_remote_status(&reload);
+            }
+        ));
     reload.github_open_repo.connect_activate(clone!(
         #[strong]
         reload,

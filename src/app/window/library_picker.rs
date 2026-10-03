@@ -2488,19 +2488,8 @@ fn catalog_graph_for_path(
     path: &Path,
 ) -> (usize, usize, Option<git::CatalogUpdateNeed>) {
     let (local_ahead, local_behind) = git::unpublished_ahead_behind(path).unwrap_or((0, 0));
-    let Some(facts) = reload.github_catalog_sync_facts.borrow().get(path).copied() else {
-        return (local_ahead, local_behind, None);
-    };
-    if facts.counts_known {
-        let need = if facts.behind > 0 {
-            Some(git::CatalogUpdateNeed::Pull)
-        } else {
-            Some(git::CatalogUpdateNeed::Current)
-        };
-        (local_ahead, facts.behind, need)
-    } else {
-        (local_ahead, local_behind, Some(facts.need))
-    }
+    let facts = reload.github_catalog_sync_facts.borrow().get(path).copied();
+    github_sync_graph(facts, local_ahead, local_behind)
 }
 
 fn classify_catalog_pull_push(
@@ -2621,7 +2610,7 @@ fn catalog_push_confirm_matches(reload: &HistoryReload, path: &Path) -> bool {
         .is_some_and(|local| local == path)
 }
 
-fn paint_catalog_pull_push_if_open(reload: &HistoryReload, path: &Path) {
+pub(crate) fn paint_catalog_pull_push_if_open(reload: &HistoryReload, path: &Path) {
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
@@ -2694,7 +2683,7 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                git::catalog_sync_facts_for_path(&path, auth).map_err(|err| err.to_string())
+                git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
@@ -2781,6 +2770,19 @@ fn apply_github_catalog_sync_check(
         }
     }
     paint_catalog_pull_push_if_open(reload, &path);
+    let open_here = reload.opened_repo.borrow().as_deref() == Some(path.as_path());
+    if open_here {
+        let stored = reload
+            .github_catalog_sync_facts
+            .borrow()
+            .get(&path)
+            .copied();
+        if let Some(facts) = stored {
+            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path.clone(), facts.need));
+            *reload.github_home.sync_checked_path.borrow_mut() = Some(path.clone());
+        }
+        sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+    }
     let next = reload.github_catalog_sync_pending.borrow_mut().take();
     if let Some(next) = next {
         if next != path {
@@ -2790,12 +2792,7 @@ fn apply_github_catalog_sync_check(
 }
 
 fn note_catalog_sync_pulled(reload: &HistoryReload, path: &Path) {
-    if let Some(facts) = reload.github_catalog_sync_facts.borrow_mut().get_mut(path) {
-        facts.behind = 0;
-        facts.ahead = 0;
-        facts.need = git::CatalogUpdateNeed::Current;
-        facts.counts_known = true;
-    }
+    note_github_sync_settled(reload, path);
 }
 
 fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {

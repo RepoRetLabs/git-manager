@@ -2410,6 +2410,36 @@ fn catalog_sync_facts_counts_known_tip() {
 }
 
 #[test]
+fn catalog_sync_facts_counted_fetches_without_checkout() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(origin.path(), "origin newer", "counted\n", 1_800_000_910);
+    let before = std::fs::read_to_string(dest.join("note.txt")).expect("before");
+    let head_before = open_repository(&dest)
+        .expect("dest")
+        .refname_to_id("HEAD")
+        .expect("head");
+    let facts = catalog_sync_facts_counted(&dest, None).expect("counted");
+    assert_eq!(facts.need, CatalogUpdateNeed::Pull);
+    assert!(facts.counts_known);
+    assert_eq!(facts.behind, 1);
+    assert_eq!(facts.ahead, 0);
+    assert_eq!(
+        std::fs::read_to_string(dest.join("note.txt")).expect("after"),
+        before
+    );
+    let head_after = open_repository(&dest)
+        .expect("dest")
+        .refname_to_id("HEAD")
+        .expect("head");
+    assert_eq!(head_before, head_after);
+    let origin_head = open_repository(origin.path())
+        .expect("origin")
+        .refname_to_id("HEAD")
+        .expect("origin head");
+    assert_ne!(head_after, origin_head);
+}
+
+#[test]
 fn catalog_fetch_and_pull_fast_forwards_origin() {
     let (origin, _parent, dest) = clone_fixture();
     extra_commit(origin.path(), "origin newer", "newer\n", 1_800_000_820);

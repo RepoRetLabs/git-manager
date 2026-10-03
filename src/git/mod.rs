@@ -19,7 +19,8 @@
 //! [`catalog_update_need`] / [`catalog_update_need_for_path`] decide whether a
 //! cloned Ctrl+Shift+O catalog row needs Pull (fetch+merge) vs current.
 //! [`catalog_sync_facts_for_path`] is that check plus ahead/behind when the
-//! advertised tip is already local.
+//! advertised tip is already local. [`catalog_sync_facts_counted`] fetches
+//! when that tip is missing so the pull count is exact, and does not merge.
 //! [`fetch_and_pull_upstream`] fetches then [`pull_upstream`] in one call.
 //! [`init_repository`] creates a local worktree and writes local `user.name` /
 //! `user.email` only. [`ensure_local_git_identity`] writes those keys only when

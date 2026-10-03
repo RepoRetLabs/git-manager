@@ -1781,7 +1781,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("apply after catalog view check");
     let sync_check_body = &PICKER[sync_check..sync_check + sync_check_end];
     assert!(
-        sync_check_body.contains("git::catalog_sync_facts_for_path"),
+        sync_check_body.contains("git::catalog_sync_facts_counted"),
         "viewing one repository checks that tip: {sync_check_body}"
     );
     assert!(
@@ -1795,7 +1795,7 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     );
     assert!(sync_check_body.contains("std::thread::spawn"));
     assert!(
-        !present_body.contains("catalog_sync_facts_for_path"),
+        !present_body.contains("catalog_sync_facts_counted"),
         "opening the catalog must not ls-remote every row: {present_body}"
     );
     assert!(
@@ -2148,7 +2148,7 @@ fn github_sync_account_primary_t11_t14() {
         .find("\nfn apply_github_sync_check")
         .expect("apply after refresh");
     let check_body = &HOME[check..check + check_end];
-    assert!(check_body.contains("git::catalog_update_need_for_path"));
+    assert!(check_body.contains("git::catalog_sync_facts_counted"));
     assert!(check_body.contains("std::thread::spawn"));
     assert!(check_body.contains("GithubNetworkReason::FirstEnter"));
     assert!(!check_body.contains("GithubNetworkReason::ModeEnter"));

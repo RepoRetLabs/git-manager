@@ -674,8 +674,7 @@ fn apply_github_sync_pull(
             reload
                 .overlay
                 .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
-            *reload.github_home.sync_catalog_need.borrow_mut() =
-                Some((path.to_path_buf(), git::CatalogUpdateNeed::Current));
+            note_github_sync_settled(reload, path);
             reload_history_scope(path, reload);
             sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
         }

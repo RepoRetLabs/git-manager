@@ -121,6 +121,12 @@ button.change-github-push {
   padding-right: 28px;
 }
 
+button.change-github-account-refresh {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
 .boxed-list > row.library-github-push {
   background-color: alpha(@accent_color, 0.16);
 }

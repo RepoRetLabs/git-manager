@@ -612,7 +612,7 @@ pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool)
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
-                git::catalog_update_need_for_path(&path, auth).map_err(|err| err.to_string())
+                git::catalog_sync_facts_counted(&path, auth).map_err(|err| err.to_string())
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
@@ -647,21 +647,34 @@ fn apply_github_sync_check(
     reload: &HistoryReload,
     gen: u64,
     path: PathBuf,
-    result: Result<git::CatalogUpdateNeed, String>,
+    result: Result<git::CatalogSyncFacts, String>,
 ) {
     if gen != reload.github_home.sync_check_gen.get() {
         return;
     }
     reload.github_home.sync_check_inflight.set(false);
     match result {
-        Ok(need) if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) => {
-            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path.clone(), need));
-            *reload.github_home.sync_checked_path.borrow_mut() = Some(path);
+        Ok(facts) if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) => {
+            reload
+                .github_catalog_sync_facts
+                .borrow_mut()
+                .insert(path.clone(), facts);
+            reload
+                .github_catalog_sync_checked
+                .borrow_mut()
+                .insert(path.clone());
+            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path.clone(), facts.need));
+            *reload.github_home.sync_checked_path.borrow_mut() = Some(path.clone());
+            paint_catalog_pull_push_if_open(reload, &path);
         }
         Err(err) => {
             if reload.github_home.sync_checked_path.borrow().as_deref() == Some(path.as_path()) {
                 reload.github_home.sync_checked_path.borrow_mut().take();
             }
+            reload
+                .github_catalog_sync_checked
+                .borrow_mut()
+                .remove(&path);
             let _ = present_if_github_session_error(reload, &err);
         }
         _ => {}
