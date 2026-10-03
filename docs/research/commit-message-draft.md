@@ -1,7 +1,7 @@
 ---
 title: "Commit subject and comment draft from staged files"
 description: Research map for a Rust-only draft shown as the GitHub composer's gray subject and comment placeholders. An untouched field commits that suggestion. Not a product promise and not an AI feature.
-version: "1.1.0"
+version: "1.2.0"
 status: current
 audience:
   - developers
@@ -145,16 +145,62 @@ Keep the draft out of GTK. Suggested home: `src/git/commit.rs`, next to `format_
 
 `CommitDraft` is plain strings. Tests can use tables of `StatusEntry` values and assert the subject, with no repository and no network.
 
-## What a later product change would touch
+## Order of operations
 
-- `src/git/commit.rs` and `src/git/tests.rs` for the draft.
-- `src/git/status.rs` only if rename becomes its own kind.
-- The placeholder labels in `src/app/window/composer.rs` and `src/app/window/files_changes.rs`. Empty buffers stay empty. Commit and the confirm dialog substitute the draft for a field whose trim is empty.
-- [CLI-GUIDE](../../CLI-GUIDE.md) and `CHANGELOG.md` when the composer starts filling text. Not before.
+Two shippable steps. Do not start the second until the first exits. Do not split the second into a release that commits the hint while the gray label still says **Commit subject**.
+
+Rename detection stays out of both steps. `INDEX_RENAMED` remains `Modified`.
+
+### Step 1 — pure draft
+
+No GTK. No composer change. A commit still ignores the gray labels.
+
+1. Add `commit_path_class`, `commit_scope`, and `commit_draft` in [`src/git/commit.rs`](../../src/git/commit.rs). Input is staged [`StatusEntry`](../../src/git/status.rs) values only. Drop unstaged-only rows. `Conflicted` returns no draft.
+2. Subject rules in [Subject](#subject). Comment rules in [Comment](#comment). Subject is never empty when a draft exists. Cap the subject at 50 characters. Cap the comment to the lines that fit the comment box, with `and N more` inside that cap.
+3. Table tests in [`src/git/tests.rs`](../../src/git/tests.rs), no repository and no network. Minimum rows:
+   - one doc added, modified, and removed
+   - one test file
+   - one chore file (`Cargo.toml`)
+   - one product `.rs` file, no `feat` / `fix` / `refactor`
+   - three docs in one area, one verb
+   - add plus update, comment lists both verbs
+   - product source plus a markdown file, no guessed type
+   - two top-level areas
+   - subject longer than 50 characters shortens without going empty
+   - 20 paths, comment ends with `and N more` inside the line cap
+   - conflict, and a set with nothing staged, return no draft
+4. One row in [`src/git/README.md`](../../src/git/README.md) for the new functions.
+
+**Exit.** `cargo test --all-targets` covers `commit_draft`. The composer text is unchanged. Do not edit CLI-GUIDE yet.
+
+**Deny.** Guessing `feat`, `fix`, or `refactor`. Treating a delete plus an add as a rename. Reading file bytes. Calling a model.
+
+### Step 2 — placeholder and commit, one change set
+
+The gray label and the saved message start in the same commit. [`update_commit_sensitive`](../../src/app/window/files_changes.rs) currently disables **Commit** when the subject buffer is empty. Wiring the message without that check leaves the hint visible and the button dead.
+
+1. Placeholder visibility in [`composer.rs`](../../src/app/window/composer.rs) follows trim-empty, not raw character count. Spaces alone keep the gray label.
+2. Comment placeholder wraps to the field width, starts at the top, and uses `dim-label` `caption`. Subject placeholder stays one line.
+3. On each `refresh_changes`, stage rows only. If the index has a conflict, or [`merge_in_progress`](../../src/git/mod.rs) is true, or nothing is staged, set the labels back to **Commit subject** and **Commit comment**. Otherwise set them from `commit_draft`. Do not write the buffers.
+4. `commit_message` uses the buffer when its trim is non-empty, otherwise that field's draft, recomputed from the current index. Do not reuse a string saved at paint time.
+5. `update_commit_sensitive` treats a non-empty draft subject as a subject. **Commit** and Ctrl+Enter enable when files are staged and the effective subject is non-empty.
+6. [`confirm_commit`](../../src/app/window/repo_watch.rs) uses `commit_message` only to refuse an empty subject. The dialog body does not quote that message. After step 4, the empty check must use the effective message, and the dialog body must quote the subject and comment that will be written. The empty-subject toast stays for a staged set that has no draft and no typed subject.
+7. Undo last commit still writes the buffers. The gray labels hide because the buffers are non-empty.
+8. Source tests: placeholder hides only when trim is non-empty; `commit_message` substitutes the draft; sensitivity allows an empty buffer when the draft subject is non-empty; refresh does not call `set_text` on the composer buffers.
+9. Same change set: [CLI-GUIDE](../../CLI-GUIDE.md) composer paragraph, `CHANGELOG.md`, and the window catalog row for `files_changes.rs` / `composer.rs`.
+
+**Exit.** An empty subject and comment commit the gray text. Typing in one field keeps the other gray and commits the mix. A conflict, a merge, and an empty index keep the field names. Undo last commit still restores the old message. Declared gates: `cargo fmt --check`, kit clippy, `cargo test --all-targets`, `cargo audit --no-fetch`.
+
+**Deny.** Inserting the hint into the buffer on focus. A release where the commit uses the hint before the label shows it. A comment longer than the visible box. AI disclosure trailers on a path draft.
+
+### After both steps
+
+Split `INDEX_RENAMED` into its own status kind, then teach `commit_draft` the verb `rename`. That is a third change set. It is not required for the placeholder to be correct.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.2.0 | Implementation order: pure draft, then placeholder and commit together (2026-10-03) |
 | 1.1.0 | The draft is the gray placeholder. An untouched field is what the commit saves (2026-10-03) |
 | 1.0.0 | Map a Rust draft of subject and comment from staged paths (2026-10-03) |
