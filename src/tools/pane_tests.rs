@@ -1757,6 +1757,18 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("OverDownUp"));
     assert!(WINDOW.contains("publish_bar.append(&github_account)"));
     assert!(WINDOW.contains("publish_bar.append(&github_account_refresh)"));
+    let refresh = WINDOW
+        .find("let github_account_refresh")
+        .expect("account refresh");
+    let refresh_body = &WINDOW[refresh..refresh + 700];
+    assert!(
+        refresh_body.contains("gtk::Align::End"),
+        "refresh icon stays at the far right: {refresh_body}"
+    );
+    assert!(
+        refresh_body.contains("github_account_gap.set_hexpand(true)"),
+        "the gap pushes the refresh icon to the far right: {refresh_body}"
+    );
     assert!(WINDOW.contains("github_account_refresh_visible"));
     assert!(WINDOW.contains("GITHUB_CATALOG_REFRESH_ICON"));
     assert!(!WINDOW.contains("publish_bar.append(&publish_push)"));

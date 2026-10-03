@@ -58,7 +58,8 @@ fn github_account_button() -> (gtk::Button, gtk::Image) {
     (button, arrow)
 }
 
-/// Refresh icon beside **Repository Management**. Shown only while that page is open.
+/// Refresh icon at the far right of the **Repository Management** header.
+/// Shown only while that page is open.
 #[must_use]
 pub(crate) fn github_account_refresh_visible(open: bool) -> bool {
     open
@@ -640,14 +641,18 @@ pub(crate) fn build_changes_pane(
     let github_account_refresh = gtk::Button::builder()
         .icon_name(github::GITHUB_CATALOG_REFRESH_ICON)
         .has_frame(false)
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
         .tooltip_text("Refresh")
         .css_classes(["flat", "change-github-account-refresh"])
         .visible(false)
         .build();
     github_account_refresh.update_property(&[gtk::accessible::Property::Label("Refresh")]);
+    // The gap takes the free width so the icon stays at the far right.
+    let github_account_gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    github_account_gap.set_hexpand(true);
     publish_bar.append(&github_account);
+    publish_bar.append(&github_account_gap);
     publish_bar.append(&github_account_refresh);
     // Cover only the file lists. Undo last commit and Stashed stay below it.
     let github_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
