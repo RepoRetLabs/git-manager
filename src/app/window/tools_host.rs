@@ -680,21 +680,6 @@ pub(crate) fn focus_is_tools_terminal(widget: &gtk::Widget) -> bool {
     false
 }
 
-/// Alt+Esc. The pane stays open. The keyboard moves to the list for this tab.
-pub(crate) fn release_tools_terminal_space(reload: &HistoryReload) {
-    if tree_files_active(reload) {
-        focus_files_tree(reload);
-        return;
-    }
-    if history_nav_active(reload) {
-        let _ = reload.list.grab_focus();
-        return;
-    }
-    if !reload.changes.unstaged.grab_focus() {
-        let _ = reload.path_button.grab_focus();
-    }
-}
-
 pub(crate) fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {

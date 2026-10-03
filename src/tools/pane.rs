@@ -195,29 +195,19 @@ pub enum ToolsTerminalKey {
     Pass,
     /// Give this key to the program in the terminal.
     Yield,
-    /// Alt+Esc. Leave the terminal. The pane stays open.
-    Release,
 }
 
-/// While the terminal has the keyboard, every key goes to it except Alt+Esc.
+/// While the terminal has the keyboard, every key goes to it.
 /// Ctrl+] stays an application accelerator (`tools_capture_accel_table`) and
-/// closes the pane. This function does not consume that chord.
+/// closes the pane. Clicking outside the terminal leaves that working space.
+/// This function does not consume the close chord.
 #[must_use]
-pub fn tools_terminal_key(
-    terminal_focused: bool,
-    escape: bool,
-    alt: bool,
-    control: bool,
-    shift: bool,
-    super_mod: bool,
-) -> ToolsTerminalKey {
-    if !terminal_focused {
-        return ToolsTerminalKey::Pass;
+pub fn tools_terminal_key(terminal_focused: bool) -> ToolsTerminalKey {
+    if terminal_focused {
+        ToolsTerminalKey::Yield
+    } else {
+        ToolsTerminalKey::Pass
     }
-    if escape && alt && !control && !shift && !super_mod {
-        return ToolsTerminalKey::Release;
-    }
-    ToolsTerminalKey::Yield
 }
 
 const TOOLS_CAPTURE_NONE: &[&str] = &[];

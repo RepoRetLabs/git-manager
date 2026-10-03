@@ -621,40 +621,12 @@ fn tools_terminal_owns_only_the_vte() {
 }
 
 #[test]
-fn tools_terminal_key_yields_escape_and_releases_on_alt() {
+fn tools_terminal_key_yields_while_focused() {
+    assert_eq!(tools_terminal_key(false), ToolsTerminalKey::Pass);
     assert_eq!(
-        tools_terminal_key(false, true, true, false, false, false),
-        ToolsTerminalKey::Pass
-    );
-    assert_eq!(
-        tools_terminal_key(true, true, false, false, false, false),
+        tools_terminal_key(true),
         ToolsTerminalKey::Yield,
-        "Esc stays in the terminal"
-    );
-    assert_eq!(
-        tools_terminal_key(true, false, false, true, false, false),
-        ToolsTerminalKey::Yield,
-        "Ctrl+] is not consumed here; the accelerator closes the pane"
-    );
-    assert_eq!(
-        tools_terminal_key(true, true, true, false, false, false),
-        ToolsTerminalKey::Release
-    );
-    assert_eq!(
-        tools_terminal_key(true, true, true, true, false, false),
-        ToolsTerminalKey::Yield
-    );
-    assert_eq!(
-        tools_terminal_key(true, true, true, false, true, false),
-        ToolsTerminalKey::Yield
-    );
-    assert_eq!(
-        tools_terminal_key(true, true, true, false, false, true),
-        ToolsTerminalKey::Yield
-    );
-    assert_eq!(
-        tools_terminal_key(true, false, true, false, false, false),
-        ToolsTerminalKey::Yield
+        "Esc and every other key stay in the terminal"
     );
 }
 
@@ -704,15 +676,15 @@ fn tools_capture_suspends_startup_accels_except_ctrl_bracketright() {
     }
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("fn focus_is_tools_terminal"));
-    assert!(WINDOW.contains("fn release_tools_terminal_space"));
+    assert!(!WINDOW.contains("fn release_tools_terminal_space"));
+    assert!(!WINDOW.contains("ToolsTerminalKey::Release"));
     assert!(WINDOW.contains("fn sync_terminal_capture_accels"));
-    assert!(WINDOW.contains("ToolsTerminalKey::Release"));
     assert!(WINDOW.contains("ToolsTerminalKey::Yield"));
     assert!(WINDOW.contains("focus_is_tools_terminal"));
     assert!(WINDOW.contains("sync_version_step_accels"));
     const CHROME: &str = include_str!("../../src/app/chrome.rs");
-    assert!(CHROME.contains("Leave Tools terminal"));
-    assert!(CHROME.contains("<Alt>Escape"));
+    assert!(!CHROME.contains("Leave Tools terminal"));
+    assert!(!CHROME.contains("<Alt>Escape"));
 }
 
 /// T9: New tab increases count by 1.

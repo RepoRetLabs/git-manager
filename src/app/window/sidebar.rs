@@ -559,18 +559,7 @@ pub(crate) fn handle_sidebar_key(
 ) -> glib::Propagation {
     let focus = gtk::prelude::RootExt::focus(window);
     let terminal = focus.as_ref().is_some_and(focus_is_tools_terminal);
-    match pane::tools_terminal_key(
-        terminal,
-        key == gtk::gdk::Key::Escape,
-        mods.contains(gtk::gdk::ModifierType::ALT_MASK),
-        mods.contains(gtk::gdk::ModifierType::CONTROL_MASK),
-        mods.contains(gtk::gdk::ModifierType::SHIFT_MASK),
-        mods.contains(gtk::gdk::ModifierType::SUPER_MASK),
-    ) {
-        pane::ToolsTerminalKey::Release => {
-            release_tools_terminal_space(reload);
-            return glib::Propagation::Stop;
-        }
+    match pane::tools_terminal_key(terminal) {
         pane::ToolsTerminalKey::Yield => return glib::Propagation::Proceed,
         pane::ToolsTerminalKey::Pass => {}
     }
