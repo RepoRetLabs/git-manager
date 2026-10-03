@@ -1,7 +1,7 @@
 ---
 title: "Commit subject and comment draft from staged files"
-description: Research map for a Rust-only draft of the GitHub composer subject and comment from staged paths. Not a product promise and not an AI feature.
-version: "1.0.0"
+description: Research map for a Rust-only draft shown as the GitHub composer's gray subject and comment placeholders. An untouched field commits that suggestion. Not a product promise and not an AI feature.
+version: "1.1.0"
 status: current
 audience:
   - developers
@@ -17,7 +17,7 @@ last_updated: "2026-10-03"
 
 # Commit subject and comment draft from staged files
 
-The GitHub composer has **Commit subject** and **Commit comment**. A draft of both can be built in Rust from the staged index. No model call is required. The draft can follow the conventional `type(scope): summary` shape in [versioning-and-git](../../kit/rules/versioning-and-git.md#commit-message-format) when the staged paths make the type obvious. It cannot honestly choose `feat`, `fix`, or `refactor`.
+The GitHub composer has **Commit subject** and **Commit comment**. A draft of both can be built in Rust from the staged index and shown in the gray placeholder already drawn over an empty field. No model call is required. If the user types nothing, that placeholder is the committed text. The draft can follow the conventional `type(scope): summary` shape in [versioning-and-git](../../kit/rules/versioning-and-git.md#commit-message-format) when the staged paths make the type obvious. It cannot honestly choose `feat`, `fix`, or `refactor`.
 
 This note is **not** L4 and **not** a workboard program. Promote a product promise to [CLI-GUIDE](../../CLI-GUIDE.md) in the same change set as the composer behavior.
 
@@ -26,9 +26,10 @@ This note is **not** L4 and **not** a workboard program. Promote a product promi
 ## What the composer has today
 
 - Subject and comment are plain text. Commit joins them with [`format_commit_message`](../../src/git/commit.rs) and commits the **index** only.
-- The subject field paints characters past [`COMMIT_SUBJECT_LIMIT`](../../src/git/mod.rs) (50) in red. The comment is wrapped to [`COMMIT_BODY_WIDTH`](../../src/git/mod.rs) (72) at commit time.
+- Each empty field shows a `dim-label` `caption` label from [`composer_placeholder`](../../src/app/window/composer.rs). The label is visible only while the buffer has no characters. It is not part of the buffer, so a commit today ignores it.
+- The subject field paints characters past [`COMMIT_SUBJECT_LIMIT`](../../src/git/mod.rs) (50) in red. That paint reads the buffer, not the placeholder. The comment is wrapped to [`COMMIT_BODY_WIDTH`](../../src/git/mod.rs) (72) at commit time.
 - [`StatusEntry`](../../src/git/status.rs) already records `Added`, `Modified`, `Deleted`, or `Conflicted` for the index. `INDEX_RENAMED` is stored as `Modified`.
-- Undo last commit writes the undone subject and comment back into the composer. A draft must not replace that text.
+- Undo last commit writes the undone subject and comment into the buffers. Those are real characters, so the gray label hides.
 
 ## What can be decided from paths
 
@@ -61,7 +62,7 @@ Shape when the type is known:
 type(scope): verb name
 ```
 
-Shape when the type is not known: leave the subject **empty** and fill only the comment. A guessed `fix` or `feat` would fail the kit rule that the type matches the staged files.
+Shape when the type is not known: a verb and a name, with no `feat`, `fix`, or `refactor`. An empty subject cannot be the commit. [`format_commit_message`](../../src/git/commit.rs) would keep the comment and the first comment line would become the subject.
 
 | Staged set | Subject |
 |------------|---------|
@@ -70,12 +71,13 @@ Shape when the type is not known: leave the subject **empty** and fill only the 
 | One doc removed | `docs(scope): remove name` |
 | One test file, any single verb | `test(scope): add name` (or `update` / `remove`) |
 | Several files, one verb, one scope | `docs(git): update 3 files` |
-| Several areas, or any product source | subject left empty |
-| Any conflict staged | no draft. Commit already refuses a conflicted index |
+| One product source file | `update name` with no type |
+| Several areas, or mixed product source and docs | `update 4 files` only when one verb covers every path. The comment names the paths |
+| Any conflict staged | field-name placeholders. Commit already refuses a conflicted index |
 
 `name` is the file name, not the full path. Scope comes from the parent area: `src/git/` → `git`, `src/github/` → `github`, `src/app/window/` → `window`, `kit/rules/` → `rules`. Omit scope when the files do not share one area.
 
-The whole subject must fit in 50 characters. If `type(scope): verb name` is longer, drop the scope first, then shorten to `type: verb name`. If it still does not fit, leave the subject empty and keep the detail in the comment.
+The whole subject must fit in 50 characters. The red overflow paint does not run on the gray label, so a long suggestion would be committed without looking too long. If `type(scope): verb name` is longer, drop the scope first, then shorten to `type: verb name`. The last resort is `update name` with no type. The subject placeholder is never empty while a draft exists.
 
 ## Comment
 
@@ -84,7 +86,7 @@ The comment lists what the subject cannot name. One file whose subject already s
 | Staged set | Comment |
 |------------|---------|
 | One file, subject filled | empty |
-| One file, subject empty (product source) | `update src/git/remote.rs` |
+| One product source file | empty. The subject already says `update name` |
 | Many files | one line per path, `add`, `update`, or `remove`, then the repo-relative path |
 | More than 12 paths | the first 12 lines, then `and N more` |
 
@@ -92,16 +94,32 @@ Lines wrap at 72 characters when the commit is saved. The draft should already u
 
 Do not paste a diff. Do not add `Assisted-by`. A path draft is not AI assistance. Trailers stay the caller's job when a model actually edits the tree.
 
-## When to write it into the composer
+## Placeholder, not typed text
 
-| Composer state | Action |
-|----------------|--------|
-| Subject and comment both empty, and the staged set just changed | Fill from this draft |
-| Text still equals the previous draft, and the staged set changed | Replace with the new draft |
-| User typed anything else, including an undone commit message | Leave it |
-| Nothing staged, or a conflict is staged | Clear a previous draft only. Leave typed text |
+The suggestion replaces the gray **Commit subject** and **Commit comment** labels. It uses that same `dim-label` color. It is not written into the buffer.
 
-Recompute from `load_status` when the index changes. Do not recompute on a timer.
+| Field | What the user sees | What a commit uses |
+|-------|--------------------|--------------------|
+| Buffer trim is empty | Gray suggestion, or the field name when there is no draft | The suggestion, recomputed from the index at commit time |
+| Buffer trim is not empty | The typed characters, normal color | Those characters |
+
+The two fields are separate. A typed subject keeps a gray comment, and the commit uses the typed subject plus the comment suggestion. Spaces alone count as empty: the gray label stays, and the commit uses the suggestion.
+
+The confirm dialog must show that same pair. A dialog that reads only the buffers would ask to commit a blank subject while the gray text is what will be saved.
+
+Typing does not edit the suggestion in place. The first character hides that field's hint. The other field stays gray. Promoting the hint into the buffer on focus would make it look typed, so the draft stays a label until the user types.
+
+Undo last commit fills the buffers. The gray labels hide, and the commit uses the restored message.
+
+Nothing staged, a conflict, or a merge in progress (`MERGE_HEAD`) keeps the field-name placeholders. A merge message is not a list of paths.
+
+## What the user must be able to see
+
+The gray comment is a `GtkLabel` over the text view. It does not scroll with the comment. A 12-line suggestion would commit lines the box never showed.
+
+The comment suggestion is capped to the lines that fit in the comment area, and `and N more` is inside that cap. The subject suggestion is one line of at most 50 characters. The string on screen for an empty field is the string in the commit.
+
+Recompute the draft when the staged set changes. Paint it into the labels. At commit time, call the same function again so a refresh that has not painted yet cannot save a stale hint. Do not recompute on a timer.
 
 ## Single file and many files
 
@@ -109,7 +127,7 @@ One file is the case the subject can finish: type if known, one verb, one name.
 
 Many files share a subject only when they share one verb and one scope **and** the type is `docs`, `test`, or `chore`. The comment then names each path. Mixed verbs (`add` plus `update`) keep the comment as the list and use a subject only when one verb covers every path.
 
-Product source plus its docs in one commit is a normal same-change-set pair. The type is still unknown, because the source file might be a fix, a feat, or a refactor. The comment lists both paths. The subject stays empty until the user chooses the type.
+Product source plus its docs in one commit is a normal same-change-set pair. The type is still unknown, because the source file might be a fix, a feat, or a refactor. The subject is the shared verb and a count. The comment lists both paths. The user can type a `fix` or `feat` subject over the hint.
 
 ## Rename
 
@@ -121,7 +139,7 @@ Keep the draft out of GTK. Suggested home: `src/git/commit.rs`, next to `format_
 
 | Function | Role |
 |----------|------|
-| `commit_draft(staged) -> CommitDraft` | Returns subject and comment. Empty subject means the type is not known |
+| `commit_draft(staged) -> CommitDraft` | Returns a committable subject and a comment. Empty strings mean there is no draft |
 | `commit_path_class(path) -> Docs / Test / Chore / Source` | Path rules above |
 | `commit_scope(paths) -> Option<&str>` | Shared area token, or none |
 
@@ -131,11 +149,12 @@ Keep the draft out of GTK. Suggested home: `src/git/commit.rs`, next to `format_
 
 - `src/git/commit.rs` and `src/git/tests.rs` for the draft.
 - `src/git/status.rs` only if rename becomes its own kind.
-- The GitHub composer refresh in `src/app/window/files_changes.rs`, and only when the fields are empty or still hold the last draft.
+- The placeholder labels in `src/app/window/composer.rs` and `src/app/window/files_changes.rs`. Empty buffers stay empty. Commit and the confirm dialog substitute the draft for a field whose trim is empty.
 - [CLI-GUIDE](../../CLI-GUIDE.md) and `CHANGELOG.md` when the composer starts filling text. Not before.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.1.0 | The draft is the gray placeholder. An untouched field is what the commit saves (2026-10-03) |
 | 1.0.0 | Map a Rust draft of subject and comment from staged paths (2026-10-03) |
