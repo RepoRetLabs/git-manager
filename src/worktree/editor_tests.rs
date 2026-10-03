@@ -1443,10 +1443,18 @@ fn edited_file_menu_comes_from_status_not_keystrokes() {
     let sidebar_key = SIDEBAR
         .find("fn handle_sidebar_key")
         .expect("handle_sidebar_key");
-    let sidebar_key_body = &SIDEBAR[sidebar_key..sidebar_key + 500];
+    let sidebar_key_end = SIDEBAR[sidebar_key..]
+        .find("let enter_field")
+        .expect("enter_field")
+        + sidebar_key;
+    let sidebar_key_body = &SIDEBAR[sidebar_key..sidebar_key_end];
     assert!(
         sidebar_key_body.contains("version_menu.is_open()"),
         "arrow keys must reach the Versions list, not the file tree"
+    );
+    assert!(
+        sidebar_key_body.contains("ToolsTerminalKey::Yield"),
+        "a focused Tools terminal yields before the Versions list"
     );
     assert!(CSS.contains("button.flat.file-edited-row.edited-nav-current"));
     assert!(EDITOR.contains("fn edited_row_span"));

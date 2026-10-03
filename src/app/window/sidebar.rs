@@ -557,13 +557,29 @@ pub(crate) fn handle_sidebar_key(
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
 ) -> glib::Propagation {
+    let focus = gtk::prelude::RootExt::focus(window);
+    let terminal = focus.as_ref().is_some_and(focus_is_tools_terminal);
+    match pane::tools_terminal_key(
+        terminal,
+        key == gtk::gdk::Key::Escape,
+        mods.contains(gtk::gdk::ModifierType::ALT_MASK),
+        mods.contains(gtk::gdk::ModifierType::CONTROL_MASK),
+        mods.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+        mods.contains(gtk::gdk::ModifierType::SUPER_MASK),
+    ) {
+        pane::ToolsTerminalKey::Release => {
+            release_tools_terminal_space(reload);
+            return glib::Propagation::Stop;
+        }
+        pane::ToolsTerminalKey::Yield => return glib::Propagation::Proceed,
+        pane::ToolsTerminalKey::Pass => {}
+    }
     if reload.picker_open.get()
         || reload.editor.edited_menu_is_open()
         || reload.preview.version_menu.is_open()
     {
         return glib::Propagation::Proceed;
     }
-    let focus = gtk::prelude::RootExt::focus(window);
     // Enter copies the open version. Find, Filter, the composer, and the
     // Tools terminal keep Enter for their own fields.
     let enter_field = focus.as_ref().is_some_and(|widget| {
@@ -1410,6 +1426,17 @@ pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions
     let Some(app) = window.application() else {
         return;
     };
+    let terminal =
+        gtk::prelude::RootExt::focus(window).is_some_and(|widget| focus_is_tools_terminal(&widget));
+    if terminal {
+        app.set_accels_for_action("win.md-nav-back", &[]);
+        app.set_accels_for_action("win.md-nav-forward", &[]);
+        app.set_accels_for_action("win.toggle-index", &[]);
+        app.set_accels_for_action("win.version-older", &[]);
+        app.set_accels_for_action("win.version-newer", &[]);
+        app.set_accels_for_action("win.version-message", &[]);
+        return;
+    }
     if versions_open {
         app.set_accels_for_action("win.md-nav-back", &[]);
         app.set_accels_for_action("win.md-nav-forward", &[]);
@@ -1424,6 +1451,23 @@ pub(crate) fn sync_version_step_accels(window: &adw::ApplicationWindow, versions
         app.set_accels_for_action("win.md-nav-back", &["<Alt>Left"]);
         app.set_accels_for_action("win.md-nav-forward", &["<Alt>Right"]);
         app.set_accels_for_action("win.toggle-index", &["<Control>i"]);
+    }
+}
+
+/// Suspend startup accelerators while the VTE has the keyboard.
+/// Ctrl+] stays bound so it can close the pane. Other chords return
+/// when focus leaves the terminal.
+pub(crate) fn sync_terminal_capture_accels(window: &adw::ApplicationWindow, terminal: bool) {
+    let Some(app) = window.application() else {
+        return;
+    };
+    for binding in pane::tools_capture_accel_table() {
+        let accels = if terminal {
+            binding.while_terminal
+        } else {
+            binding.normally
+        };
+        app.set_accels_for_action(binding.action, accels);
     }
 }
 

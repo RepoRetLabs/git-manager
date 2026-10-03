@@ -57,7 +57,9 @@ pub fn tools_shifts_layout(mode: ToolsPaneMode) -> bool {
     mode == ToolsPaneMode::Persistent
 }
 
-/// Overlay stays until the Tools toggle, last-tab close, or Esc in the pane. No swipe/click-away.
+/// Overlay stays until the Tools toggle, last-tab close, or Esc on the pane
+/// chrome. Esc in the terminal stays with the program running there.
+/// No swipe/click-away.
 #[must_use]
 pub fn tools_enable_hide_gesture(_mode: ToolsPaneMode) -> bool {
     false
@@ -149,6 +151,8 @@ pub fn tools_file_preview_restores_half(pane_shown: bool, expanded: bool) -> boo
     pane_shown && expanded
 }
 
+/// Esc hides a Temporary overlay when focus is in the pane chrome.
+/// The terminal does not use this path (`tools_terminal_key` yields Esc).
 #[must_use]
 pub fn tools_escape_hides(mode: ToolsPaneMode, in_tools: bool) -> bool {
     in_tools && mode == ToolsPaneMode::Temporary
@@ -170,11 +174,199 @@ pub fn tools_input_owns_keys(css_name: &str, css_classes: &[&str]) -> bool {
             .any(|class| *class == "tools-pane" || *class == "tools-pane-tabs")
 }
 
-/// Sidebar capture must not steal arrows/Enter from the Tools terminal.
-/// Esc still hides a Temporary overlay.
+/// Sidebar capture must not steal arrows/Enter from the Tools pane.
+/// Esc still hides a Temporary overlay when the pane chrome is focused.
+/// The VTE path yields before this runs (`tools_terminal_key`).
 #[must_use]
 pub fn tools_sidebar_keys_proceed(in_tools: bool, is_escape: bool, mode: ToolsPaneMode) -> bool {
     in_tools && !(is_escape && tools_escape_hides(mode, true))
+}
+
+/// The focused widget is the Tools VTE (not the tab bar or pane chrome).
+#[must_use]
+pub fn tools_terminal_owns_keys(css_name: &str, css_classes: &[&str]) -> bool {
+    css_name == "vte-terminal" || css_classes.contains(&"tools-terminal")
+}
+
+/// What to do with a key while the Tools terminal is the working space.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolsTerminalKey {
+    /// Focus is not the terminal. Use the normal key path.
+    Pass,
+    /// Give this key to the program in the terminal.
+    Yield,
+    /// Alt+Esc. Leave the terminal. The pane stays open.
+    Release,
+}
+
+/// While the terminal has the keyboard, every key goes to it except Alt+Esc.
+/// Ctrl+] stays an application accelerator (`tools_capture_accel_table`) and
+/// closes the pane. This function does not consume that chord.
+#[must_use]
+pub fn tools_terminal_key(
+    terminal_focused: bool,
+    escape: bool,
+    alt: bool,
+    control: bool,
+    shift: bool,
+    super_mod: bool,
+) -> ToolsTerminalKey {
+    if !terminal_focused {
+        return ToolsTerminalKey::Pass;
+    }
+    if escape && alt && !control && !shift && !super_mod {
+        return ToolsTerminalKey::Release;
+    }
+    ToolsTerminalKey::Yield
+}
+
+const TOOLS_CAPTURE_NONE: &[&str] = &[];
+
+/// One application accelerator, and the binding used while the terminal owns keys.
+pub struct ToolsCaptureAccel {
+    pub action: &'static str,
+    pub normally: &'static [&'static str],
+    /// Empty yields the chord to the terminal. `win.toggle-tools` keeps Ctrl+].
+    pub while_terminal: &'static [&'static str],
+}
+
+/// Accelerators set once at startup. Editor, Versions, and Worklist copy
+/// bindings are cleared by their own focus syncs, which already treat the
+/// terminal as Tools focus.
+#[must_use]
+pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
+    &[
+        ToolsCaptureAccel {
+            action: "win.tree-new-file",
+            normally: &["<Control>n"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.tree-new-folder",
+            normally: &["<Control><Shift>n"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.open-repository-list",
+            normally: &["<Control>o"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.github-catalog",
+            normally: &["<Control><Shift>o"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-files-tab",
+            normally: &["<Control>1"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.filter-files",
+            normally: &["<Control><Shift>f"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-github-tab",
+            normally: &["<Control>2"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-history-tab",
+            normally: &["<Control>3"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-github-account",
+            normally: &["<Control><Shift>g"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.push",
+            normally: &["<Control><Shift>p"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.toggle-history",
+            normally: &["F9", "<Control>bracketleft"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.toggle-tools",
+            normally: &["F4", "<Control>bracketright"],
+            while_terminal: &["<Control>bracketright"],
+        },
+        ToolsCaptureAccel {
+            action: "win.toggle-tools-expanded",
+            normally: &[TOOLS_MAXIMIZE_ACCEL, TOOLS_MAXIMIZE_ACCEL_US],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.new-tools-tab",
+            normally: &["<Control><Shift>t"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.close-tools-tab",
+            normally: &["<Control><Shift>w"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.cycle-tools-session",
+            normally: &["<Control>equal"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.md-view-preview",
+            normally: &["<Control><Alt>1"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.md-view-split",
+            normally: &["<Control><Alt>2"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.md-view-editor",
+            normally: &["<Control><Alt>3"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.edited-files",
+            normally: &["<Control>b"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.preferences",
+            normally: &["<Control>comma"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.toggle-fullscreen",
+            normally: &["F11"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-primary-menu",
+            normally: &["F10"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "win.show-help-overlay",
+            normally: &["<Control>question"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "app.about",
+            normally: &["F1"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
+            action: "app.quit",
+            normally: &["<Control>q"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+    ]
 }
 
 #[must_use]

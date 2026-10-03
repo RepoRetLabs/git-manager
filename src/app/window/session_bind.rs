@@ -764,6 +764,11 @@ pub(crate) fn wire_window(
         #[strong]
         window,
         move |_, key, _, mods| {
+            if gtk::prelude::RootExt::focus(&window)
+                .is_some_and(|widget| focus_is_tools_terminal(&widget))
+            {
+                return glib::Propagation::Proceed;
+            }
             if picker_escape_should_close(reload.picker_open.get(), key == gtk::gdk::Key::Escape) {
                 picker_debug(|| "escape closes picker".to_string());
                 reload.path_button.set_active(false);
@@ -1265,9 +1270,12 @@ pub(crate) fn wire_window(
             #[strong]
             reload,
             move |window, _| {
-                let in_tools = gtk::prelude::RootExt::focus(window)
-                    .is_some_and(|widget| focus_is_tools_widget(&widget));
+                let focus = gtk::prelude::RootExt::focus(window);
+                let terminal = focus.as_ref().is_some_and(focus_is_tools_terminal);
+                let in_tools = focus.as_ref().is_some_and(focus_is_tools_widget);
+                sync_terminal_capture_accels(window, terminal);
                 sync_sidebar_accels_for_tools_focus(window, in_tools);
+                sync_version_step_accels(window, reload.preview.version_bar.is_visible());
                 sync_worklist_copy_accel(window, reload.editor.edited_menu_is_open());
             }
         ),

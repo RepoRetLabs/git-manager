@@ -73,6 +73,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- While the Tools terminal has the keyboard, Git Manager shortcuts wait, including Esc. **Alt+Esc** gives the keyboard back and leaves the pane open. **Ctrl+]** closes the pane. Clicking another control also gives the keyboard back. Esc on the pane chrome still hides the pane.
 - Markdown Preview prose stops at 46rem (506pt at the document 11pt size, about 675px at the usual text scale) and stays centered in a wider pane. A narrower pane, including Split, still uses the full width.
 - **Enter** on a folder in the Files list opens or closes that folder. It no longer closes the application.
 - Files auto-save still writes keystrokes that arrive while the previous save shows up on disk. That echo is this editor's own write. It no longer cancels the quiet timer. A different program changing the file still leaves those keystrokes unsaved.

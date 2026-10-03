@@ -667,6 +667,34 @@ pub(crate) fn close_all_tools_tabs(reload: &HistoryReload) {
     ));
 }
 
+pub(crate) fn focus_is_tools_terminal(widget: &gtk::Widget) -> bool {
+    let mut current = Some(widget.clone());
+    while let Some(node) = current {
+        let classes = node.css_classes();
+        let class_refs: Vec<&str> = classes.iter().map(|class| class.as_str()).collect();
+        if pane::tools_terminal_owns_keys(node.css_name().as_str(), &class_refs) {
+            return true;
+        }
+        current = node.parent();
+    }
+    false
+}
+
+/// Alt+Esc. The pane stays open. The keyboard moves to the list for this tab.
+pub(crate) fn release_tools_terminal_space(reload: &HistoryReload) {
+    if tree_files_active(reload) {
+        focus_files_tree(reload);
+        return;
+    }
+    if history_nav_active(reload) {
+        let _ = reload.list.grab_focus();
+        return;
+    }
+    if !reload.changes.unstaged.grab_focus() {
+        let _ = reload.path_button.grab_focus();
+    }
+}
+
 pub(crate) fn focus_is_tools_widget(widget: &gtk::Widget) -> bool {
     let mut current = Some(widget.clone());
     while let Some(node) = current {
