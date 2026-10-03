@@ -643,7 +643,11 @@ pub(crate) fn build_changes_pane(
         .has_frame(false)
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
-        .tooltip_text("Refresh")
+        .action_name("win.github-refresh")
+        .tooltip_text(crate::chrome::tooltip_with_shortcuts(
+            "Refresh",
+            &["<Control>r", "F5"],
+        ))
         .css_classes(["flat", "change-github-account-refresh"])
         .visible(false)
         .build();

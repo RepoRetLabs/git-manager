@@ -443,16 +443,11 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_, _| activate_github_account(&reload)
     ));
-    reload
-        .changes
-        .github_account_refresh
-        .connect_clicked(clone!(
-            #[strong]
-            reload,
-            move |_| {
-                refresh_github_remote_status(&reload);
-            }
-        ));
+    reload.github_refresh.connect_activate(clone!(
+        #[strong]
+        reload,
+        move |_, _| activate_github_refresh(&reload)
+    ));
     reload.github_open_repo.connect_activate(clone!(
         #[strong]
         reload,
@@ -1260,6 +1255,7 @@ pub(crate) fn wire_window(
     window.add_action(&reload.github_compare);
     window.add_action(&reload.github_new_pr);
     window.add_action(&reload.github_refresh_repos);
+    window.add_action(&reload.github_refresh);
     window.add_action(&reload.github_create_repo);
     window.add_action(&reload.github_refresh_pulls);
     window.add_action(&reload.github_refresh_issues);

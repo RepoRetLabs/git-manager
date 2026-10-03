@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Ctrl+R** and **F5** refresh **Repository Management** and **GitHub Center**. **Pull** from **Repository Management** fetches and merges without opening **GitHub Center**.
 - **Repository Management** Pull / Push stays in step with **GitHub Center**. **Pull** shows **Pull N Commits** when commits are waiting. A refresh icon sits at the far right of that header while the page is open.
 - **Repository Management** Pull / Push keeps the width of that column for every label, including **Pull**, **Push N Commits**, **Checking for updates**, and **All commits Pushed**.
 - **Refresh** in **GitHub Center** checks again for commits to pull, for the open repository and for the clone you are viewing. It does not check every row. A fast-forward writes those files into the worktree before the branch moves, so they show on **Files**. The GitHub tab stays empty.

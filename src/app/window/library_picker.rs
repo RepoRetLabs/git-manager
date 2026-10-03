@@ -660,14 +660,23 @@ fn library_github_mark_copy(snap: Option<&library::cache::LibraryRowSnapshot>) -
     "GitHub repository".to_string()
 }
 
-/// GitHub tab **Push** (`win.push`, Ctrl+Shift+P). Opens **GitHub Center**.
-/// A push arms highlighted **Confirm Push** (Enter runs it). Other needs run
-/// **Pull / Push**. A local repository, or one already current, only opens the window.
+/// GitHub tab **Push** (`win.push`, Ctrl+Shift+P).
+/// A clean **Pull** runs here and does not open **GitHub Center**.
+/// A push opens **GitHub Center** and arms highlighted **Confirm Push** (Enter runs it).
+/// Other needs run **Pull / Push** there. A local repository, or one already current, only opens the window.
 pub(crate) fn github_tab_push(reload: &HistoryReload) {
     if reload.push_inflight.get() {
         reload
             .overlay
             .add_toast(adw::Toast::new("A push is already in progress."));
+        return;
+    }
+    let (_, need, _, _) = github_account_sync_facts(reload, reload.changes.last.borrow().as_ref());
+    if need == github::GithubSyncNeed::Pull {
+        if let Some(path) = reload.opened_repo.borrow().clone() {
+            let remotes = git::list_remotes(&path).unwrap_or_default();
+            run_github_sync_pull(reload, &path, &remotes);
+        }
         return;
     }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
@@ -786,6 +795,10 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh_inner.append(&refresh_label);
     let refresh = gtk::Button::builder()
         .child(&refresh_inner)
+        .tooltip_text(crate::chrome::tooltip_with_shortcuts(
+            "Refresh",
+            &["<Control>r", "F5"],
+        ))
         .css_classes(["flat"])
         .build();
     refresh.update_property(&[gtk::accessible::Property::Label(
@@ -868,10 +881,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     refresh.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| {
-            refresh_github_remote_status(&reload);
-            refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true);
-        }
+        move |_| activate_github_refresh(&reload)
     ));
     list.connect_row_selected(clone!(
         #[strong]
@@ -2716,6 +2726,22 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
             }
         ),
     );
+}
+
+/// Ctrl+R / F5, and both refresh buttons.
+///
+/// **GitHub Center** refreshes that list and the open repository.
+/// **Repository Management** refreshes the open repository. Neither opens the other.
+pub(crate) fn activate_github_refresh(reload: &HistoryReload) {
+    let center_open = reload.github_catalog_dialog.borrow().is_some();
+    let account_open = github_account_view_open(reload);
+    if !center_open && !account_open {
+        return;
+    }
+    refresh_github_remote_status(reload);
+    if center_open {
+        refresh_github_repos(reload, github::GithubNetworkReason::UserRefresh, true);
+    }
 }
 
 /// GitHub Center Refresh. Re-check the open worktree and the clone on screen.

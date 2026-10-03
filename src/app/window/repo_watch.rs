@@ -589,7 +589,11 @@ fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
     );
 }
 
-fn run_github_sync_pull(reload: &HistoryReload, path: &Path, remotes: &[git::RemoteInfo]) {
+pub(crate) fn run_github_sync_pull(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+) {
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }

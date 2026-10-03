@@ -1636,10 +1636,18 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("fn present_github_about_edit"));
     assert!(WINDOW.contains("github_tab_push(&reload)"));
     let tab_push = WINDOW.find("fn github_tab_push").expect("tab push");
-    let tab_push_body = &WINDOW[tab_push..tab_push + 1600];
+    let tab_push_body = &WINDOW[tab_push..tab_push + 2400];
     let open_catalog = tab_push_body
         .find("present_github_catalog(reload)")
         .expect("open catalog");
+    let pull_in_place = tab_push_body
+        .find("GithubSyncNeed::Pull")
+        .expect("account pull");
+    assert!(
+        pull_in_place < open_catalog,
+        "Pull from Repository Management returns before GitHub Center opens"
+    );
+    assert!(tab_push_body.contains("run_github_sync_pull"));
     let run_sync = tab_push_body
         .find("activate_github_catalog_pull_push")
         .expect("pull or push");
@@ -1760,7 +1768,7 @@ fn github_tab_stash_is_confirmed() {
     let refresh = WINDOW
         .find("let github_account_refresh")
         .expect("account refresh");
-    let refresh_body = &WINDOW[refresh..refresh + 700];
+    let refresh_body = &WINDOW[refresh..refresh + 1200];
     assert!(
         refresh_body.contains("gtk::Align::End"),
         "refresh icon stays at the far right: {refresh_body}"

@@ -582,6 +582,8 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     github_new_pr.set_enabled(false);
     let github_refresh_repos = gio::SimpleAction::new("github-refresh-repos", None);
     github_refresh_repos.set_enabled(false);
+    let github_refresh = gio::SimpleAction::new("github-refresh", None);
+    github_refresh.set_enabled(true);
     let github_create_repo = gio::SimpleAction::new("github-create-repo", None);
     github_create_repo.set_enabled(false);
     let github_refresh_pulls = gio::SimpleAction::new("github-refresh-pulls", None);
@@ -755,6 +757,7 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
         github_compare: github_compare.clone(),
         github_new_pr: github_new_pr.clone(),
         github_refresh_repos: github_refresh_repos.clone(),
+        github_refresh: github_refresh.clone(),
         github_create_repo: github_create_repo.clone(),
         github_refresh_pulls: github_refresh_pulls.clone(),
         github_refresh_issues: github_refresh_issues.clone(),

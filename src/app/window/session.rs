@@ -266,6 +266,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_compare: gio::SimpleAction,
     pub(crate) github_new_pr: gio::SimpleAction,
     pub(crate) github_refresh_repos: gio::SimpleAction,
+    /// Ctrl+R / F5. Repository Management status, or GitHub Center list plus status.
+    pub(crate) github_refresh: gio::SimpleAction,
     pub(crate) github_create_repo: gio::SimpleAction,
     pub(crate) github_refresh_pulls: gio::SimpleAction,
     pub(crate) github_refresh_issues: gio::SimpleAction,

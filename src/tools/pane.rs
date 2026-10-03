@@ -277,6 +277,11 @@ pub fn tools_capture_accel_table() -> &'static [ToolsCaptureAccel] {
             while_terminal: TOOLS_CAPTURE_NONE,
         },
         ToolsCaptureAccel {
+            action: "win.github-refresh",
+            normally: &["<Control>r", "F5"],
+            while_terminal: TOOLS_CAPTURE_NONE,
+        },
+        ToolsCaptureAccel {
             action: "win.toggle-history",
             normally: &["F9", "<Control>bracketleft"],
             while_terminal: TOOLS_CAPTURE_NONE,
