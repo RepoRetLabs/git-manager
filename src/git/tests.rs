@@ -1601,6 +1601,168 @@ fn split_commit_message_inverts_format() {
     );
 }
 
+fn draft_row(path: &str, kind: StatusKind) -> StatusEntry {
+    StatusEntry {
+        path: path.to_string(),
+        staged: Some(kind),
+        unstaged: None,
+    }
+}
+
+#[test]
+fn commit_draft_one_doc_added_modified_and_removed() {
+    let added = commit_draft(&[draft_row("src/git/README.md", StatusKind::Added)]);
+    assert_eq!(added.subject, "docs(git): add README.md");
+    assert!(added.comment.is_empty());
+
+    let modified = commit_draft(&[draft_row("CLI-GUIDE.md", StatusKind::Modified)]);
+    assert_eq!(modified.subject, "docs: update CLI-GUIDE.md");
+    assert!(modified.comment.is_empty());
+
+    let removed = commit_draft(&[draft_row(
+        "kit/rules/versioning-and-git.md",
+        StatusKind::Deleted,
+    )]);
+    assert_eq!(removed.subject, "docs(rules): remove versioning-and-git.md");
+    assert!(removed.comment.is_empty());
+}
+
+#[test]
+fn commit_draft_one_test_one_chore_and_one_source_file() {
+    let test = commit_draft(&[draft_row("src/git/tests.rs", StatusKind::Modified)]);
+    assert_eq!(test.subject, "test(git): update tests.rs");
+    assert!(!test.subject.contains("feat"));
+    assert!(test.comment.is_empty());
+
+    let chore = commit_draft(&[draft_row("Cargo.toml", StatusKind::Modified)]);
+    assert_eq!(chore.subject, "chore: update Cargo.toml");
+
+    let source = commit_draft(&[draft_row("src/git/commit.rs", StatusKind::Modified)]);
+    assert_eq!(source.subject, "update commit.rs");
+    assert!(!source.subject.contains("feat"));
+    assert!(!source.subject.contains("fix"));
+    assert!(!source.subject.contains("refactor"));
+    assert!(source.comment.is_empty());
+
+    assert_eq!(
+        commit_scope(["src/app/window/files_changes.rs"]),
+        Some("window".to_string())
+    );
+    assert_eq!(
+        commit_path_class("src/worktree/editor_tests.rs"),
+        CommitPathClass::Test
+    );
+    assert_eq!(commit_path_class("debian/control"), CommitPathClass::Chore);
+}
+
+#[test]
+fn commit_draft_many_docs_one_verb_and_one_scope() {
+    let draft = commit_draft(&[
+        draft_row("src/git/a.md", StatusKind::Modified),
+        draft_row("src/git/c.md", StatusKind::Modified),
+        draft_row("src/git/b.md", StatusKind::Modified),
+    ]);
+    assert_eq!(draft.subject, "docs(git): update 3 files");
+    assert_eq!(
+        draft.comment,
+        "update src/git/a.md\nupdate src/git/b.md\nupdate src/git/c.md"
+    );
+}
+
+#[test]
+fn commit_draft_add_plus_update_lists_both_verbs() {
+    let draft = commit_draft(&[
+        draft_row("src/git/status.rs", StatusKind::Modified),
+        draft_row("src/git/commit.rs", StatusKind::Added),
+    ]);
+    assert_eq!(draft.subject, "add and update 2 files");
+    assert!(draft.comment.contains("add src/git/commit.rs"));
+    assert!(draft.comment.contains("update src/git/status.rs"));
+    assert!(!draft.subject.contains("feat"));
+    assert!(!draft.subject.contains("fix"));
+}
+
+#[test]
+fn commit_draft_source_plus_markdown_does_not_guess_type() {
+    let draft = commit_draft(&[
+        draft_row("src/git/commit.rs", StatusKind::Modified),
+        draft_row("src/git/README.md", StatusKind::Modified),
+    ]);
+    assert_eq!(draft.subject, "update 2 files");
+    assert!(!draft.subject.contains("docs"));
+    assert!(!draft.subject.contains("feat"));
+    assert!(!draft.subject.contains("fix"));
+    assert!(!draft.subject.contains("refactor"));
+    assert!(draft.comment.contains("update src/git/commit.rs"));
+    assert!(draft.comment.contains("update src/git/README.md"));
+}
+
+#[test]
+fn commit_draft_two_areas_omit_scope() {
+    let draft = commit_draft(&[
+        draft_row("src/github/chrome.rs", StatusKind::Modified),
+        draft_row("src/git/commit.rs", StatusKind::Modified),
+    ]);
+    assert_eq!(draft.subject, "update 2 files");
+    assert!(!draft.subject.contains('('));
+    assert_eq!(
+        commit_scope(["src/git/commit.rs", "src/github/chrome.rs"]),
+        None
+    );
+}
+
+#[test]
+fn commit_draft_subject_stays_within_50_characters() {
+    let name = format!("{}.md", "n".repeat(60));
+    let path = format!("src/git/{name}");
+    let draft = commit_draft(&[draft_row(&path, StatusKind::Modified)]);
+    assert!(!draft.subject.is_empty());
+    assert!(draft.subject.chars().count() <= COMMIT_SUBJECT_LIMIT);
+    assert!(draft.subject.starts_with("update "));
+    assert!(!draft.subject.contains('('));
+    assert!(draft.comment.is_empty());
+}
+
+#[test]
+fn commit_draft_comment_cap_includes_and_n_more() {
+    let rows: Vec<StatusEntry> = (0..20)
+        .map(|index| draft_row(&format!("src/git/f{index:02}.md"), StatusKind::Modified))
+        .collect();
+    let draft = commit_draft(&rows);
+    let lines: Vec<&str> = draft.comment.lines().collect();
+    assert_eq!(lines.len(), COMMIT_DRAFT_COMMENT_LINES);
+    let hidden = 20 - (COMMIT_DRAFT_COMMENT_LINES - 1);
+    assert_eq!(
+        *lines.last().expect("trailer"),
+        format!("and {hidden} more")
+    );
+    for line in &lines {
+        assert!(line.chars().count() <= COMMIT_BODY_WIDTH);
+    }
+    assert!(draft.subject.chars().count() <= COMMIT_SUBJECT_LIMIT);
+}
+
+#[test]
+fn commit_draft_conflict_and_empty_have_no_draft() {
+    assert!(commit_draft(&[]).is_empty());
+    assert!(commit_draft(&[StatusEntry {
+        path: "src/git/commit.rs".into(),
+        staged: None,
+        unstaged: Some(StatusKind::Modified),
+    }])
+    .is_empty());
+    assert!(commit_draft(&[draft_row("src/git/commit.rs", StatusKind::Conflicted)]).is_empty());
+    let only_added = commit_draft(&[
+        StatusEntry {
+            path: "src/git/skip.rs".into(),
+            staged: None,
+            unstaged: Some(StatusKind::Modified),
+        },
+        draft_row("src/git/README.md", StatusKind::Added),
+    ]);
+    assert_eq!(only_added.subject, "docs(git): add README.md");
+}
+
 #[test]
 fn empty_message_and_nothing_staged_refuse() {
     let tmp = tempfile::tempdir().expect("temp dir");
