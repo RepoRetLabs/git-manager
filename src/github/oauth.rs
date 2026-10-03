@@ -49,7 +49,6 @@ impl GitHubClient {
         exchange_device_code(transport, &self.client_id, device_code)
     }
 
-    #[allow(dead_code)] // token refresh API
     pub fn refresh_tokens(
         &self,
         transport: &impl GitHubTransport,
@@ -154,29 +153,6 @@ impl Soup3Transport {
         let body = String::from_utf8_lossy(bytes.as_ref()).into_owned();
         Ok(TransportResponse { status, body })
     }
-
-    fn json_bearer(
-        &self,
-        method: &str,
-        url: &str,
-        access_token: &str,
-        body: &str,
-    ) -> Result<TransportResponse, GitHubError> {
-        let msg = soup::Message::new(method, url)
-            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
-        let Some(headers) = msg.request_headers() else {
-            return Err(GitHubError::Transport("missing request headers".into()));
-        };
-        headers.replace("Accept", ACCEPT_GITHUB_JSON);
-        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
-        let authorization = format!("Bearer {access_token}");
-        headers.replace("Authorization", &authorization);
-        msg.set_request_body_from_bytes(
-            Some("application/json"),
-            Some(&glib::Bytes::from(body.as_bytes())),
-        );
-        self.send_message(&msg)
-    }
 }
 
 impl Default for Soup3Transport {
@@ -206,16 +182,7 @@ impl GitHubTransport for Soup3Transport {
     }
 
     fn get_bearer(&self, url: &str, access_token: &str) -> Result<TransportResponse, GitHubError> {
-        let msg = soup::Message::new("GET", url)
-            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
-        let Some(headers) = msg.request_headers() else {
-            return Err(GitHubError::Transport("missing request headers".into()));
-        };
-        headers.replace("Accept", ACCEPT_GITHUB_JSON);
-        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
-        let authorization = format!("Bearer {access_token}");
-        headers.replace("Authorization", &authorization);
-        self.send_message(&msg)
+        self.bearer_with_session("GET", url, access_token, None)
     }
 
     fn post_json_bearer(
@@ -224,7 +191,7 @@ impl GitHubTransport for Soup3Transport {
         access_token: &str,
         body: &str,
     ) -> Result<TransportResponse, GitHubError> {
-        self.json_bearer("POST", url, access_token, body)
+        self.bearer_with_session("POST", url, access_token, Some(body))
     }
 
     fn patch_json_bearer(
@@ -233,7 +200,69 @@ impl GitHubTransport for Soup3Transport {
         access_token: &str,
         body: &str,
     ) -> Result<TransportResponse, GitHubError> {
-        self.json_bearer("PATCH", url, access_token, body)
+        self.bearer_with_session("PATCH", url, access_token, Some(body))
+    }
+}
+
+impl Soup3Transport {
+    /// Bearer call for an explicit GitHub action. Renews an expired or rejected
+    /// user access token once, then retries. Device-flow `POST` form does not
+    /// come through here. Does not POST when the reason is not an explicit action.
+    fn bearer_with_session(
+        &self,
+        method: &str,
+        url: &str,
+        access_token: &str,
+        body: Option<&str>,
+    ) -> Result<TransportResponse, GitHubError> {
+        let reason = GithubNetworkReason::UserAction;
+        let mut store = LibsecretTokenStore::new();
+        let now = unix_now();
+        let client_id = effective_client_id(None);
+        let token = match prepare_github_session(&mut store, self, &client_id, reason, now) {
+            Ok(Some(tokens)) => tokens.access_token,
+            Ok(None) => access_token.to_string(),
+            Err(GitHubError::SessionInvalid) => {
+                return Ok(TransportResponse {
+                    status: 401,
+                    body: r#"{"message":"Bad credentials"}"#.to_string(),
+                });
+            }
+            Err(_) => access_token.to_string(),
+        };
+        let response = self.dispatch_bearer(method, url, &token, body)?;
+        if response.status != 401 || !github_refresh_is_allowed(reason) {
+            return Ok(response);
+        }
+        match renew_github_session(&mut store, self, &client_id, now, Some(token.as_str())) {
+            Ok(fresh) => self.dispatch_bearer(method, url, &fresh.access_token, body),
+            Err(_) => Ok(response),
+        }
+    }
+
+    fn dispatch_bearer(
+        &self,
+        method: &str,
+        url: &str,
+        access_token: &str,
+        body: Option<&str>,
+    ) -> Result<TransportResponse, GitHubError> {
+        let msg = soup::Message::new(method, url)
+            .map_err(|_| GitHubError::Transport("invalid request URL".into()))?;
+        let Some(headers) = msg.request_headers() else {
+            return Err(GitHubError::Transport("missing request headers".into()));
+        };
+        headers.replace("Accept", ACCEPT_GITHUB_JSON);
+        headers.replace("X-GitHub-Api-Version", GITHUB_API_VERSION);
+        let authorization = format!("Bearer {access_token}");
+        headers.replace("Authorization", &authorization);
+        if let Some(body) = body {
+            msg.set_request_body_from_bytes(
+                Some("application/json"),
+                Some(&glib::Bytes::from(body.as_bytes())),
+            );
+        }
+        self.send_message(&msg)
     }
 }
 
@@ -359,7 +388,6 @@ pub fn parse_poll_response(body: &str) -> Result<PollStatus, GitHubError> {
 }
 
 /// `POST` `grant_type=refresh_token`, `client_id`, `refresh_token`. No secret.
-#[allow(dead_code)] // token refresh API
 pub fn refresh_tokens(
     transport: &impl GitHubTransport,
     client_id: &str,
@@ -382,8 +410,8 @@ pub fn refresh_tokens(
     parse_refresh_status_or_http(response.status, &response.body)
 }
 
-/// Parse a refresh-token JSON body.
-#[allow(dead_code)] // token refresh API
+/// Parse a refresh-token JSON body. Tests call this directly.
+#[cfg(test)]
 pub fn parse_refresh_response(body: &str) -> Result<TokenSet, GitHubError> {
     parse_refresh_map(&json_object(body)?)
 }
@@ -455,13 +483,11 @@ fn parse_poll_map(map: &Map<String, Value>) -> Result<PollStatus, GitHubError> {
     Ok(PollStatus::Success(parse_token_set(map)?))
 }
 
-#[allow(dead_code)] // token refresh API
 fn parse_refresh_status_or_http(status: u16, body: &str) -> Result<TokenSet, GitHubError> {
     let map = json_object_or_status(status, body)?;
     parse_refresh_map(&map)
 }
 
-#[allow(dead_code)] // token refresh API
 fn parse_refresh_map(map: &Map<String, Value>) -> Result<TokenSet, GitHubError> {
     if let Some(code) = oauth_error_name(map) {
         return match code {
@@ -479,6 +505,8 @@ pub(crate) fn parse_token_set(map: &Map<String, Value>) -> Result<TokenSet, GitH
         expires_in: optional_u64(map, "expires_in"),
         refresh_token_expires_in: optional_u64(map, "refresh_token_expires_in"),
         token_type: optional_string(map, "token_type"),
+        access_expires_at: optional_i64(map, "access_expires_at"),
+        refresh_expires_at: optional_i64(map, "refresh_expires_at"),
     })
 }
 
@@ -552,4 +580,13 @@ pub(crate) fn require_u64(map: &Map<String, Value>, key: &'static str) -> Result
 
 fn optional_u64(map: &Map<String, Value>, key: &str) -> Option<u64> {
     map.get(key).and_then(Value::as_u64)
+}
+
+pub(crate) fn optional_i64(map: &Map<String, Value>, key: &str) -> Option<i64> {
+    match map.get(key)? {
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_u64().and_then(|value| i64::try_from(value).ok())),
+        _ => None,
+    }
 }

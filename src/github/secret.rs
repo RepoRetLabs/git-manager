@@ -113,7 +113,7 @@ fn github_oauth_schema() -> libsecret::Schema {
     )
 }
 
-fn token_set_secret_json(tokens: &TokenSet) -> Result<String, GitHubError> {
+pub(crate) fn token_set_secret_json(tokens: &TokenSet) -> Result<String, GitHubError> {
     let mut map = Map::new();
     map.insert(
         "access_token".into(),
@@ -131,6 +131,18 @@ fn token_set_secret_json(tokens: &TokenSet) -> Result<String, GitHubError> {
             Value::Number(refresh_expires.into()),
         );
     }
+    if let Some(access_expires_at) = tokens.access_expires_at {
+        map.insert(
+            "access_expires_at".into(),
+            Value::Number(access_expires_at.into()),
+        );
+    }
+    if let Some(refresh_expires_at) = tokens.refresh_expires_at {
+        map.insert(
+            "refresh_expires_at".into(),
+            Value::Number(refresh_expires_at.into()),
+        );
+    }
     if let Some(token_type) = &tokens.token_type {
         map.insert("token_type".into(), Value::String(token_type.clone()));
     }
@@ -138,7 +150,7 @@ fn token_set_secret_json(tokens: &TokenSet) -> Result<String, GitHubError> {
         .map_err(|_| GitHubError::Json("could not encode token payload".into()))
 }
 
-fn parse_stored_token_set(secret: &str) -> Result<TokenSet, GitHubError> {
+pub(crate) fn parse_stored_token_set(secret: &str) -> Result<TokenSet, GitHubError> {
     let value: Value = serde_json::from_str(secret)
         .map_err(|_| GitHubError::Json("stored token payload is not JSON".into()))?;
     let Value::Object(map) = value else {

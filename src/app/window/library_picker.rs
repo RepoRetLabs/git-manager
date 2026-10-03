@@ -2685,13 +2685,15 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
                 .map(|remote| remote.url.clone())
         })
         .unwrap_or_default();
-    let auth = github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserAction);
     let path = path.to_path_buf();
     *reload.github_catalog_sync_inflight.borrow_mut() = Some(path.clone());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result =
-            git::catalog_sync_facts_for_path(&path, auth.as_ref()).map_err(|err| err.to_string());
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
+                git::catalog_sync_facts_for_path(&path, auth).map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -2733,11 +2735,15 @@ fn apply_github_catalog_sync_check(
         .github_catalog_sync_checked
         .borrow_mut()
         .insert(path.clone());
-    if let Ok(facts) = result {
-        reload
-            .github_catalog_sync_facts
-            .borrow_mut()
-            .insert(path.clone(), facts);
+    match result {
+        Ok(facts) => {
+            reload
+                .github_catalog_sync_facts
+                .borrow_mut()
+                .insert(path.clone(), facts);
+        }
+        Err(err) if present_if_github_session_error(reload, &err) => {}
+        Err(_) => {}
     }
     paint_catalog_pull_push_if_open(reload, &path);
     let next = reload.github_catalog_sync_pending.borrow_mut().take();
@@ -2908,7 +2914,7 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
         .find(|remote| remote.name == name)
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
-    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
+    let url = url.to_string();
     if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
         pane.pull_push.set_sensitive(false);
         pane.push_progress.set_text(Some("Pulling…"));
@@ -2921,8 +2927,11 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
     let fetch_slug = slug.to_string();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let result = git::fetch_and_pull_upstream(&path, &name, auth.as_ref())
-            .map_err(|err| err.to_string());
+        let result =
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
+                git::fetch_and_pull_upstream(&path, &name, auth).map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -3011,7 +3020,7 @@ fn apply_github_catalog_pull(
                         }
                     ),
                 );
-            } else {
+            } else if !present_if_github_session_error(reload, &err) {
                 reload
                     .overlay
                     .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));

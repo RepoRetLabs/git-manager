@@ -597,6 +597,8 @@ pub(crate) fn finish_github_sign_in_success(
     dialog.close();
 
     let mut store = github::LibsecretTokenStore::new();
+    let mut tokens = tokens;
+    github::stamp_token_deadlines(&mut tokens, github::unix_now());
     if let Err(err) = store.save(&tokens) {
         reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
         return;

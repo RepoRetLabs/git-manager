@@ -26,6 +26,9 @@
 //! surface private repos; extra list endpoints fail open. Fetch/Push may use
 //! the libsecret access token for
 //! HTTPS github.com remotes only ([`github_https_git_auth`]; T16–T17).
+//! An explicit GitHub action may POST `grant_type=refresh_token` when that
+//! access token is expired or rejected, then retry the action once
+//! ([`prepare_github_session`]). Open, timers, tab enter, and FileMonitor do not.
 //! Clone still does not use the token. Opening Ctrl+O does not use
 //! [`GitHubTransport`] ([`github_picker_open_uses_transport`]). First open of
 //! the Ctrl+O GitHub catalog may list (`FirstEnter`). Viewing one cloned
@@ -53,6 +56,7 @@ mod oauth;
 mod pull;
 mod repo;
 mod secret;
+mod session;
 
 pub use about::*;
 pub use cache::*;
@@ -63,6 +67,7 @@ pub use oauth::*;
 pub use pull::*;
 pub use repo::*;
 pub use secret::*;
+pub use session::*;
 
 pub(crate) use chrome::{
     github_numbered_item_ok, github_path_segment, github_query_page_url, looks_like_oauth_token,
@@ -149,7 +154,6 @@ pub const TEST_CLIENT_ID: &str = "Iv1.test";
 pub const DEVICE_CODE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 /// Refresh grant. Posted as `grant_type` on refresh. No `client_secret`.
-#[allow(dead_code)] // token refresh API
 pub const REFRESH_GRANT_TYPE: &str = "refresh_token";
 
 /// `Accept` on OAuth device-code and token URLs.
@@ -205,7 +209,6 @@ pub enum GitHubError {
     /// Body was not the expected JSON object.
     Json(String),
     /// `error: bad_refresh_token` on refresh.
-    #[allow(dead_code)] // token refresh API
     BadRefreshToken,
     /// Other OAuth `error` code from GitHub.
     OAuthError(String),
@@ -310,9 +313,16 @@ impl fmt::Debug for DeviceCode {
 pub struct TokenSet {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    /// Lifetime in seconds at the moment GitHub issued the access token.
+    /// Not a remaining countdown. The deadline is [`Self::access_expires_at`].
     pub expires_in: Option<u64>,
     pub refresh_token_expires_in: Option<u64>,
     pub token_type: Option<String>,
+    /// Unix seconds when the access token expires. Absent on secrets saved
+    /// before this field existed.
+    pub access_expires_at: Option<i64>,
+    /// Unix seconds when the refresh token expires.
+    pub refresh_expires_at: Option<i64>,
 }
 
 impl fmt::Debug for TokenSet {
@@ -326,6 +336,8 @@ impl fmt::Debug for TokenSet {
             .field("expires_in", &self.expires_in)
             .field("refresh_token_expires_in", &self.refresh_token_expires_in)
             .field("token_type", &self.token_type)
+            .field("access_expires_at", &self.access_expires_at)
+            .field("refresh_expires_at", &self.refresh_expires_at)
             .finish()
     }
 }

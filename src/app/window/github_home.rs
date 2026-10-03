@@ -587,7 +587,6 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
                 .map(|remote| remote.url.clone())
         })
         .unwrap_or_default();
-    let auth = github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserAction);
     let gen = reload.github_home.sync_check_gen.get().saturating_add(1);
     reload.github_home.sync_check_gen.set(gen);
     reload.github_home.sync_check_inflight.set(true);
@@ -596,7 +595,10 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result =
-            git::catalog_update_need_for_path(&path, auth.as_ref()).map_err(|err| err.to_string());
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
+                git::catalog_update_need_for_path(&path, auth).map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
     });
     let rx = RefCell::new(rx);
@@ -633,10 +635,12 @@ fn apply_github_sync_check(
         return;
     }
     reload.github_home.sync_check_inflight.set(false);
-    if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) {
-        if let Ok(need) = result {
+    match result {
+        Ok(need) if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) => {
             *reload.github_home.sync_catalog_need.borrow_mut() = Some((path, need));
         }
+        Err(err) if present_if_github_session_error(reload, &err) => {}
+        _ => {}
     }
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
 }
@@ -2381,20 +2385,22 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
     progress.present(Some(&reload.overlay));
     let url = url.to_string();
     let dest = dest.to_path_buf();
-    let auth =
-        super::github_https_auth_for_fetch_push(&url, github::GithubNetworkReason::UserConfirm);
     let (tick_tx, tick_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
     let cancelled_worker = cancelled.clone();
     std::thread::spawn(move || {
-        let result = git::clone_repository_with_progress(
-            &url,
-            &dest,
-            auth.as_ref(),
-            Some(&tick_tx),
-            Some(&cancelled_worker),
-        )
-        .map_err(|err| err.to_string());
+        let result =
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
+                git::clone_repository_with_progress(
+                    &url,
+                    &dest,
+                    auth,
+                    Some(&tick_tx),
+                    Some(&cancelled_worker),
+                )
+                .map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
         let _ = done_tx.send(result);
     });
     let started = Rc::new(Cell::new(None::<Instant>));
@@ -2457,6 +2463,7 @@ pub(crate) fn do_github_clone(reload: &HistoryReload, slug: &str, url: &str, des
                                     .overlay
                                     .add_toast(adw::Toast::new("Clone cancelled."));
                             }
+                            Err(err) if present_if_github_session_error(&reload, &err) => {}
                             Err(err) => reload
                                 .overlay
                                 .add_toast(adw::Toast::new(&format!("Could not clone: {err}"))),

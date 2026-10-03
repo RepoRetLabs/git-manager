@@ -4227,8 +4227,51 @@ pub(crate) fn confirm_write_resolution(reload: &HistoryReload) {
     dialog.present(Some(&reload.conflicts.write));
 }
 
+/// One github.com HTTPS git call. Renews an expired or rejected access token
+/// once when the action is explicit, then retries. SSH and signed-out HTTPS
+/// stay on the credential helper.
+pub(crate) fn run_with_github_https_auth<T>(
+    remote_url: &str,
+    reason: github::GithubNetworkReason,
+    op: impl FnMut(Option<&git::HttpsPlaintextAuth>) -> Result<T, String>,
+) -> Result<T, github::GithubHttpsGitError> {
+    let mut store = github::LibsecretTokenStore::new();
+    let transport = github::Soup3Transport::new();
+    github::github_run_https_git(
+        remote_url,
+        reason,
+        &github::effective_client_id(None),
+        github::unix_now(),
+        &mut store,
+        &transport,
+        op,
+    )
+}
+
+/// Session-invalid toast, or the git/transport message.
+pub(crate) fn github_https_failure_text(err: &github::GithubHttpsGitError) -> String {
+    match err {
+        github::GithubHttpsGitError::SessionInvalid => {
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST.to_string()
+        }
+        github::GithubHttpsGitError::Other(message) => message.clone(),
+    }
+}
+
+/// Clickable repair toast when refresh could not save the session.
+pub(crate) fn present_if_github_session_error(reload: &HistoryReload, err: &str) -> bool {
+    if err == github::AccountChrome::GITHUB_SESSION_INVALID_TOAST {
+        present_github_session_invalid(reload, err);
+        true
+    } else {
+        false
+    }
+}
+
 /// OAuth git HTTPS for explicit Fetch/Push only (T16–T17). SSH and signed-out
 /// HTTPS stay on the credential helper. Token load failure is `None`.
+/// Git calls use [`run_with_github_https_auth`] so a rejected token can refresh.
+#[allow(dead_code)]
 pub(crate) fn github_https_auth_for_fetch_push(
     url: &str,
     reason: github::GithubNetworkReason,
@@ -4491,5 +4534,31 @@ mod discard_copy_tests {
         assert!(undo_dialog_height(300) < 300);
         assert!(undo_file_list_max_height(420) <= 240);
         assert!(undo_file_list_max_height(220) >= 96);
+    }
+}
+
+#[cfg(test)]
+mod github_https_failure_tests {
+    use super::github_https_failure_text;
+    use crate::github::{self, GithubHttpsGitError};
+
+    #[test]
+    fn session_toast_is_not_a_raw_credential_phrase() {
+        assert!(github::github_git_error_is_bad_credentials(
+            "unexpected HTTP status code: 401"
+        ));
+        assert!(!github::github_git_error_is_bad_credentials(
+            "connection timed out after 4010 ms"
+        ));
+        assert!(!github::github_git_error_is_bad_credentials("1401"));
+        assert_eq!(
+            github_https_failure_text(&GithubHttpsGitError::SessionInvalid),
+            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST
+        );
+        let missed = github_https_failure_text(&GithubHttpsGitError::Other(
+            "remote authentication required but no callback set".into(),
+        ));
+        assert_ne!(missed, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST);
+        assert!(github::github_git_error_is_bad_credentials(&missed));
     }
 }

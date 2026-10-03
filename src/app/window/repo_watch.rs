@@ -248,15 +248,18 @@ pub(crate) fn do_fetch(reload: &HistoryReload) {
         );
         return;
     }
-    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
-    match git::fetch_remote(&path, &name, auth.as_ref()) {
+    match run_with_github_https_auth(url, github::GithubNetworkReason::UserAction, |auth| {
+        git::fetch_remote(&path, &name, auth).map_err(|err| err.to_string())
+    }) {
         Ok(()) => {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(&format!("Fetched from {name}.")));
             reload_history_scope(&path, reload);
         }
-        Err(err) => report_github_transport_error(reload, url, &err.to_string(), "fetch"),
+        Err(err) => {
+            report_github_transport_error(reload, url, &github_https_failure_text(&err), "fetch")
+        }
     }
 }
 
@@ -267,14 +270,11 @@ fn report_github_transport_error(reload: &HistoryReload, url: &str, err: &str, v
             .add_toast(adw::Toast::new("Upload cancelled."));
         return;
     }
-    let github_https = url.trim().starts_with("https://github.com/");
-    if github_https && github::github_git_error_is_bad_credentials(err) {
-        super::github_auth::present_github_session_invalid(
-            reload,
-            github::AccountChrome::GITHUB_SESSION_INVALID_TOAST,
-        );
+    if err == github::AccountChrome::GITHUB_SESSION_INVALID_TOAST {
+        super::github_auth::present_github_session_invalid(reload, err);
         return;
     }
+    let github_https = url.trim().starts_with("https://github.com/");
     if github_https && github::github_git_error_is_connection_lost(err) {
         reload.overlay.add_toast(adw::Toast::new(
             "The connection was lost. The upload did not finish.",
@@ -292,7 +292,7 @@ fn github_https_session_is_corrupt(url: &str) -> bool {
     }
     let store = github::LibsecretTokenStore::new();
     match store.load() {
-        Ok(Some(tokens)) => github::github_saved_token_is_corrupt(&tokens.access_token),
+        Ok(Some(tokens)) => github::github_saved_session_is_unrecoverable(&tokens),
         _ => false,
     }
 }
@@ -455,9 +455,12 @@ fn confirm_push_existing(
         );
         return;
     }
-    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserAction);
-    if let Err(err) = git::fetch_remote(path, &remote_name, auth.as_ref()) {
-        let message = err.to_string();
+    if let Err(err) =
+        run_with_github_https_auth(url, github::GithubNetworkReason::UserAction, |auth| {
+            git::fetch_remote(path, &remote_name, auth).map_err(|err| err.to_string())
+        })
+    {
+        let message = github_https_failure_text(&err);
         let github = github::github_repo_from_remotes(
             remotes
                 .iter()
@@ -627,13 +630,16 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
         .find(|remote| remote.name == name)
         .map(|remote| remote.url.as_str())
         .unwrap_or("");
-    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
+    let url = url.to_string();
     let path = path.to_path_buf();
     let (tx, rx) = std::sync::mpsc::channel();
     begin_push_progress(reload, "Pulling…", false);
     std::thread::spawn(move || {
-        let result = git::fetch_and_pull_upstream(&path, &name, auth.as_ref())
-            .map_err(|err| err.to_string());
+        let result =
+            run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
+                git::fetch_and_pull_upstream(&path, &name, auth).map_err(|err| err.to_string())
+            })
+            .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
     });
     let rx = Rc::new(RefCell::new(rx));
@@ -682,7 +688,7 @@ fn apply_github_sync_pull(
                 present_github_sync_conflicts(reload, path);
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 present_github_sync_pull_dirty(reload, path);
-            } else {
+            } else if !present_if_github_session_error(reload, &err) {
                 reload
                     .overlay
                     .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
@@ -1070,24 +1076,26 @@ pub(crate) fn execute_push(
         .borrow()
         .as_ref()
         .map(|popup| std::sync::Arc::clone(&popup.cancel));
-    let url = remotes
-        .iter()
-        .find(|remote| remote.name == remote_name)
-        .map(|remote| remote.url.as_str())
-        .unwrap_or("");
-    let auth = github_https_auth_for_fetch_push(url, github::GithubNetworkReason::UserConfirm);
+    let worker_url = url_for_auth.clone();
     let path = path.to_path_buf();
     let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     begin_push_progress(reload, "Pushing…", true);
     std::thread::spawn(move || {
-        let result = git::push_current_branch_with_progress(
-            &path,
-            auth.as_ref(),
-            Some(&progress_tx),
-            cancel.as_deref(),
+        let result = run_with_github_https_auth(
+            &worker_url,
+            github::GithubNetworkReason::UserConfirm,
+            |auth| {
+                git::push_current_branch_with_progress(
+                    &path,
+                    auth,
+                    Some(&progress_tx),
+                    cancel.as_deref(),
+                )
+                .map_err(|err| err.to_string())
+            },
         )
-        .map_err(|err| err.to_string());
+        .map_err(|err| github_https_failure_text(&err));
         drop(progress_tx);
         let _ = done_tx.send((path, result));
     });

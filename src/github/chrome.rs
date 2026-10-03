@@ -287,6 +287,22 @@ pub fn github_oauth_git_https_is_allowed(reason: GithubNetworkReason) -> bool {
     )
 }
 
+/// `POST grant_type=refresh_token` only for an explicit GitHub action.
+///
+/// Open, timers, tab enter, and FileMonitor stay offline. A rejected refresh
+/// token is not deleted here.
+#[must_use]
+pub fn github_refresh_is_allowed(reason: GithubNetworkReason) -> bool {
+    matches!(
+        reason,
+        GithubNetworkReason::UserConfirm
+            | GithubNetworkReason::UserAction
+            | GithubNetworkReason::UserRefresh
+            | GithubNetworkReason::SignIn
+            | GithubNetworkReason::FirstEnter
+    )
+}
+
 /// One `ls-remote` when a cloned repository is shown in GitHub repositories
 /// (UserAction / FirstEnter). Not the whole list, picker open, tab enter,
 /// timers, or FileMonitor.
@@ -1322,16 +1338,34 @@ pub fn github_saved_token_is_corrupt(token: &str) -> bool {
     !usable
 }
 
+/// `true` when `401` is its own number, not a digit inside a larger one.
+fn github_error_has_standalone_401(err: &str) -> bool {
+    let bytes = err.as_bytes();
+    let mut from = 0;
+    while let Some(rel) = err[from..].find("401") {
+        let at = from + rel;
+        let before_digit = at > 0 && bytes[at - 1].is_ascii_digit();
+        let after = at + 3;
+        let after_digit = after < bytes.len() && bytes[after].is_ascii_digit();
+        if !before_digit && !after_digit {
+            return true;
+        }
+        from = at + 1;
+    }
+    false
+}
+
 /// Git or HTTP failure that means the saved GitHub session was rejected.
 ///
-/// A missing repository is not a credential error. Does not read the token.
+/// A missing repository is not a credential error. A duration such as
+/// `4010 ms` is not a 401. Does not read the token.
 #[must_use]
 pub fn github_git_error_is_bad_credentials(err: &str) -> bool {
     let err = err.to_ascii_lowercase();
     if err.contains("404") || err.contains("not found") || err.contains("does not exist") {
         return false;
     }
-    err.contains("401")
+    github_error_has_standalone_401(&err)
         || err.contains("bad credentials")
         || err.contains("invalid credentials")
         || err.contains("authentication failed")

@@ -380,6 +380,8 @@ fn t7_memory_token_store_save_load_delete() {
         expires_in: Some(60),
         refresh_token_expires_in: None,
         token_type: Some("bearer".into()),
+        access_expires_at: None,
+        refresh_expires_at: None,
     };
     store.save(&tokens).unwrap();
     assert_eq!(store.load().unwrap().as_ref(), Some(&tokens));
@@ -396,6 +398,8 @@ fn t8_token_set_debug_redacts_ghu_ghr() {
         expires_in: Some(28800),
         refresh_token_expires_in: Some(15_811_200),
         token_type: Some("bearer".into()),
+        access_expires_at: None,
+        refresh_expires_at: None,
     };
     let debug = format!("{tokens:?}");
     let display = format!("{tokens}");
@@ -602,6 +606,8 @@ fn t13_sign_out_session_clears_store_and_login() {
             expires_in: Some(60),
             refresh_token_expires_in: None,
             token_type: Some("bearer".into()),
+            access_expires_at: None,
+            refresh_expires_at: None,
         })
         .unwrap();
     assert!(store.load().unwrap().is_some());
@@ -1810,6 +1816,8 @@ fn t16_https_git_oauth_never_in_debug() {
         expires_in: None,
         refresh_token_expires_in: None,
         token_type: None,
+        access_expires_at: None,
+        refresh_expires_at: None,
     };
     assert_tokens_redacted(&format!("{tokens:?}"));
     assert_tokens_redacted(&format!("{tokens}"));
@@ -2064,6 +2072,10 @@ fn t12c_bad_github_credentials_are_not_a_missing_repo() {
     assert!(github_git_error_is_bad_credentials(
         "unexpected HTTP status code: 401"
     ));
+    assert!(!github_git_error_is_bad_credentials(
+        "connection timed out after 4010 ms"
+    ));
+    assert!(!github_git_error_is_bad_credentials("1401"));
     assert!(github_git_error_is_bad_credentials("Bad credentials"));
     assert!(github_git_error_is_bad_credentials(
         "remote authentication required but no callback set"
@@ -2080,6 +2092,9 @@ fn t12c_bad_github_credentials_are_not_a_missing_repo() {
     assert!(!github_fetch_error_is_missing_repo("authentication failed"));
     assert!(github_git_error_is_connection_lost(
         "failed to connect to github.com: connection timed out"
+    ));
+    assert!(github_git_error_is_connection_lost(
+        "connection timed out after 4010 ms"
     ));
     assert!(github_git_error_is_connection_lost(
         "the remote end hung up unexpectedly"
@@ -2680,4 +2695,532 @@ fn certify_cargo_audit_does_not_fetch() {
         .status()
         .expect("python3 unittest");
     assert!(status.success(), "certify offline unittest failed");
+}
+
+const REFRESHED_ACCESS: &str = "ghu_refreshedaccesstoken1";
+const REFRESHED_REFRESH: &str = "ghr_refreshedrefreshtoken1";
+const SESSION_NOW: i64 = 1_700_000_000;
+
+fn session_tokens(access: &str, refresh: Option<&str>, access_expires_at: Option<i64>) -> TokenSet {
+    TokenSet {
+        access_token: access.to_string(),
+        refresh_token: refresh.map(str::to_owned),
+        expires_in: Some(28800),
+        refresh_token_expires_in: Some(15_811_200),
+        token_type: Some("bearer".into()),
+        access_expires_at,
+        refresh_expires_at: None,
+    }
+}
+
+fn refresh_grant_body(access: &str, refresh: &str) -> String {
+    format!(
+        r#"{{"access_token":"{access}","refresh_token":"{refresh}","expires_in":28800,"refresh_token_expires_in":15811200,"token_type":"bearer"}}"#
+    )
+}
+
+struct SwapStore {
+    first: TokenSet,
+    later: TokenSet,
+    loads: std::cell::Cell<u32>,
+}
+
+impl TokenStore for SwapStore {
+    fn save(&mut self, tokens: &TokenSet) -> Result<(), GitHubError> {
+        self.later = tokens.clone();
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Option<TokenSet>, GitHubError> {
+        let seen = self.loads.get();
+        self.loads.set(seen + 1);
+        if seen == 0 {
+            Ok(Some(self.first.clone()))
+        } else {
+            Ok(Some(self.later.clone()))
+        }
+    }
+
+    fn delete(&mut self) -> Result<(), GitHubError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn stamp_token_deadlines_are_absolute_and_stable() {
+    let mut issued = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), None);
+    stamp_token_deadlines(&mut issued, SESSION_NOW);
+    assert_eq!(issued.access_expires_at, Some(SESSION_NOW + 28800));
+    assert_eq!(issued.refresh_expires_at, Some(SESSION_NOW + 15_811_200));
+    issued.expires_in = Some(1);
+    stamp_token_deadlines(&mut issued, SESSION_NOW + 50);
+    assert_eq!(issued.access_expires_at, Some(SESSION_NOW + 28800));
+    let mut open = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), None);
+    open.expires_in = None;
+    open.refresh_token_expires_in = None;
+    stamp_token_deadlines(&mut open, SESSION_NOW);
+    assert_eq!(open.access_expires_at, None);
+    assert_eq!(open.refresh_expires_at, None);
+}
+
+#[test]
+fn secret_json_round_trips_deadlines_and_old_payloads_load() {
+    let old = format!(
+        r#"{{"access_token":"{FIXTURE_ACCESS}","refresh_token":"{FIXTURE_REFRESH}","expires_in":28800}}"#
+    );
+    let parsed = parse_stored_token_set(&old).unwrap();
+    assert_eq!(parsed.access_token, FIXTURE_ACCESS);
+    assert_eq!(parsed.access_expires_at, None);
+    assert_eq!(parsed.refresh_expires_at, None);
+    let mut stamped = parsed;
+    stamped.access_expires_at = Some(SESSION_NOW + 28800);
+    stamped.refresh_expires_at = Some(SESSION_NOW + 15_811_200);
+    let json = token_set_secret_json(&stamped).unwrap();
+    let again = parse_stored_token_set(&json).unwrap();
+    assert_eq!(again.access_expires_at, stamped.access_expires_at);
+    assert_eq!(again.refresh_expires_at, stamped.refresh_expires_at);
+    assert_eq!(again.refresh_token.as_deref(), Some(FIXTURE_REFRESH));
+    let debug = format!("{again:?}");
+    assert!(!debug.contains(FIXTURE_ACCESS));
+    assert!(!debug.contains(FIXTURE_REFRESH));
+    assert!(!debug.contains("ghu_"));
+    assert!(!debug.contains("ghr_"));
+}
+
+#[test]
+fn access_expiry_uses_skew_and_a_missing_deadline_is_not_expired() {
+    let open = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), None);
+    assert!(!github_access_is_expired(&open, SESSION_NOW));
+    let deadline = SESSION_NOW + 1_000;
+    let due = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), Some(deadline));
+    assert!(!github_access_is_expired(&due, deadline - 121));
+    assert!(github_access_is_expired(&due, deadline - 120));
+    assert!(!github_refresh_token_is_usable(
+        "ghu_testaccesstokenfixture"
+    ));
+    assert!(github_refresh_token_is_usable(FIXTURE_REFRESH));
+    assert!(!github_refresh_token_is_usable("ghr_short"));
+}
+
+#[test]
+fn github_refresh_allow_is_explicit_actions_only() {
+    for reason in [
+        GithubNetworkReason::UserConfirm,
+        GithubNetworkReason::UserAction,
+        GithubNetworkReason::UserRefresh,
+        GithubNetworkReason::SignIn,
+        GithubNetworkReason::FirstEnter,
+    ] {
+        assert!(github_refresh_is_allowed(reason), "{reason:?}");
+    }
+    for reason in [
+        GithubNetworkReason::OpenRepo,
+        GithubNetworkReason::Timer,
+        GithubNetworkReason::ModeEnter,
+        GithubNetworkReason::PickerOpen,
+    ] {
+        assert!(!github_refresh_is_allowed(reason), "{reason:?}");
+    }
+}
+
+#[test]
+fn prepare_skips_refresh_until_the_access_token_is_due() {
+    let now = SESSION_NOW;
+    let mut store = MemoryTokenStore::new();
+    let tokens = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), Some(now + 10_000));
+    store.save(&tokens).unwrap();
+    let transport = MockTransport::script(vec![]);
+    let loaded = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::UserAction,
+        now,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(loaded.access_token, FIXTURE_ACCESS);
+    assert!(transport.posts.borrow().is_empty());
+
+    let mut expired = tokens;
+    expired.access_expires_at = Some(now - 10);
+    store.save(&expired).unwrap();
+    let held = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::Timer,
+        now,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(held.access_token, FIXTURE_ACCESS);
+    assert!(transport.posts.borrow().is_empty());
+    for reason in [
+        GithubNetworkReason::ModeEnter,
+        GithubNetworkReason::OpenRepo,
+        GithubNetworkReason::PickerOpen,
+    ] {
+        let again = prepare_github_session(&mut store, &transport, TEST_CLIENT_ID, reason, now)
+            .unwrap()
+            .unwrap();
+        assert_eq!(again.access_token, FIXTURE_ACCESS);
+    }
+    assert!(transport.posts.borrow().is_empty());
+}
+
+#[test]
+fn prepare_refreshes_an_expired_or_corrupt_access_token_once() {
+    let now = SESSION_NOW;
+    let body = refresh_grant_body(REFRESHED_ACCESS, REFRESHED_REFRESH);
+    let transport = MockTransport::json(200, &body);
+    let mut store = MemoryTokenStore::new();
+    let expired = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), Some(now - 10));
+    store.save(&expired).unwrap();
+    let fresh = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::UserAction,
+        now,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(fresh.access_token, REFRESHED_ACCESS);
+    assert_eq!(fresh.refresh_token.as_deref(), Some(REFRESHED_REFRESH));
+    assert_eq!(fresh.access_expires_at, Some(now + 28800));
+    assert_eq!(fresh.refresh_expires_at, Some(now + 15_811_200));
+    transport.assert_no_client_secret();
+    let posts = transport.posts.borrow();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(
+        posts[0].fields,
+        vec![
+            ("grant_type".into(), REFRESH_GRANT_TYPE.into()),
+            ("client_id".into(), TEST_CLIENT_ID.into()),
+            ("refresh_token".into(), FIXTURE_REFRESH.into()),
+        ]
+    );
+    drop(posts);
+    assert_eq!(
+        store.load().unwrap().unwrap().access_token,
+        REFRESHED_ACCESS
+    );
+    let debug = format!("{fresh:?}");
+    assert!(!debug.contains(REFRESHED_ACCESS));
+    assert!(!debug.contains(REFRESHED_REFRESH));
+
+    let corrupt = session_tokens(
+        "ghp_classicpatfixturevalue",
+        Some(FIXTURE_REFRESH),
+        Some(now + 10_000),
+    );
+    assert!(github_saved_token_is_corrupt(&corrupt.access_token));
+    assert!(!github_saved_session_is_unrecoverable(&corrupt));
+    store.save(&corrupt).unwrap();
+    let transport = MockTransport::json(200, &body);
+    let repaired = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::UserConfirm,
+        now,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(repaired.access_token, REFRESHED_ACCESS);
+    assert_eq!(transport.posts.borrow().len(), 1);
+}
+
+#[test]
+fn prepare_reports_session_invalid_when_refresh_cannot_run() {
+    let now = SESSION_NOW;
+    let mut store = MemoryTokenStore::new();
+    let expired = session_tokens(FIXTURE_ACCESS, None, Some(now - 10));
+    store.save(&expired).unwrap();
+    let transport = MockTransport::script(vec![]);
+    let err = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::UserAction,
+        now,
+    )
+    .unwrap_err();
+    assert_eq!(err, GitHubError::SessionInvalid);
+    assert!(transport.posts.borrow().is_empty());
+    assert_eq!(store.load().unwrap().unwrap().access_token, FIXTURE_ACCESS);
+
+    let dead = session_tokens(
+        "not-a-github-token!!!!",
+        Some("not-a-refresh"),
+        Some(now - 10),
+    );
+    assert!(github_saved_session_is_unrecoverable(&dead));
+    store.save(&dead).unwrap();
+    let err = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::SignIn,
+        now,
+    )
+    .unwrap_err();
+    assert_eq!(err, GitHubError::SessionInvalid);
+}
+
+#[test]
+fn renew_reuses_a_token_another_caller_already_saved() {
+    let now = SESSION_NOW;
+    let old = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), Some(now - 10));
+    let newer = session_tokens(
+        REFRESHED_ACCESS,
+        Some(REFRESHED_REFRESH),
+        Some(now + 10_000),
+    );
+    let transport = MockTransport::json(400, r#"{"error":"bad_refresh_token"}"#);
+    let mut store = SwapStore {
+        first: old.clone(),
+        later: newer.clone(),
+        loads: std::cell::Cell::new(0),
+    };
+    let kept = renew_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        now,
+        Some(FIXTURE_ACCESS),
+    )
+    .unwrap();
+    assert_eq!(kept.access_token, REFRESHED_ACCESS);
+    assert_eq!(transport.posts.borrow().len(), 1);
+    transport.assert_no_client_secret();
+
+    let transport = MockTransport::script(vec![]);
+    let mut store = SwapStore {
+        first: newer,
+        later: old.clone(),
+        loads: std::cell::Cell::new(0),
+    };
+    let reused = renew_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        now,
+        Some(FIXTURE_ACCESS),
+    )
+    .unwrap();
+    assert_eq!(reused.access_token, REFRESHED_ACCESS);
+    assert!(transport.posts.borrow().is_empty());
+
+    let mut store = MemoryTokenStore::new();
+    store.save(&old).unwrap();
+    let transport = MockTransport::json(400, r#"{"error":"bad_refresh_token"}"#);
+    let err = prepare_github_session(
+        &mut store,
+        &transport,
+        TEST_CLIENT_ID,
+        GithubNetworkReason::UserRefresh,
+        now,
+    )
+    .unwrap_err();
+    assert_eq!(err, GitHubError::SessionInvalid);
+    assert_eq!(store.load().unwrap().unwrap().access_token, FIXTURE_ACCESS);
+}
+
+#[test]
+fn https_git_refreshes_once_after_a_presented_token_is_rejected() {
+    let now = SESSION_NOW;
+    let mut store = MemoryTokenStore::new();
+    let current = session_tokens(FIXTURE_ACCESS, Some(FIXTURE_REFRESH), Some(now + 10_000));
+    store.save(&current).unwrap();
+    let transport = MockTransport::json(
+        200,
+        &refresh_grant_body(REFRESHED_ACCESS, REFRESHED_REFRESH),
+    );
+    let mut calls = 0;
+    let value = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::UserAction,
+        TEST_CLIENT_ID,
+        now,
+        &mut store,
+        &transport,
+        |auth| {
+            calls += 1;
+            let password = auth.expect("presented").password().to_string();
+            if calls == 1 {
+                assert_eq!(password, FIXTURE_ACCESS);
+                Err("unexpected HTTP status code: 401".into())
+            } else {
+                assert_eq!(password, REFRESHED_ACCESS);
+                Ok("pulled")
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(value, "pulled");
+    assert_eq!(calls, 2);
+    assert_eq!(transport.posts.borrow().len(), 1);
+    transport.assert_no_client_secret();
+    assert_eq!(
+        store.load().unwrap().unwrap().access_token,
+        REFRESHED_ACCESS
+    );
+
+    let transport = MockTransport::json(400, r#"{"error":"bad_refresh_token"}"#);
+    let mut calls = 0;
+    let err = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::UserConfirm,
+        TEST_CLIENT_ID,
+        now,
+        &mut store,
+        &transport,
+        |auth| -> Result<(), String> {
+            calls += 1;
+            assert!(auth.is_some());
+            Err("too many redirects or authentication replays".into())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err, GithubHttpsGitError::SessionInvalid);
+    assert_eq!(calls, 1);
+    assert_eq!(
+        store.load().unwrap().unwrap().access_token,
+        REFRESHED_ACCESS
+    );
+}
+
+#[test]
+fn https_git_does_not_treat_a_missing_token_as_a_dead_session() {
+    let transport = MockTransport::script(vec![]);
+    let mut store = MemoryTokenStore::new();
+    let mut saw_auth = false;
+    let err = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::UserAction,
+        TEST_CLIENT_ID,
+        SESSION_NOW,
+        &mut store,
+        &transport,
+        |auth| -> Result<(), String> {
+            saw_auth = auth.is_some();
+            Err("remote authentication required but no callback set".into())
+        },
+    )
+    .unwrap_err();
+    assert!(!saw_auth);
+    assert_eq!(
+        err,
+        GithubHttpsGitError::Other("remote authentication required but no callback set".into())
+    );
+    assert!(transport.posts.borrow().is_empty());
+
+    let mut store = MemoryTokenStore::new();
+    let expired = session_tokens(
+        FIXTURE_ACCESS,
+        Some(FIXTURE_REFRESH),
+        Some(SESSION_NOW - 10),
+    );
+    store.save(&expired).unwrap();
+    github_run_https_git(
+        "git@github.com:acme/app.git",
+        GithubNetworkReason::UserAction,
+        TEST_CLIENT_ID,
+        SESSION_NOW,
+        &mut store,
+        &transport,
+        |auth| {
+            assert!(auth.is_none());
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(transport.posts.borrow().is_empty());
+    assert_eq!(store.load().unwrap().unwrap().access_token, FIXTURE_ACCESS);
+
+    let mut called = false;
+    let err = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::ModeEnter,
+        TEST_CLIENT_ID,
+        SESSION_NOW,
+        &mut store,
+        &transport,
+        |_auth| {
+            called = true;
+            Ok("offline")
+        },
+    )
+    .unwrap();
+    assert!(called);
+    assert_eq!(err, "offline");
+    assert!(transport.posts.borrow().is_empty());
+}
+
+#[test]
+fn https_git_second_rejection_or_failed_refresh_stays_one_retry() {
+    let now = SESSION_NOW;
+    let mut store = MemoryTokenStore::new();
+    store
+        .save(&session_tokens(
+            FIXTURE_ACCESS,
+            Some(FIXTURE_REFRESH),
+            Some(now + 10_000),
+        ))
+        .unwrap();
+    let transport = MockTransport::json(
+        200,
+        &refresh_grant_body(REFRESHED_ACCESS, REFRESHED_REFRESH),
+    );
+    let mut calls = 0;
+    let err = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::UserAction,
+        TEST_CLIENT_ID,
+        now,
+        &mut store,
+        &transport,
+        |_auth| -> Result<(), String> {
+            calls += 1;
+            Err("Bad credentials".into())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err, GithubHttpsGitError::SessionInvalid);
+    assert_eq!(calls, 2);
+
+    store
+        .save(&session_tokens(
+            FIXTURE_ACCESS,
+            Some(FIXTURE_REFRESH),
+            Some(now + 10_000),
+        ))
+        .unwrap();
+    let transport = MockTransport::script(vec![]);
+    let mut calls = 0;
+    let err = github_run_https_git(
+        "https://github.com/acme/app.git",
+        GithubNetworkReason::UserAction,
+        TEST_CLIENT_ID,
+        now,
+        &mut store,
+        &transport,
+        |_auth| -> Result<(), String> {
+            calls += 1;
+            Err("unexpected HTTP status code: 401".into())
+        },
+    )
+    .unwrap_err();
+    match err {
+        GithubHttpsGitError::Other(message) => {
+            assert!(message.contains("no scripted response"));
+            assert!(!message.contains(FIXTURE_ACCESS));
+            assert!(!message.contains(FIXTURE_REFRESH));
+        }
+        GithubHttpsGitError::SessionInvalid => panic!("transport failure is not a dead session"),
+    }
+    assert_eq!(calls, 1);
+    assert_eq!(store.load().unwrap().unwrap().access_token, FIXTURE_ACCESS);
 }

@@ -63,7 +63,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Escape** and **Ctrl+Shift+O** close **GitHub Center** after **Push** from **Repository Management** or **Ctrl+Shift+P**.
 - After a commit, the selected file preview clears. Opening **Repository Management** (**Ctrl+Shift+G**) clears it too.
 - Opening **Repository Management** makes **Push** the button **Enter** runs. **Enter** runs it from **Ctrl+Shift+G**, the button, and **Ctrl+2** when that page opens on a clear worktree. The focus ring stays on **Push**, including after a commit opens that page.
-- A push or fetch that GitHub rejects because the credentials are bad, and a saved token that is not a GitHub token, shows **GitHub session is invalid. Sign out and Sign in again.** Clicking that notice opens **GitHub Center** with **Fix sign-in error**.
+- A rejected GitHub refresh, or a saved token that cannot be renewed, shows **GitHub session is invalid. Sign out and Sign in again.** Clicking that notice opens **GitHub Center** with **Fix sign-in error**.
 - Signed in, the GitHub tab button (GitHub mark and owner/name) opens **GitHub repositories** (**Ctrl+Shift+O**). **Ctrl+Shift+G** still opens the account slide-down.
 - **GitHub repositories** puts the open repository in its own row above the GitHub list when that repository is not on GitHub (**On this computer**, **Not on GitHub**). **Create & Push** opens the existing create-and-push dialog. A repository that is already in the list stays a normal row.
 - Signed in, the GitHub tab keeps the account page open once pending changes are committed or cleared. **Undo last commit** and **Stashed** stay visible under that page. Pending files close the page and return to Unstaged / Staged.
@@ -73,6 +73,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- Signed-in GitHub actions renew an expired user access token with the saved refresh token and retry once. A rejected refresh token still asks to sign out and sign in. Open, timers, tab enter, and file watch do not refresh. A git failure that never sent the saved token is not treated as a dead session.
 - While the Tools terminal has the keyboard, Git Manager shortcuts wait, including Esc. **Ctrl+]** closes the pane. Clicking outside the terminal gives the keyboard back and leaves the pane open. Esc on the pane chrome still hides the pane.
 - Markdown Preview prose stops at 46rem (506pt at the document 11pt size, about 675px at the usual text scale) and stays centered in a wider pane. A narrower pane, including Split, still uses the full width.
 - **Enter** on a folder in the Files list opens or closes that folder. It no longer closes the application.
