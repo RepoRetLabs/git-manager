@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Refresh** in **GitHub Center** checks again for commits to pull, for the open repository and for the clone you are viewing. It does not check every row. A fast-forward writes those files into the worktree before the branch moves, so they show on **Files**. The GitHub tab stays empty.
 - **Ctrl+Shift+N** creates a folder only on the Files tab. While Open Repository is open, including on the Files tab, that key runs **Create New**.
 - **Undo** and **Redo** hide while **Worklist** is open, so they do not sit on that bar beside **Copy path** and **Clear all Pins**. They return when the list closes.
 - The Files pin and change-dot sit together at the right edge of the row.

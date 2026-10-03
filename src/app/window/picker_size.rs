@@ -1784,6 +1784,15 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         sync_check_body.contains("git::catalog_sync_facts_for_path"),
         "viewing one repository checks that tip: {sync_check_body}"
     );
+    assert!(
+        PICKER.contains("fn refresh_github_remote_status"),
+        "Refresh must re-check the open worktree and the viewed clone"
+    );
+    assert!(PICKER.contains("refresh_github_sync_check_now(reload, true)"));
+    assert!(
+        WINDOW.matches("refresh_github_remote_status").count() >= 3,
+        "the catalog button and the refresh action both re-check"
+    );
     assert!(sync_check_body.contains("std::thread::spawn"));
     assert!(
         !present_body.contains("catalog_sync_facts_for_path"),

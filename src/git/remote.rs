@@ -812,12 +812,16 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
     }
     let local_ref = format!("refs/heads/{branch}");
     if analysis.is_fast_forward() {
+        // libgit2's checkout baseline is HEAD. Moving the branch first makes
+        // that baseline the upstream tree, so the worktree is left unchanged
+        // and the pulled paths show up as staged changes.
+        let upstream = repo.find_commit(upstream_oid)?;
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.disable_filters(true);
+        repo.checkout_tree(upstream.as_object(), Some(&mut checkout))?;
         let mut reference = repo.find_reference(&local_ref)?;
         reference.set_target(upstream_oid, "pull: fast-forward")?;
         repo.set_head(&local_ref)?;
-        let mut checkout = git2::build::CheckoutBuilder::new();
-        checkout.disable_filters(true);
-        repo.checkout_head(Some(&mut checkout))?;
         return Ok(PullResult::FastForward);
     }
     if !analysis.is_normal() {

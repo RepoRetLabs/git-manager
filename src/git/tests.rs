@@ -2426,6 +2426,87 @@ fn catalog_fetch_and_pull_fast_forwards_origin() {
         .refname_to_id("HEAD")
         .expect("dest head");
     assert_eq!(origin_oid, dest_oid);
+    let pulled = std::fs::read_to_string(dest.join("note.txt")).expect("note");
+    assert_eq!(pulled, "newer\n");
+    let status = load_status(&dest).expect("status");
+    assert!(
+        status.is_clean(),
+        "pull must not leave GitHub-tab changes: {:?}",
+        status.entries
+    );
+}
+
+#[test]
+fn pull_fast_forward_adds_file_and_stays_clean() {
+    let (origin, _parent, dest) = clone_fixture();
+    let origin_repo = open_repository(origin.path()).expect("origin");
+    set_identity(&origin_repo);
+    let parent = origin_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &origin_repo,
+        &[("note.txt", "three\n"), ("added.txt", "from-origin\n")],
+        "add a file",
+        Some(parent),
+        Some("HEAD"),
+        1_800_000_830,
+    );
+    drop(origin_repo);
+    assert_eq!(
+        fetch_and_pull_upstream(&dest, "origin", None).expect("pull"),
+        PullResult::FastForward
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("added.txt")).expect("added"),
+        "from-origin\n"
+    );
+    let status = load_status(&dest).expect("status");
+    assert!(status.is_clean(), "{:?}", status.entries);
+}
+
+#[test]
+fn pull_merge_different_files_lands_in_worktree() {
+    let (origin, _parent, dest) = clone_fixture();
+    let dest_repo = open_repository(&dest).expect("dest");
+    set_identity(&dest_repo);
+    let parent = dest_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &dest_repo,
+        &[("local.txt", "local\n")],
+        "local file",
+        Some(parent),
+        Some("HEAD"),
+        1_800_000_840,
+    );
+    drop(dest_repo);
+    extra_commit(origin.path(), "origin file", "from-origin\n", 1_800_000_900);
+    assert_eq!(
+        fetch_and_pull_upstream(&dest, "origin", None).expect("merge"),
+        PullResult::Merged
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("note.txt")).expect("note"),
+        "from-origin\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("local.txt")).expect("local"),
+        "local\n"
+    );
+    let status = load_status(&dest).expect("status");
+    assert!(
+        status.is_clean(),
+        "a clean merge must not list files on the GitHub tab: {:?}",
+        status.entries
+    );
 }
 
 #[test]
@@ -2439,6 +2520,11 @@ fn t10_t11_pull_merges_without_push() {
         .expect("origin head");
     assert_eq!(pull_upstream(&dest).expect("ff"), PullResult::FastForward);
     assert!(!merge_in_progress(&dest).expect("no merge"));
+    assert_eq!(
+        std::fs::read_to_string(dest.join("note.txt")).expect("note"),
+        "behind\n"
+    );
+    assert!(load_status(&dest).expect("status").is_clean());
     let origin_after = open_repository(origin.path())
         .expect("origin")
         .refname_to_id("HEAD")

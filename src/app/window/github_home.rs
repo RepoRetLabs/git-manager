@@ -548,6 +548,11 @@ pub(crate) fn sync_github_home(reload: &HistoryReload) {
 
 /// Cover open / Ctrl+Shift+G. Not GitHub tab enter (ModeEnter).
 pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
+    refresh_github_sync_check_now(reload, false);
+}
+
+/// `force` is GitHub Center Refresh: run again even if this worktree was already checked.
+pub(crate) fn refresh_github_sync_check_now(reload: &HistoryReload, force: bool) {
     if github::github_mode_enter_uses_transport() {
         return;
     }
@@ -566,16 +571,17 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     if need == github::GithubSyncNeed::CreateAndPush {
         return;
     }
-    if reload
-        .github_home
-        .sync_checked_path
-        .borrow()
-        .as_ref()
-        .is_some_and(|checked| checked == &path)
+    if !force
+        && reload
+            .github_home
+            .sync_checked_path
+            .borrow()
+            .as_ref()
+            .is_some_and(|checked| checked == &path)
     {
         return;
     }
-    if reload.github_home.sync_check_inflight.get() {
+    if !force && reload.github_home.sync_check_inflight.get() {
         return;
     }
     let remotes = git::list_remotes(&path).unwrap_or_default();
@@ -590,9 +596,9 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
     let gen = reload.github_home.sync_check_gen.get().saturating_add(1);
     reload.github_home.sync_check_gen.set(gen);
     reload.github_home.sync_check_inflight.set(true);
-    *reload.github_home.sync_checked_path.borrow_mut() = Some(path.clone());
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
     let (tx, rx) = mpsc::channel();
+    let failed_path = path.clone();
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserAction, |auth| {
@@ -614,10 +620,12 @@ pub(crate) fn refresh_github_sync_check(reload: &HistoryReload) {
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    if gen == reload.github_home.sync_check_gen.get() {
-                        reload.github_home.sync_check_inflight.set(false);
-                        sync_github_publish_bar(&reload, reload.changes.last.borrow().as_ref());
-                    }
+                    apply_github_sync_check(
+                        &reload,
+                        gen,
+                        failed_path.clone(),
+                        Err("Could not check for commits to pull.".to_string()),
+                    );
                     glib::ControlFlow::Break
                 }
             }
@@ -637,9 +645,15 @@ fn apply_github_sync_check(
     reload.github_home.sync_check_inflight.set(false);
     match result {
         Ok(need) if reload.opened_repo.borrow().as_deref() == Some(path.as_path()) => {
-            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path, need));
+            *reload.github_home.sync_catalog_need.borrow_mut() = Some((path.clone(), need));
+            *reload.github_home.sync_checked_path.borrow_mut() = Some(path);
         }
-        Err(err) if present_if_github_session_error(reload, &err) => {}
+        Err(err) => {
+            if reload.github_home.sync_checked_path.borrow().as_deref() == Some(path.as_path()) {
+                reload.github_home.sync_checked_path.borrow_mut().take();
+            }
+            let _ = present_if_github_session_error(reload, &err);
+        }
         _ => {}
     }
     sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());

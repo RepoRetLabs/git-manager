@@ -303,6 +303,8 @@ pub(crate) struct HistoryReload {
     pub(crate) github_catalog_update_inflight: Rc<Cell<bool>>,
     /// Paths whose one catalog `ls-remote` already finished.
     pub(crate) github_catalog_sync_checked: Rc<RefCell<HashSet<PathBuf>>>,
+    /// Bumped when Refresh supersedes an in-flight catalog `ls-remote`.
+    pub(crate) github_catalog_sync_gen: Rc<Cell<u64>>,
     /// Worktree whose catalog `ls-remote` is running. One at a time.
     pub(crate) github_catalog_sync_inflight: Rc<RefCell<Option<PathBuf>>>,
     /// Latest viewed path waiting for the in-flight check to finish.

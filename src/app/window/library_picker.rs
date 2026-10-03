@@ -869,6 +869,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
         #[strong]
         reload,
         move |_| {
+            refresh_github_remote_status(&reload);
             refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true);
         }
     ));
@@ -2686,6 +2687,8 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
         })
         .unwrap_or_default();
     let path = path.to_path_buf();
+    let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
+    reload.github_catalog_sync_gen.set(gen);
     *reload.github_catalog_sync_inflight.borrow_mut() = Some(path.clone());
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -2704,17 +2707,20 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
             reload,
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
-                    apply_github_catalog_sync_check(&reload, path, result);
+                    apply_github_catalog_sync_check(&reload, gen, path, result);
                     glib::ControlFlow::Break
                 }
                 Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    if let Some(path) = reload.github_catalog_sync_inflight.borrow().clone() {
-                        apply_github_catalog_sync_check(
-                            &reload,
-                            path,
-                            Err("Could not check for commits to pull.".to_string()),
-                        );
+                    if gen == reload.github_catalog_sync_gen.get() {
+                        if let Some(path) = reload.github_catalog_sync_inflight.borrow().clone() {
+                            apply_github_catalog_sync_check(
+                                &reload,
+                                gen,
+                                path,
+                                Err("Could not check for commits to pull.".to_string()),
+                            );
+                        }
                     }
                     glib::ControlFlow::Break
                 }
@@ -2723,27 +2729,56 @@ fn start_github_catalog_sync_check(reload: &HistoryReload, path: &Path) {
     );
 }
 
+/// GitHub Center Refresh. Re-check the open worktree and the clone on screen.
+/// Does not `ls-remote` every catalog row.
+pub(crate) fn refresh_github_remote_status(reload: &HistoryReload) {
+    reload.github_home.sync_checked_path.borrow_mut().take();
+    reload.github_catalog_sync_checked.borrow_mut().clear();
+    let gen = reload.github_catalog_sync_gen.get().saturating_add(1);
+    reload.github_catalog_sync_gen.set(gen);
+    reload.github_catalog_sync_inflight.borrow_mut().take();
+    reload.github_catalog_sync_pending.borrow_mut().take();
+    refresh_github_sync_check_now(reload, true);
+    let Some(slug) = catalog_selected_slug(reload) else {
+        return;
+    };
+    let key = slug.to_ascii_lowercase();
+    let Some(path) = reload.github_catalog_locals.borrow().get(&key).cloned() else {
+        return;
+    };
+    request_github_catalog_sync_check(reload, &path);
+}
+
 fn apply_github_catalog_sync_check(
     reload: &HistoryReload,
+    gen: u64,
     path: PathBuf,
     result: Result<git::CatalogSyncFacts, String>,
 ) {
+    if gen != reload.github_catalog_sync_gen.get() {
+        return;
+    }
     if reload.github_catalog_sync_inflight.borrow().as_ref() == Some(&path) {
         reload.github_catalog_sync_inflight.borrow_mut().take();
     }
-    reload
-        .github_catalog_sync_checked
-        .borrow_mut()
-        .insert(path.clone());
     match result {
         Ok(facts) => {
+            reload
+                .github_catalog_sync_checked
+                .borrow_mut()
+                .insert(path.clone());
             reload
                 .github_catalog_sync_facts
                 .borrow_mut()
                 .insert(path.clone(), facts);
         }
-        Err(err) if present_if_github_session_error(reload, &err) => {}
-        Err(_) => {}
+        Err(err) => {
+            reload
+                .github_catalog_sync_checked
+                .borrow_mut()
+                .remove(&path);
+            let _ = present_if_github_session_error(reload, &err);
+        }
     }
     paint_catalog_pull_push_if_open(reload, &path);
     let next = reload.github_catalog_sync_pending.borrow_mut().take();

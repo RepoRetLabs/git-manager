@@ -461,7 +461,10 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.github_refresh_repos.connect_activate(clone!(
         #[strong]
         reload,
-        move |_, _| refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true)
+        move |_, _| {
+            refresh_github_remote_status(&reload);
+            refresh_github_repos(&reload, github::GithubNetworkReason::UserRefresh, true);
+        }
     ));
     reload.github_create_repo.connect_activate(clone!(
         #[strong]

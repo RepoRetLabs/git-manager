@@ -30,7 +30,8 @@
 //! [`classify_push_readiness`] compares HEAD to the upstream tip without
 //! fetch, push, or merge. [`unpublished_ahead_behind`] / [`unpublished_ahead_count`]
 //! are that graph (no fetch; capped without upstream). [`pull_upstream`] merges the tracking tip into
-//! HEAD (no rebase, no push). [`add_origin`] sets `origin` once and refuses
+//! HEAD (no rebase, no push). A fast-forward checks that tree out before the branch
+//! moves, so the worktree matches HEAD. [`add_origin`] sets `origin` once and refuses
 //! userinfo. [`remove_named_remotes`] deletes named remotes and their branch
 //! upstream keys without connecting. [`discard_unstaged`] copies index bytes onto one worktree path
 //! (untracked files are unlinked) and does not write the index.
