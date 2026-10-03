@@ -705,10 +705,16 @@ fn undo_redo_header_css_is_34px_named_colors() {
 }
 
 #[test]
+fn markdown_preview_clamp_is_46_rem() {
+    assert_eq!(MD_PREVIEW_CLAMP_PT, 46 * 11);
+    assert_eq!(MD_PREVIEW_CLAMP_PT, 506);
+}
+
+#[test]
 fn file_source_uses_the_versions_gutter() {
     const EDITOR: &str = include_str!("editor.rs");
     let bind = EDITOR.find("fn bind_display").expect("bind_display");
-    let body = &EDITOR[bind..EDITOR.find("const MD_PREVIEW_CLAMP_PX").expect("clamp")];
+    let body = &EDITOR[bind..EDITOR.find("const MD_PREVIEW_CLAMP_PT").expect("clamp")];
     assert!(body.contains("line_gutter::install"));
     assert!(body.contains("numbers.set_visible(show_numbers)"));
     assert!(body.contains("set_show_line_numbers(false)"));

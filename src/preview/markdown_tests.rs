@@ -666,11 +666,13 @@ fn t44_prose_block_type_matches_document() {
         include_str!("../worktree/policy.rs"),
     );
     assert!(EDITOR.contains("adw::Clamp"));
-    assert!(EDITOR.contains("MD_PREVIEW_CLAMP_PX"));
-    assert!(EDITOR.contains("tightening_threshold(MD_PREVIEW_CLAMP_PX)"));
-    assert!(EDITOR.contains("LengthUnit::Px"));
+    assert!(EDITOR.contains("const MD_PREVIEW_CLAMP_PT: i32 = 46 * 11"));
+    assert!(EDITOR.contains("maximum_size(MD_PREVIEW_CLAMP_PT)"));
+    assert!(EDITOR.contains("tightening_threshold(MD_PREVIEW_CLAMP_PT)"));
+    assert!(EDITOR.contains("LengthUnit::Pt"));
     assert!(!EDITOR.contains("fn follow_column_width"));
-    assert!(!EDITOR.contains("maximum_size(506)"));
+    assert!(!EDITOR.contains("MD_PREVIEW_CLAMP_PX"));
+    assert!(!EDITOR.contains("maximum_size(8192)"));
     assert!(EDITOR.contains("repo-md-list"));
     assert!(EDITOR.contains("repo-md-hr"));
     assert!(EDITOR.contains("repo-md-p"));
@@ -2866,7 +2868,8 @@ fn t23_markdown_preview_constrains_width() {
             .find("editor_disable_scroll_to_focus")
             .expect("scroll")];
     assert!(body.contains("hscrollbar_policy(gtk::PolicyType::Never)"));
-    assert!(body.contains("MD_PREVIEW_CLAMP_PX"));
+    assert!(body.contains("maximum_size(MD_PREVIEW_CLAMP_PT)"));
+    assert!(body.contains("LengthUnit::Pt"));
     assert!(!body.contains("hscrollbar_policy(gtk::PolicyType::Automatic)"));
 }
 

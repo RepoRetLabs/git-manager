@@ -906,14 +906,14 @@ impl EditorPane {
         md_box.add_css_class("repo-md");
         md_box.set_hexpand(true);
         md_box.set_valign(gtk::Align::Start);
-        // High cap so the pane width is the measure. A smaller cap, or one
-        // copied from an early scroll width, tightens Preview into a narrow
-        // centered column in Split. Below this cap the child gets the full
-        // allocation, so Tools still reflows the prose.
+        // 46rem at the document 11pt size. A wider pane centers the column.
+        // Below the cap the child gets the full allocation, so Split and
+        // Tools still reflow the prose. The cap is not copied from the
+        // scroll width (an early width used to stick and center a sliver).
         let md_clamp = adw::Clamp::builder()
-            .maximum_size(MD_PREVIEW_CLAMP_PX)
-            .tightening_threshold(MD_PREVIEW_CLAMP_PX)
-            .unit(adw::LengthUnit::Px)
+            .maximum_size(MD_PREVIEW_CLAMP_PT)
+            .tightening_threshold(MD_PREVIEW_CLAMP_PT)
+            .unit(adw::LengthUnit::Pt)
             .hexpand(true)
             .child(&md_box)
             .build();
@@ -5081,9 +5081,11 @@ fn bind_display(
     );
 }
 
-/// Above a file column. AdwClamp shrinks the child once the pane is wider
-/// than this, which centered a narrow Preview in Split.
-const MD_PREVIEW_CLAMP_PX: i32 = 8192;
+/// 46rem at the document 11pt size (506pt). At the usual 96 DPI text scale
+/// that is 675px (`506 × 96/72`). A larger text scale draws it wider
+/// (about 775px near 110 DPI). AdwClamp centers Preview once the pane is
+/// wider than this. A narrower pane still gives the child the full width.
+const MD_PREVIEW_CLAMP_PT: i32 = 46 * 11;
 
 fn apply_wrap(view: &sourceview5::View, wrap: bool) {
     if wrap {
