@@ -92,7 +92,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     let publish_push = gtk::Button::builder()
         .label("Push")
         .action_name("win.push")
-        .halign(gtk::Align::Center)
+        .halign(gtk::Align::Fill)
+        .hexpand(true)
         .valign(gtk::Align::Center)
         .receives_default(true)
         .css_classes([
@@ -104,8 +105,13 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .visible(false)
         .build();
     publish_push.update_property(&[gtk::accessible::Property::Label("Push")]);
+    // The spinner sits on the button. It does not take a column, so Pull,
+    // Push N Commits, and Checking for updates stay one width.
     let check_spin = gtk::Spinner::builder()
+        .halign(gtk::Align::Start)
         .valign(gtk::Align::Center)
+        .margin_start(10)
+        .can_target(false)
         .width_request(16)
         .height_request(16)
         .visible(false)
@@ -113,10 +119,14 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     check_spin.update_property(&[gtk::accessible::Property::Label(
         github::GITHUB_CATALOG_CHECKING,
     )]);
-    let publish_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    publish_row.set_halign(gtk::Align::Center);
-    publish_row.append(&check_spin);
-    publish_row.append(&publish_push);
+    let publish_face = gtk::Overlay::new();
+    publish_face.set_hexpand(true);
+    publish_face.set_child(Some(&publish_push));
+    publish_face.add_overlay(&check_spin);
+    let publish_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    publish_row.set_halign(gtk::Align::Fill);
+    publish_row.set_hexpand(true);
+    publish_row.append(&publish_face);
     let publish_progress = gtk::ProgressBar::builder()
         .show_text(true)
         .text("Pushing…")

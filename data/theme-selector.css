@@ -114,6 +114,13 @@ button.library-github-pull-push {
   padding-bottom: 0;
 }
 
+/* Repository Management primary. One column width for every label.
+   Side padding keeps the text clear of the checking spinner. */
+button.change-github-push {
+  padding-left: 28px;
+  padding-right: 28px;
+}
+
 .boxed-list > row.library-github-push {
   background-color: alpha(@accent_color, 0.16);
 }

@@ -2087,7 +2087,9 @@ fn github_sync_account_primary_t11_t14() {
     assert!(FILES.contains("All commits Pushed"));
     assert!(!CHROME.contains("All commits are Pushed"));
     assert!(!FILES.contains("All commits are Pushed"));
-    assert!(HOME.contains("publish_row.append(&publish_push)"));
+    assert!(HOME.contains("publish_face.set_child(Some(&publish_push))"));
+    assert!(HOME.contains("publish_row.append(&publish_face)"));
+    assert!(HOME.contains(".hexpand(true)"));
     assert!(HOME.contains("account_actions.append(&publish_row)"));
     assert!(!HOME.contains("account_actions.append(&publish_pull)"));
     assert!(!HOME.contains("github_home_action_button(\"Pull\""));

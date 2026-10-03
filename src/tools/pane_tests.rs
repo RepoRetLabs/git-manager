@@ -1757,8 +1757,11 @@ fn github_tab_stash_is_confirmed() {
     assert!(WINDOW.contains("OverDownUp"));
     assert!(WINDOW.contains("publish_bar.append(&github_account)"));
     assert!(!WINDOW.contains("publish_bar.append(&publish_push)"));
-    assert!(WINDOW.contains("publish_row.append(&check_spin)"));
-    assert!(WINDOW.contains("publish_row.append(&publish_push)"));
+    assert!(WINDOW.contains("publish_face.set_child(Some(&publish_push))"));
+    assert!(WINDOW.contains("publish_face.add_overlay(&check_spin)"));
+    assert!(WINDOW.contains("publish_row.append(&publish_face)"));
+    assert!(WINDOW.contains(".hexpand(true)"));
+    assert!(CSS.contains("button.change-github-push"));
     assert!(WINDOW.contains("account_actions.append(&publish_row)"));
     assert!(!WINDOW.contains("account_actions.append(&publish_pull)"));
     assert!(!WINDOW.contains("account_actions.append(&sign_out)"));
