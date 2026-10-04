@@ -75,8 +75,8 @@ pub(crate) struct PreviewPane {
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,
-    /// **Use Both**, or **Newest** / **Oldest** after that order is chosen.
-    pub(crate) use_both_title: gtk::Label,
+    /// Date-order mark on **Use Both**. Hidden until Newest or Oldest is chosen.
+    pub(crate) use_both_order: gtk::Image,
     /// **Merge Order** for **Use Both**: newer commit first, or older first.
     pub(crate) both_order: gtk::Popover,
     pub(crate) both_newest: gtk::Button,

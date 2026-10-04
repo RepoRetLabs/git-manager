@@ -623,8 +623,13 @@ button.conflict-choice {
   border-bottom-right-radius: 9px;
 }
 
-image.conflict-side-mark {
+image.conflict-side-mark,
+image.conflict-order-mark {
   color: @theme_fg_color;
+}
+
+button.conflict-choice-selected image.conflict-order-mark {
+  color: @accent_color;
 }
 
 label.conflict-both-caption {

@@ -464,12 +464,28 @@ impl PreviewPane {
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.result_pane.set_visible(true);
         self.result_pane.set_vexpand(true);
-        self.result_host.set_vexpand(true);
-        self.result_pane.set_height_request(220);
+        self.place_result_share();
     }
 
-    pub(crate) fn set_both_button_caption(&self, caption: &str) {
-        self.use_both_title.set_label(caption);
+    pub(crate) fn set_both_order_icon(&self, icon: Option<&str>) {
+        match icon {
+            Some(name) => {
+                self.use_both_order.set_icon_name(Some(name));
+                self.use_both_order.set_visible(true);
+            }
+            None => self.use_both_order.set_visible(false),
+        }
+    }
+
+    /// **Result** is one third of the compare column. The compare keeps the rest.
+    fn place_result_share(&self) {
+        let Some(parent) = self.result_host.parent() else {
+            return;
+        };
+        let share = result_share_height(parent.height());
+        if share > 0 && self.result_host.height_request() != share {
+            self.result_host.set_height_request(share);
+        }
     }
 
     pub(crate) fn set_conflict_dates(&self, local: &str, pull: &str) {
@@ -591,11 +607,10 @@ impl PreviewPane {
             .remove_css_class("conflict-date-selected");
         self.place_diff_tools_after(&self.after_when);
         self.paint_conflict_choice(None);
-        self.set_both_button_caption(crate::github::CONFLICT_USE_BOTH);
+        self.set_both_order_icon(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_vexpand(false);
-        self.result_host.set_vexpand(false);
-        self.result_pane.set_height_request(-1);
+        self.result_host.set_height_request(-1);
     }
 
     pub(crate) fn conflict_result_text(&self) -> String {
@@ -1310,21 +1325,18 @@ pub(crate) fn build_preview_pane(
         "Keep Pull Commit Data",
         "4",
     )));
+    let use_both_order = gtk::Image::from_icon_name(crate::github::CONFLICT_ORDER_NEWEST_ICON);
+    use_both_order.set_pixel_size(16);
+    use_both_order.set_valign(gtk::Align::Center);
+    use_both_order.add_css_class("conflict-order-mark");
+    use_both_order.set_visible(false);
     let use_both_title = gtk::Label::new(Some(crate::github::CONFLICT_USE_BOTH));
-    use_both_title.set_halign(gtk::Align::Center);
-    let use_both_hint = gtk::Label::new(Some(&format!(
-        "2 {} · 3 {}",
-        crate::github::CONFLICT_BOTH_NEWEST,
-        crate::github::CONFLICT_BOTH_OLDEST
-    )));
-    use_both_hint.set_halign(gtk::Align::Center);
-    use_both_hint.add_css_class("caption");
-    use_both_hint.add_css_class("dim-label");
-    let use_both_col = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    use_both_col.append(&use_both_title);
-    use_both_col.append(&use_both_hint);
+    use_both_title.set_valign(gtk::Align::Center);
+    let use_both_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    use_both_row.append(&use_both_order);
+    use_both_row.append(&use_both_title);
     let use_both = gtk::Button::builder()
-        .child(&use_both_col)
+        .child(&use_both_row)
         .valign(gtk::Align::Center)
         .css_classes(["flat", "conflict-choice"])
         .build();
@@ -1334,12 +1346,20 @@ pub(crate) fn build_preview_pane(
     use_both.set_tooltip_text(Some(
         "Choose Merge Order. 2 writes Newest. 3 writes Oldest.",
     ));
-    let both_newest = conflict_text_button(crate::github::CONFLICT_BOTH_NEWEST);
+    let both_newest = conflict_mark_button(
+        crate::github::CONFLICT_ORDER_NEWEST_ICON,
+        crate::github::CONFLICT_BOTH_NEWEST,
+        "conflict-order-mark",
+    );
     both_newest.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
         "Write the newer commit first",
         "2",
     )));
-    let both_oldest = conflict_text_button(crate::github::CONFLICT_BOTH_OLDEST);
+    let both_oldest = conflict_mark_button(
+        crate::github::CONFLICT_ORDER_OLDEST_ICON,
+        crate::github::CONFLICT_BOTH_OLDEST,
+        "conflict-order-mark",
+    );
     both_oldest.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
         "Write the older commit first",
         "3",
@@ -1423,6 +1443,17 @@ pub(crate) fn build_preview_pane(
     preview_column.set_vexpand(true);
     preview_column.append(&preview_page);
     preview_column.append(&result_host);
+    let share_host = result_host.clone();
+    let share_pane = result_pane.clone();
+    preview_column.connect_notify_local(Some("height"), move |column, _| {
+        if !share_pane.is_visible() {
+            return;
+        }
+        let share = result_share_height(column.height());
+        if share > 0 && share_host.height_request() != share {
+            share_host.set_height_request(share);
+        }
+    });
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
     preview_overlay.set_vexpand(true);
@@ -1496,7 +1527,7 @@ pub(crate) fn build_preview_pane(
         use_local,
         use_pull,
         use_both,
-        use_both_title,
+        use_both_order,
         both_order,
         both_newest,
         both_oldest,
@@ -1627,6 +1658,15 @@ pub(crate) fn build_preview_pane(
     pane
 }
 
+/// **Result** height. One third of the compare column, at least one pixel.
+#[must_use]
+pub(crate) fn result_share_height(total: i32) -> i32 {
+    if total <= 0 {
+        return 0;
+    }
+    ((f64::from(total) * 0.33).round() as i32).max(1)
+}
+
 /// Margins that move a centered group so **Use Both** sits on the split.
 /// `(start, end)`. A wider **Use Local** needs end margin; a wider **Use Pull** needs start.
 #[must_use]
@@ -1654,16 +1694,6 @@ fn conflict_mark_button(icon_name: &str, label: &str, mark_class: &str) -> gtk::
     row.append(&text);
     let button = gtk::Button::builder()
         .child(&row)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat", "conflict-choice"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label.into())]);
-    button
-}
-
-fn conflict_text_button(label: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .label(label)
         .valign(gtk::Align::Center)
         .css_classes(["flat", "conflict-choice"])
         .build();
@@ -2448,6 +2478,9 @@ mod tests {
         assert_eq!(super::conflict_choice_margins(80, 80), (0, 0));
         assert_eq!(super::conflict_choice_margins(90, 70), (0, 20));
         assert_eq!(super::conflict_choice_margins(70, 90), (20, 0));
+        assert_eq!(super::result_share_height(0), 0);
+        assert_eq!(super::result_share_height(900), 297);
+        assert_eq!(super::result_share_height(100), 33);
     }
 
     #[test]

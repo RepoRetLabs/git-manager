@@ -4786,7 +4786,7 @@ fn paint_both_button_from_choice(
     });
     reload
         .preview
-        .set_both_button_caption(crate::github::both_button_caption(newest, oldest));
+        .set_both_order_icon(crate::github::both_order_icon(newest, oldest));
 }
 
 fn paint_conflict_date(label: &gtk::Label, on: bool) {
