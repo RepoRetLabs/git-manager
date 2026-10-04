@@ -612,24 +612,7 @@ impl PreviewPane {
     }
 
     pub(crate) fn set_conflict_result_text(&self, text: &str) {
-        let Some(adj) = self.result_view.vadjustment() else {
-            self.result_buf.set_text(text);
-            return;
-        };
-        // Keep the cursor on the line that is already at the top of the
-        // pane. Replacing the buffer would otherwise park the cursor at the
-        // start, and the view would scroll there before the next frame.
-        let saved = adj.value();
-        let anchor = self
-            .result_view
-            .iter_at_location(0, saved.round() as i32)
-            .map(|iter| iter.offset())
-            .unwrap_or(0);
         self.result_buf.set_text(text);
-        let end = self.result_buf.end_iter().offset();
-        let iter = self.result_buf.iter_at_offset(anchor.min(end));
-        self.result_buf.place_cursor(&iter);
-        restore_result_scroll(&adj, saved);
     }
 
     /// Green on the Result spans a Use button wrote in.
@@ -679,15 +662,16 @@ impl PreviewPane {
         }
     }
 
+    /// Place the chosen field near the top. The cursor is moved there first so
+    /// the view does not scroll to the start of the buffer and then back.
     pub(crate) fn scroll_conflict_result(&self, byte: usize) {
         let text = self.conflict_result_text();
-        let iter = self
+        let mut iter = self
             .result_buf
             .iter_at_offset(utf8_char_offset(&text, byte));
-        if !text_iter_is_visible(&self.result_view, &iter) {
-            self.result_view
-                .scroll_to_iter(&mut iter.clone(), 0.0, false, 0.0, 0.0);
-        }
+        self.result_buf.place_cursor(&iter);
+        self.result_view
+            .scroll_to_iter(&mut iter, 0.0, true, 0.0, 0.15);
     }
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
@@ -2160,14 +2144,6 @@ pub(crate) fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
     view.scroll_to_iter(&mut iter, 0.0, false, 0.0, 0.0);
 }
 
-fn restore_result_scroll(adj: &gtk::Adjustment, saved: f64) {
-    let max = (adj.upper() - adj.page_size()).max(adj.lower());
-    let next = saved.clamp(adj.lower(), max);
-    if (adj.value() - next).abs() > 0.5 {
-        adj.set_value(next);
-    }
-}
-
 fn text_iter_is_visible(view: &impl gtk::prelude::TextViewExt, iter: &gtk::TextIter) -> bool {
     let visible = view.visible_rect();
     if visible.height() <= 0 {
@@ -2629,8 +2605,14 @@ mod tests {
             .expect("paint added")
             + start;
         let body = &SRC[start..end];
-        assert!(body.contains("place_cursor"));
         assert!(!body.contains("idle_add"));
+        assert!(!body.contains("place_cursor"));
+        let scroll = SRC
+            .find("fn scroll_conflict_result")
+            .expect("scroll result");
+        let scroll_body = &SRC[scroll..scroll + 500];
+        assert!(scroll_body.contains("place_cursor"));
+        assert!(scroll_body.contains("scroll_to_iter"));
     }
 
     #[test]

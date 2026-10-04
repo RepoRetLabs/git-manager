@@ -4696,6 +4696,7 @@ pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
         let next = (reload.preview.conflict_hunk_index.get() as i32 + delta).clamp(0, count - 1);
         reload.preview.conflict_hunk_index.set(next as usize);
         reload.preview.paint_conflict_hunk_selection(true);
+        scroll_hunk_result(reload, next as usize);
         sync_conflict_result_chrome(reload, false);
         return;
     }
@@ -4854,17 +4855,28 @@ pub(crate) fn set_conflict_hunk_mode(reload: &HistoryReload, on: bool) {
     *reload.preview.conflict_hunk_choices.borrow_mut() = vec![None; count];
     reload.preview.conflict_hunk_index.set(0);
     write_conflict_hunk_result(reload);
+    scroll_hunk_result(reload, 0);
     reload.preview.paint_conflict_hunk_selection(true);
     sync_conflict_result_chrome(reload, false);
 }
 
-fn write_conflict_hunk_result(reload: &HistoryReload) {
+fn write_conflict_hunk_result(reload: &HistoryReload) -> git::ConflictRender {
     let base = reload.preview.conflict_base.borrow().clone();
     let hunks = reload.preview.conflict_hunks.borrow().clone();
     let choices = reload.preview.conflict_hunk_choices.borrow().clone();
     let rendered = git::render_kept_hunks(base.as_deref(), &hunks, &choices);
     reload.preview.set_conflict_result_text(&rendered.text);
     reload.preview.paint_result_added(&rendered.added);
+    rendered
+}
+
+fn scroll_hunk_result(reload: &HistoryReload, index: usize) {
+    let base = reload.preview.conflict_base.borrow().clone();
+    let hunks = reload.preview.conflict_hunks.borrow().clone();
+    let choices = reload.preview.conflict_hunk_choices.borrow().clone();
+    let rendered = git::render_kept_hunks(base.as_deref(), &hunks, &choices);
+    let byte = rendered.starts.get(index).copied().unwrap_or(0);
+    reload.preview.scroll_conflict_result(byte);
 }
 
 pub(crate) fn apply_conflict_region_choice(
@@ -4888,6 +4900,7 @@ pub(crate) fn apply_conflict_region_choice(
         let advanced = next != index;
         reload.preview.conflict_hunk_index.set(next);
         write_conflict_hunk_result(reload);
+        scroll_hunk_result(reload, index);
         reload.preview.paint_conflict_hunk_selection(advanced);
         sync_conflict_result_chrome(reload, false);
         paint_conflict_date_highlight(reload, Some(choice));
@@ -4914,7 +4927,7 @@ pub(crate) fn apply_conflict_region_choice(
         choices[index] = Some(choice);
     }
     let source = reload.conflicts.source.borrow().clone();
-    let (rendered, added) = if git::conflict_regions(&source).is_empty() {
+    let (rendered, added, focus) = if git::conflict_regions(&source).is_empty() {
         let text = git::combine_conflict_sides(
             &reload.conflicts.local.borrow(),
             &reload.conflicts.pull.borrow(),
@@ -4925,13 +4938,15 @@ pub(crate) fn apply_conflict_region_choice(
         } else {
             vec![(0, text.len())]
         };
-        (text, added)
+        (text, added, 0usize)
     } else {
         let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
-        (rendered.text, rendered.added)
+        let focus = rendered.starts.get(index).copied().unwrap_or(0);
+        (rendered.text, rendered.added, focus)
     };
     reload.preview.set_conflict_result_text(&rendered);
     reload.preview.paint_result_added(&added);
+    reload.preview.scroll_conflict_result(focus);
     sync_conflict_result_chrome(reload, false);
     paint_conflict_date_highlight(reload, Some(choice));
 }

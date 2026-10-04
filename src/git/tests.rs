@@ -1079,6 +1079,7 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
         kept.text,
         "keep\nname = alice\nage = 1\ncity = paris\ntail\n"
     );
+    assert_eq!(kept.starts, vec!["keep\n".len()]);
     assert!(!conflict_markers_remain(&kept.text));
     let pull_kept = render_kept_hunks(
         ancestor,

@@ -425,6 +425,7 @@ pub fn render_kept_hunks(
     let ancestor_lines = split_display_lines(ancestor.unwrap_or(""));
     let mut out = String::new();
     let mut added = Vec::new();
+    let mut starts = Vec::with_capacity(hunks.len());
     let mut cursor = 0usize;
     for (hunk, choice) in hunks.iter().zip(choices.iter()) {
         while cursor < hunk.anchor_start && cursor < ancestor_lines.len() {
@@ -444,6 +445,7 @@ pub fn render_kept_hunks(
             None => hunk_marker(&hunk.local_text, &hunk.pull_text),
         };
         let start = out.len();
+        starts.push(start);
         out.push_str(&body);
         if choice.is_some() && out.len() > start {
             added.push((start, out.len()));
@@ -457,7 +459,7 @@ pub fn render_kept_hunks(
     }
     ConflictRender {
         text: out,
-        starts: hunks.iter().map(|hunk| hunk.anchor_start).collect(),
+        starts,
         added,
     }
 }
