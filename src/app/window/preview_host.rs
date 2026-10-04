@@ -612,7 +612,14 @@ impl PreviewPane {
     }
 
     pub(crate) fn set_conflict_result_text(&self, text: &str) {
+        let Some(adj) = self.result_view.vadjustment() else {
+            self.result_buf.set_text(text);
+            return;
+        };
+        let saved = adj.value();
         self.result_buf.set_text(text);
+        restore_result_scroll(&adj, saved);
+        glib::idle_add_local_once(move || restore_result_scroll(&adj, saved));
     }
 
     /// Green on the Result spans a Use button wrote in.
@@ -1164,7 +1171,7 @@ pub(crate) fn build_preview_pane(
         .valign(gtk::Align::Center)
         .tooltip_text(crate::chrome::tooltip_with_shortcut(
             crate::github::CONFLICT_HUNK_SELECTION,
-            "5",
+            "<Control>h",
         ))
         .css_classes(["flat", "circular", "preview-hunk-toggle"])
         .visible(false)
@@ -2141,6 +2148,14 @@ pub(crate) fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
     }
     let mut iter = iter;
     view.scroll_to_iter(&mut iter, 0.0, false, 0.0, 0.0);
+}
+
+fn restore_result_scroll(adj: &gtk::Adjustment, saved: f64) {
+    let max = (adj.upper() - adj.page_size()).max(adj.lower());
+    let next = saved.clamp(adj.lower(), max);
+    if (adj.value() - next).abs() > 0.5 {
+        adj.set_value(next);
+    }
 }
 
 fn text_iter_is_visible(view: &impl gtk::prelude::TextViewExt, iter: &gtk::TextIter) -> bool {

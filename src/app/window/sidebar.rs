@@ -225,7 +225,7 @@ pub(crate) fn sidebar_key(
 }
 
 /// Keys that assign the open conflict, in button order.
-/// 1 Local, 2 Newest, 3 Oldest, 4 Pull, 5 Hunk selection.
+/// 1 Local, 2 Newest, 3 Oldest, 4 Pull. Ctrl+H toggles Hunk selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConflictAssign {
     Local,
@@ -241,6 +241,32 @@ pub(crate) fn conflict_assign_from_key(
     mods: gtk::gdk::ModifierType,
 ) -> Option<ConflictAssign> {
     if mods.intersects(
+        gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK,
+    ) {
+        return None;
+    }
+    let ctrl = mods.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+    if ctrl {
+        return match key {
+            gtk::gdk::Key::h | gtk::gdk::Key::H => Some(ConflictAssign::Hunk),
+            _ => None,
+        };
+    }
+    match key {
+        gtk::gdk::Key::_1 | gtk::gdk::Key::KP_1 => Some(ConflictAssign::Local),
+        gtk::gdk::Key::_2 | gtk::gdk::Key::KP_2 => Some(ConflictAssign::Newest),
+        gtk::gdk::Key::_3 | gtk::gdk::Key::KP_3 => Some(ConflictAssign::Oldest),
+        gtk::gdk::Key::_4 | gtk::gdk::Key::KP_4 => Some(ConflictAssign::Pull),
+        _ => None,
+    }
+}
+
+/// Left or Right while Hunk selection is on. `None` when a modifier is held.
+#[must_use]
+pub(crate) fn conflict_hunk_arrow(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> Option<i32> {
+    if mods.intersects(
         gtk::gdk::ModifierType::CONTROL_MASK
             | gtk::gdk::ModifierType::ALT_MASK
             | gtk::gdk::ModifierType::SUPER_MASK
@@ -249,11 +275,8 @@ pub(crate) fn conflict_assign_from_key(
         return None;
     }
     match key {
-        gtk::gdk::Key::_1 | gtk::gdk::Key::KP_1 => Some(ConflictAssign::Local),
-        gtk::gdk::Key::_2 | gtk::gdk::Key::KP_2 => Some(ConflictAssign::Newest),
-        gtk::gdk::Key::_3 | gtk::gdk::Key::KP_3 => Some(ConflictAssign::Oldest),
-        gtk::gdk::Key::_4 | gtk::gdk::Key::KP_4 => Some(ConflictAssign::Pull),
-        gtk::gdk::Key::_5 | gtk::gdk::Key::KP_5 => Some(ConflictAssign::Hunk),
+        gtk::gdk::Key::Left | gtk::gdk::Key::KP_Left | gtk::gdk::Key::leftarrow => Some(-1),
+        gtk::gdk::Key::Right | gtk::gdk::Key::KP_Right | gtk::gdk::Key::rightarrow => Some(1),
         _ => None,
     }
 }
@@ -720,6 +743,15 @@ pub(crate) fn handle_sidebar_key(
         reload.preview.version_restore.emit_clicked();
         return glib::Propagation::Stop;
     }
+    if reload.preview.conflict_compare.get()
+        && matches!(
+            conflict_assign_from_key(key, mods),
+            Some(ConflictAssign::Hunk)
+        )
+    {
+        apply_conflict_assign(reload, ConflictAssign::Hunk);
+        return glib::Propagation::Stop;
+    }
     let conflict_keys_open = reload.preview.conflict_compare.get()
         && focus
             .as_ref()
@@ -731,6 +763,12 @@ pub(crate) fn handle_sidebar_key(
         }
         if let Some(delta) = conflict_file_arrow(key, mods) {
             if navigate_conflict_file(reload, delta) {
+                return glib::Propagation::Stop;
+            }
+        }
+        if reload.preview.conflict_hunk.is_active() {
+            if let Some(delta) = conflict_hunk_arrow(key, mods) {
+                step_conflict_region(reload, delta);
                 return glib::Propagation::Stop;
             }
         }

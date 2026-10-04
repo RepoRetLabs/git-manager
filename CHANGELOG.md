@@ -55,6 +55,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Local** and **Pull** show their marks. The choice group is vertically centered on **Result**. **1** keeps Local, **2** writes Newest, **3** writes Oldest, and **4** keeps Pull. Up and Down move between conflict files.
 - **5** turns **Hunk selection** on or off. **Use Both** shows a date-order arrow for **Newest** or **Oldest**. Those buttons use the same arrows. **Result** is 45% of the preview height and follows the window size.
 - Choosing **Local**, **Use Both**, or **Pull**, or moving between hunks, does not scroll a line that is already on screen.
+- **Ctrl+H** turns **Hunk selection** on or off. Left and Right move between hunks. **1** through **4** keep the **Result** scroll where it is.
 - Opening a conflict no longer logs a GTK critical about the Result choice overlay. The group is parented before its size is measured.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.

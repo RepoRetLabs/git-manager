@@ -4932,7 +4932,7 @@ pub(crate) fn apply_conflict_region_choice(
     };
     reload.preview.set_conflict_result_text(&rendered);
     reload.preview.paint_result_added(&added);
-    sync_conflict_result_chrome(reload, true);
+    sync_conflict_result_chrome(reload, false);
     paint_conflict_date_highlight(reload, Some(choice));
 }
 
