@@ -570,13 +570,11 @@ list.changes-files > row.commit-file.selected .commit-file-name {
 }
 
 .changes-unstaged + .changes-staged {
-  margin-top: 8px;
   border-top: 1px solid @borders;
   padding-top: 4px;
 }
 
 .changes-staged + .changes-stash {
-  margin-top: 8px;
   border-top: 1px solid @borders;
   padding-top: 4px;
 }

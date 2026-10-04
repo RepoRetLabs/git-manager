@@ -54,6 +54,26 @@ fn change_entry_is_conflict(entry: &git::StatusEntry) -> bool {
         || entry.unstaged == Some(git::StatusKind::Conflicted)
 }
 
+/// Space above Conflicts, Files Pending Commit, Unstaged, or Staged
+/// when another of those sections is already showing.
+pub(crate) const CHANGE_SECTION_GAP: i32 = 24;
+
+/// Top margin for each section. Hidden sections stay at 0 and do not
+/// count as a section that the next one follows.
+#[must_use]
+pub(crate) fn change_section_margins(visible: &[bool]) -> Vec<i32> {
+    let mut out = Vec::with_capacity(visible.len());
+    let mut seen = false;
+    for &on in visible {
+        let gap = seen && on;
+        out.push(if gap { CHANGE_SECTION_GAP } else { 0 });
+        if on {
+            seen = true;
+        }
+    }
+    out
+}
+
 /// Which GitHub file sections are on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ChangeSectionShows {
@@ -1887,6 +1907,25 @@ fn sync_change_sections(reload: &HistoryReload, status: &git::WorktreeStatus) {
         .pending_label
         .set_label(&pending_commit_label(pending));
     reload.changes.pending_wrap.set_visible(show.pending);
+    apply_change_section_gaps(reload);
+}
+
+fn apply_change_section_gaps(reload: &HistoryReload) {
+    let sections = [
+        &reload.changes.conflicts_wrap,
+        &reload.changes.pending_wrap,
+        &reload.changes.unstaged_wrap,
+        &reload.changes.staged_wrap,
+    ];
+    let visible: Vec<bool> = sections
+        .iter()
+        .map(|section| section.is_visible())
+        .collect();
+    for (section, gap) in sections.iter().zip(change_section_margins(&visible)) {
+        if section.margin_top() != gap {
+            section.set_margin_top(gap);
+        }
+    }
 }
 
 pub(crate) fn sync_undo_commit_visible(
@@ -5409,6 +5448,15 @@ mod commit_suggestion_tests {
         ];
         assert_eq!(files_pending_commit(&entries), 3);
         assert_eq!(pending_commit_label(3), "Files Pending Commit (3)");
+        assert_eq!(
+            change_section_margins(&[true, false, true, true]),
+            vec![0, 0, CHANGE_SECTION_GAP, CHANGE_SECTION_GAP]
+        );
+        assert_eq!(
+            change_section_margins(&[false, false, true, true]),
+            vec![0, 0, 0, CHANGE_SECTION_GAP]
+        );
+        assert_eq!(change_section_margins(&[true]), vec![0]);
         assert_eq!(
             change_section_shows(true, 2, 2, 3),
             ChangeSectionShows {
