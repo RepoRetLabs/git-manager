@@ -599,6 +599,8 @@ pub(crate) struct ChangesPane {
     pub(crate) github_account_bound: Rc<Cell<bool>>,
     pub(crate) undo_bound: Rc<Cell<bool>>,
     pub(crate) composer: gtk::Box,
+    /// Caution line above the commit fields while conflicts remain.
+    pub(crate) composer_notice: gtk::Box,
     pub(crate) subject: gtk::TextView,
     /// Gray suggestion over an empty subject. Not buffer text.
     pub(crate) subject_placeholder: gtk::Label,

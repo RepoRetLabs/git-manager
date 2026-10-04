@@ -629,6 +629,15 @@ image.conflict-side-mark {
   color: @theme_fg_color;
 }
 
+image.changes-conflict-caution,
+label.changes-composer-conflict {
+  color: @warning_color;
+}
+
+box.changes-composer-conflict {
+  margin-bottom: 6px;
+}
+
 button.conflict-choice.conflict-choice-selected {
   background-color: alpha(@accent_bg_color, 0.28);
   color: @accent_color;

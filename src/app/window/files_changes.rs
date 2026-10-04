@@ -27,6 +27,22 @@ use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, Tre
 
 const COMMIT_SUBJECT_FIELD: &str = "Commit subject";
 const COMMIT_COMMENT_FIELD: &str = "Commit comment";
+/// Yellow caution mark on the Conflicts heading.
+pub(crate) const CONFLICT_CAUTION_ICON: &str = "dialog-warning-symbolic";
+/// Shown in the disabled commit box while any file is conflicted.
+pub(crate) const CONFLICT_COMMIT_NOTICE: &str = "Resolve conflicts before commits can be made.";
+
+/// The commit box stays on the GitHub tab whenever there is something to commit.
+#[must_use]
+pub(crate) fn composer_shows(on_github: bool, stash_open: bool, clean: bool) -> bool {
+    on_github && !stash_open && !clean
+}
+
+/// Subject, comment, and Commit accept input only after conflicts are gone.
+#[must_use]
+pub(crate) fn composer_inputs_enabled(conflicted: bool) -> bool {
+    !conflicted
+}
 
 fn github_account_button() -> (gtk::Button, gtk::Image) {
     let label = gtk::Label::builder()
@@ -255,6 +271,7 @@ pub(crate) fn build_changes_pane(
         &unstaged,
         Some(stage_all.upcast_ref()),
         Some("changes-unstaged"),
+        None,
     );
     let discard_icon = gtk::Image::from_icon_name("edit-clear-all-symbolic");
     discard_icon.set_pixel_size(16);
@@ -291,6 +308,7 @@ pub(crate) fn build_changes_pane(
         &staged,
         Some(unstage_all.upcast_ref()),
         Some("changes-staged"),
+        None,
     );
     let stash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     stash_bar.add_css_class("change-stash-bar");
@@ -300,7 +318,14 @@ pub(crate) fn build_changes_pane(
     stash_bar.append(&stash_spacer);
     stash_bar.append(&stash_save);
     staged_wrap.append(&stash_bar);
-    let conflicts_wrap = changes_section("Conflicts", &conflicts, None, Some("changes-conflicts"));
+    let caution = conflict_caution_icon();
+    let conflicts_wrap = changes_section(
+        "Conflicts",
+        &conflicts,
+        None,
+        Some("changes-conflicts"),
+        Some(caution.upcast_ref()),
+    );
     let unstash_icon = gtk::Image::from_icon_name("document-revert-symbolic");
     unstash_icon.set_pixel_size(16);
     unstash_icon.add_css_class("change-stash-icon");
@@ -321,7 +346,7 @@ pub(crate) fn build_changes_pane(
         .css_classes(["flat", "heading", "change-stash-unstash-all"])
         .build();
     stash_pop_all.update_property(&[gtk::accessible::Property::Label("Unstash all saved files")]);
-    let stash_wrap = changes_section("Stashed files", &stashes, None, Some("changes-stash"));
+    let stash_wrap = changes_section("Stashed files", &stashes, None, Some("changes-stash"), None);
     let unstash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     unstash_bar.add_css_class("change-stash-bar");
     unstash_bar.set_hexpand(true);
@@ -580,12 +605,31 @@ pub(crate) fn build_changes_pane(
     card.append(&sep);
     card.append(&body_host);
 
+    let notice_icon = gtk::Image::from_icon_name(CONFLICT_CAUTION_ICON);
+    notice_icon.set_pixel_size(16);
+    notice_icon.set_valign(gtk::Align::Center);
+    notice_icon.add_css_class("changes-conflict-caution");
+    let notice_label = gtk::Label::builder()
+        .label(CONFLICT_COMMIT_NOTICE)
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["changes-composer-conflict"])
+        .build();
+    let composer_notice = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    composer_notice.add_css_class("changes-composer-conflict");
+    composer_notice.set_visible(false);
+    composer_notice.append(&notice_icon);
+    composer_notice.append(&notice_label);
+
     let composer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     composer.add_css_class("changes-composer");
     composer.set_margin_start(12);
     composer.set_margin_end(12);
     composer.set_margin_top(4);
     composer.set_margin_bottom(8);
+    composer.append(&composer_notice);
     composer.append(&card);
 
     let undo_commit = gtk::Button::builder()
@@ -771,6 +815,7 @@ pub(crate) fn build_changes_pane(
         github_account_bound: Rc::new(Cell::new(false)),
         undo_bound: Rc::new(Cell::new(false)),
         composer,
+        composer_notice,
         subject,
         subject_placeholder: subject_ph,
         subject_suggest: subject_edit,
@@ -815,16 +860,27 @@ pub(crate) fn build_changes_pane(
     }
 }
 
+fn conflict_caution_icon() -> gtk::Image {
+    let icon = gtk::Image::from_icon_name(CONFLICT_CAUTION_ICON);
+    icon.set_pixel_size(16);
+    icon.set_valign(gtk::Align::Center);
+    icon.set_tooltip_text(Some(CONFLICT_COMMIT_NOTICE));
+    icon.add_css_class("changes-conflict-caution");
+    icon.update_property(&[gtk::accessible::Property::Label(CONFLICT_COMMIT_NOTICE)]);
+    icon
+}
+
 pub(crate) fn changes_section(
     title: &str,
     list: &gtk::ListBox,
     trailing: Option<&gtk::Widget>,
     css_class: Option<&str>,
+    mark: Option<&gtk::Widget>,
 ) -> gtk::Box {
     let heading = gtk::Label::builder()
         .label(title)
         .halign(gtk::Align::Start)
-        .hexpand(true)
+        .hexpand(mark.is_none())
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["heading"])
@@ -834,6 +890,12 @@ pub(crate) fn changes_section(
     header.set_valign(gtk::Align::Center);
     header.set_hexpand(true);
     header.append(&heading);
+    if let Some(mark) = mark {
+        header.append(mark);
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        header.append(&spacer);
+    }
     if let Some(trailing) = trailing {
         header.append(trailing);
     }
@@ -1755,12 +1817,32 @@ pub(crate) fn sync_undo_commit_visible(
 }
 
 pub(crate) fn sync_composer_visible(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) {
-    let github = reload.sidebar_mode.get() == git::SidebarMode::Changes
+    let on_github = reload.sidebar_mode.get() == git::SidebarMode::Changes
         && reload.changes.tab.get() == workdir::RepoTab::Commits;
-    let show = github
-        && !stash_files_view_open(reload)
-        && status.is_some_and(|status| !status.has_conflicts() && !status.is_clean());
+    let clean = status.is_some_and(git::WorktreeStatus::is_clean);
+    let conflicted = status.is_some_and(git::WorktreeStatus::has_conflicts);
+    let show = composer_shows(on_github, stash_files_view_open(reload), clean);
     reload.changes.composer.set_visible(show);
+    apply_composer_conflict_lock(reload, show && conflicted);
+}
+
+fn apply_composer_conflict_lock(reload: &HistoryReload, lock: bool) {
+    let on = composer_inputs_enabled(lock);
+    reload.changes.subject.set_editable(on);
+    reload.changes.subject.set_sensitive(on);
+    reload.changes.body.set_editable(on);
+    reload.changes.body.set_sensitive(on);
+    reload.changes.subject_suggest.set_sensitive(on);
+    reload.changes.comment_suggest.set_sensitive(on);
+    reload.changes.composer_notice.set_visible(lock);
+    if lock {
+        reload.changes.commit.set_sensitive(false);
+        reload.commit_action.set_enabled(false);
+        reload
+            .changes
+            .commit
+            .set_tooltip_text(Some(CONFLICT_COMMIT_NOTICE));
+    }
 }
 
 fn fill_stashes(reload: &HistoryReload, status: &git::WorktreeStatus) -> usize {
@@ -4270,7 +4352,7 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
     let tip = if status.detached {
         "Commit is not available on a detached HEAD.".to_string()
     } else if status.has_conflicts() {
-        "Resolve merge conflicts before committing.".to_string()
+        CONFLICT_COMMIT_NOTICE.to_string()
     } else if status.staged_count() == 0 && !merging {
         "Stage files to commit or stash.".to_string()
     } else if git::commit_field_text(&typed, &draft.subject).is_empty() {
@@ -5196,6 +5278,24 @@ mod commit_suggestion_tests {
         assert_eq!(commit_message_text("", "   ", &empty), "");
         assert!(!commit_message_text("   ", "", &empty).contains("Commit subject"));
         assert!(!commit_message_text("", "", &draft).contains("Commit comment"));
+    }
+
+    #[test]
+    fn conflict_keeps_the_commit_box_disabled() {
+        assert!(composer_shows(true, false, false));
+        assert!(!composer_shows(true, false, true));
+        assert!(!composer_shows(true, true, false));
+        assert!(!composer_shows(false, false, false));
+        assert!(!composer_inputs_enabled(true));
+        assert!(composer_inputs_enabled(false));
+        assert!(!commit_action_ready(
+            true, false, 1, true, "subject", "subject"
+        ));
+        assert_eq!(
+            CONFLICT_COMMIT_NOTICE,
+            "Resolve conflicts before commits can be made."
+        );
+        assert_eq!(CONFLICT_CAUTION_ICON, "dialog-warning-symbolic");
     }
 
     #[test]

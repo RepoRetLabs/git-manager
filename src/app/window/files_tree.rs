@@ -1112,10 +1112,7 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
                 reload.preview.version_bar.set_visible(false);
                 reload.preview.reset_diff_titles();
                 if let Some(status) = reload.changes.last.borrow().clone() {
-                    reload
-                        .changes
-                        .composer
-                        .set_visible(!status.is_clean() && !status.has_conflicts());
+                    sync_composer_visible(reload, Some(&status));
                     if status.has_conflicts() {
                         show_open_conflict(reload);
                     } else {
