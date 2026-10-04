@@ -157,6 +157,22 @@ pub fn both_highlighted_date(
     }
 }
 
+/// Line numbers on the side written first. The other pane, and every
+/// Local-only or Pull-only hunk, stay unmarked.
+#[must_use]
+pub fn both_line_number_marked(
+    choice: ConflictRegionChoice,
+    local_pane: bool,
+    local_time: i64,
+    pull_time: i64,
+) -> bool {
+    match both_highlighted_date(choice, local_time, pull_time) {
+        Some(CommitDateSide::Local) => local_pane,
+        Some(CommitDateSide::Pull) => !local_pane,
+        None => false,
+    }
+}
+
 /// True when the choice keeps both sides.
 #[must_use]
 pub fn choice_is_both(choice: ConflictRegionChoice) -> bool {

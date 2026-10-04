@@ -127,6 +127,8 @@ impl PreviewPane {
             self.align.pair_lines.set(true);
             self.before_view.set_hunk_choice_marks(&[]);
             self.after_view.set_hunk_choice_marks(&[]);
+            self.before_view.set_merge_order_lines(&[]);
+            self.after_view.set_merge_order_lines(&[]);
         }
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
@@ -514,6 +516,8 @@ impl PreviewPane {
         if !self.conflict_hunk.is_active() {
             self.before_view.set_hunk_choice_marks(&[]);
             self.after_view.set_hunk_choice_marks(&[]);
+            self.before_view.set_merge_order_lines(&[]);
+            self.after_view.set_merge_order_lines(&[]);
             return;
         }
         let hunks = self.conflict_hunks.borrow();
@@ -1830,6 +1834,60 @@ fn drop_choice_columns(
     let pull = hunk_choice_column(pane.after_buf.line_count(), hunks, choices, false);
     pane.before_view.set_hunk_choice_marks(&local);
     pane.after_view.set_hunk_choice_marks(&pull);
+    let (local_time, pull_time) = pane
+        .opened_repo
+        .borrow()
+        .as_deref()
+        .and_then(|path| git::merge_commit_times(path).ok().flatten())
+        .unwrap_or((0, 0));
+    let local_numbers = merge_order_number_column(
+        pane.before_buf.line_count(),
+        hunks,
+        choices,
+        true,
+        local_time,
+        pull_time,
+    );
+    let pull_numbers = merge_order_number_column(
+        pane.after_buf.line_count(),
+        hunks,
+        choices,
+        false,
+        local_time,
+        pull_time,
+    );
+    pane.before_view.set_merge_order_lines(&local_numbers);
+    pane.after_view.set_merge_order_lines(&pull_numbers);
+}
+
+fn merge_order_number_column(
+    line_count: i32,
+    hunks: &[git::ConflictHunk],
+    choices: &[Option<git::ConflictRegionChoice>],
+    local_pane: bool,
+    local_time: i64,
+    pull_time: i64,
+) -> Vec<bool> {
+    let mut marked = vec![false; line_count.max(0) as usize];
+    for (hunk, choice) in hunks.iter().zip(choices.iter()) {
+        let Some(choice) = choice else {
+            continue;
+        };
+        if !git::both_line_number_marked(*choice, local_pane, local_time, pull_time) {
+            continue;
+        }
+        let (start, end) = if local_pane {
+            (hunk.local_start, hunk.local_end)
+        } else {
+            (hunk.pull_start, hunk.pull_end)
+        };
+        for line in start..end {
+            if let Some(slot) = marked.get_mut(line) {
+                *slot = true;
+            }
+        }
+    }
+    marked
 }
 
 fn hunk_choice_column(

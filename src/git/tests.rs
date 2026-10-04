@@ -2630,6 +2630,30 @@ P
         both_highlighted_date(ConflictRegionChoice::Local, 10, 20),
         None
     );
+    assert!(both_line_number_marked(
+        ConflictRegionChoice::BothPullFirst,
+        false,
+        10,
+        20
+    ));
+    assert!(!both_line_number_marked(
+        ConflictRegionChoice::BothPullFirst,
+        true,
+        10,
+        20
+    ));
+    assert!(both_line_number_marked(
+        ConflictRegionChoice::Both,
+        true,
+        20,
+        10
+    ));
+    assert!(!both_line_number_marked(
+        ConflictRegionChoice::Local,
+        true,
+        20,
+        10
+    ));
     let hunk = ConflictHunk {
         local_start: 0,
         local_end: 1,

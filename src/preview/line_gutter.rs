@@ -27,6 +27,8 @@ mod imp {
     #[derive(Default)]
     pub struct VisibleLineNumbers {
         changed_id: RefCell<Option<glib::SignalHandlerId>>,
+        /// Hunk lines whose number cell uses the merge-order accent.
+        pub(super) selected: RefCell<Vec<bool>>,
     }
 
     #[derive(Default)]
@@ -103,7 +105,24 @@ mod imp {
             let layout = renderer.create_pango_layout(Some(&text));
             let (tw, th) = layout.pixel_size();
             let (x, y) = renderer.align_cell(line, tw as f32, th as f32);
-            let color = line_number_rgba(&view);
+            let selected = self
+                .selected
+                .borrow()
+                .get(line as usize)
+                .copied()
+                .unwrap_or(false);
+            if selected {
+                let width = renderer.width().max(1) as f32;
+                snapshot.append_color(
+                    &merge_order_number_bg(),
+                    &gtk::graphene::Rect::new(0.0, 0.0, width, height as f32),
+                );
+            }
+            let color = if selected {
+                merge_order_number_fg()
+            } else {
+                line_number_rgba(&view)
+            };
             snapshot.save();
             snapshot.translate(&gtk::graphene::Point::new(x, y));
             snapshot.append_layout(&layout, &color);
@@ -178,6 +197,23 @@ impl VisibleLineNumbers {
     pub fn new() -> Self {
         glib::Object::new()
     }
+
+    /// Accent fill behind line numbers for a merge-order hunk. An empty
+    /// list clears it. The commit text and the `+` / `-` column are not painted.
+    pub fn set_merge_order_lines(&self, lines: &[bool]) {
+        *self.imp().selected.borrow_mut() = lines.to_vec();
+        self.queue_draw();
+    }
+}
+
+fn merge_order_number_fg() -> gtk::gdk::RGBA {
+    adw::StyleManager::default().accent_color_rgba()
+}
+
+fn merge_order_number_bg() -> gtk::gdk::RGBA {
+    let mut color = merge_order_number_fg();
+    color.set_alpha(0.32);
+    color
 }
 
 glib::wrapper! {

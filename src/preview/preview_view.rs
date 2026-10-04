@@ -128,6 +128,15 @@ impl PreviewDiffView {
         renderer.set_marks(mapped);
     }
 
+    /// Accent behind line numbers for the commit written first. Empty clears it.
+    pub fn set_merge_order_lines(&self, lines: &[bool]) {
+        let renderer = self.imp().line_numbers.borrow();
+        let Some(renderer) = renderer.as_ref() else {
+            return;
+        };
+        renderer.set_merge_order_lines(lines);
+    }
+
     pub fn set_hunk_separators(&self, change_only: bool, ends: &[usize], gap_px: i32) {
         let imp = self.imp();
         imp.change_only.set(change_only);
