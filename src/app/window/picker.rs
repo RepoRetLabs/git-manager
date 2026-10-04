@@ -121,11 +121,10 @@ pub(crate) fn install_picker_css() {
                margin: 0 2px 2px 0;
              }
              button.changes-composer-suggest {
-               min-height: 22px;
-               min-width: 22px;
-               padding: 2px;
-               margin-top: 2px;
-               margin-right: 2px;
+               min-height: 16px;
+               min-width: 16px;
+               padding: 0;
+               margin: 2px;
              }
              overlay-split-view.tools-split > dimming {
                background-color: transparent;

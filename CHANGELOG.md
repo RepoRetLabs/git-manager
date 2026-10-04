@@ -80,6 +80,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Fixed
 
+- **Commit subject** and **Commit comment** accept typing and delete again. The add or edit icon sits beside each field. Edit still copies that field's suggestion in.
 - Signed-in GitHub actions renew an expired user access token with the saved refresh token and retry once. A rejected refresh token still asks to sign out and sign in. Open, timers, tab enter, and file watch do not refresh. A git failure that never sent the saved token is not treated as a dead session.
 - While the Tools terminal has the keyboard, Git Manager shortcuts wait, including Esc. **Ctrl+]** closes the pane. Clicking outside the terminal gives the keyboard back and leaves the pane open. Esc on the pane chrome still hides the pane.
 - Markdown Preview prose stops at 46rem (506pt at the document 11pt size, about 675px at the usual text scale) and stays centered in a wider pane. A narrower pane, including Split, still uses the full width.
