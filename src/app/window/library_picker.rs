@@ -2981,6 +2981,10 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     };
+    if git::merge_in_progress(&path).unwrap_or(false) {
+        present_github_catalog_merge_followup(reload, &path, slug);
+        return;
+    }
     let url = remotes
         .iter()
         .find(|remote| remote.name == name)
@@ -3077,7 +3081,7 @@ fn apply_github_catalog_pull(
         }
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
-                present_github_catalog_pull_conflicts(reload, path, slug);
+                present_github_catalog_merge_followup(reload, path, slug);
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 let stage_path = path.to_path_buf();
                 present_github_catalog_pull_dirty(
@@ -3129,6 +3133,34 @@ pub(crate) fn present_github_catalog_pull_conflicts(
             }
         ),
     );
+}
+
+/// Pull was refused because a merge is open. Real conflicts still resolve.
+/// An empty conflict list does not open the compare.
+fn present_github_catalog_merge_followup(reload: &HistoryReload, path: &Path, slug: &str) {
+    let conflict_count = git::load_conflicts(path)
+        .map(|files| files.len())
+        .unwrap_or(0);
+    let dirty = git::load_status(path).is_ok_and(|status| !status.is_clean());
+    match github::merge_open_followup(conflict_count, dirty) {
+        github::MergeOpenFollowup::Resolve => {
+            present_github_catalog_pull_conflicts(reload, path, slug);
+        }
+        github::MergeOpenFollowup::Stage => {
+            let stage_path = path.to_path_buf();
+            present_github_catalog_pull_dirty(
+                reload,
+                path,
+                github::GITHUB_CATALOG_PULL_STAGE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move || stage_dirty_worktree_for_commit(&reload, &stage_path)
+                ),
+            );
+        }
+        github::MergeOpenFollowup::Commit => present_merge_commit_assist(reload, path),
+    }
 }
 
 pub(crate) fn present_github_catalog_pull_dirty(
@@ -3305,8 +3337,8 @@ fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
     reload.github_catalog_selected.borrow().clone()
 }
 
-/// Close GitHub Center, stage every unstaged path, and focus the commit subject.
-pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Path) {
+/// Close GitHub Center and the account page, open `path` when needed, and show GitHub.
+fn show_github_tab_for_commit(reload: &HistoryReload, path: &Path) -> bool {
     close_github_catalog(reload);
     set_github_account_open(reload, false);
     if reload.opened_repo.borrow().as_deref() != Some(path) {
@@ -3314,7 +3346,7 @@ pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Pat
             reload
                 .overlay
                 .add_toast(adw::Toast::new("Choose a projects folder first."));
-            return;
+            return false;
         };
         match library::open_from_library(&grant, path) {
             Ok(opened) => load_history(&opened, reload),
@@ -3322,16 +3354,54 @@ pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Pat
                 reload.overlay.add_toast(adw::Toast::new(&format!(
                     "Could not open repository: {err}"
                 )));
-                return;
+                return false;
             }
         }
     }
     show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
-    stage_all_unstaged(reload);
+    true
+}
+
+fn focus_commit_subject(reload: &HistoryReload) {
     let subject = reload.changes.subject.clone();
     glib::idle_add_local_once(move || {
         let _ = subject.grab_focus();
     });
+}
+
+/// Close GitHub Center, stage every unstaged path, and focus the commit subject.
+pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Path) {
+    if !show_github_tab_for_commit(reload, path) {
+        return;
+    }
+    stage_all_unstaged(reload);
+    focus_commit_subject(reload);
+}
+
+/// Close GitHub Center and focus the commit subject. Does not stage.
+pub(crate) fn focus_open_merge_commit(reload: &HistoryReload, path: &Path) {
+    if !show_github_tab_for_commit(reload, path) {
+        return;
+    }
+    focus_commit_subject(reload);
+}
+
+/// Ask to commit a clean open merge. Does not open the conflict compare.
+pub(crate) fn present_merge_commit_assist(reload: &HistoryReload, path: &Path) {
+    let commit_path = path.to_path_buf();
+    present_github_catalog_pull_assist(
+        reload,
+        github::GITHUB_CATALOG_PULL_MERGE_HEADING,
+        github::github_catalog_pull_merge_body(),
+        &[],
+        "commit",
+        github::GITHUB_CATALOG_PULL_COMMIT,
+        clone!(
+            #[strong]
+            reload,
+            move || focus_open_merge_commit(&reload, &commit_path)
+        ),
+    );
 }
 
 pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {

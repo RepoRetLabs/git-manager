@@ -588,6 +588,20 @@ fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
     );
 }
 
+/// Pull was refused because a merge is open. Real conflicts still resolve.
+/// An empty conflict list does not open the compare.
+fn present_github_sync_merge_followup(reload: &HistoryReload, path: &Path) {
+    let conflict_count = git::load_conflicts(path)
+        .map(|files| files.len())
+        .unwrap_or(0);
+    let dirty = git::load_status(path).is_ok_and(|status| !status.is_clean());
+    match github::merge_open_followup(conflict_count, dirty) {
+        github::MergeOpenFollowup::Resolve => present_github_sync_conflicts(reload, path),
+        github::MergeOpenFollowup::Stage => present_github_sync_pull_dirty(reload, path),
+        github::MergeOpenFollowup::Commit => present_merge_commit_assist(reload, path),
+    }
+}
+
 pub(crate) fn run_github_sync_pull(
     reload: &HistoryReload,
     path: &Path,
@@ -614,6 +628,10 @@ pub(crate) fn run_github_sync_pull(
 
 fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[git::RemoteInfo]) {
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
+        return;
+    }
+    if git::merge_in_progress(path).unwrap_or(false) {
+        present_github_sync_merge_followup(reload, path);
         return;
     }
     if reload.push_inflight.get() {
@@ -687,7 +705,7 @@ fn apply_github_sync_pull(
         }
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
-                present_github_sync_conflicts(reload, path);
+                present_github_sync_merge_followup(reload, path);
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 present_github_sync_pull_dirty(reload, path);
             } else if !present_if_github_session_error(reload, &err) {
@@ -1278,14 +1296,27 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
 /// Quotes the subject and comment that the commit will write.
 #[must_use]
 pub(crate) fn confirm_commit_body(n: usize, branch: &str, subject: &str, comment: &str) -> String {
-    let quoted = if comment.trim().is_empty() {
-        subject.trim().to_string()
-    } else {
-        format!("{}\n\n{}", subject.trim(), comment.trim())
-    };
+    let quoted = quoted_commit_message(subject, comment);
     format!(
         "Create a commit with {n} staged file(s) on {branch}.\n\n{quoted}\n\nThis writes the index and moves the branch. It cannot be undone from Git Manager."
     )
+}
+
+/// Confirm finishing `MERGE_HEAD` when the index matches HEAD.
+#[must_use]
+pub(crate) fn confirm_merge_finish_body(branch: &str, subject: &str, comment: &str) -> String {
+    let quoted = quoted_commit_message(subject, comment);
+    format!(
+        "Finish the open merge on {branch}. No files are staged.\n\n{quoted}\n\nThis writes the merge commit and moves the branch. It cannot be undone from Git Manager."
+    )
+}
+
+fn quoted_commit_message(subject: &str, comment: &str) -> String {
+    if comment.trim().is_empty() {
+        subject.trim().to_string()
+    } else {
+        format!("{}\n\n{}", subject.trim(), comment.trim())
+    }
 }
 
 pub(crate) fn confirm_commit(reload: &HistoryReload) {
@@ -1323,12 +1354,17 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
     }
     let n = status.staged_count();
     let branch = status.branch.clone().unwrap_or_else(|| "HEAD".to_string());
+    let merging = git::merge_in_progress(&path).unwrap_or(false);
     let heading = if status.unborn {
         "Create the first commit?".to_string()
     } else {
         format!("Commit to {branch}?")
     };
-    let body = confirm_commit_body(n, &branch, &subject, &comment);
+    let body = if n == 0 && merging {
+        confirm_merge_finish_body(&branch, &subject, &comment)
+    } else {
+        confirm_commit_body(n, &branch, &subject, &comment)
+    };
     let dialog = adw::AlertDialog::builder()
         .heading(&heading)
         .body(&body)

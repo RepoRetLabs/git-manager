@@ -1855,6 +1855,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         "catalog Cannot pull stages and does not open GitHub Center: {apply_body}"
     );
     assert!(
+        apply_body.contains("present_github_catalog_merge_followup"),
+        "an open merge must not always open Resolve conflicts: {apply_body}"
+    );
+    assert!(
         !apply_body.contains("open_github_catalog_local"),
         "dirty pull must not open the catalog worktree: {apply_body}"
     );
@@ -1883,6 +1887,8 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CHROME.contains("GITHUB_CATALOG_PULL_STAGE"));
     assert!(CHROME.contains("\"Stage for commit\""));
     assert!(CHROME.contains("Pull left conflicts"));
+    assert!(CHROME.contains("fn merge_open_followup"));
+    assert!(CHROME.contains("Merge in progress"));
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
@@ -2200,6 +2206,10 @@ fn github_sync_account_primary_t11_t14() {
     assert!(
         apply_body.contains("GITHUB_CATALOG_PULL_COMPLETE"),
         "Pull success toasts Pull complete: {apply_body}"
+    );
+    assert!(
+        apply_body.contains("present_github_sync_merge_followup"),
+        "an open merge must not always open Resolve conflicts: {apply_body}"
     );
     assert!(
         !apply_body.contains("push_current_branch"),

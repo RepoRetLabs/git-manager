@@ -1547,6 +1547,17 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert!(github_catalog_pull_error_is_merge_in_progress(
         "merge in progress"
     ));
+    assert_eq!(merge_open_followup(2, true), MergeOpenFollowup::Resolve);
+    assert_eq!(merge_open_followup(1, false), MergeOpenFollowup::Resolve);
+    assert_eq!(merge_open_followup(0, true), MergeOpenFollowup::Stage);
+    assert_eq!(merge_open_followup(0, false), MergeOpenFollowup::Commit);
+    assert_eq!(GITHUB_CATALOG_PULL_MERGE_HEADING, "Merge in progress");
+    assert_eq!(GITHUB_CATALOG_PULL_COMMIT, "Commit");
+    let merge_body = github_catalog_pull_merge_body();
+    assert!(merge_body.contains("no conflicted"));
+    assert!(merge_body.contains("Commit"));
+    assert!(!merge_body.to_ascii_lowercase().contains("resolve"));
+    assert!(!merge_body.to_ascii_lowercase().contains("token"));
     assert_eq!(GITHUB_CATALOG_PULL_DIRTY_HEADING, "Cannot pull");
     assert_eq!(GITHUB_CATALOG_PULL_STAGE, "Stage for commit");
     assert_eq!(GITHUB_CATALOG_PULL_ASSIST_WIDTH, 360);

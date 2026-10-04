@@ -4234,12 +4234,14 @@ pub(crate) fn commit_action_ready(
     conflicts: bool,
     detached: bool,
     staged: usize,
+    merging: bool,
     typed_subject: &str,
     draft_subject: &str,
 ) -> bool {
+    let has_commit = staged > 0 || merging;
     !conflicts
         && !detached
-        && staged > 0
+        && has_commit
         && !git::commit_field_text(typed_subject, draft_subject).is_empty()
 }
 
@@ -4251,10 +4253,15 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
         Some(status),
         use_both_still_staged(reload, Some(status)),
     );
+    let merging = path
+        .as_deref()
+        .and_then(|repo| git::merge_in_progress(repo).ok())
+        .unwrap_or(false);
     let ready = commit_action_ready(
         status.has_conflicts(),
         status.detached,
         status.staged_count(),
+        merging,
         &typed,
         &draft.subject,
     );
@@ -4264,10 +4271,12 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
         "Commit is not available on a detached HEAD.".to_string()
     } else if status.has_conflicts() {
         "Resolve merge conflicts before committing.".to_string()
-    } else if status.staged_count() == 0 {
+    } else if status.staged_count() == 0 && !merging {
         "Stage files to commit or stash.".to_string()
     } else if git::commit_field_text(&typed, &draft.subject).is_empty() {
         "Enter a commit subject.".to_string()
+    } else if merging && status.staged_count() == 0 {
+        chrome::tooltip_with_shortcut("Commit the merge", "<Control>Return")
     } else {
         chrome::tooltip_with_shortcut("Commit staged files", "<Control>Return")
     };
@@ -5070,6 +5079,7 @@ mod commit_suggestion_tests {
             false,
             false,
             1,
+            false,
             "",
             "docs: add note.md"
         ));
@@ -5077,16 +5087,18 @@ mod commit_suggestion_tests {
             false,
             false,
             1,
+            false,
             "   ",
             "docs: add note.md"
         ));
-        assert!(commit_action_ready(false, false, 2, "typed", ""));
-        assert!(!commit_action_ready(false, false, 1, "", ""));
-        assert!(!commit_action_ready(false, false, 1, "   ", "   "));
+        assert!(commit_action_ready(false, false, 2, false, "typed", ""));
+        assert!(!commit_action_ready(false, false, 1, false, "", ""));
+        assert!(!commit_action_ready(false, false, 1, false, "   ", "   "));
         assert!(!commit_action_ready(
             true,
             false,
             1,
+            false,
             "",
             "docs: add note.md"
         ));
@@ -5094,6 +5106,7 @@ mod commit_suggestion_tests {
             false,
             true,
             1,
+            false,
             "",
             "docs: add note.md"
         ));
@@ -5101,9 +5114,13 @@ mod commit_suggestion_tests {
             false,
             false,
             0,
+            false,
             "",
             "docs: add note.md"
         ));
+        assert!(commit_action_ready(false, false, 0, true, "merge", ""));
+        assert!(!commit_action_ready(false, false, 0, true, "", ""));
+        assert!(!commit_action_ready(true, false, 0, true, "merge", ""));
     }
 
     #[test]
@@ -5131,6 +5148,11 @@ mod commit_suggestion_tests {
         let subject_only = confirm_commit_body(1, "HEAD", "update note.md", "  ");
         assert!(subject_only.contains("update note.md"));
         assert!(!subject_only.contains("Commit comment"));
+        let merge = confirm_merge_finish_body("main", "merge", "");
+        assert!(merge.contains("Finish the open merge"));
+        assert!(merge.contains("No files are staged"));
+        assert!(merge.contains("merge"));
+        assert!(!merge.contains("0 staged"));
     }
 
     #[test]
