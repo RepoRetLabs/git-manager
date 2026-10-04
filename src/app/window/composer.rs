@@ -8,11 +8,18 @@ use crate::git::{self};
 
 pub(crate) const COMPOSER_BODY_MIN_PX: i32 = 28;
 pub(crate) const COMPOSER_BODY_MAX_PX: i32 = 132;
+/// Same insets as the text view, so the gray suggestion does not jump when typing starts.
+pub(crate) const COMPOSER_INSET_START: i32 = 4;
+pub(crate) const COMPOSER_INSET_END: i32 = 22;
+pub(crate) const COMPOSER_SUBJECT_INSET_TOP: i32 = 4;
+pub(crate) const COMPOSER_SUBJECT_INSET_BOTTOM: i32 = 2;
+pub(crate) const COMPOSER_COMMENT_INSET_TOP: i32 = 2;
+pub(crate) const COMPOSER_COMMENT_INSET_BOTTOM: i32 = 26;
 
 /// Gray hint over an empty composer field. `wrap` is the comment; the subject stays one line.
-/// A wrapping hint fills the field width and stops above the Commit button.
+/// Insets match the text view so the first character stays put.
 #[must_use]
-pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
+pub(crate) fn composer_placeholder(text: &str, wrap: bool, top: i32, bottom: i32) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .halign(if wrap {
@@ -22,10 +29,10 @@ pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
         })
         .valign(gtk::Align::Start)
         .xalign(0.0)
-        .margin_start(8)
-        .margin_top(4)
-        .margin_end(22)
-        .margin_bottom(if wrap { 24 } else { 0 })
+        .margin_start(COMPOSER_INSET_START)
+        .margin_top(top)
+        .margin_end(COMPOSER_INSET_END)
+        .margin_bottom(bottom)
         .hexpand(true)
         .wrap(wrap)
         .wrap_mode(gtk::pango::WrapMode::WordChar)

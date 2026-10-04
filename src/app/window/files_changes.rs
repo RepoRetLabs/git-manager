@@ -497,15 +497,20 @@ pub(crate) fn build_changes_pane(
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .hexpand(true)
-        .top_margin(4)
-        .bottom_margin(2)
-        .left_margin(4)
-        .right_margin(22)
+        .top_margin(COMPOSER_SUBJECT_INSET_TOP)
+        .bottom_margin(COMPOSER_SUBJECT_INSET_BOTTOM)
+        .left_margin(COMPOSER_INSET_START)
+        .right_margin(COMPOSER_INSET_END)
         .css_classes(["changes-composer-field"])
         .build();
     subject.update_property(&[gtk::accessible::Property::Label(COMMIT_SUBJECT_FIELD)]);
     install_subject_overflow_tag(&subject.buffer());
-    let subject_ph = composer_placeholder(COMMIT_SUBJECT_FIELD, false);
+    let subject_ph = composer_placeholder(
+        COMMIT_SUBJECT_FIELD,
+        false,
+        COMPOSER_SUBJECT_INSET_TOP,
+        COMPOSER_SUBJECT_INSET_BOTTOM,
+    );
     let subject_host = composer_field_overlay(&subject, &subject_ph);
     let subject_edit = composer_suggest_button();
     subject_host.set_hexpand(true);
@@ -526,14 +531,19 @@ pub(crate) fn build_changes_pane(
         .wrap_mode(gtk::WrapMode::WordChar)
         .accepts_tab(false)
         .hexpand(true)
-        .top_margin(2)
-        .bottom_margin(26)
-        .left_margin(4)
-        .right_margin(22)
+        .top_margin(COMPOSER_COMMENT_INSET_TOP)
+        .bottom_margin(COMPOSER_COMMENT_INSET_BOTTOM)
+        .left_margin(COMPOSER_INSET_START)
+        .right_margin(COMPOSER_INSET_END)
         .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
     body.update_property(&[gtk::accessible::Property::Label(COMMIT_COMMENT_FIELD)]);
-    let body_ph = composer_placeholder(COMMIT_COMMENT_FIELD, true);
+    let body_ph = composer_placeholder(
+        COMMIT_COMMENT_FIELD,
+        true,
+        COMPOSER_COMMENT_INSET_TOP,
+        COMPOSER_COMMENT_INSET_BOTTOM,
+    );
     let body_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -564,31 +574,6 @@ pub(crate) fn build_changes_pane(
     body_host.add_overlay(&body_edit);
     bind_composer_placeholder(&body, &body_ph);
     bind_suggestion_button(&body_edit, &body, &body_ph, COMMIT_COMMENT_FIELD, "comment");
-    body.buffer().connect_changed(clone!(
-        #[strong]
-        body,
-        #[strong]
-        body_ph,
-        #[strong]
-        body_scroll,
-        move |_| {
-            glib::idle_add_local_once(clone!(
-                #[strong]
-                body,
-                #[strong]
-                body_ph,
-                #[strong]
-                body_scroll,
-                move || {
-                    let label = body_ph.label();
-                    let min = comment_scroll_min_px(&composer_buffer_text(&body), label.as_str());
-                    if body_scroll.min_content_height() != min {
-                        body_scroll.set_min_content_height(min);
-                    }
-                }
-            ));
-        }
-    ));
 
     wire_composer_focus(&subject, &body);
 
@@ -4264,14 +4249,6 @@ fn apply_suggestion_button(
     if button.icon_name().as_deref() != Some(icon) {
         button.set_icon_name(icon);
     }
-    let reset = kind == ComposerSuggest::Reset;
-    if button.has_css_class("changes-composer-reset") != reset {
-        if reset {
-            button.add_css_class("changes-composer-reset");
-        } else {
-            button.remove_css_class("changes-composer-reset");
-        }
-    }
     let tip = composer_suggest_tooltip(kind, section);
     if button.tooltip_text().as_deref() != Some(tip.as_str()) {
         button.set_tooltip_text(Some(&tip));
@@ -4302,22 +4279,21 @@ fn adopt_composer_field(view: &gtk::TextView, placeholder: &gtk::Label, field_na
 }
 
 fn sync_comment_scroll_min(reload: &HistoryReload) {
-    let typed = composer_buffer_text(&reload.changes.body);
     let label = reload.changes.comment_placeholder.label();
     reload
         .changes
         .comment_scroll
-        .set_min_content_height(comment_scroll_min_px(&typed, label.as_str()));
+        .set_min_content_height(comment_scroll_min_px(label.as_str()));
 }
 
-/// A real comment suggestion uses the comment box. The field name stays short.
+/// The suggestion sets the comment height. Typing does not shrink it.
 #[must_use]
-pub(crate) fn comment_scroll_min_px(typed: &str, label: &str) -> i32 {
-    if !composer_placeholder_visible(typed) || label == COMMIT_COMMENT_FIELD {
+pub(crate) fn comment_scroll_min_px(label: &str) -> i32 {
+    if label.trim().is_empty() || label == COMMIT_COMMENT_FIELD {
         return COMPOSER_BODY_MIN_PX;
     }
     let lines = label.lines().filter(|line| !line.is_empty()).count().max(1) as i32;
-    let px = 4 + lines * 22 + 26;
+    let px = 4 + lines * 22 + COMPOSER_COMMENT_INSET_BOTTOM;
     px.clamp(COMPOSER_BODY_MIN_PX, COMPOSER_BODY_MAX_PX)
 }
 
@@ -5016,22 +4992,16 @@ mod commit_suggestion_tests {
     }
 
     #[test]
-    fn comment_box_grows_for_the_suggestion_only() {
+    fn comment_box_keeps_the_suggestion_height() {
         assert_eq!(
-            comment_scroll_min_px("", "Commit comment"),
+            comment_scroll_min_px("Commit comment"),
             COMPOSER_BODY_MIN_PX
         );
-        assert_eq!(
-            comment_scroll_min_px("   ", "Commit comment"),
-            COMPOSER_BODY_MIN_PX
-        );
-        assert_eq!(
-            comment_scroll_min_px("typed", "add a.rs\nadd b.rs"),
-            COMPOSER_BODY_MIN_PX
-        );
-        let grown = comment_scroll_min_px("", "add a.rs\nadd b.rs");
+        assert_eq!(comment_scroll_min_px("   "), COMPOSER_BODY_MIN_PX);
+        let grown = comment_scroll_min_px("add a.rs\nadd b.rs");
         assert!(grown > COMPOSER_BODY_MIN_PX);
         assert!(grown <= COMPOSER_BODY_MAX_PX);
+        assert_eq!(comment_scroll_min_px("add a.rs\nadd b.rs"), grown);
     }
 
     #[test]
