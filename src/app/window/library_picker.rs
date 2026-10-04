@@ -679,6 +679,22 @@ pub(crate) fn github_tab_push(reload: &HistoryReload) {
         }
         return;
     }
+    if need == github::GithubSyncNeed::PullDirty {
+        if let Some(path) = reload.opened_repo.borrow().clone() {
+            let stage_path = path.clone();
+            present_github_catalog_pull_dirty(
+                reload,
+                &path,
+                github::GITHUB_CATALOG_PULL_STAGE,
+                clone!(
+                    #[strong]
+                    reload,
+                    move || stage_dirty_worktree_for_commit(&reload, &stage_path)
+                ),
+            );
+        }
+        return;
+    }
     let slug = github_home_repo(reload).map(|repo| repo.slug());
     let current = slug.is_some()
         && github_account_sync_facts(reload, reload.changes.last.borrow().as_ref()).1
@@ -2877,17 +2893,15 @@ fn activate_github_catalog_pull_push(reload: &HistoryReload, slug: &str) {
             present_github_catalog_pull_conflicts(reload, &path, slug);
         }
         github::GithubSyncNeed::PullDirty => {
-            let slug = slug.to_string();
+            let stage_path = path.clone();
             present_github_catalog_pull_dirty(
                 reload,
                 &path,
-                github::GITHUB_CATALOG_PULL_OPEN,
+                github::GITHUB_CATALOG_PULL_STAGE,
                 clone!(
                     #[strong]
                     reload,
-                    move || {
-                        open_github_catalog_local(&reload, &slug);
-                    }
+                    move || stage_dirty_worktree_for_commit(&reload, &stage_path)
                 ),
             );
         }
@@ -3065,17 +3079,15 @@ fn apply_github_catalog_pull(
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
                 present_github_catalog_pull_conflicts(reload, path, slug);
             } else if github::github_catalog_pull_error_is_dirty(&err) {
-                let slug = slug.to_string();
+                let stage_path = path.to_path_buf();
                 present_github_catalog_pull_dirty(
                     reload,
                     path,
-                    github::GITHUB_CATALOG_PULL_OPEN,
+                    github::GITHUB_CATALOG_PULL_STAGE,
                     clone!(
                         #[strong]
                         reload,
-                        move || {
-                            open_github_catalog_local(&reload, &slug);
-                        }
+                        move || stage_dirty_worktree_for_commit(&reload, &stage_path)
                     ),
                 );
             } else if !present_if_github_session_error(reload, &err) {
@@ -3288,6 +3300,35 @@ fn present_github_catalog_signed_out(reload: &HistoryReload) {
 /// `borrow_mut`s the same cell, so the guard must not still be live.
 fn catalog_selected_slug(reload: &HistoryReload) -> Option<String> {
     reload.github_catalog_selected.borrow().clone()
+}
+
+/// Close GitHub Center, stage every unstaged path, and focus the commit subject.
+pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Path) {
+    close_github_catalog(reload);
+    set_github_account_open(reload, false);
+    if reload.opened_repo.borrow().as_deref() != Some(path) {
+        let Some(grant) = settings::load_projects_folder(reload.settings.as_ref()) else {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new("Choose a projects folder first."));
+            return;
+        };
+        match library::open_from_library(&grant, path) {
+            Ok(opened) => load_history(&opened, reload),
+            Err(err) => {
+                reload.overlay.add_toast(adw::Toast::new(&format!(
+                    "Could not open repository: {err}"
+                )));
+                return;
+            }
+        }
+    }
+    show_repo_tab(reload, crate::workdir::RepoTab::Commits, true);
+    stage_all_unstaged(reload);
+    let subject = reload.changes.subject.clone();
+    glib::idle_add_local_once(move || {
+        let _ = subject.grab_focus();
+    });
 }
 
 pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {

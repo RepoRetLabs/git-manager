@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Cannot pull** is one third narrower. **Stage for commit** stages the uncommitted files and places the cursor in the commit subject. **GitHub Center** does not open for that case.
 - The gray commit suggestion lines up with typed text. The comment box keeps its height while you edit. Reset uses the same gray as the edit icon.
 - The gray commit suggestion uses the same size as typed text. **Commit** stays at the bottom right while that suggestion is showing. The edit icon is the same gray. After the field has text, that icon becomes reset and clears the field back to the suggestion.
 - **Commit subject** and **Commit comment** each have a small icon. Edit copies the gray suggestion into that field so it can be changed. Add places the cursor when that field has no suggestion.

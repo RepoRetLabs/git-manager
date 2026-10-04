@@ -1853,12 +1853,16 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         .expect("conflicts after apply");
     let apply_body = &PICKER[apply..apply + apply_end];
     assert!(
-        apply_body.contains("GITHUB_CATALOG_PULL_OPEN"),
-        "catalog Cannot pull continue is Open repository: {apply_body}"
+        apply_body.contains("GITHUB_CATALOG_PULL_STAGE"),
+        "catalog Cannot pull continue is Stage for commit: {apply_body}"
     );
     assert!(
-        apply_body.contains("open_github_catalog_local"),
-        "catalog Cannot pull opens the local worktree: {apply_body}"
+        apply_body.contains("stage_dirty_worktree_for_commit"),
+        "catalog Cannot pull stages and does not open GitHub Center: {apply_body}"
+    );
+    assert!(
+        !apply_body.contains("open_github_catalog_local"),
+        "dirty pull must not open the catalog worktree: {apply_body}"
     );
     let conflicts = PICKER
         .find("fn present_github_catalog_pull_conflicts")
@@ -1881,9 +1885,9 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         "conflict assist continue is a callback: {assist_body}"
     );
     assert!(!PICKER.contains("GITHUB_SYNC_REVIEW_CHANGES"));
-    assert_eq!(crate::github::GITHUB_SYNC_REVIEW_CHANGES, "Review changes");
-    assert!(CHROME.contains("GITHUB_SYNC_REVIEW_CHANGES"));
-    assert!(CHROME.contains("\"Review changes\""));
+    assert_eq!(crate::github::GITHUB_CATALOG_PULL_STAGE, "Stage for commit");
+    assert!(CHROME.contains("GITHUB_CATALOG_PULL_STAGE"));
+    assert!(CHROME.contains("\"Stage for commit\""));
     assert!(CHROME.contains("Pull left conflicts"));
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));

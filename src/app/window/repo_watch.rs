@@ -517,17 +517,15 @@ fn confirm_push_existing(
                 {
                     present_github_catalog_pull_conflicts(reload, path, slug);
                 } else if status.as_ref().is_some_and(|status| !status.is_clean()) {
-                    let slug = slug.to_string();
+                    let stage_path = path.to_path_buf();
                     present_github_catalog_pull_dirty(
                         reload,
                         path,
-                        github::GITHUB_CATALOG_PULL_OPEN,
+                        github::GITHUB_CATALOG_PULL_STAGE,
                         clone!(
                             #[strong]
                             reload,
-                            move || {
-                                open_github_catalog_local(&reload, &slug);
-                            }
+                            move || stage_dirty_worktree_for_commit(&reload, &stage_path)
                         ),
                     );
                 } else if github::github_sync_pull_is_allowed(
@@ -575,16 +573,15 @@ fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
 }
 
 fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
+    let stage_path = path.to_path_buf();
     present_github_catalog_pull_dirty(
         reload,
         path,
-        github::GITHUB_SYNC_REVIEW_CHANGES,
+        github::GITHUB_CATALOG_PULL_STAGE,
         clone!(
             #[strong]
             reload,
-            move || {
-                set_github_account_open(&reload, false);
-            }
+            move || stage_dirty_worktree_for_commit(&reload, &stage_path)
         ),
     );
 }

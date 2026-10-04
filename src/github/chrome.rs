@@ -592,16 +592,14 @@ pub const GITHUB_CATALOG_REFRESH_ICON: &str = "view-refresh-symbolic";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
 pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
-pub const GITHUB_CATALOG_PULL_OPEN: &str = "Open repository";
-/// Account Cannot pull continue (S3). Catalog uses [`GITHUB_CATALOG_PULL_OPEN`].
-#[cfg_attr(not(test), allow(dead_code))] // S3 wires the account continue
-pub const GITHUB_SYNC_REVIEW_CHANGES: &str = "Review changes";
+/// Cannot pull continue. Stages the listed files and focuses the commit subject.
+pub const GITHUB_CATALOG_PULL_STAGE: &str = "Stage for commit";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_PATH_CAP: usize = 8;
 /// Catalog Pull conflict dialog width.
 pub const GITHUB_CATALOG_PULL_ASSIST_WIDTH: i32 = 360;
-/// Cannot pull dialog: 75% wider than [`GITHUB_CATALOG_PULL_ASSIST_WIDTH`].
+/// Cannot pull dialog. Two thirds of the previous 630px width.
 /// AlertDialog caps compact width at 372sp, so this dialog is `AdwDialog`.
-pub const GITHUB_CATALOG_PULL_DIRTY_WIDTH: i32 = GITHUB_CATALOG_PULL_ASSIST_WIDTH * 7 / 4;
+pub const GITHUB_CATALOG_PULL_DIRTY_WIDTH: i32 = (GITHUB_CATALOG_PULL_ASSIST_WIDTH * 7 / 4) * 2 / 3;
 
 /// Catalog Pull conflict assist. Paths are listed in extra chrome, not here.
 #[must_use]
@@ -633,7 +631,7 @@ pub fn github_catalog_pull_conflicts_paths(paths: &[String], cap: usize) -> Stri
 /// Catalog Pull refused a dirty worktree (uncommitted changes).
 #[must_use]
 pub fn github_catalog_pull_dirty_body() -> &'static str {
-    "This worktree has uncommitted changes. Open it to commit, stash, or discard them, then Pull again."
+    "This worktree has uncommitted changes. Stage them for a commit, then Pull again."
 }
 
 #[must_use]

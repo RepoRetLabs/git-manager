@@ -1540,9 +1540,10 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
         "merge in progress"
     ));
     assert_eq!(GITHUB_CATALOG_PULL_DIRTY_HEADING, "Cannot pull");
-    assert_eq!(GITHUB_CATALOG_PULL_OPEN, "Open repository");
+    assert_eq!(GITHUB_CATALOG_PULL_STAGE, "Stage for commit");
     assert_eq!(GITHUB_CATALOG_PULL_ASSIST_WIDTH, 360);
-    assert_eq!(GITHUB_CATALOG_PULL_DIRTY_WIDTH, 630);
+    assert_eq!(GITHUB_CATALOG_PULL_DIRTY_WIDTH, 420);
+    assert!(github_catalog_pull_dirty_body().contains("Stage"));
     assert!(github_catalog_pull_dirty_body().contains("uncommitted"));
     assert!(!github_catalog_pull_dirty_body()
         .to_ascii_lowercase()

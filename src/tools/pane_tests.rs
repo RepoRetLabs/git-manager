@@ -1647,6 +1647,13 @@ fn github_tab_stash_is_confirmed() {
         pull_in_place < open_catalog,
         "Pull from Repository Management returns before GitHub Center opens"
     );
+    let dirty_in_place = tab_push_body
+        .find("GithubSyncNeed::PullDirty")
+        .expect("dirty pull");
+    assert!(
+        dirty_in_place < open_catalog,
+        "Cannot pull stays on this page and does not open GitHub Center"
+    );
     assert!(tab_push_body.contains("run_github_sync_pull"));
     let run_sync = tab_push_body
         .find("activate_github_catalog_pull_push")
