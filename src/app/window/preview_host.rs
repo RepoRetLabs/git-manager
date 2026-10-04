@@ -616,10 +616,20 @@ impl PreviewPane {
             self.result_buf.set_text(text);
             return;
         };
+        // Keep the cursor on the line that is already at the top of the
+        // pane. Replacing the buffer would otherwise park the cursor at the
+        // start, and the view would scroll there before the next frame.
         let saved = adj.value();
+        let anchor = self
+            .result_view
+            .iter_at_location(0, saved.round() as i32)
+            .map(|iter| iter.offset())
+            .unwrap_or(0);
         self.result_buf.set_text(text);
+        let end = self.result_buf.end_iter().offset();
+        let iter = self.result_buf.iter_at_offset(anchor.min(end));
+        self.result_buf.place_cursor(&iter);
         restore_result_scroll(&adj, saved);
-        glib::idle_add_local_once(move || restore_result_scroll(&adj, saved));
     }
 
     /// Green on the Result spans a Use button wrote in.
@@ -2608,6 +2618,19 @@ mod tests {
             .find("result_head.set_measure_overlay(&conflict_choices, true)")
             .expect("measure");
         assert!(add < measure);
+    }
+
+    #[test]
+    fn result_text_keeps_its_scroll_without_a_later_jump() {
+        const SRC: &str = include_str!("preview_host.rs");
+        let start = SRC.find("fn set_conflict_result_text").expect("set result");
+        let end = SRC[start..]
+            .find("fn paint_result_added")
+            .expect("paint added")
+            + start;
+        let body = &SRC[start..end];
+        assert!(body.contains("place_cursor"));
+        assert!(!body.contains("idle_add"));
     }
 
     #[test]
