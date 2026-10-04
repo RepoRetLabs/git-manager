@@ -87,8 +87,13 @@ impl PreviewPane {
         let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
-        apply_diff_tags(&self.before_buf, &aligned.left_marks);
-        apply_diff_tags(&self.after_buf, &aligned.right_marks);
+        if self.conflict_compare.get() {
+            apply_highlight_tags(&self.before_buf, &aligned.left_marks);
+            apply_highlight_tags(&self.after_buf, &aligned.right_marks);
+        } else {
+            apply_diff_tags(&self.before_buf, &aligned.left_marks);
+            apply_diff_tags(&self.after_buf, &aligned.right_marks);
+        }
         let flags = git::changed_line_flags(&aligned);
         let change_only = self.line_change_only.get();
         apply_change_only_visibility(&self.before_buf, &self.after_buf, &flags, change_only);
@@ -449,6 +454,30 @@ impl PreviewPane {
         self.result_buf.set_text(text);
     }
 
+    /// Green on the Result spans a Use button wrote in.
+    pub(crate) fn paint_result_added(&self, ranges: &[(usize, usize)]) {
+        ensure_diff_tags(&self.result_buf);
+        let text = self.conflict_result_text();
+        self.result_buf.remove_tag_by_name(
+            "diff-added",
+            &self.result_buf.start_iter(),
+            &self.result_buf.end_iter(),
+        );
+        for &(start, end) in ranges {
+            if start >= end {
+                continue;
+            }
+            let start = self
+                .result_buf
+                .iter_at_offset(utf8_char_offset(&text, start));
+            let end = self.result_buf.iter_at_offset(utf8_char_offset(&text, end));
+            if start != end {
+                self.result_buf
+                    .apply_tag_by_name("diff-added", &start, &end);
+            }
+        }
+    }
+
     /// Mark the Use button that matches this conflict. Stage resolution stays accent.
     pub(crate) fn paint_conflict_choice(&self, choice: Option<git::ConflictRegionChoice>) {
         let pairs = [
@@ -467,9 +496,9 @@ impl PreviewPane {
 
     pub(crate) fn scroll_conflict_result(&self, byte: usize) {
         let text = self.conflict_result_text();
-        let byte = floor_char_boundary(&text, byte);
-        let chars = text[..byte].chars().count() as i32;
-        let iter = self.result_buf.iter_at_offset(chars);
+        let iter = self
+            .result_buf
+            .iter_at_offset(utf8_char_offset(&text, byte));
         self.result_view
             .scroll_to_iter(&mut iter.clone(), 0.05, true, 0.0, 0.2);
     }
@@ -1035,6 +1064,7 @@ pub(crate) fn build_preview_pane(
     preview_page.append(&after_col);
     let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
     theme::bind_sourceview_scheme(&result_buf);
+    ensure_diff_tags(&result_buf);
     let result_view = sourceview5::View::with_buffer(&result_buf);
     result_view.set_editable(true);
     result_view.set_cursor_visible(true);
@@ -1231,6 +1261,25 @@ pub(crate) fn build_preview_pane(
         );
     }
     pane.sync_change_only_check();
+    let manager = adw::StyleManager::default();
+    manager.connect_accent_color_rgba_notify(clone!(
+        #[strong]
+        pane,
+        move |_| {
+            refresh_highlight_tag(&pane.before_buf);
+            refresh_highlight_tag(&pane.after_buf);
+            refresh_highlight_tag(&pane.result_buf);
+        }
+    ));
+    manager.connect_dark_notify(clone!(
+        #[strong]
+        pane,
+        move |_| {
+            refresh_highlight_tag(&pane.before_buf);
+            refresh_highlight_tag(&pane.after_buf);
+            refresh_highlight_tag(&pane.result_buf);
+        }
+    ));
     pane.change_only.connect_toggled(clone!(
         #[strong]
         pane,
@@ -1282,6 +1331,11 @@ fn conflict_icon_button(icon: &str, tip: &str) -> gtk::Button {
         .build();
     button.update_property(&[gtk::accessible::Property::Label(tip.into())]);
     button
+}
+
+fn utf8_char_offset(text: &str, byte: usize) -> i32 {
+    let byte = floor_char_boundary(text, byte);
+    text[..byte].chars().count() as i32
 }
 
 fn floor_char_boundary(text: &str, mut byte: usize) -> usize {
@@ -1399,8 +1453,28 @@ pub(crate) fn apply_preview_wrap(view: &sourceview5::View, wrap: bool) {
     }
 }
 
+fn system_highlight_rgba() -> gtk::gdk::RGBA {
+    let accent = adw::StyleManager::default().accent_color_rgba();
+    gtk::gdk::RGBA::new(accent.red(), accent.green(), accent.blue(), 0.32)
+}
+
+fn refresh_highlight_tag(buffer: &sourceview5::Buffer) {
+    ensure_diff_tags(buffer);
+    let Some(tag) = buffer.tag_table().lookup("diff-highlight") else {
+        return;
+    };
+    tag.set_background_rgba(Some(&system_highlight_rgba()));
+}
+
 pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
     let table = buffer.tag_table();
+    if table.lookup("diff-highlight").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-highlight")
+            .background_rgba(&system_highlight_rgba())
+            .build();
+        table.add(&tag);
+    }
     if table.lookup("diff-removed").is_none() {
         let tag = gtk::TextTag::builder()
             .name("diff-removed")
@@ -1522,6 +1596,21 @@ pub(crate) fn hide_buffer_line(buffer: &impl gtk::prelude::TextBufferExt, line: 
     }
     if start != end {
         buffer.apply_tag_by_name("diff-context-hidden", &start, &end);
+    }
+}
+
+/// Local and Pull both use the system accent highlight for changed text.
+pub(crate) fn apply_highlight_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
+    ensure_diff_tags(buffer);
+    refresh_highlight_tag(buffer);
+    buffer.remove_tag_by_name("diff-highlight", &buffer.start_iter(), &buffer.end_iter());
+    for mark in marks {
+        if mark.start >= mark.end || matches!(mark.kind, git::AlignKind::Context) {
+            continue;
+        }
+        let start = buffer.iter_at_offset(mark.start as i32);
+        let end = buffer.iter_at_offset(mark.end as i32);
+        buffer.apply_tag_by_name("diff-highlight", &start, &end);
     }
 }
 

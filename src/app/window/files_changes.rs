@@ -4388,8 +4388,8 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
     let ready = binary || !git::conflict_markers_remain(&text);
     reload.preview.stage_resolution.set_sensitive(ready);
     if scroll && !binary {
-        let (_, starts) = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
-        if let Some(byte) = starts.get(index) {
+        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
+        if let Some(byte) = rendered.starts.get(index) {
             reload.preview.scroll_conflict_result(*byte);
         }
     }
@@ -4432,16 +4432,24 @@ pub(crate) fn apply_conflict_region_choice(
         choices[index] = Some(choice);
     }
     let source = reload.conflicts.source.borrow().clone();
-    let rendered = if git::conflict_regions(&source).is_empty() {
-        git::combine_conflict_sides(
+    let (rendered, added) = if git::conflict_regions(&source).is_empty() {
+        let text = git::combine_conflict_sides(
             &reload.conflicts.local.borrow(),
             &reload.conflicts.pull.borrow(),
             choice,
-        )
+        );
+        let added = if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![(0, text.len())]
+        };
+        (text, added)
     } else {
-        git::render_conflict_choices(&source, &reload.conflicts.choices.borrow()).0
+        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
+        (rendered.text, rendered.added)
     };
     reload.preview.set_conflict_result_text(&rendered);
+    reload.preview.paint_result_added(&added);
     sync_conflict_result_chrome(reload, true);
 }
 

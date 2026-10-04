@@ -156,16 +156,25 @@ pub fn apply_conflict_region(
     Some(out)
 }
 
+/// Rendered Result text. `starts` locates each original block. `added` is the
+/// byte range of each chosen replacement, which the Result pane paints green.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConflictRender {
+    pub text: String,
+    pub starts: Vec<usize>,
+    pub added: Vec<(usize, usize)>,
+}
+
 /// Result text after applying each stored choice. Unset choices keep their marker block.
-/// `starts` is the byte offset of each original block in the rendered text.
 #[must_use]
 pub fn render_conflict_choices(
     text: &str,
     choices: &[Option<ConflictRegionChoice>],
-) -> (String, Vec<usize>) {
+) -> ConflictRender {
     let regions = conflict_regions(text);
     let mut out = String::with_capacity(text.len());
     let mut starts = Vec::with_capacity(regions.len());
+    let mut added = Vec::new();
     let mut cursor = 0;
     for (index, region) in regions.iter().enumerate() {
         out.push_str(&text[cursor..region.start]);
@@ -174,14 +183,22 @@ pub fn render_conflict_choices(
             Some(choice) => {
                 let body = combine_conflict_sides(&region.local, &region.pull, choice);
                 let body = finish_replaced_block(&body, text[..region.end].ends_with('\n'));
+                let start = out.len();
                 out.push_str(&body);
+                if out.len() > start {
+                    added.push((start, out.len()));
+                }
             }
             None => out.push_str(&text[region.start..region.end]),
         }
         cursor = region.end;
     }
     out.push_str(&text[cursor..]);
-    (out, starts)
+    ConflictRender {
+        text: out,
+        starts,
+        added,
+    }
 }
 
 /// Whole-file choice when the Result text has no marker blocks.
