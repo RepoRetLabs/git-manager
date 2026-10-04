@@ -87,13 +87,10 @@ impl PreviewPane {
         let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
-        if self.conflict_compare.get() {
-            apply_highlight_tags(&self.before_buf, &aligned.left_marks);
-            apply_highlight_tags(&self.after_buf, &aligned.right_marks);
-        } else {
-            apply_diff_tags(&self.before_buf, &aligned.left_marks);
-            apply_diff_tags(&self.after_buf, &aligned.right_marks);
-        }
+        // Local Commit Data and Pull Commit Data use the same paints as other
+        // diffs: added text is green, deleted text is red, on both panes.
+        apply_diff_tags(&self.before_buf, &aligned.left_marks);
+        apply_diff_tags(&self.after_buf, &aligned.right_marks);
         let flags = git::changed_line_flags(&aligned);
         let change_only = self.line_change_only.get();
         apply_change_only_visibility(&self.before_buf, &self.after_buf, &flags, change_only);
@@ -1261,25 +1258,6 @@ pub(crate) fn build_preview_pane(
         );
     }
     pane.sync_change_only_check();
-    let manager = adw::StyleManager::default();
-    manager.connect_accent_color_rgba_notify(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            refresh_highlight_tag(&pane.before_buf);
-            refresh_highlight_tag(&pane.after_buf);
-            refresh_highlight_tag(&pane.result_buf);
-        }
-    ));
-    manager.connect_dark_notify(clone!(
-        #[strong]
-        pane,
-        move |_| {
-            refresh_highlight_tag(&pane.before_buf);
-            refresh_highlight_tag(&pane.after_buf);
-            refresh_highlight_tag(&pane.result_buf);
-        }
-    ));
     pane.change_only.connect_toggled(clone!(
         #[strong]
         pane,
@@ -1453,41 +1431,47 @@ pub(crate) fn apply_preview_wrap(view: &sourceview5::View, wrap: bool) {
     }
 }
 
-fn system_highlight_rgba() -> gtk::gdk::RGBA {
-    let accent = adw::StyleManager::default().accent_color_rgba();
-    gtk::gdk::RGBA::new(accent.red(), accent.green(), accent.blue(), 0.32)
+/// Added text is green. Deleted text is red. Both Local and Pull use these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DiffTag {
+    Added,
+    Removed,
 }
 
-fn refresh_highlight_tag(buffer: &sourceview5::Buffer) {
-    ensure_diff_tags(buffer);
-    let Some(tag) = buffer.tag_table().lookup("diff-highlight") else {
-        return;
-    };
-    tag.set_background_rgba(Some(&system_highlight_rgba()));
+impl DiffTag {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Added => "diff-added",
+            Self::Removed => "diff-removed",
+        }
+    }
+
+    fn rgba(self) -> gtk::gdk::RGBA {
+        match self {
+            Self::Added => gtk::gdk::RGBA::new(0.34, 0.89, 0.54, 0.28),
+            Self::Removed => gtk::gdk::RGBA::new(0.96, 0.38, 0.32, 0.28),
+        }
+    }
+}
+
+pub(crate) fn diff_mark_tag(kind: AlignKind) -> Option<DiffTag> {
+    match kind {
+        AlignKind::Added => Some(DiffTag::Added),
+        AlignKind::Removed => Some(DiffTag::Removed),
+        AlignKind::Context => None,
+    }
 }
 
 pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
     let table = buffer.tag_table();
-    if table.lookup("diff-highlight").is_none() {
-        let tag = gtk::TextTag::builder()
-            .name("diff-highlight")
-            .background_rgba(&system_highlight_rgba())
-            .build();
-        table.add(&tag);
-    }
-    if table.lookup("diff-removed").is_none() {
-        let tag = gtk::TextTag::builder()
-            .name("diff-removed")
-            .background_rgba(&gtk::gdk::RGBA::new(0.96, 0.38, 0.32, 0.28))
-            .build();
-        table.add(&tag);
-    }
-    if table.lookup("diff-added").is_none() {
-        let tag = gtk::TextTag::builder()
-            .name("diff-added")
-            .background_rgba(&gtk::gdk::RGBA::new(0.34, 0.89, 0.54, 0.28))
-            .build();
-        table.add(&tag);
+    for paint in [DiffTag::Removed, DiffTag::Added] {
+        if table.lookup(paint.name()).is_none() {
+            let tag = gtk::TextTag::builder()
+                .name(paint.name())
+                .background_rgba(&paint.rgba())
+                .build();
+            table.add(&tag);
+        }
     }
     if table.lookup("diff-context-hidden").is_none() {
         let tag = gtk::TextTag::builder()
@@ -1599,34 +1583,19 @@ pub(crate) fn hide_buffer_line(buffer: &impl gtk::prelude::TextBufferExt, line: 
     }
 }
 
-/// Local and Pull both use the system accent highlight for changed text.
-pub(crate) fn apply_highlight_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
-    ensure_diff_tags(buffer);
-    refresh_highlight_tag(buffer);
-    buffer.remove_tag_by_name("diff-highlight", &buffer.start_iter(), &buffer.end_iter());
-    for mark in marks {
-        if mark.start >= mark.end || matches!(mark.kind, git::AlignKind::Context) {
-            continue;
-        }
-        let start = buffer.iter_at_offset(mark.start as i32);
-        let end = buffer.iter_at_offset(mark.end as i32);
-        buffer.apply_tag_by_name("diff-highlight", &start, &end);
-    }
-}
-
+/// Paint added spans green and deleted spans red. Context stays unmarked.
 pub(crate) fn apply_diff_tags(buffer: &sourceview5::Buffer, marks: &[git::TextMark]) {
+    ensure_diff_tags(buffer);
     for mark in marks {
+        let Some(paint) = diff_mark_tag(mark.kind) else {
+            continue;
+        };
         if mark.start >= mark.end {
             continue;
         }
-        let name = match mark.kind {
-            AlignKind::Removed => "diff-removed",
-            AlignKind::Added => "diff-added",
-            AlignKind::Context => continue,
-        };
         let start = buffer.iter_at_offset(mark.start as i32);
         let end = buffer.iter_at_offset(mark.end as i32);
-        buffer.apply_tag_by_name(name, &start, &end);
+        buffer.apply_tag_by_name(paint.name(), &start, &end);
     }
 }
 
@@ -1970,4 +1939,55 @@ pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
         }
     };
     buffer.apply_tag(&tag, &start, &end);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{diff_mark_tag, DiffTag};
+    use crate::git::{align_sides, AlignKind};
+
+    #[test]
+    fn added_text_is_green_and_deleted_text_is_red() {
+        assert_eq!(diff_mark_tag(AlignKind::Added), Some(DiffTag::Added));
+        assert_eq!(diff_mark_tag(AlignKind::Removed), Some(DiffTag::Removed));
+        assert_eq!(diff_mark_tag(AlignKind::Context), None);
+        assert_eq!(DiffTag::Added.name(), "diff-added");
+        assert_eq!(DiffTag::Removed.name(), "diff-removed");
+        let added = DiffTag::Added.rgba();
+        let removed = DiffTag::Removed.rgba();
+        assert!(added.green() > added.red() && added.green() > added.blue());
+        assert!(removed.red() > removed.green() && removed.red() > removed.blue());
+    }
+
+    #[test]
+    fn conflict_compare_paints_both_panes_green_and_red() {
+        let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
+        assert_eq!(
+            aligned
+                .left_marks
+                .iter()
+                .map(|mark| diff_mark_tag(mark.kind))
+                .collect::<Vec<_>>(),
+            vec![Some(DiffTag::Removed)]
+        );
+        assert_eq!(
+            aligned
+                .right_marks
+                .iter()
+                .map(|mark| diff_mark_tag(mark.kind))
+                .collect::<Vec<_>>(),
+            vec![Some(DiffTag::Added)]
+        );
+        let src = include_str!("preview_host.rs");
+        let start = src.find("fn show_sides_with_bytes").expect("show sides");
+        let end = src[start..]
+            .find("fn try_show_media")
+            .expect("try_show_media")
+            + start;
+        let body = &src[start..end];
+        assert!(body.contains("apply_diff_tags(&self.before_buf"));
+        assert!(body.contains("apply_diff_tags(&self.after_buf"));
+        assert!(!body.contains("apply_highlight_tags"));
+        assert!(!body.contains("diff-highlight"));
+    }
 }
