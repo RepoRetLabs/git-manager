@@ -1387,12 +1387,47 @@ fn layout_merge_conflicts(reload: &HistoryReload, status: &git::WorktreeStatus, 
         return;
     }
     reload.content_host.set_visible_child_name("preview");
+    let file_selected = reload.changes.current.borrow().is_some();
     let showing =
         reload.preview.conflict_compare.get() && reload.conflicts.current.borrow().is_some();
-    if load || !showing {
-        show_open_conflict(reload);
+    match github_conflict_preview(file_selected, showing, load) {
+        GithubConflictPreview::KeepFile => {
+            if reload.preview.conflict_compare.get() {
+                reload.preview.reset_diff_titles();
+            }
+            restore_change_preview(reload, status);
+        }
+        GithubConflictPreview::KeepConflict => {}
+        GithubConflictPreview::OpenConflict => show_open_conflict(reload),
     }
     sync_changes_file_actions(reload);
+}
+
+/// What the GitHub tab shows while conflicts exist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GithubConflictPreview {
+    /// An unstaged or staged file is selected. Leave that preview alone.
+    KeepFile,
+    /// The conflict compare is already open. Do not rebuild it.
+    KeepConflict,
+    /// Nothing else is selected. Open the conflict.
+    OpenConflict,
+}
+
+/// A selected file wins over the conflict preview. A refresh must not put it back.
+#[must_use]
+pub(crate) fn github_conflict_preview(
+    file_selected: bool,
+    conflict_showing: bool,
+    load: bool,
+) -> GithubConflictPreview {
+    if file_selected {
+        return GithubConflictPreview::KeepFile;
+    }
+    if conflict_showing && !load {
+        return GithubConflictPreview::KeepConflict;
+    }
+    GithubConflictPreview::OpenConflict
 }
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
@@ -1609,5 +1644,34 @@ pub(crate) fn append_picker_list_nav_targets(list: &gtk::ListBox, out: &mut Vec<
             }
         }
         index += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{github_conflict_preview, GithubConflictPreview};
+
+    #[test]
+    fn selected_file_keeps_the_github_preview() {
+        assert_eq!(
+            github_conflict_preview(true, false, true),
+            GithubConflictPreview::KeepFile
+        );
+        assert_eq!(
+            github_conflict_preview(true, true, false),
+            GithubConflictPreview::KeepFile
+        );
+        assert_eq!(
+            github_conflict_preview(false, true, false),
+            GithubConflictPreview::KeepConflict
+        );
+        assert_eq!(
+            github_conflict_preview(false, false, false),
+            GithubConflictPreview::OpenConflict
+        );
+        assert_eq!(
+            github_conflict_preview(false, true, true),
+            GithubConflictPreview::OpenConflict
+        );
     }
 }

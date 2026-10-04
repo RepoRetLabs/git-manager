@@ -4316,9 +4316,16 @@ pub(crate) fn refresh_conflicts(reload: &HistoryReload) {
         clear_conflict_preview(reload);
         return;
     }
-    if reload.changes.tab.get() == workdir::RepoTab::Commits {
-        show_open_conflict(reload);
+    if reload.changes.tab.get() != workdir::RepoTab::Commits {
+        return;
     }
+    let file_selected = reload.changes.current.borrow().is_some();
+    let showing =
+        reload.preview.conflict_compare.get() && reload.conflicts.current.borrow().is_some();
+    if github_conflict_preview(file_selected, showing, true) == GithubConflictPreview::KeepFile {
+        return;
+    }
+    show_open_conflict(reload);
 }
 
 #[must_use]
@@ -4672,6 +4679,7 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             };
             *reload.conflicts.choices.borrow_mut() = vec![None; slots];
             reload.changes.current.replace(None);
+            clear_change_picks(reload);
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
             reload.preview.set_conflict_compare_chrome();
