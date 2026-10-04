@@ -662,16 +662,22 @@ impl PreviewPane {
         }
     }
 
-    /// Place the chosen field near the top. The cursor is moved there first so
-    /// the view does not scroll to the start of the buffer and then back.
+    /// Put the chosen field at the top of Result after the new text is laid out.
+    /// `scroll_to_iter` runs before that layout and lands short or past the field.
     pub(crate) fn scroll_conflict_result(&self, byte: usize) {
         let text = self.conflict_result_text();
-        let mut iter = self
+        let iter = self
             .result_buf
             .iter_at_offset(utf8_char_offset(&text, byte));
         self.result_buf.place_cursor(&iter);
-        self.result_view
-            .scroll_to_iter(&mut iter, 0.0, true, 0.0, 0.15);
+        let (within_margin, yalign) = result_field_scroll_align();
+        self.result_view.scroll_to_mark(
+            &self.result_buf.get_insert(),
+            within_margin,
+            true,
+            0.0,
+            yalign,
+        );
     }
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
@@ -2144,6 +2150,13 @@ pub(crate) fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
     view.scroll_to_iter(&mut iter, 0.0, false, 0.0, 0.0);
 }
 
+/// Chosen Result field: flush with the top of the pane, no extra margin.
+/// A lower align scrolls past the field when little text remains below it.
+#[must_use]
+pub(crate) fn result_field_scroll_align() -> (f64, f64) {
+    (0.0, 0.0)
+}
+
 fn text_iter_is_visible(view: &impl gtk::prelude::TextViewExt, iter: &gtk::TextIter) -> bool {
     let visible = view.visible_rect();
     if visible.height() <= 0 {
@@ -2612,7 +2625,9 @@ mod tests {
             .expect("scroll result");
         let scroll_body = &SRC[scroll..scroll + 500];
         assert!(scroll_body.contains("place_cursor"));
-        assert!(scroll_body.contains("scroll_to_iter"));
+        assert!(scroll_body.contains("scroll_to_mark"));
+        assert!(!scroll_body.contains("scroll_to_iter"));
+        assert_eq!(super::result_field_scroll_align(), (0.0, 0.0));
     }
 
     #[test]
