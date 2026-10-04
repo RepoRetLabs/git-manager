@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.391"
+version: "0.1.392"
 status: current
 audience:
   - developers
@@ -161,6 +161,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.392 | The **Merge Order** line-number color sits on that line (2026-10-04) |
 | 0.1.391 | In **Hunk selection**, **Merge Order** colors the line numbers of the commit written first (2026-10-04) |
 | 0.1.390 | **Merge Order** is centered. The date of the commit written first is highlighted (2026-10-04) |
 | 0.1.389 | Conflict headers show the commit date instead of **Edit**. **Line change** and **Hunk selection** sit beside **Result** (2026-10-04) |

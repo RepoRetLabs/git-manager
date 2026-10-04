@@ -113,9 +113,10 @@ mod imp {
                 .unwrap_or(false);
             if selected {
                 let width = renderer.width().max(1) as f32;
+                let (rx, ry, rw, rh) = merge_order_fill_rect(y, height as f32, width);
                 snapshot.append_color(
                     &merge_order_number_bg(),
-                    &gtk::graphene::Rect::new(0.0, 0.0, width, height as f32),
+                    &gtk::graphene::Rect::new(rx, ry, rw, rh),
                 );
             }
             let color = if selected {
@@ -204,6 +205,16 @@ impl VisibleLineNumbers {
         *self.imp().selected.borrow_mut() = lines.to_vec();
         self.queue_draw();
     }
+}
+
+/// Background for one line-number cell. `cell_y` is the line top from
+/// `align_cell`, not the gutter origin.
+pub(crate) fn merge_order_fill_rect(
+    cell_y: f32,
+    cell_height: f32,
+    cell_width: f32,
+) -> (f32, f32, f32, f32) {
+    (0.0, cell_y, cell_width.max(1.0), cell_height.max(1.0))
 }
 
 fn merge_order_number_fg() -> gtk::gdk::RGBA {
@@ -299,7 +310,7 @@ pub fn install(view: &sourceview5::View) -> VisibleLineNumbers {
 
 #[cfg(test)]
 mod tests {
-    use super::gutter_width_sample;
+    use super::{gutter_width_sample, merge_order_fill_rect};
 
     #[test]
     fn gutter_width_sample_uses_at_least_two_digits() {
@@ -307,5 +318,14 @@ mod tests {
         assert_eq!(gutter_width_sample(50), "99");
         assert_eq!(gutter_width_sample(100), "100");
         assert_eq!(gutter_width_sample(1000), "1000");
+    }
+
+    #[test]
+    fn merge_order_fill_sits_on_the_line() {
+        assert_eq!(
+            merge_order_fill_rect(42.0, 18.0, 28.0),
+            (0.0, 42.0, 28.0, 18.0)
+        );
+        assert_ne!(merge_order_fill_rect(42.0, 18.0, 28.0).1, 0.0);
     }
 }
