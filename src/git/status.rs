@@ -232,7 +232,7 @@ fn staged_rename_partner(
 }
 
 /// Before/after text for one unstaged or staged path. Conflicted paths
-/// error (the Changes wizard owns those). Worktree and index bytes are
+/// error (the GitHub tab preview owns those). Worktree and index bytes are
 /// data; no filters.
 pub fn load_worktree_sides(
     path: &Path,

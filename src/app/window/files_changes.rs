@@ -16,14 +16,11 @@ use gtk::prelude::{
 };
 
 use super::*;
-use sourceview5::prelude::ViewExt;
-
 use crate::chrome;
 use crate::git::{self};
 use crate::github::{self, TokenStore};
 use crate::recents;
 use crate::settings;
-use crate::theme;
 use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
@@ -918,152 +915,10 @@ pub(crate) fn current_tree_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
         .is_some_and(|row| row.node.is_dir)
 }
 
-pub(crate) fn build_conflicts_pane() -> ConflictsPane {
-    let heading = gtk::Label::builder()
-        .label("Resolve merge conflicts")
-        .halign(gtk::Align::Start)
-        .wrap(true)
-        .css_classes(["heading"])
-        .build();
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::Single)
-        .css_classes(["boxed-list", "history-list"])
-        .build();
-    let list_scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .hexpand(true)
-        .css_classes(["history-scroll"])
-        .child(&list)
-        .build();
-    let lists = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    lists.set_margin_start(12);
-    lists.set_margin_end(12);
-    lists.set_margin_top(12);
-    lists.set_margin_bottom(12);
-    lists.append(&heading);
-    lists.append(&list_scroll);
-    let lists_pane = adw::ToolbarView::new();
-    lists_pane.set_content(Some(&lists));
-
-    let ours_buf = sourceview5::Buffer::builder().enable_undo(false).build();
-    let theirs_buf = sourceview5::Buffer::builder().enable_undo(false).build();
-    let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
-    theme::bind_sourceview_scheme(&ours_buf);
-    theme::bind_sourceview_scheme(&theirs_buf);
-    theme::bind_sourceview_scheme(&result_buf);
-    let ours_view = conflict_source_view(&ours_buf, false);
-    let theirs_view = conflict_source_view(&theirs_buf, false);
-    let result_view = conflict_source_view(&result_buf, true);
-
-    let sides = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    sides.set_homogeneous(true);
-    sides.set_vexpand(true);
-    sides.append(&labeled_conflict_view("Ours", &ours_view));
-    sides.append(&labeled_conflict_view("Theirs", &theirs_view));
-
-    let use_ours = gtk::Button::builder()
-        .label("Use ours")
-        .css_classes(["flat"])
-        .build();
-    let use_theirs = gtk::Button::builder()
-        .label("Use theirs")
-        .css_classes(["flat"])
-        .build();
-    let write = gtk::Button::builder()
-        .label("Write and stage…")
-        .css_classes(["suggested-action", "pill"])
-        .halign(gtk::Align::End)
-        .hexpand(true)
-        .build();
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    actions.append(&use_ours);
-    actions.append(&use_theirs);
-    actions.append(&write);
-
-    let editor = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    editor.set_margin_start(12);
-    editor.set_margin_end(12);
-    editor.set_margin_top(8);
-    editor.set_margin_bottom(12);
-    editor.append(&sides);
-    editor.append(&labeled_conflict_view("Result", &result_view));
-    editor.append(&actions);
-
-    let pick = adw::StatusPage::builder()
-        .title("Select a file")
-        .description("Choose a conflicted path to compare ours, theirs, and the result.")
-        .icon_name("dialog-warning-symbolic")
-        .build();
-    let binary = adw::StatusPage::builder()
-        .title("Binary file")
-        .description("This conflict is binary and is not shown as text.")
-        .icon_name("dialog-warning-symbolic")
-        .build();
-    let editor_stack = gtk::Stack::new();
-    editor_stack.add_named(&pick, Some("pick"));
-    editor_stack.add_named(&binary, Some("binary"));
-    editor_stack.add_named(&editor, Some("editor"));
-    editor_stack.set_visible_child_name("pick");
-
+pub(crate) fn build_conflicts_state() -> ConflictsPane {
     ConflictsPane {
-        lists: lists_pane,
-        heading,
-        list,
-        editor_stack,
-        ours_buf,
-        theirs_buf,
-        result_buf,
-        use_ours,
-        use_theirs,
-        write,
         current: Rc::new(RefCell::new(None)),
-        last_sides: Rc::new(RefCell::new(None)),
     }
-}
-
-pub(crate) fn conflict_source_view(
-    buffer: &sourceview5::Buffer,
-    editable: bool,
-) -> sourceview5::View {
-    let view = sourceview5::View::with_buffer(buffer);
-    view.set_editable(editable);
-    view.set_cursor_visible(editable);
-    view.set_monospace(true);
-    view.set_show_line_numbers(false);
-    view.set_highlight_current_line(false);
-    view.set_wrap_mode(gtk::WrapMode::WordChar);
-    view.set_pixels_inside_wrap(8);
-    view.set_hexpand(true);
-    view.set_vexpand(true);
-    view.set_top_margin(8);
-    view.set_bottom_margin(8);
-    view.set_left_margin(8);
-    view.set_right_margin(8);
-    view.add_css_class("repo-editor");
-    crate::line_gutter::install(&view);
-    view
-}
-
-pub(crate) fn labeled_conflict_view(title: &str, view: &sourceview5::View) -> gtk::Box {
-    let heading = gtk::Label::builder()
-        .label(title)
-        .halign(gtk::Align::Start)
-        .css_classes(["heading"])
-        .build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vexpand(true)
-        .hexpand(true)
-        .min_content_height(120)
-        .child(view)
-        .build();
-    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    box_.set_hexpand(true);
-    box_.set_vexpand(true);
-    box_.append(&heading);
-    box_.append(&scroll);
-    box_
 }
 
 /// Worktree modification time in milliseconds since the Unix epoch.
@@ -1215,10 +1070,13 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     clear_listbox(&reload.changes.conflicts);
     let mut unstaged_n = 0;
     let mut staged_n = 0;
+    let mut conflict_n = 0;
     for entry in &status.entries {
         if entry.staged == Some(git::StatusKind::Conflicted)
             || entry.unstaged == Some(git::StatusKind::Conflicted)
         {
+            append_conflict_row(&reload.changes.conflicts, &entry.path, reload);
+            conflict_n += 1;
             continue;
         }
         if let Some(kind) = entry.unstaged {
@@ -1242,7 +1100,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
             staged_n += 1;
         }
     }
-    reload.changes.conflicts_wrap.set_visible(false);
+    reload.changes.conflicts_wrap.set_visible(conflict_n > 0);
     reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
     reload.changes.staged_wrap.set_visible(staged_n > 0);
     show_changes_stack(reload, status, stash_n);
@@ -3984,6 +3842,44 @@ pub(crate) fn append_change_row(
     list.append(&row);
 }
 
+fn append_conflict_row(list: &gtk::ListBox, path: &str, reload: &HistoryReload) {
+    let display = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    let name = gtk::Label::builder()
+        .label(display)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .xalign(0.0)
+        .hexpand(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file-name"])
+        .build();
+    let box_ = change_row_box();
+    box_.append(&change_file_icon(path));
+    box_.append(&name);
+    let row = gtk::ListBoxRow::builder()
+        .child(&box_)
+        .activatable(true)
+        .selectable(true)
+        .tooltip_text(path)
+        .css_classes(["commit-file"])
+        .build();
+    let a11y = format!("{display}, Conflicted");
+    row.update_property(&[gtk::accessible::Property::Label(&a11y)]);
+    let file = path.to_string();
+    let click = gtk::GestureClick::new();
+    click.connect_released(clone!(
+        #[strong]
+        reload,
+        move |_, _, _, _| {
+            show_conflict_file(&reload, &file);
+        }
+    ));
+    row.add_controller(click);
+    list.append(&row);
+}
+
 /// Which A/B pair to load after a Changes list rebuild.
 #[must_use]
 pub(crate) fn change_preview_side(
@@ -4047,6 +3943,10 @@ pub(crate) fn show_change_sides(
 ) {
     if stash_review_holds_preview(reload) {
         return;
+    }
+    if reload.preview.conflict_compare.get() {
+        reload.conflicts.current.replace(None);
+        reload.preview.reset_diff_titles();
     }
     restore_tools_half_for_file_preview(reload);
     let Some(repo) = reload.opened_repo.borrow().clone() else {
@@ -4363,26 +4263,12 @@ pub(crate) fn commit_message(reload: &HistoryReload) -> String {
 }
 
 pub(crate) fn refresh_conflicts(reload: &HistoryReload) {
-    let Some(path) = reload.opened_repo.borrow().clone() else {
-        clear_conflict_editor(reload);
+    if reload.opened_repo.borrow().is_none() {
+        clear_conflict_preview(reload);
         return;
-    };
-    match git::load_conflicts(&path) {
-        Ok(files) => fill_conflicts(&files, reload),
-        Err(err) => {
-            reload
-                .overlay
-                .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
-            clear_conflict_editor(reload);
-        }
     }
-}
-
-#[must_use]
-pub(crate) fn conflict_helper_heading(n: usize) -> String {
-    match n {
-        1 => "Resolve 1 merge conflict".to_string(),
-        n => format!("Resolve {n} merge conflicts"),
+    if reload.changes.tab.get() == workdir::RepoTab::Commits {
+        show_open_conflict(reload);
     }
 }
 
@@ -4399,85 +4285,75 @@ pub(crate) fn next_conflict_path<'a>(
     files.first().map(|file| file.path.as_str())
 }
 
-pub(crate) fn fill_conflicts(files: &[git::ConflictFile], reload: &HistoryReload) {
-    clear_listbox(&reload.conflicts.list);
-    reload
-        .conflicts
-        .heading
-        .set_label(&conflict_helper_heading(files.len()));
-    let current = reload.conflicts.current.borrow().clone();
-    for file in files {
-        let row = adw::ActionRow::builder()
-            .title(recents::basename_label(Path::new(&file.path)))
-            .subtitle(&file.path)
-            .activatable(true)
-            .build();
-        if file.binary {
-            row.add_suffix(
-                &gtk::Label::builder()
-                    .label("Binary")
-                    .css_classes(["caption", "dim-label"])
-                    .build(),
-            );
-        }
-        reload.conflicts.list.append(&row);
+/// Show the open conflict in the file preview. Keeps the current path when it
+/// is still conflicted.
+pub(crate) fn show_open_conflict(reload: &HistoryReload) {
+    if reload.changes.tab.get() != workdir::RepoTab::Commits {
+        return;
     }
-    match next_conflict_path(files, current.as_deref()) {
+    if stash_files_view_open(reload) {
+        set_stash_files_open(reload, false);
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        clear_conflict_preview(reload);
+        return;
+    };
+    let files = match git::load_conflicts(&repo) {
+        Ok(files) => files,
+        Err(err) => {
+            reload
+                .overlay
+                .add_toast(adw::Toast::new(&format!("Could not list conflicts: {err}")));
+            clear_conflict_preview(reload);
+            return;
+        }
+    };
+    let current = reload.conflicts.current.borrow().clone();
+    match next_conflict_path(&files, current.as_deref()) {
         Some(path) => show_conflict_file(reload, path),
-        None => clear_conflict_editor(reload),
+        None => clear_conflict_preview(reload),
     }
 }
 
-pub(crate) fn clear_conflict_editor(reload: &HistoryReload) {
-    reload.conflicts.ours_buf.set_text("");
-    reload.conflicts.theirs_buf.set_text("");
-    reload.conflicts.result_buf.set_text("");
+pub(crate) fn clear_conflict_preview(reload: &HistoryReload) {
     reload.conflicts.current.replace(None);
-    reload.conflicts.last_sides.replace(None);
-    reload.conflicts.editor_stack.set_visible_child_name("pick");
+    if reload.preview.conflict_compare.get() {
+        reload.preview.reset_diff_titles();
+    }
 }
 
 pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
+    reload.content_host.set_visible_child_name("preview");
     match git::load_conflict_sides(&repo, Path::new(rel)) {
         Ok(sides) => {
             reload.conflicts.current.replace(Some(rel.to_string()));
-            reload.conflicts.last_sides.replace(Some(sides.clone()));
-            if sides.binary {
-                reload
-                    .conflicts
-                    .editor_stack
-                    .set_visible_child_name("binary");
-                return;
-            }
-            reload
-                .conflicts
-                .ours_buf
-                .set_text(sides.ours.as_deref().unwrap_or(""));
-            reload
-                .conflicts
-                .theirs_buf
-                .set_text(sides.theirs.as_deref().unwrap_or(""));
-            reload
-                .conflicts
-                .result_buf
-                .set_text(sides.result.as_deref().unwrap_or(""));
-            apply_guessed_language(
-                &reload.conflicts.ours_buf,
-                &reload.conflicts.theirs_buf,
-                rel,
-            );
-            apply_guessed_language(
-                &reload.conflicts.result_buf,
-                &reload.conflicts.result_buf,
-                rel,
-            );
-            reload
-                .conflicts
-                .editor_stack
-                .set_visible_child_name("editor");
+            reload.changes.current.replace(None);
+            clear_change_row_highlights(reload);
+            highlight_change_row(&reload.changes.conflicts, rel);
+            reload.preview.set_conflict_compare_chrome();
+            let preview = if sides.binary {
+                let note = Some(
+                    "This side is binary and is not shown as text. Use local, Use pull, or Stage resolution."
+                        .to_string(),
+                );
+                git::FileSides {
+                    path: sides.path.clone(),
+                    old_text: note.clone(),
+                    new_text: note,
+                    binary: false,
+                }
+            } else {
+                git::FileSides {
+                    path: sides.path.clone(),
+                    old_text: sides.ours.clone(),
+                    new_text: sides.theirs.clone(),
+                    binary: false,
+                }
+            };
+            reload.preview.show_sides(&preview);
         }
         Err(err) => reload
             .overlay
@@ -4485,32 +4361,33 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
     }
 }
 
-pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
-    let Some(sides) = reload.conflicts.last_sides.borrow().clone() else {
-        return;
-    };
-    let text = if ours {
-        sides.ours.as_deref().unwrap_or("")
-    } else {
-        sides.theirs.as_deref().unwrap_or("")
-    };
-    reload.conflicts.result_buf.set_text(text);
-}
-
-pub(crate) fn confirm_write_resolution(reload: &HistoryReload) {
+pub(crate) fn confirm_conflict_pick(
+    reload: &HistoryReload,
+    pick: git::ConflictPick,
+    parent: &impl IsA<gtk::Widget>,
+) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
     let Some(rel) = reload.conflicts.current.borrow().clone() else {
         return;
     };
-    let buffer = &reload.conflicts.result_buf;
-    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+    let body = match pick {
+        git::ConflictPick::Local => format!(
+            "Replace {rel} with {} and stage it. This cannot be undone from Git Manager.",
+            github::CONFLICT_LOCAL_TITLE
+        ),
+        git::ConflictPick::Pull => format!(
+            "Replace {rel} with {} and stage it. This cannot be undone from Git Manager.",
+            github::CONFLICT_PULL_TITLE
+        ),
+        git::ConflictPick::Worktree => {
+            format!("Stage the worktree copy of {rel}. This cannot be undone from Git Manager.")
+        }
+    };
     let dialog = adw::AlertDialog::builder()
         .heading("Write this resolution?")
-        .body(format!(
-            "Replace {rel} in the working tree and stage it. This cannot be undone from Git Manager."
-        ))
+        .body(body)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("write", "Write and stage");
@@ -4526,7 +4403,7 @@ pub(crate) fn confirm_write_resolution(reload: &HistoryReload) {
                 if response != "write" {
                     return;
                 }
-                match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
+                match git::write_conflict_pick(&repo, Path::new(&rel), pick) {
                     Ok(()) => {
                         refresh_changes(&reload);
                         let remaining = git::load_conflicts(&repo)
@@ -4550,7 +4427,7 @@ pub(crate) fn confirm_write_resolution(reload: &HistoryReload) {
             }
         ),
     );
-    dialog.present(Some(&reload.conflicts.write));
+    dialog.present(Some(parent));
 }
 
 /// One github.com HTTPS git call. Renews an expired or rejected access token

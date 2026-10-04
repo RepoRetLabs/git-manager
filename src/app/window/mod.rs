@@ -262,10 +262,9 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     changes
         .github_cover_stack
         .add_named(&github_home.account_scroll, Some("github"));
-    let conflicts = build_conflicts_pane();
+    let conflicts = build_conflicts_state();
     let sidebar_stack = gtk::Stack::new();
     sidebar_stack.add_named(&changes.lists, Some("changes"));
-    sidebar_stack.add_named(&conflicts.lists, Some("wizard"));
     sidebar_stack.set_visible_child_name("changes");
     let history_pane = adw::ToolbarView::new();
     history_pane.add_css_class("history-panel");
@@ -286,10 +285,6 @@ pub(crate) fn spawn_window(app: &adw::Application, files: &[gio::File]) {
     let editor_slide = PreviewSlideLayout::inset();
     let editor_clip = wrap_preview_idle(&editor.stack, &editor_slide);
     content_host.add_named(&editor_clip, Some("editor"));
-    let wizard_slide = PreviewSlideLayout::inset();
-    let wizard_clip = wrap_preview_idle(&conflicts.editor_stack, &wizard_slide);
-    preview.add_content_slide(wizard_slide);
-    content_host.add_named(&wizard_clip, Some("wizard"));
     let github_slide = PreviewSlideLayout::inset();
     let github_clip = wrap_preview_idle(&github_home.content, &github_slide);
     preview.add_content_slide(github_slide);

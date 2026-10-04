@@ -566,7 +566,9 @@ fn present_github_sync_conflicts(reload: &HistoryReload, path: &Path) {
             #[strong]
             reload,
             move || {
+                show_repo_tab(&reload, workdir::RepoTab::Commits, true);
                 set_github_account_open(&reload, false);
+                show_open_conflict(&reload);
             }
         ),
     );

@@ -3123,6 +3123,9 @@ pub(crate) fn present_github_catalog_pull_conflicts(
             reload,
             move || {
                 open_github_catalog_local(&reload, &slug);
+                show_repo_tab(&reload, crate::workdir::RepoTab::Commits, true);
+                set_github_account_open(&reload, false);
+                show_open_conflict(&reload);
             }
         ),
     );

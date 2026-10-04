@@ -234,7 +234,9 @@ fn t16_apply_tools_pane_mode_slides_extra_content() {
     const WINDOW: &str = crate::window::WINDOW_ORACLE;
     assert!(WINDOW.contains("add_content_slide"));
     assert!(WINDOW.contains("wrap_preview_idle(&editor.stack"));
-    assert!(WINDOW.contains("wrap_preview_idle(&conflicts.editor_stack"));
+    assert!(WINDOW.contains("fn set_conflict_compare_chrome"));
+    assert!(WINDOW.contains("Local Commit Data") || WINDOW.contains("CONFLICT_LOCAL_TITLE"));
+    assert!(!WINDOW.contains("wrap_preview_idle(&conflicts.editor_stack"));
     assert!(WINDOW.contains("wrap_preview_idle(&github_home.content"));
     let start = WINDOW
         .find("fn apply_preview_slide")
@@ -287,8 +289,8 @@ fn t3_editor_github_wizard_clips_live_inset() {
     let editor = WINDOW.find("let editor_slide").expect("editor_slide");
     let chunk = &WINDOW[editor..editor + 120];
     assert!(chunk.contains("PreviewSlideLayout::inset()"));
-    let wizard = WINDOW.find("let wizard_slide").expect("wizard_slide");
-    assert!(WINDOW[wizard..wizard + 80].contains("PreviewSlideLayout::inset()"));
+    assert!(WINDOW.contains("fn set_conflict_compare_chrome"));
+    assert!(!WINDOW.contains("let wizard_slide"));
     let github = WINDOW.find("let github_slide").expect("github_slide");
     assert!(WINDOW[github..github + 80].contains("PreviewSlideLayout::inset()"));
     assert!(WINDOW.contains("freeze_wrap_for_slide"));

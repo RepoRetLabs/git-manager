@@ -2240,6 +2240,33 @@ fn two_file_merge_resolve_and_merge_commit() {
     assert!(load_conflicts(tmp.path()).expect("none").is_empty());
 }
 
+fn index_blob(repo: &git2::Repository, path: &str) -> Vec<u8> {
+    let index = repo.index().expect("index");
+    let entry = index.get_path(Path::new(path), 0).expect("stage 0");
+    repo.find_blob(entry.id).expect("blob").content().to_vec()
+}
+
+#[test]
+fn conflict_pick_stages_the_chosen_copy() {
+    let local = tempfile::tempdir().expect("temp dir");
+    drop(two_file_merge_conflict(local.path()));
+    let worktree = std::fs::read(local.path().join("beta.txt")).expect("beta");
+    write_conflict_pick(local.path(), Path::new("alpha.txt"), ConflictPick::Local).expect("local");
+    write_conflict_pick(local.path(), Path::new("beta.txt"), ConflictPick::Worktree)
+        .expect("worktree");
+    let repo = open_repository(local.path()).expect("reopen");
+    assert!(!repo.index().expect("index").has_conflicts());
+    assert_eq!(index_blob(&repo, "alpha.txt"), b"ours-a\n");
+    assert_eq!(index_blob(&repo, "beta.txt"), worktree.as_slice());
+
+    let pull = tempfile::tempdir().expect("temp dir");
+    drop(two_file_merge_conflict(pull.path()));
+    write_conflict_pick(pull.path(), Path::new("alpha.txt"), ConflictPick::Pull).expect("pull");
+    let repo = open_repository(pull.path()).expect("reopen");
+    assert_eq!(index_blob(&repo, "alpha.txt"), b"theirs-a\n");
+    assert!(repo.index().expect("index").has_conflicts());
+}
+
 fn file_url(dir: &Path) -> String {
     let abs = dir.canonicalize().expect("canonicalize");
     format!("file://{}", abs.display())

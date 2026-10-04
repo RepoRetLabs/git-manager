@@ -53,6 +53,41 @@ pub fn load_conflict_sides(path: &Path, file: &Path) -> Result<ConflictSides, gi
     conflict_sides_in(&repo, &rel, &conflict)
 }
 
+/// Which copy a confirmed GitHub-tab resolution stages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictPick {
+    /// Stage 2. The commit already on this branch.
+    Local,
+    /// Stage 3. The commit that pull merged in.
+    Pull,
+    /// Bytes currently in the worktree, including a hand edit.
+    Worktree,
+}
+
+/// Stage one side of a conflict and drop the index stages.
+/// A missing side removes the worktree file. No filters, mergetool, or checkout.
+pub fn write_conflict_pick(
+    path: &Path,
+    file: &Path,
+    pick: ConflictPick,
+) -> Result<(), git2::Error> {
+    let repo = open_repository(path)?;
+    let rel = worktree_rel(&repo, file)?;
+    let mut index = repo.index()?;
+    let conflict = index.conflict_get(&rel)?;
+    let bytes = match pick {
+        ConflictPick::Local => stage_bytes(&repo, conflict.our.as_ref())?,
+        ConflictPick::Pull => stage_bytes(&repo, conflict.their.as_ref())?,
+        ConflictPick::Worktree => worktree_bytes(&repo, &rel)?,
+    };
+    if let Some(bytes) = bytes {
+        drop(index);
+        drop(repo);
+        return write_resolution(path, file, &bytes);
+    }
+    resolve_absent(&repo, &mut index, &rel)
+}
+
 /// Write a confirmed resolution: worktree bytes as data, then stage and
 /// drop the index conflict. No filters, mergetool, or checkout.
 pub fn write_resolution(path: &Path, file: &Path, bytes: &[u8]) -> Result<(), git2::Error> {
@@ -88,6 +123,51 @@ pub(crate) fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid
         Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
         Err(err) => Err(err),
     }
+}
+
+fn stage_bytes(
+    repo: &git2::Repository,
+    entry: Option<&git2::IndexEntry>,
+) -> Result<Option<Vec<u8>>, git2::Error> {
+    let Some(entry) = entry else {
+        return Ok(None);
+    };
+    if entry.id.is_zero() {
+        return Ok(None);
+    }
+    let blob = repo.find_blob(entry.id)?;
+    Ok(Some(blob.content().to_vec()))
+}
+
+fn worktree_bytes(repo: &git2::Repository, rel: &Path) -> Result<Option<Vec<u8>>, git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = workdir.join(rel);
+    if !abs.is_file() {
+        return Ok(None);
+    }
+    std::fs::read(&abs)
+        .map(Some)
+        .map_err(|err| git2::Error::from_str(&err.to_string()))
+}
+
+fn resolve_absent(
+    repo: &git2::Repository,
+    index: &mut git2::Index,
+    rel: &Path,
+) -> Result<(), git2::Error> {
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| git2::Error::from_str("bare repository"))?;
+    let abs = workdir.join(rel);
+    if abs.is_file() {
+        std::fs::remove_file(&abs).map_err(|err| git2::Error::from_str(&err.to_string()))?;
+    }
+    index.conflict_remove(rel)?;
+    let _ = index.remove_path(rel);
+    index.write()?;
+    Ok(())
 }
 
 fn conflict_path(conflict: &git2::IndexConflict) -> Option<PathBuf> {

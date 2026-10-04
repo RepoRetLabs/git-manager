@@ -887,12 +887,6 @@ fn next_conflict_path_falls_back_to_first() {
 }
 
 #[test]
-fn conflict_helper_heading_singular_and_plural() {
-    assert_eq!(conflict_helper_heading(1), "Resolve 1 merge conflict");
-    assert_eq!(conflict_helper_heading(2), "Resolve 2 merge conflicts");
-}
-
-#[test]
 fn overlay_margin_top_subtracts_host() {
     assert_eq!(overlay_margin_top(80.0, 10.0), 70 - PICKER_JOIN_OVERLAP_PX);
 }

@@ -500,15 +500,11 @@ fn history_nav_open_files(reload: &HistoryReload) -> (usize, Option<usize>, usiz
 }
 
 pub(crate) fn changes_files_active(reload: &HistoryReload) -> bool {
-    reload.opened_repo.borrow().is_some()
-        && reload.sidebar_mode.get() == git::SidebarMode::Changes
-        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
+    reload.opened_repo.borrow().is_some() && reload.sidebar_mode.get() == git::SidebarMode::Changes
 }
 
 pub(crate) fn history_nav_active(reload: &HistoryReload) -> bool {
-    reload.opened_repo.borrow().is_some()
-        && reload.sidebar_mode.get() == git::SidebarMode::History
-        && reload.sidebar_stack.visible_child_name().as_deref() != Some("wizard")
+    reload.opened_repo.borrow().is_some() && reload.sidebar_mode.get() == git::SidebarMode::History
 }
 
 pub(crate) fn sync_changes_file_actions(reload: &HistoryReload) {
@@ -1336,16 +1332,11 @@ pub(crate) fn sync_changes_layout(
             .set_transition_type(gtk::StackTransitionType::None);
     }
     if status.has_conflicts() {
-        sync_composer_visible(reload, Some(status));
-        reload.changes.tab_bar.set_visible(false);
-        let already = reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard");
-        reload.sidebar_stack.set_visible_child_name("wizard");
-        reload.content_host.set_visible_child_name("wizard");
-        sync_changes_file_actions(reload);
-        if load_conflicts || !already {
-            refresh_conflicts(reload);
-        }
+        layout_merge_conflicts(reload, status, load_conflicts);
         return;
+    }
+    if reload.preview.conflict_compare.get() {
+        reload.preview.reset_diff_titles();
     }
     reload.sidebar_stack.set_visible_child_name("changes");
     reload.changes.tab_bar.set_visible(true);
@@ -1370,6 +1361,37 @@ pub(crate) fn sync_changes_layout(
         return;
     }
     paint_github_tab_preview(reload, status);
+    sync_changes_file_actions(reload);
+}
+
+/// Merge conflicts stay on Files | GitHub | History. GitHub uses the file preview.
+fn layout_merge_conflicts(reload: &HistoryReload, status: &git::WorktreeStatus, load: bool) {
+    sync_composer_visible(reload, Some(status));
+    reload.changes.tab_bar.set_visible(true);
+    reload.sidebar_stack.set_visible_child_name("changes");
+    if reload.changes.tab.get() == workdir::RepoTab::Repository {
+        if reload.preview.conflict_compare.get() {
+            reload.preview.reset_diff_titles();
+        }
+        if reload.content_host.visible_child_name().as_deref() != Some("editor") {
+            show_repository_editor(reload);
+        }
+        sync_changes_file_actions(reload);
+        return;
+    }
+    if reload.changes.tab.get() != workdir::RepoTab::Commits {
+        if reload.preview.conflict_compare.get() {
+            reload.preview.reset_diff_titles();
+        }
+        sync_changes_file_actions(reload);
+        return;
+    }
+    reload.content_host.set_visible_child_name("preview");
+    let showing =
+        reload.preview.conflict_compare.get() && reload.conflicts.current.borrow().is_some();
+    if load || !showing {
+        show_open_conflict(reload);
+    }
     sync_changes_file_actions(reload);
 }
 

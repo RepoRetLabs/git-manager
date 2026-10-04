@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.
 - **Cannot pull** is one third narrower. **Stage for commit** stages the uncommitted files and places the cursor in the commit subject. **GitHub Center** does not open for that case.
 - The gray commit suggestion lines up with typed text. The comment box keeps its height while you edit. Reset uses the same gray as the edit icon.
 - The gray commit suggestion uses the same size as typed text. **Commit** stays at the bottom right while that suggestion is showing. The edit icon is the same gray. After the field has text, that icon becomes reset and clears the field back to the suggestion.

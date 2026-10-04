@@ -591,6 +591,14 @@ pub const GITHUB_CATALOG_REFRESHING: &str = "Refreshing…";
 pub const GITHUB_CATALOG_REFRESH_ICON: &str = "view-refresh-symbolic";
 pub const GITHUB_CATALOG_PULL_CONFLICTS_HEADING: &str = "Pull left conflicts";
 pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
+/// GitHub-tab preview title for stage 2 (this branch).
+pub const CONFLICT_LOCAL_TITLE: &str = "Local Commit Data";
+/// GitHub-tab preview title for stage 3 (the pulled commit).
+pub const CONFLICT_PULL_TITLE: &str = "Pull Commit Data";
+pub const CONFLICT_USE_LOCAL: &str = "Use local";
+pub const CONFLICT_USE_PULL: &str = "Use pull";
+/// Stage the worktree bytes, including a hand edit made on Files.
+pub const CONFLICT_STAGE_WORKTREE: &str = "Stage resolution";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
 /// Cannot pull continue. Stages the listed files and focuses the commit subject.
 pub const GITHUB_CATALOG_PULL_STAGE: &str = "Stage for commit";
@@ -604,7 +612,7 @@ pub const GITHUB_CATALOG_PULL_DIRTY_WIDTH: i32 = (GITHUB_CATALOG_PULL_ASSIST_WID
 /// Catalog Pull conflict assist. Paths are listed in extra chrome, not here.
 #[must_use]
 pub fn github_catalog_pull_conflicts_body() -> &'static str {
-    "Incoming commits were merged and left conflicts. Resolve each file with Ours, Theirs, or an edited Result, then commit the merge."
+    "Incoming commits were merged and left conflicts. On the GitHub tab, compare Local Commit Data and Pull Commit Data, then stage a resolution."
 }
 
 /// Wrapping extra-child list. Cap so a long tree does not widen the dialog.

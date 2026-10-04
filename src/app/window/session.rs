@@ -49,6 +49,12 @@ pub(crate) struct PreviewPane {
     pub(crate) keep_latest: gtk::Button,
     pub(crate) unstash_only: gtk::Button,
     pub(crate) stash_compare: Rc<Cell<bool>>,
+    /// GitHub-tab merge compare is using the Before/After preview.
+    pub(crate) conflict_compare: Rc<Cell<bool>>,
+    pub(crate) conflict_bar: gtk::Box,
+    pub(crate) use_local: gtk::Button,
+    pub(crate) use_pull: gtk::Button,
+    pub(crate) stage_resolution: gtk::Button,
     pub(crate) version_bar: gtk::Box,
     pub(crate) version_prev: gtk::Button,
     pub(crate) version_next: gtk::Button,
@@ -461,21 +467,10 @@ pub(crate) struct GitHubHomePane {
     pub(crate) issues_list: gtk::ListBox,
 }
 
-/// Conflicts helper under Changes: remaining paths + ours/theirs/result.
+/// Selected GitHub-tab conflict path. The preview holds the compare.
 #[derive(Clone)]
 pub(crate) struct ConflictsPane {
-    pub(crate) lists: adw::ToolbarView,
-    pub(crate) heading: gtk::Label,
-    pub(crate) list: gtk::ListBox,
-    pub(crate) editor_stack: gtk::Stack,
-    pub(crate) ours_buf: sourceview5::Buffer,
-    pub(crate) theirs_buf: sourceview5::Buffer,
-    pub(crate) result_buf: sourceview5::Buffer,
-    pub(crate) use_ours: gtk::Button,
-    pub(crate) use_theirs: gtk::Button,
-    pub(crate) write: gtk::Button,
     pub(crate) current: Rc<RefCell<Option<String>>>,
-    pub(crate) last_sides: Rc<RefCell<Option<git::ConflictSides>>>,
 }
 
 /// Pending Unstash A/B review of diverging paths.

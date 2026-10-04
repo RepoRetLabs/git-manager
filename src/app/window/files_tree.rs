@@ -111,7 +111,22 @@ pub(crate) fn restore_repo_view(reload: &HistoryReload, repo: &Path) {
     reload
         .editor
         .queue_scroll_place(view.editor_scroll, view.viewer_scroll);
-    show_repo_tab(reload, workdir::repo_view_tab(Some(&view)), false);
+    let conflicted = reload
+        .changes
+        .last
+        .borrow()
+        .as_ref()
+        .is_some_and(git::WorktreeStatus::has_conflicts);
+    let tab = if conflicted {
+        workdir::RepoTab::Commits
+    } else {
+        workdir::repo_view_tab(Some(&view))
+    };
+    show_repo_tab(reload, tab, false);
+    if conflicted {
+        show_open_conflict(reload);
+        return;
+    }
     if view.tab == workdir::RepoTab::History {
         if let Some(commit) = view.history_commit {
             if view.history_file.is_some() {
@@ -789,28 +804,22 @@ pub(crate) fn tree_menu_model(target: workdir::TreeMenuTarget, pinned: bool) -> 
 }
 
 pub(crate) fn sync_repo_tab(reload: &HistoryReload, status: &git::WorktreeStatus, first: bool) {
-    if status.has_conflicts() {
-        reload.changes.tab_bar.set_visible(false);
-        return;
-    }
     reload.changes.tab_bar.set_visible(true);
-    let was_clean = reload
+    let was_conflicted = reload
         .changes
         .last
         .borrow()
         .as_ref()
-        .is_none_or(git::WorktreeStatus::is_clean);
-    let tab = if first {
+        .is_some_and(git::WorktreeStatus::has_conflicts);
+    let tab = workdir::repo_tab_after_status(
+        first,
+        was_conflicted,
+        status.has_conflicts(),
+        reload.changes.tab.get(),
+    );
+    if first {
         reload.changes.tab_user.set(false);
-        workdir::open_repo_tab(status.has_conflicts(), !status.is_clean())
-    } else {
-        workdir::live_repo_tab(
-            reload.changes.tab.get(),
-            reload.changes.tab_user.get(),
-            was_clean,
-            status.is_clean(),
-        )
-    };
+    }
     show_repo_tab(reload, tab, false);
 }
 
@@ -992,10 +1001,6 @@ pub(crate) fn show_repo_tab(reload: &HistoryReload, tab: workdir::RepoTab, user:
     show_repo_tab_apply(reload, tab, user);
 }
 
-fn conflict_wizard_open(reload: &HistoryReload) -> bool {
-    reload.sidebar_stack.visible_child_name().as_deref() == Some("wizard")
-}
-
 fn hold_dirty_files_tab(reload: &HistoryReload, pending: PendingLeave) {
     reload.changes.ignore_tab.set(true);
     reload.changes.tab_files.set_active(true);
@@ -1004,15 +1009,12 @@ fn hold_dirty_files_tab(reload: &HistoryReload, pending: PendingLeave) {
 }
 
 pub(crate) fn activate_files_tab(reload: &HistoryReload) {
-    if conflict_wizard_open(reload) {
-        return;
-    }
     show_repo_tab(reload, workdir::RepoTab::Repository, true);
 }
 
 /// Ctrl+Shift+F from any tab: show Files and focus the path filter.
 pub(crate) fn focus_files_filter(reload: &HistoryReload) {
-    if conflict_wizard_open(reload) || reload.opened_repo.borrow().is_none() {
+    if reload.opened_repo.borrow().is_none() {
         return;
     }
     activate_files_tab(reload);
@@ -1024,9 +1026,6 @@ pub(crate) fn focus_files_filter(reload: &HistoryReload) {
 }
 
 pub(crate) fn activate_github_tab(reload: &HistoryReload) {
-    if conflict_wizard_open(reload) {
-        return;
-    }
     if editor_needs_leave(reload) {
         hold_dirty_files_tab(reload, PendingLeave::ShowGithubTab);
         return;
@@ -1035,16 +1034,10 @@ pub(crate) fn activate_github_tab(reload: &HistoryReload) {
 }
 
 pub(crate) fn activate_history_tab(reload: &HistoryReload) {
-    if conflict_wizard_open(reload) {
-        return;
-    }
     show_repo_tab(reload, workdir::RepoTab::History, true);
 }
 
 pub(crate) fn activate_github_account(reload: &HistoryReload) {
-    if conflict_wizard_open(reload) {
-        return;
-    }
     if editor_needs_leave(reload) {
         hold_dirty_files_tab(reload, PendingLeave::ShowGithubAccount);
         return;
@@ -1121,7 +1114,9 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
                         .changes
                         .composer
                         .set_visible(!status.is_clean() && !status.has_conflicts());
-                    if !status.has_conflicts() {
+                    if status.has_conflicts() {
+                        show_open_conflict(reload);
+                    } else {
                         paint_github_tab_preview(reload, &status);
                     }
                 }

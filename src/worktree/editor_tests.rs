@@ -727,15 +727,6 @@ fn file_source_uses_the_versions_gutter() {
     assert!(PREVIEW.contains("repo-editor"));
     const GUTTER: &str = include_str!("../preview/line_gutter.rs");
     assert!(GUTTER.contains("\"line-numbers\""));
-    const CHANGES: &str = include_str!("../app/window/files_changes.rs");
-    let conflict = CHANGES
-        .find("fn conflict_source_view")
-        .expect("conflict_source_view");
-    let conflict_body =
-        &CHANGES[conflict..CHANGES.find("fn labeled_conflict_view").expect("labeled")];
-    assert!(conflict_body.contains("line_gutter::install"));
-    assert!(conflict_body.contains("repo-editor"));
-    assert!(conflict_body.contains("set_pixels_inside_wrap(8)"));
 }
 
 #[test]

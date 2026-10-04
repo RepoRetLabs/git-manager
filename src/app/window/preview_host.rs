@@ -73,7 +73,8 @@ impl PreviewPane {
         *self.last_sides.borrow_mut() = Some(sides.clone());
         *self.current_path.borrow_mut() = Some(sides.path.clone());
         self.refresh_open_button();
-        if media::preview_kind(Path::new(&sides.path), blob).is_some()
+        if !self.conflict_compare.get()
+            && media::preview_kind(Path::new(&sides.path), blob).is_some()
             && self.try_show_media(&sides.path, blob)
         {
             return;
@@ -99,7 +100,7 @@ impl PreviewPane {
         });
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
-        if !self.time_machine.get() && !self.stash_compare.get() {
+        if !self.time_machine.get() && !self.stash_compare.get() && !self.conflict_compare.get() {
             self.reset_diff_titles();
             self.version_bar.set_visible(false);
         }
@@ -326,6 +327,7 @@ impl PreviewPane {
         self.change_only.set_visible(true);
         self.open_button.set_visible(true);
         self.clear_stash_compare_chrome();
+        self.clear_conflict_compare_chrome();
     }
 
     pub(crate) fn set_stash_compare_chrome(
@@ -335,6 +337,7 @@ impl PreviewPane {
         suggested: git::KeepSide,
     ) {
         self.stash_compare.set(true);
+        self.clear_conflict_compare_chrome();
         self.time_machine.set(false);
         self.version_bar.set_visible(false);
         self.hunk.toggle.set_visible(false);
@@ -355,6 +358,7 @@ impl PreviewPane {
 
     pub(crate) fn set_stash_only_chrome(&self) {
         self.stash_compare.set(true);
+        self.clear_conflict_compare_chrome();
         self.time_machine.set(false);
         self.version_bar.set_visible(false);
         self.hunk.toggle.set_visible(false);
@@ -397,6 +401,40 @@ impl PreviewPane {
         self.unstash_only.set_can_target(on);
     }
 
+    /// GitHub-tab merge compare. Titles stay on the file preview.
+    pub(crate) fn set_conflict_compare_chrome(&self) {
+        self.conflict_compare.set(true);
+        self.stash_compare.set(false);
+        self.time_machine.set(false);
+        self.version_bar.set_visible(false);
+        self.hunk.toggle.set_visible(false);
+        self.hide_hunk_nav();
+        self.before_title.set_visible(true);
+        self.before_title
+            .set_label(crate::github::CONFLICT_LOCAL_TITLE);
+        self.after_title
+            .set_label(crate::github::CONFLICT_PULL_TITLE);
+        self.before_title.set_hexpand(false);
+        self.before_title
+            .set_ellipsize(gtk::pango::EllipsizeMode::End);
+        self.before_when.set_visible(false);
+        self.after_when.set_visible(false);
+        self.set_after_only(false);
+        self.change_only.set_visible(true);
+        self.open_button.set_visible(true);
+        self.set_stash_only_unstash_visible(false);
+        self.set_stash_keep_visible(false, git::KeepSide::Current);
+        self.conflict_bar.set_visible(true);
+    }
+
+    pub(crate) fn clear_conflict_compare_chrome(&self) {
+        if !self.conflict_compare.get() && !self.conflict_bar.is_visible() {
+            return;
+        }
+        self.conflict_compare.set(false);
+        self.conflict_bar.set_visible(false);
+    }
+
     pub(crate) fn clear_stash_compare_chrome(&self) {
         self.stash_compare.set(false);
         self.set_after_only(false);
@@ -421,6 +459,7 @@ impl PreviewPane {
         count: usize,
     ) {
         self.time_machine.set(true);
+        self.clear_conflict_compare_chrome();
         self.before_title
             .set_visible(editor::time_machine_shows_then_title());
         self.after_title
@@ -960,6 +999,42 @@ pub(crate) fn build_preview_pane(
     preview_overlay.set_vexpand(true);
     preview_overlay.set_child(Some(&preview_page));
     preview_overlay.add_overlay(&hunk.bar);
+    let use_local = gtk::Button::builder()
+        .label(crate::github::CONFLICT_USE_LOCAL)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    use_local.update_property(&[gtk::accessible::Property::Label(
+        crate::github::CONFLICT_USE_LOCAL.into(),
+    )]);
+    let use_pull = gtk::Button::builder()
+        .label(crate::github::CONFLICT_USE_PULL)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    use_pull.update_property(&[gtk::accessible::Property::Label(
+        crate::github::CONFLICT_USE_PULL.into(),
+    )]);
+    let stage_resolution = gtk::Button::builder()
+        .label(crate::github::CONFLICT_STAGE_WORKTREE)
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action", "pill"])
+        .build();
+    stage_resolution.update_property(&[gtk::accessible::Property::Label(
+        crate::github::CONFLICT_STAGE_WORKTREE.into(),
+    )]);
+    let conflict_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    conflict_bar.add_css_class("card");
+    conflict_bar.add_css_class("conflict-resolve");
+    conflict_bar.set_halign(gtk::Align::End);
+    conflict_bar.set_valign(gtk::Align::End);
+    conflict_bar.set_margin_end(12);
+    conflict_bar.set_margin_bottom(12);
+    conflict_bar.set_visible(false);
+    conflict_bar.append(&use_local);
+    conflict_bar.append(&use_pull);
+    conflict_bar.append(&stage_resolution);
+    preview_overlay.add_overlay(&conflict_bar);
     let preview_slide = PreviewSlideLayout::new();
     let preview_clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     preview_clip.set_overflow(gtk::Overflow::Hidden);
@@ -1011,6 +1086,11 @@ pub(crate) fn build_preview_pane(
         keep_latest,
         unstash_only,
         stash_compare: Rc::new(Cell::new(false)),
+        conflict_compare: Rc::new(Cell::new(false)),
+        conflict_bar,
+        use_local,
+        use_pull,
+        stage_resolution,
         version_bar,
         version_prev,
         version_next,

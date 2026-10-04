@@ -583,33 +583,20 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     ));
     reload.changes.composer.add_controller(commit_keys);
-    reload.conflicts.list.connect_row_activated(clone!(
+    reload.preview.use_local.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_, row| {
-            let Some(row) = row.downcast_ref::<adw::ActionRow>() else {
-                return;
-            };
-            let Some(path) = row.subtitle() else {
-                return;
-            };
-            show_conflict_file(&reload, path.as_str());
-        }
+        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Local, button)
     ));
-    reload.conflicts.use_ours.connect_clicked(clone!(
+    reload.preview.use_pull.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| fill_result_from_side(&reload, true)
+        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Pull, button)
     ));
-    reload.conflicts.use_theirs.connect_clicked(clone!(
+    reload.preview.stage_resolution.connect_clicked(clone!(
         #[strong]
         reload,
-        move |_| fill_result_from_side(&reload, false)
-    ));
-    reload.conflicts.write.connect_clicked(clone!(
-        #[strong]
-        reload,
-        move |_| confirm_write_resolution(&reload)
+        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Worktree, button)
     ));
     reload.fetch.connect_activate(clone!(
         #[strong]

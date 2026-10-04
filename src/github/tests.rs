@@ -1525,7 +1525,13 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(GITHUB_CATALOG_REFRESH, "Refresh");
     assert_eq!(GITHUB_CATALOG_REFRESHING, "Refreshing…");
     assert_eq!(GITHUB_CATALOG_REFRESH_ICON, "view-refresh-symbolic");
-    assert!(github_catalog_pull_conflicts_body().contains("Ours"));
+    assert!(github_catalog_pull_conflicts_body().contains(CONFLICT_LOCAL_TITLE));
+    assert!(github_catalog_pull_conflicts_body().contains(CONFLICT_PULL_TITLE));
+    assert_eq!(CONFLICT_LOCAL_TITLE, "Local Commit Data");
+    assert_eq!(CONFLICT_PULL_TITLE, "Pull Commit Data");
+    assert_eq!(CONFLICT_USE_LOCAL, "Use local");
+    assert_eq!(CONFLICT_USE_PULL, "Use pull");
+    assert_eq!(CONFLICT_STAGE_WORKTREE, "Stage resolution");
     assert_eq!(GITHUB_CATALOG_PULL_RESOLVE, "Resolve conflicts");
     assert_eq!(
         github_catalog_pull_conflicts_paths(&["a.rs".into(), "b.rs".into(), "c.rs".into(),], 2),

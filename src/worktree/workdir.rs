@@ -121,6 +121,25 @@ pub fn open_repo_tab(_has_conflicts: bool, _has_changes: bool) -> RepoTab {
     RepoTab::Repository
 }
 
+/// Tab after a status refresh.
+/// A merge conflict that was not already showing opens GitHub.
+/// An existing conflict keeps the current tab, so Files and History stay reachable.
+#[must_use]
+pub fn repo_tab_after_status(
+    first: bool,
+    was_conflicted: bool,
+    now_conflicted: bool,
+    current: RepoTab,
+) -> RepoTab {
+    if now_conflicted && (first || !was_conflicted) {
+        RepoTab::Commits
+    } else if first {
+        open_repo_tab(false, false)
+    } else {
+        live_repo_tab(current, false, false, false)
+    }
+}
+
 /// Tab after a status refresh. Keep the current tab (last active in this session).
 #[must_use]
 pub fn live_repo_tab(

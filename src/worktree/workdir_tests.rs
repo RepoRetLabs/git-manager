@@ -19,6 +19,34 @@ fn t1_open_repo_tab_is_files() {
 }
 
 #[test]
+fn repo_tab_after_status_opens_github_for_a_new_conflict() {
+    assert_eq!(
+        repo_tab_after_status(true, false, true, RepoTab::Repository),
+        RepoTab::Commits
+    );
+    assert_eq!(
+        repo_tab_after_status(false, false, true, RepoTab::Repository),
+        RepoTab::Commits
+    );
+    assert_eq!(
+        repo_tab_after_status(true, false, false, RepoTab::Commits),
+        RepoTab::Repository
+    );
+    assert_eq!(
+        repo_tab_after_status(false, true, true, RepoTab::Repository),
+        RepoTab::Repository
+    );
+    assert_eq!(
+        repo_tab_after_status(false, true, true, RepoTab::History),
+        RepoTab::History
+    );
+    assert_eq!(
+        repo_tab_after_status(false, true, false, RepoTab::Commits),
+        RepoTab::Commits
+    );
+}
+
+#[test]
 fn t2_live_repo_tab_keeps_current() {
     assert_eq!(
         live_repo_tab(RepoTab::Commits, false, false, true),
