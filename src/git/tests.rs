@@ -1062,49 +1062,44 @@ fn file_restore_leaf_has_no_remote_fetch_or_commit_index() {
 }
 
 #[test]
-fn align_conflict_sides_marks_adds_and_deletes_on_both() {
-    let aligned = align_conflict_sides(Some("keep\naaaa\n"), Some("keep\nzzzz\n"));
-    assert_eq!(aligned.left, "keep\naaaa\nzzzz\n");
-    assert_eq!(aligned.right, aligned.left);
-    assert_eq!(
-        marked(&aligned.left, &aligned.left_marks),
-        vec![
-            (AlignKind::Added, "aaaa".into()),
-            (AlignKind::Removed, "zzzz".into()),
-        ]
+fn align_commit_record_stays_inside_one_commit() {
+    let ancestor = Some("keep\nname = base\nage = 1\n");
+    let local = align_commit_record(
+        ancestor,
+        Some("keep\nname = alice\nage = 1\ncity = paris\n"),
     );
-    assert_eq!(
-        marked(&aligned.right, &aligned.right_marks),
-        vec![
-            (AlignKind::Removed, "aaaa".into()),
-            (AlignKind::Added, "zzzz".into()),
-        ]
-    );
-    let dropped = align_conflict_sides(Some("keep\ngone-local\n"), Some("keep\n"));
-    assert_eq!(dropped.left, "keep\ngone-local\n");
-    assert_eq!(dropped.right, dropped.left);
-    assert_eq!(
-        marked(&dropped.left, &dropped.left_marks),
-        vec![(AlignKind::Added, "gone-local".into())]
-    );
-    assert_eq!(
-        marked(&dropped.right, &dropped.right_marks),
-        vec![(AlignKind::Removed, "gone-local".into())]
-    );
-    let inline = align_conflict_sides(Some("name = alice\n"), Some("name = bob\n"));
-    assert_eq!(inline.left, inline.right);
-    assert!(marked(&inline.left, &inline.left_marks)
+    let pull = align_commit_record(ancestor, Some("keep\nname = bob\n"));
+    assert!(!local.text.contains("bob"));
+    assert!(!pull.text.contains("alice"));
+    assert!(!pull.text.contains("paris"));
+    assert!(marked(&local.text, &local.marks)
         .iter()
         .any(|(kind, text)| *kind == AlignKind::Added && text == "alice"));
-    assert!(marked(&inline.left, &inline.left_marks)
+    assert!(marked(&local.text, &local.marks)
         .iter()
-        .any(|(kind, text)| *kind == AlignKind::Removed && text == "bob"));
-    assert!(marked(&inline.right, &inline.right_marks)
+        .any(|(kind, text)| *kind == AlignKind::Removed && text == "base"));
+    assert!(marked(&local.text, &local.marks)
         .iter()
-        .any(|(kind, text)| *kind == AlignKind::Removed && text == "alice"));
-    assert!(marked(&inline.right, &inline.right_marks)
+        .any(|(kind, text)| *kind == AlignKind::Added && text == "city = paris"));
+    assert!(marked(&pull.text, &pull.marks)
         .iter()
         .any(|(kind, text)| *kind == AlignKind::Added && text == "bob"));
+    assert!(marked(&pull.text, &pull.marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Removed && text == "base"));
+    assert!(marked(&pull.text, &pull.marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Removed && text == "age = 1"));
+    let added = align_commit_record(None, Some("only\n"));
+    assert_eq!(
+        marked(&added.text, &added.marks),
+        vec![(AlignKind::Added, "only".into())]
+    );
+    let removed = align_commit_record(Some("only\n"), None);
+    assert_eq!(
+        marked(&removed.text, &removed.marks),
+        vec![(AlignKind::Removed, "only".into())]
+    );
 }
 
 #[test]

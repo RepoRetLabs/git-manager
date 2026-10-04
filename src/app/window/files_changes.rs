@@ -4573,6 +4573,11 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
             reload.preview.set_conflict_compare_chrome();
+            *reload.preview.conflict_base.borrow_mut() = if sides.binary {
+                None
+            } else {
+                sides.ancestor.clone()
+            };
             let initial = if sides.binary {
                 "This file is binary and is not shown as text.".to_string()
             } else {

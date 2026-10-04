@@ -41,7 +41,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - The commit comment lists the staged files and appends `merge commit <local> & <pull>` while a **Use both** file is still staged. A remaining conflict no longer clears that note.
 - Stashing a **Use both** file drops only `merge commit <local> & <pull>`. The commit suggestion for the files that are still staged stays. The merge line remains when that file is staged with other files.
 - **Stage resolution** stages the Result without a dialog. When **Use both** was used, the commit comment suggestion adds `merge commit <local> & <pull>`.
-- Local Commit Data and Pull Commit Data show text that side added in green and text the other side removed in red. Result still paints the text a choice added in green.
+- Local Commit Data and Pull Commit Data each highlight what that commit added in green and removed in red against the merge base. The panes are not a diff of each other. Result still paints the text a choice added in green.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.
 - Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.

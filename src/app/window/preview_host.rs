@@ -84,26 +84,45 @@ impl PreviewPane {
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
-        let aligned = if self.conflict_compare.get() {
-            git::align_conflict_sides(sides.old_text.as_deref(), sides.new_text.as_deref())
+        if self.conflict_compare.get() {
+            let base = self.conflict_base.borrow().clone();
+            let local = git::align_commit_record(base.as_deref(), sides.old_text.as_deref());
+            let pull = git::align_commit_record(base.as_deref(), sides.new_text.as_deref());
+            self.before_buf.set_text(&local.text);
+            self.after_buf.set_text(&pull.text);
+            apply_diff_tags(&self.before_buf, &local.marks);
+            apply_diff_tags(&self.after_buf, &pull.marks);
+            let change_only = self.line_change_only.get();
+            apply_buffer_change_only(
+                &self.before_buf,
+                &git::changed_line_flags_one(&local.text, &local.marks),
+                change_only,
+            );
+            apply_buffer_change_only(
+                &self.after_buf,
+                &git::changed_line_flags_one(&pull.text, &pull.marks),
+                change_only,
+            );
+            self.align.change_only.set(change_only);
+            self.align.hunk_ends.borrow_mut().clear();
+            self.align.pair_lines.set(false);
         } else {
-            git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref())
-        };
-        self.before_buf.set_text(&aligned.left);
-        self.after_buf.set_text(&aligned.right);
-        // Added spans are green. Removed spans are red. Conflict compare marks
-        // both kinds on Local and on Pull.
-        apply_diff_tags(&self.before_buf, &aligned.left_marks);
-        apply_diff_tags(&self.after_buf, &aligned.right_marks);
-        let flags = git::changed_line_flags(&aligned);
-        let change_only = self.line_change_only.get();
-        apply_change_only_visibility(&self.before_buf, &self.after_buf, &flags, change_only);
-        self.align.change_only.set(change_only);
-        self.align.hunk_ends.replace(if change_only {
-            git::hunk_separator_lines(&flags)
-        } else {
-            Vec::new()
-        });
+            let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+            self.before_buf.set_text(&aligned.left);
+            self.after_buf.set_text(&aligned.right);
+            apply_diff_tags(&self.before_buf, &aligned.left_marks);
+            apply_diff_tags(&self.after_buf, &aligned.right_marks);
+            let flags = git::changed_line_flags(&aligned);
+            let change_only = self.line_change_only.get();
+            apply_change_only_visibility(&self.before_buf, &self.after_buf, &flags, change_only);
+            self.align.change_only.set(change_only);
+            self.align.hunk_ends.replace(if change_only {
+                git::hunk_separator_lines(&flags)
+            } else {
+                Vec::new()
+            });
+            self.align.pair_lines.set(true);
+        }
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
         if !self.time_machine.get() && !self.stash_compare.get() && !self.conflict_compare.get() {
@@ -439,6 +458,8 @@ impl PreviewPane {
             return;
         }
         self.conflict_compare.set(false);
+        self.conflict_base.borrow_mut().take();
+        self.align.pair_lines.set(true);
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
@@ -751,6 +772,7 @@ pub(crate) fn build_preview_pane(
         hunk_ends: RefCell::new(Vec::new()),
         gap_px: Cell::new(0),
         after_only: Cell::new(false),
+        pair_lines: Cell::new(true),
     });
     let before_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -1180,6 +1202,7 @@ pub(crate) fn build_preview_pane(
         unstash_only,
         stash_compare: Rc::new(Cell::new(false)),
         conflict_compare: Rc::new(Cell::new(false)),
+        conflict_base: Rc::new(RefCell::new(None)),
         use_local,
         use_pull,
         use_both,
@@ -1550,6 +1573,20 @@ pub(crate) fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
     view.scroll_to_iter(&mut iter, 0.15, true, 0.0, 0.2);
 }
 
+fn apply_buffer_change_only(buffer: &sourceview5::Buffer, changed: &[bool], enabled: bool) {
+    let tag = "diff-context-hidden";
+    buffer.remove_tag_by_name(tag, &buffer.start_iter(), &buffer.end_iter());
+    if !enabled {
+        return;
+    }
+    for (line, is_changed) in changed.iter().enumerate() {
+        if *is_changed {
+            continue;
+        }
+        hide_buffer_line(buffer, line as i32);
+    }
+}
+
 pub(crate) fn apply_change_only_visibility(
     before: &sourceview5::Buffer,
     after: &sourceview5::Buffer,
@@ -1760,7 +1797,12 @@ pub(crate) fn align_preview_heights(
     after: &PreviewDiffView,
     align: &Rc<PreviewAlign>,
 ) {
-    if align.after_only.get() || align.busy.get() || !before.is_realized() || !after.is_realized() {
+    if !align.pair_lines.get()
+        || align.after_only.get()
+        || align.busy.get()
+        || !before.is_realized()
+        || !after.is_realized()
+    {
         return;
     }
     align.busy.set(true);
@@ -1965,18 +2007,21 @@ mod tests {
 
     #[test]
     fn conflict_compare_paints_both_panes_green_and_red() {
-        let aligned = crate::git::align_conflict_sides(Some("keep\naaaa\n"), Some("keep\nzzzz\n"));
+        let ancestor = Some("keep\nshared\n");
+        let local = crate::git::align_commit_record(ancestor, Some("keep\nlocal-line\n"));
+        let pull = crate::git::align_commit_record(ancestor, Some("keep\npull-line\n"));
+        assert!(!local.text.contains("pull-line"));
+        assert!(!pull.text.contains("local-line"));
         assert_eq!(
-            aligned
-                .left_marks
+            local
+                .marks
                 .iter()
                 .map(|mark| diff_mark_tag(mark.kind))
                 .collect::<Vec<_>>(),
-            vec![Some(DiffTag::Added), Some(DiffTag::Removed)]
+            vec![Some(DiffTag::Removed), Some(DiffTag::Added)]
         );
         assert_eq!(
-            aligned
-                .right_marks
+            pull.marks
                 .iter()
                 .map(|mark| diff_mark_tag(mark.kind))
                 .collect::<Vec<_>>(),
@@ -1989,7 +2034,8 @@ mod tests {
             .expect("try_show_media")
             + start;
         let body = &src[start..end];
-        assert!(body.contains("align_conflict_sides"));
+        assert!(body.contains("align_commit_record"));
+        assert!(!body.contains("align_conflict_sides"));
         assert!(body.contains("apply_diff_tags(&self.before_buf"));
         assert!(body.contains("apply_diff_tags(&self.after_buf"));
         assert!(!body.contains("apply_highlight_tags"));

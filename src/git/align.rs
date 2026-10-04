@@ -70,21 +70,26 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     }
 }
 
-/// Conflict compare. Each pane shows its own added text and the other side's
-/// removed text, so both Local and Pull can be green and red.
+/// One commit's text against the merge base. Adds and deletes are inside this
+/// record only. The other commit is not an input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitRecord {
+    pub text: String,
+    pub marks: Vec<TextMark>,
+}
+
+/// Highlight what `commit` added and removed relative to `ancestor`.
 #[must_use]
-pub fn align_conflict_sides(local: Option<&str>, pull: Option<&str>) -> AlignedSides {
-    let local_lines = split_display_lines(local.unwrap_or(""));
-    let pull_lines = split_display_lines(pull.unwrap_or(""));
-    let ops = line_diff(&local_lines, &pull_lines);
-    let mut left = SideBuf::default();
-    let mut right = SideBuf::default();
+pub fn align_commit_record(ancestor: Option<&str>, commit: Option<&str>) -> CommitRecord {
+    let ancestor_lines = split_display_lines(ancestor.unwrap_or(""));
+    let commit_lines = split_display_lines(commit.unwrap_or(""));
+    let ops = line_diff(&ancestor_lines, &commit_lines);
+    let mut record = SideBuf::default();
     let mut i = 0;
     while i < ops.len() {
         match ops[i] {
-            DiffOp::Equal(ai, bi) => {
-                left.push_plain(local_lines[ai]);
-                right.push_plain(pull_lines[bi]);
+            DiffOp::Equal(ai, _) => {
+                record.push_plain(ancestor_lines[ai]);
                 i += 1;
             }
             DiffOp::Delete(_) | DiffOp::Insert(_) => {
@@ -100,21 +105,15 @@ pub fn align_conflict_sides(local: Option<&str>, pull: Option<&str>) -> AlignedS
                 }
                 let rows = dels.len().max(ins.len());
                 for row in 0..rows {
-                    let local_line = dels.get(row).copied().map(|ai| local_lines[ai]);
-                    let pull_line = ins.get(row).copied().map(|bi| pull_lines[bi]);
-                    push_conflict_row(&mut left, &mut right, local_line, pull_line);
+                    let ancestor_line = dels.get(row).copied().map(|ai| ancestor_lines[ai]);
+                    let commit_line = ins.get(row).copied().map(|bi| commit_lines[bi]);
+                    push_record_row(&mut record, ancestor_line, commit_line);
                 }
             }
         }
     }
-    let (left_text, left_marks) = left.finish();
-    let (right_text, right_marks) = right.finish();
-    AlignedSides {
-        left: left_text,
-        right: right_text,
-        left_marks,
-        right_marks,
-    }
+    let (text, marks) = record.finish();
+    CommitRecord { text, marks }
 }
 
 /// Inclusive aligned row span for a git2 hunk (1-based starts; `0` lines = empty).
@@ -242,6 +241,14 @@ pub fn hunk_separator_lines(changed: &[bool]) -> Vec<usize> {
         .windows(2)
         .map(|pair| pair[0].1)
         .collect()
+}
+
+/// Per-row flags for one commit record.
+#[must_use]
+pub fn changed_line_flags_one(text: &str, marks: &[TextMark]) -> Vec<bool> {
+    let mut flags = vec![false; split_display_lines(text).len()];
+    paint_changed(text, marks, &mut flags);
+    flags
 }
 
 /// Per-row flags: true when that aligned row has an added or removed span.
@@ -387,63 +394,34 @@ fn push_change_row(
     }
 }
 
-/// Own text is added. The other side's text is removed, on both panes.
-fn push_conflict_row(
-    left: &mut SideBuf,
-    right: &mut SideBuf,
-    local_line: Option<&str>,
-    pull_line: Option<&str>,
-) {
-    match (local_line, pull_line) {
-        (Some(local), Some(pull)) if local == pull => {
-            left.push_plain(local);
-            right.push_plain(pull);
+/// Ancestor text this commit removed is red. Text this commit added is green.
+fn push_record_row(record: &mut SideBuf, ancestor_line: Option<&str>, commit_line: Option<&str>) {
+    match (ancestor_line, commit_line) {
+        (Some(ancestor), Some(commit)) if ancestor == commit => {
+            record.push_plain(commit);
         }
-        (Some(local), Some(pull)) if lines_are_similar(local, pull) => {
-            left.push_spans(&inline_conflict_local(local, pull));
-            right.push_spans(&inline_conflict_pull(local, pull));
+        (Some(ancestor), Some(commit)) if lines_are_similar(ancestor, commit) => {
+            record.push_spans(&inline_record(ancestor, commit));
         }
-        (Some(local), Some(pull)) => {
-            left.push_marked(local, AlignKind::Added);
-            right.push_marked(local, AlignKind::Removed);
-            left.push_marked(pull, AlignKind::Removed);
-            right.push_marked(pull, AlignKind::Added);
+        (Some(ancestor), Some(commit)) => {
+            record.push_marked(ancestor, AlignKind::Removed);
+            record.push_marked(commit, AlignKind::Added);
         }
-        (Some(local), None) => {
-            left.push_marked(local, AlignKind::Added);
-            right.push_marked(local, AlignKind::Removed);
-        }
-        (None, Some(pull)) => {
-            left.push_marked(pull, AlignKind::Removed);
-            right.push_marked(pull, AlignKind::Added);
-        }
+        (Some(ancestor), None) => record.push_marked(ancestor, AlignKind::Removed),
+        (None, Some(commit)) => record.push_marked(commit, AlignKind::Added),
         (None, None) => {}
     }
 }
 
-fn inline_conflict_local<'a>(local: &'a str, pull: &'a str) -> Vec<(AlignKind, &'a str)> {
-    let local_tokens = tokenize(local);
-    let pull_tokens = tokenize(pull);
+fn inline_record<'a>(ancestor: &'a str, commit: &'a str) -> Vec<(AlignKind, &'a str)> {
+    let ancestor_tokens = tokenize(ancestor);
+    let commit_tokens = tokenize(commit);
     let mut out = Vec::new();
-    for op in line_diff(&local_tokens, &pull_tokens) {
+    for op in line_diff(&ancestor_tokens, &commit_tokens) {
         match op {
-            DiffOp::Equal(i, _) => out.push((AlignKind::Context, local_tokens[i])),
-            DiffOp::Delete(i) => out.push((AlignKind::Added, local_tokens[i])),
-            DiffOp::Insert(j) => out.push((AlignKind::Removed, pull_tokens[j])),
-        }
-    }
-    out
-}
-
-fn inline_conflict_pull<'a>(local: &'a str, pull: &'a str) -> Vec<(AlignKind, &'a str)> {
-    let local_tokens = tokenize(local);
-    let pull_tokens = tokenize(pull);
-    let mut out = Vec::new();
-    for op in line_diff(&local_tokens, &pull_tokens) {
-        match op {
-            DiffOp::Equal(_, j) => out.push((AlignKind::Context, pull_tokens[j])),
-            DiffOp::Delete(i) => out.push((AlignKind::Removed, local_tokens[i])),
-            DiffOp::Insert(j) => out.push((AlignKind::Added, pull_tokens[j])),
+            DiffOp::Equal(i, _) => out.push((AlignKind::Context, ancestor_tokens[i])),
+            DiffOp::Delete(i) => out.push((AlignKind::Removed, ancestor_tokens[i])),
+            DiffOp::Insert(j) => out.push((AlignKind::Added, commit_tokens[j])),
         }
     }
     out

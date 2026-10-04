@@ -51,6 +51,8 @@ pub(crate) struct PreviewPane {
     pub(crate) stash_compare: Rc<Cell<bool>>,
     /// GitHub-tab merge compare is using the Before/After preview.
     pub(crate) conflict_compare: Rc<Cell<bool>>,
+    /// Merge base for the open conflict. Each pane diffs against this, not the other pane.
+    pub(crate) conflict_base: Rc<RefCell<Option<String>>>,
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,
@@ -116,6 +118,8 @@ pub(crate) struct PreviewAlign {
     pub(crate) hunk_ends: RefCell<Vec<usize>>,
     pub(crate) gap_px: Cell<i32>,
     pub(crate) after_only: Cell<bool>,
+    /// Conflict panes are separate commit records, so rows are not paired.
+    pub(crate) pair_lines: Cell<bool>,
 }
 
 /// Keyboard place in the History accordion: a commit, or a file under it.
