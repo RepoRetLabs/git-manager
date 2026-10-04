@@ -924,7 +924,7 @@ pub(crate) fn build_conflicts_state() -> ConflictsPane {
         pull: Rc::new(RefCell::new(String::new())),
         source: Rc::new(RefCell::new(String::new())),
         choices: Rc::new(RefCell::new(Vec::new())),
-        use_both_merge: Rc::new(Cell::new(false)),
+        use_both_paths: Rc::new(RefCell::new(HashSet::new())),
     }
 }
 
@@ -4056,6 +4056,15 @@ fn commit_draft_for(
     git::append_merge_commit_detail(draft, &local_id, &pull_id)
 }
 
+fn use_both_still_staged(reload: &HistoryReload, status: Option<&git::WorktreeStatus>) -> bool {
+    let Some(status) = status else {
+        return false;
+    };
+    let paths = reload.conflicts.use_both_paths.borrow();
+    let list: Vec<&str> = paths.iter().map(String::as_str).collect();
+    git::staged_includes_merge_path(&status.entries, &list)
+}
+
 fn no_commit_draft() -> git::CommitDraft {
     git::CommitDraft {
         subject: String::new(),
@@ -4073,9 +4082,9 @@ fn paint_commit_placeholders(
         .and_then(|path| git::merge_in_progress(path).ok())
         .unwrap_or(false);
     if !merging {
-        reload.conflicts.use_both_merge.set(false);
+        reload.conflicts.use_both_paths.borrow_mut().clear();
     }
-    let draft = commit_draft_for(path, status, reload.conflicts.use_both_merge.get());
+    let draft = commit_draft_for(path, status, use_both_still_staged(reload, status));
     let subject = if draft.is_empty() {
         COMMIT_SUBJECT_FIELD
     } else {
@@ -4242,7 +4251,7 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
     let draft = commit_draft_for(
         path.as_deref(),
         Some(status),
-        reload.conflicts.use_both_merge.get(),
+        use_both_still_staged(reload, Some(status)),
     );
     let ready = commit_action_ready(
         status.has_conflicts(),
@@ -4286,7 +4295,7 @@ pub(crate) fn commit_message(reload: &HistoryReload) -> String {
     let draft = commit_draft_for(
         path.as_deref(),
         status.as_ref(),
-        reload.conflicts.use_both_merge.get(),
+        use_both_still_staged(reload, status.as_ref()),
     );
     commit_message_text(
         &composer_buffer_text(&reload.changes.subject),
@@ -4506,7 +4515,7 @@ pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
     match wrote {
         Ok(()) => {
             if used_both {
-                reload.conflicts.use_both_merge.set(true);
+                reload.conflicts.use_both_paths.borrow_mut().insert(rel);
             }
             refresh_changes(reload);
             let remaining = git::load_conflicts(&repo)

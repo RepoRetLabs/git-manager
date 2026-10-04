@@ -1863,6 +1863,45 @@ fn commit_draft_comment_cap_includes_and_n_more() {
 }
 
 #[test]
+fn merge_note_follows_the_staged_merge_path() {
+    let merge = StatusEntry {
+        path: "src/merge.rs".into(),
+        staged: Some(StatusKind::Modified),
+        unstaged: None,
+        renamed_from: None,
+    };
+    let other = StatusEntry {
+        path: "src/other.rs".into(),
+        staged: Some(StatusKind::Added),
+        unstaged: None,
+        renamed_from: None,
+    };
+    let stashed = StatusEntry {
+        path: "src/merge.rs".into(),
+        staged: None,
+        unstaged: None,
+        renamed_from: None,
+    };
+    assert!(staged_includes_merge_path(
+        &[merge, other.clone()],
+        &["src/merge.rs"]
+    ));
+    assert!(!staged_includes_merge_path(&[other.clone()], &[]));
+    assert!(!staged_includes_merge_path(&[other], &["src/merge.rs"]));
+    assert!(!staged_includes_merge_path(&[stashed], &["src/merge.rs"]));
+    let conflicted = StatusEntry {
+        path: "src/merge.rs".into(),
+        staged: Some(StatusKind::Conflicted),
+        unstaged: Some(StatusKind::Conflicted),
+        renamed_from: None,
+    };
+    assert!(!staged_includes_merge_path(
+        &[conflicted],
+        &["src/merge.rs"]
+    ));
+}
+
+#[test]
 fn merge_commit_detail_names_both_ids_once() {
     assert_eq!(
         merge_commit_detail("aaaaaaa", "bbbbbbb"),

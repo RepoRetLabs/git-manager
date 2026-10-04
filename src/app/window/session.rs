@@ -486,8 +486,8 @@ pub(crate) struct ConflictsPane {
     pub(crate) source: Rc<RefCell<String>>,
     /// One entry per marker block, or one entry for a file with none.
     pub(crate) choices: Rc<RefCell<Vec<Option<git::ConflictRegionChoice>>>>,
-    /// Stays set after Stage resolution until the merge commit is made.
-    pub(crate) use_both_merge: Rc<Cell<bool>>,
+    /// Paths staged with **Use both**. The merge note stays while one is still staged.
+    pub(crate) use_both_paths: Rc<RefCell<HashSet<String>>>,
 }
 
 /// Pending Unstash A/B review of diverging paths.

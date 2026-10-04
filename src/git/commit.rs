@@ -172,6 +172,16 @@ pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<Stri
     }
 }
 
+/// True when a staged row is one of the paths resolved with **Use both**.
+/// A stashed or unstaged path does not count. A conflicted row does not count.
+#[must_use]
+pub fn staged_includes_merge_path(entries: &[StatusEntry], paths: &[&str]) -> bool {
+    entries.iter().any(|entry| {
+        matches!(entry.staged, Some(kind) if kind != StatusKind::Conflicted)
+            && paths.iter().any(|path| *path == entry.path)
+    })
+}
+
 /// Comment line that names the two commits combined with **Use both**.
 #[must_use]
 pub fn merge_commit_detail(local_id: &str, pull_id: &str) -> String {
