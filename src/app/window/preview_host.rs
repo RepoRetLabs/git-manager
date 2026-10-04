@@ -1272,6 +1272,7 @@ pub(crate) fn build_preview_pane(
     result_view.set_hexpand(true);
     result_view.set_vexpand(true);
     result_view.add_css_class("repo-editor");
+    result_view.add_css_class("conflict-result");
     crate::line_gutter::install(&result_view);
     let result_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -1279,13 +1280,38 @@ pub(crate) fn build_preview_pane(
         .hexpand(true)
         .child(&result_view)
         .build();
-    let use_local = conflict_text_button(crate::github::CONFLICT_USE_LOCAL);
-    let use_pull = conflict_text_button(crate::github::CONFLICT_USE_PULL);
+    let use_local = conflict_mark_button(
+        crate::identity::APP_ICON_SYMBOLIC,
+        crate::github::CONFLICT_USE_LOCAL,
+        "conflict-side-mark",
+    );
+    let use_pull = conflict_mark_button(
+        "github-symbolic",
+        crate::github::CONFLICT_USE_PULL,
+        "library-github-mark",
+    );
+    use_local.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
+        "Keep Local Commit Data",
+        "1",
+    )));
+    use_pull.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
+        "Keep Pull Commit Data",
+        "4",
+    )));
     let use_both = conflict_text_button(crate::github::CONFLICT_USE_BOTH);
+    use_both.set_tooltip_text(Some(
+        "Choose Merge Order. 2 writes Newest. 3 writes Oldest.",
+    ));
     let both_newest = conflict_text_button(crate::github::CONFLICT_BOTH_NEWEST);
-    both_newest.set_tooltip_text(Some("Write the newer commit first."));
+    both_newest.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
+        "Write the newer commit first",
+        "2",
+    )));
     let both_oldest = conflict_text_button(crate::github::CONFLICT_BOTH_OLDEST);
-    both_oldest.set_tooltip_text(Some("Write the older commit first."));
+    both_oldest.set_tooltip_text(Some(&crate::chrome::tooltip_with_shortcut(
+        "Write the older commit first",
+        "3",
+    )));
     let both_caption = gtk::Label::builder()
         .label(crate::github::CONFLICT_BOTH_ORDER)
         .halign(gtk::Align::Center)
@@ -1320,11 +1346,10 @@ pub(crate) fn build_preview_pane(
     let conflict_choices = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     conflict_choices.add_css_class("linked");
     conflict_choices.add_css_class("conflict-choice-group");
-    conflict_choices.set_valign(gtk::Align::Start);
+    conflict_choices.set_valign(gtk::Align::Center);
     conflict_choices.set_halign(gtk::Align::Center);
     conflict_choices.set_hexpand(false);
     conflict_choices.set_visible(false);
-    conflict_choices.set_margin_top(2);
     conflict_choices.append(&use_local);
     conflict_choices.append(&use_both);
     conflict_choices.append(&use_pull);
@@ -1342,19 +1367,25 @@ pub(crate) fn build_preview_pane(
     conflict_nav.append(&conflict_prev);
     conflict_nav.append(&conflict_region_label);
     conflict_nav.append(&conflict_next);
-    let (result_pane, _, result_title) = labeled_pane(
+    let (result_pane, result_header, result_title) = labeled_pane(
         crate::github::CONFLICT_RESULT_TITLE,
         &result_scroll,
         Some(conflict_nav.upcast_ref()),
         Some(conflict_actions.upcast_ref()),
     );
+    result_pane.remove(&result_header);
+    let result_head = gtk::Overlay::new();
+    result_head.set_hexpand(true);
+    result_head.set_measure_overlay(&conflict_choices, true);
+    result_head.set_child(Some(&result_header));
+    result_head.add_overlay(&conflict_choices);
+    result_pane.prepend(&result_head);
     result_pane.set_vexpand(false);
     result_pane.set_visible(false);
-    let result_line = gtk::Overlay::new();
+    let result_line = gtk::Box::new(gtk::Orientation::Vertical, 0);
     result_line.set_hexpand(true);
     result_line.set_vexpand(false);
-    result_line.set_child(Some(&result_pane));
-    result_line.add_overlay(&conflict_choices);
+    result_line.append(&result_pane);
     let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     preview_column.set_hexpand(true);
     preview_column.set_vexpand(true);
@@ -1575,6 +1606,25 @@ pub(crate) fn conflict_choice_margins(local_w: i32, pull_w: i32) -> (i32, i32) {
 
 fn widget_natural_width(widget: &impl gtk::prelude::WidgetExt) -> i32 {
     widget.measure(gtk::Orientation::Horizontal, -1).1
+}
+
+fn conflict_mark_button(icon_name: &str, label: &str, mark_class: &str) -> gtk::Button {
+    let icon = gtk::Image::from_icon_name(icon_name);
+    icon.set_pixel_size(16);
+    icon.set_valign(gtk::Align::Center);
+    icon.add_css_class(mark_class);
+    let text = gtk::Label::new(Some(label));
+    text.set_valign(gtk::Align::Center);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    row.append(&icon);
+    row.append(&text);
+    let button = gtk::Button::builder()
+        .child(&row)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "conflict-choice"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    button
 }
 
 fn conflict_text_button(label: &str) -> gtk::Button {

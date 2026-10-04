@@ -604,6 +604,37 @@ fn history_enter_reselects_file_or_expands() {
 }
 
 #[test]
+fn conflict_keys_assign_in_order_and_arrows_move_files() {
+    let none = gtk::gdk::ModifierType::empty();
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::_1, none),
+        Some(ConflictAssign::Local)
+    );
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::KP_2, none),
+        Some(ConflictAssign::Newest)
+    );
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::_3, none),
+        Some(ConflictAssign::Oldest)
+    );
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::_4, none),
+        Some(ConflictAssign::Pull)
+    );
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::_1, gtk::gdk::ModifierType::CONTROL_MASK),
+        None
+    );
+    assert_eq!(conflict_file_arrow(gtk::gdk::Key::Down, none), Some(1));
+    assert_eq!(conflict_file_arrow(gtk::gdk::Key::Up, none), Some(-1));
+    assert_eq!(
+        conflict_file_arrow(gtk::gdk::Key::Down, gtk::gdk::ModifierType::SHIFT_MASK),
+        None
+    );
+}
+
+#[test]
 fn sidebar_key_maps_arrows_plus_minus_and_tree_keys() {
     let none = gtk::gdk::ModifierType::empty();
     assert_eq!(

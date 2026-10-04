@@ -224,6 +224,56 @@ pub(crate) fn sidebar_key(
     }
 }
 
+/// Keys that assign the open conflict, in button order.
+/// 1 Local, 2 Newest, 3 Oldest, 4 Pull.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConflictAssign {
+    Local,
+    Newest,
+    Oldest,
+    Pull,
+}
+
+#[must_use]
+pub(crate) fn conflict_assign_from_key(
+    key: gtk::gdk::Key,
+    mods: gtk::gdk::ModifierType,
+) -> Option<ConflictAssign> {
+    if mods.intersects(
+        gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK,
+    ) {
+        return None;
+    }
+    match key {
+        gtk::gdk::Key::_1 | gtk::gdk::Key::KP_1 => Some(ConflictAssign::Local),
+        gtk::gdk::Key::_2 | gtk::gdk::Key::KP_2 => Some(ConflictAssign::Newest),
+        gtk::gdk::Key::_3 | gtk::gdk::Key::KP_3 => Some(ConflictAssign::Oldest),
+        gtk::gdk::Key::_4 | gtk::gdk::Key::KP_4 => Some(ConflictAssign::Pull),
+        _ => None,
+    }
+}
+
+/// Up or Down while a conflict compare is open. `None` when a modifier is held.
+#[must_use]
+pub(crate) fn conflict_file_arrow(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> Option<i32> {
+    if mods.intersects(
+        gtk::gdk::ModifierType::CONTROL_MASK
+            | gtk::gdk::ModifierType::ALT_MASK
+            | gtk::gdk::ModifierType::SUPER_MASK
+            | gtk::gdk::ModifierType::SHIFT_MASK,
+    ) {
+        return None;
+    }
+    match key {
+        gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up | gtk::gdk::Key::uparrow => Some(-1),
+        gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down | gtk::gdk::Key::downarrow => Some(1),
+        _ => None,
+    }
+}
+
 /// Step through a list. After Escape, `selected` is None and `cursor` is the
 /// last place — arrows continue from there instead of jumping to the ends.
 #[must_use]
@@ -521,6 +571,73 @@ pub(crate) fn tree_files_active(reload: &HistoryReload) -> bool {
     changes_files_active(reload) && reload.changes.tab.get() == workdir::RepoTab::Repository
 }
 
+fn listed_row_paths(list: &gtk::ListBox) -> Vec<String> {
+    let shown = list.is_visible() && list.parent().is_none_or(|parent| parent.is_visible());
+    if !shown {
+        return Vec::new();
+    }
+    let mut paths = Vec::new();
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if let Some(path) = change_row_path(&row) {
+            paths.push(path);
+        }
+        index += 1;
+    }
+    paths
+}
+
+fn focus_listed_row(list: &gtk::ListBox, path: &str) {
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if change_row_path(&row).as_deref() == Some(path) {
+            row.grab_focus();
+            return;
+        }
+        index += 1;
+    }
+}
+
+/// Move to another conflict file. `false` when that list is hidden or empty.
+pub(crate) fn navigate_conflict_file(reload: &HistoryReload, delta: i32) -> bool {
+    let paths = listed_row_paths(&reload.changes.conflicts);
+    if paths.is_empty() {
+        return false;
+    }
+    let selected = reload
+        .conflicts
+        .current
+        .borrow()
+        .as_ref()
+        .and_then(|path| paths.iter().position(|item| item == path));
+    let Some(next) = list_nav_index(paths.len(), selected, selected, delta) else {
+        return false;
+    };
+    let path = paths[next].clone();
+    show_conflict_file(reload, &path);
+    focus_listed_row(&reload.changes.conflicts, &path);
+    true
+}
+
+fn focus_blocks_conflict_keys(widget: &gtk::Widget) -> bool {
+    widget_has_css_ancestor(widget, "changes-composer")
+        || widget_has_css_ancestor(widget, "conflict-result")
+}
+
+fn apply_conflict_assign(reload: &HistoryReload, assign: ConflictAssign) {
+    let parent = reload.preview.use_local.upcast_ref::<gtk::Widget>();
+    match assign {
+        ConflictAssign::Local => {
+            apply_conflict_region_choice(reload, git::ConflictRegionChoice::Local, parent);
+        }
+        ConflictAssign::Pull => {
+            apply_conflict_region_choice(reload, git::ConflictRegionChoice::Pull, parent);
+        }
+        ConflictAssign::Newest => apply_both_merge_order(reload, true, parent),
+        ConflictAssign::Oldest => apply_both_merge_order(reload, false, parent),
+    }
+}
+
 pub(crate) fn changes_nav_items(reload: &HistoryReload) -> Vec<(String, git::StatusSide)> {
     let mut items = Vec::new();
     collect_change_rows(
@@ -594,6 +711,21 @@ pub(crate) fn handle_sidebar_key(
     {
         reload.preview.version_restore.emit_clicked();
         return glib::Propagation::Stop;
+    }
+    let conflict_keys_open = reload.preview.conflict_compare.get()
+        && focus
+            .as_ref()
+            .is_none_or(|widget| !focus_blocks_conflict_keys(widget));
+    if conflict_keys_open {
+        if let Some(assign) = conflict_assign_from_key(key, mods) {
+            apply_conflict_assign(reload, assign);
+            return glib::Propagation::Stop;
+        }
+        if let Some(delta) = conflict_file_arrow(key, mods) {
+            if navigate_conflict_file(reload, delta) {
+                return glib::Propagation::Stop;
+            }
+        }
     }
     if key == gtk::gdk::Key::Escape && reload.editor.find_bar_revealed() {
         reload.editor.hide_find();
@@ -687,8 +819,16 @@ pub(crate) fn handle_changes_sidebar_key(
         return glib::Propagation::Stop;
     }
     match action {
-        SidebarKey::Prev => navigate_changes_file(reload, -1),
-        SidebarKey::Next => navigate_changes_file(reload, 1),
+        SidebarKey::Prev => {
+            if !navigate_conflict_file(reload, -1) {
+                navigate_changes_file(reload, -1);
+            }
+        }
+        SidebarKey::Next => {
+            if !navigate_conflict_file(reload, 1) {
+                navigate_changes_file(reload, 1);
+            }
+        }
         SidebarKey::PagePrev => navigate_changes_file(reload, -changes_page_delta(reload)),
         SidebarKey::PageNext => navigate_changes_file(reload, changes_page_delta(reload)),
         SidebarKey::First => navigate_changes_edge(reload, true),

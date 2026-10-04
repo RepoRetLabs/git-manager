@@ -1215,7 +1215,7 @@ fn github_tab_stash_is_confirmed() {
     let esc = WINDOW
         .find("pub(crate) fn handle_changes_sidebar_key")
         .expect("handle_changes_sidebar_key");
-    let esc_body = &WINDOW[esc..esc + 1800];
+    let esc_body = &WINDOW[esc..esc + 2800];
     assert!(esc_body.contains("cancel_stash_review"));
     assert!(!WINDOW.contains("set_stash_cancel_visible"));
     assert!(!WINDOW.contains("after_trailing.append(&keep_cancel)"));

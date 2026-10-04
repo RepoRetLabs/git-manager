@@ -5041,7 +5041,7 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             apply_guessed_language(&reload.preview.result_buf, &reload.preview.result_buf, rel);
             let preview = if sides.binary {
                 let note = Some(
-                    "This side is binary and is not shown as text. Use Local, Use Pull, or Stage resolution."
+                    "This side is binary and is not shown as text. Local, Pull, or Stage resolution."
                         .to_string(),
                 );
                 git::FileSides {

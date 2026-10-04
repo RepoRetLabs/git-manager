@@ -595,8 +595,8 @@ pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const CONFLICT_LOCAL_TITLE: &str = "Local Commit Data";
 /// GitHub-tab preview title for stage 3 (the pulled commit).
 pub const CONFLICT_PULL_TITLE: &str = "Pull Commit Data";
-pub const CONFLICT_USE_LOCAL: &str = "Use Local";
-pub const CONFLICT_USE_PULL: &str = "Use Pull";
+pub const CONFLICT_USE_LOCAL: &str = "Local";
+pub const CONFLICT_USE_PULL: &str = "Pull";
 /// Write the local lines and then the pull lines into the current conflict.
 pub const CONFLICT_USE_BOTH: &str = "Use Both";
 /// Caption above the **Use Both** date order.
