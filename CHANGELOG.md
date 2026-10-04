@@ -53,7 +53,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Merge Order** is centered. Choosing **Newest** or **Oldest** highlights the date of the commit written first.
 - In **Hunk selection**, that same color fills the line numbers of the commit written first. The commit text is unchanged. The fill sits on that line, not at the top of the gutter.
 - **Local** and **Pull** show their marks. The choice group is vertically centered on **Result**. **1** keeps Local, **2** writes Newest, **3** writes Oldest, and **4** keeps Pull. Up and Down move between conflict files.
-- **5** turns **Hunk selection** on or off. **Use Both** shows a date-order arrow for **Newest** or **Oldest**. Those buttons use the same arrows. **Result** is one third of the preview height.
+- **5** turns **Hunk selection** on or off. **Use Both** shows a date-order arrow for **Newest** or **Oldest**. Those buttons use the same arrows. **Result** is one third of the preview height and follows the window size.
 - Opening a conflict no longer logs a GTK critical about the Result choice overlay. The group is parented before its size is measured.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.

@@ -464,7 +464,7 @@ impl PreviewPane {
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.result_pane.set_visible(true);
         self.result_pane.set_vexpand(true);
-        self.place_result_share();
+        self.result_host.set_visible(true);
     }
 
     pub(crate) fn set_both_order_icon(&self, icon: Option<&str>) {
@@ -474,17 +474,6 @@ impl PreviewPane {
                 self.use_both_order.set_visible(true);
             }
             None => self.use_both_order.set_visible(false),
-        }
-    }
-
-    /// **Result** is one third of the compare column. The compare keeps the rest.
-    fn place_result_share(&self) {
-        let Some(parent) = self.result_host.parent() else {
-            return;
-        };
-        let share = result_share_height(parent.height());
-        if share > 0 && self.result_host.height_request() != share {
-            self.result_host.set_height_request(share);
         }
     }
 
@@ -610,6 +599,7 @@ impl PreviewPane {
         self.set_both_order_icon(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_vexpand(false);
+        self.result_host.set_visible(false);
         self.result_host.set_height_request(-1);
     }
 
@@ -1438,24 +1428,15 @@ pub(crate) fn build_preview_pane(
     result_pane.set_visible(false);
     let result_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
     result_host.set_hexpand(true);
-    result_host.set_vexpand(false);
+    result_host.set_vexpand(true);
+    result_host.set_visible(false);
     result_host.append(&result_pane);
     let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     preview_column.set_hexpand(true);
     preview_column.set_vexpand(true);
+    preview_column.set_layout_manager(Some(ResultShareLayout::new()));
     preview_column.append(&preview_page);
     preview_column.append(&result_host);
-    let share_host = result_host.clone();
-    let share_pane = result_pane.clone();
-    preview_column.connect_notify_local(Some("height"), move |column, _| {
-        if !share_pane.is_visible() {
-            return;
-        }
-        let share = result_share_height(column.height());
-        if share > 0 && share_host.height_request() != share {
-            share_host.set_height_request(share);
-        }
-    });
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
     preview_overlay.set_vexpand(true);
@@ -1659,6 +1640,102 @@ pub(crate) fn build_preview_pane(
     ));
     pane
 }
+
+mod result_share {
+    use gtk::glib;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+
+    use super::result_share_height;
+
+    mod imp {
+        use super::*;
+
+        #[derive(Default)]
+        pub struct ResultShareLayout;
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for ResultShareLayout {
+            const NAME: &'static str = "GitManagerResultShareLayout";
+            type Type = super::ResultShareLayout;
+            type ParentType = gtk::LayoutManager;
+        }
+
+        impl ObjectImpl for ResultShareLayout {}
+
+        impl LayoutManagerImpl for ResultShareLayout {
+            fn measure(
+                &self,
+                widget: &gtk::Widget,
+                orientation: gtk::Orientation,
+                for_size: i32,
+            ) -> (i32, i32, i32, i32) {
+                let mut min = 0;
+                let mut nat = 0;
+                let mut child = widget.first_child();
+                while let Some(node) = child {
+                    let next = node.next_sibling();
+                    if node.should_layout() {
+                        let (child_min, child_nat, _, _) = node.measure(orientation, for_size);
+                        if orientation == gtk::Orientation::Horizontal {
+                            min = min.max(child_min);
+                            nat = nat.max(child_nat);
+                        } else {
+                            min += child_min;
+                            nat += child_nat;
+                        }
+                    }
+                    child = next;
+                }
+                (min, nat, -1, -1)
+            }
+
+            fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, baseline: i32) {
+                let mut top = None;
+                let mut bottom = None;
+                let mut child = widget.first_child();
+                while let Some(node) = child {
+                    let next = node.next_sibling();
+                    if node.should_layout() {
+                        if top.is_none() {
+                            top = Some(node);
+                        } else if bottom.is_none() {
+                            bottom = Some(node);
+                        }
+                    }
+                    child = next;
+                }
+                match (top, bottom) {
+                    (Some(only), None) | (None, Some(only)) => {
+                        only.allocate(width, height, baseline, None);
+                    }
+                    (Some(top), Some(bottom)) => {
+                        let result_h = result_share_height(height).min(height.saturating_sub(1));
+                        let top_h = (height - result_h).max(1);
+                        top.allocate(width, top_h, baseline, None);
+                        let shift = gtk::gsk::Transform::new()
+                            .translate(&gtk::graphene::Point::new(0.0, top_h as f32));
+                        bottom.allocate(width, result_h, baseline, Some(shift));
+                    }
+                    (None, None) => {}
+                }
+            }
+        }
+    }
+
+    glib::wrapper! {
+        pub struct ResultShareLayout(ObjectSubclass<imp::ResultShareLayout>)
+            @extends gtk::LayoutManager;
+    }
+
+    impl ResultShareLayout {
+        pub fn new() -> Self {
+            glib::Object::new()
+        }
+    }
+}
+
+use result_share::ResultShareLayout;
 
 /// **Result** height. One third of the compare column, at least one pixel.
 #[must_use]
