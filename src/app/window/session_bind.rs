@@ -609,21 +609,15 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         reload,
         move |_| present_both_order(&reload)
     ));
-    reload.preview.both_local.connect_clicked(clone!(
+    reload.preview.both_newest.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| {
-            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::Both, button);
-            reload.preview.both_order.popdown();
-        }
+        move |button| apply_both_merge_order(&reload, true, button)
     ));
-    reload.preview.both_pull.connect_clicked(clone!(
+    reload.preview.both_oldest.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| {
-            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::BothPullFirst, button);
-            reload.preview.both_order.popdown();
-        }
+        move |button| apply_both_merge_order(&reload, false, button)
     ));
     reload.preview.stage_resolution.connect_clicked(clone!(
         #[strong]

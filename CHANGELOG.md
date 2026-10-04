@@ -48,7 +48,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Conflicts** shows a yellow caution icon. The commit box stays visible and disabled, and says **Resolve conflicts to commit.**
 - While conflicts are open, Unstaged and Staged collapse to **Files Pending Commit (N)**. N is the number of files that still have changes.
 - **Conflicts**, **Files Pending Commit**, **Unstaged**, and **Staged** leave a 12px gap between each header.
-- **Use Both** asks **Local commit** or **Pull commit**. **Local commit** writes Local Commit Data, then Pull Commit Data. **Pull commit** writes Pull Commit Data first.
+- **Use Both** asks **Merge Order**: **Newest** or **Oldest**. **Newest** writes the later commit first. **Oldest** writes the earlier commit first.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.
 - Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.

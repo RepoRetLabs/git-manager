@@ -2131,6 +2131,18 @@ fn merge_parent_ids_are_head_and_merge_head() {
     assert_eq!(ids.1.len(), 7);
     assert_ne!(ids.0, ids.1);
     assert!(merge_in_progress(tmp.path()).expect("merge"));
+    let (local_time, pull_time) = merge_commit_times(tmp.path())
+        .expect("times")
+        .expect("pair");
+    assert!(local_time > pull_time);
+    assert_eq!(
+        both_choice_for_dates(MergeOrder::Newest, local_time, pull_time),
+        ConflictRegionChoice::Both
+    );
+    assert_eq!(
+        both_choice_for_dates(MergeOrder::Oldest, local_time, pull_time),
+        ConflictRegionChoice::BothPullFirst
+    );
 }
 
 #[test]
@@ -2580,6 +2592,24 @@ P
     assert!(choice_is_both(ConflictRegionChoice::Both));
     assert!(choice_is_both(ConflictRegionChoice::BothPullFirst));
     assert!(!choice_is_both(ConflictRegionChoice::Local));
+    assert!(!both_writes_pull_first(MergeOrder::Newest, 20, 10));
+    assert!(both_writes_pull_first(MergeOrder::Oldest, 20, 10));
+    assert!(both_writes_pull_first(MergeOrder::Newest, 10, 20));
+    assert!(!both_writes_pull_first(MergeOrder::Oldest, 10, 20));
+    assert!(!both_writes_pull_first(MergeOrder::Newest, 10, 10));
+    assert!(!both_writes_pull_first(MergeOrder::Oldest, 10, 10));
+    assert!(both_order_selected(
+        ConflictRegionChoice::Both,
+        MergeOrder::Newest,
+        10,
+        10
+    ));
+    assert!(!both_order_selected(
+        ConflictRegionChoice::Both,
+        MergeOrder::Oldest,
+        10,
+        10
+    ));
     let hunk = ConflictHunk {
         local_start: 0,
         local_end: 1,

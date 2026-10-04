@@ -74,6 +74,58 @@ pub enum ConflictRegionChoice {
     BothPullFirst,
 }
 
+/// Which commit is written first when **Use Both** keeps both sides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeOrder {
+    /// The later commit, by committer time.
+    Newest,
+    /// The earlier commit, by committer time.
+    Oldest,
+}
+
+/// `true` when Pull Commit Data is the side written first.
+/// Equal commit times write Local Commit Data first.
+#[must_use]
+pub fn both_writes_pull_first(order: MergeOrder, local_time: i64, pull_time: i64) -> bool {
+    let pull_newer = pull_time > local_time;
+    match order {
+        MergeOrder::Newest => pull_newer,
+        MergeOrder::Oldest => local_time > pull_time,
+    }
+}
+
+/// Stored choice for a **Merge Order** click.
+#[must_use]
+pub fn both_choice_for_dates(
+    order: MergeOrder,
+    local_time: i64,
+    pull_time: i64,
+) -> ConflictRegionChoice {
+    if both_writes_pull_first(order, local_time, pull_time) {
+        ConflictRegionChoice::BothPullFirst
+    } else {
+        ConflictRegionChoice::Both
+    }
+}
+
+/// Whether this stored both-choice is the one `order` would write.
+/// Equal times match **Newest** only.
+#[must_use]
+pub fn both_order_selected(
+    choice: ConflictRegionChoice,
+    order: MergeOrder,
+    local_time: i64,
+    pull_time: i64,
+) -> bool {
+    if !choice_is_both(choice) {
+        return false;
+    }
+    if local_time == pull_time {
+        return matches!(order, MergeOrder::Newest) && matches!(choice, ConflictRegionChoice::Both);
+    }
+    choice == both_choice_for_dates(order, local_time, pull_time)
+}
+
 /// True when the choice keeps both sides.
 #[must_use]
 pub fn choice_is_both(choice: ConflictRegionChoice) -> bool {
@@ -645,6 +697,26 @@ pub fn merge_parent_ids(path: &Path) -> Result<Option<(String, String)>, git2::E
         return Ok(None);
     };
     Ok(Some((short_oid(head), short_oid(pull))))
+}
+
+/// Committer times of HEAD and `MERGE_HEAD`, in seconds.
+/// `None` when either commit is missing. Local is HEAD. Pull is `MERGE_HEAD`.
+pub fn merge_commit_times(path: &Path) -> Result<Option<(i64, i64)>, git2::Error> {
+    let repo = open_repository(path)?;
+    let Some(pull) = merge_head_oid(&repo)? else {
+        return Ok(None);
+    };
+    let head = match repo.head() {
+        Ok(head) => head.target(),
+        Err(err) if is_unborn_or_missing_head(&err) => None,
+        Err(err) => return Err(err),
+    };
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    let local_time = repo.find_commit(head)?.time().seconds();
+    let pull_time = repo.find_commit(pull)?.time().seconds();
+    Ok(Some((local_time, pull_time)))
 }
 
 fn short_oid(oid: git2::Oid) -> String {

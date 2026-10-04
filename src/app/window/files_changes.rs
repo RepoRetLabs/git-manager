@@ -4707,18 +4707,48 @@ pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
     sync_conflict_result_chrome(reload, true);
 }
 
-/// **Use Both** asks which side is written first.
+/// **Use Both** asks whether the newer or older commit is written first.
 pub(crate) fn present_both_order(reload: &HistoryReload) {
     let choice = current_conflict_choice(reload);
+    let (local_time, pull_time) = open_merge_times(reload);
     paint_both_order_button(
-        &reload.preview.both_local,
-        matches!(choice, Some(git::ConflictRegionChoice::Both)),
+        &reload.preview.both_newest,
+        choice.is_some_and(|choice| {
+            git::both_order_selected(choice, git::MergeOrder::Newest, local_time, pull_time)
+        }),
     );
     paint_both_order_button(
-        &reload.preview.both_pull,
-        matches!(choice, Some(git::ConflictRegionChoice::BothPullFirst)),
+        &reload.preview.both_oldest,
+        choice.is_some_and(|choice| {
+            git::both_order_selected(choice, git::MergeOrder::Oldest, local_time, pull_time)
+        }),
     );
     reload.preview.both_order.popup();
+}
+
+pub(crate) fn apply_both_merge_order(
+    reload: &HistoryReload,
+    newest: bool,
+    parent: &impl IsA<gtk::Widget>,
+) {
+    let (local_time, pull_time) = open_merge_times(reload);
+    let order = if newest {
+        git::MergeOrder::Newest
+    } else {
+        git::MergeOrder::Oldest
+    };
+    let choice = git::both_choice_for_dates(order, local_time, pull_time);
+    apply_conflict_region_choice(reload, choice, parent);
+    reload.preview.both_order.popdown();
+}
+
+fn open_merge_times(reload: &HistoryReload) -> (i64, i64) {
+    reload
+        .opened_repo
+        .borrow()
+        .as_deref()
+        .and_then(|path| git::merge_commit_times(path).ok().flatten())
+        .unwrap_or((0, 0))
 }
 
 fn paint_both_order_button(button: &gtk::Button, on: bool) {

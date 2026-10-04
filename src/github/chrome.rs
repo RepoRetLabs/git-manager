@@ -599,10 +599,12 @@ pub const CONFLICT_USE_LOCAL: &str = "Use Local";
 pub const CONFLICT_USE_PULL: &str = "Use Pull";
 /// Write the local lines and then the pull lines into the current conflict.
 pub const CONFLICT_USE_BOTH: &str = "Use Both";
-/// Use Both writes Local Commit Data, then Pull Commit Data.
-pub const CONFLICT_BOTH_LOCAL: &str = "Local commit";
-/// Use Both writes Pull Commit Data, then Local Commit Data.
-pub const CONFLICT_BOTH_PULL: &str = "Pull commit";
+/// Caption above the **Use Both** date order.
+pub const CONFLICT_BOTH_ORDER: &str = "Merge Order";
+/// Write the later commit first.
+pub const CONFLICT_BOTH_NEWEST: &str = "Newest";
+/// Write the earlier commit first.
+pub const CONFLICT_BOTH_OLDEST: &str = "Oldest";
 /// Optional compare control. Chooses Local or Pull for one changed section.
 pub const CONFLICT_HUNK_SELECTION: &str = "Hunk selection";
 /// Bottom preview title while a merge conflict is open.

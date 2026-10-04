@@ -1231,17 +1231,25 @@ pub(crate) fn build_preview_pane(
     let use_local = conflict_text_button(crate::github::CONFLICT_USE_LOCAL);
     let use_pull = conflict_text_button(crate::github::CONFLICT_USE_PULL);
     let use_both = conflict_text_button(crate::github::CONFLICT_USE_BOTH);
-    let both_local = conflict_text_button(crate::github::CONFLICT_BOTH_LOCAL);
-    both_local.set_tooltip_text(Some("Write Local Commit Data, then Pull Commit Data."));
-    let both_pull = conflict_text_button(crate::github::CONFLICT_BOTH_PULL);
-    both_pull.set_tooltip_text(Some("Write Pull Commit Data, then Local Commit Data."));
+    let both_newest = conflict_text_button(crate::github::CONFLICT_BOTH_NEWEST);
+    both_newest.set_tooltip_text(Some("Write the newer commit first."));
+    let both_oldest = conflict_text_button(crate::github::CONFLICT_BOTH_OLDEST);
+    both_oldest.set_tooltip_text(Some("Write the older commit first."));
+    let both_caption = gtk::Label::builder()
+        .label(crate::github::CONFLICT_BOTH_ORDER)
+        .halign(gtk::Align::Start)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let both_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    both_row.append(&both_newest);
+    both_row.append(&both_oldest);
     let both_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     both_box.set_margin_top(6);
     both_box.set_margin_bottom(6);
     both_box.set_margin_start(6);
     both_box.set_margin_end(6);
-    both_box.append(&both_local);
-    both_box.append(&both_pull);
+    both_box.append(&both_caption);
+    both_box.append(&both_row);
     let both_order = gtk::Popover::new();
     both_order.add_css_class("conflict-both-order");
     both_order.set_parent(&use_both);
@@ -1368,8 +1376,8 @@ pub(crate) fn build_preview_pane(
         use_pull,
         use_both,
         both_order,
-        both_local,
-        both_pull,
+        both_newest,
+        both_oldest,
         stage_resolution,
         conflict_prev,
         conflict_next,
