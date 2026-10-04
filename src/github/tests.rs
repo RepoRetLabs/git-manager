@@ -1532,6 +1532,9 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(CONFLICT_USE_LOCAL, "Local");
     assert_eq!(CONFLICT_USE_PULL, "Pull");
     assert_eq!(CONFLICT_USE_BOTH, "Use Both");
+    assert_eq!(both_button_caption(false, false), CONFLICT_USE_BOTH);
+    assert_eq!(both_button_caption(true, false), CONFLICT_BOTH_NEWEST);
+    assert_eq!(both_button_caption(false, true), CONFLICT_BOTH_OLDEST);
     assert_eq!(CONFLICT_BOTH_ORDER, "Merge Order");
     assert_eq!(CONFLICT_BOTH_NEWEST, "Newest");
     assert_eq!(CONFLICT_BOTH_OLDEST, "Oldest");

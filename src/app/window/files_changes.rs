@@ -4675,6 +4675,7 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
     reload
         .preview
         .paint_conflict_choice(if binary { None } else { selected });
+    paint_both_button_from_choice(reload, if binary { None } else { selected });
     let text = reload.preview.conflict_result_text();
     let ready = binary || !git::conflict_markers_remain(&text);
     reload.preview.stage_resolution.set_sensitive(ready);
@@ -4769,6 +4770,23 @@ fn paint_conflict_date_highlight(
         &reload.preview.conflict_pull_date,
         matches!(side, Some(git::CommitDateSide::Pull)),
     );
+    paint_both_button_from_choice(reload, choice);
+}
+
+fn paint_both_button_from_choice(
+    reload: &HistoryReload,
+    choice: Option<git::ConflictRegionChoice>,
+) {
+    let (local_time, pull_time) = open_merge_times(reload);
+    let newest = choice.is_some_and(|choice| {
+        git::both_order_selected(choice, git::MergeOrder::Newest, local_time, pull_time)
+    });
+    let oldest = choice.is_some_and(|choice| {
+        git::both_order_selected(choice, git::MergeOrder::Oldest, local_time, pull_time)
+    });
+    reload
+        .preview
+        .set_both_button_caption(crate::github::both_button_caption(newest, oldest));
 }
 
 fn paint_conflict_date(label: &gtk::Label, on: bool) {

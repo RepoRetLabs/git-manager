@@ -623,6 +623,14 @@ fn conflict_keys_assign_in_order_and_arrows_move_files() {
         Some(ConflictAssign::Pull)
     );
     assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::_5, none),
+        Some(ConflictAssign::Hunk)
+    );
+    assert_eq!(
+        conflict_assign_from_key(gtk::gdk::Key::KP_5, none),
+        Some(ConflictAssign::Hunk)
+    );
+    assert_eq!(
         conflict_assign_from_key(gtk::gdk::Key::_1, gtk::gdk::ModifierType::CONTROL_MASK),
         None
     );

@@ -599,6 +599,18 @@ pub const CONFLICT_USE_LOCAL: &str = "Local";
 pub const CONFLICT_USE_PULL: &str = "Pull";
 /// Write the local lines and then the pull lines into the current conflict.
 pub const CONFLICT_USE_BOTH: &str = "Use Both";
+
+/// Title on **Use Both** after a merge-order choice. Unset stays [`CONFLICT_USE_BOTH`].
+#[must_use]
+pub fn both_button_caption(newest: bool, oldest: bool) -> &'static str {
+    if newest {
+        CONFLICT_BOTH_NEWEST
+    } else if oldest {
+        CONFLICT_BOTH_OLDEST
+    } else {
+        CONFLICT_USE_BOTH
+    }
+}
 /// Caption above the **Use Both** date order.
 pub const CONFLICT_BOTH_ORDER: &str = "Merge Order";
 /// Write the later commit first.

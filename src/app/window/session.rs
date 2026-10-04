@@ -75,6 +75,8 @@ pub(crate) struct PreviewPane {
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,
+    /// **Use Both**, or **Newest** / **Oldest** after that order is chosen.
+    pub(crate) use_both_title: gtk::Label,
     /// **Merge Order** for **Use Both**: newer commit first, or older first.
     pub(crate) both_order: gtk::Popover,
     pub(crate) both_newest: gtk::Button,
@@ -86,6 +88,8 @@ pub(crate) struct PreviewPane {
     pub(crate) result_buf: sourceview5::Buffer,
     pub(crate) result_view: sourceview5::View,
     pub(crate) result_pane: gtk::Box,
+    /// Grows with the window while a conflict Result is open.
+    pub(crate) result_host: gtk::Box,
     pub(crate) version_bar: gtk::Box,
     pub(crate) version_prev: gtk::Button,
     pub(crate) version_next: gtk::Button,

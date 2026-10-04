@@ -463,7 +463,13 @@ impl PreviewPane {
         self.set_stash_only_unstash_visible(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.result_pane.set_visible(true);
+        self.result_pane.set_vexpand(true);
+        self.result_host.set_vexpand(true);
         self.result_pane.set_height_request(220);
+    }
+
+    pub(crate) fn set_both_button_caption(&self, caption: &str) {
+        self.use_both_title.set_label(caption);
     }
 
     pub(crate) fn set_conflict_dates(&self, local: &str, pull: &str) {
@@ -585,7 +591,10 @@ impl PreviewPane {
             .remove_css_class("conflict-date-selected");
         self.place_diff_tools_after(&self.after_when);
         self.paint_conflict_choice(None);
+        self.set_both_button_caption(crate::github::CONFLICT_USE_BOTH);
         self.result_pane.set_visible(false);
+        self.result_pane.set_vexpand(false);
+        self.result_host.set_vexpand(false);
         self.result_pane.set_height_request(-1);
     }
 
@@ -1145,7 +1154,10 @@ pub(crate) fn build_preview_pane(
         .child(&conflict_hunk_icon)
         .has_frame(false)
         .valign(gtk::Align::Center)
-        .tooltip_text(crate::github::CONFLICT_HUNK_SELECTION)
+        .tooltip_text(crate::chrome::tooltip_with_shortcut(
+            crate::github::CONFLICT_HUNK_SELECTION,
+            "5",
+        ))
         .css_classes(["flat", "circular", "preview-hunk-toggle"])
         .visible(false)
         .build();
@@ -1298,7 +1310,27 @@ pub(crate) fn build_preview_pane(
         "Keep Pull Commit Data",
         "4",
     )));
-    let use_both = conflict_text_button(crate::github::CONFLICT_USE_BOTH);
+    let use_both_title = gtk::Label::new(Some(crate::github::CONFLICT_USE_BOTH));
+    use_both_title.set_halign(gtk::Align::Center);
+    let use_both_hint = gtk::Label::new(Some(&format!(
+        "2 {} · 3 {}",
+        crate::github::CONFLICT_BOTH_NEWEST,
+        crate::github::CONFLICT_BOTH_OLDEST
+    )));
+    use_both_hint.set_halign(gtk::Align::Center);
+    use_both_hint.add_css_class("caption");
+    use_both_hint.add_css_class("dim-label");
+    let use_both_col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    use_both_col.append(&use_both_title);
+    use_both_col.append(&use_both_hint);
+    let use_both = gtk::Button::builder()
+        .child(&use_both_col)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "conflict-choice"])
+        .build();
+    use_both.update_property(&[gtk::accessible::Property::Label(
+        crate::github::CONFLICT_USE_BOTH.into(),
+    )]);
     use_both.set_tooltip_text(Some(
         "Choose Merge Order. 2 writes Newest. 3 writes Oldest.",
     ));
@@ -1382,15 +1414,15 @@ pub(crate) fn build_preview_pane(
     result_pane.prepend(&result_head);
     result_pane.set_vexpand(false);
     result_pane.set_visible(false);
-    let result_line = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    result_line.set_hexpand(true);
-    result_line.set_vexpand(false);
-    result_line.append(&result_pane);
+    let result_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    result_host.set_hexpand(true);
+    result_host.set_vexpand(false);
+    result_host.append(&result_pane);
     let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     preview_column.set_hexpand(true);
     preview_column.set_vexpand(true);
     preview_column.append(&preview_page);
-    preview_column.append(&result_line);
+    preview_column.append(&result_host);
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
     preview_overlay.set_vexpand(true);
@@ -1464,6 +1496,7 @@ pub(crate) fn build_preview_pane(
         use_local,
         use_pull,
         use_both,
+        use_both_title,
         both_order,
         both_newest,
         both_oldest,
@@ -1474,6 +1507,7 @@ pub(crate) fn build_preview_pane(
         result_buf,
         result_view,
         result_pane,
+        result_host,
         version_bar,
         version_prev,
         version_next,

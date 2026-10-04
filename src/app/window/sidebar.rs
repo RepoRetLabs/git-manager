@@ -225,13 +225,14 @@ pub(crate) fn sidebar_key(
 }
 
 /// Keys that assign the open conflict, in button order.
-/// 1 Local, 2 Newest, 3 Oldest, 4 Pull.
+/// 1 Local, 2 Newest, 3 Oldest, 4 Pull, 5 Hunk selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConflictAssign {
     Local,
     Newest,
     Oldest,
     Pull,
+    Hunk,
 }
 
 #[must_use]
@@ -252,6 +253,7 @@ pub(crate) fn conflict_assign_from_key(
         gtk::gdk::Key::_2 | gtk::gdk::Key::KP_2 => Some(ConflictAssign::Newest),
         gtk::gdk::Key::_3 | gtk::gdk::Key::KP_3 => Some(ConflictAssign::Oldest),
         gtk::gdk::Key::_4 | gtk::gdk::Key::KP_4 => Some(ConflictAssign::Pull),
+        gtk::gdk::Key::_5 | gtk::gdk::Key::KP_5 => Some(ConflictAssign::Hunk),
         _ => None,
     }
 }
@@ -635,6 +637,12 @@ fn apply_conflict_assign(reload: &HistoryReload, assign: ConflictAssign) {
         }
         ConflictAssign::Newest => apply_both_merge_order(reload, true, parent),
         ConflictAssign::Oldest => apply_both_merge_order(reload, false, parent),
+        ConflictAssign::Hunk => {
+            let button = &reload.preview.conflict_hunk;
+            if button.is_visible() && button.is_sensitive() {
+                button.set_active(!button.is_active());
+            }
+        }
     }
 }
 
