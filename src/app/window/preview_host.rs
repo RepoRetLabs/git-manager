@@ -1428,9 +1428,11 @@ pub(crate) fn build_preview_pane(
     result_pane.remove(&result_header);
     let result_head = gtk::Overlay::new();
     result_head.set_hexpand(true);
-    result_head.set_measure_overlay(&conflict_choices, true);
     result_head.set_child(Some(&result_header));
     result_head.add_overlay(&conflict_choices);
+    // Measure only after the choice group is an overlay child. Calling it
+    // earlier leaves parent null and GTK logs overlay layout criticals.
+    result_head.set_measure_overlay(&conflict_choices, true);
     result_pane.prepend(&result_head);
     result_pane.set_vexpand(false);
     result_pane.set_visible(false);
@@ -2481,6 +2483,18 @@ mod tests {
         assert_eq!(super::result_share_height(0), 0);
         assert_eq!(super::result_share_height(900), 297);
         assert_eq!(super::result_share_height(100), 33);
+    }
+
+    #[test]
+    fn result_overlay_measures_a_parented_child() {
+        const SRC: &str = include_str!("preview_host.rs");
+        let add = SRC
+            .find("result_head.add_overlay(&conflict_choices)")
+            .expect("overlay child");
+        let measure = SRC
+            .find("result_head.set_measure_overlay(&conflict_choices, true)")
+            .expect("measure");
+        assert!(add < measure);
     }
 
     #[test]
