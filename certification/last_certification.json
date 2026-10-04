@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-04T15:51:57Z",
+  "GeneratedAt": "2026-10-04T15:58:07Z",
   "RepoRoot": ".",
-  "GitCommit": "62f74a502fc4c7c347c75940377c5b02b9e1338b",
+  "GitCommit": "eebb39c60382541024ce1fc8537cdd40242145c4",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -49,7 +49,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 778
+      "DurationMs": 780
     },
     {
       "Name": "cargo-clippy",
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 3800
+      "DurationMs": 2911
     },
     {
       "Name": "cargo-audit",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2306
+      "DurationMs": 2318
     },
     {
       "Name": "bandit",

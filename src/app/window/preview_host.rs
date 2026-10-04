@@ -1239,11 +1239,6 @@ pub(crate) fn build_preview_pane(
     conflict_choices.append(&use_local);
     conflict_choices.append(&use_both);
     conflict_choices.append(&use_pull);
-    let preview_split = gtk::Overlay::new();
-    preview_split.set_hexpand(true);
-    preview_split.set_vexpand(true);
-    preview_split.set_child(Some(&preview_page));
-    preview_split.add_overlay(&conflict_choices);
     let conflict_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     conflict_actions.set_valign(gtk::Align::Center);
     conflict_actions.append(&stage_resolution);
@@ -1266,11 +1261,16 @@ pub(crate) fn build_preview_pane(
     );
     result_pane.set_vexpand(false);
     result_pane.set_visible(false);
+    let result_line = gtk::Overlay::new();
+    result_line.set_hexpand(true);
+    result_line.set_vexpand(false);
+    result_line.set_child(Some(&result_pane));
+    result_line.add_overlay(&conflict_choices);
     let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     preview_column.set_hexpand(true);
     preview_column.set_vexpand(true);
-    preview_column.append(&preview_split);
-    preview_column.append(&result_pane);
+    preview_column.append(&preview_page);
+    preview_column.append(&result_line);
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
     preview_overlay.set_vexpand(true);
@@ -1419,7 +1419,7 @@ pub(crate) fn build_preview_pane(
         );
     }
     pane.sync_change_only_check();
-    preview_split.connect_notify_local(
+    result_line.connect_notify_local(
         Some("width"),
         clone!(
             #[strong]
