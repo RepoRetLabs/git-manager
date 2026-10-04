@@ -2981,8 +2981,9 @@ fn run_github_catalog_pull_ready(reload: &HistoryReload, slug: &str) {
             .add_toast(adw::Toast::new("No remotes configured."));
         return;
     };
-    if git::merge_in_progress(&path).unwrap_or(false) {
-        present_github_catalog_merge_followup(reload, &path, slug);
+    if git::merge_in_progress(&path).unwrap_or(false)
+        && present_github_catalog_merge_followup(reload, &path, slug)
+    {
         return;
     }
     let url = remotes
@@ -3081,7 +3082,11 @@ fn apply_github_catalog_pull(
         }
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
-                present_github_catalog_merge_followup(reload, path, slug);
+                if !present_github_catalog_merge_followup(reload, path, slug) {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                }
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 let stage_path = path.to_path_buf();
                 present_github_catalog_pull_dirty(
@@ -3135,9 +3140,11 @@ pub(crate) fn present_github_catalog_pull_conflicts(
     );
 }
 
-/// Pull was refused because a merge is open. Real conflicts still resolve.
-/// An empty conflict list does not open the compare.
-fn present_github_catalog_merge_followup(reload: &HistoryReload, path: &Path, slug: &str) {
+/// Pull was refused because a merge is open.
+///
+/// Real conflicts and a dirty worktree still stop. A clean tree with no
+/// conflicted files is an abandoned merge: return false so Pull clears it.
+fn present_github_catalog_merge_followup(reload: &HistoryReload, path: &Path, slug: &str) -> bool {
     let conflict_count = git::load_conflicts(path)
         .map(|files| files.len())
         .unwrap_or(0);
@@ -3145,6 +3152,7 @@ fn present_github_catalog_merge_followup(reload: &HistoryReload, path: &Path, sl
     match github::merge_open_followup(conflict_count, dirty) {
         github::MergeOpenFollowup::Resolve => {
             present_github_catalog_pull_conflicts(reload, path, slug);
+            true
         }
         github::MergeOpenFollowup::Stage => {
             let stage_path = path.to_path_buf();
@@ -3158,8 +3166,9 @@ fn present_github_catalog_merge_followup(reload: &HistoryReload, path: &Path, sl
                     move || stage_dirty_worktree_for_commit(&reload, &stage_path)
                 ),
             );
+            true
         }
-        github::MergeOpenFollowup::Commit => present_merge_commit_assist(reload, path),
+        github::MergeOpenFollowup::Continue => false,
     }
 }
 
@@ -3376,32 +3385,6 @@ pub(crate) fn stage_dirty_worktree_for_commit(reload: &HistoryReload, path: &Pat
     }
     stage_all_unstaged(reload);
     focus_commit_subject(reload);
-}
-
-/// Close GitHub Center and focus the commit subject. Does not stage.
-pub(crate) fn focus_open_merge_commit(reload: &HistoryReload, path: &Path) {
-    if !show_github_tab_for_commit(reload, path) {
-        return;
-    }
-    focus_commit_subject(reload);
-}
-
-/// Ask to commit a clean open merge. Does not open the conflict compare.
-pub(crate) fn present_merge_commit_assist(reload: &HistoryReload, path: &Path) {
-    let commit_path = path.to_path_buf();
-    present_github_catalog_pull_assist(
-        reload,
-        github::GITHUB_CATALOG_PULL_MERGE_HEADING,
-        github::github_catalog_pull_merge_body(),
-        &[],
-        "commit",
-        github::GITHUB_CATALOG_PULL_COMMIT,
-        clone!(
-            #[strong]
-            reload,
-            move || focus_open_merge_commit(&reload, &commit_path)
-        ),
-    );
 }
 
 pub(crate) fn open_github_catalog_local(reload: &HistoryReload, slug: &str) {

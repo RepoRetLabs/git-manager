@@ -659,15 +659,16 @@ pub fn github_catalog_pull_error_is_merge_in_progress(err: &str) -> bool {
 /// What Pull should do when a merge is already open.
 ///
 /// Conflicted paths still resolve. No conflicts and a dirty worktree stage
-/// for commit. A clean worktree only needs the merge commit.
+/// for commit. A clean worktree is an abandoned merge: Pull clears it and
+/// continues. That path does not ask the user to commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MergeOpenFollowup {
     /// Index still has conflicted paths.
     Resolve,
     /// No conflicts, and the worktree has uncommitted changes.
     Stage,
-    /// No conflicts and a clean worktree.
-    Commit,
+    /// No conflicts and a clean worktree. Pull clears the merge and continues.
+    Continue,
 }
 
 /// `conflict_count` is the length of [`crate::git::load_conflicts`].
@@ -679,18 +680,8 @@ pub fn merge_open_followup(conflict_count: usize, dirty: bool) -> MergeOpenFollo
     } else if dirty {
         MergeOpenFollowup::Stage
     } else {
-        MergeOpenFollowup::Commit
+        MergeOpenFollowup::Continue
     }
-}
-
-pub const GITHUB_CATALOG_PULL_MERGE_HEADING: &str = "Merge in progress";
-/// Continue for a clean open merge. Focuses the commit subject.
-pub const GITHUB_CATALOG_PULL_COMMIT: &str = "Commit";
-
-/// Pull refused because `MERGE_HEAD` exists and no file is conflicted.
-#[must_use]
-pub fn github_catalog_pull_merge_body() -> &'static str {
-    "This merge has no conflicted files left. Commit it to finish. Pull stays unavailable until then."
 }
 
 #[must_use]

@@ -826,7 +826,16 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
         .ok_or_else(|| git2::Error::from_str("detached HEAD"))?
         .to_string();
     if merge_head_oid(&repo)?.is_some() {
-        return Err(git2::Error::from_str("merge in progress"));
+        let status = worktree_status(&repo)?;
+        if status.has_conflicts() {
+            return Err(git2::Error::from_str("merge in progress"));
+        }
+        if !status.is_clean() {
+            return Err(git2::Error::from_str("dirty worktree"));
+        }
+        // The resolution was discarded. Nothing is left to commit, so Pull
+        // drops the merge and brings the upstream commit in again.
+        repo.cleanup_state()?;
     }
     let status = worktree_status(&repo)?;
     if status.has_conflicts() || !status.is_clean() {

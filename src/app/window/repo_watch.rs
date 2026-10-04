@@ -588,17 +588,25 @@ fn present_github_sync_pull_dirty(reload: &HistoryReload, path: &Path) {
     );
 }
 
-/// Pull was refused because a merge is open. Real conflicts still resolve.
-/// An empty conflict list does not open the compare.
-fn present_github_sync_merge_followup(reload: &HistoryReload, path: &Path) {
+/// Pull was refused because a merge is open.
+///
+/// Real conflicts and a dirty worktree still stop. A clean tree with no
+/// conflicted files is an abandoned merge: return false so Pull clears it.
+fn present_github_sync_merge_followup(reload: &HistoryReload, path: &Path) -> bool {
     let conflict_count = git::load_conflicts(path)
         .map(|files| files.len())
         .unwrap_or(0);
     let dirty = git::load_status(path).is_ok_and(|status| !status.is_clean());
     match github::merge_open_followup(conflict_count, dirty) {
-        github::MergeOpenFollowup::Resolve => present_github_sync_conflicts(reload, path),
-        github::MergeOpenFollowup::Stage => present_github_sync_pull_dirty(reload, path),
-        github::MergeOpenFollowup::Commit => present_merge_commit_assist(reload, path),
+        github::MergeOpenFollowup::Resolve => {
+            present_github_sync_conflicts(reload, path);
+            true
+        }
+        github::MergeOpenFollowup::Stage => {
+            present_github_sync_pull_dirty(reload, path);
+            true
+        }
+        github::MergeOpenFollowup::Continue => false,
     }
 }
 
@@ -630,8 +638,9 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    if git::merge_in_progress(path).unwrap_or(false) {
-        present_github_sync_merge_followup(reload, path);
+    if git::merge_in_progress(path).unwrap_or(false)
+        && present_github_sync_merge_followup(reload, path)
+    {
         return;
     }
     if reload.push_inflight.get() {
@@ -705,7 +714,11 @@ fn apply_github_sync_pull(
         }
         Err(err) => {
             if github::github_catalog_pull_error_is_merge_in_progress(&err) {
-                present_github_sync_merge_followup(reload, path);
+                if !present_github_sync_merge_followup(reload, path) {
+                    reload
+                        .overlay
+                        .add_toast(adw::Toast::new(&format!("Could not pull: {err}")));
+                }
             } else if github::github_catalog_pull_error_is_dirty(&err) {
                 present_github_sync_pull_dirty(reload, path);
             } else if !present_if_github_session_error(reload, &err) {

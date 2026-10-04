@@ -2831,6 +2831,39 @@ fn t9_pull_refuses_dirty_or_conflicted() {
 }
 
 #[test]
+fn pull_after_discarded_merge_clears_and_merges_again() {
+    let (origin, _parent, dest) = clone_fixture();
+    extra_commit(&dest, "local diverge", "local-d\n", 1_800_000_920);
+    extra_commit(origin.path(), "origin diverge", "origin-d\n", 1_800_000_980);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(
+        pull_upstream(&dest).expect("conflicts"),
+        PullResult::Conflicts
+    );
+    assert!(merge_in_progress(&dest).expect("open"));
+    let repo = open_repository(&dest).expect("dest");
+    let head = repo.head().expect("head").peel_to_tree().expect("tree");
+    let mut index = repo.index().expect("index");
+    index.read_tree(&head).expect("index to HEAD");
+    index.write().expect("write index");
+    let mut checkout = git2::build::CheckoutBuilder::new();
+    checkout.force().disable_filters(true);
+    repo.checkout_tree(head.as_object(), Some(&mut checkout))
+        .expect("worktree to HEAD");
+    drop(head);
+    drop(index);
+    assert!(merge_in_progress(&dest).expect("still open"));
+    assert!(load_status(&dest).expect("status").is_clean());
+    assert!(load_conflicts(&dest).expect("conflicts").is_empty());
+    assert_eq!(
+        pull_upstream(&dest).expect("pull again"),
+        PullResult::Conflicts
+    );
+    assert!(merge_in_progress(&dest).expect("merge restarted"));
+    assert!(!load_conflicts(&dest).expect("conflicts").is_empty());
+}
+
+#[test]
 fn catalog_update_need_fetch_pull_current() {
     let a = git2::Oid::from_bytes(&[1; 20]).expect("a");
     let b = git2::Oid::from_bytes(&[2; 20]).expect("b");

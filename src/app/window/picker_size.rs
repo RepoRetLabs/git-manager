@@ -1888,7 +1888,10 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
     assert!(CHROME.contains("\"Stage for commit\""));
     assert!(CHROME.contains("Pull left conflicts"));
     assert!(CHROME.contains("fn merge_open_followup"));
-    assert!(CHROME.contains("Merge in progress"));
+    assert!(
+        !CHROME.contains("Merge in progress"),
+        "a discarded merge must not ask the user to commit it"
+    );
     assert!(CHROME.contains("dirty worktree"));
     assert!(!PICKER.contains("github_picker_group_starts_collapsed"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");

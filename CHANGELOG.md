@@ -36,7 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
-- **Pull** on **Repository Management** and **GitHub Center**, while a merge is still open and no file is conflicted, no longer opens an empty **Resolve conflicts**. Uncommitted files use **Cannot pull**. A clean worktree shows **Merge in progress**. **Commit** focuses the commit subject. That merge can be committed after a subject is entered, even when nothing is staged.
+- **Pull** on **Repository Management** and **GitHub Center**, after the merged file is discarded, clears that open merge and pulls. It does not show **Merge in progress**. Conflicted files still use **Resolve conflicts**. Uncommitted files still use **Cannot pull**.
 - The commit comment lists the staged files and appends `merge commit <local> & <pull>` while a **Use both** file is still staged. A remaining conflict no longer clears that note.
 - Stashing a **Use both** file drops only `merge commit <local> & <pull>`. The commit suggestion for the files that are still staged stays. The merge line remains when that file is staged with other files.
 - **Stage resolution** stages the Result without a dialog. When **Use both** was used, the commit comment suggestion adds `merge commit <local> & <pull>`.
