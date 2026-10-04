@@ -575,6 +575,10 @@ impl PreviewPane {
         self.both_order.popdown();
         self.conflict_local_date.set_visible(false);
         self.conflict_pull_date.set_visible(false);
+        self.conflict_local_date
+            .remove_css_class("conflict-date-selected");
+        self.conflict_pull_date
+            .remove_css_class("conflict-date-selected");
         self.place_diff_tools_after(&self.after_when);
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
@@ -1280,8 +1284,11 @@ pub(crate) fn build_preview_pane(
     both_oldest.set_tooltip_text(Some("Write the older commit first."));
     let both_caption = gtk::Label::builder()
         .label(crate::github::CONFLICT_BOTH_ORDER)
-        .halign(gtk::Align::Start)
-        .css_classes(["caption", "dim-label"])
+        .halign(gtk::Align::Center)
+        .hexpand(true)
+        .xalign(0.5)
+        .justify(gtk::Justification::Center)
+        .css_classes(["caption", "dim-label", "conflict-both-caption"])
         .build();
     let both_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     both_row.append(&both_newest);

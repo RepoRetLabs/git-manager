@@ -2610,6 +2610,26 @@ P
         10,
         10
     ));
+    assert_eq!(
+        both_highlighted_date(ConflictRegionChoice::BothPullFirst, 10, 20),
+        Some(CommitDateSide::Pull)
+    );
+    assert_eq!(
+        both_highlighted_date(ConflictRegionChoice::Both, 10, 20),
+        Some(CommitDateSide::Local)
+    );
+    assert_eq!(
+        both_highlighted_date(ConflictRegionChoice::Both, 20, 10),
+        Some(CommitDateSide::Local)
+    );
+    assert_eq!(
+        both_highlighted_date(ConflictRegionChoice::BothPullFirst, 20, 10),
+        Some(CommitDateSide::Pull)
+    );
+    assert_eq!(
+        both_highlighted_date(ConflictRegionChoice::Local, 10, 20),
+        None
+    );
     let hunk = ConflictHunk {
         local_start: 0,
         local_end: 1,

@@ -4723,6 +4723,7 @@ pub(crate) fn present_both_order(reload: &HistoryReload) {
             git::both_order_selected(choice, git::MergeOrder::Oldest, local_time, pull_time)
         }),
     );
+    paint_conflict_date_highlight(reload, choice);
     reload.preview.both_order.popup();
 }
 
@@ -4739,6 +4740,9 @@ pub(crate) fn apply_both_merge_order(
     };
     let choice = git::both_choice_for_dates(order, local_time, pull_time);
     apply_conflict_region_choice(reload, choice, parent);
+    if !reload.conflicts.binary.get() {
+        paint_conflict_date_highlight(reload, Some(choice));
+    }
     reload.preview.both_order.popdown();
 }
 
@@ -4749,6 +4753,30 @@ fn open_merge_times(reload: &HistoryReload) -> (i64, i64) {
         .as_deref()
         .and_then(|path| git::merge_commit_times(path).ok().flatten())
         .unwrap_or((0, 0))
+}
+
+fn paint_conflict_date_highlight(
+    reload: &HistoryReload,
+    choice: Option<git::ConflictRegionChoice>,
+) {
+    let (local_time, pull_time) = open_merge_times(reload);
+    let side = choice.and_then(|choice| git::both_highlighted_date(choice, local_time, pull_time));
+    paint_conflict_date(
+        &reload.preview.conflict_local_date,
+        matches!(side, Some(git::CommitDateSide::Local)),
+    );
+    paint_conflict_date(
+        &reload.preview.conflict_pull_date,
+        matches!(side, Some(git::CommitDateSide::Pull)),
+    );
+}
+
+fn paint_conflict_date(label: &gtk::Label, on: bool) {
+    if on {
+        label.add_css_class("conflict-date-selected");
+    } else {
+        label.remove_css_class("conflict-date-selected");
+    }
 }
 
 fn paint_both_order_button(button: &gtk::Button, on: bool) {
@@ -4844,6 +4872,7 @@ pub(crate) fn apply_conflict_region_choice(
         write_conflict_hunk_result(reload);
         reload.preview.paint_conflict_hunk_selection(advanced);
         sync_conflict_result_chrome(reload, false);
+        paint_conflict_date_highlight(reload, Some(choice));
         return;
     }
     if reload.conflicts.binary.get() {
@@ -4886,6 +4915,7 @@ pub(crate) fn apply_conflict_region_choice(
     reload.preview.set_conflict_result_text(&rendered);
     reload.preview.paint_result_added(&added);
     sync_conflict_result_chrome(reload, true);
+    paint_conflict_date_highlight(reload, Some(choice));
 }
 
 /// Stage the Result now. No confirm dialog.

@@ -627,6 +627,17 @@ image.conflict-side-mark {
   color: @theme_fg_color;
 }
 
+label.conflict-both-caption {
+  margin-bottom: 2px;
+}
+
+label.conflict-commit-date.conflict-date-selected {
+  color: @accent_color;
+  background-color: alpha(@accent_bg_color, 0.32);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
 image.changes-conflict-caution,
 label.changes-composer-conflict {
   color: @warning_color;

@@ -126,6 +126,37 @@ pub fn both_order_selected(
     choice == both_choice_for_dates(order, local_time, pull_time)
 }
 
+/// Which commit date to emphasize after a **Merge Order** choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommitDateSide {
+    Local,
+    Pull,
+}
+
+/// The date of the commit written first. `None` unless the choice keeps both sides.
+#[must_use]
+pub fn both_highlighted_date(
+    choice: ConflictRegionChoice,
+    local_time: i64,
+    pull_time: i64,
+) -> Option<CommitDateSide> {
+    if !choice_is_both(choice) {
+        return None;
+    }
+    let order = if both_order_selected(choice, MergeOrder::Oldest, local_time, pull_time) {
+        MergeOrder::Oldest
+    } else if both_order_selected(choice, MergeOrder::Newest, local_time, pull_time) {
+        MergeOrder::Newest
+    } else {
+        return None;
+    };
+    if both_writes_pull_first(order, local_time, pull_time) {
+        Some(CommitDateSide::Pull)
+    } else {
+        Some(CommitDateSide::Local)
+    }
+}
+
 /// True when the choice keeps both sides.
 #[must_use]
 pub fn choice_is_both(choice: ConflictRegionChoice) -> bool {
