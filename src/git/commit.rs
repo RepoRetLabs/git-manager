@@ -178,8 +178,15 @@ pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<Stri
 pub fn staged_includes_merge_path(entries: &[StatusEntry], paths: &[&str]) -> bool {
     entries.iter().any(|entry| {
         matches!(entry.staged, Some(kind) if kind != StatusKind::Conflicted)
-            && paths.iter().any(|path| *path == entry.path)
+            && paths.iter().any(|path| same_repo_path(path, &entry.path))
     })
+}
+
+fn same_repo_path(left: &str, right: &str) -> bool {
+    fn norm(path: &str) -> String {
+        path.trim().trim_start_matches("./").replace('\\', "/")
+    }
+    norm(left) == norm(right)
 }
 
 /// Comment line that names the two commits combined with **Use both**.
@@ -218,12 +225,6 @@ pub fn append_merge_commit_detail(
 /// A [`StatusKind::Renamed`] row uses the verb `rename`.
 #[must_use]
 pub fn commit_draft(entries: &[StatusEntry]) -> CommitDraft {
-    if entries
-        .iter()
-        .any(|entry| entry.staged == Some(StatusKind::Conflicted))
-    {
-        return CommitDraft::none();
-    }
     let mut staged: Vec<DraftPath<'_>> = entries
         .iter()
         .filter_map(|entry| {

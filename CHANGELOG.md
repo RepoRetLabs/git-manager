@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- The commit comment lists the staged files and appends `merge commit <local> & <pull>` while a **Use both** file is still staged. A remaining conflict no longer clears that note.
 - Stashing a **Use both** file drops only `merge commit <local> & <pull>`. The commit suggestion for the files that are still staged stays. The merge line remains when that file is staged with other files.
 - **Stage resolution** stages the Result without a dialog. When **Use both** was used, the commit comment suggestion adds `merge commit <local> & <pull>`.
 - Local Commit Data and Pull Commit Data both use the system highlight color. Result paints the text a choice added in green.

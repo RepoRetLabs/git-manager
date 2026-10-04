@@ -1863,6 +1863,41 @@ fn commit_draft_comment_cap_includes_and_n_more() {
 }
 
 #[test]
+fn commit_comment_keeps_other_files_and_can_add_the_merge_line() {
+    let conflicted = StatusEntry {
+        path: "src/merge.rs".into(),
+        staged: Some(StatusKind::Conflicted),
+        unstaged: Some(StatusKind::Conflicted),
+        renamed_from: None,
+    };
+    let added = draft_row("src/new.rs", StatusKind::Added);
+    let modified = draft_row("README.md", StatusKind::Modified);
+    assert!(commit_draft(&[conflicted]).is_empty());
+    let draft = commit_draft(&[
+        StatusEntry {
+            path: "src/merge.rs".into(),
+            staged: Some(StatusKind::Conflicted),
+            unstaged: Some(StatusKind::Conflicted),
+            renamed_from: None,
+        },
+        added,
+        modified,
+    ]);
+    assert!(draft.comment.contains("add src/new.rs"));
+    assert!(draft.comment.contains("update README.md"));
+    assert!(!draft.comment.contains("merge.rs"));
+    let with_merge = append_merge_commit_detail(draft, "aaaaaaa", "bbbbbbb");
+    assert!(with_merge.comment.contains("add src/new.rs"));
+    assert!(with_merge
+        .comment
+        .contains("merge commit aaaaaaa & bbbbbbb"));
+    assert!(staged_includes_merge_path(
+        &[draft_row("./src/merge.rs", StatusKind::Modified)],
+        &["src/merge.rs"]
+    ));
+}
+
+#[test]
 fn staged_note_survives_without_the_merge_line() {
     let other = draft_row("src/other.rs", StatusKind::Modified);
     let plain = commit_draft(&[other]);
