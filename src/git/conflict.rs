@@ -53,6 +53,126 @@ pub fn load_conflict_sides(path: &Path, file: &Path) -> Result<ConflictSides, gi
     conflict_sides_in(&repo, &rel, &conflict)
 }
 
+/// One `<<<<<<<` / `=======` / `>>>>>>>` block inside a worktree file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConflictRegion {
+    /// Byte offset of the start marker, through the end marker's newline.
+    pub start: usize,
+    pub end: usize,
+    pub local: String,
+    pub pull: String,
+}
+
+/// What replaces one conflict block in the Result pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConflictRegionChoice {
+    Local,
+    Pull,
+    /// Local lines, then pull lines.
+    Both,
+}
+
+/// Marker blocks in order. A broken start marker with no end is skipped.
+#[must_use]
+pub fn conflict_regions(text: &str) -> Vec<ConflictRegion> {
+    let lines = line_spans(text);
+    let mut regions = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        if !is_conflict_start(lines[index].body) {
+            index += 1;
+            continue;
+        }
+        let start = lines[index].start;
+        let mut mid = None;
+        let mut end = None;
+        let mut base = None;
+        let mut look = index + 1;
+        while look < lines.len() {
+            if is_conflict_start(lines[look].body) {
+                break;
+            }
+            if base.is_none() && mid.is_none() && is_conflict_base(lines[look].body) {
+                base = Some(look);
+            } else if mid.is_none() && is_conflict_mid(lines[look].body) {
+                mid = Some(look);
+            } else if mid.is_some() && is_conflict_end(lines[look].body) {
+                end = Some(look);
+                break;
+            }
+            look += 1;
+        }
+        let (Some(mid), Some(end_at)) = (mid, end) else {
+            index += 1;
+            continue;
+        };
+        let local_end = base.unwrap_or(mid);
+        let local = text[lines[index].end..lines[local_end].start].to_string();
+        let pull = text[lines[mid].end..lines[end_at].start].to_string();
+        regions.push(ConflictRegion {
+            start,
+            end: lines[end_at].end,
+            local,
+            pull,
+        });
+        index = end_at + 1;
+    }
+    regions
+}
+
+/// True while a start marker is still in the text.
+#[must_use]
+pub fn conflict_markers_remain(text: &str) -> bool {
+    line_spans(text)
+        .iter()
+        .any(|line| is_conflict_start(line.body))
+}
+
+/// Label beside Result. `count` is the number of marker blocks still in the text.
+#[must_use]
+pub fn conflict_region_label(index: usize, count: usize) -> String {
+    if count == 0 {
+        "Whole file".to_string()
+    } else {
+        format!("Conflict {} of {count}", index.saturating_add(1))
+    }
+}
+
+/// Replace one marker block. `None` when `index` is past the blocks still present.
+#[must_use]
+pub fn apply_conflict_region(
+    text: &str,
+    index: usize,
+    choice: ConflictRegionChoice,
+) -> Option<String> {
+    let region = conflict_regions(text).into_iter().nth(index)?;
+    let body = combine_conflict_sides(&region.local, &region.pull, choice);
+    let body = finish_replaced_block(&body, text[..region.end].ends_with('\n'));
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..region.start]);
+    out.push_str(&body);
+    out.push_str(&text[region.end..]);
+    Some(out)
+}
+
+/// Whole-file choice when the Result text has no marker blocks.
+#[must_use]
+pub fn combine_conflict_sides(local: &str, pull: &str, choice: ConflictRegionChoice) -> String {
+    match choice {
+        ConflictRegionChoice::Local => local.to_string(),
+        ConflictRegionChoice::Pull => pull.to_string(),
+        ConflictRegionChoice::Both => {
+            if local.is_empty() {
+                pull.to_string()
+            } else if pull.is_empty() || local.ends_with('\n') {
+                format!("{local}{pull}")
+            } else {
+                format!("{local}\n{pull}")
+            }
+        }
+    }
+}
+
 /// Which copy a confirmed GitHub-tab resolution stages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConflictPick {
@@ -122,6 +242,56 @@ pub(crate) fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid
         Err(err) if is_unborn_or_missing_head(&err) => Ok(None),
         Err(err) if err.code() == git2::ErrorCode::NotFound => Ok(None),
         Err(err) => Err(err),
+    }
+}
+
+struct LineSpan<'a> {
+    start: usize,
+    end: usize,
+    body: &'a str,
+}
+
+fn line_spans(text: &str) -> Vec<LineSpan<'_>> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < text.len() {
+        let rest = &text[start..];
+        let (body_len, end) = match rest.find('\n') {
+            Some(at) => (at, start + at + 1),
+            None => (rest.len(), text.len()),
+        };
+        let body = &text[start..start + body_len];
+        let body = body.strip_suffix('\r').unwrap_or(body);
+        lines.push(LineSpan { start, end, body });
+        if end == start {
+            break;
+        }
+        start = end;
+    }
+    lines
+}
+
+fn is_conflict_start(line: &str) -> bool {
+    line.starts_with("<<<<<<<")
+}
+
+fn is_conflict_base(line: &str) -> bool {
+    line.starts_with("|||||||")
+}
+
+fn is_conflict_mid(line: &str) -> bool {
+    line.starts_with("=======")
+}
+
+fn is_conflict_end(line: &str) -> bool {
+    line.starts_with(">>>>>>>")
+}
+
+fn finish_replaced_block(body: &str, block_ended_with_newline: bool) -> String {
+    if block_ended_with_newline && !body.is_empty() && !body.ends_with('\n') {
+        format!("{body}\n")
+    } else {
+        body.to_string()
     }
 }
 

@@ -597,7 +597,11 @@ pub const CONFLICT_LOCAL_TITLE: &str = "Local Commit Data";
 pub const CONFLICT_PULL_TITLE: &str = "Pull Commit Data";
 pub const CONFLICT_USE_LOCAL: &str = "Use local";
 pub const CONFLICT_USE_PULL: &str = "Use pull";
-/// Stage the worktree bytes, including a hand edit made on Files.
+/// Write the local lines and then the pull lines into the current conflict.
+pub const CONFLICT_USE_BOTH: &str = "Use both";
+/// Bottom preview title while a merge conflict is open.
+pub const CONFLICT_RESULT_TITLE: &str = "Result";
+/// Stage the Result pane. It stays off while a conflict marker remains.
 pub const CONFLICT_STAGE_WORKTREE: &str = "Stage resolution";
 pub const GITHUB_CATALOG_PULL_DIRTY_HEADING: &str = "Cannot pull";
 /// Cannot pull continue. Stages the listed files and focuses the commit subject.

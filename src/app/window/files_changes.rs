@@ -918,6 +918,10 @@ pub(crate) fn current_tree_is_dir(reload: &HistoryReload, rel: &Path) -> bool {
 pub(crate) fn build_conflicts_state() -> ConflictsPane {
     ConflictsPane {
         current: Rc::new(RefCell::new(None)),
+        region: Rc::new(Cell::new(0)),
+        binary: Rc::new(Cell::new(false)),
+        local: Rc::new(RefCell::new(String::new())),
+        pull: Rc::new(RefCell::new(String::new())),
     }
 }
 
@@ -4317,9 +4321,161 @@ pub(crate) fn show_open_conflict(reload: &HistoryReload) {
 
 pub(crate) fn clear_conflict_preview(reload: &HistoryReload) {
     reload.conflicts.current.replace(None);
+    reload.conflicts.region.set(0);
+    reload.conflicts.binary.set(false);
     if reload.preview.conflict_compare.get() {
         reload.preview.reset_diff_titles();
     }
+}
+
+/// Paint the Result header from the text in that pane.
+pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) {
+    if !reload.preview.conflict_compare.get() {
+        return;
+    }
+    let binary = reload.conflicts.binary.get();
+    let text = reload.preview.conflict_result_text();
+    let regions = git::conflict_regions(&text);
+    let count = regions.len();
+    let mut index = reload.conflicts.region.get();
+    if count == 0 {
+        index = 0;
+    } else if index >= count {
+        index = count - 1;
+    }
+    reload.conflicts.region.set(index);
+    reload
+        .preview
+        .conflict_region_label
+        .set_label(&git::conflict_region_label(index, count));
+    reload.preview.conflict_region_label.set_visible(!binary);
+    let stepped = !binary && count > 1;
+    reload.preview.conflict_prev.set_visible(stepped);
+    reload.preview.conflict_next.set_visible(stepped);
+    reload.preview.conflict_prev.set_sensitive(index > 0);
+    reload
+        .preview
+        .conflict_next
+        .set_sensitive(count > 0 && index + 1 < count);
+    reload.preview.use_both.set_visible(!binary);
+    reload.preview.result_view.set_editable(!binary);
+    reload.preview.result_view.set_cursor_visible(!binary);
+    let ready = binary || !git::conflict_markers_remain(&text);
+    reload.preview.stage_resolution.set_sensitive(ready);
+    if scroll {
+        if let Some(region) = regions.get(index) {
+            reload.preview.scroll_conflict_result(region.start);
+        }
+    }
+}
+
+pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
+    let text = reload.preview.conflict_result_text();
+    let count = git::conflict_regions(&text).len() as i32;
+    if count == 0 {
+        return;
+    }
+    let next = (reload.conflicts.region.get() as i32 + delta).clamp(0, count - 1);
+    reload.conflicts.region.set(next as usize);
+    sync_conflict_result_chrome(reload, true);
+}
+
+/// Rewrite the current marker block in Result. A binary file confirms a whole-file write.
+pub(crate) fn apply_conflict_region_choice(
+    reload: &HistoryReload,
+    choice: git::ConflictRegionChoice,
+    parent: &impl IsA<gtk::Widget>,
+) {
+    if reload.conflicts.binary.get() {
+        let pick = match choice {
+            git::ConflictRegionChoice::Local => git::ConflictPick::Local,
+            git::ConflictRegionChoice::Pull => git::ConflictPick::Pull,
+            git::ConflictRegionChoice::Both => return,
+        };
+        confirm_conflict_pick(reload, pick, parent);
+        return;
+    }
+    let text = reload.preview.conflict_result_text();
+    let next = if git::conflict_regions(&text).is_empty() {
+        git::combine_conflict_sides(
+            &reload.conflicts.local.borrow(),
+            &reload.conflicts.pull.borrow(),
+            choice,
+        )
+    } else {
+        let Some(next) = git::apply_conflict_region(&text, reload.conflicts.region.get(), choice)
+        else {
+            return;
+        };
+        next
+    };
+    reload.preview.set_conflict_result_text(&next);
+    sync_conflict_result_chrome(reload, true);
+}
+
+pub(crate) fn confirm_stage_conflict_result(
+    reload: &HistoryReload,
+    parent: &impl IsA<gtk::Widget>,
+) {
+    if reload.conflicts.binary.get() {
+        confirm_conflict_pick(reload, git::ConflictPick::Worktree, parent);
+        return;
+    }
+    let Some(repo) = reload.opened_repo.borrow().clone() else {
+        return;
+    };
+    let Some(rel) = reload.conflicts.current.borrow().clone() else {
+        return;
+    };
+    let text = reload.preview.conflict_result_text();
+    if git::conflict_markers_remain(&text) {
+        return;
+    }
+    let dialog = adw::AlertDialog::builder()
+        .heading("Write this resolution?")
+        .body(format!(
+            "Replace {rel} with the Result pane and stage it. This cannot be undone from Git Manager."
+        ))
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("write", "Write and stage");
+    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(
+        None,
+        clone!(
+            #[strong]
+            reload,
+            move |_, response| {
+                if response != "write" {
+                    return;
+                }
+                match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
+                    Ok(()) => {
+                        refresh_changes(&reload);
+                        let remaining = git::load_conflicts(&repo)
+                            .map(|files| files.len())
+                            .unwrap_or(1);
+                        let toast = if remaining == 0 {
+                            if git::merge_in_progress(&repo).unwrap_or(false) {
+                                "Conflicts resolved. Commit the merge."
+                            } else {
+                                "Conflicts resolved."
+                            }
+                        } else {
+                            "Wrote and staged the resolution."
+                        };
+                        reload.overlay.add_toast(adw::Toast::new(toast));
+                    }
+                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+                        "Could not write resolution: {err}"
+                    ))),
+                }
+            }
+        ),
+    );
+    dialog.present(Some(parent));
 }
 
 pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
@@ -4330,10 +4486,21 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
     match git::load_conflict_sides(&repo, Path::new(rel)) {
         Ok(sides) => {
             reload.conflicts.current.replace(Some(rel.to_string()));
+            reload.conflicts.region.set(0);
+            reload.conflicts.binary.set(sides.binary);
+            *reload.conflicts.local.borrow_mut() = sides.ours.clone().unwrap_or_default();
+            *reload.conflicts.pull.borrow_mut() = sides.theirs.clone().unwrap_or_default();
             reload.changes.current.replace(None);
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
             reload.preview.set_conflict_compare_chrome();
+            let initial = if sides.binary {
+                "This file is binary and is not shown as text.".to_string()
+            } else {
+                sides.result.clone().unwrap_or_default()
+            };
+            reload.preview.set_conflict_result_text(&initial);
+            apply_guessed_language(&reload.preview.result_buf, &reload.preview.result_buf, rel);
             let preview = if sides.binary {
                 let note = Some(
                     "This side is binary and is not shown as text. Use local, Use pull, or Stage resolution."
@@ -4354,6 +4521,7 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
                 }
             };
             reload.preview.show_sides(&preview);
+            sync_conflict_result_chrome(reload, true);
         }
         Err(err) => reload
             .overlay

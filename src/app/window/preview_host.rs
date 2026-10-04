@@ -13,7 +13,7 @@ use gtk::prelude::{
     AdjustmentExt, BoxExt, ButtonExt, Cast, ObjectExt, PopoverExt, SettingsExt, TextBufferExt,
     TextTagExt, TextViewExt, ToggleButtonExt, WidgetExt,
 };
-use sourceview5::prelude::BufferExt;
+use sourceview5::prelude::{BufferExt, ViewExt};
 
 use super::*;
 use crate::editor;
@@ -424,15 +424,37 @@ impl PreviewPane {
         self.open_button.set_visible(true);
         self.set_stash_only_unstash_visible(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
-        self.conflict_bar.set_visible(true);
+        self.result_pane.set_visible(true);
+        self.result_pane.set_height_request(220);
     }
 
     pub(crate) fn clear_conflict_compare_chrome(&self) {
-        if !self.conflict_compare.get() && !self.conflict_bar.is_visible() {
+        if !self.conflict_compare.get() && !self.result_pane.is_visible() {
             return;
         }
         self.conflict_compare.set(false);
-        self.conflict_bar.set_visible(false);
+        self.result_pane.set_visible(false);
+        self.result_pane.set_height_request(-1);
+    }
+
+    pub(crate) fn conflict_result_text(&self) -> String {
+        let buffer = &self.result_buf;
+        buffer
+            .text(&buffer.start_iter(), &buffer.end_iter(), true)
+            .to_string()
+    }
+
+    pub(crate) fn set_conflict_result_text(&self, text: &str) {
+        self.result_buf.set_text(text);
+    }
+
+    pub(crate) fn scroll_conflict_result(&self, byte: usize) {
+        let text = self.conflict_result_text();
+        let byte = floor_char_boundary(&text, byte);
+        let chars = text[..byte].chars().count() as i32;
+        let iter = self.result_buf.iter_at_offset(chars);
+        self.result_view
+            .scroll_to_iter(&mut iter.clone(), 0.05, true, 0.0, 0.2);
     }
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
@@ -994,27 +1016,27 @@ pub(crate) fn build_preview_pane(
     preview_page.set_layout_manager(Some(preview_layout));
     preview_page.append(&before_col);
     preview_page.append(&after_col);
-    let preview_overlay = gtk::Overlay::new();
-    preview_overlay.set_hexpand(true);
-    preview_overlay.set_vexpand(true);
-    preview_overlay.set_child(Some(&preview_page));
-    preview_overlay.add_overlay(&hunk.bar);
-    let use_local = gtk::Button::builder()
-        .label(crate::github::CONFLICT_USE_LOCAL)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
+    let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
+    theme::bind_sourceview_scheme(&result_buf);
+    let result_view = sourceview5::View::with_buffer(&result_buf);
+    result_view.set_editable(true);
+    result_view.set_cursor_visible(true);
+    result_view.set_monospace(true);
+    result_view.set_show_line_numbers(false);
+    result_view.set_wrap_mode(gtk::WrapMode::WordChar);
+    result_view.set_hexpand(true);
+    result_view.set_vexpand(true);
+    result_view.add_css_class("repo-editor");
+    crate::line_gutter::install(&result_view);
+    let result_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vexpand(true)
+        .hexpand(true)
+        .child(&result_view)
         .build();
-    use_local.update_property(&[gtk::accessible::Property::Label(
-        crate::github::CONFLICT_USE_LOCAL.into(),
-    )]);
-    let use_pull = gtk::Button::builder()
-        .label(crate::github::CONFLICT_USE_PULL)
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
-        .build();
-    use_pull.update_property(&[gtk::accessible::Property::Label(
-        crate::github::CONFLICT_USE_PULL.into(),
-    )]);
+    let use_local = conflict_text_button(crate::github::CONFLICT_USE_LOCAL);
+    let use_pull = conflict_text_button(crate::github::CONFLICT_USE_PULL);
+    let use_both = conflict_text_button(crate::github::CONFLICT_USE_BOTH);
     let stage_resolution = gtk::Button::builder()
         .label(crate::github::CONFLICT_STAGE_WORKTREE)
         .valign(gtk::Align::Center)
@@ -1023,18 +1045,41 @@ pub(crate) fn build_preview_pane(
     stage_resolution.update_property(&[gtk::accessible::Property::Label(
         crate::github::CONFLICT_STAGE_WORKTREE.into(),
     )]);
-    let conflict_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    conflict_bar.add_css_class("card");
-    conflict_bar.add_css_class("conflict-resolve");
-    conflict_bar.set_halign(gtk::Align::End);
-    conflict_bar.set_valign(gtk::Align::End);
-    conflict_bar.set_margin_end(12);
-    conflict_bar.set_margin_bottom(12);
-    conflict_bar.set_visible(false);
-    conflict_bar.append(&use_local);
-    conflict_bar.append(&use_pull);
-    conflict_bar.append(&stage_resolution);
-    preview_overlay.add_overlay(&conflict_bar);
+    let conflict_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    conflict_actions.set_valign(gtk::Align::Center);
+    conflict_actions.append(&use_local);
+    conflict_actions.append(&use_pull);
+    conflict_actions.append(&use_both);
+    conflict_actions.append(&stage_resolution);
+    let conflict_prev = conflict_icon_button("go-previous-symbolic", "Previous conflict");
+    let conflict_next = conflict_icon_button("go-next-symbolic", "Next conflict");
+    let conflict_region_label = gtk::Label::builder()
+        .label(git::conflict_region_label(0, 0))
+        .css_classes(["caption", "dim-label"])
+        .build();
+    let conflict_nav = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    conflict_nav.set_valign(gtk::Align::Center);
+    conflict_nav.append(&conflict_prev);
+    conflict_nav.append(&conflict_region_label);
+    conflict_nav.append(&conflict_next);
+    let (result_pane, _, _) = labeled_pane(
+        crate::github::CONFLICT_RESULT_TITLE,
+        &result_scroll,
+        Some(conflict_nav.upcast_ref()),
+        Some(conflict_actions.upcast_ref()),
+    );
+    result_pane.set_vexpand(false);
+    result_pane.set_visible(false);
+    let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    preview_column.set_hexpand(true);
+    preview_column.set_vexpand(true);
+    preview_column.append(&preview_page);
+    preview_column.append(&result_pane);
+    let preview_overlay = gtk::Overlay::new();
+    preview_overlay.set_hexpand(true);
+    preview_overlay.set_vexpand(true);
+    preview_overlay.set_child(Some(&preview_column));
+    preview_overlay.add_overlay(&hunk.bar);
     let preview_slide = PreviewSlideLayout::new();
     let preview_clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     preview_clip.set_overflow(gtk::Overflow::Hidden);
@@ -1087,10 +1132,16 @@ pub(crate) fn build_preview_pane(
         unstash_only,
         stash_compare: Rc::new(Cell::new(false)),
         conflict_compare: Rc::new(Cell::new(false)),
-        conflict_bar,
         use_local,
         use_pull,
+        use_both,
         stage_resolution,
+        conflict_prev,
+        conflict_next,
+        conflict_region_label,
+        result_buf,
+        result_view,
+        result_pane,
         version_bar,
         version_prev,
         version_next,
@@ -1192,6 +1243,38 @@ pub(crate) fn build_preview_pane(
         }
     ));
     pane
+}
+
+fn conflict_text_button(label: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(label)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label.into())]);
+    button
+}
+
+fn conflict_icon_button(icon: &str, tip: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name(icon)
+        .valign(gtk::Align::Center)
+        .has_frame(false)
+        .tooltip_text(tip)
+        .css_classes(["flat", "circular"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(tip.into())]);
+    button
+}
+
+fn floor_char_boundary(text: &str, mut byte: usize) -> usize {
+    if byte > text.len() {
+        byte = text.len();
+    }
+    while byte > 0 && !text.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    byte
 }
 
 pub(crate) fn labeled_pane(

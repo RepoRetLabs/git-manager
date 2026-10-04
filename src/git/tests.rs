@@ -2247,6 +2247,64 @@ fn index_blob(repo: &git2::Repository, path: &str) -> Vec<u8> {
 }
 
 #[test]
+fn two_marker_blocks_combine_one_at_a_time() {
+    let text = "\
+keep
+<<<<<<< HEAD
+local-a
+=======
+pull-a
+>>>>>>> topic
+mid
+<<<<<<< HEAD
+local-b
+=======
+pull-b
+>>>>>>> topic
+tail
+";
+    let regions = conflict_regions(text);
+    assert_eq!(regions.len(), 2);
+    assert_eq!(regions[0].local, "local-a\n");
+    assert_eq!(regions[0].pull, "pull-a\n");
+    assert_eq!(regions[1].local, "local-b\n");
+    assert_eq!(regions[1].pull, "pull-b\n");
+    assert_eq!(conflict_region_label(0, 2), "Conflict 1 of 2");
+    assert_eq!(conflict_region_label(0, 0), "Whole file");
+    let once = apply_conflict_region(text, 0, ConflictRegionChoice::Local).expect("first");
+    assert!(once.contains("local-a\n"));
+    assert!(!once.contains("pull-a\n"));
+    assert_eq!(conflict_regions(&once).len(), 1);
+    assert!(conflict_markers_remain(&once));
+    let both = apply_conflict_region(text, 0, ConflictRegionChoice::Both).expect("both");
+    assert!(both.contains("local-a\npull-a\n"));
+    assert!(both.contains("<<<<<<< HEAD\nlocal-b\n"));
+    let done = apply_conflict_region(&once, 0, ConflictRegionChoice::Pull).expect("second");
+    assert!(!conflict_markers_remain(&done));
+    assert!(done.contains("local-a\n"));
+    assert!(done.contains("pull-b\n"));
+    assert!(done.starts_with("keep\n"));
+    assert!(done.ends_with("tail\n"));
+    let diff3 = "\
+<<<<<<< HEAD
+L
+||||||| base
+B
+=======
+P
+>>>>>>> topic
+";
+    let parsed = conflict_regions(diff3);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].local, "L\n");
+    assert_eq!(parsed[0].pull, "P\n");
+    assert_eq!(
+        combine_conflict_sides("L\n", "P\n", ConflictRegionChoice::Both),
+        "L\nP\n"
+    );
+}
+
+#[test]
 fn conflict_pick_stages_the_chosen_copy() {
     let local = tempfile::tempdir().expect("temp dir");
     drop(two_file_merge_conflict(local.path()));

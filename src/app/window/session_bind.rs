@@ -586,17 +586,47 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.preview.use_local.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Local, button)
+        move |button| {
+            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::Local, button);
+        }
     ));
     reload.preview.use_pull.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Pull, button)
+        move |button| {
+            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::Pull, button);
+        }
+    ));
+    reload.preview.use_both.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::Both, button);
+        }
     ));
     reload.preview.stage_resolution.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| confirm_conflict_pick(&reload, git::ConflictPick::Worktree, button)
+        move |button| confirm_stage_conflict_result(&reload, button)
+    ));
+    reload.preview.conflict_prev.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| step_conflict_region(&reload, -1)
+    ));
+    reload.preview.conflict_next.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |_| step_conflict_region(&reload, 1)
+    ));
+    reload.preview.result_buf.connect_changed(clone!(
+        #[strong]
+        reload,
+        move |_| {
+            if reload.preview.conflict_compare.get() {
+                sync_conflict_result_chrome(&reload, false);
+            }
+        }
     ));
     reload.fetch.connect_activate(clone!(
         #[strong]

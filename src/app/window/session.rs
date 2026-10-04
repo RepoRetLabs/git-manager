@@ -51,10 +51,16 @@ pub(crate) struct PreviewPane {
     pub(crate) stash_compare: Rc<Cell<bool>>,
     /// GitHub-tab merge compare is using the Before/After preview.
     pub(crate) conflict_compare: Rc<Cell<bool>>,
-    pub(crate) conflict_bar: gtk::Box,
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
+    pub(crate) use_both: gtk::Button,
     pub(crate) stage_resolution: gtk::Button,
+    pub(crate) conflict_prev: gtk::Button,
+    pub(crate) conflict_next: gtk::Button,
+    pub(crate) conflict_region_label: gtk::Label,
+    pub(crate) result_buf: sourceview5::Buffer,
+    pub(crate) result_view: sourceview5::View,
+    pub(crate) result_pane: gtk::Box,
     pub(crate) version_bar: gtk::Box,
     pub(crate) version_prev: gtk::Button,
     pub(crate) version_next: gtk::Button,
@@ -467,10 +473,15 @@ pub(crate) struct GitHubHomePane {
     pub(crate) issues_list: gtk::ListBox,
 }
 
-/// Selected GitHub-tab conflict path. The preview holds the compare.
+/// Selected GitHub-tab conflict path. The preview holds the compare and Result.
 #[derive(Clone)]
 pub(crate) struct ConflictsPane {
     pub(crate) current: Rc<RefCell<Option<String>>>,
+    /// Marker block the next Use local / Use pull / Use both rewrites.
+    pub(crate) region: Rc<Cell<usize>>,
+    pub(crate) binary: Rc<Cell<bool>>,
+    pub(crate) local: Rc<RefCell<String>>,
+    pub(crate) pull: Rc<RefCell<String>>,
 }
 
 /// Pending Unstash A/B review of diverging paths.

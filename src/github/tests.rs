@@ -1531,6 +1531,8 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(CONFLICT_PULL_TITLE, "Pull Commit Data");
     assert_eq!(CONFLICT_USE_LOCAL, "Use local");
     assert_eq!(CONFLICT_USE_PULL, "Use pull");
+    assert_eq!(CONFLICT_USE_BOTH, "Use both");
+    assert_eq!(CONFLICT_RESULT_TITLE, "Result");
     assert_eq!(CONFLICT_STAGE_WORKTREE, "Stage resolution");
     assert_eq!(GITHUB_CATALOG_PULL_RESOLVE, "Resolve conflicts");
     assert_eq!(
