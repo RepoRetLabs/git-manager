@@ -2864,6 +2864,109 @@ fn pull_after_discarded_merge_clears_and_merges_again() {
 }
 
 #[test]
+fn continue_pull_keeps_non_merged_files_out_of_conflicts() {
+    let (origin, _parent, dest) = clone_fixture();
+    let dest_repo = open_repository(&dest).expect("dest");
+    set_identity(&dest_repo);
+    let local_parent = dest_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &dest_repo,
+        &[("note.txt", "local-note\n")],
+        "local note",
+        Some(local_parent),
+        Some("HEAD"),
+        1_800_001_100,
+    );
+    drop(dest_repo);
+    let origin_repo = open_repository(origin.path()).expect("origin");
+    set_identity(&origin_repo);
+    let origin_parent = origin_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &origin_repo,
+        &[("note.txt", "origin-note\n"), ("extra.txt", "extra\n")],
+        "origin note and extra",
+        Some(origin_parent),
+        Some("HEAD"),
+        1_800_001_160,
+    );
+    drop(origin_repo);
+    fetch_remote(&dest, "origin", None).expect("fetch");
+    assert_eq!(
+        pull_upstream(&dest).expect("conflicts"),
+        PullResult::Conflicts
+    );
+    let names: Vec<String> = load_conflicts(&dest)
+        .expect("conflicts")
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(names, ["note.txt"]);
+    write_resolution(&dest, Path::new("note.txt"), b"resolved-note\n").expect("resolve");
+    commit_index(&dest, "Merge origin").expect("merge commit");
+    assert!(!merge_in_progress(&dest).expect("committed"));
+    assert_eq!(
+        std::fs::read_to_string(dest.join("extra.txt")).expect("extra"),
+        "extra\n"
+    );
+    assert_eq!(
+        continue_pull(&dest).expect("already merged"),
+        ContinuePull::Current
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("note.txt")).expect("note"),
+        "resolved-note\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dest.join("extra.txt")).expect("extra stays"),
+        "extra\n"
+    );
+    assert!(load_conflicts(&dest).expect("none").is_empty());
+
+    let origin_repo = open_repository(origin.path()).expect("origin");
+    let next_parent = origin_repo
+        .head()
+        .expect("head")
+        .peel_to_commit()
+        .expect("commit")
+        .id();
+    commit_paths(
+        &origin_repo,
+        &[("note.txt", "origin-note-2\n"), ("extra.txt", "extra-2\n")],
+        "second origin",
+        Some(next_parent),
+        Some("HEAD"),
+        1_800_001_220,
+    );
+    drop(origin_repo);
+    fetch_remote(&dest, "origin", None).expect("fetch second");
+    assert_eq!(
+        continue_pull(&dest).expect("continue"),
+        ContinuePull::Conflicts
+    );
+    let names: Vec<String> = load_conflicts(&dest)
+        .expect("conflicts")
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(names, ["note.txt"]);
+    assert_eq!(
+        std::fs::read_to_string(dest.join("extra.txt")).expect("extra updated"),
+        "extra-2\n"
+    );
+    assert!(merge_in_progress(&dest).expect("still merging"));
+}
+
+#[test]
 fn catalog_update_need_fetch_pull_current() {
     let a = git2::Oid::from_bytes(&[1; 20]).expect("a");
     let b = git2::Oid::from_bytes(&[2; 20]).expect("b");

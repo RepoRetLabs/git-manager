@@ -624,6 +624,21 @@ pub enum PullResult {
     Conflicts,
 }
 
+/// Pull that continues after the user committed a conflict resolution.
+///
+/// [`ContinuePull::Current`] changes no files. A pulled fast-forward or clean
+/// merge does. Conflicts are only paths that still overlap; paths the merge
+/// could combine stay out of the conflict list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContinuePull {
+    /// Upstream is already in HEAD. The worktree is left as committed.
+    Current,
+    /// Fast-forward or a clean merge. `Conflicts` is not used here.
+    Pulled(PullResult),
+    /// Overlapping paths still conflict. Other paths are merged, not conflicted.
+    Conflicts,
+}
+
 impl fmt::Debug for PushReadiness {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -901,6 +916,42 @@ pub fn pull_upstream(path: &Path) -> Result<PullResult, git2::Error> {
     )?;
     repo.cleanup_state()?;
     Ok(PullResult::Merged)
+}
+
+/// Continue a pull after the conflict-resolution commit.
+///
+/// Does not fetch. An up-to-date tip does not check files out again. A merge
+/// that still conflicts leaves only those paths conflicted.
+pub fn continue_pull(path: &Path) -> Result<ContinuePull, git2::Error> {
+    let before = head_target(path)?;
+    match pull_upstream(path)? {
+        PullResult::Conflicts => Ok(ContinuePull::Conflicts),
+        result => {
+            let after = head_target(path)?;
+            if after == before {
+                Ok(ContinuePull::Current)
+            } else {
+                Ok(ContinuePull::Pulled(result))
+            }
+        }
+    }
+}
+
+/// Fetch `remote`, then [`continue_pull`]. Does not push.
+pub fn fetch_and_continue_pull(
+    path: &Path,
+    remote: &str,
+    https_auth: Option<&HttpsPlaintextAuth>,
+) -> Result<ContinuePull, git2::Error> {
+    fetch_remote(path, remote, https_auth)?;
+    continue_pull(path)
+}
+
+fn head_target(path: &Path) -> Result<git2::Oid, git2::Error> {
+    open_repository(path)?
+        .head()?
+        .target()
+        .ok_or_else(|| git2::Error::from_str("unborn HEAD"))
 }
 
 /// Fetch `remote` then merge the tracking tip into HEAD. No rebase. Does not push.

@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- After a pull's conflicts are resolved and committed, Pull runs again without another click. Files that merge cleanly are not opened as conflicts. When nothing more is upstream, the button leaves Pull.
 - **Pull** on **Repository Management** and **GitHub Center**, after the merged file is discarded, clears that open merge and pulls. It does not show **Merge in progress**. Conflicted files still use **Resolve conflicts**. Uncommitted files still use **Cannot pull**.
 - The commit comment lists the staged files and appends `merge commit <local> & <pull>` while a **Use both** file is still staged. A remaining conflict no longer clears that note.
 - Stashing a **Use both** file drops only `merge commit <local> & <pull>`. The commit suggestion for the files that are still staged stays. The merge line remains when that file is staged with other files.

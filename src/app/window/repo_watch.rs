@@ -615,6 +615,27 @@ pub(crate) fn run_github_sync_pull(
     path: &Path,
     remotes: &[git::RemoteInfo],
 ) {
+    start_github_sync_pull(reload, path, remotes, false);
+}
+
+/// After the conflict-resolution commit, pull whatever is still upstream.
+/// Files the merge can combine are not left conflicted.
+pub(crate) fn resume_pull_after_merge_commit(reload: &HistoryReload, path: &Path) {
+    let clean =
+        git::load_status(path).is_ok_and(|status| status.is_clean() && !status.has_conflicts());
+    if !clean {
+        return;
+    }
+    let remotes = git::list_remotes(path).unwrap_or_default();
+    start_github_sync_pull(reload, path, &remotes, true);
+}
+
+fn start_github_sync_pull(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+    after_merge: bool,
+) {
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
@@ -628,17 +649,23 @@ pub(crate) fn run_github_sync_pull(
             #[strong]
             reload,
             move || {
-                run_github_sync_pull_ready(&reload, &path_buf, &remotes);
+                run_github_sync_pull_ready(&reload, &path_buf, &remotes, after_merge);
             }
         ),
     );
 }
 
-fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[git::RemoteInfo]) {
+fn run_github_sync_pull_ready(
+    reload: &HistoryReload,
+    path: &Path,
+    remotes: &[git::RemoteInfo],
+    after_merge: bool,
+) {
     if !github::github_sync_pull_is_allowed(github::GithubNetworkReason::UserConfirm) {
         return;
     }
-    if git::merge_in_progress(path).unwrap_or(false)
+    if !after_merge
+        && git::merge_in_progress(path).unwrap_or(false)
         && present_github_sync_merge_followup(reload, path)
     {
         return;
@@ -667,7 +694,13 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
     std::thread::spawn(move || {
         let result =
             run_with_github_https_auth(&url, github::GithubNetworkReason::UserConfirm, |auth| {
-                git::fetch_and_pull_upstream(&path, &name, auth).map_err(|err| err.to_string())
+                if after_merge {
+                    git::fetch_and_continue_pull(&path, &name, auth).map_err(|err| err.to_string())
+                } else {
+                    git::fetch_and_pull_upstream(&path, &name, auth)
+                        .map(git::ContinuePull::Pulled)
+                        .map_err(|err| err.to_string())
+                }
             })
             .map_err(|err| github_https_failure_text(&err));
         let _ = tx.send((path, result));
@@ -680,7 +713,7 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
             reload,
             move || match rx.borrow_mut().try_recv() {
                 Ok((path, result)) => {
-                    apply_github_sync_pull(&reload, &path, result);
+                    apply_github_sync_continue(&reload, &path, result);
                     glib::ControlFlow::Break
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
@@ -693,14 +726,19 @@ fn run_github_sync_pull_ready(reload: &HistoryReload, path: &Path, remotes: &[gi
     );
 }
 
-fn apply_github_sync_pull(
+fn apply_github_sync_continue(
     reload: &HistoryReload,
     path: &Path,
-    result: Result<git::PullResult, String>,
+    result: Result<git::ContinuePull, String>,
 ) {
     finish_push_progress(reload);
     match result {
-        Ok(git::PullResult::FastForward | git::PullResult::Merged) => {
+        Ok(git::ContinuePull::Current) => {
+            note_github_sync_settled(reload, path);
+            reload_history_scope(path, reload);
+            sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
+        }
+        Ok(git::ContinuePull::Pulled(git::PullResult::FastForward | git::PullResult::Merged)) => {
             reload
                 .overlay
                 .add_toast(adw::Toast::new(github::GITHUB_CATALOG_PULL_COMPLETE));
@@ -708,7 +746,9 @@ fn apply_github_sync_pull(
             reload_history_scope(path, reload);
             sync_github_publish_bar(reload, reload.changes.last.borrow().as_ref());
         }
-        Ok(git::PullResult::Conflicts) => {
+        Ok(
+            git::ContinuePull::Pulled(git::PullResult::Conflicts) | git::ContinuePull::Conflicts,
+        ) => {
             present_github_sync_conflicts(reload, path);
             reload_history_scope(path, reload);
         }
@@ -1442,6 +1482,9 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
                         refresh_changes(&reload);
                         deselect_change_file_preview(&reload);
                         reload_history_scope(&path, &reload);
+                        if merging {
+                            resume_pull_after_merge_commit(&reload, &path);
+                        }
                     }
                     Err(err) => {
                         let text = err.message().to_string();

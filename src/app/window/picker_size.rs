@@ -2200,8 +2200,8 @@ fn github_sync_account_primary_t11_t14() {
         !WINDOW.contains("activate_github_tab(&reload);\n            refresh_github_sync_check")
     );
     let apply = WATCH
-        .find("fn apply_github_sync_pull")
-        .expect("apply_github_sync_pull");
+        .find("fn apply_github_sync_continue")
+        .expect("apply_github_sync_continue");
     let apply_end = WATCH[apply..]
         .find("\npub(crate) fn present_push_confirm")
         .unwrap_or(WATCH.len() - apply);
@@ -2213,6 +2213,10 @@ fn github_sync_account_primary_t11_t14() {
     assert!(
         apply_body.contains("present_github_sync_merge_followup"),
         "an open merge must not always open Resolve conflicts: {apply_body}"
+    );
+    assert!(
+        WATCH.contains("resume_pull_after_merge_commit"),
+        "committing a resolved merge must pull again"
     );
     assert!(
         !apply_body.contains("push_current_branch"),
