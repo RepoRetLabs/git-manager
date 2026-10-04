@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Stage resolution** stages the Result without a dialog. When **Use both** was used, the commit comment suggestion adds `merge commit <local> & <pull>`.
 - Local Commit Data and Pull Commit Data both use the system highlight color. Result paints the text a choice added in green.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.

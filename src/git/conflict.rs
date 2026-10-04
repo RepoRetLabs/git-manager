@@ -282,6 +282,28 @@ pub fn merge_in_progress(path: &Path) -> Result<bool, git2::Error> {
     Ok(merge_head_oid(&open_repository(path)?)?.is_some())
 }
 
+/// Short ids of HEAD and `MERGE_HEAD` while a merge is in progress.
+/// `None` when either parent is missing.
+pub fn merge_parent_ids(path: &Path) -> Result<Option<(String, String)>, git2::Error> {
+    let repo = open_repository(path)?;
+    let Some(pull) = merge_head_oid(&repo)? else {
+        return Ok(None);
+    };
+    let head = match repo.head() {
+        Ok(head) => head.target(),
+        Err(err) if is_unborn_or_missing_head(&err) => None,
+        Err(err) => return Err(err),
+    };
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    Ok(Some((short_oid(head), short_oid(pull))))
+}
+
+fn short_oid(oid: git2::Oid) -> String {
+    oid.to_string().chars().take(7).collect()
+}
+
 pub(crate) fn merge_head_oid(repo: &git2::Repository) -> Result<Option<git2::Oid>, git2::Error> {
     match repo.find_reference("MERGE_HEAD") {
         Ok(reference) => Ok(reference.target()),

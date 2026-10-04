@@ -172,6 +172,36 @@ pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<Stri
     }
 }
 
+/// Comment line that names the two commits combined with **Use both**.
+#[must_use]
+pub fn merge_commit_detail(local_id: &str, pull_id: &str) -> String {
+    format!("merge commit {local_id} & {pull_id}")
+}
+
+/// Append [`merge_commit_detail`] to the comment. The subject is unchanged
+/// unless it was empty, in which case it becomes `merge` so the comment can show.
+#[must_use]
+pub fn append_merge_commit_detail(
+    draft: CommitDraft,
+    local_id: &str,
+    pull_id: &str,
+) -> CommitDraft {
+    let line = merge_commit_detail(local_id, pull_id);
+    let comment = if draft.comment.trim().is_empty() {
+        line
+    } else if draft.comment.lines().any(|row| row.trim() == line) {
+        draft.comment
+    } else {
+        format!("{}\n{line}", draft.comment.trim_end())
+    };
+    let subject = if draft.subject.trim().is_empty() {
+        "merge".to_string()
+    } else {
+        draft.subject
+    };
+    CommitDraft { subject, comment }
+}
+
 /// Draft a subject and comment from staged rows. Unstaged-only rows are ignored.
 ///
 /// Does not read file bytes, pair an add with a delete, or choose `feat`, `fix`, or `refactor`.

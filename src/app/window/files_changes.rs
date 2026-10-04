@@ -924,6 +924,7 @@ pub(crate) fn build_conflicts_state() -> ConflictsPane {
         pull: Rc::new(RefCell::new(String::new())),
         source: Rc::new(RefCell::new(String::new())),
         choices: Rc::new(RefCell::new(Vec::new())),
+        use_both_merge: Rc::new(Cell::new(false)),
     }
 }
 
@@ -4027,7 +4028,11 @@ pub(crate) fn status_kind_label(kind: git::StatusKind) -> &'static str {
 }
 
 /// Staged paths only. A conflict, a merge, or an empty index has no suggestion.
-fn commit_draft_for(path: Option<&Path>, status: Option<&git::WorktreeStatus>) -> git::CommitDraft {
+fn commit_draft_for(
+    path: Option<&Path>,
+    status: Option<&git::WorktreeStatus>,
+    use_both: bool,
+) -> git::CommitDraft {
     let Some(path) = path else {
         return no_commit_draft();
     };
@@ -4037,10 +4042,18 @@ fn commit_draft_for(path: Option<&Path>, status: Option<&git::WorktreeStatus>) -
     if status.has_conflicts() || status.staged_count() == 0 {
         return no_commit_draft();
     }
-    if git::merge_in_progress(path).unwrap_or(true) {
+    let merging = git::merge_in_progress(path).unwrap_or(true);
+    if merging && !use_both {
         return no_commit_draft();
     }
-    git::commit_draft(&status.entries)
+    let draft = git::commit_draft(&status.entries);
+    if !(merging && use_both) {
+        return draft;
+    }
+    let Ok(Some((local_id, pull_id))) = git::merge_parent_ids(path) else {
+        return draft;
+    };
+    git::append_merge_commit_detail(draft, &local_id, &pull_id)
 }
 
 fn no_commit_draft() -> git::CommitDraft {
@@ -4056,7 +4069,13 @@ fn paint_commit_placeholders(
     path: Option<&Path>,
     status: Option<&git::WorktreeStatus>,
 ) {
-    let draft = commit_draft_for(path, status);
+    let merging = path
+        .and_then(|path| git::merge_in_progress(path).ok())
+        .unwrap_or(false);
+    if !merging {
+        reload.conflicts.use_both_merge.set(false);
+    }
+    let draft = commit_draft_for(path, status, reload.conflicts.use_both_merge.get());
     let subject = if draft.is_empty() {
         COMMIT_SUBJECT_FIELD
     } else {
@@ -4220,7 +4239,11 @@ pub(crate) fn commit_action_ready(
 pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus) {
     let typed = composer_buffer_text(&reload.changes.subject);
     let path = reload.opened_repo.borrow().clone();
-    let draft = commit_draft_for(path.as_deref(), Some(status));
+    let draft = commit_draft_for(
+        path.as_deref(),
+        Some(status),
+        reload.conflicts.use_both_merge.get(),
+    );
     let ready = commit_action_ready(
         status.has_conflicts(),
         status.detached,
@@ -4260,7 +4283,11 @@ pub(crate) fn commit_message_text(
 pub(crate) fn commit_message(reload: &HistoryReload) -> String {
     let path = reload.opened_repo.borrow().clone();
     let status = path.as_ref().and_then(|p| git::load_status(p).ok());
-    let draft = commit_draft_for(path.as_deref(), status.as_ref());
+    let draft = commit_draft_for(
+        path.as_deref(),
+        status.as_ref(),
+        reload.conflicts.use_both_merge.get(),
+    );
     commit_message_text(
         &composer_buffer_text(&reload.changes.subject),
         &composer_buffer_text(&reload.changes.body),
@@ -4453,69 +4480,53 @@ pub(crate) fn apply_conflict_region_choice(
     sync_conflict_result_chrome(reload, true);
 }
 
-pub(crate) fn confirm_stage_conflict_result(
-    reload: &HistoryReload,
-    parent: &impl IsA<gtk::Widget>,
-) {
-    if reload.conflicts.binary.get() {
-        confirm_conflict_pick(reload, git::ConflictPick::Worktree, parent);
-        return;
-    }
+/// Stage the Result now. No confirm dialog.
+pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
     let Some(rel) = reload.conflicts.current.borrow().clone() else {
         return;
     };
-    let text = reload.preview.conflict_result_text();
-    if git::conflict_markers_remain(&text) {
-        return;
-    }
-    let dialog = adw::AlertDialog::builder()
-        .heading("Write this resolution?")
-        .body(format!(
-            "Replace {rel} with the Result pane and stage it. This cannot be undone from Git Manager."
-        ))
-        .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("write", "Write and stage");
-    dialog.set_response_appearance("write", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    dialog.connect_response(
-        None,
-        clone!(
-            #[strong]
-            reload,
-            move |_, response| {
-                if response != "write" {
-                    return;
-                }
-                match git::write_resolution(&repo, Path::new(&rel), text.as_bytes()) {
-                    Ok(()) => {
-                        refresh_changes(&reload);
-                        let remaining = git::load_conflicts(&repo)
-                            .map(|files| files.len())
-                            .unwrap_or(1);
-                        let toast = if remaining == 0 {
-                            if git::merge_in_progress(&repo).unwrap_or(false) {
-                                "Conflicts resolved. Commit the merge."
-                            } else {
-                                "Conflicts resolved."
-                            }
-                        } else {
-                            "Wrote and staged the resolution."
-                        };
-                        reload.overlay.add_toast(adw::Toast::new(toast));
-                    }
-                    Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
-                        "Could not write resolution: {err}"
-                    ))),
-                }
+    let used_both = reload
+        .conflicts
+        .choices
+        .borrow()
+        .iter()
+        .any(|choice| matches!(choice, Some(git::ConflictRegionChoice::Both)));
+    let wrote = if reload.conflicts.binary.get() {
+        git::write_conflict_pick(&repo, Path::new(&rel), git::ConflictPick::Worktree)
+    } else {
+        let text = reload.preview.conflict_result_text();
+        if git::conflict_markers_remain(&text) {
+            return;
+        }
+        git::write_resolution(&repo, Path::new(&rel), text.as_bytes())
+    };
+    match wrote {
+        Ok(()) => {
+            if used_both {
+                reload.conflicts.use_both_merge.set(true);
             }
-        ),
-    );
-    dialog.present(Some(parent));
+            refresh_changes(reload);
+            let remaining = git::load_conflicts(&repo)
+                .map(|files| files.len())
+                .unwrap_or(1);
+            let toast = if remaining == 0 {
+                if git::merge_in_progress(&repo).unwrap_or(false) {
+                    "Conflicts resolved. Commit the merge."
+                } else {
+                    "Conflicts resolved."
+                }
+            } else {
+                "Wrote and staged the resolution."
+            };
+            reload.overlay.add_toast(adw::Toast::new(toast));
+        }
+        Err(err) => reload.overlay.add_toast(adw::Toast::new(&format!(
+            "Could not write resolution: {err}"
+        ))),
+    }
 }
 
 pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {

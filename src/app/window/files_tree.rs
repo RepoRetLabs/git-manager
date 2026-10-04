@@ -73,6 +73,7 @@ pub(crate) fn reset_repo_view(reload: &HistoryReload) {
     reload.changes.stash_review.replace(None);
     reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
+    reload.conflicts.use_both_merge.set(false);
     if github_account_view_open(reload) {
         set_github_account_open(reload, false);
     }
@@ -172,6 +173,7 @@ pub(crate) fn unload_repository(reload: &HistoryReload) {
     reload.changes.stash_review.replace(None);
     reload.changes.stash_review_continue.set(false);
     reload.preview.clear_stash_compare_chrome();
+    reload.conflicts.use_both_merge.set(false);
     reload.preview.show_none();
     reload
         .editor

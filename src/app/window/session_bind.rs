@@ -607,7 +607,7 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.preview.stage_resolution.connect_clicked(clone!(
         #[strong]
         reload,
-        move |button| confirm_stage_conflict_result(&reload, button)
+        move |_button| stage_conflict_result(&reload)
     ));
     reload.preview.conflict_prev.connect_clicked(clone!(
         #[strong]

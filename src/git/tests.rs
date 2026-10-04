@@ -1863,6 +1863,39 @@ fn commit_draft_comment_cap_includes_and_n_more() {
 }
 
 #[test]
+fn merge_commit_detail_names_both_ids_once() {
+    assert_eq!(
+        merge_commit_detail("aaaaaaa", "bbbbbbb"),
+        "merge commit aaaaaaa & bbbbbbb"
+    );
+    let draft = append_merge_commit_detail(
+        CommitDraft {
+            subject: "docs: add README".into(),
+            comment: "add README".into(),
+        },
+        "aaaaaaa",
+        "bbbbbbb",
+    );
+    assert_eq!(draft.subject, "docs: add README");
+    assert_eq!(draft.comment, "add README\nmerge commit aaaaaaa & bbbbbbb");
+    let again = append_merge_commit_detail(draft, "aaaaaaa", "bbbbbbb");
+    assert_eq!(again.comment, "add README\nmerge commit aaaaaaa & bbbbbbb");
+}
+
+#[test]
+fn merge_parent_ids_are_head_and_merge_head() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    drop(two_file_merge_conflict(tmp.path()));
+    let ids = merge_parent_ids(tmp.path())
+        .expect("parents")
+        .expect("pair");
+    assert_eq!(ids.0.len(), 7);
+    assert_eq!(ids.1.len(), 7);
+    assert_ne!(ids.0, ids.1);
+    assert!(merge_in_progress(tmp.path()).expect("merge"));
+}
+
+#[test]
 fn commit_draft_conflict_and_empty_have_no_draft() {
     assert!(commit_draft(&[]).is_empty());
     assert!(commit_draft(&[StatusEntry {
