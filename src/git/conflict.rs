@@ -154,6 +154,10 @@ pub struct ConflictHunk {
     pub local_text: String,
     /// Pull file text for this section, with a trailing newline when non-empty.
     pub pull_text: String,
+    /// This side's own added text. Italic only these spans when that side is excluded.
+    pub local_omit: Vec<(usize, usize)>,
+    /// This side's own added text. Italic only these spans when that side is excluded.
+    pub pull_omit: Vec<(usize, usize)>,
 }
 
 /// The pane that was not kept. Both and an unset choice discard neither side.
@@ -210,6 +214,8 @@ pub fn conflict_keep_hunks(
             anchor_end,
             local_text: keep_text(&local_record.lines, run_local),
             pull_text: keep_text(&pull_record.lines, run_pull),
+            local_omit: omit_spans(&local_record, run_local),
+            pull_omit: omit_spans(&pull_record, run_pull),
         });
         run_local.clear();
         run_pull.clear();
@@ -345,6 +351,54 @@ fn span_end(indexes: &[usize]) -> usize {
         .max()
         .map(|index| index + 1)
         .unwrap_or(0)
+}
+
+/// Added spans on this side's own changed lines. Removed base lines are not included.
+fn omit_spans(record: &CommitRecord, indexes: &[usize]) -> Vec<(usize, usize)> {
+    let bounds = line_char_bounds(&record.text);
+    let mut ordered = indexes.to_vec();
+    ordered.sort_unstable();
+    ordered.dedup();
+    let mut spans = Vec::new();
+    for index in ordered {
+        if record
+            .lines
+            .get(index)
+            .and_then(|line| line.keep.as_ref())
+            .is_none()
+        {
+            continue;
+        }
+        let Some(&(start, end)) = bounds.get(index) else {
+            continue;
+        };
+        for mark in &record.marks {
+            if mark.kind != AlignKind::Added {
+                continue;
+            }
+            let lo = mark.start.max(start);
+            let hi = mark.end.min(end);
+            if lo < hi {
+                spans.push((lo, hi));
+            }
+        }
+    }
+    spans
+}
+
+fn line_char_bounds(text: &str) -> Vec<(usize, usize)> {
+    let mut bounds = Vec::new();
+    let mut start = 0usize;
+    for (index, ch) in text.chars().enumerate() {
+        if ch == '\n' {
+            bounds.push((start, index));
+            start = index + 1;
+        }
+    }
+    if start < text.chars().count() {
+        bounds.push((start, text.chars().count()));
+    }
+    bounds
 }
 
 fn keep_text(lines: &[RecordLine], indexes: &[usize]) -> String {

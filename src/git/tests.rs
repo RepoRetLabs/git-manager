@@ -1108,6 +1108,40 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
     assert_eq!(hunk_discard(Some(ConflictRegionChoice::Both)), None);
     assert_eq!(hunk_discard(None), None);
     assert_eq!(conflict_hunk_label(0, 2), "Hunk 1 of 2");
+    let local_record = align_commit_record(ancestor, local);
+    let pull_record = align_commit_record(ancestor, pull);
+    let local_italic = span_text(&local_record.text, &hunks[0].local_omit);
+    let pull_italic = span_text(&pull_record.text, &hunks[0].pull_omit);
+    assert!(local_italic.contains("alice"), "{local_italic}");
+    assert!(local_italic.contains("city = paris"), "{local_italic}");
+    assert!(!local_italic.contains("base"), "{local_italic}");
+    assert!(!local_italic.contains("age = 1"), "{local_italic}");
+    assert!(pull_italic.contains("bob"), "{pull_italic}");
+    assert!(!pull_italic.contains("base"), "{pull_italic}");
+    assert!(!pull_italic.contains("age = 1"), "{pull_italic}");
+    let removed = conflict_keep_hunks(
+        Some("keep\nage = 1\ntail\n"),
+        Some("keep\ntail\n"),
+        Some("keep\nage = 1\ntail\n"),
+    );
+    assert_eq!(removed.len(), 1, "{removed:?}");
+    assert!(
+        removed[0].local_omit.is_empty(),
+        "a removed field stays red and is not italic"
+    );
+    assert!(
+        removed[0].pull_omit.is_empty(),
+        "the other commit does not receive that removed field as italic"
+    );
+}
+
+fn span_text(text: &str, spans: &[(usize, usize)]) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    spans
+        .iter()
+        .map(|(start, end)| chars[*start..*end].iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]

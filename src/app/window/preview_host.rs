@@ -473,17 +473,13 @@ impl PreviewPane {
         let current = self.conflict_hunk_index.get();
         for (index, hunk) in hunks.iter().enumerate() {
             if let Some(discarded) = git::hunk_discard(choices.get(index).copied().flatten()) {
-                let (buffer, start, end) = match discarded {
-                    git::ConflictRegionChoice::Local => {
-                        (&self.before_buf, hunk.local_start, hunk.local_end)
-                    }
-                    git::ConflictRegionChoice::Pull => {
-                        (&self.after_buf, hunk.pull_start, hunk.pull_end)
-                    }
+                let (buffer, spans) = match discarded {
+                    git::ConflictRegionChoice::Local => (&self.before_buf, &hunk.local_omit),
+                    git::ConflictRegionChoice::Pull => (&self.after_buf, &hunk.pull_omit),
                     git::ConflictRegionChoice::Both => continue,
                 };
-                for line in start..end {
-                    mark_hunk_current_line(buffer, line as i32, "diff-discarded");
+                for &(start, end) in spans {
+                    apply_char_tag(buffer, start, end, "diff-discarded");
                 }
             }
             if index == current {
@@ -1628,6 +1624,17 @@ pub(crate) fn apply_hunk_current_tags(
     for line in git::hunk_current_paint_lines(span, changed, change_only) {
         mark_hunk_current_line(before, line as i32, tag);
         mark_hunk_current_line(after, line as i32, tag);
+    }
+}
+
+fn apply_char_tag(buffer: &sourceview5::Buffer, start: usize, end: usize, tag: &str) {
+    if start >= end {
+        return;
+    }
+    let start = buffer.iter_at_offset(start as i32);
+    let end = buffer.iter_at_offset(end as i32);
+    if start != end {
+        buffer.apply_tag_by_name(tag, &start, &end);
     }
 }
 
