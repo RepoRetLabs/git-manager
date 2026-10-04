@@ -1,7 +1,7 @@
 ---
 title: "docs/research/"
 description: Index of Git Manager research notes (Windows port friction, and a Rust commit-message draft from staged paths). Open when adding an investigation; not L4 and not the workboard.
-version: "1.0.5"
+version: "1.0.6"
 status: current
 audience:
   - ai-agents
@@ -47,6 +47,7 @@ When adding, moving, or splitting a path here, follow [files.md](../../kit/rules
 
 | Version | Notes |
 |---------|--------|
+| 1.0.6 | commit-message-draft: an edit icon copies a suggestion into that field (2026-10-03) |
 | 1.0.5 | commit-message-draft step 3: a staged rename uses `rename` (2026-10-03) |
 | 1.0.4 | commit-message-draft records the implementation order (2026-10-03) |
 | 1.0.3 | commit-message-draft is the gray placeholder, and an empty field is committed (2026-10-03) |

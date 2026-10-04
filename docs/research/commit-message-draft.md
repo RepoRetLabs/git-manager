@@ -1,7 +1,7 @@
 ---
 title: "Commit subject and comment draft from staged files"
 description: Research map for a Rust-only draft shown as the GitHub composer's gray subject and comment placeholders. An untouched field commits that suggestion. Not a product promise and not an AI feature.
-version: "1.3.0"
+version: "1.3.1"
 status: current
 audience:
   - developers
@@ -107,7 +107,7 @@ The two fields are separate. A typed subject keeps a gray comment, and the commi
 
 The confirm dialog must show that same pair. A dialog that reads only the buffers would ask to commit a blank subject while the gray text is what will be saved.
 
-Typing does not edit the suggestion in place. The first character hides that field's hint. The other field stays gray. Promoting the hint into the buffer on focus would make it look typed, so the draft stays a label until the user types.
+Typing does not edit the suggestion in place. The first character hides that field's hint. The other field stays gray. Promoting the hint into the buffer on focus would make it look typed, so the draft stays a label until the user types or clicks that field's edit icon. The icon copies only that field's suggestion. A field with no suggestion shows an add icon, which places the cursor and does not write the field name.
 
 Undo last commit fills the buffers. The gray labels hide, and the commit uses the restored message.
 
@@ -201,6 +201,7 @@ The gray label and the saved message start in the same commit. [`update_commit_s
 
 | Version | Notes |
 |---------|--------|
+| 1.3.1 | An edit icon copies one field's suggestion into the buffer. An add icon only places the cursor (2026-10-03) |
 | 1.3.0 | Step 3: `INDEX_RENAMED` is `Renamed` and the draft verb is `rename` (2026-10-03) |
 | 1.2.0 | Implementation order: pure draft, then placeholder and commit together (2026-10-03) |
 | 1.1.0 | The draft is the gray placeholder. An untouched field is what the commit saves (2026-10-03) |

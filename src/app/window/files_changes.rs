@@ -500,14 +500,23 @@ pub(crate) fn build_changes_pane(
         .top_margin(4)
         .bottom_margin(2)
         .left_margin(4)
-        .right_margin(4)
+        .right_margin(28)
         .css_classes(["changes-composer-field"])
         .build();
     subject.update_property(&[gtk::accessible::Property::Label(COMMIT_SUBJECT_FIELD)]);
     install_subject_overflow_tag(&subject.buffer());
     let subject_ph = composer_placeholder(COMMIT_SUBJECT_FIELD, false);
     let subject_host = composer_field_overlay(&subject, &subject_ph);
+    let subject_edit = composer_suggest_button();
+    subject_host.add_overlay(&subject_edit);
     bind_composer_placeholder(&subject, &subject_ph);
+    bind_suggestion_button(
+        &subject_edit,
+        &subject,
+        &subject_ph,
+        COMMIT_SUBJECT_FIELD,
+        "subject",
+    );
 
     let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
     sep.add_css_class("changes-composer-sep");
@@ -519,7 +528,7 @@ pub(crate) fn build_changes_pane(
         .top_margin(2)
         .bottom_margin(26)
         .left_margin(4)
-        .right_margin(4)
+        .right_margin(28)
         .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
     body.update_property(&[gtk::accessible::Property::Label(COMMIT_COMMENT_FIELD)]);
@@ -546,10 +555,13 @@ pub(crate) fn build_changes_pane(
         ))
         .build();
     let body_host = gtk::Overlay::new();
+    let body_edit = composer_suggest_button();
     body_host.set_child(Some(&body_scroll));
     body_host.add_overlay(&body_ph);
     body_host.add_overlay(&commit);
+    body_host.add_overlay(&body_edit);
     bind_composer_placeholder(&body, &body_ph);
+    bind_suggestion_button(&body_edit, &body, &body_ph, COMMIT_COMMENT_FIELD, "comment");
     body.buffer().connect_changed(clone!(
         #[strong]
         body,
@@ -768,8 +780,10 @@ pub(crate) fn build_changes_pane(
         composer,
         subject,
         subject_placeholder: subject_ph,
+        subject_suggest: subject_edit,
         body,
         comment_placeholder: body_ph,
+        comment_suggest: body_edit,
         comment_scroll: body_scroll,
         commit,
         last: Rc::new(RefCell::new(None)),
@@ -4153,7 +4167,90 @@ fn paint_commit_placeholders(
     };
     reload.changes.subject_placeholder.set_label(subject);
     reload.changes.comment_placeholder.set_label(comment);
+    apply_suggestion_button(
+        &reload.changes.subject_suggest,
+        &reload.changes.subject,
+        subject,
+        COMMIT_SUBJECT_FIELD,
+        "subject",
+    );
+    apply_suggestion_button(
+        &reload.changes.comment_suggest,
+        &reload.changes.body,
+        comment,
+        COMMIT_COMMENT_FIELD,
+        "comment",
+    );
     sync_comment_scroll_min(reload);
+}
+
+fn composer_suggest_button() -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(composer_suggest_icon(ComposerSuggest::Add))
+        .has_frame(false)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .can_focus(true)
+        .focus_on_click(false)
+        .css_classes(["flat", "changes-composer-suggest"])
+        .build()
+}
+
+fn bind_suggestion_button(
+    button: &gtk::Button,
+    view: &gtk::TextView,
+    placeholder: &gtk::Label,
+    field_name: &'static str,
+    section: &'static str,
+) {
+    let label = placeholder.label();
+    apply_suggestion_button(button, view, label.as_str(), field_name, section);
+    button.connect_clicked(clone!(
+        #[strong]
+        view,
+        #[strong]
+        placeholder,
+        move |_| adopt_composer_field(&view, &placeholder, field_name)
+    ));
+    view.buffer().connect_changed(clone!(
+        #[strong]
+        button,
+        #[strong]
+        view,
+        #[strong]
+        placeholder,
+        move |_| {
+            let label = placeholder.label();
+            apply_suggestion_button(&button, &view, label.as_str(), field_name, section);
+        }
+    ));
+}
+
+fn apply_suggestion_button(
+    button: &gtk::Button,
+    view: &gtk::TextView,
+    label: &str,
+    field_name: &str,
+    section: &str,
+) {
+    let kind = composer_suggest(field_name, label);
+    button.set_visible(composer_placeholder_visible(&composer_buffer_text(view)));
+    button.set_icon_name(composer_suggest_icon(kind));
+    let tip = composer_suggest_tooltip(kind, section);
+    button.set_tooltip_text(Some(&tip));
+    button.update_property(&[gtk::accessible::Property::Label(&tip)]);
+}
+
+/// Copy a real suggestion into the field. A field name only moves the cursor there.
+fn adopt_composer_field(view: &gtk::TextView, placeholder: &gtk::Label, field_name: &str) {
+    let label = placeholder.label();
+    if let Some(text) = composer_suggest_text(field_name, label.as_str()) {
+        let buf = view.buffer();
+        buf.set_text(&text);
+        let end = buf.end_iter();
+        buf.place_cursor(&end);
+    }
+    view.grab_focus();
 }
 
 fn sync_comment_scroll_min(reload: &HistoryReload) {
@@ -4909,6 +5006,7 @@ mod commit_suggestion_tests {
         let paint = source_fn(SRC, "paint_commit_placeholders");
         assert!(paint.contains("set_label"));
         assert!(paint.contains("commit_draft"));
+        assert!(paint.contains("apply_suggestion_button"));
         assert!(!paint.contains("set_text"), "{paint}");
         assert!(!paint.contains("set_composer_message"));
         let refresh = source_fn(SRC, "refresh_changes");
@@ -4923,6 +5021,10 @@ mod commit_suggestion_tests {
         assert!(message.contains("commit_draft_for"));
         assert!(message.contains("commit_message_text"));
         assert!(!message.contains("set_text"));
+        let adopt = source_fn(SRC, "adopt_composer_field");
+        assert!(adopt.contains("composer_suggest_text"));
+        assert!(adopt.contains("set_text"));
+        assert!(adopt.contains("grab_focus"));
         let undo = SRC
             .find("set_composer_message(")
             .expect("undo writes buffers");

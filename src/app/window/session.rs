@@ -574,9 +574,13 @@ pub(crate) struct ChangesPane {
     pub(crate) subject: gtk::TextView,
     /// Gray suggestion over an empty subject. Not buffer text.
     pub(crate) subject_placeholder: gtk::Label,
+    /// Add or edit icon for the subject suggestion.
+    pub(crate) subject_suggest: gtk::Button,
     pub(crate) body: gtk::TextView,
     /// Gray suggestion over an empty comment. Not buffer text.
     pub(crate) comment_placeholder: gtk::Label,
+    /// Add or edit icon for the comment suggestion.
+    pub(crate) comment_suggest: gtk::Button,
     /// Comment scroller. Taller while a gray suggestion is showing.
     pub(crate) comment_scroll: gtk::ScrolledWindow,
     pub(crate) commit: gtk::Button,

@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Commit subject** and **Commit comment** each have a small icon. Edit copies the gray suggestion into that field so it can be changed. Add places the cursor when that field has no suggestion.
 - A staged rename is one **Renamed** row on the GitHub tab. The commit suggestion uses **rename**. An add and a delete of two different files stay add and remove.
 - An empty **Commit subject** or **Commit comment** shows a gray suggestion from the staged files. Leaving a field empty commits that suggestion. Typing replaces only that field. The confirm dialog quotes that message. A conflict, a merge, or nothing staged keeps the field names.
 - **Ctrl+R** and **F5** refresh **Repository Management** and **GitHub Center**. **Pull** from **Repository Management** fetches and merges without opening **GitHub Center**.

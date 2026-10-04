@@ -24,7 +24,7 @@ pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
         .xalign(0.0)
         .margin_start(8)
         .margin_top(4)
-        .margin_end(8)
+        .margin_end(28)
         .margin_bottom(if wrap { 24 } else { 0 })
         .hexpand(true)
         .wrap(wrap)
@@ -38,6 +38,49 @@ pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
 #[must_use]
 pub(crate) fn composer_placeholder_visible(text: &str) -> bool {
     text.trim().is_empty()
+}
+
+/// Add when the field has no generated text. Edit when a suggestion is waiting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ComposerSuggest {
+    Add,
+    Edit,
+}
+
+/// The field name is not a suggestion. Blank labels are not a suggestion.
+#[must_use]
+pub(crate) fn composer_suggest(field_name: &str, label: &str) -> ComposerSuggest {
+    let label = label.trim();
+    if label.is_empty() || label == field_name {
+        ComposerSuggest::Add
+    } else {
+        ComposerSuggest::Edit
+    }
+}
+
+#[must_use]
+pub(crate) fn composer_suggest_icon(kind: ComposerSuggest) -> &'static str {
+    match kind {
+        ComposerSuggest::Add => "list-add-symbolic",
+        ComposerSuggest::Edit => "document-edit-symbolic",
+    }
+}
+
+#[must_use]
+pub(crate) fn composer_suggest_tooltip(kind: ComposerSuggest, section: &str) -> String {
+    match kind {
+        ComposerSuggest::Add => format!("Add a {section}"),
+        ComposerSuggest::Edit => format!("Edit suggested {section}"),
+    }
+}
+
+/// Text to copy into the field. `None` leaves the buffer empty.
+#[must_use]
+pub(crate) fn composer_suggest_text(field_name: &str, label: &str) -> Option<String> {
+    match composer_suggest(field_name, label) {
+        ComposerSuggest::Add => None,
+        ComposerSuggest::Edit => Some(label.trim().to_string()),
+    }
 }
 
 pub(crate) fn composer_field_overlay(
@@ -181,5 +224,53 @@ mod tests {
         assert!(composer_placeholder_visible("\n\t"));
         assert!(!composer_placeholder_visible("docs: add note"));
         assert!(!composer_placeholder_visible("  docs: add note  "));
+    }
+
+    #[test]
+    fn suggest_icon_edits_generated_text_and_adds_when_there_is_none() {
+        use super::{
+            composer_suggest, composer_suggest_icon, composer_suggest_text,
+            composer_suggest_tooltip, ComposerSuggest,
+        };
+        assert_eq!(
+            composer_suggest("Commit subject", "Commit subject"),
+            ComposerSuggest::Add
+        );
+        assert_eq!(
+            composer_suggest("Commit comment", "  "),
+            ComposerSuggest::Add
+        );
+        assert_eq!(
+            composer_suggest("Commit subject", "rename note.txt to moved.txt"),
+            ComposerSuggest::Edit
+        );
+        assert_eq!(
+            composer_suggest_icon(ComposerSuggest::Add),
+            "list-add-symbolic"
+        );
+        assert_eq!(
+            composer_suggest_icon(ComposerSuggest::Edit),
+            "document-edit-symbolic"
+        );
+        assert_eq!(
+            composer_suggest_tooltip(ComposerSuggest::Add, "subject"),
+            "Add a subject"
+        );
+        assert_eq!(
+            composer_suggest_tooltip(ComposerSuggest::Edit, "comment"),
+            "Edit suggested comment"
+        );
+        assert_eq!(
+            composer_suggest_text("Commit subject", "Commit subject"),
+            None
+        );
+        assert_eq!(
+            composer_suggest_text("Commit comment", "Commit comment"),
+            None
+        );
+        assert_eq!(
+            composer_suggest_text("Commit subject", " rename note.txt to moved.txt "),
+            Some("rename note.txt to moved.txt".to_string())
+        );
     }
 }
