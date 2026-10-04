@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.30"
+version: "1.2.31"
 status: current
 audience:
   - developers
@@ -29,7 +29,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone with object/checkout progress |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD commit Unix time; omits `.git-mgr/` |
-| `commit.rs` | Message wrap, split, and confirmed `commit_index`; `commit_draft` suggests a subject and comment from staged paths (`docs` / `test` / `chore` when every path is that class; no `feat` / `fix` / `refactor`) |
+| `commit.rs` | Message wrap, split, and confirmed `commit_index`; `commit_draft` suggests a subject and comment from staged paths (`docs` / `test` / `chore` when every path is that class; no `feat` / `fix` / `refactor`); `commit_field_text` keeps typed text and uses that suggestion when the field is blank |
 | `conflict.rs` | Conflict list, sides, write resolution |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |
 | `file_restore.rs` | Copy blob at commit onto jailed worktree (unstaged); `load_commit_blob_bytes` for History media |

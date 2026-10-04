@@ -1276,6 +1276,19 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
     refresh_conflicts(reload);
 }
 
+/// Quotes the subject and comment that the commit will write.
+#[must_use]
+pub(crate) fn confirm_commit_body(n: usize, branch: &str, subject: &str, comment: &str) -> String {
+    let quoted = if comment.trim().is_empty() {
+        subject.trim().to_string()
+    } else {
+        format!("{}\n\n{}", subject.trim(), comment.trim())
+    };
+    format!(
+        "Create a commit with {n} staged file(s) on {branch}.\n\n{quoted}\n\nThis writes the index and moves the branch. It cannot be undone from Git Manager."
+    )
+}
+
 pub(crate) fn confirm_commit(reload: &HistoryReload) {
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
@@ -1302,7 +1315,8 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
         return;
     }
     let message = commit_message(reload);
-    if message.trim().is_empty() {
+    let (subject, comment) = git::split_commit_message(&message);
+    if subject.is_empty() {
         reload
             .overlay
             .add_toast(adw::Toast::new("Enter a commit subject."));
@@ -1315,9 +1329,7 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
     } else {
         format!("Commit to {branch}?")
     };
-    let body = format!(
-        "Create a commit with {n} staged file(s) on {branch}. This writes the index and moves the branch. It cannot be undone from Git Manager."
-    );
+    let body = confirm_commit_body(n, &branch, &subject, &comment);
     let dialog = adw::AlertDialog::builder()
         .heading(&heading)
         .body(&body)

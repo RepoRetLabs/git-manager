@@ -58,6 +58,17 @@ fn wrap_comment_line(line: &str, width: usize) -> Vec<String> {
     rows
 }
 
+/// Typed text wins. An empty or all-space field uses the suggestion.
+#[must_use]
+pub fn commit_field_text(typed: &str, suggestion: &str) -> String {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        suggestion.trim().to_string()
+    } else {
+        typed.to_string()
+    }
+}
+
 /// Trim subject and comment, wrap the comment, join with a blank line.
 #[must_use]
 pub fn format_commit_message(subject: &str, body: &str) -> String {
@@ -83,15 +94,9 @@ pub fn split_commit_message(message: &str) -> (String, String) {
 
 /// Comment-hint lines that fit the composer box, including `and N more`.
 /// The comment area tops out at 132px; a caption line is about 20px.
-///
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 pub const COMMIT_DRAFT_COMMENT_LINES: usize = 6;
 
 /// How a staged path counts toward a commit subject type.
-///
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitPathClass {
     /// Markdown, `docs/`, `kit/`, or a root guide.
@@ -107,9 +112,6 @@ pub enum CommitPathClass {
 }
 
 /// Subject and comment suggested from staged paths. Empty when there is no draft.
-///
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitDraft {
     /// One line, at most [`COMMIT_SUBJECT_LIMIT`] characters. Never empty when
@@ -121,9 +123,6 @@ pub struct CommitDraft {
 
 impl CommitDraft {
     /// No staged files, or the index has a conflict.
-    ///
-    /// Not called until the composer shows the draft.
-    #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.subject.is_empty()
@@ -131,9 +130,6 @@ impl CommitDraft {
 }
 
 /// Classify one repo-relative path. Test names win over `src/`. `CHANGELOG.md` is docs.
-///
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 #[must_use]
 pub fn commit_path_class(path: &str) -> CommitPathClass {
     let path = normalize_rel(path);
@@ -154,9 +150,6 @@ pub fn commit_path_class(path: &str) -> CommitPathClass {
 }
 
 /// Shared area token, such as `git` or `window`. `None` when the paths do not share one.
-///
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 #[must_use]
 pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let mut shared: Option<String> = None;
@@ -182,8 +175,6 @@ pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<Stri
 /// Draft a subject and comment from staged rows. Unstaged-only rows are ignored.
 ///
 /// Does not read file bytes, detect renames, or choose `feat`, `fix`, or `refactor`.
-/// Not called until the composer shows the draft.
-#[cfg_attr(not(test), allow(dead_code))]
 #[must_use]
 pub fn commit_draft(entries: &[StatusEntry]) -> CommitDraft {
     if entries

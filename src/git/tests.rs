@@ -1601,6 +1601,19 @@ fn split_commit_message_inverts_format() {
     );
 }
 
+#[test]
+fn commit_field_text_uses_suggestion_when_typed_is_blank() {
+    assert_eq!(commit_field_text("", "docs: add note"), "docs: add note");
+    assert_eq!(commit_field_text("   ", "docs: add note"), "docs: add note");
+    assert_eq!(commit_field_text("\n", "update note.md"), "update note.md");
+    assert_eq!(
+        commit_field_text("  my subject  ", "docs: add note"),
+        "my subject"
+    );
+    assert_eq!(commit_field_text("kept", ""), "kept");
+    assert_eq!(commit_field_text("  ", "  "), "");
+}
+
 fn draft_row(path: &str, kind: StatusKind) -> StatusEntry {
     StatusEntry {
         path: path.to_string(),

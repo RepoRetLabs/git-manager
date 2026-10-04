@@ -28,6 +28,9 @@ use crate::workdir;
 
 use super::session::{ChangesPane, ConflictsPane, HistoryReload, StashReview, TreeScrollHold};
 
+const COMMIT_SUBJECT_FIELD: &str = "Commit subject";
+const COMMIT_COMMENT_FIELD: &str = "Commit comment";
+
 fn github_account_button() -> (gtk::Button, gtk::Image) {
     let label = gtk::Label::builder()
         .label(github::AccountChrome::REPOSITORY_MANAGEMENT)
@@ -500,9 +503,9 @@ pub(crate) fn build_changes_pane(
         .right_margin(4)
         .css_classes(["changes-composer-field"])
         .build();
-    subject.update_property(&[gtk::accessible::Property::Label("Commit subject")]);
+    subject.update_property(&[gtk::accessible::Property::Label(COMMIT_SUBJECT_FIELD)]);
     install_subject_overflow_tag(&subject.buffer());
-    let subject_ph = composer_placeholder("Commit subject");
+    let subject_ph = composer_placeholder(COMMIT_SUBJECT_FIELD, false);
     let subject_host = composer_field_overlay(&subject, &subject_ph);
     bind_composer_placeholder(&subject, &subject_ph);
 
@@ -519,8 +522,8 @@ pub(crate) fn build_changes_pane(
         .right_margin(4)
         .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
-    body.update_property(&[gtk::accessible::Property::Label("Commit comment")]);
-    let body_ph = composer_placeholder("Commit comment");
+    body.update_property(&[gtk::accessible::Property::Label(COMMIT_COMMENT_FIELD)]);
+    let body_ph = composer_placeholder(COMMIT_COMMENT_FIELD, true);
     let body_scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
@@ -549,8 +552,19 @@ pub(crate) fn build_changes_pane(
     bind_composer_placeholder(&body, &body_ph);
     body.buffer().connect_changed(clone!(
         #[strong]
+        body,
+        #[strong]
+        body_ph,
+        #[strong]
         body_scroll,
-        move |_| body_scroll.queue_resize()
+        move |_| {
+            let label = body_ph.label();
+            body_scroll.set_min_content_height(comment_scroll_min_px(
+                &composer_buffer_text(&body),
+                label.as_str(),
+            ));
+            body_scroll.queue_resize();
+        }
     ));
 
     wire_composer_focus(&subject, &body);
@@ -753,7 +767,10 @@ pub(crate) fn build_changes_pane(
         undo_bound: Rc::new(Cell::new(false)),
         composer,
         subject,
+        subject_placeholder: subject_ph,
         body,
+        comment_placeholder: body_ph,
+        comment_scroll: body_scroll,
         commit,
         last: Rc::new(RefCell::new(None)),
         current: Rc::new(RefCell::new(None)),
@@ -1119,6 +1136,7 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
         set_github_account_open(reload, false);
         update_stash_files_count(reload, 0);
         sync_changes_pending_dot(reload, false);
+        paint_commit_placeholders(reload, None, None);
         return;
     };
     if let Some(status) = reload.pending_status.borrow_mut().take() {
@@ -1149,11 +1167,14 @@ pub(crate) fn refresh_changes(reload: &HistoryReload) {
             set_github_account_open(reload, false);
             update_stash_files_count(reload, 0);
             sync_changes_pending_dot(reload, false);
+            paint_commit_placeholders(reload, None, None);
         }
     }
 }
 
 pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload) {
+    let opened = reload.opened_repo.borrow().clone();
+    paint_commit_placeholders(reload, opened.as_deref(), Some(status));
     let stash_n = fill_stashes(reload, status);
     bind_stash_save(reload);
     bind_undo_last_commit(reload);
@@ -4086,12 +4107,97 @@ pub(crate) fn status_kind_label(kind: git::StatusKind) -> &'static str {
     }
 }
 
+/// Staged paths only. A conflict, a merge, or an empty index has no suggestion.
+fn commit_draft_for(path: Option<&Path>, status: Option<&git::WorktreeStatus>) -> git::CommitDraft {
+    let Some(path) = path else {
+        return no_commit_draft();
+    };
+    let Some(status) = status else {
+        return no_commit_draft();
+    };
+    if status.has_conflicts() || status.staged_count() == 0 {
+        return no_commit_draft();
+    }
+    if git::merge_in_progress(path).unwrap_or(true) {
+        return no_commit_draft();
+    }
+    git::commit_draft(&status.entries)
+}
+
+fn no_commit_draft() -> git::CommitDraft {
+    git::CommitDraft {
+        subject: String::new(),
+        comment: String::new(),
+    }
+}
+
+/// Field names when there is no suggestion. Does not write the composer buffers.
+fn paint_commit_placeholders(
+    reload: &HistoryReload,
+    path: Option<&Path>,
+    status: Option<&git::WorktreeStatus>,
+) {
+    let draft = commit_draft_for(path, status);
+    let subject = if draft.is_empty() {
+        COMMIT_SUBJECT_FIELD
+    } else {
+        draft.subject.as_str()
+    };
+    let comment = if draft.comment.trim().is_empty() {
+        COMMIT_COMMENT_FIELD
+    } else {
+        draft.comment.as_str()
+    };
+    reload.changes.subject_placeholder.set_label(subject);
+    reload.changes.comment_placeholder.set_label(comment);
+    sync_comment_scroll_min(reload);
+}
+
+fn sync_comment_scroll_min(reload: &HistoryReload) {
+    let typed = composer_buffer_text(&reload.changes.body);
+    let label = reload.changes.comment_placeholder.label();
+    reload
+        .changes
+        .comment_scroll
+        .set_min_content_height(comment_scroll_min_px(&typed, label.as_str()));
+}
+
+/// A real comment suggestion uses the comment box. The field name stays short.
+#[must_use]
+pub(crate) fn comment_scroll_min_px(typed: &str, label: &str) -> i32 {
+    if !composer_placeholder_visible(typed) || label == COMMIT_COMMENT_FIELD {
+        return COMPOSER_BODY_MIN_PX;
+    }
+    let lines = label.lines().filter(|line| !line.is_empty()).count().max(1) as i32;
+    let px = 4 + lines * 20 + 26;
+    px.clamp(COMPOSER_BODY_MIN_PX, COMPOSER_BODY_MAX_PX)
+}
+
+#[must_use]
+pub(crate) fn commit_action_ready(
+    conflicts: bool,
+    detached: bool,
+    staged: usize,
+    typed_subject: &str,
+    draft_subject: &str,
+) -> bool {
+    !conflicts
+        && !detached
+        && staged > 0
+        && !git::commit_field_text(typed_subject, draft_subject).is_empty()
+}
+
 pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::WorktreeStatus) {
-    let subject = composer_buffer_text(&reload.changes.subject);
-    let ready = !status.has_conflicts()
-        && !status.detached
-        && status.staged_count() > 0
-        && !subject.trim().is_empty();
+    let typed = composer_buffer_text(&reload.changes.subject);
+    let path = reload.opened_repo.borrow().clone();
+    let draft = commit_draft_for(path.as_deref(), Some(status));
+    let ready = commit_action_ready(
+        status.has_conflicts(),
+        status.detached,
+        status.staged_count(),
+        &typed,
+        &draft.subject,
+    );
     reload.changes.commit.set_sensitive(ready);
     reload.commit_action.set_enabled(ready);
     let tip = if status.detached {
@@ -4100,7 +4206,7 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
         "Resolve merge conflicts before committing.".to_string()
     } else if status.staged_count() == 0 {
         "Stage files to commit or stash.".to_string()
-    } else if subject.trim().is_empty() {
+    } else if git::commit_field_text(&typed, &draft.subject).is_empty() {
         "Enter a commit subject.".to_string()
     } else {
         chrome::tooltip_with_shortcut("Commit staged files", "<Control>Return")
@@ -4108,10 +4214,27 @@ pub(crate) fn update_commit_sensitive(reload: &HistoryReload, status: &git::Work
     reload.changes.commit.set_tooltip_text(Some(tip.as_str()));
 }
 
-pub(crate) fn commit_message(reload: &HistoryReload) -> String {
+/// Typed text wins per field. An empty field uses a draft recomputed from the index.
+#[must_use]
+pub(crate) fn commit_message_text(
+    typed_subject: &str,
+    typed_comment: &str,
+    draft: &git::CommitDraft,
+) -> String {
     git::format_commit_message(
+        &git::commit_field_text(typed_subject, &draft.subject),
+        &git::commit_field_text(typed_comment, &draft.comment),
+    )
+}
+
+pub(crate) fn commit_message(reload: &HistoryReload) -> String {
+    let path = reload.opened_repo.borrow().clone();
+    let status = path.as_ref().and_then(|p| git::load_status(p).ok());
+    let draft = commit_draft_for(path.as_deref(), status.as_ref());
+    commit_message_text(
         &composer_buffer_text(&reload.changes.subject),
         &composer_buffer_text(&reload.changes.body),
+        &draft,
     )
 }
 
@@ -4655,5 +4778,156 @@ mod github_https_failure_tests {
         ));
         assert_ne!(missed, github::AccountChrome::GITHUB_SESSION_INVALID_TOAST);
         assert!(github::github_git_error_is_bad_credentials(&missed));
+    }
+}
+
+#[cfg(test)]
+mod commit_suggestion_tests {
+    use super::*;
+
+    fn source_fn<'a>(src: &'a str, name: &str) -> &'a str {
+        let marker = format!("fn {name}");
+        let start = src
+            .find(&marker)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        let rest = &src[start..];
+        let end = rest[marker.len()..]
+            .find("\nfn ")
+            .or_else(|| rest[marker.len()..].find("\npub("))
+            .map(|at| at + marker.len())
+            .unwrap_or(rest.len());
+        &rest[..end]
+    }
+
+    #[test]
+    fn commit_message_substitutes_the_draft() {
+        let draft = git::CommitDraft {
+            subject: "docs: add note.md".into(),
+            comment: "add docs/note.md".into(),
+        };
+        let both = commit_message_text("", "  ", &draft);
+        assert!(both.starts_with("docs: add note.md"));
+        assert!(both.contains("add docs/note.md"));
+        let mixed = commit_message_text("my subject", "", &draft);
+        assert!(mixed.starts_with("my subject\n\n"));
+        assert!(mixed.contains("add docs/note.md"));
+        assert!(!mixed.contains("docs: add note.md"));
+        let typed_comment = commit_message_text("", "because", &draft);
+        assert!(typed_comment.starts_with("docs: add note.md\n\n"));
+        assert!(typed_comment.contains("because"));
+        assert!(!typed_comment.contains("add docs/note.md"));
+        let empty = git::CommitDraft {
+            subject: String::new(),
+            comment: String::new(),
+        };
+        assert_eq!(commit_message_text("", "   ", &empty), "");
+        assert!(!commit_message_text("   ", "", &empty).contains("Commit subject"));
+        assert!(!commit_message_text("", "", &draft).contains("Commit comment"));
+    }
+
+    #[test]
+    fn commit_action_ready_allows_empty_buffer_when_draft_subject_is_set() {
+        assert!(commit_action_ready(
+            false,
+            false,
+            1,
+            "",
+            "docs: add note.md"
+        ));
+        assert!(commit_action_ready(
+            false,
+            false,
+            1,
+            "   ",
+            "docs: add note.md"
+        ));
+        assert!(commit_action_ready(false, false, 2, "typed", ""));
+        assert!(!commit_action_ready(false, false, 1, "", ""));
+        assert!(!commit_action_ready(false, false, 1, "   ", "   "));
+        assert!(!commit_action_ready(
+            true,
+            false,
+            1,
+            "",
+            "docs: add note.md"
+        ));
+        assert!(!commit_action_ready(
+            false,
+            true,
+            1,
+            "",
+            "docs: add note.md"
+        ));
+        assert!(!commit_action_ready(
+            false,
+            false,
+            0,
+            "",
+            "docs: add note.md"
+        ));
+    }
+
+    #[test]
+    fn comment_box_grows_for_the_suggestion_only() {
+        assert_eq!(
+            comment_scroll_min_px("", "Commit comment"),
+            COMPOSER_BODY_MIN_PX
+        );
+        assert_eq!(
+            comment_scroll_min_px("   ", "Commit comment"),
+            COMPOSER_BODY_MIN_PX
+        );
+        assert_eq!(
+            comment_scroll_min_px("typed", "add a.rs\nadd b.rs"),
+            COMPOSER_BODY_MIN_PX
+        );
+        let grown = comment_scroll_min_px("", "add a.rs\nadd b.rs");
+        assert!(grown > COMPOSER_BODY_MIN_PX);
+        assert!(grown <= COMPOSER_BODY_MAX_PX);
+    }
+
+    #[test]
+    fn confirm_dialog_quotes_the_effective_message() {
+        let body = confirm_commit_body(2, "main", "docs: add notes", "add a.md\nadd b.md");
+        assert!(body.contains("2 staged file(s)"));
+        assert!(body.contains("main"));
+        assert!(body.contains("docs: add notes"));
+        assert!(body.contains("add a.md"));
+        assert!(body.contains("add b.md"));
+        assert!(body.contains("cannot be undone"));
+        let subject_only = confirm_commit_body(1, "HEAD", "update note.md", "  ");
+        assert!(subject_only.contains("update note.md"));
+        assert!(!subject_only.contains("Commit comment"));
+    }
+
+    #[test]
+    fn refresh_paints_labels_and_does_not_write_buffers() {
+        const SRC: &str = include_str!("files_changes.rs");
+        let paint = source_fn(SRC, "paint_commit_placeholders");
+        assert!(paint.contains("set_label"));
+        assert!(paint.contains("commit_draft"));
+        assert!(!paint.contains("set_text"), "{paint}");
+        assert!(!paint.contains("set_composer_message"));
+        let refresh = source_fn(SRC, "refresh_changes");
+        assert!(refresh.contains("paint_commit_placeholders"));
+        assert!(!refresh.contains("set_text"));
+        assert!(!refresh.contains("set_composer_message"));
+        let fill = source_fn(SRC, "fill_changes");
+        assert!(fill.contains("paint_commit_placeholders"));
+        assert!(!fill.contains("set_text"));
+        let message = source_fn(SRC, "commit_message(");
+        assert!(message.contains("load_status"));
+        assert!(message.contains("commit_draft_for"));
+        assert!(message.contains("commit_message_text"));
+        assert!(!message.contains("set_text"));
+        let undo = SRC
+            .find("set_composer_message(")
+            .expect("undo writes buffers");
+        let after = &SRC[undo..];
+        let refresh_at = after
+            .find("refresh_changes")
+            .expect("undo still writes the buffers, then refreshes");
+        assert!(refresh_at < 1200, "refresh follows the buffer write");
+        assert!(!after[..refresh_at].contains("set_text"));
     }
 }

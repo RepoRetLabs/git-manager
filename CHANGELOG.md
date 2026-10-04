@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- An empty **Commit subject** or **Commit comment** shows a gray suggestion from the staged files. Leaving a field empty commits that suggestion. Typing replaces only that field. The confirm dialog quotes that message. A conflict, a merge, or nothing staged keeps the field names.
 - **Ctrl+R** and **F5** refresh **Repository Management** and **GitHub Center**. **Pull** from **Repository Management** fetches and merges without opening **GitHub Center**.
 - **Repository Management** Pull / Push stays in step with **GitHub Center**. **Pull** shows **Pull N Commits** when commits are waiting. A refresh icon sits at the far right of that header while the page is open.
 - **Repository Management** Pull / Push keeps the width of that column for every label, including **Pull**, **Push N Commits**, **Checking for updates**, and **All commits Pushed**.

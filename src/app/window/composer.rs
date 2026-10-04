@@ -9,16 +9,35 @@ use crate::git::{self};
 pub(crate) const COMPOSER_BODY_MIN_PX: i32 = 28;
 pub(crate) const COMPOSER_BODY_MAX_PX: i32 = 132;
 
-pub(crate) fn composer_placeholder(text: &str) -> gtk::Label {
+/// Gray hint over an empty composer field. `wrap` is the comment; the subject stays one line.
+/// A wrapping hint fills the field width and stops above the Commit button.
+#[must_use]
+pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
-        .halign(gtk::Align::Start)
+        .halign(if wrap {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Start
+        })
         .valign(gtk::Align::Start)
+        .xalign(0.0)
         .margin_start(8)
         .margin_top(4)
+        .margin_end(8)
+        .margin_bottom(if wrap { 24 } else { 0 })
+        .hexpand(true)
+        .wrap(wrap)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .can_target(false)
         .css_classes(["dim-label", "caption"])
         .build()
+}
+
+/// Spaces alone still show the gray hint.
+#[must_use]
+pub(crate) fn composer_placeholder_visible(text: &str) -> bool {
+    text.trim().is_empty()
 }
 
 pub(crate) fn composer_field_overlay(
@@ -32,13 +51,16 @@ pub(crate) fn composer_field_overlay(
 }
 
 pub(crate) fn bind_composer_placeholder(view: &gtk::TextView, placeholder: &gtk::Label) {
-    placeholder.set_visible(view.buffer().char_count() == 0);
+    let show = |view: &gtk::TextView, placeholder: &gtk::Label| {
+        placeholder.set_visible(composer_placeholder_visible(&composer_buffer_text(view)));
+    };
+    show(view, placeholder);
     view.buffer().connect_changed(clone!(
         #[strong]
         view,
         #[strong]
         placeholder,
-        move |_| placeholder.set_visible(view.buffer().char_count() == 0)
+        move |_| show(&view, &placeholder)
     ));
 }
 
@@ -146,4 +168,18 @@ pub(crate) fn composer_ctrl_enter(key: gtk::gdk::Key, mods: gtk::gdk::ModifierTy
             | gtk::gdk::ModifierType::SUPER_MASK,
     );
     ctrl && !extra && (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::composer_placeholder_visible;
+
+    #[test]
+    fn placeholder_hides_only_when_trim_is_non_empty() {
+        assert!(composer_placeholder_visible(""));
+        assert!(composer_placeholder_visible("   "));
+        assert!(composer_placeholder_visible("\n\t"));
+        assert!(!composer_placeholder_visible("docs: add note"));
+        assert!(!composer_placeholder_visible("  docs: add note  "));
+    }
 }
