@@ -56,7 +56,7 @@ fn change_entry_is_conflict(entry: &git::StatusEntry) -> bool {
 
 /// Space above Conflicts, Files Pending Commit, Unstaged, or Staged
 /// when another of those sections is already showing.
-pub(crate) const CHANGE_SECTION_GAP: i32 = 24;
+pub(crate) const CHANGE_SECTION_GAP: i32 = 12;
 
 /// Top margin for each section. Hidden sections stay at 0 and do not
 /// count as a section that the next one follows.

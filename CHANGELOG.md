@@ -47,7 +47,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - On **GitHub**, selecting an unstaged or staged file leaves the conflict preview and shows that file. Deselecting leaves the preview empty. The conflict row stays highlighted while that resolution is open, and a refresh does not reload it.
 - **Conflicts** shows a yellow caution icon. The commit box stays visible and disabled, and says **Resolve conflicts to commit.**
 - While conflicts are open, Unstaged and Staged collapse to **Files Pending Commit (N)**. N is the number of files that still have changes.
-- **Conflicts**, **Files Pending Commit**, **Unstaged**, and **Staged** leave a gap between each header.
+- **Conflicts**, **Files Pending Commit**, **Unstaged**, and **Staged** leave a 12px gap between each header.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.
 - Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.
