@@ -1078,7 +1078,9 @@ fn edited_kind(kind: Option<git::StatusKind>) -> Option<crate::editor::EditedFil
     kind.map(|kind| match kind {
         git::StatusKind::Untracked => crate::editor::EditedFileKind::Untracked,
         git::StatusKind::Added => crate::editor::EditedFileKind::Added,
-        git::StatusKind::Modified => crate::editor::EditedFileKind::Modified,
+        git::StatusKind::Modified | git::StatusKind::Renamed => {
+            crate::editor::EditedFileKind::Modified
+        }
         git::StatusKind::Deleted => crate::editor::EditedFileKind::Deleted,
         git::StatusKind::Conflicted => crate::editor::EditedFileKind::Conflicted,
     })
@@ -4102,6 +4104,7 @@ pub(crate) fn status_kind_label(kind: git::StatusKind) -> &'static str {
         git::StatusKind::Untracked => "Untracked",
         git::StatusKind::Added => "Added",
         git::StatusKind::Modified => "Modified",
+        git::StatusKind::Renamed => "Renamed",
         git::StatusKind::Deleted => "Deleted",
         git::StatusKind::Conflicted => "Conflicted",
     }

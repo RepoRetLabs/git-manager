@@ -825,6 +825,7 @@ fn status_entry(
         path: path.to_string(),
         staged,
         unstaged,
+        renamed_from: None,
     }
 }
 

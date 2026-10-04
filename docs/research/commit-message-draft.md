@@ -1,7 +1,7 @@
 ---
 title: "Commit subject and comment draft from staged files"
 description: Research map for a Rust-only draft shown as the GitHub composer's gray subject and comment placeholders. An untouched field commits that suggestion. Not a product promise and not an AI feature.
-version: "1.2.0"
+version: "1.3.0"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ This note is **not** L4 and **not** a workboard program. Promote a product promi
 - Subject and comment are plain text. Commit joins them with [`format_commit_message`](../../src/git/commit.rs) and commits the **index** only.
 - Each empty field shows a `dim-label` `caption` label from [`composer_placeholder`](../../src/app/window/composer.rs). The label is visible only while the buffer has no characters. It is not part of the buffer, so a commit today ignores it.
 - The subject field paints characters past [`COMMIT_SUBJECT_LIMIT`](../../src/git/mod.rs) (50) in red. That paint reads the buffer, not the placeholder. The comment is wrapped to [`COMMIT_BODY_WIDTH`](../../src/git/mod.rs) (72) at commit time.
-- [`StatusEntry`](../../src/git/status.rs) already records `Added`, `Modified`, `Deleted`, or `Conflicted` for the index. `INDEX_RENAMED` is stored as `Modified`.
+- [`StatusEntry`](../../src/git/status.rs) records `Added`, `Modified`, `Renamed`, `Deleted`, or `Conflicted` for the index. `INDEX_RENAMED` is `Renamed`, with `renamed_from` set to the old path. A separate add and delete stay two rows.
 - Undo last commit writes the undone subject and comment into the buffers. Those are real characters, so the gray label hides.
 
 ## What can be decided from paths
@@ -131,7 +131,7 @@ Product source plus its docs in one commit is a normal same-change-set pair. The
 
 ## Rename
 
-A rename is predictable once `INDEX_RENAMED` is its own kind. Today it arrives as `Modified`, so the draft would say `update`. Splitting that flag is a small status change and does not need a model. Until then, do not invent `rename` from two separate add and delete rows: those can be unrelated files.
+`INDEX_RENAMED` is [`StatusKind::Renamed`](../../src/git/status.rs). The draft verb is `rename`, and the subject names the old file and the new file when `renamed_from` is set. A separate add and a separate delete stay `add` and `remove`. Those two rows can be unrelated files. Worktree renames stay a delete plus an untracked file until they are staged, so stage and discard still see both paths.
 
 ## Suggested pure functions
 
@@ -193,14 +193,15 @@ The gray label and the saved message start in the same commit. [`update_commit_s
 
 **Deny.** Inserting the hint into the buffer on focus. A release where the commit uses the hint before the label shows it. A comment longer than the visible box. AI disclosure trailers on a path draft.
 
-### After both steps
+### Step 3 — rename kind
 
-Split `INDEX_RENAMED` into its own status kind, then teach `commit_draft` the verb `rename`. That is a third change set. It is not required for the placeholder to be correct.
+`INDEX_RENAMED` is `Renamed`. `commit_draft` uses `rename`. This change set is the status flag plus that verb. It does not pair an add with a delete.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.3.0 | Step 3: `INDEX_RENAMED` is `Renamed` and the draft verb is `rename` (2026-10-03) |
 | 1.2.0 | Implementation order: pure draft, then placeholder and commit together (2026-10-03) |
 | 1.1.0 | The draft is the gray placeholder. An untouched field is what the commit saves (2026-10-03) |
 | 1.0.0 | Map a Rust draft of subject and comment from staged paths (2026-10-03) |

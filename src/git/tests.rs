@@ -1495,6 +1495,76 @@ fn untracked_stage_commit() {
 }
 
 #[test]
+fn staged_rename_is_one_renamed_row() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    let from = tmp.path().join("note.txt");
+    let bytes = std::fs::read(&from).expect("read");
+    std::fs::write(tmp.path().join("moved.txt"), &bytes).expect("copy");
+    std::fs::remove_file(&from).expect("remove old");
+    let before = load_status(tmp.path()).expect("before stage");
+    assert!(before.entries.iter().any(|entry| entry.path == "note.txt"));
+    assert!(before.entries.iter().any(|entry| entry.path == "moved.txt"));
+    assert!(before
+        .entries
+        .iter()
+        .all(|entry| entry.staged != Some(StatusKind::Renamed)));
+    assert_eq!(stage_unstaged(tmp.path()).expect("stage"), 2);
+    let status = load_status(tmp.path()).expect("after stage");
+    assert_eq!(status.entries.len(), 1);
+    assert_eq!(status.entries[0].path, "moved.txt");
+    assert_eq!(status.entries[0].staged, Some(StatusKind::Renamed));
+    assert_eq!(status.entries[0].unstaged, None);
+    assert_eq!(status.entries[0].renamed_from.as_deref(), Some("note.txt"));
+    let draft = commit_draft(&status.entries);
+    assert_eq!(draft.subject, "rename note.txt to moved.txt");
+    assert!(draft.comment.is_empty());
+    unstage_path(tmp.path(), Path::new("moved.txt")).expect("unstage");
+    let back = load_status(tmp.path()).expect("unstaged");
+    assert!(back
+        .entries
+        .iter()
+        .any(|entry| { entry.path == "note.txt" && entry.unstaged == Some(StatusKind::Deleted) }));
+    assert!(back.entries.iter().any(|entry| {
+        entry.path == "moved.txt" && entry.unstaged == Some(StatusKind::Untracked)
+    }));
+    assert!(back
+        .entries
+        .iter()
+        .all(|entry| entry.staged != Some(StatusKind::Renamed)));
+}
+
+#[test]
+fn add_and_delete_of_different_files_is_not_a_rename() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let repo = build_fixture(tmp.path());
+    set_identity(&repo);
+    drop(repo);
+    std::fs::remove_file(tmp.path().join("note.txt")).expect("delete");
+    std::fs::write(tmp.path().join("extra.txt"), "other\n").expect("add");
+    assert_eq!(stage_unstaged(tmp.path()).expect("stage"), 2);
+    let status = load_status(tmp.path()).expect("status");
+    assert_eq!(status.entries.len(), 2);
+    assert!(status
+        .entries
+        .iter()
+        .any(|entry| entry.path == "note.txt" && entry.staged == Some(StatusKind::Deleted)));
+    assert!(status
+        .entries
+        .iter()
+        .any(|entry| entry.path == "extra.txt" && entry.staged == Some(StatusKind::Added)));
+    assert!(status
+        .entries
+        .iter()
+        .all(|entry| entry.staged != Some(StatusKind::Renamed)));
+    let draft = commit_draft(&status.entries);
+    assert_eq!(draft.subject, "add and remove 2 files");
+    assert!(!draft.subject.contains("rename"));
+}
+
+#[test]
 fn deleted_stage_commit() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let repo = build_fixture(tmp.path());
@@ -1619,6 +1689,16 @@ fn draft_row(path: &str, kind: StatusKind) -> StatusEntry {
         path: path.to_string(),
         staged: Some(kind),
         unstaged: None,
+        renamed_from: None,
+    }
+}
+
+fn draft_rename(path: &str, from: &str) -> StatusEntry {
+    StatusEntry {
+        path: path.to_string(),
+        staged: Some(StatusKind::Renamed),
+        unstaged: None,
+        renamed_from: Some(from.to_string()),
     }
 }
 
@@ -1680,6 +1760,33 @@ fn commit_draft_many_docs_one_verb_and_one_scope() {
         draft.comment,
         "update src/git/a.md\nupdate src/git/b.md\nupdate src/git/c.md"
     );
+}
+
+#[test]
+fn commit_draft_rename_uses_rename_and_leaves_add_plus_delete() {
+    let one = commit_draft(&[draft_rename("src/git/moved.md", "src/git/note.md")]);
+    assert_eq!(one.subject, "docs(git): rename note.md to moved.md");
+    assert!(one.comment.is_empty());
+    assert!(!one.subject.contains("feat"));
+    assert!(!one.subject.contains("fix"));
+    assert!(!one.subject.contains("refactor"));
+    let moved_dir = commit_draft(&[draft_rename("notes/a.md", "docs/a.md")]);
+    assert!(moved_dir.subject.contains("rename docs/a.md to notes/a.md"));
+    let mixed = commit_draft(&[
+        draft_rename("src/git/moved.rs", "src/git/old.rs"),
+        draft_row("src/git/commit.rs", StatusKind::Modified),
+    ]);
+    assert_eq!(mixed.subject, "rename and update 2 files");
+    assert!(mixed
+        .comment
+        .contains("rename src/git/old.rs to src/git/moved.rs"));
+    assert!(mixed.comment.contains("update src/git/commit.rs"));
+    let separate = commit_draft(&[
+        draft_row("src/git/old.rs", StatusKind::Deleted),
+        draft_row("src/git/new.rs", StatusKind::Added),
+    ]);
+    assert_eq!(separate.subject, "add and remove 2 files");
+    assert!(!separate.subject.contains("rename"));
 }
 
 #[test]
@@ -1762,6 +1869,7 @@ fn commit_draft_conflict_and_empty_have_no_draft() {
         path: "src/git/commit.rs".into(),
         staged: None,
         unstaged: Some(StatusKind::Modified),
+        renamed_from: None,
     }])
     .is_empty());
     assert!(commit_draft(&[draft_row("src/git/commit.rs", StatusKind::Conflicted)]).is_empty());
@@ -1770,6 +1878,7 @@ fn commit_draft_conflict_and_empty_have_no_draft() {
             path: "src/git/skip.rs".into(),
             staged: None,
             unstaged: Some(StatusKind::Modified),
+            renamed_from: None,
         },
         draft_row("src/git/README.md", StatusKind::Added),
     ]);
@@ -1872,6 +1981,7 @@ fn status_with(branch: Option<&str>, dirty: bool, detached: bool, unborn: bool) 
                 path: "note.txt".into(),
                 staged: None,
                 unstaged: Some(StatusKind::Modified),
+                renamed_from: None,
             }]
         } else {
             Vec::new()

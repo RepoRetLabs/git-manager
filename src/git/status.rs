@@ -8,6 +8,8 @@ pub enum StatusKind {
     Untracked,
     Added,
     Modified,
+    /// `INDEX_RENAMED` or `WT_RENAMED`. Not an add paired with a delete.
+    Renamed,
     Deleted,
     Conflicted,
 }
@@ -42,6 +44,8 @@ pub struct StatusEntry {
     pub path: String,
     pub staged: Option<StatusKind>,
     pub unstaged: Option<StatusKind>,
+    /// Previous path when this row is [`StatusKind::Renamed`].
+    pub renamed_from: Option<String>,
 }
 
 /// Working-tree status for Changes mode. No remotes.
@@ -114,7 +118,10 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         .recurse_untracked_dirs(true)
         .include_ignored(false)
         .include_unmodified(false)
-        .exclude_submodules(true);
+        .exclude_submodules(true)
+        // A staged rename is one row. Worktree renames stay a delete plus an
+        // untracked file so stage and discard still see both paths.
+        .renames_head_to_index(true);
     let statuses = repo.statuses(Some(&mut opts))?;
     let mut entries = Vec::new();
     for entry in statuses.iter() {
@@ -128,10 +135,20 @@ pub(crate) fn worktree_status(repo: &git2::Repository) -> Result<WorktreeStatus,
         if staged.is_none() && unstaged.is_none() {
             continue;
         }
+        let renamed = staged == Some(StatusKind::Renamed) || unstaged == Some(StatusKind::Renamed);
+        let (row_path, renamed_from) = if renamed {
+            rename_pair(&entry).map_or((path.to_string(), None), |(old, new)| (new, Some(old)))
+        } else {
+            (path.to_string(), None)
+        };
+        if skip_app_metadata_path(&row_path) {
+            continue;
+        }
         entries.push(StatusEntry {
-            path: path.to_string(),
+            path: row_path,
             staged,
             unstaged,
+            renamed_from,
         });
     }
     entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -153,31 +170,65 @@ fn status_kinds(status: git2::Status) -> (Option<StatusKind>, Option<StatusKind>
     let conflicted = status.contains(git2::Status::CONFLICTED);
     let staged = if conflicted {
         Some(StatusKind::Conflicted)
+    } else if status.contains(git2::Status::INDEX_RENAMED) {
+        Some(StatusKind::Renamed)
     } else if status.contains(git2::Status::INDEX_NEW) {
         Some(StatusKind::Added)
     } else if status.contains(git2::Status::INDEX_DELETED) {
         Some(StatusKind::Deleted)
-    } else if status.intersects(
-        git2::Status::INDEX_MODIFIED | git2::Status::INDEX_TYPECHANGE | git2::Status::INDEX_RENAMED,
-    ) {
+    } else if status.intersects(git2::Status::INDEX_MODIFIED | git2::Status::INDEX_TYPECHANGE) {
         Some(StatusKind::Modified)
     } else {
         None
     };
     let unstaged = if conflicted {
         Some(StatusKind::Conflicted)
+    } else if status.contains(git2::Status::WT_RENAMED) {
+        Some(StatusKind::Renamed)
     } else if status.contains(git2::Status::WT_NEW) {
         Some(StatusKind::Untracked)
     } else if status.contains(git2::Status::WT_DELETED) {
         Some(StatusKind::Deleted)
-    } else if status.intersects(
-        git2::Status::WT_MODIFIED | git2::Status::WT_TYPECHANGE | git2::Status::WT_RENAMED,
-    ) {
+    } else if status.intersects(git2::Status::WT_MODIFIED | git2::Status::WT_TYPECHANGE) {
         Some(StatusKind::Modified)
     } else {
         None
     };
     (staged, unstaged)
+}
+
+/// Old path and new path for a rename delta. `None` when libgit2 did not pair them.
+fn rename_pair(entry: &git2::StatusEntry<'_>) -> Option<(String, String)> {
+    let delta = if entry.status().contains(git2::Status::INDEX_RENAMED) {
+        entry.head_to_index()
+    } else {
+        entry.index_to_workdir()
+    }?;
+    let old = delta.old_file().path()?.to_str()?.to_string();
+    let new = delta.new_file().path()?.to_str()?.to_string();
+    (old != new && !old.is_empty() && !new.is_empty()).then_some((old, new))
+}
+
+/// The other path of a staged rename, when `rel` is the new path or the old one.
+fn staged_rename_partner(
+    repo: &git2::Repository,
+    rel: &Path,
+) -> Result<Option<PathBuf>, git2::Error> {
+    let rel_str = rel.to_string_lossy();
+    let status = worktree_status(repo)?;
+    Ok(status.entries.into_iter().find_map(|entry| {
+        if entry.staged != Some(StatusKind::Renamed) {
+            return None;
+        }
+        let from = entry.renamed_from?;
+        if entry.path == rel_str {
+            Some(PathBuf::from(from))
+        } else if from == rel_str {
+            Some(PathBuf::from(entry.path))
+        } else {
+            None
+        }
+    }))
 }
 
 /// Before/after text for one unstaged or staged path. Conflicted paths
@@ -284,10 +335,15 @@ fn stage_rel(
 pub fn unstage_path(repo_path: &Path, file: &Path) -> Result<(), git2::Error> {
     let repo = open_repository(repo_path)?;
     let rel = worktree_rel(&repo, file)?;
+    let partner = staged_rename_partner(&repo, &rel)?;
     match repo.head() {
         Ok(head) => {
             let object = head.peel(git2::ObjectType::Commit)?;
-            repo.reset_default(Some(&object), std::iter::once(rel.as_path()))?;
+            let mut paths = vec![rel];
+            if let Some(partner) = partner {
+                paths.push(partner);
+            }
+            repo.reset_default(Some(&object), paths.iter().map(PathBuf::as_path))?;
         }
         Err(err) if is_unborn_or_missing_head(&err) => {
             let mut index = repo.index()?;
@@ -312,8 +368,15 @@ pub fn unstage_staged(repo_path: &Path) -> Result<usize, git2::Error> {
         if entry.staged.is_none() {
             continue;
         }
+        if entry.staged == Some(StatusKind::Renamed) {
+            if let Some(from) = &entry.renamed_from {
+                rels.push(PathBuf::from(from));
+            }
+        }
         rels.push(PathBuf::from(&entry.path));
     }
+    rels.sort();
+    rels.dedup();
     if rels.is_empty() {
         return Ok(0);
     }

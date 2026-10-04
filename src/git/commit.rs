@@ -174,7 +174,8 @@ pub fn commit_scope<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<Stri
 
 /// Draft a subject and comment from staged rows. Unstaged-only rows are ignored.
 ///
-/// Does not read file bytes, detect renames, or choose `feat`, `fix`, or `refactor`.
+/// Does not read file bytes, pair an add with a delete, or choose `feat`, `fix`, or `refactor`.
+/// A [`StatusKind::Renamed`] row uses the verb `rename`.
 #[must_use]
 pub fn commit_draft(entries: &[StatusEntry]) -> CommitDraft {
     if entries
@@ -183,33 +184,33 @@ pub fn commit_draft(entries: &[StatusEntry]) -> CommitDraft {
     {
         return CommitDraft::none();
     }
-    let mut staged: Vec<(&str, StatusKind)> = entries
+    let mut staged: Vec<DraftPath<'_>> = entries
         .iter()
         .filter_map(|entry| {
             entry
                 .staged
                 .filter(|kind| *kind != StatusKind::Conflicted)
-                .map(|kind| (entry.path.as_str(), kind))
+                .map(|kind| DraftPath {
+                    path: entry.path.as_str(),
+                    kind,
+                    renamed_from: entry.renamed_from.as_deref(),
+                })
         })
         .collect();
-    staged.sort_by(|a, b| a.0.cmp(b.0));
-    staged.retain(|(path, _)| !path.is_empty());
+    staged.sort_by(|a, b| a.path.cmp(b.path));
+    staged.retain(|row| !row.path.is_empty());
     if staged.is_empty() {
         return CommitDraft::none();
     }
     let classes: Vec<CommitPathClass> = staged
         .iter()
-        .map(|(path, _)| commit_path_class(path))
+        .map(|row| commit_path_class(row.path))
         .collect();
     let typed = shared_type(&classes);
-    let scope = commit_scope(staged.iter().map(|(path, _)| *path));
+    let scope = commit_scope(staged.iter().map(|row| row.path));
     let subject = if staged.len() == 1 {
-        let (path, kind) = staged[0];
-        fit_subject(
-            typed,
-            scope.as_deref(),
-            &format!("{} {}", verb_word(kind), file_name(path)),
-        )
+        let row = staged[0];
+        fit_subject(typed, scope.as_deref(), &subject_rest(row))
     } else {
         fit_subject(typed, scope.as_deref(), &multi_rest(&staged))
     };
@@ -303,23 +304,48 @@ fn shared_type(classes: &[CommitPathClass]) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DraftPath<'a> {
+    path: &'a str,
+    kind: StatusKind,
+    renamed_from: Option<&'a str>,
+}
+
 fn verb_word(kind: StatusKind) -> &'static str {
     match kind {
         StatusKind::Added => "add",
+        StatusKind::Renamed => "rename",
         StatusKind::Deleted => "remove",
         StatusKind::Modified | StatusKind::Untracked | StatusKind::Conflicted => "update",
     }
 }
 
+fn subject_rest(row: DraftPath<'_>) -> String {
+    match (row.kind, row.renamed_from.filter(|old| !old.is_empty())) {
+        (StatusKind::Renamed, Some(old)) => {
+            let from_name = file_name(old);
+            let to_name = file_name(row.path);
+            if from_name == to_name {
+                format!("rename {old} to {}", row.path)
+            } else {
+                format!("rename {from_name} to {to_name}")
+            }
+        }
+        _ => format!("{} {}", verb_word(row.kind), file_name(row.path)),
+    }
+}
+
 /// One verb when every path shares it. Mixed verbs stay named so the subject
-/// does not call an add an update.
-fn multi_rest(staged: &[(&str, StatusKind)]) -> String {
+/// does not call an add an update. An add plus a delete is not a rename.
+fn multi_rest(staged: &[DraftPath<'_>]) -> String {
     let mut add = false;
+    let mut rename = false;
     let mut update = false;
     let mut remove = false;
-    for (_, kind) in staged {
-        match kind {
+    for row in staged {
+        match row.kind {
             StatusKind::Added => add = true,
+            StatusKind::Renamed => rename = true,
             StatusKind::Deleted => remove = true,
             StatusKind::Modified | StatusKind::Untracked | StatusKind::Conflicted => update = true,
         }
@@ -327,6 +353,7 @@ fn multi_rest(staged: &[(&str, StatusKind)]) -> String {
     let count = staged.len();
     let verbs = [
         add.then_some("add"),
+        rename.then_some("rename"),
         update.then_some("update"),
         remove.then_some("remove"),
     ];
@@ -335,6 +362,9 @@ fn multi_rest(staged: &[(&str, StatusKind)]) -> String {
         [one] => format!("{one} {count} files"),
         [first, second] => format!("{first} and {second} {count} files"),
         [first, second, third] => format!("{first}, {second}, and {third} {count} files"),
+        [first, second, third, fourth] => {
+            format!("{first}, {second}, {third}, and {fourth} {count} files")
+        }
         _ => format!("update {count} files"),
     }
 }
@@ -360,11 +390,8 @@ fn fit_subject(typed: Option<&str>, scope: Option<&str>, rest: &str) -> String {
         .to_string()
 }
 
-fn draft_comment(staged: &[(&str, StatusKind)]) -> String {
-    let lines: Vec<String> = staged
-        .iter()
-        .map(|(path, kind)| comment_line(*kind, path))
-        .collect();
+fn draft_comment(staged: &[DraftPath<'_>]) -> String {
+    let lines: Vec<String> = staged.iter().copied().map(comment_line).collect();
     let cap = COMMIT_DRAFT_COMMENT_LINES.max(1);
     if lines.len() <= cap {
         return lines.join("\n");
@@ -375,13 +402,18 @@ fn draft_comment(staged: &[(&str, StatusKind)]) -> String {
     out.join("\n")
 }
 
-fn comment_line(kind: StatusKind, path: &str) -> String {
-    let verb = verb_word(kind);
+fn comment_line(row: DraftPath<'_>) -> String {
+    if row.kind == StatusKind::Renamed {
+        if let Some(old) = row.renamed_from.filter(|old| !old.is_empty()) {
+            return ellipsize(&format!("rename {old} to {}", row.path), COMMIT_BODY_WIDTH);
+        }
+    }
+    let verb = verb_word(row.kind);
     let prefix = format!("{verb} ");
     let budget = COMMIT_BODY_WIDTH
         .saturating_sub(prefix.chars().count())
         .max(1);
-    format!("{prefix}{}", ellipsize(path, budget))
+    format!("{prefix}{}", ellipsize(row.path, budget))
 }
 
 fn ellipsize(text: &str, budget: usize) -> String {

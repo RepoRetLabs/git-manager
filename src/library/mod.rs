@@ -706,6 +706,7 @@ mod tests {
             path: "a.txt".into(),
             staged: None,
             unstaged: Some(git::StatusKind::Modified),
+            renamed_from: None,
         }
     }
 
@@ -714,6 +715,7 @@ mod tests {
             path: "a.txt".into(),
             staged: Some(git::StatusKind::Conflicted),
             unstaged: Some(git::StatusKind::Conflicted),
+            renamed_from: None,
         }
     }
 
