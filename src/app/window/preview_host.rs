@@ -459,7 +459,7 @@ impl PreviewPane {
         self.result_pane.set_height_request(220);
     }
 
-    /// Italic on the side that was not kept. The current hunk stays marked.
+    /// Excluded lines, the ones marked `-`, are gray and italic.
     pub(crate) fn paint_conflict_hunk_selection(&self, scroll: bool) {
         for buffer in [&self.before_buf, &self.after_buf] {
             ensure_diff_tags(buffer);
@@ -477,13 +477,17 @@ impl PreviewPane {
         let current = self.conflict_hunk_index.get();
         for (index, hunk) in hunks.iter().enumerate() {
             if let Some(discarded) = git::hunk_discard(choices.get(index).copied().flatten()) {
-                let (buffer, spans) = match discarded {
-                    git::ConflictRegionChoice::Local => (&self.before_buf, &hunk.local_omit),
-                    git::ConflictRegionChoice::Pull => (&self.after_buf, &hunk.pull_omit),
+                let (buffer, start, end) = match discarded {
+                    git::ConflictRegionChoice::Local => {
+                        (&self.before_buf, hunk.local_start, hunk.local_end)
+                    }
+                    git::ConflictRegionChoice::Pull => {
+                        (&self.after_buf, hunk.pull_start, hunk.pull_end)
+                    }
                     git::ConflictRegionChoice::Both => continue,
                 };
-                for &(start, end) in spans {
-                    apply_char_tag(buffer, start, end, "diff-discarded");
+                for line in start..end {
+                    mark_hunk_current_line(buffer, line as i32, "diff-discarded");
                 }
             }
             if index == current {
@@ -1578,12 +1582,20 @@ pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
             table.add(&tag);
         }
     }
-    if table.lookup("diff-discarded").is_none() {
+    let discarded = if let Some(tag) = table.lookup("diff-discarded") {
+        tag
+    } else {
         let tag = gtk::TextTag::builder()
             .name("diff-discarded")
             .style(gtk::pango::Style::Italic)
+            .foreground_rgba(&gtk::gdk::RGBA::new(0.55, 0.55, 0.55, 1.0))
             .build();
         table.add(&tag);
+        tag
+    };
+    let top = table.size().saturating_sub(1);
+    if discarded.priority() != top {
+        discarded.set_priority(top);
     }
     if table.lookup("diff-context-hidden").is_none() {
         let tag = gtk::TextTag::builder()
@@ -1669,17 +1681,6 @@ fn hunk_choice_column(
         }
     }
     marks
-}
-
-fn apply_char_tag(buffer: &sourceview5::Buffer, start: usize, end: usize, tag: &str) {
-    if start >= end {
-        return;
-    }
-    let start = buffer.iter_at_offset(start as i32);
-    let end = buffer.iter_at_offset(end as i32);
-    if start != end {
-        buffer.apply_tag_by_name(tag, &start, &end);
-    }
 }
 
 fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32, tag: &str) {
