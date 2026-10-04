@@ -2688,6 +2688,83 @@ P
 }
 
 #[test]
+fn use_both_rebuilds_every_change_from_the_base() {
+    let ancestor = Some("keep\nname = base\nmid\ncolor = blue\ntail\n");
+    let local = "keep\nname = alice\nmid\ncolor = blue\ntail\n";
+    let pull = "keep\nname = bob\nmid\ncolor = red\ntail\n";
+    let source = "\
+keep
+<<<<<<< HEAD
+name = alice
+=======
+name = bob
+>>>>>>> topic
+mid
+color = red
+tail
+";
+    let marker = render_conflict_choices(source, &[Some(ConflictRegionChoice::Both)]);
+    assert!(marker.text.contains("name = alice\nname = bob\n"));
+    assert!(marker.text.contains("color = red\n"));
+    assert!(
+        !marker.text.contains("color = blue\n"),
+        "marker path keeps the line outside the block: {}",
+        marker.text
+    );
+    let both = render_use_both(ancestor, local, pull, ConflictRegionChoice::Both);
+    let hunks = conflict_keep_hunks(ancestor, Some(local), Some(pull));
+    let kept = render_kept_hunks(
+        ancestor,
+        &hunks,
+        &vec![Some(ConflictRegionChoice::Both); hunks.len()],
+    );
+    assert_eq!(both, kept);
+    assert!(!conflict_markers_remain(&both.text));
+    assert!(both.text.contains("color = blue\n"), "{}", both.text);
+    assert!(both.text.contains("color = red\n"), "{}", both.text);
+    assert!(both.text.contains("name = alice\n"), "{}", both.text);
+    assert!(both.text.contains("name = bob\n"), "{}", both.text);
+    let alice = both.text.find("name = alice").expect("alice");
+    let bob = both.text.find("name = bob").expect("bob");
+    assert!(alice < bob, "{}", both.text);
+    let pull_first = render_use_both(ancestor, local, pull, ConflictRegionChoice::BothPullFirst);
+    let bob_first = pull_first.text.find("name = bob").expect("bob");
+    let alice_second = pull_first.text.find("name = alice").expect("alice");
+    assert!(bob_first < alice_second, "{}", pull_first.text);
+    let red = pull_first.text.find("color = red").expect("red");
+    let blue = pull_first.text.find("color = blue").expect("blue");
+    assert!(red < blue, "{}", pull_first.text);
+    let local_only = render_conflict_choices(source, &[Some(ConflictRegionChoice::Local)]);
+    assert!(local_only.text.contains("name = alice\n"));
+    assert!(!local_only.text.contains("name = bob\n"));
+    assert!(local_only.text.contains("color = red\n"));
+    assert!(!local_only.text.contains("color = blue\n"));
+    assert_eq!(
+        uniform_both_choice(&[Some(ConflictRegionChoice::Both), None]),
+        Some(ConflictRegionChoice::Both)
+    );
+    assert_eq!(
+        uniform_both_choice(&[
+            Some(ConflictRegionChoice::Both),
+            Some(ConflictRegionChoice::Local),
+        ]),
+        None
+    );
+    assert_eq!(
+        uniform_both_choice(&[
+            Some(ConflictRegionChoice::Both),
+            Some(ConflictRegionChoice::BothPullFirst),
+        ]),
+        None
+    );
+    assert_eq!(uniform_both_choice(&[None, None]), None);
+    assert_eq!(
+        combine_conflict_sides("name = alice\n", "name = bob\n", ConflictRegionChoice::Both),
+        "name = alice\nname = bob\n"
+    );
+}
+
+#[test]
 fn conflict_pick_stages_the_chosen_copy() {
     let local = tempfile::tempdir().expect("temp dir");
     drop(two_file_merge_conflict(local.path()));

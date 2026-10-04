@@ -4680,10 +4680,14 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
     let ready = binary || !git::conflict_markers_remain(&text);
     reload.preview.stage_resolution.set_sensitive(ready);
     if scroll && !binary {
-        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
-        if let Some(byte) = rendered.starts.get(index) {
-            reload.preview.scroll_conflict_result(*byte);
-        }
+        let choices = reload.conflicts.choices.borrow().clone();
+        let rendered = render_conflict_result(reload, None);
+        let byte = if git::uniform_both_choice(&choices).is_some() {
+            rendered.starts.first().copied().unwrap_or(0)
+        } else {
+            rendered.starts.get(index).copied().unwrap_or(0)
+        };
+        reload.preview.scroll_conflict_result(byte);
     }
 }
 
@@ -4839,8 +4843,7 @@ pub(crate) fn set_conflict_hunk_mode(reload: &HistoryReload, on: bool) {
         reload.preview.conflict_hunk_choices.borrow_mut().clear();
         reload.preview.conflict_hunk_index.set(0);
         reload.preview.paint_conflict_hunk_selection(false);
-        let source = reload.conflicts.source.borrow().clone();
-        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
+        let rendered = render_conflict_result(reload, None);
         reload.preview.set_conflict_result_text(&rendered.text);
         reload.preview.paint_result_added(&rendered.added);
         sync_conflict_result_chrome(reload, false);
@@ -4877,6 +4880,47 @@ fn scroll_hunk_result(reload: &HistoryReload, index: usize) {
     let rendered = git::render_kept_hunks(base.as_deref(), &hunks, &choices);
     let byte = rendered.starts.get(index).copied().unwrap_or(0);
     reload.preview.scroll_conflict_result(byte);
+}
+
+/// Result while hunk selection is off.
+/// **Use Both** rebuilds from the merge base. Local and Pull replace one marker block.
+fn render_conflict_result(
+    reload: &HistoryReload,
+    applied: Option<git::ConflictRegionChoice>,
+) -> git::ConflictRender {
+    let choices = reload.conflicts.choices.borrow().clone();
+    let both = match applied {
+        Some(choice) if git::choice_is_both(choice) => Some(choice),
+        Some(_) => None,
+        None => git::uniform_both_choice(&choices),
+    };
+    if let Some(choice) = both {
+        let base = reload.preview.conflict_base.borrow().clone();
+        let local = reload.conflicts.local.borrow().clone();
+        let pull = reload.conflicts.pull.borrow().clone();
+        return git::render_use_both(base.as_deref(), &local, &pull, choice);
+    }
+    let source = reload.conflicts.source.borrow().clone();
+    if let Some(choice) = applied {
+        if git::conflict_regions(&source).is_empty() {
+            let text = git::combine_conflict_sides(
+                &reload.conflicts.local.borrow(),
+                &reload.conflicts.pull.borrow(),
+                choice,
+            );
+            let added = if text.is_empty() {
+                Vec::new()
+            } else {
+                vec![(0, text.len())]
+            };
+            return git::ConflictRender {
+                text,
+                starts: vec![0],
+                added,
+            };
+        }
+    }
+    git::render_conflict_choices(&source, &choices)
 }
 
 pub(crate) fn apply_conflict_region_choice(
@@ -4926,26 +4970,14 @@ pub(crate) fn apply_conflict_region_choice(
         }
         choices[index] = Some(choice);
     }
-    let source = reload.conflicts.source.borrow().clone();
-    let (rendered, added, focus) = if git::conflict_regions(&source).is_empty() {
-        let text = git::combine_conflict_sides(
-            &reload.conflicts.local.borrow(),
-            &reload.conflicts.pull.borrow(),
-            choice,
-        );
-        let added = if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![(0, text.len())]
-        };
-        (text, added, 0usize)
+    let rendered = render_conflict_result(reload, Some(choice));
+    let focus = if git::choice_is_both(choice) {
+        rendered.starts.first().copied().unwrap_or(0)
     } else {
-        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
-        let focus = rendered.starts.get(index).copied().unwrap_or(0);
-        (rendered.text, rendered.added, focus)
+        rendered.starts.get(index).copied().unwrap_or(0)
     };
-    reload.preview.set_conflict_result_text(&rendered);
-    reload.preview.paint_result_added(&added);
+    reload.preview.set_conflict_result_text(&rendered.text);
+    reload.preview.paint_result_added(&rendered.added);
     reload.preview.scroll_conflict_result(focus);
     sync_conflict_result_chrome(reload, false);
     paint_conflict_date_highlight(reload, Some(choice));
@@ -5563,6 +5595,27 @@ mod commit_suggestion_tests {
         assert_eq!(commit_message_text("", "   ", &empty), "");
         assert!(!commit_message_text("   ", "", &empty).contains("Commit subject"));
         assert!(!commit_message_text("", "", &draft).contains("Commit comment"));
+    }
+
+    #[test]
+    fn use_both_uses_the_hunk_writer_when_selection_is_off() {
+        let src = include_str!("files_changes.rs");
+        let apply = source_fn(src, "apply_conflict_region_choice");
+        assert!(apply.contains("render_conflict_result"));
+        let off = source_fn(src, "set_conflict_hunk_mode");
+        assert!(off.contains("render_conflict_result"));
+        let render = source_fn(src, "render_conflict_result");
+        assert!(render.contains("render_use_both"));
+        assert!(render.contains("choice_is_both"));
+        assert!(render.contains("render_conflict_choices"));
+        assert!(render.contains("combine_conflict_sides"));
+        let combine = source_fn(
+            include_str!("../../git/conflict.rs"),
+            "combine_conflict_sides",
+        );
+        assert!(combine.contains("ConflictRegionChoice::Local => local.to_string()"));
+        assert!(combine.contains("join_ordered_sides(local, pull, false)"));
+        assert!(combine.contains("join_ordered_sides(local, pull, true)"));
     }
 
     #[test]

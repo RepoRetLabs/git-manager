@@ -182,6 +182,26 @@ pub fn choice_is_both(choice: ConflictRegionChoice) -> bool {
     )
 }
 
+/// One **Use Both** order when every set choice is that order.
+/// A Local or Pull choice, or two different orders, is `None`.
+#[must_use]
+pub fn uniform_both_choice(
+    choices: &[Option<ConflictRegionChoice>],
+) -> Option<ConflictRegionChoice> {
+    let mut found = None;
+    for choice in choices.iter().copied().flatten() {
+        if !choice_is_both(choice) {
+            return None;
+        }
+        match found {
+            Some(prev) if prev != choice => return None,
+            None => found = Some(choice),
+            Some(_) => {}
+        }
+    }
+    found
+}
+
 /// Marker blocks in order. A broken start marker with no end is skipped.
 #[must_use]
 pub fn conflict_regions(text: &str) -> Vec<ConflictRegion> {
@@ -462,6 +482,25 @@ pub fn render_kept_hunks(
         starts,
         added,
     }
+}
+
+/// **Use Both** with hunk selection off.
+/// Rebuilds from the merge base and keeps both sides of every change.
+/// Local and Pull stay on [`render_conflict_choices`].
+#[must_use]
+pub fn render_use_both(
+    ancestor: Option<&str>,
+    local: &str,
+    pull: &str,
+    choice: ConflictRegionChoice,
+) -> ConflictRender {
+    debug_assert!(
+        choice_is_both(choice),
+        "Local and Pull stay on the marker path"
+    );
+    let hunks = conflict_keep_hunks(ancestor, Some(local), Some(pull));
+    let choices = vec![Some(choice); hunks.len()];
+    render_kept_hunks(ancestor, &hunks, &choices)
 }
 
 fn line_indexes(lines: &[RecordLine], anchor: usize, insert: bool) -> Vec<usize> {
