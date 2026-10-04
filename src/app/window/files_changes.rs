@@ -4984,6 +4984,12 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
             reload.preview.set_conflict_compare_chrome();
+            if let Ok(Some((local_time, pull_time))) = git::merge_commit_times(&repo) {
+                reload.preview.set_conflict_dates(
+                    &format_commit_time(local_time),
+                    &format_commit_time(pull_time),
+                );
+            }
             reload.preview.conflict_hunk_syncing.set(true);
             reload.preview.conflict_hunk.set_active(false);
             reload.preview.conflict_hunk_syncing.set(false);

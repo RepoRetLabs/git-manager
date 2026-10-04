@@ -340,7 +340,7 @@ impl PreviewPane {
             _ => false,
         };
         self.open_button.set_sensitive(ok);
-        if self.stash_compare.get() || self.time_machine.get() {
+        if self.stash_compare.get() || self.time_machine.get() || self.conflict_compare.get() {
             self.open_button.set_visible(false);
         }
     }
@@ -456,11 +456,35 @@ impl PreviewPane {
         self.after_when.set_visible(false);
         self.set_after_only(false);
         self.change_only.set_visible(true);
-        self.open_button.set_visible(true);
+        self.open_button.set_visible(false);
+        self.place_diff_tools_after(&self.result_title);
         self.set_stash_only_unstash_visible(false);
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.result_pane.set_visible(true);
         self.result_pane.set_height_request(220);
+    }
+
+    pub(crate) fn set_conflict_dates(&self, local: &str, pull: &str) {
+        self.conflict_local_date.set_label(local);
+        self.conflict_pull_date.set_label(pull);
+        self.conflict_local_date.set_visible(!local.is_empty());
+        self.conflict_pull_date.set_visible(!pull.is_empty());
+    }
+
+    /// Line change and Hunk selection sit beside `anchor`'s header title.
+    fn place_diff_tools_after(&self, anchor: &impl glib::object::IsA<gtk::Widget>) {
+        if let Some(parent) = self.diff_tools.parent() {
+            if let Ok(box_) = parent.downcast::<gtk::Box>() {
+                box_.remove(&self.diff_tools);
+            }
+        }
+        let Some(parent) = anchor.parent() else {
+            return;
+        };
+        let Ok(header) = parent.downcast::<gtk::Box>() else {
+            return;
+        };
+        header.insert_child_after(&self.diff_tools, Some(anchor));
     }
 
     /// Puts **Use Both** on the compare split. The group stays on the Result line.
@@ -549,6 +573,9 @@ impl PreviewPane {
         self.conflict_pull_mark.set_visible(false);
         self.conflict_choices.set_visible(false);
         self.both_order.popdown();
+        self.conflict_local_date.set_visible(false);
+        self.conflict_pull_date.set_visible(false);
+        self.place_diff_tools_after(&self.after_when);
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
@@ -1155,6 +1182,22 @@ pub(crate) fn build_preview_pane(
     after_trailing.append(&keep_latest);
     after_trailing.append(&open_button);
     after_trailing.append(&version_close);
+    let conflict_local_date = gtk::Label::builder()
+        .css_classes(["caption", "dim-label", "conflict-commit-date"])
+        .single_line_mode(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .visible(false)
+        .build();
+    conflict_local_date.update_property(&[gtk::accessible::Property::Label("Commit date")]);
+    let conflict_pull_date = gtk::Label::builder()
+        .css_classes(["caption", "dim-label", "conflict-commit-date"])
+        .single_line_mode(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .visible(false)
+        .build();
+    conflict_pull_date.update_property(&[gtk::accessible::Property::Label("Commit date")]);
+    before_trailing.append(&conflict_local_date);
+    after_trailing.append(&conflict_pull_date);
     let (before_col, before_header, before_title) = labeled_pane(
         "Before",
         &before_scroll,
@@ -1288,7 +1331,7 @@ pub(crate) fn build_preview_pane(
     conflict_nav.append(&conflict_prev);
     conflict_nav.append(&conflict_region_label);
     conflict_nav.append(&conflict_next);
-    let (result_pane, _, _) = labeled_pane(
+    let (result_pane, _, result_title) = labeled_pane(
         crate::github::CONFLICT_RESULT_TITLE,
         &result_scroll,
         Some(conflict_nav.upcast_ref()),
@@ -1372,6 +1415,10 @@ pub(crate) fn build_preview_pane(
         conflict_hunks: Rc::new(RefCell::new(Vec::new())),
         conflict_hunk_choices: Rc::new(RefCell::new(Vec::new())),
         conflict_hunk_index: Rc::new(Cell::new(0)),
+        diff_tools: preview_diff_tools,
+        result_title,
+        conflict_local_date,
+        conflict_pull_date,
         use_local,
         use_pull,
         use_both,

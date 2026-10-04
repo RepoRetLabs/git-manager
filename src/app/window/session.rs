@@ -65,6 +65,13 @@ pub(crate) struct PreviewPane {
     pub(crate) conflict_hunks: Rc<RefCell<Vec<git::ConflictHunk>>>,
     pub(crate) conflict_hunk_choices: Rc<RefCell<Vec<Option<git::ConflictRegionChoice>>>>,
     pub(crate) conflict_hunk_index: Rc<Cell<usize>>,
+    /// Line change and Hunk selection. Beside After, or beside Result in a conflict.
+    pub(crate) diff_tools: gtk::Box,
+    pub(crate) result_title: gtk::Label,
+    /// Commit date at the top right of Local Commit Data.
+    pub(crate) conflict_local_date: gtk::Label,
+    /// Commit date at the top right of Pull Commit Data.
+    pub(crate) conflict_pull_date: gtk::Label,
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,
