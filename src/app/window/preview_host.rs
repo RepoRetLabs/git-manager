@@ -562,8 +562,9 @@ impl PreviewPane {
         }
         if scroll {
             if let Some(hunk) = hunks.get(current) {
+                // One pane only. The other follows the same scroll, so a second
+                // jump to a different line does not pull the first pane away.
                 scroll_preview_to_line(&self.before_view, hunk.local_start as i32);
-                scroll_preview_to_line(&self.after_view, hunk.pull_start as i32);
             }
         }
         let choices = choices.clone();
@@ -666,8 +667,10 @@ impl PreviewPane {
         let iter = self
             .result_buf
             .iter_at_offset(utf8_char_offset(&text, byte));
-        self.result_view
-            .scroll_to_iter(&mut iter.clone(), 0.05, true, 0.0, 0.2);
+        if !text_iter_is_visible(&self.result_view, &iter) {
+            self.result_view
+                .scroll_to_iter(&mut iter.clone(), 0.0, false, 0.0, 0.0);
+        }
     }
 
     pub(crate) fn clear_stash_compare_chrome(&self) {
@@ -1737,13 +1740,16 @@ mod result_share {
 
 use result_share::ResultShareLayout;
 
-/// **Result** height. One third of the compare column, at least one pixel.
+/// **Result** height. Forty-five percent of the compare column, at least one pixel.
+pub(crate) const RESULT_SHARE: f64 = 0.45;
+
+/// **Result** height. Forty-five percent of the compare column, at least one pixel.
 #[must_use]
 pub(crate) fn result_share_height(total: i32) -> i32 {
     if total <= 0 {
         return 0;
     }
-    ((f64::from(total) * 0.33).round() as i32).max(1)
+    ((f64::from(total) * RESULT_SHARE).round() as i32).max(1)
 }
 
 /// Margins that move a centered group so **Use Both** sits on the split.
@@ -2127,10 +2133,25 @@ fn mark_hunk_current_line(buffer: &impl gtk::prelude::TextBufferExt, line: i32, 
 
 pub(crate) fn scroll_preview_to_line(view: &PreviewDiffView, line: i32) {
     let buffer = view.buffer();
-    let Some(mut iter) = buffer.iter_at_line(line) else {
+    let Some(iter) = buffer.iter_at_line(line) else {
         return;
     };
-    view.scroll_to_iter(&mut iter, 0.15, true, 0.0, 0.2);
+    if text_iter_is_visible(view, &iter) {
+        return;
+    }
+    let mut iter = iter;
+    view.scroll_to_iter(&mut iter, 0.0, false, 0.0, 0.0);
+}
+
+fn text_iter_is_visible(view: &impl gtk::prelude::TextViewExt, iter: &gtk::TextIter) -> bool {
+    let visible = view.visible_rect();
+    if visible.height() <= 0 {
+        return false;
+    }
+    let loc = view.iter_location(iter);
+    let top = visible.y();
+    let bottom = top + visible.height();
+    loc.y() >= top && loc.y() + loc.height() <= bottom
 }
 
 fn apply_buffer_change_only(buffer: &sourceview5::Buffer, changed: &[bool], enabled: bool) {
@@ -2558,8 +2579,8 @@ mod tests {
         assert_eq!(super::conflict_choice_margins(90, 70), (0, 20));
         assert_eq!(super::conflict_choice_margins(70, 90), (20, 0));
         assert_eq!(super::result_share_height(0), 0);
-        assert_eq!(super::result_share_height(900), 297);
-        assert_eq!(super::result_share_height(100), 33);
+        assert_eq!(super::result_share_height(900), 405);
+        assert_eq!(super::result_share_height(100), 45);
     }
 
     #[test]
