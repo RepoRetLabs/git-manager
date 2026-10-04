@@ -1863,6 +1863,19 @@ fn commit_draft_comment_cap_includes_and_n_more() {
 }
 
 #[test]
+fn staged_note_survives_without_the_merge_line() {
+    let other = draft_row("src/other.rs", StatusKind::Modified);
+    let plain = commit_draft(&[other]);
+    assert!(!plain.is_empty());
+    assert!(!plain.comment.contains("merge commit"));
+    let with_merge = append_merge_commit_detail(plain.clone(), "aaaaaaa", "bbbbbbb");
+    assert_eq!(with_merge.subject, plain.subject);
+    assert!(with_merge
+        .comment
+        .contains("merge commit aaaaaaa & bbbbbbb"));
+}
+
+#[test]
 fn merge_note_follows_the_staged_merge_path() {
     let merge = StatusEntry {
         path: "src/merge.rs".into(),

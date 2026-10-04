@@ -3,9 +3,9 @@
   "Phase": "pre",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-04T05:06:20Z",
+  "GeneratedAt": "2026-10-04T05:14:47Z",
   "RepoRoot": ".",
-  "GitCommit": "7874862cfa7ec1c557a39cb64d6e3efd17f8d79e",
+  "GitCommit": "cf8e3ab2416d5c8855bd6006551ccb9392eb9053",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -43,7 +43,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 754
+      "DurationMs": 759
     },
     {
       "Name": "cargo-clippy",
@@ -52,7 +52,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 3338
+      "DurationMs": 3201
     },
     {
       "Name": "cargo-audit",
@@ -61,7 +61,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 109
+      "DurationMs": 108
     },
     {
       "Name": "pylint",
@@ -70,7 +70,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2318
+      "DurationMs": 2309
     },
     {
       "Name": "bandit",

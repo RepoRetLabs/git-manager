@@ -4027,7 +4027,9 @@ pub(crate) fn status_kind_label(kind: git::StatusKind) -> &'static str {
     }
 }
 
-/// Staged paths only. A conflict, a merge, or an empty index has no suggestion.
+/// Staged paths only. A conflict or an empty index has no suggestion.
+/// A merge still in progress keeps that suggestion. The merge line is added
+/// only when a **Use both** path is still staged.
 fn commit_draft_for(
     path: Option<&Path>,
     status: Option<&git::WorktreeStatus>,
@@ -4042,12 +4044,8 @@ fn commit_draft_for(
     if status.has_conflicts() || status.staged_count() == 0 {
         return no_commit_draft();
     }
-    let merging = git::merge_in_progress(path).unwrap_or(true);
-    if merging && !use_both {
-        return no_commit_draft();
-    }
     let draft = git::commit_draft(&status.entries);
-    if !(merging && use_both) {
+    if !use_both || draft.is_empty() {
         return draft;
     }
     let Ok(Some((local_id, pull_id))) = git::merge_parent_ids(path) else {
