@@ -599,6 +599,8 @@ pub const CONFLICT_USE_LOCAL: &str = "Use local";
 pub const CONFLICT_USE_PULL: &str = "Use pull";
 /// Write the local lines and then the pull lines into the current conflict.
 pub const CONFLICT_USE_BOTH: &str = "Use both";
+/// Optional compare control. Chooses Local or Pull for one changed section.
+pub const CONFLICT_HUNK_SELECTION: &str = "Hunk selection";
 /// Bottom preview title while a merge conflict is open.
 pub const CONFLICT_RESULT_TITLE: &str = "Result";
 /// Stage the Result pane. It stays off while a conflict marker remains.

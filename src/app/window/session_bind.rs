@@ -11,7 +11,7 @@ use gtk::glib;
 use gtk::glib::clone;
 use gtk::prelude::{
     ButtonExt, Cast, EventControllerExt, GestureExt, ObjectExt, SettingsExt, TextBufferExt,
-    TextViewExt, WidgetExt,
+    TextViewExt, ToggleButtonExt, WidgetExt,
 };
 
 use super::*;
@@ -583,6 +583,13 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
         }
     ));
     reload.changes.composer.add_controller(commit_keys);
+    reload.preview.conflict_hunk.connect_toggled(clone!(
+        #[strong]
+        reload,
+        move |toggle| {
+            set_conflict_hunk_mode(&reload, toggle.is_active());
+        }
+    ));
     reload.preview.use_local.connect_clicked(clone!(
         #[strong]
         reload,

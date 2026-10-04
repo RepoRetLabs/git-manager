@@ -106,6 +106,9 @@ impl PreviewPane {
             self.align.change_only.set(change_only);
             self.align.hunk_ends.borrow_mut().clear();
             self.align.pair_lines.set(false);
+            if self.conflict_hunk.is_active() {
+                self.paint_conflict_hunk_selection(false);
+            }
         } else {
             let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
             self.before_buf.set_text(&aligned.left);
@@ -433,6 +436,7 @@ impl PreviewPane {
         self.time_machine.set(false);
         self.version_bar.set_visible(false);
         self.hunk.toggle.set_visible(false);
+        self.conflict_hunk.set_visible(true);
         self.hide_hunk_nav();
         self.before_title.set_visible(true);
         self.before_title
@@ -453,6 +457,52 @@ impl PreviewPane {
         self.result_pane.set_height_request(220);
     }
 
+    /// Italic on the side that was not kept. The current hunk stays marked.
+    pub(crate) fn paint_conflict_hunk_selection(&self, scroll: bool) {
+        for buffer in [&self.before_buf, &self.after_buf] {
+            ensure_diff_tags(buffer);
+            for tag in ["diff-discarded", "hunk-current"] {
+                buffer.remove_tag_by_name(tag, &buffer.start_iter(), &buffer.end_iter());
+            }
+        }
+        if !self.conflict_hunk.is_active() {
+            return;
+        }
+        let hunks = self.conflict_hunks.borrow();
+        let choices = self.conflict_hunk_choices.borrow();
+        let current = self.conflict_hunk_index.get();
+        for (index, hunk) in hunks.iter().enumerate() {
+            if let Some(discarded) = git::hunk_discard(choices.get(index).copied().flatten()) {
+                let (buffer, start, end) = match discarded {
+                    git::ConflictRegionChoice::Local => {
+                        (&self.before_buf, hunk.local_start, hunk.local_end)
+                    }
+                    git::ConflictRegionChoice::Pull => {
+                        (&self.after_buf, hunk.pull_start, hunk.pull_end)
+                    }
+                    git::ConflictRegionChoice::Both => continue,
+                };
+                for line in start..end {
+                    mark_hunk_current_line(buffer, line as i32, "diff-discarded");
+                }
+            }
+            if index == current {
+                for line in hunk.local_start..hunk.local_end {
+                    mark_hunk_current_line(&self.before_buf, line as i32, "hunk-current");
+                }
+                for line in hunk.pull_start..hunk.pull_end {
+                    mark_hunk_current_line(&self.after_buf, line as i32, "hunk-current");
+                }
+            }
+        }
+        if scroll {
+            if let Some(hunk) = hunks.get(current) {
+                scroll_preview_to_line(&self.before_view, hunk.local_start as i32);
+                scroll_preview_to_line(&self.after_view, hunk.pull_start as i32);
+            }
+        }
+    }
+
     pub(crate) fn clear_conflict_compare_chrome(&self) {
         if !self.conflict_compare.get() && !self.result_pane.is_visible() {
             return;
@@ -460,6 +510,12 @@ impl PreviewPane {
         self.conflict_compare.set(false);
         self.conflict_base.borrow_mut().take();
         self.align.pair_lines.set(true);
+        self.conflict_hunk_syncing.set(true);
+        self.conflict_hunk.set_active(false);
+        self.conflict_hunk_syncing.set(false);
+        self.conflict_hunk.set_visible(false);
+        self.conflict_hunks.borrow_mut().clear();
+        self.conflict_hunk_choices.borrow_mut().clear();
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
@@ -1008,6 +1064,20 @@ pub(crate) fn build_preview_pane(
     preview_diff_tools.set_valign(gtk::Align::Center);
     preview_diff_tools.append(&change_only);
     preview_diff_tools.append(&hunk.toggle);
+    let conflict_hunk_icon = gtk::Image::from_icon_name("edit-select-symbolic");
+    conflict_hunk_icon.set_pixel_size(16);
+    let conflict_hunk = gtk::ToggleButton::builder()
+        .child(&conflict_hunk_icon)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .tooltip_text(crate::github::CONFLICT_HUNK_SELECTION)
+        .css_classes(["flat", "circular", "preview-hunk-toggle"])
+        .visible(false)
+        .build();
+    conflict_hunk.update_property(&[gtk::accessible::Property::Label(
+        crate::github::CONFLICT_HUNK_SELECTION,
+    )]);
+    preview_diff_tools.append(&conflict_hunk);
     let before_when = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
         .visible(false)
@@ -1203,6 +1273,11 @@ pub(crate) fn build_preview_pane(
         stash_compare: Rc::new(Cell::new(false)),
         conflict_compare: Rc::new(Cell::new(false)),
         conflict_base: Rc::new(RefCell::new(None)),
+        conflict_hunk,
+        conflict_hunk_syncing: Rc::new(Cell::new(false)),
+        conflict_hunks: Rc::new(RefCell::new(Vec::new())),
+        conflict_hunk_choices: Rc::new(RefCell::new(Vec::new())),
+        conflict_hunk_index: Rc::new(Cell::new(0)),
         use_local,
         use_pull,
         use_both,
@@ -1499,6 +1574,13 @@ pub(crate) fn ensure_diff_tags(buffer: &sourceview5::Buffer) {
                 .build();
             table.add(&tag);
         }
+    }
+    if table.lookup("diff-discarded").is_none() {
+        let tag = gtk::TextTag::builder()
+            .name("diff-discarded")
+            .style(gtk::pango::Style::Italic)
+            .build();
+        table.add(&tag);
     }
     if table.lookup("diff-context-hidden").is_none() {
         let tag = gtk::TextTag::builder()

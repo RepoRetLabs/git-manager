@@ -70,12 +70,24 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     }
 }
 
+/// One display line in a commit record, tied back to the merge base.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordLine {
+    /// Commit text when this line is part of the file. None for a removed base line.
+    pub keep: Option<String>,
+    /// Base line this display line belongs to. An insert uses the base line it precedes.
+    pub anchor: usize,
+    /// Inserted before `anchor`, rather than a replacement of that base line.
+    pub insert: bool,
+}
+
 /// One commit's text against the merge base. Adds and deletes are inside this
 /// record only. The other commit is not an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitRecord {
     pub text: String,
     pub marks: Vec<TextMark>,
+    pub lines: Vec<RecordLine>,
 }
 
 /// Highlight what `commit` added and removed relative to `ancestor`.
@@ -85,11 +97,19 @@ pub fn align_commit_record(ancestor: Option<&str>, commit: Option<&str>) -> Comm
     let commit_lines = split_display_lines(commit.unwrap_or(""));
     let ops = line_diff(&ancestor_lines, &commit_lines);
     let mut record = SideBuf::default();
+    let mut lines = Vec::new();
+    let mut next_anchor = 0usize;
     let mut i = 0;
     while i < ops.len() {
         match ops[i] {
             DiffOp::Equal(ai, _) => {
                 record.push_plain(ancestor_lines[ai]);
+                lines.push(RecordLine {
+                    keep: Some(ancestor_lines[ai].to_string()),
+                    anchor: ai,
+                    insert: false,
+                });
+                next_anchor = ai + 1;
                 i += 1;
             }
             DiffOp::Delete(_) | DiffOp::Insert(_) => {
@@ -105,15 +125,36 @@ pub fn align_commit_record(ancestor: Option<&str>, commit: Option<&str>) -> Comm
                 }
                 let rows = dels.len().max(ins.len());
                 for row in 0..rows {
-                    let ancestor_line = dels.get(row).copied().map(|ai| ancestor_lines[ai]);
-                    let commit_line = ins.get(row).copied().map(|bi| commit_lines[bi]);
-                    push_record_row(&mut record, ancestor_line, commit_line);
+                    if let Some(ai) = dels.get(row).copied() {
+                        let commit_line = ins.get(row).copied().map(|bi| commit_lines[bi]);
+                        push_record_row(
+                            &mut record,
+                            &mut lines,
+                            ai,
+                            false,
+                            Some(ancestor_lines[ai]),
+                            commit_line,
+                        );
+                    } else if let Some(bi) = ins.get(row).copied() {
+                        let anchor = dels.last().copied().map(|ai| ai + 1).unwrap_or(next_anchor);
+                        push_record_row(
+                            &mut record,
+                            &mut lines,
+                            anchor,
+                            true,
+                            None,
+                            Some(commit_lines[bi]),
+                        );
+                    }
+                }
+                if let Some(last) = dels.last().copied() {
+                    next_anchor = last + 1;
                 }
             }
         }
     }
     let (text, marks) = record.finish();
-    CommitRecord { text, marks }
+    CommitRecord { text, marks, lines }
 }
 
 /// Inclusive aligned row span for a git2 hunk (1-based starts; `0` lines = empty).
@@ -395,20 +436,61 @@ fn push_change_row(
 }
 
 /// Ancestor text this commit removed is red. Text this commit added is green.
-fn push_record_row(record: &mut SideBuf, ancestor_line: Option<&str>, commit_line: Option<&str>) {
+fn push_record_row(
+    record: &mut SideBuf,
+    lines: &mut Vec<RecordLine>,
+    anchor: usize,
+    insert: bool,
+    ancestor_line: Option<&str>,
+    commit_line: Option<&str>,
+) {
     match (ancestor_line, commit_line) {
         (Some(ancestor), Some(commit)) if ancestor == commit => {
             record.push_plain(commit);
+            lines.push(RecordLine {
+                keep: Some(commit.to_string()),
+                anchor,
+                insert,
+            });
         }
         (Some(ancestor), Some(commit)) if lines_are_similar(ancestor, commit) => {
             record.push_spans(&inline_record(ancestor, commit));
+            lines.push(RecordLine {
+                keep: Some(commit.to_string()),
+                anchor,
+                insert,
+            });
         }
         (Some(ancestor), Some(commit)) => {
             record.push_marked(ancestor, AlignKind::Removed);
+            lines.push(RecordLine {
+                keep: None,
+                anchor,
+                insert,
+            });
             record.push_marked(commit, AlignKind::Added);
+            lines.push(RecordLine {
+                keep: Some(commit.to_string()),
+                anchor,
+                insert,
+            });
         }
-        (Some(ancestor), None) => record.push_marked(ancestor, AlignKind::Removed),
-        (None, Some(commit)) => record.push_marked(commit, AlignKind::Added),
+        (Some(ancestor), None) => {
+            record.push_marked(ancestor, AlignKind::Removed);
+            lines.push(RecordLine {
+                keep: None,
+                anchor,
+                insert,
+            });
+        }
+        (None, Some(commit)) => {
+            record.push_marked(commit, AlignKind::Added);
+            lines.push(RecordLine {
+                keep: Some(commit.to_string()),
+                anchor,
+                insert,
+            });
+        }
         (None, None) => {}
     }
 }

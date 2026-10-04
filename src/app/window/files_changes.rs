@@ -4370,6 +4370,9 @@ pub(crate) fn clear_conflict_preview(reload: &HistoryReload) {
     reload.conflicts.binary.set(false);
     reload.conflicts.choices.borrow_mut().clear();
     reload.conflicts.source.borrow_mut().clear();
+    reload.preview.conflict_hunks.borrow_mut().clear();
+    reload.preview.conflict_hunk_choices.borrow_mut().clear();
+    reload.preview.conflict_hunk_index.set(0);
     if reload.preview.conflict_compare.get() {
         reload.preview.reset_diff_titles();
     }
@@ -4417,13 +4420,43 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
     reload.preview.use_both.set_visible(!binary);
     reload.preview.result_view.set_editable(!binary);
     reload.preview.result_view.set_cursor_visible(!binary);
-    let selected = reload
-        .conflicts
-        .choices
-        .borrow()
-        .get(index)
-        .copied()
-        .flatten();
+    let selected = if reload.preview.conflict_hunk.is_active() {
+        let hunk_index = reload.preview.conflict_hunk_index.get();
+        let count = reload.preview.conflict_hunks.borrow().len();
+        let hunk_index = if count == 0 {
+            0
+        } else {
+            hunk_index.min(count - 1)
+        };
+        reload.preview.conflict_hunk_index.set(hunk_index);
+        reload
+            .preview
+            .conflict_region_label
+            .set_label(&git::conflict_hunk_label(hunk_index, count));
+        let stepped = count > 1;
+        reload.preview.conflict_prev.set_visible(stepped);
+        reload.preview.conflict_next.set_visible(stepped);
+        reload.preview.conflict_prev.set_sensitive(hunk_index > 0);
+        reload
+            .preview
+            .conflict_next
+            .set_sensitive(count > 0 && hunk_index + 1 < count);
+        reload
+            .preview
+            .conflict_hunk_choices
+            .borrow()
+            .get(hunk_index)
+            .copied()
+            .flatten()
+    } else {
+        reload
+            .conflicts
+            .choices
+            .borrow()
+            .get(index)
+            .copied()
+            .flatten()
+    };
     reload
         .preview
         .paint_conflict_choice(if binary { None } else { selected });
@@ -4439,6 +4472,17 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
 }
 
 pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
+    if reload.preview.conflict_hunk.is_active() {
+        let count = reload.preview.conflict_hunks.borrow().len() as i32;
+        if count == 0 {
+            return;
+        }
+        let next = (reload.preview.conflict_hunk_index.get() as i32 + delta).clamp(0, count - 1);
+        reload.preview.conflict_hunk_index.set(next as usize);
+        reload.preview.paint_conflict_hunk_selection(true);
+        sync_conflict_result_chrome(reload, false);
+        return;
+    }
     let count = reload.conflicts.choices.borrow().len() as i32;
     if count == 0 {
         return;
@@ -4449,11 +4493,65 @@ pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
 }
 
 /// Rewrite the current marker block in Result. A binary file confirms a whole-file write.
+pub(crate) fn set_conflict_hunk_mode(reload: &HistoryReload, on: bool) {
+    if reload.preview.conflict_hunk_syncing.get() || !reload.preview.conflict_compare.get() {
+        return;
+    }
+    if !on || reload.conflicts.binary.get() {
+        reload.preview.conflict_hunks.borrow_mut().clear();
+        reload.preview.conflict_hunk_choices.borrow_mut().clear();
+        reload.preview.conflict_hunk_index.set(0);
+        reload.preview.paint_conflict_hunk_selection(false);
+        let source = reload.conflicts.source.borrow().clone();
+        let rendered = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
+        reload.preview.set_conflict_result_text(&rendered.text);
+        reload.preview.paint_result_added(&rendered.added);
+        sync_conflict_result_chrome(reload, false);
+        return;
+    }
+    let base = reload.preview.conflict_base.borrow().clone();
+    let local = reload.conflicts.local.borrow().clone();
+    let pull = reload.conflicts.pull.borrow().clone();
+    let hunks = git::conflict_keep_hunks(base.as_deref(), Some(&local), Some(&pull));
+    let count = hunks.len();
+    *reload.preview.conflict_hunks.borrow_mut() = hunks;
+    *reload.preview.conflict_hunk_choices.borrow_mut() = vec![None; count];
+    reload.preview.conflict_hunk_index.set(0);
+    write_conflict_hunk_result(reload);
+    reload.preview.paint_conflict_hunk_selection(true);
+    sync_conflict_result_chrome(reload, false);
+}
+
+fn write_conflict_hunk_result(reload: &HistoryReload) {
+    let base = reload.preview.conflict_base.borrow().clone();
+    let hunks = reload.preview.conflict_hunks.borrow().clone();
+    let choices = reload.preview.conflict_hunk_choices.borrow().clone();
+    let rendered = git::render_kept_hunks(base.as_deref(), &hunks, &choices);
+    reload.preview.set_conflict_result_text(&rendered.text);
+    reload.preview.paint_result_added(&rendered.added);
+}
+
 pub(crate) fn apply_conflict_region_choice(
     reload: &HistoryReload,
     choice: git::ConflictRegionChoice,
     parent: &impl IsA<gtk::Widget>,
 ) {
+    if reload.preview.conflict_hunk.is_active()
+        && !reload.preview.conflict_hunks.borrow().is_empty()
+    {
+        let index = reload.preview.conflict_hunk_index.get();
+        {
+            let mut choices = reload.preview.conflict_hunk_choices.borrow_mut();
+            if index >= choices.len() {
+                return;
+            }
+            choices[index] = Some(choice);
+        }
+        write_conflict_hunk_result(reload);
+        reload.preview.paint_conflict_hunk_selection(false);
+        sync_conflict_result_chrome(reload, false);
+        return;
+    }
     if reload.conflicts.binary.get() {
         let pick = match choice {
             git::ConflictRegionChoice::Local => git::ConflictPick::Local,
@@ -4573,6 +4671,13 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);
             reload.preview.set_conflict_compare_chrome();
+            reload.preview.conflict_hunk_syncing.set(true);
+            reload.preview.conflict_hunk.set_active(false);
+            reload.preview.conflict_hunk_syncing.set(false);
+            reload.preview.conflict_hunks.borrow_mut().clear();
+            reload.preview.conflict_hunk_choices.borrow_mut().clear();
+            reload.preview.conflict_hunk.set_visible(!sides.binary);
+            reload.preview.conflict_hunk.set_sensitive(!sides.binary);
             *reload.preview.conflict_base.borrow_mut() = if sides.binary {
                 None
             } else {

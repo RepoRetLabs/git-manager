@@ -53,6 +53,12 @@ pub(crate) struct PreviewPane {
     pub(crate) conflict_compare: Rc<Cell<bool>>,
     /// Merge base for the open conflict. Each pane diffs against this, not the other pane.
     pub(crate) conflict_base: Rc<RefCell<Option<String>>>,
+    /// Optional. When on, Use local / Use pull keeps one changed section.
+    pub(crate) conflict_hunk: gtk::ToggleButton,
+    pub(crate) conflict_hunk_syncing: Rc<Cell<bool>>,
+    pub(crate) conflict_hunks: Rc<RefCell<Vec<git::ConflictHunk>>>,
+    pub(crate) conflict_hunk_choices: Rc<RefCell<Vec<Option<git::ConflictRegionChoice>>>>,
+    pub(crate) conflict_hunk_index: Rc<Cell<usize>>,
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,

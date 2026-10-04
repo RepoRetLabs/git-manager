@@ -138,6 +138,244 @@ pub fn conflict_region_label(index: usize, count: usize) -> String {
     }
 }
 
+/// One changed section of the merge base, with each commit's own replacement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConflictHunk {
+    /// Display lines in the local commit record, `[start, end)`.
+    pub local_start: usize,
+    pub local_end: usize,
+    /// Display lines in the pull commit record, `[start, end)`.
+    pub pull_start: usize,
+    pub pull_end: usize,
+    /// Base lines this hunk replaces, `[start, end)`. Equal ends mean an insert.
+    pub anchor_start: usize,
+    pub anchor_end: usize,
+    /// Local file text for this section, with a trailing newline when non-empty.
+    pub local_text: String,
+    /// Pull file text for this section, with a trailing newline when non-empty.
+    pub pull_text: String,
+}
+
+/// The pane that was not kept. Both and an unset choice discard neither side.
+#[must_use]
+pub fn hunk_discard(choice: Option<ConflictRegionChoice>) -> Option<ConflictRegionChoice> {
+    match choice {
+        Some(ConflictRegionChoice::Local) => Some(ConflictRegionChoice::Pull),
+        Some(ConflictRegionChoice::Pull) => Some(ConflictRegionChoice::Local),
+        Some(ConflictRegionChoice::Both) | None => None,
+    }
+}
+
+/// Label while hunk selection is on.
+#[must_use]
+pub fn conflict_hunk_label(index: usize, count: usize) -> String {
+    if count == 0 {
+        "No hunks".to_string()
+    } else {
+        format!("Hunk {} of {count}", index.saturating_add(1))
+    }
+}
+
+/// Changed sections against the merge base. Local and Pull are not diffed against each other.
+#[must_use]
+pub fn conflict_keep_hunks(
+    ancestor: Option<&str>,
+    local: Option<&str>,
+    pull: Option<&str>,
+) -> Vec<ConflictHunk> {
+    let local_record = align_commit_record(ancestor, local);
+    let pull_record = align_commit_record(ancestor, pull);
+    let ancestor_lines = split_display_lines(ancestor.unwrap_or(""));
+    let mut hunks = Vec::new();
+    let mut run_local = Vec::new();
+    let mut run_pull = Vec::new();
+    let mut anchor_start = 0usize;
+    let mut anchor_end = 0usize;
+    let mut in_run = false;
+    let flush = |hunks: &mut Vec<ConflictHunk>,
+                 run_local: &mut Vec<usize>,
+                 run_pull: &mut Vec<usize>,
+                 anchor_start: usize,
+                 anchor_end: usize,
+                 in_run: bool| {
+        if !in_run {
+            return;
+        }
+        hunks.push(ConflictHunk {
+            local_start: span_start(run_local),
+            local_end: span_end(run_local),
+            pull_start: span_start(run_pull),
+            pull_end: span_end(run_pull),
+            anchor_start,
+            anchor_end,
+            local_text: keep_text(&local_record.lines, run_local),
+            pull_text: keep_text(&pull_record.lines, run_pull),
+        });
+        run_local.clear();
+        run_pull.clear();
+    };
+    for anchor in 0..=ancestor_lines.len() {
+        let local_ins = line_indexes(&local_record.lines, anchor, true);
+        let pull_ins = line_indexes(&pull_record.lines, anchor, true);
+        let (local_line, pull_line, line_changed) = if anchor < ancestor_lines.len() {
+            let local_line = line_indexes(&local_record.lines, anchor, false);
+            let pull_line = line_indexes(&pull_record.lines, anchor, false);
+            let changed = !both_context(
+                &local_record.lines,
+                &local_line,
+                &pull_record.lines,
+                &pull_line,
+                ancestor_lines[anchor],
+            );
+            (local_line, pull_line, changed)
+        } else {
+            (Vec::new(), Vec::new(), false)
+        };
+        let ins_changed = !local_ins.is_empty() || !pull_ins.is_empty();
+        if ins_changed || line_changed {
+            if !in_run {
+                in_run = true;
+                anchor_start = anchor;
+                anchor_end = anchor;
+            }
+            run_local.extend(local_ins);
+            run_pull.extend(pull_ins);
+            if line_changed {
+                run_local.extend(local_line);
+                run_pull.extend(pull_line);
+                anchor_end = anchor + 1;
+            }
+        } else if in_run {
+            flush(
+                &mut hunks,
+                &mut run_local,
+                &mut run_pull,
+                anchor_start,
+                anchor_end,
+                true,
+            );
+            in_run = false;
+        }
+    }
+    flush(
+        &mut hunks,
+        &mut run_local,
+        &mut run_pull,
+        anchor_start,
+        anchor_end,
+        in_run,
+    );
+    hunks
+}
+
+/// Result text after keeping a side of each hunk. Unset hunks stay as conflict markers.
+#[must_use]
+pub fn render_kept_hunks(
+    ancestor: Option<&str>,
+    hunks: &[ConflictHunk],
+    choices: &[Option<ConflictRegionChoice>],
+) -> ConflictRender {
+    let ancestor_lines = split_display_lines(ancestor.unwrap_or(""));
+    let mut out = String::new();
+    let mut added = Vec::new();
+    let mut cursor = 0usize;
+    for (hunk, choice) in hunks.iter().zip(choices.iter()) {
+        while cursor < hunk.anchor_start && cursor < ancestor_lines.len() {
+            out.push_str(ancestor_lines[cursor]);
+            out.push('\n');
+            cursor += 1;
+        }
+        let body = match choice {
+            Some(ConflictRegionChoice::Local) => hunk.local_text.clone(),
+            Some(ConflictRegionChoice::Pull) => hunk.pull_text.clone(),
+            Some(ConflictRegionChoice::Both) => format!("{}{}", hunk.local_text, hunk.pull_text),
+            None => hunk_marker(&hunk.local_text, &hunk.pull_text),
+        };
+        let start = out.len();
+        out.push_str(&body);
+        if choice.is_some() && out.len() > start {
+            added.push((start, out.len()));
+        }
+        cursor = hunk.anchor_end;
+    }
+    while cursor < ancestor_lines.len() {
+        out.push_str(ancestor_lines[cursor]);
+        out.push('\n');
+        cursor += 1;
+    }
+    ConflictRender {
+        text: out,
+        starts: hunks.iter().map(|hunk| hunk.anchor_start).collect(),
+        added,
+    }
+}
+
+fn line_indexes(lines: &[RecordLine], anchor: usize, insert: bool) -> Vec<usize> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.anchor == anchor && line.insert == insert)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+fn both_context(
+    local_lines: &[RecordLine],
+    local_idx: &[usize],
+    pull_lines: &[RecordLine],
+    pull_idx: &[usize],
+    ancestor_line: &str,
+) -> bool {
+    is_context(local_lines, local_idx, ancestor_line)
+        && is_context(pull_lines, pull_idx, ancestor_line)
+}
+
+fn is_context(lines: &[RecordLine], indexes: &[usize], ancestor_line: &str) -> bool {
+    indexes.len() == 1 && lines[indexes[0]].keep.as_deref() == Some(ancestor_line)
+}
+
+fn span_start(indexes: &[usize]) -> usize {
+    indexes.iter().copied().min().unwrap_or(0)
+}
+
+fn span_end(indexes: &[usize]) -> usize {
+    indexes
+        .iter()
+        .copied()
+        .max()
+        .map(|index| index + 1)
+        .unwrap_or(0)
+}
+
+fn keep_text(lines: &[RecordLine], indexes: &[usize]) -> String {
+    let mut ordered = indexes.to_vec();
+    ordered.sort_unstable();
+    ordered.dedup();
+    let mut out = String::new();
+    for index in ordered {
+        if let Some(text) = lines.get(index).and_then(|line| line.keep.as_ref()) {
+            out.push_str(text);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn hunk_marker(local: &str, pull: &str) -> String {
+    let mut out = String::from("<<<<<<< Local\n");
+    out.push_str(local);
+    if !local.is_empty() && !local.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("=======\n");
+    out.push_str(pull);
+    if !pull.is_empty() && !pull.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(">>>>>>> Pull\n");
+    out
+}
+
 /// Replace one marker block. `None` when `index` is past the blocks still present.
 #[must_use]
 #[cfg_attr(not(test), allow(dead_code))]

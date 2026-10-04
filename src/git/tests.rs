@@ -1062,6 +1062,55 @@ fn file_restore_leaf_has_no_remote_fetch_or_commit_index() {
 }
 
 #[test]
+fn conflict_keep_hunks_are_sections_of_each_commit() {
+    let ancestor = Some("keep\nname = base\nage = 1\ntail\n");
+    let local = Some("keep\nname = alice\nage = 1\ncity = paris\ntail\n");
+    let pull = Some("keep\nname = bob\ntail\n");
+    let hunks = conflict_keep_hunks(ancestor, local, pull);
+    assert_eq!(hunks.len(), 1, "{hunks:?}");
+    assert!(hunks[0].local_text.contains("name = alice\n"));
+    assert!(hunks[0].local_text.contains("city = paris\n"));
+    assert!(hunks[0].pull_text.contains("name = bob\n"));
+    assert!(!hunks[0].pull_text.contains("paris"));
+    assert!(!hunks[0].local_text.contains("bob"));
+    let choices = vec![Some(ConflictRegionChoice::Local); hunks.len()];
+    let kept = render_kept_hunks(ancestor, &hunks, &choices);
+    assert_eq!(
+        kept.text,
+        "keep\nname = alice\nage = 1\ncity = paris\ntail\n"
+    );
+    assert!(!conflict_markers_remain(&kept.text));
+    let pull_kept = render_kept_hunks(
+        ancestor,
+        &hunks,
+        &vec![Some(ConflictRegionChoice::Pull); hunks.len()],
+    );
+    assert_eq!(pull_kept.text, "keep\nname = bob\ntail\n");
+    let unset = render_kept_hunks(ancestor, &hunks, &vec![None; hunks.len()]);
+    assert!(conflict_markers_remain(&unset.text));
+    let separated = conflict_keep_hunks(
+        Some("keep\nleft\nmiddle\nright\nend\n"),
+        Some("keep\nLEFT\nmiddle\nRIGHT\nend\n"),
+        Some("keep\nleft\nmiddle\nright\nend\n"),
+    );
+    assert_eq!(separated.len(), 2, "{separated:?}");
+    assert!(separated[0].local_text.contains("LEFT"));
+    assert!(!separated[0].local_text.contains("RIGHT"));
+    assert!(separated[1].local_text.contains("RIGHT"));
+    assert_eq!(
+        hunk_discard(Some(ConflictRegionChoice::Local)),
+        Some(ConflictRegionChoice::Pull)
+    );
+    assert_eq!(
+        hunk_discard(Some(ConflictRegionChoice::Pull)),
+        Some(ConflictRegionChoice::Local)
+    );
+    assert_eq!(hunk_discard(Some(ConflictRegionChoice::Both)), None);
+    assert_eq!(hunk_discard(None), None);
+    assert_eq!(conflict_hunk_label(0, 2), "Hunk 1 of 2");
+}
+
+#[test]
 fn align_commit_record_stays_inside_one_commit() {
     let ancestor = Some("keep\nname = base\nage = 1\n");
     let local = align_commit_record(
