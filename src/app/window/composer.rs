@@ -24,14 +24,14 @@ pub(crate) fn composer_placeholder(text: &str, wrap: bool) -> gtk::Label {
         .xalign(0.0)
         .margin_start(8)
         .margin_top(4)
-        .margin_end(8)
+        .margin_end(22)
         .margin_bottom(if wrap { 24 } else { 0 })
         .hexpand(true)
         .wrap(wrap)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .can_target(false)
         .sensitive(false)
-        .css_classes(["dim-label", "caption"])
+        .css_classes(["dim-label"])
         .build()
 }
 
@@ -42,15 +42,25 @@ pub(crate) fn composer_placeholder_visible(text: &str) -> bool {
 }
 
 /// Add when the field has no generated text. Edit when a suggestion is waiting.
+/// Reset once the field has text, which clears it back to the gray suggestion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ComposerSuggest {
     Add,
     Edit,
+    Reset,
 }
 
 /// The field name is not a suggestion. Blank labels are not a suggestion.
+/// `field_empty` is the buffer trim. Text in the buffer asks for reset.
 #[must_use]
-pub(crate) fn composer_suggest(field_name: &str, label: &str) -> ComposerSuggest {
+pub(crate) fn composer_suggest(
+    field_name: &str,
+    label: &str,
+    field_empty: bool,
+) -> ComposerSuggest {
+    if !field_empty {
+        return ComposerSuggest::Reset;
+    }
     let label = label.trim();
     if label.is_empty() || label == field_name {
         ComposerSuggest::Add
@@ -64,6 +74,7 @@ pub(crate) fn composer_suggest_icon(kind: ComposerSuggest) -> &'static str {
     match kind {
         ComposerSuggest::Add => "list-add-symbolic",
         ComposerSuggest::Edit => "document-edit-symbolic",
+        ComposerSuggest::Reset => "edit-undo-symbolic",
     }
 }
 
@@ -72,14 +83,15 @@ pub(crate) fn composer_suggest_tooltip(kind: ComposerSuggest, section: &str) -> 
     match kind {
         ComposerSuggest::Add => format!("Add a {section}"),
         ComposerSuggest::Edit => format!("Edit suggested {section}"),
+        ComposerSuggest::Reset => format!("Reset {section}"),
     }
 }
 
 /// Text to copy into the field. `None` leaves the buffer empty.
 #[must_use]
 pub(crate) fn composer_suggest_text(field_name: &str, label: &str) -> Option<String> {
-    match composer_suggest(field_name, label) {
-        ComposerSuggest::Add => None,
+    match composer_suggest(field_name, label, true) {
+        ComposerSuggest::Add | ComposerSuggest::Reset => None,
         ComposerSuggest::Edit => Some(label.trim().to_string()),
     }
 }
@@ -234,16 +246,24 @@ mod tests {
             composer_suggest_tooltip, ComposerSuggest,
         };
         assert_eq!(
-            composer_suggest("Commit subject", "Commit subject"),
+            composer_suggest("Commit subject", "Commit subject", true),
             ComposerSuggest::Add
         );
         assert_eq!(
-            composer_suggest("Commit comment", "  "),
+            composer_suggest("Commit comment", "  ", true),
             ComposerSuggest::Add
         );
         assert_eq!(
-            composer_suggest("Commit subject", "rename note.txt to moved.txt"),
+            composer_suggest("Commit subject", "rename note.txt to moved.txt", true),
             ComposerSuggest::Edit
+        );
+        assert_eq!(
+            composer_suggest("Commit subject", "rename note.txt to moved.txt", false),
+            ComposerSuggest::Reset
+        );
+        assert_eq!(
+            composer_suggest("Commit comment", "Commit comment", false),
+            ComposerSuggest::Reset
         );
         assert_eq!(
             composer_suggest_icon(ComposerSuggest::Add),
@@ -254,12 +274,20 @@ mod tests {
             "document-edit-symbolic"
         );
         assert_eq!(
+            composer_suggest_icon(ComposerSuggest::Reset),
+            "edit-undo-symbolic"
+        );
+        assert_eq!(
             composer_suggest_tooltip(ComposerSuggest::Add, "subject"),
             "Add a subject"
         );
         assert_eq!(
             composer_suggest_tooltip(ComposerSuggest::Edit, "comment"),
             "Edit suggested comment"
+        );
+        assert_eq!(
+            composer_suggest_tooltip(ComposerSuggest::Reset, "subject"),
+            "Reset subject"
         );
         assert_eq!(
             composer_suggest_text("Commit subject", "Commit subject"),

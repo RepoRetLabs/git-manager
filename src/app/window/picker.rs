@@ -124,7 +124,12 @@ pub(crate) fn install_picker_css() {
                min-height: 16px;
                min-width: 16px;
                padding: 0;
-               margin: 2px;
+               margin-top: 2px;
+               margin-right: 2px;
+               color: alpha(@window_fg_color, 0.55);
+             }
+             button.changes-composer-suggest.changes-composer-reset {
+               color: @window_fg_color;
              }
              overlay-split-view.tools-split > dimming {
                background-color: transparent;

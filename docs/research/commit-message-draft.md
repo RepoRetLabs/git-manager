@@ -1,7 +1,7 @@
 ---
 title: "Commit subject and comment draft from staged files"
 description: Research map for a Rust-only draft shown as the GitHub composer's gray subject and comment placeholders. An untouched field commits that suggestion. Not a product promise and not an AI feature.
-version: "1.3.1"
+version: "1.3.2"
 status: current
 audience:
   - developers
@@ -26,7 +26,7 @@ This note is **not** L4 and **not** a workboard program. Promote a product promi
 ## What the composer has today
 
 - Subject and comment are plain text. Commit joins them with [`format_commit_message`](../../src/git/commit.rs) and commits the **index** only.
-- Each empty field shows a `dim-label` `caption` label from [`composer_placeholder`](../../src/app/window/composer.rs). The label is visible only while the buffer has no characters. It is not part of the buffer, so a commit today ignores it.
+- Each empty field shows a `dim-label` label from [`composer_placeholder`](../../src/app/window/composer.rs), at the same size as typed text. The label is visible only while the buffer trim is empty. It is not part of the buffer until the edit icon copies it in. Reset clears that text.
 - The subject field paints characters past [`COMMIT_SUBJECT_LIMIT`](../../src/git/mod.rs) (50) in red. That paint reads the buffer, not the placeholder. The comment is wrapped to [`COMMIT_BODY_WIDTH`](../../src/git/mod.rs) (72) at commit time.
 - [`StatusEntry`](../../src/git/status.rs) records `Added`, `Modified`, `Renamed`, `Deleted`, or `Conflicted` for the index. `INDEX_RENAMED` is `Renamed`, with `renamed_from` set to the old path. A separate add and delete stay two rows.
 - Undo last commit writes the undone subject and comment into the buffers. Those are real characters, so the gray label hides.
@@ -180,7 +180,7 @@ No GTK. No composer change. A commit still ignores the gray labels.
 The gray label and the saved message start in the same commit. [`update_commit_sensitive`](../../src/app/window/files_changes.rs) currently disables **Commit** when the subject buffer is empty. Wiring the message without that check leaves the hint visible and the button dead.
 
 1. Placeholder visibility in [`composer.rs`](../../src/app/window/composer.rs) follows trim-empty, not raw character count. Spaces alone keep the gray label.
-2. Comment placeholder wraps to the field width, starts at the top, and uses `dim-label` `caption`. Subject placeholder stays one line.
+2. Comment placeholder wraps to the field width, starts at the top, and uses `dim-label` at the same size as typed text. Subject placeholder stays one line.
 3. On each `refresh_changes`, stage rows only. If the index has a conflict, or [`merge_in_progress`](../../src/git/mod.rs) is true, or nothing is staged, set the labels back to **Commit subject** and **Commit comment**. Otherwise set them from `commit_draft`. Do not write the buffers.
 4. `commit_message` uses the buffer when its trim is non-empty, otherwise that field's draft, recomputed from the current index. Do not reuse a string saved at paint time.
 5. `update_commit_sensitive` treats a non-empty draft subject as a subject. **Commit** and Ctrl+Enter enable when files are staged and the effective subject is non-empty.
@@ -201,6 +201,7 @@ The gray label and the saved message start in the same commit. [`update_commit_s
 
 | Version | Notes |
 |---------|--------|
+| 1.3.2 | The suggestion matches typed size. Reset clears an edited field. Commit stays at the bottom right (2026-10-03) |
 | 1.3.1 | An edit icon copies one field's suggestion into the buffer. An add icon only places the cursor (2026-10-03) |
 | 1.3.0 | Step 3: `INDEX_RENAMED` is `Renamed` and the draft verb is `rename` (2026-10-03) |
 | 1.2.0 | Implementation order: pure draft, then placeholder and commit together (2026-10-03) |

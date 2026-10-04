@@ -500,7 +500,7 @@ pub(crate) fn build_changes_pane(
         .top_margin(4)
         .bottom_margin(2)
         .left_margin(4)
-        .right_margin(4)
+        .right_margin(22)
         .css_classes(["changes-composer-field"])
         .build();
     subject.update_property(&[gtk::accessible::Property::Label(COMMIT_SUBJECT_FIELD)]);
@@ -508,7 +508,8 @@ pub(crate) fn build_changes_pane(
     let subject_ph = composer_placeholder(COMMIT_SUBJECT_FIELD, false);
     let subject_host = composer_field_overlay(&subject, &subject_ph);
     let subject_edit = composer_suggest_button();
-    subject_edit.set_valign(gtk::Align::Center);
+    subject_host.set_hexpand(true);
+    subject_host.add_overlay(&subject_edit);
     bind_composer_placeholder(&subject, &subject_ph);
     bind_suggestion_button(
         &subject_edit,
@@ -517,11 +518,6 @@ pub(crate) fn build_changes_pane(
         COMMIT_SUBJECT_FIELD,
         "subject",
     );
-    let subject_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    subject_row.set_hexpand(true);
-    subject_host.set_hexpand(true);
-    subject_row.append(&subject_host);
-    subject_row.append(&subject_edit);
 
     let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
     sep.add_css_class("changes-composer-sep");
@@ -533,7 +529,7 @@ pub(crate) fn build_changes_pane(
         .top_margin(2)
         .bottom_margin(26)
         .left_margin(4)
-        .right_margin(4)
+        .right_margin(22)
         .css_classes(["changes-composer-field", "changes-commit-body"])
         .build();
     body.update_property(&[gtk::accessible::Property::Label(COMMIT_COMMENT_FIELD)]);
@@ -561,16 +557,13 @@ pub(crate) fn build_changes_pane(
         .build();
     let body_host = gtk::Overlay::new();
     let body_edit = composer_suggest_button();
+    body_host.set_hexpand(true);
     body_host.set_child(Some(&body_scroll));
     body_host.add_overlay(&body_ph);
     body_host.add_overlay(&commit);
+    body_host.add_overlay(&body_edit);
     bind_composer_placeholder(&body, &body_ph);
     bind_suggestion_button(&body_edit, &body, &body_ph, COMMIT_COMMENT_FIELD, "comment");
-    let body_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    body_row.set_hexpand(true);
-    body_host.set_hexpand(true);
-    body_row.append(&body_host);
-    body_row.append(&body_edit);
     body.buffer().connect_changed(clone!(
         #[strong]
         body,
@@ -601,9 +594,9 @@ pub(crate) fn build_changes_pane(
 
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("changes-composer-card");
-    card.append(&subject_row);
+    card.append(&subject_host);
     card.append(&sep);
-    card.append(&body_row);
+    card.append(&body_host);
 
     let composer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     composer.add_css_class("changes-composer");
@@ -4262,17 +4255,22 @@ fn apply_suggestion_button(
     field_name: &str,
     section: &str,
 ) {
-    let show = composer_placeholder_visible(&composer_buffer_text(view));
-    if button.is_visible() != show {
-        button.set_visible(show);
+    let empty = composer_placeholder_visible(&composer_buffer_text(view));
+    let kind = composer_suggest(field_name, label, empty);
+    if !button.is_visible() {
+        button.set_visible(true);
     }
-    if !show {
-        return;
-    }
-    let kind = composer_suggest(field_name, label);
     let icon = composer_suggest_icon(kind);
     if button.icon_name().as_deref() != Some(icon) {
         button.set_icon_name(icon);
+    }
+    let reset = kind == ComposerSuggest::Reset;
+    if button.has_css_class("changes-composer-reset") != reset {
+        if reset {
+            button.add_css_class("changes-composer-reset");
+        } else {
+            button.remove_css_class("changes-composer-reset");
+        }
     }
     let tip = composer_suggest_tooltip(kind, section);
     if button.tooltip_text().as_deref() != Some(tip.as_str()) {
@@ -4281,14 +4279,21 @@ fn apply_suggestion_button(
     }
 }
 
-/// Copy a real suggestion into the field. A field name only moves the cursor there.
+/// Edit copies the suggestion in. Reset clears the field so the gray text returns.
 fn adopt_composer_field(view: &gtk::TextView, placeholder: &gtk::Label, field_name: &str) {
     let label = placeholder.label();
-    if let Some(text) = composer_suggest_text(field_name, label.as_str()) {
-        let buf = view.buffer();
-        buf.set_text(&text);
-        let end = buf.end_iter();
-        buf.place_cursor(&end);
+    let empty = composer_placeholder_visible(&composer_buffer_text(view));
+    let buf = view.buffer();
+    match composer_suggest(field_name, label.as_str(), empty) {
+        ComposerSuggest::Reset => buf.set_text(""),
+        ComposerSuggest::Edit => {
+            if let Some(text) = composer_suggest_text(field_name, label.as_str()) {
+                buf.set_text(&text);
+                let end = buf.end_iter();
+                buf.place_cursor(&end);
+            }
+        }
+        ComposerSuggest::Add => {}
     }
     let view = view.clone();
     glib::idle_add_local_once(move || {
@@ -4312,7 +4317,7 @@ pub(crate) fn comment_scroll_min_px(typed: &str, label: &str) -> i32 {
         return COMPOSER_BODY_MIN_PX;
     }
     let lines = label.lines().filter(|line| !line.is_empty()).count().max(1) as i32;
-    let px = 4 + lines * 20 + 26;
+    let px = 4 + lines * 22 + 26;
     px.clamp(COMPOSER_BODY_MIN_PX, COMPOSER_BODY_MAX_PX)
 }
 
