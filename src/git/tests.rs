@@ -1062,6 +1062,52 @@ fn file_restore_leaf_has_no_remote_fetch_or_commit_index() {
 }
 
 #[test]
+fn align_conflict_sides_marks_adds_and_deletes_on_both() {
+    let aligned = align_conflict_sides(Some("keep\naaaa\n"), Some("keep\nzzzz\n"));
+    assert_eq!(aligned.left, "keep\naaaa\nzzzz\n");
+    assert_eq!(aligned.right, aligned.left);
+    assert_eq!(
+        marked(&aligned.left, &aligned.left_marks),
+        vec![
+            (AlignKind::Added, "aaaa".into()),
+            (AlignKind::Removed, "zzzz".into()),
+        ]
+    );
+    assert_eq!(
+        marked(&aligned.right, &aligned.right_marks),
+        vec![
+            (AlignKind::Removed, "aaaa".into()),
+            (AlignKind::Added, "zzzz".into()),
+        ]
+    );
+    let dropped = align_conflict_sides(Some("keep\ngone-local\n"), Some("keep\n"));
+    assert_eq!(dropped.left, "keep\ngone-local\n");
+    assert_eq!(dropped.right, dropped.left);
+    assert_eq!(
+        marked(&dropped.left, &dropped.left_marks),
+        vec![(AlignKind::Added, "gone-local".into())]
+    );
+    assert_eq!(
+        marked(&dropped.right, &dropped.right_marks),
+        vec![(AlignKind::Removed, "gone-local".into())]
+    );
+    let inline = align_conflict_sides(Some("name = alice\n"), Some("name = bob\n"));
+    assert_eq!(inline.left, inline.right);
+    assert!(marked(&inline.left, &inline.left_marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Added && text == "alice"));
+    assert!(marked(&inline.left, &inline.left_marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Removed && text == "bob"));
+    assert!(marked(&inline.right, &inline.right_marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Removed && text == "alice"));
+    assert!(marked(&inline.right, &inline.right_marks)
+        .iter()
+        .any(|(kind, text)| *kind == AlignKind::Added && text == "bob"));
+}
+
+#[test]
 fn align_sides_pads_unique_lines() {
     let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
     assert_eq!(aligned.left, "keep\ngone\n");

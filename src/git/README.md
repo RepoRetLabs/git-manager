@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.41"
+version: "1.2.42"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-10-03"
+last_updated: "2026-10-04"
 ---
 
 # src/git/
@@ -25,7 +25,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | File | Function |
 |------|----------|
 | `mod.rs` | Crate docs, consts, re-exports |
-| `align.rs` | Before/after line align and hunk marks |
+| `align.rs` | Before/after line align and hunk marks; conflict compare (`align_conflict_sides`) marks a side's own text added and the other side's missing text removed |
 | `resolve.rs` | Worktree resolve, open, init, identity, `ensure_local_git_identity` (local name/email when signature missing), clone with object/checkout progress |
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD commit Unix time; omits `.git-mgr/`; a staged rename (`INDEX_RENAMED`) is one `Renamed` row with `renamed_from`, and unstaging that row restores both paths |

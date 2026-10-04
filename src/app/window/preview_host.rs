@@ -84,11 +84,15 @@ impl PreviewPane {
             return;
         }
         apply_guessed_language(&self.before_buf, &self.after_buf, &sides.path);
-        let aligned = git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref());
+        let aligned = if self.conflict_compare.get() {
+            git::align_conflict_sides(sides.old_text.as_deref(), sides.new_text.as_deref())
+        } else {
+            git::align_sides(sides.old_text.as_deref(), sides.new_text.as_deref())
+        };
         self.before_buf.set_text(&aligned.left);
         self.after_buf.set_text(&aligned.right);
-        // Local Commit Data and Pull Commit Data use the same paints as other
-        // diffs: added text is green, deleted text is red, on both panes.
+        // Added spans are green. Removed spans are red. Conflict compare marks
+        // both kinds on Local and on Pull.
         apply_diff_tags(&self.before_buf, &aligned.left_marks);
         apply_diff_tags(&self.after_buf, &aligned.right_marks);
         let flags = git::changed_line_flags(&aligned);
@@ -1944,7 +1948,7 @@ pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
 #[cfg(test)]
 mod tests {
     use super::{diff_mark_tag, DiffTag};
-    use crate::git::{align_sides, AlignKind};
+    use crate::git::AlignKind;
 
     #[test]
     fn added_text_is_green_and_deleted_text_is_red() {
@@ -1961,14 +1965,14 @@ mod tests {
 
     #[test]
     fn conflict_compare_paints_both_panes_green_and_red() {
-        let aligned = align_sides(Some("keep\ngone\n"), Some("keep\nnew\n"));
+        let aligned = crate::git::align_conflict_sides(Some("keep\naaaa\n"), Some("keep\nzzzz\n"));
         assert_eq!(
             aligned
                 .left_marks
                 .iter()
                 .map(|mark| diff_mark_tag(mark.kind))
                 .collect::<Vec<_>>(),
-            vec![Some(DiffTag::Removed)]
+            vec![Some(DiffTag::Added), Some(DiffTag::Removed)]
         );
         assert_eq!(
             aligned
@@ -1976,7 +1980,7 @@ mod tests {
                 .iter()
                 .map(|mark| diff_mark_tag(mark.kind))
                 .collect::<Vec<_>>(),
-            vec![Some(DiffTag::Added)]
+            vec![Some(DiffTag::Removed), Some(DiffTag::Added)]
         );
         let src = include_str!("preview_host.rs");
         let start = src.find("fn show_sides_with_bytes").expect("show sides");
@@ -1985,6 +1989,7 @@ mod tests {
             .expect("try_show_media")
             + start;
         let body = &src[start..end];
+        assert!(body.contains("align_conflict_sides"));
         assert!(body.contains("apply_diff_tags(&self.before_buf"));
         assert!(body.contains("apply_diff_tags(&self.after_buf"));
         assert!(!body.contains("apply_highlight_tags"));

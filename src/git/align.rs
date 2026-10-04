@@ -70,6 +70,53 @@ pub fn align_sides(old: Option<&str>, new: Option<&str>) -> AlignedSides {
     }
 }
 
+/// Conflict compare. Each pane shows its own added text and the other side's
+/// removed text, so both Local and Pull can be green and red.
+#[must_use]
+pub fn align_conflict_sides(local: Option<&str>, pull: Option<&str>) -> AlignedSides {
+    let local_lines = split_display_lines(local.unwrap_or(""));
+    let pull_lines = split_display_lines(pull.unwrap_or(""));
+    let ops = line_diff(&local_lines, &pull_lines);
+    let mut left = SideBuf::default();
+    let mut right = SideBuf::default();
+    let mut i = 0;
+    while i < ops.len() {
+        match ops[i] {
+            DiffOp::Equal(ai, bi) => {
+                left.push_plain(local_lines[ai]);
+                right.push_plain(pull_lines[bi]);
+                i += 1;
+            }
+            DiffOp::Delete(_) | DiffOp::Insert(_) => {
+                let mut dels = Vec::new();
+                let mut ins = Vec::new();
+                while i < ops.len() {
+                    match ops[i] {
+                        DiffOp::Delete(ai) => dels.push(ai),
+                        DiffOp::Insert(bi) => ins.push(bi),
+                        DiffOp::Equal(_, _) => break,
+                    }
+                    i += 1;
+                }
+                let rows = dels.len().max(ins.len());
+                for row in 0..rows {
+                    let local_line = dels.get(row).copied().map(|ai| local_lines[ai]);
+                    let pull_line = ins.get(row).copied().map(|bi| pull_lines[bi]);
+                    push_conflict_row(&mut left, &mut right, local_line, pull_line);
+                }
+            }
+        }
+    }
+    let (left_text, left_marks) = left.finish();
+    let (right_text, right_marks) = right.finish();
+    AlignedSides {
+        left: left_text,
+        right: right_text,
+        left_marks,
+        right_marks,
+    }
+}
+
 /// Inclusive aligned row span for a git2 hunk (1-based starts; `0` lines = empty).
 #[must_use]
 pub fn aligned_rows_for_hunk(
@@ -338,6 +385,68 @@ fn push_change_row(
         }
         (None, None) => {}
     }
+}
+
+/// Own text is added. The other side's text is removed, on both panes.
+fn push_conflict_row(
+    left: &mut SideBuf,
+    right: &mut SideBuf,
+    local_line: Option<&str>,
+    pull_line: Option<&str>,
+) {
+    match (local_line, pull_line) {
+        (Some(local), Some(pull)) if local == pull => {
+            left.push_plain(local);
+            right.push_plain(pull);
+        }
+        (Some(local), Some(pull)) if lines_are_similar(local, pull) => {
+            left.push_spans(&inline_conflict_local(local, pull));
+            right.push_spans(&inline_conflict_pull(local, pull));
+        }
+        (Some(local), Some(pull)) => {
+            left.push_marked(local, AlignKind::Added);
+            right.push_marked(local, AlignKind::Removed);
+            left.push_marked(pull, AlignKind::Removed);
+            right.push_marked(pull, AlignKind::Added);
+        }
+        (Some(local), None) => {
+            left.push_marked(local, AlignKind::Added);
+            right.push_marked(local, AlignKind::Removed);
+        }
+        (None, Some(pull)) => {
+            left.push_marked(pull, AlignKind::Removed);
+            right.push_marked(pull, AlignKind::Added);
+        }
+        (None, None) => {}
+    }
+}
+
+fn inline_conflict_local<'a>(local: &'a str, pull: &'a str) -> Vec<(AlignKind, &'a str)> {
+    let local_tokens = tokenize(local);
+    let pull_tokens = tokenize(pull);
+    let mut out = Vec::new();
+    for op in line_diff(&local_tokens, &pull_tokens) {
+        match op {
+            DiffOp::Equal(i, _) => out.push((AlignKind::Context, local_tokens[i])),
+            DiffOp::Delete(i) => out.push((AlignKind::Added, local_tokens[i])),
+            DiffOp::Insert(j) => out.push((AlignKind::Removed, pull_tokens[j])),
+        }
+    }
+    out
+}
+
+fn inline_conflict_pull<'a>(local: &'a str, pull: &'a str) -> Vec<(AlignKind, &'a str)> {
+    let local_tokens = tokenize(local);
+    let pull_tokens = tokenize(pull);
+    let mut out = Vec::new();
+    for op in line_diff(&local_tokens, &pull_tokens) {
+        match op {
+            DiffOp::Equal(_, j) => out.push((AlignKind::Context, pull_tokens[j])),
+            DiffOp::Delete(i) => out.push((AlignKind::Removed, local_tokens[i])),
+            DiffOp::Insert(j) => out.push((AlignKind::Added, pull_tokens[j])),
+        }
+    }
+    out
 }
 
 fn lines_are_similar(a: &str, b: &str) -> bool {
