@@ -595,10 +595,10 @@ pub const GITHUB_CATALOG_PULL_RESOLVE: &str = "Resolve conflicts";
 pub const CONFLICT_LOCAL_TITLE: &str = "Local Commit Data";
 /// GitHub-tab preview title for stage 3 (the pulled commit).
 pub const CONFLICT_PULL_TITLE: &str = "Pull Commit Data";
-pub const CONFLICT_USE_LOCAL: &str = "Use local";
-pub const CONFLICT_USE_PULL: &str = "Use pull";
+pub const CONFLICT_USE_LOCAL: &str = "Use Local";
+pub const CONFLICT_USE_PULL: &str = "Use Pull";
 /// Write the local lines and then the pull lines into the current conflict.
-pub const CONFLICT_USE_BOTH: &str = "Use both";
+pub const CONFLICT_USE_BOTH: &str = "Use Both";
 /// Optional compare control. Chooses Local or Pull for one changed section.
 pub const CONFLICT_HUNK_SELECTION: &str = "Hunk selection";
 /// Bottom preview title while a merge conflict is open.

@@ -445,6 +445,10 @@ impl PreviewPane {
             .set_label(crate::github::CONFLICT_LOCAL_TITLE);
         self.after_title
             .set_label(crate::github::CONFLICT_PULL_TITLE);
+        self.conflict_local_mark.set_visible(true);
+        self.conflict_pull_mark.set_visible(true);
+        self.conflict_choices.set_visible(true);
+        self.place_conflict_choices();
         self.before_title.set_hexpand(false);
         self.before_title
             .set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -457,6 +461,21 @@ impl PreviewPane {
         self.set_stash_keep_visible(false, git::KeepSide::Current);
         self.result_pane.set_visible(true);
         self.result_pane.set_height_request(220);
+    }
+
+    /// Puts **Use Both** on the compare split.
+    fn place_conflict_choices(&self) {
+        let Some(host) = self.conflict_choices.parent() else {
+            return;
+        };
+        let margin = conflict_choice_margin(
+            host.width() / 2,
+            self.use_local.width(),
+            self.use_both.width(),
+        );
+        if self.conflict_choices.margin_start() != margin {
+            self.conflict_choices.set_margin_start(margin);
+        }
     }
 
     /// Excluded lines, the ones marked `-`, are gray and italic.
@@ -523,6 +542,9 @@ impl PreviewPane {
         self.conflict_hunk.set_visible(false);
         self.conflict_hunks.borrow_mut().clear();
         self.conflict_hunk_choices.borrow_mut().clear();
+        self.conflict_local_mark.set_visible(false);
+        self.conflict_pull_mark.set_visible(false);
+        self.conflict_choices.set_visible(false);
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
@@ -1162,6 +1184,20 @@ pub(crate) fn build_preview_pane(
     preview_page.set_layout_manager(Some(preview_layout));
     preview_page.append(&before_col);
     preview_page.append(&after_col);
+    let local_mark = gtk::Image::from_icon_name(crate::identity::APP_ICON_SYMBOLIC);
+    local_mark.set_pixel_size(16);
+    local_mark.add_css_class("conflict-side-mark");
+    local_mark.set_valign(gtk::Align::Center);
+    local_mark.set_visible(false);
+    local_mark.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
+    before_header.prepend(&local_mark);
+    let pull_mark = gtk::Image::from_icon_name("github-symbolic");
+    pull_mark.set_pixel_size(16);
+    pull_mark.add_css_class("library-github-mark");
+    pull_mark.set_valign(gtk::Align::Center);
+    pull_mark.set_visible(false);
+    pull_mark.update_property(&[gtk::accessible::Property::Label("GitHub")]);
+    after_header.prepend(&pull_mark);
     let result_buf = sourceview5::Buffer::builder().enable_undo(true).build();
     theme::bind_sourceview_scheme(&result_buf);
     ensure_diff_tags(&result_buf);
@@ -1192,11 +1228,24 @@ pub(crate) fn build_preview_pane(
     stage_resolution.update_property(&[gtk::accessible::Property::Label(
         crate::github::CONFLICT_STAGE_WORKTREE.into(),
     )]);
+    let conflict_choices = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    conflict_choices.add_css_class("linked");
+    conflict_choices.add_css_class("conflict-choice-group");
+    conflict_choices.set_valign(gtk::Align::Start);
+    conflict_choices.set_halign(gtk::Align::Start);
+    conflict_choices.set_hexpand(false);
+    conflict_choices.set_visible(false);
+    conflict_choices.set_margin_top(2);
+    conflict_choices.append(&use_local);
+    conflict_choices.append(&use_both);
+    conflict_choices.append(&use_pull);
+    let preview_split = gtk::Overlay::new();
+    preview_split.set_hexpand(true);
+    preview_split.set_vexpand(true);
+    preview_split.set_child(Some(&preview_page));
+    preview_split.add_overlay(&conflict_choices);
     let conflict_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     conflict_actions.set_valign(gtk::Align::Center);
-    conflict_actions.append(&use_local);
-    conflict_actions.append(&use_pull);
-    conflict_actions.append(&use_both);
     conflict_actions.append(&stage_resolution);
     let conflict_prev = conflict_icon_button("go-previous-symbolic", "Previous conflict");
     let conflict_next = conflict_icon_button("go-next-symbolic", "Next conflict");
@@ -1220,7 +1269,7 @@ pub(crate) fn build_preview_pane(
     let preview_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     preview_column.set_hexpand(true);
     preview_column.set_vexpand(true);
-    preview_column.append(&preview_page);
+    preview_column.append(&preview_split);
     preview_column.append(&result_pane);
     let preview_overlay = gtk::Overlay::new();
     preview_overlay.set_hexpand(true);
@@ -1272,6 +1321,9 @@ pub(crate) fn build_preview_pane(
         hunk,
         before_title,
         after_title,
+        conflict_local_mark: local_mark,
+        conflict_pull_mark: pull_mark,
+        conflict_choices,
         before_when,
         after_when,
         keep_stashed,
@@ -1367,6 +1419,30 @@ pub(crate) fn build_preview_pane(
         );
     }
     pane.sync_change_only_check();
+    preview_split.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.place_conflict_choices()
+        ),
+    );
+    pane.use_local.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.place_conflict_choices()
+        ),
+    );
+    pane.use_both.connect_notify_local(
+        Some("width"),
+        clone!(
+            #[strong]
+            pane,
+            move |_, _| pane.place_conflict_choices()
+        ),
+    );
     pane.change_only.connect_toggled(clone!(
         #[strong]
         pane,
@@ -1396,6 +1472,14 @@ pub(crate) fn build_preview_pane(
         }
     ));
     pane
+}
+
+/// Left margin that puts the middle button's center on `split_at`.
+pub(crate) fn conflict_choice_margin(split_at: i32, local_w: i32, both_w: i32) -> i32 {
+    if split_at <= 0 {
+        return 0;
+    }
+    (split_at - local_w - both_w / 2).max(0)
 }
 
 fn conflict_text_button(label: &str) -> gtk::Button {
@@ -2125,6 +2209,14 @@ pub(crate) fn set_line_vspace(buffer: &gtk::TextBuffer, line: i32, extra: i32) {
 mod tests {
     use super::{diff_mark_tag, DiffTag};
     use crate::git::AlignKind;
+
+    #[test]
+    fn use_both_sits_on_the_compare_split() {
+        assert_eq!(super::conflict_choice_margin(200, 80, 80), 80);
+        assert_eq!(super::conflict_choice_margin(200, 90, 70), 75);
+        assert_eq!(super::conflict_choice_margin(0, 10, 10), 0);
+        assert_eq!(super::conflict_choice_margin(40, 80, 40), 0);
+    }
 
     #[test]
     fn added_text_is_green_and_deleted_text_is_red() {

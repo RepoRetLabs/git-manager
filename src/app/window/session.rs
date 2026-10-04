@@ -43,6 +43,12 @@ pub(crate) struct PreviewPane {
     pub(crate) hunk: HunkNav,
     pub(crate) before_title: gtk::Label,
     pub(crate) after_title: gtk::Label,
+    /// Git Manager mark beside Local Commit Data.
+    pub(crate) conflict_local_mark: gtk::Image,
+    /// GitHub mark beside Pull Commit Data.
+    pub(crate) conflict_pull_mark: gtk::Image,
+    /// Use Local, Use Both, and Use Pull. Use Both sits on the compare split.
+    pub(crate) conflict_choices: gtk::Box,
     pub(crate) before_when: gtk::Label,
     pub(crate) after_when: gtk::Label,
     pub(crate) keep_stashed: gtk::Button,
