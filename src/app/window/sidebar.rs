@@ -1320,11 +1320,7 @@ pub(crate) fn handle_tree_sidebar_key(
     glib::Propagation::Stop
 }
 
-pub(crate) fn sync_changes_layout(
-    reload: &HistoryReload,
-    status: &git::WorktreeStatus,
-    load_conflicts: bool,
-) {
+pub(crate) fn sync_changes_layout(reload: &HistoryReload, status: &git::WorktreeStatus) {
     let leaving_history = reload.changes.tab.get() == workdir::RepoTab::History;
     if !leaving_history {
         reload
@@ -1332,7 +1328,7 @@ pub(crate) fn sync_changes_layout(
             .set_transition_type(gtk::StackTransitionType::None);
     }
     if status.has_conflicts() {
-        layout_merge_conflicts(reload, status, load_conflicts);
+        layout_merge_conflicts(reload, status);
         return;
     }
     if reload.preview.conflict_compare.get() {
@@ -1365,7 +1361,7 @@ pub(crate) fn sync_changes_layout(
 }
 
 /// Merge conflicts stay on Files | GitHub | History. GitHub uses the file preview.
-fn layout_merge_conflicts(reload: &HistoryReload, status: &git::WorktreeStatus, load: bool) {
+fn layout_merge_conflicts(reload: &HistoryReload, status: &git::WorktreeStatus) {
     sync_composer_visible(reload, Some(status));
     reload.changes.tab_bar.set_visible(true);
     reload.sidebar_stack.set_visible_child_name("changes");
@@ -1388,19 +1384,33 @@ fn layout_merge_conflicts(reload: &HistoryReload, status: &git::WorktreeStatus, 
     }
     reload.content_host.set_visible_child_name("preview");
     let file_selected = reload.changes.current.borrow().is_some();
-    let showing =
-        reload.preview.conflict_compare.get() && reload.conflicts.current.borrow().is_some();
-    match github_conflict_preview(file_selected, showing, load) {
+    let open = reload.conflicts.current.borrow().clone();
+    let path_ok = open
+        .as_deref()
+        .is_some_and(|path| conflict_path_in_status(status, path));
+    let showing = reload.preview.conflict_compare.get() && path_ok;
+    let reopen = reload.preview.conflict_compare.get() && open.is_some() && !path_ok;
+    match github_conflict_preview(file_selected, showing, reopen) {
         GithubConflictPreview::KeepFile => {
             if reload.preview.conflict_compare.get() {
                 reload.preview.reset_diff_titles();
             }
             restore_change_preview(reload, status);
         }
-        GithubConflictPreview::KeepConflict => {}
+        GithubConflictPreview::KeepConflict | GithubConflictPreview::LeaveEmpty => {}
         GithubConflictPreview::OpenConflict => show_open_conflict(reload),
     }
     sync_changes_file_actions(reload);
+}
+
+/// The open conflict path is still a conflicted status row.
+#[must_use]
+fn conflict_path_in_status(status: &git::WorktreeStatus, path: &str) -> bool {
+    status.entries.iter().any(|entry| {
+        entry.path == path
+            && (entry.staged == Some(git::StatusKind::Conflicted)
+                || entry.unstaged == Some(git::StatusKind::Conflicted))
+    })
 }
 
 /// What the GitHub tab shows while conflicts exist.
@@ -1410,24 +1420,46 @@ pub(crate) enum GithubConflictPreview {
     KeepFile,
     /// The conflict compare is already open. Do not rebuild it.
     KeepConflict,
-    /// Nothing else is selected. Open the conflict.
+    /// Nothing is selected. Leave the empty preview. Do not load a conflict.
+    LeaveEmpty,
+    /// The conflict that was open is no longer conflicted. Move to the next one.
     OpenConflict,
 }
 
-/// A selected file wins over the conflict preview. A refresh must not put it back.
+/// A selected file wins. An idle refresh must not open or rebuild the conflict.
+/// `reopen` is set only when the path already on screen is no longer conflicted.
 #[must_use]
 pub(crate) fn github_conflict_preview(
     file_selected: bool,
     conflict_showing: bool,
-    load: bool,
+    reopen: bool,
 ) -> GithubConflictPreview {
     if file_selected {
         return GithubConflictPreview::KeepFile;
     }
-    if conflict_showing && !load {
+    if conflict_showing {
         return GithubConflictPreview::KeepConflict;
     }
-    GithubConflictPreview::OpenConflict
+    if reopen {
+        return GithubConflictPreview::OpenConflict;
+    }
+    GithubConflictPreview::LeaveEmpty
+}
+
+/// The conflict row stays highlighted only while its resolution is the preview.
+#[must_use]
+pub(crate) fn conflict_row_highlight(
+    file_selected: bool,
+    conflict_showing: bool,
+    conflict_path: &str,
+) -> bool {
+    !file_selected && conflict_showing && !conflict_path.is_empty()
+}
+
+/// Same conflict is already on screen. Do not load or repaint it again.
+#[must_use]
+pub(crate) fn conflict_already_open(showing: bool, open: Option<&str>, path: &str) -> bool {
+    showing && open == Some(path)
 }
 
 /// GitHub-tab preview empty copy. Does not blank a file that is still in status.
@@ -1561,6 +1593,7 @@ pub(crate) fn deselect_change_file_preview(reload: &HistoryReload) {
     reload.changes.cursor.replace(None);
     reload.changes.stash_current.replace(None);
     clear_change_picks(reload);
+    clear_conflict_preview(reload);
     paint_change_picks(reload);
     clear_change_row_highlights(reload);
     reload.preview.clear_stash_compare_chrome();
@@ -1608,6 +1641,7 @@ pub(crate) fn clear_sidebar_file_preview(reload: &HistoryReload) {
             reload.changes.current.replace(None);
             reload.changes.stash_current.replace(None);
             clear_change_picks(reload);
+            clear_conflict_preview(reload);
             paint_change_picks(reload);
             reload.preview.clear_stash_compare_chrome();
             reload.preview.set_empty_copy(
@@ -1649,7 +1683,10 @@ pub(crate) fn append_picker_list_nav_targets(list: &gtk::ListBox, out: &mut Vec<
 
 #[cfg(test)]
 mod tests {
-    use super::{github_conflict_preview, GithubConflictPreview};
+    use super::{
+        conflict_already_open, conflict_row_highlight, github_conflict_preview,
+        GithubConflictPreview,
+    };
 
     #[test]
     fn selected_file_keeps_the_github_preview() {
@@ -1666,12 +1703,27 @@ mod tests {
             GithubConflictPreview::KeepConflict
         );
         assert_eq!(
-            github_conflict_preview(false, false, false),
-            GithubConflictPreview::OpenConflict
+            github_conflict_preview(false, true, true),
+            GithubConflictPreview::KeepConflict
         );
         assert_eq!(
-            github_conflict_preview(false, true, true),
+            github_conflict_preview(false, false, false),
+            GithubConflictPreview::LeaveEmpty
+        );
+        assert_eq!(
+            github_conflict_preview(false, false, true),
             GithubConflictPreview::OpenConflict
         );
+    }
+
+    #[test]
+    fn conflict_row_stays_highlighted_without_a_reload() {
+        assert!(conflict_row_highlight(false, true, "notes.md"));
+        assert!(!conflict_row_highlight(true, true, "notes.md"));
+        assert!(!conflict_row_highlight(false, false, "notes.md"));
+        assert!(!conflict_row_highlight(false, true, ""));
+        assert!(conflict_already_open(true, Some("notes.md"), "notes.md"));
+        assert!(!conflict_already_open(true, Some("notes.md"), "other.md"));
+        assert!(!conflict_already_open(false, Some("notes.md"), "notes.md"));
     }
 }

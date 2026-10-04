@@ -388,6 +388,16 @@ pub(crate) fn paint_change_picks(reload: &HistoryReload) {
             row.add_css_class("selected");
         }
     }
+    let conflict = reload.conflicts.current.borrow().clone();
+    if let Some(path) = conflict.as_deref() {
+        if conflict_row_highlight(
+            reload.changes.current.borrow().is_some(),
+            reload.preview.conflict_compare.get(),
+            path,
+        ) {
+            highlight_change_row(&reload.changes.conflicts, path);
+        }
+    }
 }
 
 pub(crate) fn prune_change_picks(reload: &HistoryReload) {
@@ -429,6 +439,8 @@ pub(crate) fn show_picks_preview(reload: &HistoryReload) {
 }
 
 fn show_one_file_empty(reload: &HistoryReload) {
+    reload.changes.current.replace(None);
+    clear_conflict_preview(reload);
     reload.preview.clear_stash_compare_chrome();
     reload
         .preview

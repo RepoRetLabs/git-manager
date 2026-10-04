@@ -1063,7 +1063,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
         sync_changes_pending_dot(reload, !status.is_clean());
         show_changes_stack(reload, status, stash_n);
         if in_changes {
-            sync_changes_layout(reload, status, false);
+            sync_changes_layout(reload, status);
             if reload.changes.tab.get() == workdir::RepoTab::Repository {
                 refresh_tree(reload);
             }
@@ -1126,7 +1126,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     sync_edited_file_menu(reload);
     // Tree rows built above still saw the previous status.
     highlight_tree_place(reload);
-    sync_changes_layout(reload, status, true);
+    sync_changes_layout(reload, status);
     maybe_live_sidebar_switch(reload);
     prune_change_picks(reload);
 }
@@ -1874,7 +1874,7 @@ fn leave_stash_files_view(reload: &HistoryReload) {
         set_stash_files_open(reload, false);
     }
     if let Some(status) = reload.changes.last.borrow().clone() {
-        sync_changes_layout(reload, &status, false);
+        sync_changes_layout(reload, &status);
     }
 }
 
@@ -1938,7 +1938,7 @@ fn bind_stash_files(reload: &HistoryReload) {
             set_stash_files_open(&reload, on);
             if !on {
                 if let Some(status) = reload.changes.last.borrow().as_ref() {
-                    sync_changes_layout(&reload, status, false);
+                    sync_changes_layout(&reload, status);
                 }
             }
         }
@@ -1984,7 +1984,7 @@ pub(crate) fn set_github_account_open(reload: &HistoryReload, on: bool) {
     } else {
         clear_account_push_default(reload);
         if let Some(status) = reload.changes.last.borrow().as_ref() {
-            sync_changes_layout(reload, status, false);
+            sync_changes_layout(reload, status);
         }
     }
 }
@@ -4311,21 +4311,12 @@ pub(crate) fn commit_message(reload: &HistoryReload) -> String {
     )
 }
 
+/// Drop conflict chrome when the repository is closed.
+/// An open conflict stays put. A click or a tab change loads it.
 pub(crate) fn refresh_conflicts(reload: &HistoryReload) {
     if reload.opened_repo.borrow().is_none() {
         clear_conflict_preview(reload);
-        return;
     }
-    if reload.changes.tab.get() != workdir::RepoTab::Commits {
-        return;
-    }
-    let file_selected = reload.changes.current.borrow().is_some();
-    let showing =
-        reload.preview.conflict_compare.get() && reload.conflicts.current.borrow().is_some();
-    if github_conflict_preview(file_selected, showing, true) == GithubConflictPreview::KeepFile {
-        return;
-    }
-    show_open_conflict(reload);
 }
 
 #[must_use]
@@ -4655,6 +4646,18 @@ pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
 }
 
 pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
+    if conflict_already_open(
+        reload.preview.conflict_compare.get(),
+        reload.conflicts.current.borrow().as_deref(),
+        rel,
+    ) {
+        reload.content_host.set_visible_child_name("preview");
+        reload.changes.current.replace(None);
+        clear_change_picks(reload);
+        clear_change_row_highlights(reload);
+        highlight_change_row(&reload.changes.conflicts, rel);
+        return;
+    }
     let Some(repo) = reload.opened_repo.borrow().clone() else {
         return;
     };
