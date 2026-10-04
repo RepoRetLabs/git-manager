@@ -433,6 +433,7 @@ impl PreviewPane {
             return;
         }
         self.conflict_compare.set(false);
+        self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
     }
@@ -446,6 +447,22 @@ impl PreviewPane {
 
     pub(crate) fn set_conflict_result_text(&self, text: &str) {
         self.result_buf.set_text(text);
+    }
+
+    /// Mark the Use button that matches this conflict. Stage resolution stays accent.
+    pub(crate) fn paint_conflict_choice(&self, choice: Option<git::ConflictRegionChoice>) {
+        let pairs = [
+            (&self.use_local, git::ConflictRegionChoice::Local),
+            (&self.use_pull, git::ConflictRegionChoice::Pull),
+            (&self.use_both, git::ConflictRegionChoice::Both),
+        ];
+        for (button, kind) in pairs {
+            if choice == Some(kind) {
+                button.add_css_class("conflict-choice-selected");
+            } else {
+                button.remove_css_class("conflict-choice-selected");
+            }
+        }
     }
 
     pub(crate) fn scroll_conflict_result(&self, byte: usize) {
@@ -1040,7 +1057,7 @@ pub(crate) fn build_preview_pane(
     let stage_resolution = gtk::Button::builder()
         .label(crate::github::CONFLICT_STAGE_WORKTREE)
         .valign(gtk::Align::Center)
-        .css_classes(["suggested-action", "pill"])
+        .css_classes(["flat", "conflict-choice", "conflict-stage"])
         .build();
     stage_resolution.update_property(&[gtk::accessible::Property::Label(
         crate::github::CONFLICT_STAGE_WORKTREE.into(),
@@ -1249,7 +1266,7 @@ fn conflict_text_button(label: &str) -> gtk::Button {
     let button = gtk::Button::builder()
         .label(label)
         .valign(gtk::Align::Center)
-        .css_classes(["flat"])
+        .css_classes(["flat", "conflict-choice"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(label.into())]);
     button

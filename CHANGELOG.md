@@ -36,6 +36,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Changed
 
+- **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.
 - Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.
 - **Cannot pull** is one third narrower. **Stage for commit** stages the uncommitted files and places the cursor in the commit subject. **GitHub Center** does not open for that case.

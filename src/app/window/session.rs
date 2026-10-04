@@ -482,6 +482,10 @@ pub(crate) struct ConflictsPane {
     pub(crate) binary: Rc<Cell<bool>>,
     pub(crate) local: Rc<RefCell<String>>,
     pub(crate) pull: Rc<RefCell<String>>,
+    /// Worktree text the Result pane was opened with, markers included.
+    pub(crate) source: Rc<RefCell<String>>,
+    /// One entry per marker block, or one entry for a file with none.
+    pub(crate) choices: Rc<RefCell<Vec<Option<git::ConflictRegionChoice>>>>,
 }
 
 /// Pending Unstash A/B review of diverging paths.

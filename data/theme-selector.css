@@ -602,6 +602,32 @@ button.stash-keep-suggested {
   color: @accent_fg_color;
 }
 
+/* Conflict Use buttons share one shape. The chosen one is marked.
+   Stage resolution keeps that shape and the theme accent. */
+button.conflict-choice {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+button.conflict-choice.conflict-choice-selected {
+  background-color: alpha(@accent_bg_color, 0.28);
+  color: @accent_color;
+  box-shadow: inset 0 0 0 1px @accent_bg_color;
+}
+
+button.conflict-choice.conflict-stage {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+button.conflict-choice.conflict-stage:disabled {
+  background-color: alpha(@accent_bg_color, 0.38);
+  color: @accent_fg_color;
+  opacity: 1;
+}
+
 
 
 .preview-hunk-nav {

@@ -2302,6 +2302,12 @@ P
         combine_conflict_sides("L\n", "P\n", ConflictRegionChoice::Both),
         "L\nP\n"
     );
+    let (rendered, starts) =
+        render_conflict_choices(text, &[Some(ConflictRegionChoice::Local), None]);
+    assert!(rendered.contains("local-a\n"));
+    assert!(rendered.contains("<<<<<<< HEAD\nlocal-b\n"));
+    assert_eq!(starts.len(), 2);
+    assert!(rendered[starts[1]..].starts_with("<<<<<<<"));
 }
 
 #[test]

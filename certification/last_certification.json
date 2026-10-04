@@ -3,9 +3,9 @@
   "Phase": "post",
   "OverallPass": true,
   "Success": true,
-  "GeneratedAt": "2026-10-04T03:14:20Z",
+  "GeneratedAt": "2026-10-04T03:38:32Z",
   "RepoRoot": ".",
-  "GitCommit": "6d13c3b45f4b5b515d428480fb57033750235629",
+  "GitCommit": "788e06b73e9e3ec92a8372ce43de41d4e325eaa7",
   "GitBranch": "main",
   "GitDirty": true,
   "LanguageSurfaces": [
@@ -58,7 +58,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 5721
+      "DurationMs": 3734
     },
     {
       "Name": "cargo-audit",
@@ -67,7 +67,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0; 5 allowed warnings; local advisory database (no fetch)",
-      "DurationMs": 107
+      "DurationMs": 108
     },
     {
       "Name": "pylint",
@@ -76,7 +76,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 2329
+      "DurationMs": 2321
     },
     {
       "Name": "bandit",
@@ -85,7 +85,7 @@
       "Passed": true,
       "Severity": "critical",
       "Detail": "exit 0",
-      "DurationMs": 132
+      "DurationMs": 130
     },
     {
       "Name": "elf-gnu-relro",

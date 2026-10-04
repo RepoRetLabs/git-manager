@@ -1,7 +1,7 @@
 ---
 title: "src/git/"
 description: Catalog of local git2 noun leaves (align, resolve, walk, status, commit, conflict, discard, file_restore, hunk, stash, remote, reset, restore). Open when changing Git contracts; not GitHub HTTP.
-version: "1.2.34"
+version: "1.2.35"
 status: current
 audience:
   - developers
@@ -30,7 +30,7 @@ Local Git via distro libgit2. Continuity: [continuity.md](../../docs/project_bui
 | `walk.rs` | Commit/branch list, paged `CommitWalkPage`, preview, file sides, path log |
 | `status.rs` | Worktree status, stage/unstage, sidebar default, HEAD commit Unix time; omits `.git-mgr/`; a staged rename (`INDEX_RENAMED`) is one `Renamed` row with `renamed_from`, and unstaging that row restores both paths |
 | `commit.rs` | Message wrap, split, and confirmed `commit_index`; `commit_draft` suggests a subject and comment from staged paths (`docs` / `test` / `chore` when every path is that class; no `feat` / `fix` / `refactor`); `commit_field_text` keeps typed text and uses that suggestion when the field is blank; a staged rename uses the verb `rename` (`renamed_from` to the new name) and an add plus a delete stays add and remove |
-| `conflict.rs` | Conflict list, sides, marker blocks (`conflict_regions`, `apply_conflict_region`), write resolution, and `write_conflict_pick` |
+| `conflict.rs` | Conflict list, sides, marker blocks (`conflict_regions`, `render_conflict_choices`), write resolution, and `write_conflict_pick` |
 | `discard.rs` | Unstaged worktree restore from the index (one path or all) |
 | `file_restore.rs` | Copy blob at commit onto jailed worktree (unstaged); `load_commit_blob_bytes` for History media |
 | `hunk.rs` | git2 hunk list; stage, unstage, and discard one hunk |

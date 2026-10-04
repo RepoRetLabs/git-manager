@@ -922,6 +922,8 @@ pub(crate) fn build_conflicts_state() -> ConflictsPane {
         binary: Rc::new(Cell::new(false)),
         local: Rc::new(RefCell::new(String::new())),
         pull: Rc::new(RefCell::new(String::new())),
+        source: Rc::new(RefCell::new(String::new())),
+        choices: Rc::new(RefCell::new(Vec::new())),
     }
 }
 
@@ -4323,6 +4325,8 @@ pub(crate) fn clear_conflict_preview(reload: &HistoryReload) {
     reload.conflicts.current.replace(None);
     reload.conflicts.region.set(0);
     reload.conflicts.binary.set(false);
+    reload.conflicts.choices.borrow_mut().clear();
+    reload.conflicts.source.borrow_mut().clear();
     if reload.preview.conflict_compare.get() {
         reload.preview.reset_diff_titles();
     }
@@ -4334,9 +4338,17 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
         return;
     }
     let binary = reload.conflicts.binary.get();
-    let text = reload.preview.conflict_result_text();
-    let regions = git::conflict_regions(&text);
-    let count = regions.len();
+    let source = reload.conflicts.source.borrow().clone();
+    let markers = if binary {
+        0
+    } else {
+        git::conflict_regions(&source).len()
+    };
+    let count = if binary {
+        0
+    } else {
+        reload.conflicts.choices.borrow().len().max(1)
+    };
     let mut index = reload.conflicts.region.get();
     if count == 0 {
         index = 0;
@@ -4344,12 +4356,14 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
         index = count - 1;
     }
     reload.conflicts.region.set(index);
-    reload
-        .preview
-        .conflict_region_label
-        .set_label(&git::conflict_region_label(index, count));
+    let label = if markers == 0 {
+        "Whole file".to_string()
+    } else {
+        git::conflict_region_label(index, markers)
+    };
+    reload.preview.conflict_region_label.set_label(&label);
     reload.preview.conflict_region_label.set_visible(!binary);
-    let stepped = !binary && count > 1;
+    let stepped = markers > 1;
     reload.preview.conflict_prev.set_visible(stepped);
     reload.preview.conflict_next.set_visible(stepped);
     reload.preview.conflict_prev.set_sensitive(index > 0);
@@ -4360,18 +4374,29 @@ pub(crate) fn sync_conflict_result_chrome(reload: &HistoryReload, scroll: bool) 
     reload.preview.use_both.set_visible(!binary);
     reload.preview.result_view.set_editable(!binary);
     reload.preview.result_view.set_cursor_visible(!binary);
+    let selected = reload
+        .conflicts
+        .choices
+        .borrow()
+        .get(index)
+        .copied()
+        .flatten();
+    reload
+        .preview
+        .paint_conflict_choice(if binary { None } else { selected });
+    let text = reload.preview.conflict_result_text();
     let ready = binary || !git::conflict_markers_remain(&text);
     reload.preview.stage_resolution.set_sensitive(ready);
-    if scroll {
-        if let Some(region) = regions.get(index) {
-            reload.preview.scroll_conflict_result(region.start);
+    if scroll && !binary {
+        let (_, starts) = git::render_conflict_choices(&source, &reload.conflicts.choices.borrow());
+        if let Some(byte) = starts.get(index) {
+            reload.preview.scroll_conflict_result(*byte);
         }
     }
 }
 
 pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
-    let text = reload.preview.conflict_result_text();
-    let count = git::conflict_regions(&text).len() as i32;
+    let count = reload.conflicts.choices.borrow().len() as i32;
     if count == 0 {
         return;
     }
@@ -4395,21 +4420,28 @@ pub(crate) fn apply_conflict_region_choice(
         confirm_conflict_pick(reload, pick, parent);
         return;
     }
-    let text = reload.preview.conflict_result_text();
-    let next = if git::conflict_regions(&text).is_empty() {
+    let index = reload.conflicts.region.get();
+    {
+        let mut choices = reload.conflicts.choices.borrow_mut();
+        if choices.is_empty() {
+            choices.push(None);
+        }
+        if index >= choices.len() {
+            return;
+        }
+        choices[index] = Some(choice);
+    }
+    let source = reload.conflicts.source.borrow().clone();
+    let rendered = if git::conflict_regions(&source).is_empty() {
         git::combine_conflict_sides(
             &reload.conflicts.local.borrow(),
             &reload.conflicts.pull.borrow(),
             choice,
         )
     } else {
-        let Some(next) = git::apply_conflict_region(&text, reload.conflicts.region.get(), choice)
-        else {
-            return;
-        };
-        next
+        git::render_conflict_choices(&source, &reload.conflicts.choices.borrow()).0
     };
-    reload.preview.set_conflict_result_text(&next);
+    reload.preview.set_conflict_result_text(&rendered);
     sync_conflict_result_chrome(reload, true);
 }
 
@@ -4490,6 +4522,18 @@ pub(crate) fn show_conflict_file(reload: &HistoryReload, rel: &str) {
             reload.conflicts.binary.set(sides.binary);
             *reload.conflicts.local.borrow_mut() = sides.ours.clone().unwrap_or_default();
             *reload.conflicts.pull.borrow_mut() = sides.theirs.clone().unwrap_or_default();
+            let source = if sides.binary {
+                String::new()
+            } else {
+                sides.result.clone().unwrap_or_default()
+            };
+            *reload.conflicts.source.borrow_mut() = source.clone();
+            let slots = if sides.binary {
+                0
+            } else {
+                git::conflict_regions(&source).len().max(1)
+            };
+            *reload.conflicts.choices.borrow_mut() = vec![None; slots];
             reload.changes.current.replace(None);
             clear_change_row_highlights(reload);
             highlight_change_row(&reload.changes.conflicts, rel);

@@ -140,6 +140,7 @@ pub fn conflict_region_label(index: usize, count: usize) -> String {
 
 /// Replace one marker block. `None` when `index` is past the blocks still present.
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn apply_conflict_region(
     text: &str,
     index: usize,
@@ -153,6 +154,34 @@ pub fn apply_conflict_region(
     out.push_str(&body);
     out.push_str(&text[region.end..]);
     Some(out)
+}
+
+/// Result text after applying each stored choice. Unset choices keep their marker block.
+/// `starts` is the byte offset of each original block in the rendered text.
+#[must_use]
+pub fn render_conflict_choices(
+    text: &str,
+    choices: &[Option<ConflictRegionChoice>],
+) -> (String, Vec<usize>) {
+    let regions = conflict_regions(text);
+    let mut out = String::with_capacity(text.len());
+    let mut starts = Vec::with_capacity(regions.len());
+    let mut cursor = 0;
+    for (index, region) in regions.iter().enumerate() {
+        out.push_str(&text[cursor..region.start]);
+        starts.push(out.len());
+        match choices.get(index).copied().flatten() {
+            Some(choice) => {
+                let body = combine_conflict_sides(&region.local, &region.pull, choice);
+                let body = finish_replaced_block(&body, text[..region.end].ends_with('\n'));
+                out.push_str(&body);
+            }
+            None => out.push_str(&text[region.start..region.end]),
+        }
+        cursor = region.end;
+    }
+    out.push_str(&text[cursor..]);
+    (out, starts)
 }
 
 /// Whole-file choice when the Result text has no marker blocks.
