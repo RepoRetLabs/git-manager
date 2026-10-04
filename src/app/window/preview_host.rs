@@ -463,18 +463,19 @@ impl PreviewPane {
         self.result_pane.set_height_request(220);
     }
 
-    /// Puts **Use Both** on the compare split.
+    /// Puts **Use Both** on the compare split. The group stays on the Result line.
     fn place_conflict_choices(&self) {
-        let Some(host) = self.conflict_choices.parent() else {
+        let local_w = widget_natural_width(&self.use_local);
+        let pull_w = widget_natural_width(&self.use_pull);
+        if local_w <= 0 || pull_w <= 0 {
             return;
-        };
-        let margin = conflict_choice_margin(
-            host.width() / 2,
-            self.use_local.width(),
-            self.use_both.width(),
-        );
-        if self.conflict_choices.margin_start() != margin {
-            self.conflict_choices.set_margin_start(margin);
+        }
+        let (start, end) = conflict_choice_margins(local_w, pull_w);
+        if self.conflict_choices.margin_start() != start {
+            self.conflict_choices.set_margin_start(start);
+        }
+        if self.conflict_choices.margin_end() != end {
+            self.conflict_choices.set_margin_end(end);
         }
     }
 
@@ -1232,7 +1233,7 @@ pub(crate) fn build_preview_pane(
     conflict_choices.add_css_class("linked");
     conflict_choices.add_css_class("conflict-choice-group");
     conflict_choices.set_valign(gtk::Align::Start);
-    conflict_choices.set_halign(gtk::Align::Start);
+    conflict_choices.set_halign(gtk::Align::Center);
     conflict_choices.set_hexpand(false);
     conflict_choices.set_visible(false);
     conflict_choices.set_margin_top(2);
@@ -1419,14 +1420,6 @@ pub(crate) fn build_preview_pane(
         );
     }
     pane.sync_change_only_check();
-    result_line.connect_notify_local(
-        Some("width"),
-        clone!(
-            #[strong]
-            pane,
-            move |_, _| pane.place_conflict_choices()
-        ),
-    );
     pane.use_local.connect_notify_local(
         Some("width"),
         clone!(
@@ -1435,7 +1428,7 @@ pub(crate) fn build_preview_pane(
             move |_, _| pane.place_conflict_choices()
         ),
     );
-    pane.use_both.connect_notify_local(
+    pane.use_pull.connect_notify_local(
         Some("width"),
         clone!(
             #[strong]
@@ -1474,12 +1467,19 @@ pub(crate) fn build_preview_pane(
     pane
 }
 
-/// Left margin that puts the middle button's center on `split_at`.
-pub(crate) fn conflict_choice_margin(split_at: i32, local_w: i32, both_w: i32) -> i32 {
-    if split_at <= 0 {
-        return 0;
+/// Margins that move a centered group so **Use Both** sits on the split.
+/// `(start, end)`. A wider **Use Local** needs end margin; a wider **Use Pull** needs start.
+#[must_use]
+pub(crate) fn conflict_choice_margins(local_w: i32, pull_w: i32) -> (i32, i32) {
+    if local_w > pull_w {
+        (0, local_w - pull_w)
+    } else {
+        (pull_w - local_w, 0)
     }
-    (split_at - local_w - both_w / 2).max(0)
+}
+
+fn widget_natural_width(widget: &impl gtk::prelude::WidgetExt) -> i32 {
+    widget.measure(gtk::Orientation::Horizontal, -1).1
 }
 
 fn conflict_text_button(label: &str) -> gtk::Button {
@@ -2212,10 +2212,9 @@ mod tests {
 
     #[test]
     fn use_both_sits_on_the_compare_split() {
-        assert_eq!(super::conflict_choice_margin(200, 80, 80), 80);
-        assert_eq!(super::conflict_choice_margin(200, 90, 70), 75);
-        assert_eq!(super::conflict_choice_margin(0, 10, 10), 0);
-        assert_eq!(super::conflict_choice_margin(40, 80, 40), 0);
+        assert_eq!(super::conflict_choice_margins(80, 80), (0, 0));
+        assert_eq!(super::conflict_choice_margins(90, 70), (0, 20));
+        assert_eq!(super::conflict_choice_margins(70, 90), (20, 0));
     }
 
     #[test]

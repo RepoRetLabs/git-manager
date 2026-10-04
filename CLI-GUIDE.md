@@ -1,7 +1,7 @@
 ---
 title: Git Manager CLI and in-app verbs
 description: git-mgr invocation, PATH args, GTK/GIO flags, exits, and in-app verbs for Files | GitHub | History (including tab keys, Unstash / Review each and Discard all). Open when changing launch or shipped UI verbs; not the trust boundary.
-version: "0.1.379"
+version: "0.1.380"
 status: current
 audience:
   - developers
@@ -161,6 +161,7 @@ Help overlay: Ctrl+? / F10 menu. Trust and writes: [SECURITY.md](./SECURITY.md).
 
 | Version | Notes |
 |---------|--------|
+| 0.1.380 | **Use Both** is centered on the compare split from the **Result** line (2026-10-04) |
 | 0.1.379 | **Use Local**, **Use Both**, and **Use Pull** stay on the **Result** line, with **Use Both** on the compare split (2026-10-04) |
 | 0.1.378 | **Use Local**, **Use Both**, and **Use Pull** are grouped, with **Use Both** on the compare split. Local shows the Git Manager mark and Pull shows the GitHub mark (2026-10-04) |
 | 0.1.377 | A line marked **-** is gray and italic (2026-10-04) |
