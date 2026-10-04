@@ -160,6 +160,37 @@ pub struct ConflictHunk {
     pub pull_omit: Vec<(usize, usize)>,
 }
 
+/// `+` when this pane's lines are kept. `-` when they are excluded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HunkLineSign {
+    Kept,
+    Excluded,
+}
+
+/// Next hunk after a choice. The last hunk stays put.
+#[must_use]
+pub fn next_hunk_index(index: usize, count: usize) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    index.saturating_add(1).min(count - 1)
+}
+
+/// Sign for one pane after a hunk choice. `local_pane` is Local Commit Data.
+#[must_use]
+pub fn hunk_line_sign(choice: ConflictRegionChoice, local_pane: bool) -> HunkLineSign {
+    let kept = match choice {
+        ConflictRegionChoice::Both => true,
+        ConflictRegionChoice::Local => local_pane,
+        ConflictRegionChoice::Pull => !local_pane,
+    };
+    if kept {
+        HunkLineSign::Kept
+    } else {
+        HunkLineSign::Excluded
+    }
+}
+
 /// The pane that was not kept. Both and an unset choice discard neither side.
 #[must_use]
 pub fn hunk_discard(choice: Option<ConflictRegionChoice>) -> Option<ConflictRegionChoice> {

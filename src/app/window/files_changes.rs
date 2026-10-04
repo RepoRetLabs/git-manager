@@ -4547,8 +4547,12 @@ pub(crate) fn apply_conflict_region_choice(
             }
             choices[index] = Some(choice);
         }
+        let count = reload.preview.conflict_hunks.borrow().len();
+        let next = git::next_hunk_index(index, count);
+        let advanced = next != index;
+        reload.preview.conflict_hunk_index.set(next);
         write_conflict_hunk_result(reload);
-        reload.preview.paint_conflict_hunk_selection(false);
+        reload.preview.paint_conflict_hunk_selection(advanced);
         sync_conflict_result_chrome(reload, false);
         return;
     }

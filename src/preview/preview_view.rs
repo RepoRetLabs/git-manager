@@ -7,7 +7,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::subclass::prelude::*;
 
-use crate::line_gutter::VisibleLineNumbers;
+use crate::line_gutter::{HunkChoiceMarks, VisibleLineNumbers};
 
 /// Two 1px rules with 3px between them.
 pub(crate) const HUNK_RULE_PX: i32 = 5;
@@ -21,6 +21,7 @@ mod imp {
         pub gap_px: Cell<i32>,
         pub change_only: Cell<bool>,
         pub line_numbers: RefCell<Option<VisibleLineNumbers>>,
+        pub choice_marks: RefCell<Option<HunkChoiceMarks>>,
     }
 
     #[glib::object_subclass]
@@ -104,7 +105,27 @@ impl PreviewDiffView {
         view.add_css_class("repo-editor");
         let renderer = crate::line_gutter::install(view.upcast_ref());
         view.imp().line_numbers.replace(Some(renderer));
+        let choices = crate::line_gutter::install_choice_marks(view.upcast_ref());
+        view.imp().choice_marks.replace(Some(choices));
         view
+    }
+
+    /// `+` kept and `-` excluded. An empty list hides the column.
+    pub fn set_hunk_choice_marks(&self, marks: &[Option<crate::git::HunkLineSign>]) {
+        let mapped = marks
+            .iter()
+            .map(|sign| {
+                sign.map(|sign| match sign {
+                    crate::git::HunkLineSign::Kept => crate::line_gutter::LineChoice::Kept,
+                    crate::git::HunkLineSign::Excluded => crate::line_gutter::LineChoice::Excluded,
+                })
+            })
+            .collect();
+        let renderer = self.imp().choice_marks.borrow();
+        let Some(renderer) = renderer.as_ref() else {
+            return;
+        };
+        renderer.set_marks(mapped);
     }
 
     pub fn set_hunk_separators(&self, change_only: bool, ends: &[usize], gap_px: i32) {

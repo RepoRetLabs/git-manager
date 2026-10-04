@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.18"
+version: "1.0.19"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../../docs/project_build/continuity.md
   - ../../SECURITY.md
-last_updated: "2026-09-24"
+last_updated: "2026-10-04"
 ---
 
 # src/preview/
@@ -25,8 +25,8 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | File | Function |
 |------|----------|
 | `mod.rs` | Segment mods |
-| `preview_view.rs` | Before/After view with hunk-separator paint |
-| `line_gutter.rs` | Line numbers for the Files editor, Versions, and other source views; skips zero-height collapsed rows; ink is the scheme `line-numbers` color |
+| `preview_view.rs` | Before/After view with hunk-separator paint and the hunk **+** / **-** column |
+| `line_gutter.rs` | Line numbers for the Files editor, Versions, and other source views; skips zero-height collapsed rows; ink is the scheme `line-numbers` color. Conflict hunk choices add a **+** / **-** column (`HunkChoiceMarks`) beside those numbers |
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough, heading `line`); GTK-free parse; `md_blocks_same_shape` is the live-preview patch key (text may change; kind, images, and code language may not); image dest keeps the path when a CommonMark title is present; image resolve jails in-tree `..` and worktree-root `/` |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
 | `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers |

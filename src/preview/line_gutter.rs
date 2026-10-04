@@ -14,12 +14,24 @@ fn gutter_width_sample(line_count: i32) -> String {
     line_count.max(99).to_string()
 }
 
+/// `+` kept, `-` excluded. Drawn beside the line, not inside the commit text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineChoice {
+    Kept,
+    Excluded,
+}
+
 mod imp {
     use super::*;
 
     #[derive(Default)]
     pub struct VisibleLineNumbers {
         changed_id: RefCell<Option<glib::SignalHandlerId>>,
+    }
+
+    #[derive(Default)]
+    pub struct HunkChoiceMarks {
+        pub(super) marks: RefCell<Vec<Option<LineChoice>>>,
     }
 
     #[glib::object_subclass]
@@ -98,6 +110,62 @@ mod imp {
             snapshot.restore();
         }
     }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for HunkChoiceMarks {
+        const NAME: &'static str = "GitManagerHunkChoiceMarks";
+        type Type = super::HunkChoiceMarks;
+        type ParentType = sourceview5::GutterRenderer;
+    }
+
+    impl ObjectImpl for HunkChoiceMarks {}
+
+    impl WidgetImpl for HunkChoiceMarks {
+        fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
+            if orientation == gtk::Orientation::Vertical {
+                return (0, 0, -1, -1);
+            }
+            let renderer = self.obj();
+            let layout = renderer.create_pango_layout(Some("+"));
+            let (tw, _) = layout.pixel_size();
+            let width = tw + renderer.xpad() * 2;
+            (width, width, -1, -1)
+        }
+    }
+
+    impl GutterRendererImpl for HunkChoiceMarks {
+        fn snapshot_line(
+            &self,
+            snapshot: &gtk::Snapshot,
+            _lines: &sourceview5::GutterLines,
+            line: u32,
+        ) {
+            let Some(mark) = self.marks.borrow().get(line as usize).copied().flatten() else {
+                return;
+            };
+            let renderer = self.obj();
+            let view = renderer.view();
+            let buffer = view.buffer();
+            let Some(iter) = buffer.iter_at_line(line as i32) else {
+                return;
+            };
+            let (_, height) = view.line_yrange(&iter);
+            if height <= 0 {
+                return;
+            }
+            let text = match mark {
+                LineChoice::Kept => "+",
+                LineChoice::Excluded => "-",
+            };
+            let layout = renderer.create_pango_layout(Some(text));
+            let (tw, th) = layout.pixel_size();
+            let (x, y) = renderer.align_cell(line, tw as f32, th as f32);
+            snapshot.save();
+            snapshot.translate(&gtk::graphene::Point::new(x, y));
+            snapshot.append_layout(&layout, &choice_rgba(mark));
+            snapshot.restore();
+        }
+    }
 }
 
 glib::wrapper! {
@@ -110,6 +178,46 @@ impl VisibleLineNumbers {
     pub fn new() -> Self {
         glib::Object::new()
     }
+}
+
+glib::wrapper! {
+    pub struct HunkChoiceMarks(ObjectSubclass<imp::HunkChoiceMarks>)
+        @extends sourceview5::GutterRenderer, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl HunkChoiceMarks {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    pub fn set_marks(&self, marks: Vec<Option<LineChoice>>) {
+        let show = marks.iter().any(Option::is_some);
+        *self.imp().marks.borrow_mut() = marks;
+        self.set_visible(show);
+        self.queue_resize();
+        self.queue_draw();
+    }
+}
+
+fn choice_rgba(mark: LineChoice) -> gtk::gdk::RGBA {
+    match mark {
+        LineChoice::Kept => gtk::gdk::RGBA::new(0.20, 0.62, 0.36, 1.0),
+        LineChoice::Excluded => gtk::gdk::RGBA::new(0.78, 0.28, 0.24, 1.0),
+    }
+}
+
+/// `+` / `-` column between the line numbers and the text. Hidden until a choice exists.
+pub fn install_choice_marks(view: &sourceview5::View) -> HunkChoiceMarks {
+    let gutter = sourceview5::prelude::ViewExt::gutter(view, gtk::TextWindowType::Left);
+    let renderer = HunkChoiceMarks::new();
+    renderer.set_xalign(0.5);
+    renderer.set_yalign(0.0);
+    renderer.set_alignment_mode(sourceview5::GutterRendererAlignmentMode::First);
+    renderer.set_xpad(4);
+    renderer.set_visible(false);
+    gutter.insert(&renderer, -10);
+    renderer
 }
 
 /// Scheme `line-numbers` ink, so the Files editor and Versions share one gutter.

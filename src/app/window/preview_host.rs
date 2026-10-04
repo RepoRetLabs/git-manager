@@ -125,6 +125,8 @@ impl PreviewPane {
                 Vec::new()
             });
             self.align.pair_lines.set(true);
+            self.before_view.set_hunk_choice_marks(&[]);
+            self.after_view.set_hunk_choice_marks(&[]);
         }
         self.align.gap_px.set(0);
         apply_hunk_separators(&self.before_view, &self.after_view, &self.align);
@@ -466,6 +468,8 @@ impl PreviewPane {
             }
         }
         if !self.conflict_hunk.is_active() {
+            self.before_view.set_hunk_choice_marks(&[]);
+            self.after_view.set_hunk_choice_marks(&[]);
             return;
         }
         let hunks = self.conflict_hunks.borrow();
@@ -497,6 +501,9 @@ impl PreviewPane {
                 scroll_preview_to_line(&self.after_view, hunk.pull_start as i32);
             }
         }
+        let choices = choices.clone();
+        let hunks = hunks.clone();
+        drop_choice_columns(self, &hunks, &choices);
     }
 
     pub(crate) fn clear_conflict_compare_chrome(&self) {
@@ -1625,6 +1632,43 @@ pub(crate) fn apply_hunk_current_tags(
         mark_hunk_current_line(before, line as i32, tag);
         mark_hunk_current_line(after, line as i32, tag);
     }
+}
+
+fn drop_choice_columns(
+    pane: &PreviewPane,
+    hunks: &[git::ConflictHunk],
+    choices: &[Option<git::ConflictRegionChoice>],
+) {
+    let local = hunk_choice_column(pane.before_buf.line_count(), hunks, choices, true);
+    let pull = hunk_choice_column(pane.after_buf.line_count(), hunks, choices, false);
+    pane.before_view.set_hunk_choice_marks(&local);
+    pane.after_view.set_hunk_choice_marks(&pull);
+}
+
+fn hunk_choice_column(
+    line_count: i32,
+    hunks: &[git::ConflictHunk],
+    choices: &[Option<git::ConflictRegionChoice>],
+    local_pane: bool,
+) -> Vec<Option<git::HunkLineSign>> {
+    let mut marks = vec![None; line_count.max(0) as usize];
+    for (hunk, choice) in hunks.iter().zip(choices.iter()) {
+        let Some(choice) = choice else {
+            continue;
+        };
+        let sign = git::hunk_line_sign(*choice, local_pane);
+        let (start, end) = if local_pane {
+            (hunk.local_start, hunk.local_end)
+        } else {
+            (hunk.pull_start, hunk.pull_end)
+        };
+        for line in start..end {
+            if let Some(slot) = marks.get_mut(line) {
+                *slot = Some(sign);
+            }
+        }
+    }
+    marks
 }
 
 fn apply_char_tag(buffer: &sourceview5::Buffer, start: usize, end: usize, tag: &str) {

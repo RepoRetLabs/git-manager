@@ -1108,6 +1108,25 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
     assert_eq!(hunk_discard(Some(ConflictRegionChoice::Both)), None);
     assert_eq!(hunk_discard(None), None);
     assert_eq!(conflict_hunk_label(0, 2), "Hunk 1 of 2");
+    assert_eq!(next_hunk_index(0, 3), 1);
+    assert_eq!(next_hunk_index(2, 3), 2);
+    assert_eq!(next_hunk_index(0, 1), 0);
+    assert_eq!(
+        hunk_line_sign(ConflictRegionChoice::Local, true),
+        HunkLineSign::Kept
+    );
+    assert_eq!(
+        hunk_line_sign(ConflictRegionChoice::Local, false),
+        HunkLineSign::Excluded
+    );
+    assert_eq!(
+        hunk_line_sign(ConflictRegionChoice::Pull, true),
+        HunkLineSign::Excluded
+    );
+    assert_eq!(
+        hunk_line_sign(ConflictRegionChoice::Both, false),
+        HunkLineSign::Kept
+    );
     let local_record = align_commit_record(ancestor, local);
     let pull_record = align_commit_record(ancestor, pull);
     let local_italic = span_text(&local_record.text, &hunks[0].local_omit);
