@@ -1106,6 +1106,10 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
         Some(ConflictRegionChoice::Local)
     );
     assert_eq!(hunk_discard(Some(ConflictRegionChoice::Both)), None);
+    assert_eq!(
+        hunk_discard(Some(ConflictRegionChoice::BothPullFirst)),
+        None
+    );
     assert_eq!(hunk_discard(None), None);
     assert_eq!(conflict_hunk_label(0, 2), "Hunk 1 of 2");
     assert_eq!(next_hunk_index(0, 3), 1);
@@ -1125,6 +1129,10 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
     );
     assert_eq!(
         hunk_line_sign(ConflictRegionChoice::Both, false),
+        HunkLineSign::Kept
+    );
+    assert_eq!(
+        hunk_line_sign(ConflictRegionChoice::BothPullFirst, true),
         HunkLineSign::Kept
     );
     let local_record = align_commit_record(ancestor, local);
@@ -2565,6 +2573,33 @@ P
         combine_conflict_sides("L\n", "P\n", ConflictRegionChoice::Both),
         "L\nP\n"
     );
+    assert_eq!(
+        combine_conflict_sides("L\n", "P\n", ConflictRegionChoice::BothPullFirst),
+        "P\nL\n"
+    );
+    assert!(choice_is_both(ConflictRegionChoice::Both));
+    assert!(choice_is_both(ConflictRegionChoice::BothPullFirst));
+    assert!(!choice_is_both(ConflictRegionChoice::Local));
+    let hunk = ConflictHunk {
+        local_start: 0,
+        local_end: 1,
+        pull_start: 0,
+        pull_end: 1,
+        anchor_start: 0,
+        anchor_end: 0,
+        local_text: "L\n".into(),
+        pull_text: "P\n".into(),
+        local_omit: Vec::new(),
+        pull_omit: Vec::new(),
+    };
+    let local_first = render_kept_hunks(None, &[hunk.clone()], &[Some(ConflictRegionChoice::Both)]);
+    assert!(
+        local_first.text.starts_with("L\nP\n"),
+        "{}",
+        local_first.text
+    );
+    let pull_first = render_kept_hunks(None, &[hunk], &[Some(ConflictRegionChoice::BothPullFirst)]);
+    assert!(pull_first.text.starts_with("P\nL\n"), "{}", pull_first.text);
     let rendered = render_conflict_choices(text, &[Some(ConflictRegionChoice::Local), None]);
     assert!(rendered.text.contains("local-a\n"));
     assert!(rendered.text.contains("<<<<<<< HEAD\nlocal-b\n"));

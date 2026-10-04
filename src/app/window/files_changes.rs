@@ -4707,6 +4707,51 @@ pub(crate) fn step_conflict_region(reload: &HistoryReload, delta: i32) {
     sync_conflict_result_chrome(reload, true);
 }
 
+/// **Use Both** asks which side is written first.
+pub(crate) fn present_both_order(reload: &HistoryReload) {
+    let choice = current_conflict_choice(reload);
+    paint_both_order_button(
+        &reload.preview.both_local,
+        matches!(choice, Some(git::ConflictRegionChoice::Both)),
+    );
+    paint_both_order_button(
+        &reload.preview.both_pull,
+        matches!(choice, Some(git::ConflictRegionChoice::BothPullFirst)),
+    );
+    reload.preview.both_order.popup();
+}
+
+fn paint_both_order_button(button: &gtk::Button, on: bool) {
+    if on {
+        button.add_css_class("conflict-choice-selected");
+    } else {
+        button.remove_css_class("conflict-choice-selected");
+    }
+}
+
+fn current_conflict_choice(reload: &HistoryReload) -> Option<git::ConflictRegionChoice> {
+    if reload.preview.conflict_hunk.is_active()
+        && !reload.preview.conflict_hunks.borrow().is_empty()
+    {
+        let index = reload.preview.conflict_hunk_index.get();
+        return reload
+            .preview
+            .conflict_hunk_choices
+            .borrow()
+            .get(index)
+            .copied()
+            .flatten();
+    }
+    let index = reload.conflicts.region.get();
+    reload
+        .conflicts
+        .choices
+        .borrow()
+        .get(index)
+        .copied()
+        .flatten()
+}
+
 /// Rewrite the current marker block in Result. A binary file confirms a whole-file write.
 pub(crate) fn set_conflict_hunk_mode(reload: &HistoryReload, on: bool) {
     if reload.preview.conflict_hunk_syncing.get() || !reload.preview.conflict_compare.get() {
@@ -4775,7 +4820,7 @@ pub(crate) fn apply_conflict_region_choice(
         let pick = match choice {
             git::ConflictRegionChoice::Local => git::ConflictPick::Local,
             git::ConflictRegionChoice::Pull => git::ConflictPick::Pull,
-            git::ConflictRegionChoice::Both => return,
+            git::ConflictRegionChoice::Both | git::ConflictRegionChoice::BothPullFirst => return,
         };
         confirm_conflict_pick(reload, pick, parent);
         return;
@@ -4826,7 +4871,13 @@ pub(crate) fn stage_conflict_result(reload: &HistoryReload) {
         .choices
         .borrow()
         .iter()
-        .any(|choice| matches!(choice, Some(git::ConflictRegionChoice::Both)));
+        .any(|choice| choice.is_some_and(git::choice_is_both))
+        || reload
+            .preview
+            .conflict_hunk_choices
+            .borrow()
+            .iter()
+            .any(|choice| choice.is_some_and(git::choice_is_both));
     let wrote = if reload.conflicts.binary.get() {
         git::write_conflict_pick(&repo, Path::new(&rel), git::ConflictPick::Worktree)
     } else {

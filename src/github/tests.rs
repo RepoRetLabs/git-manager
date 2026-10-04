@@ -1532,6 +1532,8 @@ fn t10b_catalog_update_check_is_row_select_not_open() {
     assert_eq!(CONFLICT_USE_LOCAL, "Use Local");
     assert_eq!(CONFLICT_USE_PULL, "Use Pull");
     assert_eq!(CONFLICT_USE_BOTH, "Use Both");
+    assert_eq!(CONFLICT_BOTH_LOCAL, "Local commit");
+    assert_eq!(CONFLICT_BOTH_PULL, "Pull commit");
     assert_eq!(CONFLICT_HUNK_SELECTION, "Hunk selection");
     assert_eq!(CONFLICT_RESULT_TITLE, "Result");
     assert_eq!(CONFLICT_STAGE_WORKTREE, "Stage resolution");

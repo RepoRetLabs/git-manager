@@ -504,7 +504,9 @@ impl PreviewPane {
                     git::ConflictRegionChoice::Pull => {
                         (&self.after_buf, hunk.pull_start, hunk.pull_end)
                     }
-                    git::ConflictRegionChoice::Both => continue,
+                    git::ConflictRegionChoice::Both | git::ConflictRegionChoice::BothPullFirst => {
+                        continue
+                    }
                 };
                 for line in start..end {
                     mark_hunk_current_line(buffer, line as i32, "diff-discarded");
@@ -546,6 +548,7 @@ impl PreviewPane {
         self.conflict_local_mark.set_visible(false);
         self.conflict_pull_mark.set_visible(false);
         self.conflict_choices.set_visible(false);
+        self.both_order.popdown();
         self.paint_conflict_choice(None);
         self.result_pane.set_visible(false);
         self.result_pane.set_height_request(-1);
@@ -588,13 +591,20 @@ impl PreviewPane {
 
     /// Mark the Use button that matches this conflict. Stage resolution stays accent.
     pub(crate) fn paint_conflict_choice(&self, choice: Option<git::ConflictRegionChoice>) {
+        let both = choice.is_some_and(git::choice_is_both);
         let pairs = [
-            (&self.use_local, git::ConflictRegionChoice::Local),
-            (&self.use_pull, git::ConflictRegionChoice::Pull),
-            (&self.use_both, git::ConflictRegionChoice::Both),
+            (
+                &self.use_local,
+                matches!(choice, Some(git::ConflictRegionChoice::Local)),
+            ),
+            (
+                &self.use_pull,
+                matches!(choice, Some(git::ConflictRegionChoice::Pull)),
+            ),
+            (&self.use_both, both),
         ];
-        for (button, kind) in pairs {
-            if choice == Some(kind) {
+        for (button, on) in pairs {
+            if on {
                 button.add_css_class("conflict-choice-selected");
             } else {
                 button.remove_css_class("conflict-choice-selected");
@@ -1221,6 +1231,22 @@ pub(crate) fn build_preview_pane(
     let use_local = conflict_text_button(crate::github::CONFLICT_USE_LOCAL);
     let use_pull = conflict_text_button(crate::github::CONFLICT_USE_PULL);
     let use_both = conflict_text_button(crate::github::CONFLICT_USE_BOTH);
+    let both_local = conflict_text_button(crate::github::CONFLICT_BOTH_LOCAL);
+    both_local.set_tooltip_text(Some("Write Local Commit Data, then Pull Commit Data."));
+    let both_pull = conflict_text_button(crate::github::CONFLICT_BOTH_PULL);
+    both_pull.set_tooltip_text(Some("Write Pull Commit Data, then Local Commit Data."));
+    let both_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    both_box.set_margin_top(6);
+    both_box.set_margin_bottom(6);
+    both_box.set_margin_start(6);
+    both_box.set_margin_end(6);
+    both_box.append(&both_local);
+    both_box.append(&both_pull);
+    let both_order = gtk::Popover::new();
+    both_order.add_css_class("conflict-both-order");
+    both_order.set_parent(&use_both);
+    both_order.set_position(gtk::PositionType::Bottom);
+    both_order.set_child(Some(&both_box));
     let stage_resolution = gtk::Button::builder()
         .label(crate::github::CONFLICT_STAGE_WORKTREE)
         .valign(gtk::Align::Center)
@@ -1341,6 +1367,9 @@ pub(crate) fn build_preview_pane(
         use_local,
         use_pull,
         use_both,
+        both_order,
+        both_local,
+        both_pull,
         stage_resolution,
         conflict_prev,
         conflict_next,

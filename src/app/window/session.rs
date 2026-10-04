@@ -68,6 +68,10 @@ pub(crate) struct PreviewPane {
     pub(crate) use_local: gtk::Button,
     pub(crate) use_pull: gtk::Button,
     pub(crate) use_both: gtk::Button,
+    /// Order for **Use Both**: Local commit, then Pull, or the reverse.
+    pub(crate) both_order: gtk::Popover,
+    pub(crate) both_local: gtk::Button,
+    pub(crate) both_pull: gtk::Button,
     pub(crate) stage_resolution: gtk::Button,
     pub(crate) conflict_prev: gtk::Button,
     pub(crate) conflict_next: gtk::Button,

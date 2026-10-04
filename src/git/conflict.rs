@@ -70,6 +70,17 @@ pub enum ConflictRegionChoice {
     Pull,
     /// Local lines, then pull lines.
     Both,
+    /// Pull lines, then local lines.
+    BothPullFirst,
+}
+
+/// True when the choice keeps both sides.
+#[must_use]
+pub fn choice_is_both(choice: ConflictRegionChoice) -> bool {
+    matches!(
+        choice,
+        ConflictRegionChoice::Both | ConflictRegionChoice::BothPullFirst
+    )
 }
 
 /// Marker blocks in order. A broken start marker with no end is skipped.
@@ -180,7 +191,7 @@ pub fn next_hunk_index(index: usize, count: usize) -> usize {
 #[must_use]
 pub fn hunk_line_sign(choice: ConflictRegionChoice, local_pane: bool) -> HunkLineSign {
     let kept = match choice {
-        ConflictRegionChoice::Both => true,
+        ConflictRegionChoice::Both | ConflictRegionChoice::BothPullFirst => true,
         ConflictRegionChoice::Local => local_pane,
         ConflictRegionChoice::Pull => !local_pane,
     };
@@ -197,7 +208,7 @@ pub fn hunk_discard(choice: Option<ConflictRegionChoice>) -> Option<ConflictRegi
     match choice {
         Some(ConflictRegionChoice::Local) => Some(ConflictRegionChoice::Pull),
         Some(ConflictRegionChoice::Pull) => Some(ConflictRegionChoice::Local),
-        Some(ConflictRegionChoice::Both) | None => None,
+        Some(ConflictRegionChoice::Both | ConflictRegionChoice::BothPullFirst) | None => None,
     }
 }
 
@@ -325,7 +336,12 @@ pub fn render_kept_hunks(
         let body = match choice {
             Some(ConflictRegionChoice::Local) => hunk.local_text.clone(),
             Some(ConflictRegionChoice::Pull) => hunk.pull_text.clone(),
-            Some(ConflictRegionChoice::Both) => format!("{}{}", hunk.local_text, hunk.pull_text),
+            Some(ConflictRegionChoice::Both) => {
+                join_ordered_sides(&hunk.local_text, &hunk.pull_text, false)
+            }
+            Some(ConflictRegionChoice::BothPullFirst) => {
+                join_ordered_sides(&hunk.local_text, &hunk.pull_text, true)
+            }
             None => hunk_marker(&hunk.local_text, &hunk.pull_text),
         };
         let start = out.len();
@@ -530,15 +546,23 @@ pub fn combine_conflict_sides(local: &str, pull: &str, choice: ConflictRegionCho
     match choice {
         ConflictRegionChoice::Local => local.to_string(),
         ConflictRegionChoice::Pull => pull.to_string(),
-        ConflictRegionChoice::Both => {
-            if local.is_empty() {
-                pull.to_string()
-            } else if pull.is_empty() || local.ends_with('\n') {
-                format!("{local}{pull}")
-            } else {
-                format!("{local}\n{pull}")
-            }
-        }
+        ConflictRegionChoice::Both => join_ordered_sides(local, pull, false),
+        ConflictRegionChoice::BothPullFirst => join_ordered_sides(local, pull, true),
+    }
+}
+
+fn join_ordered_sides(local: &str, pull: &str, pull_first: bool) -> String {
+    let (first, second) = if pull_first {
+        (pull, local)
+    } else {
+        (local, pull)
+    };
+    if first.is_empty() {
+        second.to_string()
+    } else if second.is_empty() || first.ends_with('\n') {
+        format!("{first}{second}")
+    } else {
+        format!("{first}\n{second}")
     }
 }
 

@@ -607,8 +607,22 @@ pub(crate) fn wire_reload(reload: &HistoryReload, tools_new_tab: &gtk::Button) {
     reload.preview.use_both.connect_clicked(clone!(
         #[strong]
         reload,
+        move |_| present_both_order(&reload)
+    ));
+    reload.preview.both_local.connect_clicked(clone!(
+        #[strong]
+        reload,
         move |button| {
             apply_conflict_region_choice(&reload, git::ConflictRegionChoice::Both, button);
+            reload.preview.both_order.popdown();
+        }
+    ));
+    reload.preview.both_pull.connect_clicked(clone!(
+        #[strong]
+        reload,
+        move |button| {
+            apply_conflict_region_choice(&reload, git::ConflictRegionChoice::BothPullFirst, button);
+            reload.preview.both_order.popdown();
         }
     ));
     reload.preview.stage_resolution.connect_clicked(clone!(
