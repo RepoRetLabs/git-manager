@@ -561,6 +561,9 @@ pub(crate) struct ChangesPane {
     pub(crate) unstaged_wrap: gtk::Box,
     pub(crate) staged_wrap: gtk::Box,
     pub(crate) conflicts_wrap: gtk::Box,
+    /// One line in place of Unstaged and Staged while conflicts are open.
+    pub(crate) pending_wrap: gtk::Box,
+    pub(crate) pending_label: gtk::Label,
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) stash_wrap: gtk::Box,
     pub(crate) stash_save: gtk::Button,

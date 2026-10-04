@@ -694,9 +694,14 @@ button.flat.circular.preview-hunk-toggle:checked {
 }
 
 .changes-conflicts > box.changes-section-header,
+.changes-pending > box.changes-section-header,
 .changes-stash > box.changes-section-header {
   background-color: transparent;
   border-bottom: 1px solid @borders;
+}
+
+.changes-pending label.heading {
+  color: alpha(@theme_fg_color, 0.72);
 }
 
 .changes-unstaged label.heading {

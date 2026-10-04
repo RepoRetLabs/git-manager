@@ -30,7 +30,60 @@ const COMMIT_COMMENT_FIELD: &str = "Commit comment";
 /// Yellow caution mark on the Conflicts heading.
 pub(crate) const CONFLICT_CAUTION_ICON: &str = "dialog-warning-symbolic";
 /// Shown in the disabled commit box while any file is conflicted.
-pub(crate) const CONFLICT_COMMIT_NOTICE: &str = "Resolve conflicts before commits can be made.";
+pub(crate) const CONFLICT_COMMIT_NOTICE: &str = "Resolve conflicts to commit.";
+
+/// One line in place of Unstaged and Staged while conflicts are open.
+#[must_use]
+pub(crate) fn pending_commit_label(count: usize) -> String {
+    format!("Files Pending Commit ({count})")
+}
+
+/// Non-conflict paths that still have an unstaged or staged change.
+#[must_use]
+pub(crate) fn files_pending_commit(entries: &[git::StatusEntry]) -> usize {
+    entries
+        .iter()
+        .filter(|entry| {
+            !change_entry_is_conflict(entry) && (entry.unstaged.is_some() || entry.staged.is_some())
+        })
+        .count()
+}
+
+fn change_entry_is_conflict(entry: &git::StatusEntry) -> bool {
+    entry.staged == Some(git::StatusKind::Conflicted)
+        || entry.unstaged == Some(git::StatusKind::Conflicted)
+}
+
+/// Which GitHub file sections are on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChangeSectionShows {
+    pub unstaged: bool,
+    pub staged: bool,
+    pub pending: bool,
+}
+
+/// Conflicts replace Unstaged and Staged with one pending-file count.
+#[must_use]
+pub(crate) fn change_section_shows(
+    conflicted: bool,
+    unstaged: usize,
+    staged: usize,
+    pending: usize,
+) -> ChangeSectionShows {
+    if conflicted {
+        ChangeSectionShows {
+            unstaged: false,
+            staged: false,
+            pending: pending > 0,
+        }
+    } else {
+        ChangeSectionShows {
+            unstaged: unstaged > 0,
+            staged: staged > 0,
+            pending: false,
+        }
+    }
+}
 
 /// The commit box stays on the GitHub tab whenever there is something to commit.
 #[must_use]
@@ -157,6 +210,10 @@ pub(crate) fn collect_change_rows(
     side: git::StatusSide,
     out: &mut Vec<(String, git::StatusSide)>,
 ) {
+    let shown = list.is_visible() && list.parent().is_none_or(|parent| parent.is_visible());
+    if !shown {
+        return;
+    }
     let mut i = 0;
     while let Some(row) = list.row_at_index(i) {
         if let Some(path) = change_row_path(&row) {
@@ -360,7 +417,25 @@ pub(crate) fn build_changes_pane(
     lists.add_css_class("changes-lists");
     lists.set_hexpand(true);
     lists.set_vexpand(true);
+    let pending_label = gtk::Label::builder()
+        .label(pending_commit_label(0))
+        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["heading"])
+        .build();
+    let pending_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    pending_header.add_css_class("changes-section-header");
+    pending_header.set_hexpand(true);
+    pending_header.append(&pending_label);
+    let pending_wrap = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    pending_wrap.add_css_class("changes-pending");
+    pending_wrap.set_hexpand(true);
+    pending_wrap.set_visible(false);
+    pending_wrap.append(&pending_header);
     lists.append(&conflicts_wrap);
+    lists.append(&pending_wrap);
     lists.append(&unstaged_wrap);
     lists.append(&staged_wrap);
     let lists_scroll = gtk::ScrolledWindow::builder()
@@ -784,6 +859,8 @@ pub(crate) fn build_changes_pane(
         unstaged_wrap,
         staged_wrap,
         conflicts_wrap,
+        pending_wrap,
+        pending_label,
         stash_wrap,
         stash_save,
         stash_pop_all,
@@ -1130,6 +1207,7 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
                 refresh_tree(reload);
             }
         }
+        sync_change_sections(reload, status);
         prune_change_picks(reload);
         sync_edited_file_menu(reload);
         return;
@@ -1137,15 +1215,9 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
     clear_listbox(&reload.changes.unstaged);
     clear_listbox(&reload.changes.staged);
     clear_listbox(&reload.changes.conflicts);
-    let mut unstaged_n = 0;
-    let mut staged_n = 0;
-    let mut conflict_n = 0;
     for entry in &status.entries {
-        if entry.staged == Some(git::StatusKind::Conflicted)
-            || entry.unstaged == Some(git::StatusKind::Conflicted)
-        {
+        if change_entry_is_conflict(entry) {
             append_conflict_row(&reload.changes.conflicts, &entry.path, reload);
-            conflict_n += 1;
             continue;
         }
         if let Some(kind) = entry.unstaged {
@@ -1156,7 +1228,6 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
                 Some(true),
                 reload,
             );
-            unstaged_n += 1;
         }
         if let Some(kind) = entry.staged {
             append_change_row(
@@ -1166,12 +1237,9 @@ pub(crate) fn fill_changes(status: &git::WorktreeStatus, reload: &HistoryReload)
                 Some(false),
                 reload,
             );
-            staged_n += 1;
         }
     }
-    reload.changes.conflicts_wrap.set_visible(conflict_n > 0);
-    reload.changes.unstaged_wrap.set_visible(unstaged_n > 0);
-    reload.changes.staged_wrap.set_visible(staged_n > 0);
+    sync_change_sections(reload, status);
     show_changes_stack(reload, status, stash_n);
     update_commit_sensitive(reload, status);
     sync_changes_pending_dot(reload, !status.is_clean());
@@ -1791,6 +1859,34 @@ fn paint_github_sync_check_spin(reload: &HistoryReload, checking: bool) {
     } else {
         reload.github_home.check_spin.stop();
     }
+}
+
+fn sync_change_sections(reload: &HistoryReload, status: &git::WorktreeStatus) {
+    let mut unstaged = 0usize;
+    let mut staged = 0usize;
+    let mut conflicts = 0usize;
+    for entry in &status.entries {
+        if change_entry_is_conflict(entry) {
+            conflicts += 1;
+            continue;
+        }
+        if entry.unstaged.is_some() {
+            unstaged += 1;
+        }
+        if entry.staged.is_some() {
+            staged += 1;
+        }
+    }
+    let pending = files_pending_commit(&status.entries);
+    let show = change_section_shows(conflicts > 0, unstaged, staged, pending);
+    reload.changes.conflicts_wrap.set_visible(conflicts > 0);
+    reload.changes.unstaged_wrap.set_visible(show.unstaged);
+    reload.changes.staged_wrap.set_visible(show.staged);
+    reload
+        .changes
+        .pending_label
+        .set_label(&pending_commit_label(pending));
+    reload.changes.pending_wrap.set_visible(show.pending);
 }
 
 pub(crate) fn sync_undo_commit_visible(
@@ -5291,11 +5387,65 @@ mod commit_suggestion_tests {
         assert!(!commit_action_ready(
             true, false, 1, true, "subject", "subject"
         ));
-        assert_eq!(
-            CONFLICT_COMMIT_NOTICE,
-            "Resolve conflicts before commits can be made."
-        );
+        assert_eq!(CONFLICT_COMMIT_NOTICE, "Resolve conflicts to commit.");
         assert_eq!(CONFLICT_CAUTION_ICON, "dialog-warning-symbolic");
+    }
+
+    #[test]
+    fn conflicts_collapse_unstaged_and_staged_into_one_count() {
+        let entries = [
+            entry("keep.txt", None, Some(git::StatusKind::Modified)),
+            entry(
+                "both.txt",
+                Some(git::StatusKind::Modified),
+                Some(git::StatusKind::Modified),
+            ),
+            entry("ready.txt", Some(git::StatusKind::Added), None),
+            entry(
+                "fight.txt",
+                Some(git::StatusKind::Conflicted),
+                Some(git::StatusKind::Conflicted),
+            ),
+        ];
+        assert_eq!(files_pending_commit(&entries), 3);
+        assert_eq!(pending_commit_label(3), "Files Pending Commit (3)");
+        assert_eq!(
+            change_section_shows(true, 2, 2, 3),
+            ChangeSectionShows {
+                unstaged: false,
+                staged: false,
+                pending: true,
+            }
+        );
+        assert_eq!(
+            change_section_shows(true, 0, 0, 0),
+            ChangeSectionShows {
+                unstaged: false,
+                staged: false,
+                pending: false,
+            }
+        );
+        assert_eq!(
+            change_section_shows(false, 1, 0, 1),
+            ChangeSectionShows {
+                unstaged: true,
+                staged: false,
+                pending: false,
+            }
+        );
+    }
+
+    fn entry(
+        path: &str,
+        staged: Option<git::StatusKind>,
+        unstaged: Option<git::StatusKind>,
+    ) -> git::StatusEntry {
+        git::StatusEntry {
+            path: path.to_string(),
+            staged,
+            unstaged,
+            renamed_from: None,
+        }
     }
 
     #[test]

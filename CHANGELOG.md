@@ -45,7 +45,8 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 - **Hunk selection** on a conflict is optional. **Use Local**, **Use Pull**, or **Use Both** keeps that section and moves to the next hunk. Kept lines show **+** and excluded lines show **-** beside the line. A **-** line is gray and italic. Removed fields stay red in the commit that removed them.
 - **Local Commit Data** shows the Git Manager mark. **Pull Commit Data** shows the GitHub mark. **Use Local**, **Use Both**, and **Use Pull** are one group on the **Result** line. The group is centered so **Use Both** sits on the compare split.
 - On **GitHub**, selecting an unstaged or staged file leaves the conflict preview and shows that file. Deselecting leaves the preview empty. The conflict row stays highlighted while that resolution is open, and a refresh does not reload it.
-- **Conflicts** shows a yellow caution icon. The commit box stays visible and disabled, and says to resolve conflicts before commits can be made.
+- **Conflicts** shows a yellow caution icon. The commit box stays visible and disabled, and says **Resolve conflicts to commit.**
+- While conflicts are open, Unstaged and Staged collapse to **Files Pending Commit (N)**. N is the number of files that still have changes.
 - **Use local**, **Use pull**, and **Use both** show which one is selected for the current conflict. **Stage resolution** uses the same button shape and keeps the theme color.
 - A merge conflict shows **Result** under Local Commit Data and Pull Commit Data. **Use local**, **Use pull**, and **Use both** fill the current conflict in that pane. **Stage resolution** writes it once every conflict marker is gone.
 - Merge conflicts stay on the GitHub tab. The file preview compares **Local Commit Data** and **Pull Commit Data**. **Use local**, **Use pull**, or **Stage resolution** writes that copy and stages it. Files and History stay available.
