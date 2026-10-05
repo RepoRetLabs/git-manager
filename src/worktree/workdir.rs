@@ -1,7 +1,8 @@
 //! Worktree file tree: list, jail, create, delete, copy. No git hooks.
 //!
-//! Paths are relative to the open worktree. `.git` and `.git-mgr` are never
-//! listed or a dest. Listing is local filesystem only.
+//! Paths are relative to the open worktree. `.git` is never listed or a dest.
+//! `.git-mgr` lists only `data/` ([`super::mgr::allow_files_rel`]).
+//! Listing is local filesystem only.
 
 use std::collections::{HashMap, HashSet};
 #[cfg(test)]
@@ -912,15 +913,15 @@ fn rel_is_safe(rel: &Path) -> Result<(), WorkdirError> {
                 if name == ".git" {
                     return Err(WorkdirError::GitDir);
                 }
-                if name == super::mgr::GIT_MGR_DIR {
-                    return Err(WorkdirError::AppDir);
-                }
             }
             Component::CurDir => {}
             Component::ParentDir | Component::Prefix(_) | Component::RootDir => {
                 return Err(WorkdirError::Outside);
             }
         }
+    }
+    if !super::mgr::allow_files_rel(rel) {
+        return Err(WorkdirError::AppDir);
     }
     Ok(())
 }
@@ -937,8 +938,8 @@ fn ensure_under(root: &Path, path: &Path) -> Result<(), WorkdirError> {
     if path == git || is_under(&git, path) {
         return Err(WorkdirError::GitDir);
     }
-    let mgr = super::mgr::mgr_root(root);
-    if path == mgr || is_under(&mgr, path) {
+    let rel = path.strip_prefix(root).unwrap_or(Path::new(""));
+    if !super::mgr::allow_files_rel(rel) {
         return Err(WorkdirError::AppDir);
     }
     Ok(())
@@ -971,6 +972,28 @@ fn skip_name(name: &str) -> bool {
     name == ".git" || super::mgr::is_mgr_name(name)
 }
 
+/// List filter. `.git` stays hidden. `.git-mgr` shows only where
+/// [`super::mgr::allow_files_rel`] allows (`data/` and its children).
+fn skip_listed(parent_rel: &Path, name: &str) -> bool {
+    if name == ".git" {
+        return true;
+    }
+    let child_rel = if parent_rel.as_os_str().is_empty() {
+        PathBuf::from(name)
+    } else {
+        parent_rel.join(name)
+    };
+    !super::mgr::allow_files_rel(&child_rel)
+}
+
+fn refuse_mgr_dir_mutation(rel: &Path) -> Result<(), WorkdirError> {
+    if super::mgr::files_dir_locked(rel) {
+        Err(WorkdirError::AppDir)
+    } else {
+        Ok(())
+    }
+}
+
 fn sort_nodes(nodes: &mut [TreeNode]) {
     nodes.sort_by(|a, b| match (a.is_dir, b.is_dir) {
         (true, false) => std::cmp::Ordering::Less,
@@ -979,7 +1002,8 @@ fn sort_nodes(nodes: &mut [TreeNode]) {
     });
 }
 
-/// Immediate children of `rel`. Omits `.git` and `.git-mgr`. Does not follow
+/// Immediate children of `rel`. Omits `.git`. At the worktree root, includes
+/// `.git-mgr`. Listing `.git-mgr` emits only `data`. Does not follow
 /// escaping dir symlinks.
 pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, WorkdirError> {
     let abs = jail_abs(workdir, rel)?;
@@ -995,7 +1019,7 @@ pub fn list_children(workdir: &Path, rel: &Path) -> Result<Vec<TreeNode>, Workdi
         let Some(name) = name.to_str() else {
             continue;
         };
-        if skip_name(name) {
+        if skip_listed(rel, name) {
             continue;
         }
         let child_rel = if rel.as_os_str().is_empty() {
@@ -1179,7 +1203,8 @@ pub fn tree_path_matches(rel: &Path, query: &str) -> bool {
     true
 }
 
-/// Every worktree file under `workdir`. Skips `.git` and `.git-mgr`. Does not follow
+/// Every worktree file under `workdir`. Skips `.git` and hidden `.git-mgr`
+/// siblings (`github/`, `worklist/`, `library.json`). Does not follow
 /// escaping dir symlinks. No git2.
 pub fn list_all_files(workdir: &Path) -> Result<Vec<PathBuf>, WorkdirError> {
     let mut out = Vec::new();
@@ -1198,7 +1223,8 @@ fn collect_files(workdir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
-/// Every worktree directory under `workdir`. Skips `.git` and `.git-mgr`.
+/// Every worktree directory under `workdir`. Skips `.git` and hidden `.git-mgr`
+/// siblings. Includes `.git-mgr` and `.git-mgr/data`.
 pub fn list_all_dirs(workdir: &Path) -> Result<HashSet<PathBuf>, WorkdirError> {
     let mut out = HashSet::new();
     collect_dirs(workdir, Path::new(""), &mut out)?;
@@ -1361,6 +1387,7 @@ pub fn create_file(workdir: &Path, parent_rel: &Path, name: &str) -> Result<Path
     } else {
         parent_rel.join(name)
     };
+    refuse_mgr_dir_mutation(&dest_rel)?;
     rel_is_safe(&dest_rel)?;
     let dest = parent.join(name);
     fs::OpenOptions::new()
@@ -1388,6 +1415,7 @@ pub fn create_dir(workdir: &Path, parent_rel: &Path, name: &str) -> Result<PathB
     } else {
         parent_rel.join(name)
     };
+    refuse_mgr_dir_mutation(&dest_rel)?;
     rel_is_safe(&dest_rel)?;
     let dest = parent.join(name);
     fs::create_dir(&dest).map_err(|err| {
@@ -1404,6 +1432,7 @@ pub fn delete_path(workdir: &Path, rel: &Path) -> Result<(), WorkdirError> {
     if rel.as_os_str().is_empty() {
         return Err(WorkdirError::InvalidName);
     }
+    refuse_mgr_dir_mutation(rel)?;
     let abs = jail_abs(workdir, rel)?;
     let meta = fs::symlink_metadata(&abs).map_err(|_| WorkdirError::NotFound)?;
     if meta.is_dir() {
@@ -1419,6 +1448,7 @@ pub fn rename_path(workdir: &Path, rel: &Path, new_name: &str) -> Result<PathBuf
     if rel.as_os_str().is_empty() {
         return Err(WorkdirError::InvalidName);
     }
+    refuse_mgr_dir_mutation(rel)?;
     validate_name(new_name)?;
     let src = jail_abs(workdir, rel)?;
     if !src.exists() {
@@ -1428,6 +1458,7 @@ pub fn rename_path(workdir: &Path, rel: &Path, new_name: &str) -> Result<PathBuf
         Some(parent) => parent.join(new_name),
         None => PathBuf::from(new_name),
     };
+    refuse_mgr_dir_mutation(&dest_rel)?;
     rel_is_safe(&dest_rel)?;
     if dest_rel == *rel {
         return Ok(dest_rel);
@@ -1458,6 +1489,7 @@ pub fn copy_path(
     dest_parent: &Path,
     dest_name: &str,
 ) -> Result<PathBuf, WorkdirError> {
+    refuse_mgr_dir_mutation(src_rel)?;
     let src = jail_abs(workdir, src_rel)?;
     copy_abs_into(workdir, &src, dest_parent, dest_name)
 }

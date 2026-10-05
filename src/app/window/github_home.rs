@@ -202,24 +202,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_logo.add_css_class("change-github-account-logo");
     account_logo.set_halign(gtk::Align::Center);
     account_logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
-    let change_icon = gtk::Button::builder()
-        .label("Change icon")
-        .action_name("win.change-repo-icon")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link"])
-        .tooltip_text("How to set this repository icon")
-        .build();
-    change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
-    let choose_svg = gtk::Button::builder()
-        .label("Choose SVG…")
-        .action_name("win.choose-repo-icon")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link"])
-        .tooltip_text("Copy an SVG to .git-mgr/data/icon.svg")
-        .build();
-    choose_svg.update_property(&[gtk::accessible::Property::Label("Choose SVG…")]);
+    let account_logo_button = repo_icon_logo_button(&account_logo);
+    let account_icon_menu = repo_icon_overflow();
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -241,9 +225,10 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_hexpand(true);
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
-    account_page.append(&account_logo);
-    account_page.append(&change_icon);
-    account_page.append(&choose_svg);
+    account_page.append(&repo_icon_logo_row(
+        &account_logo_button,
+        &account_icon_menu,
+    ));
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()
@@ -365,6 +350,8 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         account_page,
         account_scroll,
         account_logo,
+        account_logo_button,
+        account_icon_menu,
         missing_repo,
         publish_push,
         check_spin,
@@ -833,17 +820,31 @@ pub(crate) fn sync_github_about_chrome(reload: &HistoryReload, signed_in: bool) 
 }
 
 fn paint_github_account_logo(reload: &HistoryReload, linked: bool) {
-    let icon = if linked {
-        "github-symbolic"
-    } else {
-        APP_ICON_SYMBOLIC
-    };
+    let painted = reload.opened_repo.borrow().as_ref().is_some_and(|workdir| {
+        paint_repo_icon(
+            &reload.github_home.account_logo,
+            workdir,
+            crate::worktree::data::REPO_ICON_CATALOG_PX,
+        )
+    });
+    if !painted {
+        let icon = if linked {
+            "github-symbolic"
+        } else {
+            APP_ICON_SYMBOLIC
+        };
+        reload.github_home.account_logo.set_icon_name(Some(icon));
+    }
     let label = if linked { "GitHub" } else { "Git Manager" };
-    reload.github_home.account_logo.set_icon_name(Some(icon));
     reload
         .github_home
         .account_logo
         .update_property(&[gtk::accessible::Property::Label(label)]);
+}
+
+pub(crate) fn repaint_account_logo(reload: &HistoryReload) {
+    let linked = github_home_repo(reload).is_some();
+    paint_github_account_logo(reload, linked);
 }
 
 fn paint_github_repo_kind(reload: &HistoryReload, show: bool) {

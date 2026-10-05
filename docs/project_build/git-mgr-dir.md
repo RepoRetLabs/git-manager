@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.16"
+version: "1.0.17"
 status: current
 audience:
   - ai-agents
@@ -15,7 +15,7 @@ related:
   - ../../src/worktree/pins.rs
   - ../../src/worktree/undo.rs
   - ../WORKBOARD.md
-last_updated: "2026-10-04"
+last_updated: "2026-10-05"
 ---
 
 # Worktree `.git-mgr` directory
@@ -31,7 +31,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | Must | Must not |
 |------|----------|
 | Keep new files on this map in the **same change set** | Store tokens, passwords, or OAuth material |
-| Stay inside the worktree; never under `.git` | List `.git-mgr` in the Files tab or GitHub status |
+| Stay inside the worktree; never under `.git` | List `github/`, `worklist/`, or `library.json` in Files, or any `.git-mgr` path in GitHub status |
 | Use public metadata or app-owned UI state only | Treat user jailed create/delete as the write path for cache |
 | Cite [SECURITY.md](../../SECURITY.md) for writes/network | Invent a second cache home (XDG) for this tree |
 
@@ -57,15 +57,15 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 
 | Path | Function | Writer |
 |------|----------|--------|
-| `.git-mgr/` | Reserved root. Hidden from Files listing and `load_status`. User names may not create it. | App (`create_dir_all` from a leaf below) |
+| `.git-mgr/` | Reserved root. Files shows this folder. Listing it emits only `data/`. `load_status` still omits the whole tree. User names may not create, rename, or delete this folder. | App (`create_dir_all` from a leaf below) |
 | `.git-mgr/library.json` | Ctrl+O row snapshot: local status, github.com slug, HEAD Unix time, unpublished ahead and upstream behind (no fetch), optional GitHub `pushed_at` copied from an explicit list. Paints the overlay immediately; a worker refreshes off the GTK thread. Pulse uses ahead/behind, not `pushed_at`. | `src/library/cache.rs` after a local snapshot |
 | `.git-mgr/worklist/` | Worklist app state. Not GitHub protocol. | `src/worktree/pins.rs`, `src/worktree/undo.rs` |
 | `.git-mgr/worklist/pins.json` | Versioned pin list (`version`, `paths`). Worktree-relative paths in pin order. A commit does not clear them. Missing files stay stored and are omitted from the list until the file is back. Never tokens. | Pin, unpin, or **Clear all Pins** |
 | `.git-mgr/worklist/undo.json` | Versioned per-file undo (`version`, `files`). Keys are worktree-relative paths. Each file has `floor`, `original`, `undo` (oldest first), and `redo`. Missing, oversized, corrupt, or unknown-version files load empty. Bad paths are skipped. Never tokens. Settled edits write it. Opening the file restores Undo/Redo in the same groups as the open editor when the bytes still match the saved baseline. A different baseline drops that path and keeps the file text. | `src/worktree/editor.rs` via `src/worktree/undo.rs` |
-| `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Later features add files here. | `src/worktree/data.rs` |
+| `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Files lists this folder and the files under it, and may open, edit, and save those files. Files may not create, rename, or delete this folder. Later features add files here. | `src/worktree/data.rs` |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
-| `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px) and the GitHub Center logo (64px). Cached by absolute path and mtime. Not the Local/Pull conflict marks. Decode with the preview SVG path (64 KiB cap; no external refs). **Change icon** opens the embedded how-to in the Files preview and does not write this file. **Choose SVG…** writes only this path. Uncloned GitHub icons stay deferred. Never tokens. | User / **Choose SVG…** / AI install into this path |
+| `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px), the GitHub Center logo (64px), and the Repository Management logo (64px). Cached by absolute path and mtime. Not the Local/Pull conflict marks. Decode with the preview SVG path (64 KiB cap; no external refs). The logo click runs **Choose SVG…**. The **⋯** menu holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. **Change icon** closes GitHub Center and the account cover, switches to Files, and opens the embedded how-to in the preview. It does not write this file. With no repository open it toasts. **Choose SVG…** writes only this path. Uncloned GitHub icons stay deferred. Never tokens. | User / logo / **Choose SVG…** / Files save under `data/` / AI install into this path |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
@@ -81,7 +81,7 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 |-------|------|
 | Public GitHub repo description and counts | Access/refresh tokens, `Authorization` headers, git credentials |
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
-| Skip in Files tree, flatten, copy, and git2 status | User Files create/rename/delete/copy into `.git-mgr` (`WorkdirError::AppDir`) |
+| Files lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). git2 status still omits every `.git-mgr` path. The file watch descends into `data/` only | User Files create/rename/delete of the `.git-mgr` or `data` directory nodes, or any path outside `data/` (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
@@ -92,6 +92,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.17 | Files lists `.git-mgr/data/**` only. Logo click is **Choose SVG…**. **⋯** holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. Repository Management paints `icon.svg` (2026-10-05) |
 | 1.0.16 | **Choose SVG…** writes only `data/icon.svg` (2026-10-04) |
 | 1.0.15 | **Change icon** opens the embedded how-to in the Files preview and does not write `icon.svg` (2026-10-04) |
 | 1.0.14 | `data/icon.svg` paints the Ctrl+O row and GitHub Center logo (64 KiB, path and mtime cache) (2026-10-04) |

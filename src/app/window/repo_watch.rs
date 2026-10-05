@@ -110,6 +110,15 @@ fn watch_worktree_dir(
         if editor::worktree_watch_skips(name) {
             continue;
         }
+        let parent_rel = dir.strip_prefix(root).unwrap_or(Path::new(""));
+        let child_rel = if parent_rel.as_os_str().is_empty() {
+            PathBuf::from(name)
+        } else {
+            parent_rel.join(name)
+        };
+        if editor::worktree_watch_skips_rel(&child_rel) {
+            continue;
+        }
         let path = entry.path();
         let Ok(child) = std::fs::symlink_metadata(&path) else {
             continue;
@@ -124,12 +133,7 @@ fn worktree_event_skipped(root: &Path, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(root) else {
         return true;
     };
-    rel.components().any(|part| {
-        let std::path::Component::Normal(name) = part else {
-            return false;
-        };
-        name.to_str().is_some_and(editor::worktree_watch_skips)
-    })
+    editor::worktree_watch_skips_rel(rel)
 }
 
 const WORKTREE_WATCH_CAP: usize = 2048;

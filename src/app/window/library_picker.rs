@@ -13,7 +13,9 @@ use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
 use gtk::glib::prelude::ObjectExt as GlibDataExt;
-use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, WidgetExt};
+use gtk::prelude::{
+    ActionableExt, AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, WidgetExt,
+};
 
 use super::*;
 use crate::git::{self};
@@ -103,7 +105,7 @@ fn bound_repo_icon_workdir(icon: &gtk::Image) -> Option<PathBuf> {
 }
 
 /// Paint `{workdir}/.git-mgr/data/icon.svg` when it decodes. `false` keeps the themed icon.
-fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
+pub(crate) fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
     let Some(pixels) = crate::worktree::data::load_repo_icon_pixels(workdir, edge) else {
         return false;
     };
@@ -117,8 +119,56 @@ fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
 }
 
 fn paint_repo_icon_actions(pane: &GithubCatalogPane, show: bool) {
-    pane.change_icon.set_visible(show);
-    pane.choose_svg.set_visible(show);
+    pane.icon_menu.set_visible(show);
+    if show {
+        pane.logo_button
+            .set_action_name(Some("win.choose-repo-icon"));
+        pane.logo_button.set_tooltip_text(Some("Choose SVG…"));
+    } else {
+        pane.logo_button.set_action_name(None);
+        pane.logo_button.set_tooltip_text(None);
+    }
+}
+
+pub(crate) fn repo_icon_logo_button(logo: &gtk::Image) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(logo)
+        .has_frame(false)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .action_name("win.choose-repo-icon")
+        .tooltip_text("Choose SVG…")
+        .css_classes(["flat", "repo-icon-logo"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Choose SVG…")]);
+    button
+}
+
+pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
+    let menu = gio::Menu::new();
+    menu.append(Some("Change icon"), Some("win.change-repo-icon"));
+    menu.append(Some("Choose SVG…"), Some("win.choose-repo-icon"));
+    menu.append(Some("Reveal in Files"), Some("win.reveal-repo-icon"));
+    let button = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .menu_model(&menu)
+        .has_frame(false)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::Center)
+        .tooltip_text("Repository icon")
+        .css_classes(["flat", "repo-icon-overflow"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Repository icon")]);
+    button
+}
+
+pub(crate) fn repo_icon_logo_row(logo_button: &gtk::Button, menu: &gtk::MenuButton) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.set_halign(gtk::Align::Center);
+    row.set_valign(gtk::Align::Center);
+    row.append(logo_button);
+    row.append(menu);
+    row
 }
 
 fn paint_bound_repo_icon(icon: &gtk::Image) -> bool {
@@ -1213,26 +1263,11 @@ fn build_github_catalog_preview(
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
-    let change_icon = gtk::Button::builder()
-        .label("Change icon")
-        .action_name("win.change-repo-icon")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link"])
-        .tooltip_text("How to set this repository icon")
-        .visible(false)
-        .build();
-    change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
-    let choose_svg = gtk::Button::builder()
-        .label("Choose SVG…")
-        .action_name("win.choose-repo-icon")
-        .halign(gtk::Align::Center)
-        .has_frame(false)
-        .css_classes(["flat", "link"])
-        .tooltip_text("Copy an SVG to .git-mgr/data/icon.svg")
-        .visible(false)
-        .build();
-    choose_svg.update_property(&[gtk::accessible::Property::Label("Choose SVG…")]);
+    let logo_button = repo_icon_logo_button(&logo);
+    let icon_menu = repo_icon_overflow();
+    icon_menu.set_visible(false);
+    logo_button.set_action_name(None);
+    logo_button.set_tooltip_text(None);
     let title = gtk::Label::builder()
         .label("Select a repository")
         .halign(gtk::Align::Center)
@@ -1439,9 +1474,7 @@ fn build_github_catalog_preview(
     page.set_halign(gtk::Align::Fill);
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
-    page.append(&logo);
-    page.append(&change_icon);
-    page.append(&choose_svg);
+    page.append(&repo_icon_logo_row(&logo_button, &icon_menu));
     page.append(&title);
     page.append(&subtitle);
     page.append(&create_fields);
@@ -1472,8 +1505,8 @@ fn build_github_catalog_preview(
     let pane = GithubCatalogPane {
         title,
         logo,
-        change_icon,
-        choose_svg,
+        logo_button,
+        icon_menu,
         subtitle,
         about,
         about_edit,
@@ -3518,6 +3551,9 @@ fn choose_repo_icon_target(reload: &HistoryReload) -> Option<PathBuf> {
 
 fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     sync_library_session_dots(reload);
+    if reload.opened_repo.borrow().as_deref() == Some(workdir) {
+        repaint_account_logo(reload);
+    }
     if reload.github_catalog_dialog.borrow().is_none() {
         return;
     }
@@ -3630,25 +3666,63 @@ pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
     );
 }
 
-/// **Change icon**. Closes GitHub Center and paints the embedded how-to in the Files preview.
+/// **Change icon**. Closes GitHub Center and the account cover, then paints the
+/// embedded how-to in the Files preview. Does not flash the empty file page.
 pub(crate) fn present_repository_icon_help(reload: &HistoryReload) {
     if reload.opened_repo.borrow().is_none() {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository to change its icon."));
         return;
     }
     if reload.editor.is_dirty() && !save_editor_file(reload) {
         return;
     }
     close_github_catalog(reload);
+    set_github_account_open(reload, false);
     close_file_versions(reload);
-    show_repo_tab_apply(reload, crate::workdir::RepoTab::Repository, false);
     clear_files_typeahead(reload);
     reload.changes.tree_current.replace(None);
     reload.changes.tree_picks.replace(Vec::new());
+    show_repo_tab_apply_at(reload, crate::workdir::RepoTab::Repository, false, false);
     highlight_tree_place(reload);
     reload.content_host.set_visible_child_name("editor");
     reload
         .editor
         .show_repository_icon_help(crate::app::help::repository_icon_help_body());
+}
+
+/// **Reveal in Files**. Opens `.git-mgr/data/icon.svg`, or `data/` when the file is missing.
+pub(crate) fn present_reveal_repo_icon(reload: &HistoryReload) {
+    let Some(workdir) = reload.opened_repo.borrow().clone() else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a repository to change its icon."));
+        return;
+    };
+    let icon = Path::new(".git-mgr/data/icon.svg");
+    let data = Path::new(".git-mgr/data");
+    let root = Path::new(".git-mgr");
+    let rel = if workdir.join(icon).is_file() {
+        icon
+    } else if workdir.join(data).is_dir() {
+        data
+    } else if workdir.join(root).is_dir() {
+        root
+    } else {
+        reload.overlay.add_toast(adw::Toast::new(
+            "This repository has no .git-mgr/data folder yet.",
+        ));
+        return;
+    };
+    if reload.editor.is_dirty() && !save_editor_file(reload) {
+        return;
+    }
+    close_github_catalog(reload);
+    set_github_account_open(reload, false);
+    close_file_versions(reload);
+    show_repo_tab_apply(reload, crate::workdir::RepoTab::Repository, false);
+    reveal_tree_path(reload, rel);
 }
 
 fn close_github_catalog(reload: &HistoryReload) {

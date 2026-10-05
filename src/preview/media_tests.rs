@@ -100,6 +100,17 @@ fn t3_jail_denies_scheme_git_absolute_dotdot() {
         Err(MediaDeny::AppDir)
     );
     assert_eq!(
+        jail_preview_src(root, ".git-mgr/library.json"),
+        Err(MediaDeny::AppDir)
+    );
+    assert_eq!(
+        jail_preview_src(root, ".git-mgr/worklist/undo.json"),
+        Err(MediaDeny::AppDir)
+    );
+    fs::create_dir_all(root.join(".git-mgr/data")).expect("data");
+    assert!(jail_preview_src(root, ".git-mgr/data/icon.svg").is_ok());
+    assert!(jail_preview_src(root, ".git-mgr/data").is_ok());
+    assert_eq!(
         jail_preview_src(root, "../escape.png"),
         Err(MediaDeny::Outside)
     );

@@ -471,7 +471,19 @@ fn autosave_mtime_mismatch_skips_the_write() {
         DiskRefresh::KeepDirty
     );
     assert!(worktree_watch_skips(".git"));
-    assert!(worktree_watch_skips(".git-mgr"));
+    assert!(!worktree_watch_skips(".git-mgr"));
+    assert!(worktree_watch_skips_rel(Path::new(
+        ".git-mgr/github/about.json"
+    )));
+    assert!(worktree_watch_skips_rel(Path::new(
+        ".git-mgr/worklist/pins.json"
+    )));
+    assert!(worktree_watch_skips_rel(Path::new(".git-mgr/library.json")));
+    assert!(!worktree_watch_skips_rel(Path::new(".git-mgr")));
+    assert!(!worktree_watch_skips_rel(Path::new(".git-mgr/data")));
+    assert!(!worktree_watch_skips_rel(Path::new(
+        ".git-mgr/data/icon.svg"
+    )));
     assert!(worktree_watch_skips("target"));
     assert!(!worktree_watch_skips("src"));
     const WATCH: &str = include_str!("../app/window/repo_watch.rs");

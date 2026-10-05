@@ -1081,6 +1081,17 @@ fn apply_github_account(reload: &HistoryReload) {
 }
 
 pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab, user: bool) {
+    show_repo_tab_apply_at(reload, tab, user, true);
+}
+
+/// `paint_editor` is false when the caller paints the Files page itself and
+/// must not flash **Select a file** or **Folder**.
+pub(crate) fn show_repo_tab_apply_at(
+    reload: &HistoryReload,
+    tab: workdir::RepoTab,
+    user: bool,
+    paint_editor: bool,
+) {
     if user {
         reload.changes.tab_user.set(true);
     }
@@ -1096,7 +1107,9 @@ pub(crate) fn show_repo_tab_apply(reload: &HistoryReload, tab: workdir::RepoTab,
             reload.changes.tab_files.set_active(true);
             reload.changes.composer.set_visible(false);
             refresh_tree(reload);
-            show_repository_editor(reload);
+            if paint_editor {
+                show_repository_editor(reload);
+            }
         }
         workdir::RepoTab::Commits => {
             reload.sidebar_mode.set(git::SidebarMode::Changes);

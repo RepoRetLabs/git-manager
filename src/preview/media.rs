@@ -111,7 +111,6 @@ fn normalize_preview_rel(rel: &Path) -> Result<PathBuf, MediaDeny> {
         match component {
             Component::CurDir => {}
             Component::Normal(name) if name == ".git" => return Err(MediaDeny::GitDir),
-            Component::Normal(name) if name == ".git-mgr" => return Err(MediaDeny::AppDir),
             Component::Normal(name) => out.push(name),
             Component::ParentDir => {
                 if !out.pop() {
@@ -121,11 +120,15 @@ fn normalize_preview_rel(rel: &Path) -> Result<PathBuf, MediaDeny> {
             Component::Prefix(_) | Component::RootDir => return Err(MediaDeny::Absolute),
         }
     }
+    if !crate::worktree::mgr::allow_files_rel(&out) {
+        return Err(MediaDeny::AppDir);
+    }
     Ok(out)
 }
 
-/// Jail a preview src: deny schemes, host-absolute paths, `.git` / `.git-mgr`,
-/// and `..` that leaves the worktree. Then [`workdir::jail_abs`].
+/// Jail a preview src: deny schemes, host-absolute paths, `.git`, hidden
+/// `.git-mgr` paths, and `..` that leaves the worktree. `.git-mgr/data/**`
+/// is allowed ([`crate::worktree::mgr::allow_files_rel`]). Then [`workdir::jail_abs`].
 pub fn jail_preview_src(workdir: &Path, src: &str) -> Result<PathBuf, MediaDeny> {
     let src = src.trim();
     if src.is_empty() {

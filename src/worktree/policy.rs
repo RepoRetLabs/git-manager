@@ -291,9 +291,28 @@ pub fn disk_refresh_action(dirty: bool, buffer: &str, disk: &str) -> DiskRefresh
 }
 
 /// Directory names a worktree file watch must not descend into.
+/// `.git-mgr` is not in this list: the watch enters it and then keeps only
+/// `data/` ([`worktree_watch_skips_rel`]).
 #[must_use]
 pub fn worktree_watch_skips(name: &str) -> bool {
-    matches!(name, ".git" | ".git-mgr" | "target" | "node_modules")
+    matches!(name, ".git" | "target" | "node_modules")
+}
+
+/// Skip a worktree-relative watch path. Descends into `.git-mgr/data` only.
+#[must_use]
+pub fn worktree_watch_skips_rel(rel: &Path) -> bool {
+    for component in rel.components() {
+        let std::path::Component::Normal(name) = component else {
+            return true;
+        };
+        let Some(name) = name.to_str() else {
+            return true;
+        };
+        if worktree_watch_skips(name) {
+            return true;
+        }
+    }
+    !crate::worktree::mgr::allow_files_rel(rel)
 }
 
 /// Undo stays unless that path was in the successful commit.

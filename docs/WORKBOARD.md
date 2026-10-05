@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.296.1"
+version: "1.297.0"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-04"
+last_updated: "2026-10-05"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-04  
-**Primary program:** none  
+**Updated:** 2026-10-05  
+**Primary program:** [repo-icons-ux-v1](./plan/repo-icons-ux-v1/)  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,10 +36,17 @@ last_updated: "2026-10-04"
 
 ## Active program
 
-No multi-phase program is active.
+[repo-icons-ux-v1](./plan/repo-icons-ux-v1/) — logo click installs `icon.svg`, **⋯** holds the icon actions, Files lists `.git-mgr/data/**` only.
+
+| Phase | Status | Note |
+|-------|--------|------|
+| L1 | active | Logo click is **Choose SVG…**. Repository Management paints `icon.svg`. **⋯** replaces the peer links. Catalog cloned preview matches |
+| H1 | active | **Change icon** closes the catalog and the account cover and shows the embedded how-to without the empty Files page. No open repository toasts |
+| F1 | active | `allow_files_rel` for jail, media, and the list. Watch `data/` only. Status still omits `.git-mgr/**` |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **repo-icons-ux-v1 active.** L1 logo menu, H1 help handoff, F1 Files `data/` access.
 - 2026-10-04 **repo-icons-v1 complete.** Cloned-repo `icon.svg`, **Change icon** help, **Choose SVG…**. S0–S1 `edde785`, S2 `9145b89`, S3 `a0ed8a0`. Archive.
 - 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
 - 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.

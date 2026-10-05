@@ -1288,13 +1288,19 @@ fn library_worktree_row_uses_application_icon() {
         LIBRARY_PREFIX_ICON_PX,
         crate::worktree::data::REPO_ICON_LIBRARY_PX as i32
     );
-    assert!(WINDOW.contains("label(\"Change icon\")"));
+    assert!(WINDOW.contains("\"Change icon\""));
     assert!(WINDOW.contains("win.change-repo-icon"));
     assert!(WINDOW.contains("fn present_repository_icon_help"));
     assert!(WINDOW.contains("show_repository_icon_help"));
+    assert!(WINDOW.contains("set_github_account_open(reload, false)"));
+    assert!(WINDOW.contains("show_repo_tab_apply_at"));
+    assert!(WINDOW.contains("Open a repository to change its icon."));
     assert!(WINDOW.contains("paint_repo_icon_actions(&pane, local.is_some())"));
     assert!(WINDOW.contains("paint_repo_icon_actions(&pane, false)"));
-    assert!(WINDOW.contains("label(\"Choose SVG…\")"));
+    assert!(WINDOW.contains("\"Choose SVG…\""));
+    assert!(WINDOW.contains("view-more-symbolic"));
+    assert!(WINDOW.contains("win.reveal-repo-icon"));
+    assert!(WINDOW.contains("fn present_reveal_repo_icon"));
     assert!(WINDOW.contains("fn present_choose_repo_icon"));
     assert!(WINDOW.contains("install_repo_icon_from"));
     assert!(WINDOW.contains("fn refresh_cloned_repo_icon"));

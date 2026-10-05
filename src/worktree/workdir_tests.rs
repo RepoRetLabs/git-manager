@@ -222,12 +222,24 @@ fn t4_jail_refuses_dotdot_absolute_and_git() {
         Err(WorkdirError::GitDir)
     ));
     assert!(jail_abs(tmp.path(), Path::new("README.md")).is_ok());
+    assert!(jail_abs(tmp.path(), Path::new(".git-mgr")).is_ok());
+    fs::create_dir_all(tmp.path().join(".git-mgr/data")).expect("data");
+    assert!(jail_abs(tmp.path(), Path::new(".git-mgr/data")).is_ok());
+    assert!(jail_abs(tmp.path(), Path::new(".git-mgr/data/icon.svg")).is_ok());
     assert!(matches!(
-        jail_abs(tmp.path(), Path::new(".git-mgr")),
+        jail_abs(tmp.path(), Path::new(".git-mgr/github/about.json")),
         Err(WorkdirError::AppDir)
     ));
     assert!(matches!(
-        jail_abs(tmp.path(), Path::new(".git-mgr/github/about.json")),
+        jail_abs(tmp.path(), Path::new(".git-mgr/library.json")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        jail_abs(tmp.path(), Path::new(".git-mgr/worklist/pins.json")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        jail_abs(tmp.path(), Path::new("src/.git-mgr/data/icon.svg")),
         Err(WorkdirError::AppDir)
     ));
     assert!(crate::worktree::mgr::is_mgr_rel(Path::new(".git-mgr")));
@@ -244,10 +256,31 @@ fn t5_list_children_skips_git_and_sorts_dirs_first() {
     assert!(kids.iter().all(|n| n.name != ".git"));
     fs::create_dir_all(tmp.path().join(".git-mgr/github")).expect("mgr");
     fs::write(tmp.path().join(".git-mgr/github/about.json"), "{}\n").expect("about");
+    fs::write(tmp.path().join(".git-mgr/library.json"), "{}\n").expect("library");
+    fs::create_dir_all(tmp.path().join(".git-mgr/worklist")).expect("worklist");
+    fs::create_dir_all(tmp.path().join(".git-mgr/data")).expect("data");
+    fs::write(tmp.path().join(".git-mgr/data/icon.svg"), "<svg/>").expect("icon");
     let kids = list_children(tmp.path(), Path::new("")).expect("list after mgr");
-    assert!(kids.iter().all(|n| n.name != ".git-mgr"));
-    assert_eq!(kids[0].name, "src");
-    assert!(kids[0].is_dir);
+    assert!(kids.iter().any(|n| n.name == ".git-mgr" && n.is_dir));
+    let mgr = list_children(tmp.path(), Path::new(".git-mgr")).expect("mgr kids");
+    assert_eq!(mgr.len(), 1);
+    assert_eq!(mgr[0].name, "data");
+    assert!(mgr[0].is_dir);
+    let data = list_children(tmp.path(), Path::new(".git-mgr/data")).expect("data kids");
+    assert!(data.iter().any(|n| n.name == "icon.svg" && !n.is_dir));
+    let files = list_all_files(tmp.path()).expect("files");
+    assert!(files
+        .iter()
+        .any(|path| path == Path::new(".git-mgr/data/icon.svg")));
+    assert!(files
+        .iter()
+        .all(|path| !path.starts_with(".git-mgr/github")));
+    assert!(files
+        .iter()
+        .all(|path| path.file_name().and_then(|name| name.to_str()) != Some("library.json")));
+    assert_eq!(kids[0].name, ".git-mgr");
+    assert_eq!(kids[1].name, "src");
+    assert!(kids[1].is_dir);
     assert!(kids.iter().any(|n| n.name == "README.md" && !n.is_dir));
 }
 
@@ -309,6 +342,45 @@ fn t7_create_refuses_git_dotdot_empty_and_overwrite() {
     assert_eq!(made, PathBuf::from("src/lib.rs"));
     let dir = create_dir(tmp.path(), Path::new(""), "docs").expect("dir");
     assert_eq!(dir, PathBuf::from("docs"));
+    fs::create_dir_all(tmp.path().join(".git-mgr/data")).expect("data");
+    assert!(matches!(
+        create_file(tmp.path(), Path::new(".git-mgr"), "sibling.txt"),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        create_dir(tmp.path(), Path::new(".git-mgr"), "github"),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        create_dir(tmp.path(), Path::new(".git-mgr"), "data"),
+        Err(WorkdirError::AppDir)
+    ));
+    let note = create_file(tmp.path(), Path::new(".git-mgr/data"), "note.txt").expect("note");
+    assert_eq!(note, PathBuf::from(".git-mgr/data/note.txt"));
+    write_file(tmp.path(), &note, "hello").expect("save");
+    assert_eq!(
+        load_file(tmp.path(), &note).expect("load").text.as_deref(),
+        Some("hello")
+    );
+    assert!(matches!(
+        delete_path(tmp.path(), Path::new(".git-mgr")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        delete_path(tmp.path(), Path::new(".git-mgr/data")),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        rename_path(tmp.path(), Path::new(".git-mgr"), "hidden"),
+        Err(WorkdirError::AppDir)
+    ));
+    assert!(matches!(
+        rename_path(tmp.path(), Path::new(".git-mgr/data"), "cache"),
+        Err(WorkdirError::AppDir)
+    ));
+    delete_path(tmp.path(), &note).expect("delete note");
+    assert!(!tmp.path().join(".git-mgr/data/note.txt").exists());
+    assert!(tmp.path().join(".git-mgr/data").is_dir());
 }
 
 #[test]
@@ -988,8 +1060,16 @@ fn file_path_tooltip_is_home_through_open_repo() {
         file_path_tooltip(repo, Path::new(".git/config"), Some(home)),
         Err(WorkdirError::GitDir)
     ));
+    assert!(file_path_tooltip(repo, Path::new(".git-mgr"), Some(home))
+        .expect("mgr")
+        .ends_with(".git-mgr"));
+    assert!(
+        file_path_tooltip(repo, Path::new(".git-mgr/data/icon.svg"), Some(home))
+            .expect("icon")
+            .ends_with(".git-mgr/data/icon.svg")
+    );
     assert!(matches!(
-        file_path_tooltip(repo, Path::new(".git-mgr"), Some(home)),
+        file_path_tooltip(repo, Path::new(".git-mgr/github/about.json"), Some(home)),
         Err(WorkdirError::AppDir)
     ));
 }
