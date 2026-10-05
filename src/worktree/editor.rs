@@ -3901,6 +3901,8 @@ impl EditorPane {
     }
 
     /// Paint embedded help in the preview pane. The editor stays hidden and the text is not a file.
+    /// **Icon info** writes `.git-mgr/data/README.md` instead of calling this.
+    #[allow(dead_code)]
     pub(crate) fn show_repository_icon_help(&self, markdown: &str) {
         self.cancel_autosave();
         self.hide_find();

@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
-description: How to install a cloned repository icon at .git-mgr/data/icon.svg. Embedded in the app and shown as preview only.
-version: "1.0.2"
+description: Template for .git-mgr/data/README.md. Icon info fills the repository name, folder, icon path, and GitHub slug.
+version: "1.0.3"
 status: current
 audience:
   - users
@@ -14,6 +14,11 @@ last_updated: "2026-10-05"
 ---
 
 # Repository icon
+
+**Repository:** {{name}}
+**Folder:** {{workdir}}
+**Icon file:** {{icon_path}}
+**GitHub:** {{slug}}
 
 Git Manager can show a custom icon for a **cloned** repository in **Open Repository** (Ctrl+O), in **GitHub Center** / catalog details, and on **Repository Management**.
 
@@ -34,9 +39,11 @@ That path is under the open worktree root. The name is fixed. When the file is p
 - No network or external image links inside the SVG.
 - Invalid or oversize files are ignored; the themed icon stays.
 
-## Choose SVG…
+## Change icon
 
-Click the logo, or choose **Choose SVG…** from the **⋯** menu beside it. That copies an SVG you pick into that path only. It does not change any other file. **Reveal in Files** on that menu opens the file in the Files list.
+Click the logo (**Change icon**), or choose **Change icon** in the **⋯** menu beside it. That copies an SVG you pick into the icon file above. It does not change any other file.
+
+**Icon info** in that menu writes this page to `.git-mgr/data/README.md` and opens it on the Files tab in Markdown Preview.
 
 You can also open `.git-mgr` in Files, then `data`, and edit `icon.svg` there. Files does not create, rename, or delete the `.git-mgr` or `data` folders, and it does not list `github`, `worklist`, or `library.json`.
 

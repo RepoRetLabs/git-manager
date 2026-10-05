@@ -1001,15 +1001,6 @@ pub(crate) fn wire_window(
         window.add_action(&github_sign_out);
     }
     {
-        let change_repo_icon = gio::SimpleAction::new("change-repo-icon", None);
-        change_repo_icon.connect_activate(clone!(
-            #[strong]
-            reload,
-            move |_, _| present_repository_icon_help(&reload)
-        ));
-        window.add_action(&change_repo_icon);
-    }
-    {
         let choose_repo_icon = gio::SimpleAction::new("choose-repo-icon", None);
         choose_repo_icon.connect_activate(clone!(
             #[strong]
@@ -1019,13 +1010,13 @@ pub(crate) fn wire_window(
         window.add_action(&choose_repo_icon);
     }
     {
-        let reveal_repo_icon = gio::SimpleAction::new("reveal-repo-icon", None);
-        reveal_repo_icon.connect_activate(clone!(
+        let repo_icon_info = gio::SimpleAction::new("repo-icon-info", None);
+        repo_icon_info.connect_activate(clone!(
             #[strong]
             reload,
-            move |_, _| present_reveal_repo_icon(&reload)
+            move |_, _| present_repo_icon_info(&reload)
         ));
-        window.add_action(&reveal_repo_icon);
+        window.add_action(&repo_icon_info);
     }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);

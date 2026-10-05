@@ -1,4 +1,4 @@
-//! Embedded help shown in the Files preview. Not a worktree file.
+//! Repository-icon template. **Icon info** fills it and writes `.git-mgr/data/README.md`.
 
 /// User-facing repository icon how-to, including its YAML header.
 const REPOSITORY_ICON_HELP: &str = include_str!("repository_icon.md");

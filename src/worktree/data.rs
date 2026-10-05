@@ -41,6 +41,9 @@ const PENDING_ABOUT_MAX_BYTES: u64 = 256 * 1024;
 /// `{workdir}/.git-mgr/data/icon.svg`.
 pub const REPO_ICON_REL: &str = "data/icon.svg";
 
+/// `{workdir}/.git-mgr/data/README.md`. **Icon info** overwrites this file.
+pub const REPO_ICON_README_REL: &str = "data/README.md";
+
 /// Icon SVG cap. Same 64 KiB as the About file, not the preview image cap.
 pub const REPO_ICON_MAX_BYTES: u64 = LOCAL_ABOUT_MAX_BYTES;
 
@@ -468,37 +471,114 @@ fn write_pending_map(workdir: &Path, repos: &BTreeMap<String, String>) -> io::Re
 }
 
 fn write_atomic(dest: &Path, body: &str) -> io::Result<()> {
-    let Some(parent) = dest.parent() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "invalid local About path",
-        ));
-    };
-    fs::create_dir_all(parent)?;
-    let tmp = dest.with_extension("json.tmp");
-    {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(body.as_bytes())?;
-        file.sync_all()?;
-    }
-    fs::rename(&tmp, dest)
+    write_atomic_bytes(dest, body.as_bytes())
 }
 
 fn write_atomic_bytes(dest: &Path, bytes: &[u8]) -> io::Result<()> {
     let Some(parent) = dest.parent() else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "invalid icon path",
+            "invalid data path",
+        ));
+    };
+    let Some(tmp) = atomic_tmp(dest) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid data path",
         ));
     };
     fs::create_dir_all(parent)?;
-    let tmp = dest.with_file_name("icon.svg.tmp");
     {
         let mut file = fs::File::create(&tmp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
     }
     fs::rename(&tmp, dest)
+}
+
+fn atomic_tmp(dest: &Path) -> Option<PathBuf> {
+    let name = dest.file_name()?;
+    let mut tmp_name = name.to_os_string();
+    tmp_name.push(".tmp");
+    Some(dest.with_file_name(tmp_name))
+}
+
+/// Fields **Icon info** fills into the repository-icon template.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RepoIconReadmeFields<'a> {
+    /// Worktree folder name.
+    pub name: &'a str,
+    /// Worktree path. Not a token and not a cache path.
+    pub workdir: &'a str,
+    /// `{workdir}/.git-mgr/data/icon.svg`.
+    pub icon_path: &'a str,
+    /// `owner/name` when this worktree is on GitHub.
+    pub slug: Option<&'a str>,
+}
+
+const REPO_ICON_README_BANNER: &str = "> This file is written by Git Manager. **Icon info** overwrites it. It stores no tokens and no GitHub cache.\n\n";
+
+/// `{workdir}/.git-mgr/data/README.md`.
+#[must_use]
+pub fn repo_icon_readme_path(workdir: &Path) -> PathBuf {
+    mgr::mgr_root(workdir).join(REPO_ICON_README_REL)
+}
+
+/// Banner plus the template with `{{name}}`, `{{workdir}}`, `{{icon_path}}`, and `{{slug}}` filled in.
+#[must_use]
+pub fn render_repo_icon_readme(template: &str, fields: &RepoIconReadmeFields<'_>) -> String {
+    let slug = fields.slug.unwrap_or("Not on GitHub");
+    let body = template
+        .replace("{{name}}", &readme_field(fields.name))
+        .replace("{{workdir}}", &readme_field(fields.workdir))
+        .replace("{{icon_path}}", &readme_field(fields.icon_path))
+        .replace("{{slug}}", &readme_field(slug));
+    let mut out = String::with_capacity(REPO_ICON_README_BANNER.len() + body.len());
+    out.push_str(REPO_ICON_README_BANNER);
+    out.push_str(body.trim_start_matches(['\n', '\r']));
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+/// Overwrite `{workdir}/.git-mgr/data/README.md` only.
+pub fn store_repo_icon_readme(workdir: &Path, body: &str) -> io::Result<()> {
+    let dest = repo_icon_readme_path(workdir);
+    if !repo_icon_readme_dest_is_fixed(&dest) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "readme path is not .git-mgr/data/README.md",
+        ));
+    }
+    let len = u64::try_from(body.len()).unwrap_or(u64::MAX);
+    if len == 0 || len > LOCAL_ABOUT_MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "icon readme is empty or larger than 64 KiB",
+        ));
+    }
+    write_atomic(&dest, body)
+}
+
+fn repo_icon_readme_dest_is_fixed(dest: &Path) -> bool {
+    if dest.file_name().and_then(|name| name.to_str()) != Some("README.md") {
+        return false;
+    }
+    let Some(data) = dest.parent() else {
+        return false;
+    };
+    if data.file_name().and_then(|name| name.to_str()) != Some("data") {
+        return false;
+    }
+    let Some(mgr) = data.parent() else {
+        return false;
+    };
+    mgr.file_name().and_then(|name| name.to_str()) == Some(mgr::GIT_MGR_DIR)
+}
+
+fn readme_field(text: &str) -> String {
+    text.replace(['\n', '\r'], " ")
 }
 
 #[cfg(test)]
@@ -693,5 +773,46 @@ mod tests {
         assert!(HOST.contains("from_icon_name(\"github-symbolic\")"));
         assert!(!HOST.contains("load_repo_icon_pixels"));
         assert!(!HOST.contains("icon.svg"));
+    }
+
+    #[test]
+    fn icon_readme_overwrites_only_the_fixed_path() {
+        let template = "# Repository icon\n\n**Repository:** {{name}}\n**Folder:** {{workdir}}\n**Icon file:** {{icon_path}}\n**GitHub:** {{slug}}\n";
+        let fields = RepoIconReadmeFields {
+            name: "git-manager",
+            workdir: "/home/stubb/code/git-manager",
+            icon_path: "/home/stubb/code/git-manager/.git-mgr/data/icon.svg",
+            slug: Some("shainemeister/git-manager"),
+        };
+        let body = render_repo_icon_readme(template, &fields);
+        assert!(body.starts_with("> This file is written by Git Manager."));
+        assert!(body.contains("**Repository:** git-manager"));
+        assert!(body.contains("**Folder:** /home/stubb/code/git-manager"));
+        assert!(body.contains(".git-mgr/data/icon.svg"));
+        assert!(body.contains("**GitHub:** shainemeister/git-manager"));
+        assert!(!body.contains("{{"));
+        assert!(!body.contains("library.json"));
+        assert!(!body.contains("worklist"));
+        assert!(!body.contains("github/about"));
+        assert!(!body.contains("Authorization"));
+        let plain = render_repo_icon_readme(
+            template,
+            &RepoIconReadmeFields {
+                slug: None,
+                ..fields
+            },
+        );
+        assert!(plain.contains("**GitHub:** Not on GitHub"));
+        let tmp = tempfile::tempdir().expect("temp");
+        store_repo_icon_readme(tmp.path(), &body).expect("write");
+        let dest = repo_icon_readme_path(tmp.path());
+        assert_eq!(dest, tmp.path().join(".git-mgr/data/README.md"));
+        assert_eq!(fs::read_to_string(&dest).expect("read"), body);
+        assert!(!tmp.path().join(".git-mgr/README.md").exists());
+        assert!(!dest.with_extension("md.tmp").exists());
+        store_repo_icon_readme(tmp.path(), &plain).expect("overwrite");
+        assert_eq!(fs::read_to_string(&dest).expect("again"), plain);
+        assert!(store_repo_icon_readme(tmp.path(), "").is_err());
+        assert_eq!(fs::read_to_string(&dest).expect("kept"), plain);
     }
 }

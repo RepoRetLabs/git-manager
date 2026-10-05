@@ -414,11 +414,11 @@ pub(crate) struct CreatePushPopup {
 pub(crate) struct GithubCatalogPane {
     pub(crate) title: gtk::Label,
     /// GitHub mark for a listed repository. Git Manager icon for a local one.
-    /// Custom `icon.svg` when that file is valid. Click runs **Choose SVG…**.
+    /// Custom `icon.svg` when that file is valid. Click runs **Change icon**.
     pub(crate) logo: gtk::Image,
     /// Click target around [`Self::logo`]. Disabled as an action until the row is cloned.
     pub(crate) logo_button: gtk::Button,
-    /// **Change icon**, **Choose SVG…**, and **Reveal in Files**. Cloned rows only.
+    /// **Change icon** and **Icon info**. Cloned rows only.
     pub(crate) icon_menu: gtk::MenuButton,
     pub(crate) subtitle: gtk::Label,
     pub(crate) about: gtk::TextView,
@@ -466,10 +466,10 @@ pub(crate) struct GitHubHomePane {
     /// GitHub mark when the open worktree is on GitHub. Git Manager icon otherwise.
     /// Custom `icon.svg` when that file is valid.
     pub(crate) account_logo: gtk::Image,
-    /// Click runs **Choose SVG…** for the open worktree.
+    /// Click runs **Change icon** for the open worktree.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_logo_button: gtk::Button,
-    /// **Change icon**, **Choose SVG…**, and **Reveal in Files**.
+    /// **Change icon** and **Icon info**.
     #[allow(dead_code)] // GTK hold: packed child; rustc does not count field reads
     pub(crate) account_icon_menu: gtk::MenuButton,
     pub(crate) missing_repo: gtk::Label,

@@ -1,7 +1,7 @@
 ---
 title: "src/worktree/"
 description: Catalog of the jailed worktree tree, Files editor, and GTK-free split scroll formula. Open when changing Save/tree writes; not History Before/After.
-version: "1.0.110"
+version: "1.0.111"
 status: current
 audience:
   - developers
@@ -28,7 +28,7 @@ Open worktree on disk. Destinations canonicalize inside the worktree and never u
 | `mod.rs` | Segment mods |
 | `workdir.rs` | List/create/delete/copy/rename jail (no hooks); omits `.git`; lists `.git-mgr` and `data/` only (`allow_files_rel`); `files_empty_visible` is the empty Files notice (open worktree, no rows, filter clear); `paste_external` copies files and folders; `paths_from_uri_list` skips non-file URIs; `tree_menu_paste_sensitive` is internal or OS FileList/uri-list; `paste_selection_rel` ignores leftover cursor (empty selection is worktree root); `tree_drop_hover` / `tree_drop_hover_dest` (folder vs file parent vs root, same as `paste_dest`); `TREE_DROP_EXPAND_MS` 1000 and expand-hold helpers; drop CSS class names (`files-drop-target`, `drop-hover`, insert markers); per-worktree `RepoView` (tab, file, scroll); session-switch defer helpers; Ctrl+1/2/3 tab map, `repo_tab_after_status` (a new merge conflict opens GitHub; an existing one keeps the tab), and Ctrl+Shift+G account-open signed in or out; Files-tab multi-select pick helpers, many-pick menu, combined Properties; Parent Folder as `~/…`; `file_path_tooltip` / `home_dot_path` are the Files header hover path (`./…` from `$HOME` through the open worktree); Open Repository row paths use `home_dot_path` (`./code/git-manager`); `load_capped_bytes` for jailed media; `tree_scroll_after_rebuild` / `tree_scroll_row_into_view` keep the Files list place when a folder opens |
 | `mgr.rs` | Reserved `.git-mgr` directory name, root path, and `allow_files_rel` (Files may open `.git-mgr`, `.git-mgr/data`, and paths under `data/` only; `files_dir_locked` refuses create/rename/delete of those two folders) |
-| `data.rs` | Permanent `{workdir}/.git-mgr/data/about.json` (`description`, `pending`), `{workdir}/.git-mgr/data/about-pending.json` (owner/name text waiting to reach GitHub when that repository is not cloned), and `{workdir}/.git-mgr/data/icon.svg` (cloned-repo icon; 64 KiB; cached by absolute path and mtime; **Choose SVG…** writes only that path; invalid files are omitted) |
+| `data.rs` | Permanent `{workdir}/.git-mgr/data/about.json` (`description`, `pending`), `{workdir}/.git-mgr/data/about-pending.json` (owner/name text waiting to reach GitHub when that repository is not cloned), `{workdir}/.git-mgr/data/icon.svg` (cloned-repo icon; 64 KiB; cached by absolute path and mtime; **Change icon** writes only that path; invalid files are omitted), and `{workdir}/.git-mgr/data/README.md` (`render_repo_icon_readme` / `store_repo_icon_readme`; **Icon info** overwrites it) |
 | `pins.rs` | Worklist pin list at `.git-mgr/worklist/pins.json` (pin order, atomic write, missing files stay stored) |
 | `undo.rs` | Worklist undo document at `.git-mgr/worklist/undo.json` (versioned per-file floor, baseline, undo and redo text; atomic write; missing or bad files load empty). Settled editor edits write it. The next open restores Undo/Redo in the same groups as the open editor when the file bytes match the saved baseline; a mismatch drops that path |
 | `workdir_tests.rs` | Worktree jail/tree tests (`#[cfg(test)]`) |
