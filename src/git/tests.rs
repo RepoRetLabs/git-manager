@@ -1087,6 +1087,31 @@ fn conflict_keep_hunks_are_sections_of_each_commit() {
         &vec![Some(ConflictRegionChoice::Pull); hunks.len()],
     );
     assert_eq!(pull_kept.text, "keep\nname = bob\ntail\n");
+    let both_kept = render_kept_hunks(
+        ancestor,
+        &hunks,
+        &vec![Some(ConflictRegionChoice::Both); hunks.len()],
+    );
+    assert!(
+        !both_kept.text.contains("age = 1\n"),
+        "pull removed that line and local did not change it: {}",
+        both_kept.text
+    );
+    assert!(
+        both_kept.text.contains("name = alice\n"),
+        "{}",
+        both_kept.text
+    );
+    assert!(
+        both_kept.text.contains("city = paris\n"),
+        "{}",
+        both_kept.text
+    );
+    assert!(
+        both_kept.text.contains("name = bob\n"),
+        "{}",
+        both_kept.text
+    );
     let unset = render_kept_hunks(ancestor, &hunks, &vec![None; hunks.len()]);
     assert!(conflict_markers_remain(&unset.text));
     let separated = conflict_keep_hunks(
@@ -2664,6 +2689,8 @@ P
         anchor_end: 0,
         local_text: "L\n".into(),
         pull_text: "P\n".into(),
+        local_both: "L\n".into(),
+        pull_both: "P\n".into(),
         local_omit: Vec::new(),
         pull_omit: Vec::new(),
     };
@@ -2761,6 +2788,68 @@ tail
     assert_eq!(
         combine_conflict_sides("name = alice\n", "name = bob\n", ConflictRegionChoice::Both),
         "name = alice\nname = bob\n"
+    );
+}
+
+#[test]
+fn use_both_leaves_out_a_line_only_one_side_removed() {
+    let ancestor =
+        Some("intro\nDing dong ding dong\nBlob blog blob\nMore to add this year\nkeep\n");
+    let local = "intro\nkeep\n";
+    let pull = "intro\nDing dong ding dong\nBlob blog blob\nMore to add this year\nkeep\n";
+    let both = render_use_both(ancestor, local, pull, ConflictRegionChoice::Both);
+    assert_eq!(both.text, "intro\nkeep\n", "{}", both.text);
+    assert!(!both.text.contains("Ding dong ding dong"));
+    assert!(!both.text.contains("Blob blog blob"));
+    assert!(!both.text.contains("More to add this year"));
+    let changed = "intro\nDing dong ding dong\nBlob blog changed\nMore to add this year\nkeep\n";
+    let edited = render_use_both(ancestor, local, changed, ConflictRegionChoice::Both);
+    assert!(
+        edited.text.contains("Blob blog changed\n"),
+        "the other side changed that line: {}",
+        edited.text
+    );
+    assert!(
+        !edited.text.contains("Ding dong ding dong"),
+        "{}",
+        edited.text
+    );
+    assert!(!edited.text.contains("Blob blog blob"), "{}", edited.text);
+    assert!(
+        !edited.text.contains("More to add this year"),
+        "{}",
+        edited.text
+    );
+    let hunks = conflict_keep_hunks(ancestor, Some(local), Some(pull));
+    let from_hunks = render_kept_hunks(
+        ancestor,
+        &hunks,
+        &vec![Some(ConflictRegionChoice::Both); hunks.len()],
+    );
+    assert_eq!(from_hunks.text, both.text);
+    let pull_choice = render_kept_hunks(
+        ancestor,
+        &hunks,
+        &vec![Some(ConflictRegionChoice::Pull); hunks.len()],
+    );
+    assert!(pull_choice.text.contains("Ding dong ding dong\n"));
+    assert!(pull_choice.text.contains("Blob blog blob\n"));
+    assert!(pull_choice.text.contains("More to add this year\n"));
+    let replaced = render_use_both(
+        Some("intro\nOld sentence here\nkeep\n"),
+        "intro\nOld sentence here\nkeep\n",
+        "intro\nA wholly new sentence\nkeep\n",
+        ConflictRegionChoice::Both,
+    );
+    assert!(
+        replaced.text.contains("A wholly new sentence\n"),
+        "{}",
+        replaced.text
+    );
+    assert!(
+        !replaced.text.contains("Old sentence here"),
+        "the removed line stays out: {}",
+        replaced.text
     );
 }
 

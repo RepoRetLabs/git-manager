@@ -284,6 +284,10 @@ pub struct ConflictHunk {
     pub local_text: String,
     /// Pull file text for this section, with a trailing newline when non-empty.
     pub pull_text: String,
+    /// Local lines **Use Both** writes. A merge-base line the other side removed is omitted.
+    pub local_both: String,
+    /// Pull lines **Use Both** writes. A merge-base line the other side removed is omitted.
+    pub pull_both: String,
     /// This side's own added text. Italic only these spans when that side is excluded.
     pub local_omit: Vec<(usize, usize)>,
     /// This side's own added text. Italic only these spans when that side is excluded.
@@ -375,6 +379,20 @@ pub fn conflict_keep_hunks(
             anchor_end,
             local_text: keep_text(&local_record.lines, run_local),
             pull_text: keep_text(&pull_record.lines, run_pull),
+            local_both: both_side_text(
+                &local_record.lines,
+                run_local,
+                &pull_record.lines,
+                run_pull,
+                &ancestor_lines,
+            ),
+            pull_both: both_side_text(
+                &pull_record.lines,
+                run_pull,
+                &local_record.lines,
+                run_local,
+                &ancestor_lines,
+            ),
             local_omit: omit_spans(&local_record, run_local),
             pull_omit: omit_spans(&pull_record, run_pull),
         });
@@ -457,10 +475,10 @@ pub fn render_kept_hunks(
             Some(ConflictRegionChoice::Local) => hunk.local_text.clone(),
             Some(ConflictRegionChoice::Pull) => hunk.pull_text.clone(),
             Some(ConflictRegionChoice::Both) => {
-                join_ordered_sides(&hunk.local_text, &hunk.pull_text, false)
+                join_ordered_sides(&hunk.local_both, &hunk.pull_both, false)
             }
             Some(ConflictRegionChoice::BothPullFirst) => {
-                join_ordered_sides(&hunk.local_text, &hunk.pull_text, true)
+                join_ordered_sides(&hunk.local_both, &hunk.pull_both, true)
             }
             None => hunk_marker(&hunk.local_text, &hunk.pull_text),
         };
@@ -485,7 +503,8 @@ pub fn render_kept_hunks(
 }
 
 /// **Use Both** with hunk selection off.
-/// Rebuilds from the merge base and keeps both sides of every change.
+/// Rebuilds from the merge base and keeps both edits.
+/// A line one side removed stays out when the other side did not change that line.
 /// Local and Pull stay on [`render_conflict_choices`].
 #[must_use]
 pub fn render_use_both(
@@ -600,6 +619,48 @@ fn keep_text(lines: &[RecordLine], indexes: &[usize]) -> String {
         }
     }
     out
+}
+
+/// Lines this side contributes to **Use Both**.
+/// An unchanged merge-base line is left out when the other side removed it.
+/// A line the other side changed is kept.
+fn both_side_text(
+    lines: &[RecordLine],
+    indexes: &[usize],
+    other_lines: &[RecordLine],
+    other_indexes: &[usize],
+    ancestor_lines: &[&str],
+) -> String {
+    let mut ordered = indexes.to_vec();
+    ordered.sort_unstable();
+    ordered.dedup();
+    let mut out = String::new();
+    for index in ordered {
+        let Some(line) = lines.get(index) else {
+            continue;
+        };
+        let Some(text) = line.keep.as_ref() else {
+            continue;
+        };
+        let unchanged = !line.insert
+            && ancestor_lines
+                .get(line.anchor)
+                .is_some_and(|ancestor| text == ancestor);
+        if unchanged && side_removed(other_lines, other_indexes, line.anchor) {
+            continue;
+        }
+        out.push_str(text);
+        out.push('\n');
+    }
+    out
+}
+
+fn side_removed(lines: &[RecordLine], indexes: &[usize], anchor: usize) -> bool {
+    indexes.iter().any(|&index| {
+        lines
+            .get(index)
+            .is_some_and(|line| line.anchor == anchor && !line.insert && line.keep.is_none())
+    })
 }
 
 fn hunk_marker(local: &str, pull: &str) -> String {
