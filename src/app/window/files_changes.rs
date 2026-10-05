@@ -5763,22 +5763,20 @@ mod commit_suggestion_tests {
     }
 
     #[test]
-    fn confirm_dialog_quotes_the_effective_message() {
-        let body = confirm_commit_body(2, "main", "docs: add notes", "add a.md\nadd b.md");
-        assert!(body.contains("2 staged file(s)"));
-        assert!(body.contains("main"));
-        assert!(body.contains("docs: add notes"));
-        assert!(body.contains("add a.md"));
-        assert!(body.contains("add b.md"));
+    fn confirm_dialog_asks_to_commit_to_the_branch() {
+        let body = confirm_commit_body();
         assert!(body.contains("cannot be undone"));
-        let subject_only = confirm_commit_body(1, "HEAD", "update note.md", "  ");
-        assert!(subject_only.contains("update note.md"));
-        assert!(!subject_only.contains("Commit comment"));
-        let merge = confirm_merge_finish_body("main", "merge", "");
-        assert!(merge.contains("Finish the open merge"));
-        assert!(merge.contains("No files are staged"));
-        assert!(merge.contains("merge"));
-        assert!(!merge.contains("0 staged"));
+        assert!(!body.contains("staged"));
+        assert!(!body.contains("Finish the open merge"));
+        assert!(!body.contains("No files are staged"));
+        let src = include_str!("repo_watch.rs");
+        let confirm = source_fn(src, "confirm_commit(");
+        assert!(confirm.contains("Commit to {branch}?"));
+        assert!(confirm.contains("Create the first commit?"));
+        assert!(confirm.contains("confirm_commit_body()"));
+        assert!(!confirm.contains("staged file"));
+        assert!(!confirm.contains("quoted_commit_message"));
+        assert!(!confirm.contains("confirm_merge_finish_body"));
     }
 
     #[test]

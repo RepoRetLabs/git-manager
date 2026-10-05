@@ -1346,30 +1346,10 @@ pub(crate) fn reload_history_scope(path: &Path, reload: &HistoryReload) {
     refresh_conflicts(reload);
 }
 
-/// Quotes the subject and comment that the commit will write.
+/// Body under **Commit to {branch}?** The composer and the lists already show the files and the message.
 #[must_use]
-pub(crate) fn confirm_commit_body(n: usize, branch: &str, subject: &str, comment: &str) -> String {
-    let quoted = quoted_commit_message(subject, comment);
-    format!(
-        "Create a commit with {n} staged file(s) on {branch}.\n\n{quoted}\n\nThis writes the index and moves the branch. It cannot be undone from Git Manager."
-    )
-}
-
-/// Confirm finishing `MERGE_HEAD` when the index matches HEAD.
-#[must_use]
-pub(crate) fn confirm_merge_finish_body(branch: &str, subject: &str, comment: &str) -> String {
-    let quoted = quoted_commit_message(subject, comment);
-    format!(
-        "Finish the open merge on {branch}. No files are staged.\n\n{quoted}\n\nThis writes the merge commit and moves the branch. It cannot be undone from Git Manager."
-    )
-}
-
-fn quoted_commit_message(subject: &str, comment: &str) -> String {
-    if comment.trim().is_empty() {
-        subject.trim().to_string()
-    } else {
-        format!("{}\n\n{}", subject.trim(), comment.trim())
-    }
+pub(crate) fn confirm_commit_body() -> &'static str {
+    "This writes the index and moves the branch. It cannot be undone from Git Manager."
 }
 
 pub(crate) fn confirm_commit(reload: &HistoryReload) {
@@ -1398,14 +1378,13 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
         return;
     }
     let message = commit_message(reload);
-    let (subject, comment) = git::split_commit_message(&message);
+    let (subject, _) = git::split_commit_message(&message);
     if subject.is_empty() {
         reload
             .overlay
             .add_toast(adw::Toast::new("Enter a commit subject."));
         return;
     }
-    let n = status.staged_count();
     let branch = status.branch.clone().unwrap_or_else(|| "HEAD".to_string());
     let merging = git::merge_in_progress(&path).unwrap_or(false);
     let heading = if status.unborn {
@@ -1413,14 +1392,10 @@ pub(crate) fn confirm_commit(reload: &HistoryReload) {
     } else {
         format!("Commit to {branch}?")
     };
-    let body = if n == 0 && merging {
-        confirm_merge_finish_body(&branch, &subject, &comment)
-    } else {
-        confirm_commit_body(n, &branch, &subject, &comment)
-    };
+    let body = confirm_commit_body();
     let dialog = adw::AlertDialog::builder()
         .heading(&heading)
-        .body(&body)
+        .body(body)
         .build();
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("commit", "Commit");
