@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Choose SVG…**, under **Change icon** for a cloned repository, copies a file you pick only to `{workdir}/.git-mgr/data/icon.svg`. A non-SVG, an oversize file, or an SVG that links outside itself is refused and nothing else is written. The Open Repository row and the GitHub Center logo then show that icon.
 - **Change icon**, under the GitHub Center logo for a cloned repository and under the Repository Management logo, opens a preview of how to install `{workdir}/.git-mgr/data/icon.svg`. The page is built into the app. It is not an editor and it does not write the file. An uncloned GitHub row has no **Change icon**.
 - A cloned repository shows `{workdir}/.git-mgr/data/icon.svg` on the Open Repository row and on the GitHub Center logo when that file is a valid SVG at most 64 KiB with no external reference. A missing, invalid, oversize, or external-reference file keeps the themed icon. Conflict Local and Pull marks stay the Git Manager and GitHub marks.
 - On the Files list, type the start of a visible file or folder name to jump to it. The same letter again moves to the next match. After one second the next letter starts a new name. The editor, Find, and Filter files keep what you type.

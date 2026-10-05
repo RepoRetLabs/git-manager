@@ -1,7 +1,7 @@
 ---
 title: "src/app/help/"
 description: Embedded in-app help pages. Open when adding a help topic; these files are not written into a worktree.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - developers
@@ -25,7 +25,7 @@ Help text compiled into the binary with `include_str!`. The Files preview paints
 | File | Function |
 |------|----------|
 | `mod.rs` | `repository_icon_help_body` strips the YAML header and returns the embedded how-to |
-| `repository_icon.md` | **Change icon** how-to for `{workdir}/.git-mgr/data/icon.svg`, including the fenced AI prompt |
+| `repository_icon.md` | **Change icon** how-to for `{workdir}/.git-mgr/data/icon.svg`, including **Choose SVG…** and the fenced AI prompt |
 
 ## When to add a sibling
 

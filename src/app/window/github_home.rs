@@ -211,6 +211,15 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
         .tooltip_text("How to set this repository icon")
         .build();
     change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
+    let choose_svg = gtk::Button::builder()
+        .label("Choose SVG…")
+        .action_name("win.choose-repo-icon")
+        .halign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "link"])
+        .tooltip_text("Copy an SVG to .git-mgr/data/icon.svg")
+        .build();
+    choose_svg.update_property(&[gtk::accessible::Property::Label("Choose SVG…")]);
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -234,6 +243,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.add_css_class("github-account-page");
     account_page.append(&account_logo);
     account_page.append(&change_icon);
+    account_page.append(&choose_svg);
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()

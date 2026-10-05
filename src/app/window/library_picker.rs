@@ -116,6 +116,11 @@ fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
     true
 }
 
+fn paint_repo_icon_actions(pane: &GithubCatalogPane, show: bool) {
+    pane.change_icon.set_visible(show);
+    pane.choose_svg.set_visible(show);
+}
+
 fn paint_bound_repo_icon(icon: &gtk::Image) -> bool {
     let Some(workdir) = bound_repo_icon_workdir(icon) else {
         return false;
@@ -1218,6 +1223,16 @@ fn build_github_catalog_preview(
         .visible(false)
         .build();
     change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
+    let choose_svg = gtk::Button::builder()
+        .label("Choose SVG…")
+        .action_name("win.choose-repo-icon")
+        .halign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "link"])
+        .tooltip_text("Copy an SVG to .git-mgr/data/icon.svg")
+        .visible(false)
+        .build();
+    choose_svg.update_property(&[gtk::accessible::Property::Label("Choose SVG…")]);
     let title = gtk::Label::builder()
         .label("Select a repository")
         .halign(gtk::Align::Center)
@@ -1426,6 +1441,7 @@ fn build_github_catalog_preview(
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     page.append(&logo);
     page.append(&change_icon);
+    page.append(&choose_svg);
     page.append(&title);
     page.append(&subtitle);
     page.append(&create_fields);
@@ -1457,6 +1473,7 @@ fn build_github_catalog_preview(
         title,
         logo,
         change_icon,
+        choose_svg,
         subtitle,
         about,
         about_edit,
@@ -2183,7 +2200,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     ) {
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
     }
-    pane.change_icon.set_visible(true);
+    paint_repo_icon_actions(&pane, true);
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
@@ -2229,7 +2246,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         reload.github_catalog_confirm_slug.borrow_mut().take();
         pane.open.add_css_class("suggested-action");
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
-        pane.change_icon.set_visible(false);
+        paint_repo_icon_actions(&pane, false);
         pane.logo
             .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
         *reload.github_catalog_selected.borrow_mut() = None;
@@ -2261,7 +2278,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     if !custom {
         pane.logo.set_icon_name(Some("github-symbolic"));
     }
-    pane.change_icon.set_visible(local.is_some());
+    paint_repo_icon_actions(&pane, local.is_some());
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
     let same_confirm = reload
@@ -3483,6 +3500,134 @@ fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
     let alt = mods.contains(gtk::gdk::ModifierType::ALT_MASK);
     let super_key = mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
     ctrl && shift && !alt && !super_key && matches!(key, gtk::gdk::Key::o | gtk::gdk::Key::O)
+}
+
+fn choose_repo_icon_target(reload: &HistoryReload) -> Option<PathBuf> {
+    if reload.github_catalog_dialog.borrow().is_some() {
+        if let Some(pane) = reload.github_catalog_pane.borrow().clone() {
+            if pane.local_list.selected_row().is_some() {
+                return reload.opened_repo.borrow().clone();
+            }
+        }
+        let slug = reload.github_catalog_selected.borrow().clone()?;
+        let key = slug.to_ascii_lowercase();
+        return reload.github_catalog_locals.borrow().get(&key).cloned();
+    }
+    reload.opened_repo.borrow().clone()
+}
+
+fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
+    sync_library_session_dots(reload);
+    if reload.github_catalog_dialog.borrow().is_none() {
+        return;
+    }
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    let local_row = pane.local_list.selected_row().is_some();
+    let showing = if local_row {
+        reload.opened_repo.borrow().as_deref() == Some(workdir)
+    } else {
+        reload
+            .github_catalog_selected
+            .borrow()
+            .as_ref()
+            .is_some_and(|slug| {
+                let key = slug.to_ascii_lowercase();
+                reload
+                    .github_catalog_locals
+                    .borrow()
+                    .get(&key)
+                    .is_some_and(|path| path == workdir)
+            })
+    };
+    if !showing {
+        return;
+    }
+    if !paint_repo_icon(
+        &pane.logo,
+        workdir,
+        crate::worktree::data::REPO_ICON_CATALOG_PX,
+    ) {
+        let fallback = if local_row {
+            APP_ICON_SYMBOLIC
+        } else {
+            "github-symbolic"
+        };
+        pane.logo.set_icon_name(Some(fallback));
+    }
+}
+
+fn repo_icon_install_toast(err: &crate::worktree::data::RepoIconInstallError) -> String {
+    use crate::worktree::data::RepoIconInstallError;
+    match err {
+        RepoIconInstallError::NotSvg => "Choose an SVG file.".to_string(),
+        RepoIconInstallError::Oversize => "That SVG is larger than 64 KiB.".to_string(),
+        RepoIconInstallError::External => "That SVG links outside the file.".to_string(),
+        RepoIconInstallError::Invalid => "That SVG could not be used.".to_string(),
+        RepoIconInstallError::Io(err) => format!("Could not save the icon. {err}"),
+    }
+}
+
+/// **Choose SVG…**. Copies one SVG into `{workdir}/.git-mgr/data/icon.svg` and repaints.
+pub(crate) fn present_choose_repo_icon(reload: &HistoryReload) {
+    let Some(workdir) = choose_repo_icon_target(reload) else {
+        reload
+            .overlay
+            .add_toast(adw::Toast::new("Open a cloned repository first."));
+        return;
+    };
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("SVG"));
+    filter.add_suffix("svg");
+    filter.add_mime_type("image/svg+xml");
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    let dialog = gtk::FileDialog::builder()
+        .title("Choose SVG")
+        .modal(true)
+        .accept_label("Choose")
+        .default_filter(&filter)
+        .filters(&filters)
+        .build();
+    let parent = overlay_window(&reload.overlay);
+    dialog.open(
+        parent.as_ref(),
+        gio::Cancellable::NONE,
+        clone!(
+            #[strong]
+            reload,
+            #[strong]
+            workdir,
+            move |result| match result {
+                Ok(file) => {
+                    let Some(path) = file.path() else {
+                        reload
+                            .overlay
+                            .add_toast(adw::Toast::new("Choose a local SVG file."));
+                        return;
+                    };
+                    match crate::worktree::data::install_repo_icon_from(&workdir, &path) {
+                        Ok(()) => {
+                            refresh_cloned_repo_icon(&reload, &workdir);
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new("Repository icon updated."));
+                        }
+                        Err(err) => {
+                            reload
+                                .overlay
+                                .add_toast(adw::Toast::new(&repo_icon_install_toast(&err)));
+                        }
+                    }
+                }
+                Err(err) if is_dialog_dismissed(&err) => {}
+                Err(err) => {
+                    reload.overlay.add_toast(adw::Toast::new(&err.to_string()));
+                }
+            }
+        ),
+    );
 }
 
 /// **Change icon**. Closes GitHub Center and paints the embedded how-to in the Files preview.

@@ -10,12 +10,12 @@ doc_type: plan
 related:
   - ./README.md
   - ./OOO.md
-  - ../../../src/app/help/repository_icon.md
+  - ../../../../src/app/help/repository_icon.md
 last_updated: "2026-10-04"
 ---
 
 # Change icon — promoted
 
-S2 shipped this how-to into the binary. The preview paints [repository_icon.md](../../../src/app/help/repository_icon.md). This annex file is no longer the source of that text.
+S2 shipped this how-to into the binary. The preview paints [repository_icon.md](../../../../src/app/help/repository_icon.md). This annex file is no longer the source of that text.
 
 **Change icon** does not write `.git-mgr/data/icon.svg`. **Choose SVG…** is S3.

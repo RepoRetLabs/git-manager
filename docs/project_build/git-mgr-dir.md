@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.15"
+version: "1.0.16"
 status: current
 audience:
   - ai-agents
@@ -65,7 +65,7 @@ Reserved app directory at the **open worktree root** (`{workdir}/.git-mgr/`). No
 | `.git-mgr/data/` | Permanent app data for this worktree. Not a GitHub cache. Later features add files here. | `src/worktree/data.rs` |
 | `.git-mgr/data/about.json` | Versioned local About (`version`, `description`, `pending`). **Save** writes it. `pending` means a linked repository still needs `PATCH`. Create and push sends this description. Never tokens. | **Save** About, or the Create About field |
 | `.git-mgr/data/about-pending.json` | Versioned map (`version`, `repos`: `owner/name` → description) for a GitHub repository that is not cloned here. Written when **Save** cannot finish the send. Cleared after a successful `PATCH`. Never tokens. | **Save** About on a cloud row |
-| `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px) and the GitHub Center logo (64px). Cached by absolute path and mtime. Not the Local/Pull conflict marks. Decode with the preview SVG path (64 KiB cap; no external refs). **Change icon** opens the embedded how-to in the Files preview and does not write this file. Optional install via **Choose SVG…** (when shipped). Uncloned GitHub icons stay deferred. Never tokens. | User / **Choose SVG…** / AI install into this path |
+| `.git-mgr/data/icon.svg` | Fixed-name repository icon for a **cloned** worktree. When present and valid, replaces the themed mark on the Ctrl+O library row (16px) and the GitHub Center logo (64px). Cached by absolute path and mtime. Not the Local/Pull conflict marks. Decode with the preview SVG path (64 KiB cap; no external refs). **Change icon** opens the embedded how-to in the Files preview and does not write this file. **Choose SVG…** writes only this path. Uncloned GitHub icons stay deferred. Never tokens. | User / **Choose SVG…** / AI install into this path |
 | `.git-mgr/github/` | GitHub protocol cache. Add siblings here for other GitHub JSON, not at `.git-mgr/` root unless the feature is not GitHub. | `src/github/cache.rs` |
 | `.git-mgr/github/about.json` | Versioned About document: `owner`, `name`, `description`, `stars`, `watching`, `forks`. Paints the signed-in slide-down immediately; `GET /repos/…` still runs on first open / Refresh off the GTK thread. | After a successful About GET or PATCH |
 | `.git-mgr/github/repos.json` | Signed-in catalog list (`login`, `installation_count`, owner/name/clone_url/private/`pushed_at_unix`). Paints the Ctrl+O GitHub dialog immediately; `GET /user/repos` still runs in the background on first catalog open / Refresh. Never tokens. | After an explicit catalog list |
@@ -92,6 +92,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.16 | **Choose SVG…** writes only `data/icon.svg` (2026-10-04) |
 | 1.0.15 | **Change icon** opens the embedded how-to in the Files preview and does not write `icon.svg` (2026-10-04) |
 | 1.0.14 | `data/icon.svg` paints the Ctrl+O row and GitHub Center logo (64 KiB, path and mtime cache) (2026-10-04) |
 | 1.0.13 | Note paint ships in repo-icons-v1 S1 (2026-10-04) |

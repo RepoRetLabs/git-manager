@@ -1292,9 +1292,12 @@ fn library_worktree_row_uses_application_icon() {
     assert!(WINDOW.contains("win.change-repo-icon"));
     assert!(WINDOW.contains("fn present_repository_icon_help"));
     assert!(WINDOW.contains("show_repository_icon_help"));
-    assert!(WINDOW.contains("pane.change_icon.set_visible(local.is_some())"));
-    assert!(WINDOW.contains("pane.change_icon.set_visible(false)"));
-    assert!(!WINDOW.contains("fn choose_svg"));
+    assert!(WINDOW.contains("paint_repo_icon_actions(&pane, local.is_some())"));
+    assert!(WINDOW.contains("paint_repo_icon_actions(&pane, false)"));
+    assert!(WINDOW.contains("label(\"Choose SVG…\")"));
+    assert!(WINDOW.contains("fn present_choose_repo_icon"));
+    assert!(WINDOW.contains("install_repo_icon_from"));
+    assert!(WINDOW.contains("fn refresh_cloned_repo_icon"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));

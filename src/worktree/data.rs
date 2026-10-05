@@ -165,6 +165,96 @@ fn store_icon_outcome(key: &Path, mtime: SystemTime, outcome: IconOutcome) {
     guard.insert(key.to_path_buf(), IconCacheEntry { mtime, outcome });
 }
 
+/// Why **Choose SVG…** did not write `icon.svg`.
+#[derive(Debug)]
+pub enum RepoIconInstallError {
+    /// The bytes are not an SVG document.
+    NotSvg,
+    /// Larger than [REPO_ICON_MAX_BYTES].
+    Oversize,
+    /// The SVG references a file or network resource.
+    External,
+    /// resvg could not draw it.
+    Invalid,
+    /// The fixed destination could not be written.
+    Io(io::Error),
+}
+
+/// Source file name must end in `.svg`. The destination is still [repo_icon_path].
+#[must_use]
+pub fn repo_icon_source_name_allowed(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+}
+
+/// Copy SVG bytes to `{workdir}/.git-mgr/data/icon.svg` only.
+///
+/// `workdir` chooses the repository. There is no caller-supplied destination.
+pub fn install_repo_icon(workdir: &Path, bytes: &[u8]) -> Result<(), RepoIconInstallError> {
+    let dest = repo_icon_path(workdir);
+    if !repo_icon_dest_is_fixed(&dest) {
+        return Err(RepoIconInstallError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "icon path is not .git-mgr/data/icon.svg",
+        )));
+    }
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len == 0 || len > REPO_ICON_MAX_BYTES {
+        return Err(if len == 0 {
+            RepoIconInstallError::NotSvg
+        } else {
+            RepoIconInstallError::Oversize
+        });
+    }
+    let markup = std::str::from_utf8(bytes).map_err(|_| RepoIconInstallError::NotSvg)?;
+    if !markup.to_ascii_lowercase().contains("<svg") {
+        return Err(RepoIconInstallError::NotSvg);
+    }
+    if crate::preview::media::svg_external_denied(markup) {
+        return Err(RepoIconInstallError::External);
+    }
+    if crate::preview::paint::rgba_from_svg_icon(bytes, REPO_ICON_LIBRARY_PX).is_none() {
+        return Err(RepoIconInstallError::Invalid);
+    }
+    write_atomic_bytes(&dest, bytes).map_err(RepoIconInstallError::Io)
+}
+
+/// Read a local `.svg` and install it. A non-SVG name is refused before the bytes are kept.
+pub fn install_repo_icon_from(workdir: &Path, source: &Path) -> Result<(), RepoIconInstallError> {
+    if !repo_icon_source_name_allowed(source) {
+        return Err(RepoIconInstallError::NotSvg);
+    }
+    let meta = fs::metadata(source).map_err(RepoIconInstallError::Io)?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(RepoIconInstallError::NotSvg);
+    }
+    if meta.len() > REPO_ICON_MAX_BYTES {
+        return Err(RepoIconInstallError::Oversize);
+    }
+    let bytes = fs::read(source).map_err(RepoIconInstallError::Io)?;
+    install_repo_icon(workdir, &bytes)
+}
+
+fn repo_icon_dest_is_fixed(dest: &Path) -> bool {
+    let Some(file_name) = dest.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if file_name != "icon.svg" {
+        return false;
+    }
+    let Some(data) = dest.parent() else {
+        return false;
+    };
+    if data.file_name().and_then(|name| name.to_str()) != Some("data") {
+        return false;
+    }
+    let Some(mgr) = data.parent() else {
+        return false;
+    };
+    mgr.file_name().and_then(|name| name.to_str()) == Some(mgr::GIT_MGR_DIR)
+}
+
 fn store_ready_icon(key: &Path, mtime: SystemTime, edge: u32, pixels: RepoIconPixels) {
     let mut guard = lock_icon_cache();
     let entry = guard
@@ -394,6 +484,23 @@ fn write_atomic(dest: &Path, body: &str) -> io::Result<()> {
     fs::rename(&tmp, dest)
 }
 
+fn write_atomic_bytes(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    let Some(parent) = dest.parent() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid icon path",
+        ));
+    };
+    fs::create_dir_all(parent)?;
+    let tmp = dest.with_file_name("icon.svg.tmp");
+    {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    fs::rename(&tmp, dest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,6 +640,50 @@ mod tests {
         assert!(center_red(&again));
         assert!(load_repo_icon_pixels(tmp.path(), 0).is_none());
         assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX + 1).is_none());
+    }
+
+    #[test]
+    fn install_repo_icon_writes_only_the_fixed_svg() {
+        let tmp = tempfile::tempdir().expect("temp");
+        let red = RED_ICON.as_bytes();
+        install_repo_icon(tmp.path(), red).expect("install");
+        let dest = repo_icon_path(tmp.path());
+        assert_eq!(dest, tmp.path().join(".git-mgr/data/icon.svg"));
+        assert_eq!(fs::read(&dest).expect("read"), red);
+        assert!(!tmp.path().join("icon.svg").exists());
+        assert!(!tmp.path().join(".git-mgr/icon.svg").exists());
+        assert!(!tmp.path().join(".git-mgr/data/other.svg").exists());
+        let pixels = load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).expect("paint");
+        assert!(center_red(&pixels));
+        assert!(install_repo_icon(tmp.path(), b"not svg").is_err());
+        assert_eq!(fs::read(&dest).expect("kept"), red);
+        assert!(install_repo_icon(tmp.path(), b"\x89PNG\r\n").is_err());
+        assert!(install_repo_icon(
+            tmp.path(),
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>"#,
+        )
+        .is_err());
+        assert_eq!(fs::read(&dest).expect("still"), red);
+        let oversize = vec![b'x'; usize::try_from(REPO_ICON_MAX_BYTES).expect("cap") + 1];
+        assert!(install_repo_icon(tmp.path(), &oversize).is_err());
+        assert!(!repo_icon_source_name_allowed(Path::new("icon.png")));
+        assert!(!repo_icon_source_name_allowed(Path::new("icon.svg.bak")));
+        assert!(repo_icon_source_name_allowed(Path::new(
+            "/tmp/elsewhere/Icon.SVG"
+        )));
+        let png = tmp.path().join("pic.png");
+        fs::write(&png, b"\x89PNG\r\n").expect("png");
+        assert!(install_repo_icon_from(tmp.path(), &png).is_err());
+        assert_eq!(fs::read(&dest).expect("untouched"), red);
+        let blue = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(20,40,220)"/></svg>"#;
+        let outside = tmp.path().join("escape.svg");
+        fs::write(&outside, blue).expect("outside");
+        install_repo_icon_from(tmp.path(), &outside).expect("from svg");
+        assert_eq!(fs::read(&dest).expect("copied"), blue);
+        assert!(outside.exists());
+        install_repo_icon(tmp.path(), blue).expect("replace");
+        assert_eq!(fs::read(&dest).expect("blue"), blue);
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX).is_some());
     }
 
     #[test]

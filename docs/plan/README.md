@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.85"
+version: "1.0.86"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [repo-icons-v1](./repo-icons-v1/).
+**Open annex:** none.
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [repo-icons-v1](./repo-icons-v1/) | open | Cloned-repo icons from `.git-mgr/data/icon.svg`; Change icon help (B); optional Choose SVG later. |
+| [archive/repo-icons-v1](./archive/repo-icons-v1/) | done | Cloned-repo icons, Change icon help, Choose SVG…. Archaeology. |
 | [archive/files-autosave-v1](./archive/files-autosave-v1/) | done | Files auto-save, header Discard removal, per-file undo until commit, uncommitted-name warning color. Archaeology. |
 | [archive/files-ux-v2](./archive/files-ux-v2/) | done | Path done-dot hugs path text; markdown Preview image block spacing. Archaeology. |
 | [archive/files-ux-v1](./archive/files-ux-v1/) | done | Path done-dot baseline, Files drag/paste, markdown Preview images, Tools-open covering Preview. Archaeology. |

@@ -1,8 +1,8 @@
 ---
 title: "repo-icons-v1 — order of operations"
 description: Owns goals, constraints, phased order of operations, verification, and risks for per-repo icons from `.git-mgr/data/icon.svg`.
-version: "1.0.4"
-status: active
+version: "1.0.5"
+status: done
 audience:
   - ai-agents
   - developers
@@ -10,20 +10,20 @@ doc_type: plan
 related:
   - ./README.md
   - ./change-icon-help.md
-  - ../../WORKBOARD.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../project_build/git-mgr-dir.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../project_build/git-mgr-dir.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-10-04"
 ---
 
 # repo-icons-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Layout:** [git-mgr-dir.md](../../project_build/git-mgr-dir.md)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — icon SVG is untrusted data on the existing preview decode path (no silent network).
+**Layout:** [git-mgr-dir.md](../../../project_build/git-mgr-dir.md)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — icon SVG is untrusted data on the existing preview decode path (no silent network).
 
 ---
 
@@ -139,11 +139,11 @@ Done  Archive annex
 | **S0** | Docs scaffolding | Continuity + board before code | Board links annex; `icon.svg` on git-mgr-dir map; draft help in annex |
 | **S1** | Load + paint | Visible value without UI chrome | Done. Valid icon paints library + catalog; conflict marks unchanged |
 | **S2** | Change icon (B) | Needs paint path first | Done. Preview-only how-to from embedded source |
-| **S3** | Choose SVG (A) | Optional after B | Installs only into `.git-mgr/data/icon.svg` |
+| **S3** | Choose SVG (A) | Optional after B | Done. Installs only into `.git-mgr/data/icon.svg` |
 
 ### Active phase brief
 
-S2 is done. Fill **only** the phase that is `active` on the board.
+Program complete. S3 shipped.
 
 ### S1
 
@@ -151,18 +151,11 @@ Shipped. Valid `icon.svg` paints the library prefix and the catalog logo. Confli
 
 ### S2
 
-Shipped. **Change icon** opens [repository_icon.md](../../../src/app/help/repository_icon.md) in the Files preview. It does not write a file.
+Shipped. **Change icon** opens [repository_icon.md](../../../../src/app/help/repository_icon.md) in the Files preview. It does not write a file.
 
 ### S3
 
-| Field | Value |
-|-------|--------|
-| **Current state** | Help is embedded and preview-only. No file chooser |
-| **Issue** | Installing `icon.svg` is still a manual write |
-| **Fix** | Optional **Choose SVG…** file chooser; write only to `.git-mgr/data/icon.svg` |
-| **Allow** | Jailed SVG chooser into that path; L4 |
-| **Deny** | Writes outside `.git-mgr/data/`; non-SVG; conflict mark rewires |
-| **Exit** | Installs only into `.git-mgr/data/icon.svg` |
+Shipped. **Choose SVG…** writes only `{workdir}/.git-mgr/data/icon.svg`. Non-SVG picks are refused.
 
 ### Later phases (outline only)
 
@@ -212,6 +205,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | S3 shipped: **Choose SVG…** writes only `icon.svg`. Program complete (2026-10-04) |
 | 1.0.4 | S2 shipped: **Change icon** opens the embedded how-to in the Files preview. S3 is next (2026-10-04) |
 | 1.0.3 | S1 shipped: load and paint cloned-repo `icon.svg`. S2 is next (2026-10-04) |
 | 1.0.2 | Contents list; S2 Allow names `src/app/README.md` (2026-10-04) |

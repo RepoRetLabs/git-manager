@@ -1,7 +1,7 @@
 ---
 title: "Repository icon"
 description: How to install a cloned repository icon at .git-mgr/data/icon.svg. Embedded in the app and shown as preview only.
-version: "1.0.0"
+version: "1.0.1"
 status: current
 audience:
   - users
@@ -34,9 +34,9 @@ That path is under the open worktree root. The name is fixed. When the file is p
 - No network or external image links inside the SVG.
 - Invalid or oversize files are ignored; the themed icon stays.
 
-## Optional later
+## Choose SVG…
 
-**Choose SVG…** (when shipped) copies a file you pick into that same path. Until then, create or install `icon.svg` yourself (or ask an AI using the prompt below).
+**Choose SVG…** (next to **Change icon**) copies an SVG you pick into that path only. It does not change any other file. You can still create `icon.svg` yourself, or ask an AI using the prompt below.
 
 ## AI prompt
 

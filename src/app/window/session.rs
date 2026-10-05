@@ -417,6 +417,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) logo: gtk::Image,
     /// Opens the embedded icon how-to. Shown for a cloned worktree only.
     pub(crate) change_icon: gtk::Button,
+    /// Copies a picked SVG to `{workdir}/.git-mgr/data/icon.svg`. Cloned rows only.
+    pub(crate) choose_svg: gtk::Button,
     pub(crate) subtitle: gtk::Label,
     pub(crate) about: gtk::TextView,
     pub(crate) about_edit: gtk::Button,
