@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.295.4"
+version: "1.295.5"
 status: current
 audience:
   - ai-agents
@@ -48,12 +48,12 @@ last_updated: "2026-10-04"
 |----|------|--------|--------|-------|
 | S0 | Annex, board, continuity `icon.svg`, draft help in annex | done | `edde785` | No product Rust; no `data/help/` |
 | S1 | Load + paint library prefix and catalog logo (cloned only) | done | `edde785` | resvg path; conflict marks unchanged |
-| S2 | **Change icon** opens help markdown preview-only | done | — | Embedded `include_str!`; no file write |
+| S2 | **Change icon** opens help markdown preview-only | done | `9145b89` | Embedded `include_str!`; no file write |
 | S3 | Optional **Choose SVG…** writes only into `.git-mgr/data/` | active | — | After B |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-04 **repo-icons-v1 S2** **Change icon** opens the embedded how-to in the Files preview. S3 is next.
+- 2026-10-04 **repo-icons-v1 S2** **Change icon** opens the embedded how-to in the Files preview. `9145b89`. S3 is next.
 - 2026-10-04 **repo-icons-v1 S1** paints a valid `.git-mgr/data/icon.svg` on the Ctrl+O row and the GitHub Center logo. `edde785`.
 - 2026-10-04 Registered **repo-icons-v1**. S0 kit-aligned (help draft in annex; embed at S2).
 - 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
