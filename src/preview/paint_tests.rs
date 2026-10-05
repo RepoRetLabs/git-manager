@@ -147,6 +147,33 @@ fn media_kind_match_covers_pdf() {
 }
 
 #[test]
+fn repo_icon_rgba_is_fixed_square_and_denies_external() {
+    let local = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+    let (width, height, rgba) = super::rgba_from_svg_icon(local, 16).expect("icon");
+    assert_eq!((width, height), (16, 16));
+    assert_eq!(rgba.len(), 16 * 16 * 4);
+    let mid = (8 * 16 + 8) * 4;
+    assert!(
+        rgba[mid] > rgba[mid + 2].saturating_add(80),
+        "icon red channel must stay red: {:?}",
+        &rgba[mid..mid + 4]
+    );
+    let external =
+        br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>"#;
+    assert!(super::rgba_from_svg_icon(external, 16).is_none());
+    let oversize =
+        vec![0u8; usize::try_from(crate::preview::media::REPO_ICON_BYTES_MAX).unwrap() + 1];
+    assert!(super::rgba_from_svg_icon(&oversize, 16).is_none());
+    assert!(super::rgba_from_svg_icon(local, 0).is_none());
+    assert!(super::rgba_from_svg_icon(local, 65).is_none());
+    const PAINT: &str = include_str!("paint.rs");
+    assert!(PAINT.contains("fn rgba_from_svg_icon"));
+    assert!(PAINT.contains("svg_external_denied"));
+    assert!(PAINT.contains("svg_icon_fit"));
+    assert!(!PAINT.contains("resources_dir"));
+}
+
+#[test]
 fn t8_pdf_source_is_hayro() {
     const PDF: &str = include_str!("pdf.rs");
     assert!(PDF.contains("hayro"));

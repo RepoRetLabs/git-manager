@@ -1276,6 +1276,18 @@ fn library_worktree_row_uses_application_icon() {
         body.contains("row.add_prefix(&halo)"),
         "worktree prefix is the glowing icon, not a complete-dot + icon box"
     );
+    assert!(
+        body.contains("bind_library_repo_icon(&repo_icon, path)"),
+        "library rows remember the worktree so a later session paint can reload icon.svg"
+    );
+    assert!(WINDOW.contains("fn paint_repo_icon"));
+    assert!(WINDOW.contains("load_repo_icon_pixels"));
+    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC))"));
+    assert!(WINDOW.contains("pane.logo.set_icon_name(Some(\"github-symbolic\"))"));
+    assert_eq!(
+        LIBRARY_PREFIX_ICON_PX,
+        crate::worktree::data::REPO_ICON_LIBRARY_PX as i32
+    );
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));

@@ -4,10 +4,12 @@
 //! repository is created on GitHub. A linked save that cannot reach GitHub
 //! stays pending in this folder. Layout: [docs/project_build/git-mgr-dir.md].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 use crate::github::github_clamp_repo_description;
 use crate::worktree::mgr;
@@ -35,6 +37,159 @@ pub struct LocalAboutRecord {
 
 const LOCAL_ABOUT_MAX_BYTES: u64 = 64 * 1024;
 const PENDING_ABOUT_MAX_BYTES: u64 = 256 * 1024;
+
+/// `{workdir}/.git-mgr/data/icon.svg`.
+pub const REPO_ICON_REL: &str = "data/icon.svg";
+
+/// Icon SVG cap. Same 64 KiB as the About file, not the preview image cap.
+pub const REPO_ICON_MAX_BYTES: u64 = LOCAL_ABOUT_MAX_BYTES;
+
+/// Ctrl+O library prefix raster (square).
+pub const REPO_ICON_LIBRARY_PX: u32 = 16;
+
+/// GitHub Center catalog logo raster (square).
+pub const REPO_ICON_CATALOG_PX: u32 = 64;
+
+const _: () = assert!(REPO_ICON_MAX_BYTES == LOCAL_ABOUT_MAX_BYTES);
+const _: () = assert!(REPO_ICON_MAX_BYTES == crate::preview::media::REPO_ICON_BYTES_MAX);
+
+/// Demultiplied `R8G8B8A8` at a fixed square edge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoIconPixels {
+    /// Raster width. Equal to the requested edge.
+    pub width: u32,
+    /// Raster height. Equal to the requested edge.
+    pub height: u32,
+    /// Row-major demultiplied pixels. Length is `width * height * 4`.
+    pub rgba: Vec<u8>,
+}
+
+enum IconOutcome {
+    Denied,
+    Ready(HashMap<u32, RepoIconPixels>),
+}
+
+struct IconCacheEntry {
+    mtime: SystemTime,
+    outcome: IconOutcome,
+}
+
+fn icon_cache() -> &'static Mutex<HashMap<PathBuf, IconCacheEntry>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, IconCacheEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn lock_icon_cache() -> std::sync::MutexGuard<'static, HashMap<PathBuf, IconCacheEntry>> {
+    icon_cache().lock().unwrap_or_else(|err| err.into_inner())
+}
+
+/// `{workdir}/.git-mgr/data/icon.svg`.
+#[must_use]
+pub fn repo_icon_path(workdir: &Path) -> PathBuf {
+    mgr::mgr_root(workdir).join(REPO_ICON_REL)
+}
+
+/// Load a cloned-repo icon. Missing, oversize, invalid, and external-ref files are `None`.
+///
+/// Hits are keyed by the absolute icon path and its mtime. A new mtime decodes again.
+#[must_use]
+pub fn load_repo_icon_pixels(workdir: &Path, edge: u32) -> Option<RepoIconPixels> {
+    if !crate::preview::media::repo_icon_edge_allowed(edge) {
+        return None;
+    }
+    let path = repo_icon_path(workdir);
+    let meta = fs::metadata(&path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta.modified().ok()?;
+    let key = fs::canonicalize(&path).unwrap_or(path.clone());
+    if meta.len() > REPO_ICON_MAX_BYTES {
+        store_icon_outcome(&key, mtime, IconOutcome::Denied);
+        return None;
+    }
+    match cached_icon(&key, mtime, edge) {
+        IconCacheHit::Denied => return None,
+        IconCacheHit::Ready(pixels) => return Some(pixels),
+        IconCacheHit::Miss => {}
+    }
+    let bytes = fs::read(&path).ok()?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > REPO_ICON_MAX_BYTES {
+        store_icon_outcome(&key, mtime, IconOutcome::Denied);
+        return None;
+    }
+    let Some((width, height, rgba)) = crate::preview::paint::rgba_from_svg_icon(&bytes, edge)
+    else {
+        store_icon_outcome(&key, mtime, IconOutcome::Denied);
+        return None;
+    };
+    let pixels = RepoIconPixels {
+        width,
+        height,
+        rgba,
+    };
+    let still = fs::metadata(&path)
+        .ok()
+        .and_then(|meta| meta.modified().ok());
+    if still == Some(mtime) {
+        store_ready_icon(&key, mtime, edge, pixels.clone());
+    }
+    Some(pixels)
+}
+
+enum IconCacheHit {
+    Miss,
+    Denied,
+    Ready(RepoIconPixels),
+}
+
+fn cached_icon(key: &Path, mtime: SystemTime, edge: u32) -> IconCacheHit {
+    let guard = lock_icon_cache();
+    let Some(entry) = guard.get(key) else {
+        return IconCacheHit::Miss;
+    };
+    if entry.mtime != mtime {
+        return IconCacheHit::Miss;
+    }
+    match &entry.outcome {
+        IconOutcome::Denied => IconCacheHit::Denied,
+        IconOutcome::Ready(map) => match map.get(&edge) {
+            Some(pixels) => IconCacheHit::Ready(pixels.clone()),
+            None => IconCacheHit::Miss,
+        },
+    }
+}
+
+fn store_icon_outcome(key: &Path, mtime: SystemTime, outcome: IconOutcome) {
+    let mut guard = lock_icon_cache();
+    guard.insert(key.to_path_buf(), IconCacheEntry { mtime, outcome });
+}
+
+fn store_ready_icon(key: &Path, mtime: SystemTime, edge: u32, pixels: RepoIconPixels) {
+    let mut guard = lock_icon_cache();
+    let entry = guard
+        .entry(key.to_path_buf())
+        .or_insert_with(|| IconCacheEntry {
+            mtime,
+            outcome: IconOutcome::Ready(HashMap::new()),
+        });
+    if entry.mtime != mtime {
+        *entry = IconCacheEntry {
+            mtime,
+            outcome: IconOutcome::Ready(HashMap::new()),
+        };
+    }
+    match &mut entry.outcome {
+        IconOutcome::Ready(map) => {
+            map.insert(edge, pixels);
+        }
+        IconOutcome::Denied => {
+            let mut map = HashMap::new();
+            map.insert(edge, pixels);
+            entry.outcome = IconOutcome::Ready(map);
+        }
+    }
+}
 
 /// `{workdir}/.git-mgr/data/about.json`.
 #[must_use]
@@ -303,5 +458,89 @@ mod tests {
         clear_pending_about(tmp.path(), "other/repo").expect("clear last");
         assert!(!pending_about_path(tmp.path()).exists());
         assert!(parse_pending_about(r#"{"version":2,"repos":{}}"#).is_none());
+    }
+
+    const RED_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(226,27,36)"/></svg>"#;
+
+    fn write_icon(dir: &Path, body: &[u8]) -> PathBuf {
+        let path = repo_icon_path(dir);
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(&path, body).expect("icon");
+        path
+    }
+
+    fn stamp_after(path: &Path, base: SystemTime, secs: u64) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("open")
+            .set_modified(base + std::time::Duration::from_secs(secs))
+            .expect("mtime");
+    }
+
+    fn center_red(pixels: &RepoIconPixels) -> bool {
+        let x = pixels.width / 2;
+        let y = pixels.height / 2;
+        let i = usize::try_from((y * pixels.width + x) * 4).expect("index");
+        pixels.rgba[i] > pixels.rgba[i + 2].saturating_add(80)
+    }
+
+    #[test]
+    fn repo_icon_loads_valid_svg_and_falls_back() {
+        let tmp = tempfile::tempdir().expect("temp");
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).is_none());
+        let path = write_icon(tmp.path(), RED_ICON.as_bytes());
+        assert_eq!(path, tmp.path().join(".git-mgr/data/icon.svg"));
+        let pixels = load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).expect("icon");
+        assert_eq!(pixels.width, REPO_ICON_LIBRARY_PX);
+        assert_eq!(pixels.height, REPO_ICON_LIBRARY_PX);
+        assert!(center_red(&pixels));
+        let mtime = fs::metadata(&path)
+            .expect("meta")
+            .modified()
+            .expect("mtime");
+        fs::write(&path, b"not an svg").expect("replace");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_modified(mtime)
+            .expect("mtime");
+        let cached = load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).expect("cached");
+        assert_eq!(cached, pixels);
+        let later = mtime + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_modified(later)
+            .expect("later");
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).is_none());
+        write_icon(
+            tmp.path(),
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>"#,
+        );
+        stamp_after(&path, later, 10);
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX).is_none());
+        let oversize = vec![b'x'; usize::try_from(REPO_ICON_MAX_BYTES).expect("cap") + 1];
+        write_icon(tmp.path(), &oversize);
+        stamp_after(&path, later, 20);
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_LIBRARY_PX).is_none());
+        write_icon(tmp.path(), RED_ICON.as_bytes());
+        stamp_after(&path, later, 30);
+        let again = load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX).expect("again");
+        assert_eq!(again.width, REPO_ICON_CATALOG_PX);
+        assert!(center_red(&again));
+        assert!(load_repo_icon_pixels(tmp.path(), 0).is_none());
+        assert!(load_repo_icon_pixels(tmp.path(), REPO_ICON_CATALOG_PX + 1).is_none());
+    }
+
+    #[test]
+    fn repo_icon_does_not_replace_conflict_marks() {
+        const HOST: &str = include_str!("../app/window/preview_host.rs");
+        assert!(HOST.contains("from_icon_name(crate::identity::APP_ICON_SYMBOLIC)"));
+        assert!(HOST.contains("from_icon_name(\"github-symbolic\")"));
+        assert!(!HOST.contains("load_repo_icon_pixels"));
+        assert!(!HOST.contains("icon.svg"));
     }
 }

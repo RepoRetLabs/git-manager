@@ -1,7 +1,7 @@
 ---
 title: "src/preview/"
 description: Catalog of Before/After GtkSourceView, GTK-free media kind/jail/caps, Raster/Svg/Pdf paint, Fit/Fill/Zoom layout, markdown IR, and collapsed-row gutters. Raster uses image crate MemoryTexture; SVG uses resvg; PDF uses hayro. Open when changing preview paint; not WebKit.
-version: "1.0.21"
+version: "1.0.22"
 status: current
 audience:
   - developers
@@ -29,13 +29,13 @@ History Before/After, markdown IR, and jailed image/PDF paint. GtkSourceView / G
 | `line_gutter.rs` | Line numbers for the Files editor, Versions, and other source views; skips zero-height collapsed rows; ink is the scheme `line-numbers` color. Conflict hunk choices add a **+** / **-** column (`HunkChoiceMarks`) beside those numbers. A **Merge Order** hunk paints the accent behind the line numbers of the commit written first only (`set_merge_order_lines`, `merge_order_fill_rect` uses the line top); the commit text stays unmarked |
 | `markdown.rs` | pulldown-cmark IR (tables, strikethrough, heading `line`); GTK-free parse; `md_blocks_same_shape` is the live-preview patch key (text may change; kind, images, and code language may not); image dest keeps the path when a CommonMark title is present; image resolve jails in-tree `..` and worktree-root `/` |
 | `markdown_tests.rs` | Markdown parse/oracle tests (`#[cfg(test)]`); t9 jailed image paint hugs dest (`md_image_height_request` -1) |
-| `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers |
+| `media.rs` | GTK-free `preview_kind`, jail, caps, SVG external-href deny, SVG/PDF size helpers, and the repository-icon square fit (`svg_icon_fit`, 64 KiB, edge at most 64) |
 | `media_tests.rs` | Media kind/jail/caps/SVG policy and T8–T10 / T13–T15 oracles (`#[cfg(test)]`) |
 | `view.rs` | GTK-free Fit/Fill/Zoom scales, pinch, image dest/pan, stacked PDF page offsets |
 | `view_tests.rs` | Layout/page unit tests (`#[cfg(test)]`) |
 | `canvas.rs` | Single-image snapshot widget (allocation dest, not size_request) |
 | `media_view.rs` | GTK media page chrome (Fit/Fill/Zoom, pinch, stacked PDF scroll) |
-| `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`) |
+| `paint.rs` | Raster/Svg/Pdf texture from capped bytes (`image` / `resvg` / `hayro` → `MemoryTexture`; not `Picture::for_filename`). `rgba_from_svg_icon` reuses that SVG parse for a fixed square icon |
 | `paint_tests.rs` | Paint helper oracles and PDF hayro fixture (`#[cfg(test)]`) |
 | `pdf.rs` | Hayro PDF page count and one-page raster (no JS; fail closed) |
 

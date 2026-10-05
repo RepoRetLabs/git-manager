@@ -51,40 +51,81 @@ fn raster_texture(bytes: &[u8]) -> Option<gdk::Texture> {
     }
     // image::RgbaImage is unpremultiplied R,G,B,A. GDK MemoryFormat::R8g8b8a8
     // matches that layout; do not swizzle to cairo B8g8r8a8Premultiplied.
-    rgba8_texture(width, height, rgba.into_raw())
+    rgba8_texture(width, height, &rgba.into_raw())
 }
 
 fn svg_texture(bytes: &[u8]) -> Option<gdk::Texture> {
+    let tree = svg_tree(bytes)?;
+    let size = tree.size();
+    let src_w = size.width();
+    let src_h = size.height();
+    let out = media::svg_output_size(src_w as u32, src_h as u32)?;
+    let sx = out.0 as f32 / src_w;
+    let sy = out.1 as f32 / src_h;
+    let rgba = render_svg_tree(
+        &tree,
+        out.0,
+        out.1,
+        resvg::tiny_skia::Transform::from_scale(sx, sy),
+    )?;
+    let width = out.0;
+    let height = out.1;
+    if !media::decode_pixels_allowed(width, height)
+        || !media::svg_raster_edge_allowed(width.max(height))
+    {
+        return None;
+    }
+    rgba8_texture(width, height, &rgba)
+}
+
+/// Parse an SVG. External hrefs are omitted. Local-file search stays unset.
+fn svg_tree(bytes: &[u8]) -> Option<resvg::usvg::Tree> {
     let markup = std::str::from_utf8(bytes).ok()?;
     if media::svg_external_denied(markup) {
         return None;
     }
     // Default Options leave the local-file search directory unset. Do not set it.
     let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_data(bytes, &opt).ok()?;
-    let size = tree.size();
-    let src_w = size.width();
-    let src_h = size.height();
-    let out = media::svg_output_size(src_w as u32, src_h as u32)?;
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(out.0, out.1)?;
-    let sx = out.0 as f32 / src_w;
-    let sy = out.1 as f32 / src_h;
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(sx, sy),
-        &mut pixmap.as_mut(),
-    );
-    let width = pixmap.width();
-    let height = pixmap.height();
-    if !media::decode_pixels_allowed(width, height)
-        || !media::svg_raster_edge_allowed(width.max(height))
-    {
-        return None;
-    }
-    rgba8_texture(width, height, pixmap.take_demultiplied())
+    resvg::usvg::Tree::from_data(bytes, &opt).ok()
 }
 
-fn rgba8_texture(width: u32, height: u32, rgba: Vec<u8>) -> Option<gdk::Texture> {
+fn render_svg_tree(
+    tree: &resvg::usvg::Tree,
+    width: u32,
+    height: u32,
+    transform: resvg::tiny_skia::Transform,
+) -> Option<Vec<u8>> {
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
+    resvg::render(tree, transform, &mut pixmap.as_mut());
+    Some(pixmap.take_demultiplied())
+}
+
+/// Rasterize an icon SVG to a square of `edge` pixels. Oversize and external refs are `None`.
+#[must_use]
+pub fn rgba_from_svg_icon(bytes: &[u8], edge: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len > media::REPO_ICON_BYTES_MAX || !media::repo_icon_edge_allowed(edge) {
+        return None;
+    }
+    let tree = svg_tree(bytes)?;
+    let size = tree.size();
+    let (fit_w, fit_h, scale) = media::svg_icon_fit(size.width(), size.height(), edge)?;
+    let tx = (edge as f32 - fit_w as f32) * 0.5;
+    let ty = (edge as f32 - fit_h as f32) * 0.5;
+    let rgba = render_svg_tree(
+        &tree,
+        edge,
+        edge,
+        resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(tx, ty),
+    )?;
+    Some((edge, edge, rgba))
+}
+
+pub(crate) fn texture_from_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<gdk::Texture> {
+    rgba8_texture(width, height, rgba)
+}
+
+fn rgba8_texture(width: u32, height: u32, rgba: &[u8]) -> Option<gdk::Texture> {
     let w = i32::try_from(width).ok()?;
     let h = i32::try_from(height).ok()?;
     let stride = usize::try_from(width).ok()?.checked_mul(4)?;
@@ -97,7 +138,7 @@ fn rgba8_texture(width: u32, height: u32, rgba: Vec<u8>) -> Option<gdk::Texture>
             w,
             h,
             gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from(rgba.as_slice()),
+            &glib::Bytes::from(rgba),
             stride,
         )
         .upcast(),

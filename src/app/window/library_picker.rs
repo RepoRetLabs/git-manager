@@ -12,9 +12,8 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::clone;
-use gtk::prelude::{
-    AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, ObjectExt, WidgetExt,
-};
+use gtk::glib::prelude::ObjectExt as GlibDataExt;
+use gtk::prelude::{AdjustmentExt, ButtonExt, Cast, EditableExt, EventControllerExt, WidgetExt};
 
 use super::*;
 use crate::git::{self};
@@ -90,6 +89,40 @@ fn paint_session_halo(icon: &gtk::Image, done: bool) {
     }
 }
 
+const REPO_ICON_WORKDIR: &str = "gm-repo-icon-workdir";
+
+fn bind_library_repo_icon(icon: &gtk::Image, workdir: &Path) {
+    unsafe {
+        icon.set_data(REPO_ICON_WORKDIR, workdir.to_path_buf());
+    }
+}
+
+fn bound_repo_icon_workdir(icon: &gtk::Image) -> Option<PathBuf> {
+    let ptr = unsafe { icon.data::<PathBuf>(REPO_ICON_WORKDIR) }?;
+    Some(unsafe { ptr.as_ref() }.clone())
+}
+
+/// Paint `{workdir}/.git-mgr/data/icon.svg` when it decodes. `false` keeps the themed icon.
+fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
+    let Some(pixels) = crate::worktree::data::load_repo_icon_pixels(workdir, edge) else {
+        return false;
+    };
+    let Some(texture) =
+        crate::preview::paint::texture_from_rgba(pixels.width, pixels.height, &pixels.rgba)
+    else {
+        return false;
+    };
+    icon.set_paintable(Some(&texture));
+    true
+}
+
+fn paint_bound_repo_icon(icon: &gtk::Image) -> bool {
+    let Some(workdir) = bound_repo_icon_workdir(icon) else {
+        return false;
+    };
+    paint_repo_icon(icon, &workdir, crate::worktree::data::REPO_ICON_LIBRARY_PX)
+}
+
 pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool, done: bool) {
     if session {
         icon.add_css_class("library-session-active");
@@ -104,7 +137,9 @@ pub(crate) fn paint_library_session(icon: &gtk::Image, session: bool, busy: bool
         icon.set_tooltip_text(Some("Command running"));
         icon.update_property(&[gtk::accessible::Property::Label("Command running")]);
     } else {
-        icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        if !paint_bound_repo_icon(icon) {
+            icon.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        }
         icon.remove_css_class("library-session-busy");
         if done {
             icon.add_css_class("library-session-done");
@@ -2129,7 +2164,13 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
         return;
     };
     *reload.github_catalog_selected.borrow_mut() = None;
-    pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+    if !paint_repo_icon(
+        &pane.logo,
+        &path,
+        crate::worktree::data::REPO_ICON_CATALOG_PX,
+    ) {
+        pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+    }
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
@@ -2194,7 +2235,18 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.on_github.set_sensitive(false);
         return;
     };
-    pane.logo.set_icon_name(Some("github-symbolic"));
+    let key = slug.to_ascii_lowercase();
+    let local = reload.github_catalog_locals.borrow().get(&key).cloned();
+    let custom = local.as_ref().is_some_and(|path| {
+        paint_repo_icon(
+            &pane.logo,
+            path,
+            crate::worktree::data::REPO_ICON_CATALOG_PX,
+        )
+    });
+    if !custom {
+        pane.logo.set_icon_name(Some("github-symbolic"));
+    }
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
     let same_confirm = reload
@@ -2207,8 +2259,6 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         pane.open.add_css_class("suggested-action");
     }
     *reload.github_catalog_selected.borrow_mut() = Some(slug.to_string());
-    let key = slug.to_ascii_lowercase();
-    let local = reload.github_catalog_locals.borrow().get(&key).cloned();
     let cloned = local.is_some();
     let private = reload
         .github_repos
@@ -3474,6 +3524,7 @@ pub(crate) fn library_worktree_row(
         .activatable(true)
         .build();
     let repo_icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
+    bind_library_repo_icon(&repo_icon, path);
     let halo = library_session_halo(&repo_icon);
     let has_session = collect_tools_session_repos(reload)
         .iter()

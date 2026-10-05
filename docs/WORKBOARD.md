@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.294.0"
+version: "1.295.2"
 status: current
 audience:
   - ai-agents
@@ -14,13 +14,13 @@ related:
   - ../CHANGELOG.md
   - ../kit/RULES.md
   - ../CLI-GUIDE.md
-last_updated: "2026-10-03"
+last_updated: "2026-10-04"
 ---
 
 # Workboard
 
-**Updated:** 2026-10-03  
-**Primary program:** none  
+**Updated:** 2026-10-04  
+**Primary program:** `repo-icons-v1`  
 **Rules:** [kit/rules/workboard.md](../kit/rules/workboard.md) · [PLAN-CONCEPT.md](./concept/PLAN-CONCEPT.md) (architecture) · [docs/plan/archive](./plan/archive/) (history)
 
 | Status | Meaning |
@@ -36,10 +36,25 @@ last_updated: "2026-10-03"
 
 ## Active program
 
-None. Register a program here before starting multi-phase work.
+| Field | Value |
+|-------|--------|
+| **Program** | `repo-icons-v1` |
+| **Goal** | Cloned-repo icons from `{workdir}/.git-mgr/data/icon.svg`; Change icon opens help (B); optional Choose SVG later; defer uncloned until Phase 4 |
+| **Optional annex** | [docs/plan/repo-icons-v1/](./plan/repo-icons-v1/) |
+| **L4 / continuity on ship** | [CLI-GUIDE.md](../CLI-GUIDE.md) · [CHANGELOG.md](../CHANGELOG.md) · [SECURITY.md](../SECURITY.md) if needed · [git-mgr-dir.md](./project_build/git-mgr-dir.md) |
+| **Gates** | Docs: author checklist. Product phases: `cargo fmt --check`; kit clippy; `cargo test --all-targets`; `cargo audit --no-fetch` |
+
+| ID | Work | Status | Commit | Notes |
+|----|------|--------|--------|-------|
+| S0 | Annex, board, continuity `icon.svg`, draft help in annex | done | — | No product Rust; no `data/help/` |
+| S1 | Load + paint library prefix and catalog logo (cloned only) | done | — | resvg path; conflict marks unchanged |
+| S2 | **Change icon** opens help markdown preview-only | active | — | B first |
+| S3 | Optional **Choose SVG…** writes only into `.git-mgr/data/` | open | — | After B |
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-04 **repo-icons-v1 S1** paints a valid `.git-mgr/data/icon.svg` on the Ctrl+O row and the GitHub Center logo. S2 is next.
+- 2026-10-04 Registered **repo-icons-v1**. S0 kit-aligned (help draft in annex; embed at S2).
 - 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
 - 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.
 - 2026-09-22 **files-autosave-v1 S3** quiet-period auto-save; header Discard and the leave dialog are gone. `fa1dc16`.
@@ -53,7 +68,6 @@ None. Register a program here before starting multi-phase work.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
 - 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
-- 2026-09-20 **warn-hygiene-v1 complete.** P5 archive. P0 `74c548e`, P1 `a9cba77`, P2 `ea7a184`, P3 `ff2a228`, P4 `ecf6e85`. P5 SHA —.
 
 ---
 

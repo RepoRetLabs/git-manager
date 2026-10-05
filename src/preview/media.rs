@@ -15,6 +15,13 @@ pub const PDF_BYTES_MAX: u64 = 30 * 1024 * 1024;
 pub const DECODE_PIXEL_MAX: u32 = 8192;
 /// SVG raster long-edge cap.
 pub const SVG_RASTER_LONG_EDGE_MAX: u32 = 4096;
+/// Repository icon file cap. Same 64 KiB order as about.json, not [`IMAGE_BYTES_MAX`].
+pub const REPO_ICON_BYTES_MAX: u64 = 64 * 1024;
+/// Repository icon raster is a square at most this many pixels.
+pub const REPO_ICON_EDGE_MAX: u32 = 64;
+
+const _: () = assert!(REPO_ICON_BYTES_MAX < IMAGE_BYTES_MAX);
+const _: () = assert!(REPO_ICON_BYTES_MAX == 64 * 1024);
 /// PDF pages decoded for preview.
 pub const PDF_PREVIEW_PAGES: u32 = 1;
 
@@ -192,6 +199,39 @@ pub fn svg_output_size(width: u32, height: u32) -> Option<(u32, u32)> {
         return None;
     }
     Some((out_w, out_h))
+}
+
+/// Repository icon edge. Not the preview long-edge cap.
+#[must_use]
+pub fn repo_icon_edge_allowed(edge: u32) -> bool {
+    edge > 0 && edge <= REPO_ICON_EDGE_MAX
+}
+
+/// Fit an SVG inside a square `edge`, preserving aspect. Scale is uniform.
+#[must_use]
+pub fn svg_icon_fit(src_w: f32, src_h: f32, edge: u32) -> Option<(u32, u32, f32)> {
+    if !repo_icon_edge_allowed(edge) || !(src_w > 0.0 && src_h > 0.0) {
+        return None;
+    }
+    if !src_w.is_finite() || !src_h.is_finite() {
+        return None;
+    }
+    let edge_f = edge as f32;
+    let scale = (edge_f / src_w).min(edge_f / src_h);
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let out_w = (src_w * scale).round().max(1.0);
+    let out_h = (src_h * scale).round().max(1.0);
+    if !out_w.is_finite() || !out_h.is_finite() {
+        return None;
+    }
+    let out_w = out_w as u32;
+    let out_h = out_h as u32;
+    if out_w == 0 || out_h == 0 || out_w > edge || out_h > edge {
+        return None;
+    }
+    Some((out_w, out_h, scale))
 }
 
 /// PDF page size in points → preview pixels at 96 dpi, capped.

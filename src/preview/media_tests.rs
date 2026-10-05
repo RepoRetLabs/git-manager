@@ -165,6 +165,19 @@ fn t5_svg_policy_denies_external_href() {
 }
 
 #[test]
+fn repo_icon_fit_is_a_capped_square() {
+    use super::{repo_icon_edge_allowed, svg_icon_fit, REPO_ICON_EDGE_MAX};
+    assert!(repo_icon_edge_allowed(16));
+    assert!(repo_icon_edge_allowed(REPO_ICON_EDGE_MAX));
+    assert!(!repo_icon_edge_allowed(0));
+    assert!(!repo_icon_edge_allowed(REPO_ICON_EDGE_MAX + 1));
+    assert_eq!(svg_icon_fit(8.0, 8.0, 16), Some((16, 16, 2.0)));
+    assert_eq!(svg_icon_fit(32.0, 8.0, 16), Some((16, 4, 0.5)));
+    assert!(svg_icon_fit(0.0, 8.0, 16).is_none());
+    assert!(svg_icon_fit(8.0, 8.0, 128).is_none());
+}
+
+#[test]
 fn t15_svg_pdf_caps_and_traversal_deny() {
     assert_eq!(svg_output_size(8192, 4096), Some((4096, 2048)));
     assert_eq!(svg_output_size(100, 50), Some((100, 50)));
