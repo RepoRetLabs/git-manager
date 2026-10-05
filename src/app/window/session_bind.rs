@@ -1000,6 +1000,15 @@ pub(crate) fn wire_window(
         ));
         window.add_action(&github_sign_out);
     }
+    {
+        let change_repo_icon = gio::SimpleAction::new("change-repo-icon", None);
+        change_repo_icon.connect_activate(clone!(
+            #[strong]
+            reload,
+            move |_, _| present_repository_icon_help(&reload)
+        ));
+        window.add_action(&change_repo_icon);
+    }
     window.add_action(&reload.fetch);
     window.add_action(&reload.push);
     window.add_action(&reload.close_repository);

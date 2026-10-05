@@ -232,6 +232,8 @@ pub(crate) struct EditorPane {
     md_view_syncing: Rc<Cell<bool>>,
     md_workdir: Rc<RefCell<Option<PathBuf>>>,
     md_painted: Rc<RefCell<Option<String>>>,
+    /// Preview shows embedded help, not the editor buffer and not a worktree path.
+    embedded_help: Rc<Cell<bool>>,
     md_nav: MdPreviewNav,
     scroll_sync: Rc<Cell<bool>>,
     scroll_lock: Rc<Cell<bool>>,
@@ -1128,6 +1130,7 @@ impl EditorPane {
             md_view_syncing: Rc::new(Cell::new(false)),
             md_workdir,
             md_painted,
+            embedded_help: Rc::new(Cell::new(false)),
             md_nav,
             scroll_sync: Rc::new(Cell::new(settings::scroll_sync(settings))),
             scroll_lock: Rc::new(Cell::new(false)),
@@ -2088,6 +2091,9 @@ impl EditorPane {
 
     /// Header buttons and Ctrl+Alt+1/2/3. Every markdown file opens in this mode.
     pub(crate) fn choose_md_view(&self, mode: MdViewMode) {
+        if self.embedded_help.get() {
+            return;
+        }
         self.remember_md_view(mode);
         self.set_md_view(mode);
     }
@@ -3707,6 +3713,7 @@ impl EditorPane {
     }
 
     pub(crate) fn show_none(&self, title: &str, description: &str) {
+        self.release_embedded_help();
         self.hide_find();
         self.clear_buffer();
         self.set_path_header("", None);
@@ -3738,6 +3745,7 @@ impl EditorPane {
         abs_tooltip: Option<&str>,
         message: &str,
     ) {
+        self.release_embedded_help();
         self.hide_find();
         self.clear_buffer();
         self.set_path_header(display_path, abs_tooltip);
@@ -3765,6 +3773,7 @@ impl EditorPane {
         kind: PreviewKind,
         bytes: &[u8],
     ) -> bool {
+        self.release_embedded_help();
         if !self.media.show(kind, bytes) {
             return false;
         }
@@ -3796,6 +3805,7 @@ impl EditorPane {
         language_path: &Path,
         workdir: Option<&Path>,
     ) {
+        self.release_embedded_help();
         let language =
             sourceview5::LanguageManager::default().guess_language(Some(language_path), None);
         if !self.reuse_file_buffer(rel) {
@@ -3890,6 +3900,36 @@ impl EditorPane {
         self.sync_file_nav();
     }
 
+    /// Paint embedded help in the preview pane. The editor stays hidden and the text is not a file.
+    pub(crate) fn show_repository_icon_help(&self, markdown: &str) {
+        self.cancel_autosave();
+        self.hide_find();
+        self.current_rel.borrow_mut().take();
+        self.clear_buffer();
+        self.set_editable_view(false);
+        self.embedded_help.set(true);
+        self.media.clear();
+        self.media_stamp.set(None);
+        self.md_workdir.replace(None);
+        self.pending_scroll.set(None);
+        self.set_md_mode_chrome(true);
+        self.pages.set_visible_child_name("work");
+        self.set_md_view(MdViewMode::Preview);
+        self.md_nav.fill_scroll.set(PreviewFillScroll::Top);
+        fill_markdown_preview(&self.md_box, markdown, &self.md_nav);
+        self.md_painted.replace(Some(markdown.to_string()));
+        self.md_index
+            .set_headings(md_index::entries_from_markdown(markdown));
+        self.sync_index_visible();
+        self.set_path_header("Repository icon", Some("How to set .git-mgr/data/icon.svg"));
+        self.refresh_edited_menu();
+        self.sync_file_versions(false, false);
+        self.sync_file_nav();
+        self.sync_undo_redo();
+        self.hold_embedded_preview();
+        editor_scroll_to_top(&self.md_nav.md_scroll);
+    }
+
     fn schedule_markdown_preview_rebuild(&self) {
         if !self.preview_visible() {
             return;
@@ -3908,6 +3948,9 @@ impl EditorPane {
     }
 
     fn rebuild_markdown_preview(&self) {
+        if self.embedded_help.get() {
+            return;
+        }
         let text = self.buffer_text();
         if self.md_painted.borrow().as_deref() == Some(text.as_str()) {
             return;
@@ -3994,6 +4037,7 @@ impl EditorPane {
             self.sync_md_view_buttons();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
+            self.hold_embedded_preview();
             return;
         }
         if self.tools_overlay.get() && self.covering_split.get() {
@@ -4005,6 +4049,7 @@ impl EditorPane {
             self.sync_tools_column();
             self.sync_tools_header_chrome();
             self.sync_path_cap();
+            self.hold_embedded_preview();
             return;
         }
         if mode == MdViewMode::Editor {
@@ -4027,7 +4072,7 @@ impl EditorPane {
         self.md_nav
             .md_scroll
             .set_can_target(mode != MdViewMode::Editor);
-        if preview {
+        if preview && !self.embedded_help.get() {
             let text = self.buffer_text();
             if self.md_painted.borrow().as_deref() != Some(text.as_str()) {
                 fill_markdown_preview(&self.md_box, &text, &self.md_nav);
@@ -4052,6 +4097,27 @@ impl EditorPane {
         }
         self.sync_tools_header_chrome();
         self.sync_path_cap();
+        self.hold_embedded_preview();
+    }
+
+    fn hold_embedded_preview(&self) {
+        if !self.embedded_help.get() {
+            return;
+        }
+        self.file_scroll.set_visible(false);
+        self.file_scroll.set_can_target(false);
+        self.md_nav.md_scroll.set_visible(true);
+        self.md_nav.md_scroll.set_can_target(true);
+        self.viewer_btn.set_sensitive(false);
+        self.split_btn.set_sensitive(false);
+        self.editor_btn.set_sensitive(false);
+    }
+
+    fn release_embedded_help(&self) {
+        self.embedded_help.set(false);
+        self.viewer_btn.set_sensitive(true);
+        self.split_btn.set_sensitive(true);
+        self.editor_btn.set_sensitive(true);
     }
 
     fn sync_md_split_pane_rule(&self) {

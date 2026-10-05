@@ -1,7 +1,7 @@
 ---
 title: "repo-icons-v1 — program annex"
 description: Owns the open repo-icons-v1 annex (per-repo `.git-mgr/data/icon.svg` for Ctrl+O and catalog logos). Linked from docs/WORKBOARD.md.
-version: "1.0.2"
+version: "1.0.3"
 status: active
 audience:
   - ai-agents
@@ -28,7 +28,7 @@ last_updated: "2026-10-04"
 |-------|--------|
 | **Program id** | `repo-icons-v1` |
 | **Status** | `active` |
-| **Next phase** | S2 — **Change icon** opens embedded how-to in preview |
+| **Next phase** | S3 — optional **Choose SVG…** writes only `.git-mgr/data/icon.svg` |
 | **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) (cite icon.svg under Untrusted content if needed) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
 
 ## Contents of this annex
@@ -37,7 +37,7 @@ last_updated: "2026-10-04"
 |------|----------|
 | [README.md](./README.md) | Annex status, next phase, link back to the workboard |
 | [OOO.md](./OOO.md) | Goals, constraints, master order of operations |
-| [change-icon-help.md](./change-icon-help.md) | Draft how-to + AI prompt for **Change icon** (not shipped; S2 embeds it) |
+| [change-icon-help.md](./change-icon-help.md) | Pointer. Shipped how-to is [repository_icon.md](../../../src/app/help/repository_icon.md) |
 
 ## Rules
 

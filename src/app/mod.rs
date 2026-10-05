@@ -2,6 +2,7 @@
 
 pub(crate) mod about;
 pub(crate) mod chrome;
+pub(crate) mod help;
 pub(crate) mod identity;
 pub(crate) mod preferences;
 pub(crate) mod settings;

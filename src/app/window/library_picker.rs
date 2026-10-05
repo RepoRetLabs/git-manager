@@ -1208,6 +1208,16 @@ fn build_github_catalog_preview(
     logo.add_css_class("change-github-account-logo");
     logo.set_halign(gtk::Align::Center);
     logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
+    let change_icon = gtk::Button::builder()
+        .label("Change icon")
+        .action_name("win.change-repo-icon")
+        .halign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "link"])
+        .tooltip_text("How to set this repository icon")
+        .visible(false)
+        .build();
+    change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
     let title = gtk::Label::builder()
         .label("Select a repository")
         .halign(gtk::Align::Center)
@@ -1415,6 +1425,7 @@ fn build_github_catalog_preview(
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     page.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
     page.append(&logo);
+    page.append(&change_icon);
     page.append(&title);
     page.append(&subtitle);
     page.append(&create_fields);
@@ -1445,6 +1456,7 @@ fn build_github_catalog_preview(
     let pane = GithubCatalogPane {
         title,
         logo,
+        change_icon,
         subtitle,
         about,
         about_edit,
@@ -2171,6 +2183,7 @@ pub(crate) fn paint_github_catalog_local(reload: &HistoryReload) {
     ) {
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
     }
+    pane.change_icon.set_visible(true);
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     pane.title.set_text(&recents::basename_label(&path));
@@ -2216,6 +2229,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
         reload.github_catalog_confirm_slug.borrow_mut().take();
         pane.open.add_css_class("suggested-action");
         pane.logo.set_icon_name(Some(APP_ICON_SYMBOLIC));
+        pane.change_icon.set_visible(false);
         pane.logo
             .update_property(&[gtk::accessible::Property::Label("Git Manager")]);
         *reload.github_catalog_selected.borrow_mut() = None;
@@ -2247,6 +2261,7 @@ pub(crate) fn paint_github_catalog_preview(reload: &HistoryReload, slug: Option<
     if !custom {
         pane.logo.set_icon_name(Some("github-symbolic"));
     }
+    pane.change_icon.set_visible(local.is_some());
     pane.logo
         .update_property(&[gtk::accessible::Property::Label("GitHub")]);
     let same_confirm = reload
@@ -3468,6 +3483,27 @@ fn catalog_dismiss_key(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType) -> bool
     let alt = mods.contains(gtk::gdk::ModifierType::ALT_MASK);
     let super_key = mods.contains(gtk::gdk::ModifierType::SUPER_MASK);
     ctrl && shift && !alt && !super_key && matches!(key, gtk::gdk::Key::o | gtk::gdk::Key::O)
+}
+
+/// **Change icon**. Closes GitHub Center and paints the embedded how-to in the Files preview.
+pub(crate) fn present_repository_icon_help(reload: &HistoryReload) {
+    if reload.opened_repo.borrow().is_none() {
+        return;
+    }
+    if reload.editor.is_dirty() && !save_editor_file(reload) {
+        return;
+    }
+    close_github_catalog(reload);
+    close_file_versions(reload);
+    show_repo_tab_apply(reload, crate::workdir::RepoTab::Repository, false);
+    clear_files_typeahead(reload);
+    reload.changes.tree_current.replace(None);
+    reload.changes.tree_picks.replace(Vec::new());
+    highlight_tree_place(reload);
+    reload.content_host.set_visible_child_name("editor");
+    reload
+        .editor
+        .show_repository_icon_help(crate::app::help::repository_icon_help_body());
 }
 
 fn close_github_catalog(reload: &HistoryReload) {

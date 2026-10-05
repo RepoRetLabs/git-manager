@@ -415,6 +415,8 @@ pub(crate) struct GithubCatalogPane {
     pub(crate) title: gtk::Label,
     /// GitHub mark for a listed repository. Git Manager icon for a local one.
     pub(crate) logo: gtk::Image,
+    /// Opens the embedded icon how-to. Shown for a cloned worktree only.
+    pub(crate) change_icon: gtk::Button,
     pub(crate) subtitle: gtk::Label,
     pub(crate) about: gtk::TextView,
     pub(crate) about_edit: gtk::Button,

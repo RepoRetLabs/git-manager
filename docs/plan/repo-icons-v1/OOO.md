@@ -1,7 +1,7 @@
 ---
 title: "repo-icons-v1 — order of operations"
 description: Owns goals, constraints, phased order of operations, verification, and risks for per-repo icons from `.git-mgr/data/icon.svg`.
-version: "1.0.3"
+version: "1.0.4"
 status: active
 audience:
   - ai-agents
@@ -138,12 +138,12 @@ Done  Archive annex
 |-------|--------|----------------|----------------|
 | **S0** | Docs scaffolding | Continuity + board before code | Board links annex; `icon.svg` on git-mgr-dir map; draft help in annex |
 | **S1** | Load + paint | Visible value without UI chrome | Done. Valid icon paints library + catalog; conflict marks unchanged |
-| **S2** | Change icon (B) | Needs paint path first | Preview-only how-to from embedded source |
+| **S2** | Change icon (B) | Needs paint path first | Done. Preview-only how-to from embedded source |
 | **S3** | Choose SVG (A) | Optional after B | Installs only into `.git-mgr/data/icon.svg` |
 
 ### Active phase brief
 
-S1 is done. Fill **only** the phase that is `active` on the board.
+S2 is done. Fill **only** the phase that is `active` on the board.
 
 ### S1
 
@@ -151,14 +151,18 @@ Shipped. Valid `icon.svg` paints the library prefix and the catalog logo. Confli
 
 ### S2
 
+Shipped. **Change icon** opens [repository_icon.md](../../../src/app/help/repository_icon.md) in the Files preview. It does not write a file.
+
+### S3
+
 | Field | Value |
 |-------|--------|
-| **Current state** | Load and paint ship. No **Change icon** control. Draft how-to stays in [change-icon-help.md](./change-icon-help.md) |
-| **Issue** | There is no in-app way to open the icon how-to |
-| **Fix** | **Change icon** opens embedded how-to (`include_str!` from `src/app/help/repository_icon.md`) preview-only |
-| **Allow** | **Change icon** chrome; `src/app/help/repository_icon.md`; `src/app/help/README.md`; `src/app/README.md`; L4 |
-| **Deny** | Writing the help into the worktree; picker install (S3); conflict mark rewires |
-| **Exit** | Preview-only how-to from embedded source |
+| **Current state** | Help is embedded and preview-only. No file chooser |
+| **Issue** | Installing `icon.svg` is still a manual write |
+| **Fix** | Optional **Choose SVG…** file chooser; write only to `.git-mgr/data/icon.svg` |
+| **Allow** | Jailed SVG chooser into that path; L4 |
+| **Deny** | Writes outside `.git-mgr/data/`; non-SVG; conflict mark rewires |
+| **Exit** | Installs only into `.git-mgr/data/icon.svg` |
 
 ### Later phases (outline only)
 
@@ -208,6 +212,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.4 | S2 shipped: **Change icon** opens the embedded how-to in the Files preview. S3 is next (2026-10-04) |
 | 1.0.3 | S1 shipped: load and paint cloned-repo `icon.svg`. S2 is next (2026-10-04) |
 | 1.0.2 | Contents list; S2 Allow names `src/app/README.md` (2026-10-04) |
 | 1.0.1 | Kit alignment: TEMPLATE 1–6; help draft in annex; embed pin for S2; drop `data/help/` (2026-10-04) |

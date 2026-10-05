@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.295.3"
+version: "1.295.4"
 status: current
 audience:
   - ai-agents
@@ -48,12 +48,13 @@ last_updated: "2026-10-04"
 |----|------|--------|--------|-------|
 | S0 | Annex, board, continuity `icon.svg`, draft help in annex | done | `edde785` | No product Rust; no `data/help/` |
 | S1 | Load + paint library prefix and catalog logo (cloned only) | done | `edde785` | resvg path; conflict marks unchanged |
-| S2 | **Change icon** opens help markdown preview-only | active | — | B first |
-| S3 | Optional **Choose SVG…** writes only into `.git-mgr/data/` | open | — | After B |
+| S2 | **Change icon** opens help markdown preview-only | done | — | Embedded `include_str!`; no file write |
+| S3 | Optional **Choose SVG…** writes only into `.git-mgr/data/` | active | — | After B |
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-04 **repo-icons-v1 S1** paints a valid `.git-mgr/data/icon.svg` on the Ctrl+O row and the GitHub Center logo. `edde785`. S2 is next.
+- 2026-10-04 **repo-icons-v1 S2** **Change icon** opens the embedded how-to in the Files preview. S3 is next.
+- 2026-10-04 **repo-icons-v1 S1** paints a valid `.git-mgr/data/icon.svg` on the Ctrl+O row and the GitHub Center logo. `edde785`.
 - 2026-10-04 Registered **repo-icons-v1**. S0 kit-aligned (help draft in annex; embed at S2).
 - 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
 - 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.
@@ -67,7 +68,6 @@ last_updated: "2026-10-04"
 - 2026-09-20 **files-preview-v1 complete.** Jailed media preview, Files paste/deselect, badge chrome, published Undo hide. S0 `8f74faa`, S1 `44698da`, S2 `7f04306`, S3 `ad5ef6d`, S4 `418d270`, S5 `7084d55`, S6 `6855bac`. Archive this ship.
 - 2026-09-20 **github-sync-v1 complete.** Combined Pull/Push on Ctrl+Shift+G. S0 `4b3dee0`, S1 `e42b178`, S2 `990ba1f`, S3 `a1f339e`. Archive this ship.
 - 2026-09-20 **library-github-pulse-v1 complete.** Ctrl+O GitHub-mark accent pulse. S0 `9a58cdf`, S1 `a28a95a`. Archive this ship.
-- 2026-09-20 **library-v5 complete.** Ctrl+O GitHub catalog button. S0 `23e3ce6`, S1 `7ea8d8f`, S2–S3 `5c29a30`. Archive this ship.
 
 ---
 

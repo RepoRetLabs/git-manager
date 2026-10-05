@@ -202,6 +202,15 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_logo.add_css_class("change-github-account-logo");
     account_logo.set_halign(gtk::Align::Center);
     account_logo.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
+    let change_icon = gtk::Button::builder()
+        .label("Change icon")
+        .action_name("win.change-repo-icon")
+        .halign(gtk::Align::Center)
+        .has_frame(false)
+        .css_classes(["flat", "link"])
+        .tooltip_text("How to set this repository icon")
+        .build();
+    change_icon.update_property(&[gtk::accessible::Property::Label("Change icon")]);
     let missing_repo = gtk::Label::builder()
         .label(github::github_account_create_hint())
         .halign(gtk::Align::Fill)
@@ -224,6 +233,7 @@ pub(crate) fn build_github_home_pane() -> GitHubHomePane {
     account_page.set_vexpand(true);
     account_page.add_css_class("github-account-page");
     account_page.append(&account_logo);
+    account_page.append(&change_icon);
     account_page.append(&missing_repo);
     account_page.append(&account_actions);
     let account_scroll = gtk::ScrolledWindow::builder()

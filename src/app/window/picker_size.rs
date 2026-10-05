@@ -1288,6 +1288,13 @@ fn library_worktree_row_uses_application_icon() {
         LIBRARY_PREFIX_ICON_PX,
         crate::worktree::data::REPO_ICON_LIBRARY_PX as i32
     );
+    assert!(WINDOW.contains("label(\"Change icon\")"));
+    assert!(WINDOW.contains("win.change-repo-icon"));
+    assert!(WINDOW.contains("fn present_repository_icon_help"));
+    assert!(WINDOW.contains("show_repository_icon_help"));
+    assert!(WINDOW.contains("pane.change_icon.set_visible(local.is_some())"));
+    assert!(WINDOW.contains("pane.change_icon.set_visible(false)"));
+    assert!(!WINDOW.contains("fn choose_svg"));
     const CSS: &str = include_str!("../../../data/theme-selector.css");
     assert!(CSS.contains("image.library-session-active"));
     assert!(CSS.contains("image.library-session-busy"));
