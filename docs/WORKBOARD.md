@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.298.1"
+version: "1.298.2"
 status: current
 audience:
   - ai-agents
@@ -40,6 +40,7 @@ No multi-phase program is active.
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. Not a multi-phase program.
 - 2026-10-05 **Icon info.** **Change icon** is the centered logo. **Icon info** writes `.git-mgr/data/README.md` and opens it in Markdown Preview. `bb683f7`. Not a multi-phase program.
 - 2026-10-05 **repo-icons-ux-v1 complete.** Logo click installs `icon.svg`. **⋯** holds **Change icon**, **Choose SVG…**, and **Reveal in Files**. Files lists `.git-mgr/data/**` only. `93fb5eb`. Archive.
 - 2026-10-04 **repo-icons-v1 complete.** Cloned-repo `icon.svg`, **Change icon** help, **Choose SVG…**. S0–S1 `edde785`, S2 `9145b89`, S3 `a0ed8a0`. Archive.

@@ -1743,6 +1743,14 @@ fn t7_ctrl_o_github_catalog_is_heading_button_not_expander() {
         "rows with commits to push must light up: {catalog_row_body}"
     );
     assert!(
+        catalog_row_body.contains("paint_bound_list_icon"),
+        "a cloned catalog row paints icon.svg on the prefix"
+    );
+    assert!(catalog_row_body.contains("local_path.as_ref()"));
+    assert!(PICKER.contains("fn refresh_catalog_list_icons"));
+    assert!(PICKER.contains("catalog_local_mark"));
+    assert!(PICKER.contains("paint_bound_list_icon(&mark, &path, APP_ICON_SYMBOLIC)"));
+    assert!(
         !catalog_row_body.contains("GITHUB_CATALOG_PULL_PUSH"),
         "Pull / Push stays on the details pane: {catalog_row_body}"
     );

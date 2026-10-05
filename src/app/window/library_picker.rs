@@ -104,6 +104,14 @@ fn bound_repo_icon_workdir(icon: &gtk::Image) -> Option<PathBuf> {
     Some(unsafe { ptr.as_ref() }.clone())
 }
 
+/// List-size `icon.svg` for a cloned worktree. `fallback` stays when the file is missing or invalid.
+fn paint_bound_list_icon(icon: &gtk::Image, workdir: &Path, fallback: &str) {
+    bind_library_repo_icon(icon, workdir);
+    if !paint_repo_icon(icon, workdir, crate::worktree::data::REPO_ICON_LIBRARY_PX) {
+        icon.set_icon_name(Some(fallback));
+    }
+}
+
 /// Paint `{workdir}/.git-mgr/data/icon.svg` when it decodes. `false` keeps the themed icon.
 pub(crate) fn paint_repo_icon(icon: &gtk::Image, workdir: &Path, edge: u32) -> bool {
     let Some(pixels) = crate::worktree::data::load_repo_icon_pixels(workdir, edge) else {
@@ -1723,6 +1731,9 @@ fn sync_github_catalog_local_row(reload: &HistoryReload) -> bool {
     let row = ensure_github_catalog_local_row(reload, &pane.local_list);
     row.set_title(&recents::basename_label(&path));
     row.set_subtitle(github::GITHUB_CATALOG_LOCAL_SUBTITLE);
+    if let Some(mark) = catalog_local_mark(&row) {
+        paint_bound_list_icon(&mark, &path, APP_ICON_SYMBOLIC);
+    }
     true
 }
 
@@ -1736,8 +1747,7 @@ fn ensure_github_catalog_local_row(reload: &HistoryReload, list: &gtk::ListBox) 
         .activatable(false)
         .css_classes(["library-github-local"])
         .build();
-    let icon = gtk::Image::from_icon_name(APP_ICON_SYMBOLIC);
-    icon.set_valign(gtk::Align::Center);
+    let icon = library_prefix_icon(gtk::Image::from_icon_name(APP_ICON_SYMBOLIC));
     icon.add_css_class("library-github-local-mark");
     icon.update_property(&[gtk::accessible::Property::Label("Git Manager")]);
     row.add_prefix(&icon);
@@ -1891,9 +1901,11 @@ pub(crate) fn library_github_repo_row(
         .subtitle(github::github_catalog_row_subtitle(repo.private, cloned))
         .activatable(false)
         .build();
-    let icon = gtk::Image::from_icon_name("github-symbolic");
-    icon.set_valign(gtk::Align::Center);
+    let icon = library_prefix_icon(gtk::Image::from_icon_name("github-symbolic"));
     icon.add_css_class("library-github-catalog-mark");
+    if let Some(path) = local_path.as_ref() {
+        paint_bound_list_icon(&icon, path, "github-symbolic");
+    }
     row.add_prefix(&icon);
     let ahead = local_path
         .as_ref()
@@ -1977,22 +1989,30 @@ fn set_catalog_row_push_highlight(row: &adw::ActionRow, mark: &gtk::Image, highl
 }
 
 fn catalog_row_mark(row: &adw::ActionRow) -> Option<gtk::Image> {
-    fn walk(widget: &gtk::Widget) -> Option<gtk::Image> {
+    image_with_class(row, "library-github-catalog-mark")
+}
+
+fn catalog_local_mark(row: &adw::ActionRow) -> Option<gtk::Image> {
+    image_with_class(row, "library-github-local-mark")
+}
+
+fn image_with_class(row: &adw::ActionRow, class: &str) -> Option<gtk::Image> {
+    fn walk(widget: &gtk::Widget, class: &str) -> Option<gtk::Image> {
         if let Ok(image) = widget.clone().downcast::<gtk::Image>() {
-            if image.has_css_class("library-github-catalog-mark") {
+            if image.has_css_class(class) {
                 return Some(image);
             }
         }
         let mut child = widget.first_child();
         while let Some(node) = child {
-            if let Some(found) = walk(&node) {
+            if let Some(found) = walk(&node, class) {
                 return Some(found);
             }
             child = node.next_sibling();
         }
         None
     }
-    walk(row.upcast_ref())
+    walk(row.upcast_ref(), class)
 }
 
 pub(crate) fn refresh_catalog_pull_push_button(reload: &HistoryReload, path: &Path) {
@@ -3586,6 +3606,7 @@ fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
     if reload.github_catalog_dialog.borrow().is_none() {
         return;
     }
+    refresh_catalog_list_icons(reload, workdir);
     let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
         return;
     };
@@ -3620,6 +3641,38 @@ fn refresh_cloned_repo_icon(reload: &HistoryReload, workdir: &Path) {
             "github-symbolic"
         };
         pane.logo.set_icon_name(Some(fallback));
+    }
+}
+
+/// GitHub Center list prefixes and the **On this computer** mark for this worktree.
+fn refresh_catalog_list_icons(reload: &HistoryReload, workdir: &Path) {
+    if let Some(list) = reload.github_catalog_list.borrow().clone() {
+        let mut index = 0;
+        while let Some(row) = list.row_at_index(index) {
+            if let Some(action) = row.downcast_ref::<adw::ActionRow>() {
+                if let Some(mark) = catalog_row_mark(action) {
+                    if bound_repo_icon_workdir(&mark).as_deref() == Some(workdir) {
+                        paint_bound_list_icon(&mark, workdir, "github-symbolic");
+                    }
+                }
+            }
+            index += 1;
+        }
+    }
+    if reload.opened_repo.borrow().as_deref() != Some(workdir) {
+        return;
+    }
+    let Some(pane) = reload.github_catalog_pane.borrow().clone() else {
+        return;
+    };
+    let Some(row) = pane.local_list.row_at_index(0) else {
+        return;
+    };
+    let Ok(action) = row.downcast::<adw::ActionRow>() else {
+        return;
+    };
+    if let Some(mark) = catalog_local_mark(&action) {
+        paint_bound_list_icon(&mark, workdir, APP_ICON_SYMBOLIC);
     }
 }
 
