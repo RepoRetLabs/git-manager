@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.296.0"
+version: "1.296.1"
 status: current
 audience:
   - ai-agents
@@ -40,7 +40,7 @@ No multi-phase program is active.
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-04 **repo-icons-v1 complete.** Cloned-repo `icon.svg`, **Change icon** help, **Choose SVG…**. S0–S1 `edde785`, S2 `9145b89`, S3 in this ship. Archive.
+- 2026-10-04 **repo-icons-v1 complete.** Cloned-repo `icon.svg`, **Change icon** help, **Choose SVG…**. S0–S1 `edde785`, S2 `9145b89`, S3 `a0ed8a0`. Archive.
 - 2026-10-03 **GitHub session refresh.** An explicit GitHub action renews an expired user access token once and retries. Open, timers, tab enter, and FileMonitor do not. Not a multi-phase program.
 - 2026-09-22 **files-autosave-v1 complete.** Auto-save, per-file undo until commit, warning color for names not in HEAD. S0 `e6b501e`, S1 `0190d6a`, S2 `0763158`, S3 `fa1dc16`, S4 `a2c7997`. Archive this ship.
 
