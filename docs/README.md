@@ -1,7 +1,7 @@
 ---
 title: "docs/ — AI resource workspace"
 description: Index of the Git Manager AI docs workspace (concept including parked branch-sessions, resources, wrapper, workboard, research, plan archaeology). Not kit law and not L4 product contracts.
-version: "1.0.78"
+version: "1.0.79"
 status: current
 audience:
   - ai-agents
@@ -14,7 +14,7 @@ related:
   - ../SECURITY.md
   - ./concept/PLAN-CONCEPT.md
   - ./research/README.md
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # docs/ — AI resource workspace
@@ -32,7 +32,7 @@ This tree is working memory for AI and humans. It is **not** kit standards and *
 | GNOME wrapper | `docs/gnome-app-wrapper/` | yes | Retired pointer; not a second app |
 | Research | `docs/research/` | yes | [windows-port](./research/windows-port.md) · [commit-message-draft](./research/commit-message-draft.md) · [feature-enhancement-list](./research/git-manager-feature-enhancement-list.md) (not L4; not a program) |
 | Workboard | `docs/WORKBOARD.md` | yes | Live multi-phase execution |
-| Plan | `docs/plan/` | yes | Open: [archive-export-v1](./plan/archive-export-v1/). Archaeology: [plan/archive](./plan/archive/) |
+| Plan | `docs/plan/` | yes | No open annex. Archaeology: [plan/archive](./plan/archive/) |
 | Project build | `docs/project_build/` | yes | [src-map](./project_build/src-map.md) · [continuity](./project_build/continuity.md) · [`.git-mgr` layout](./project_build/git-mgr-dir.md) |
 
 ## How to update

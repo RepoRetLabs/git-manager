@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 prompts"
-description: Coder prompts for the archive-export-v1 annex. Copy a prompt into a builder; the trackers stay the live status.
-version: "1.0.1"
+description: Coder prompts for the archived archive-export-v1 annex. The trackers record what shipped.
+version: "1.0.2"
 status: current
 audience:
   - ai-agents
@@ -10,15 +10,15 @@ doc_type: plan
 related:
   - ../README.md
   - ../OOO.md
-  - ../../../WORKBOARD.md
+  - ../../../../WORKBOARD.md
 last_updated: "2026-10-05"
 ---
 
 # archive-export-v1 prompts
 
-Self-contained coder prompts for this annex. Live status stays on [docs/WORKBOARD.md](../../../WORKBOARD.md).
+Self-contained coder prompts for this annex. The program is complete. The board is [docs/WORKBOARD.md](../../../../WORKBOARD.md).
 
-**Related:** [annex](../README.md) · [OOO](../OOO.md) · [WORKBOARD](../../../WORKBOARD.md)
+**Related:** [annex](../README.md) · [OOO](../OOO.md) · [WORKBOARD](../../../../WORKBOARD.md)
 
 ## Files
 
@@ -29,11 +29,12 @@ Self-contained coder prompts for this annex. Live status stays on [docs/WORKBOAR
 
 ## When to add a sibling
 
-When adding, moving, or splitting a path here, follow [files.md](../../../../kit/rules/files.md).
+When adding, moving, or splitting a path here, follow [files.md](../../../../../kit/rules/files.md).
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.2 | Program complete; prompts are archaeology (2026-10-06) |
 | 1.0.1 | Add B7 coder prompt (2026-10-05) |
 | 1.0.0 | Index the Export coder prompt (2026-10-05) |

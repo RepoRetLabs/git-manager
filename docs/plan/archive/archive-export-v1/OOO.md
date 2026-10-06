@@ -1,8 +1,8 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.13"
-status: active
+version: "1.0.14"
+status: done
 audience:
   - ai-agents
   - developers
@@ -11,21 +11,21 @@ related:
   - ./README.md
   - ./prompts/A-export.md
   - ./prompts/B7.md
-  - ../../WORKBOARD.md
-  - ../../research/git-manager-feature-enhancement-list.md
-  - ../../../SECURITY.md
-  - ../../../kit/rules/workboard.md
-  - ../../project_build/git-mgr-dir.md
-  - ../../concept/PLAN-CONCEPT.md
+  - ../../../WORKBOARD.md
+  - ../../../research/git-manager-feature-enhancement-list.md
+  - ../../../../SECURITY.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../project_build/git-mgr-dir.md
+  - ../../../concept/PLAN-CONCEPT.md
 last_updated: "2026-10-06"
 ---
 
 # archive-export-v1 — order of operations
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md)  
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md)  
 **Annex index:** [README.md](./README.md)  
-**Backlog:** [Phase 6](../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)  
-**Trust:** [SECURITY.md](../../../SECURITY.md) — no tokens in packages; zip paths jailed; no silent network.
+**Backlog:** [Phase 6](../../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)  
+**Trust:** [SECURITY.md](../../../../SECURITY.md) — no tokens in packages; zip paths jailed; no silent network.
 
 Locked operator decisions (Shaine, 2026-10-05).
 
@@ -191,7 +191,7 @@ Phase 7 viewers; `.7z`/`.rar`; LFS; submodules (refuse/warn later). Risks: path 
 
 | Surface | Paths |
 |---------|--------|
-| Docs / board | `docs/WORKBOARD.md`, `docs/plan/archive-export-v1/`, `docs/plan/README.md`, `docs/README.md`, research Phase 6 |
+| Docs / board | `docs/WORKBOARD.md`, `docs/plan/archive/archive-export-v1/`, `docs/plan/README.md`, `docs/README.md`, research Phase 6 |
 | Continuity | `docs/project_build/git-mgr-dir.md` (archives/ + cache notes on ship) |
 | Pack engine | `src/pack/` (new), Cargo.toml / workspace deps |
 | Worktree / git | `workdir::list_children`, `mgr::allow_files_rel`, `git::status::load_status`, `worktree/data.rs` |
@@ -299,14 +299,15 @@ B13 Docs / L4 / Phase 6 close-out → archive annex
 | **B4** | Docs (interim) | **done** | After B3 | Interim L4; program **not** closed |
 | **B5** | Warnings hygiene | **done** | Release unused | Locked behavior unchanged |
 | **B6** | Archive UI polish | **done** `6ec06fa` | After B5 | Split, menu, ⋯, save→unload→trash |
-| **B6.1** | Polish fix pass | **prompt delivered** | After B6 | Editor lock, icons, xmlns, Adwaita credit |
+| **B6.1** | Polish fix pass | **done** `b0c57a2` | After B6 | Editor lock, icons, xmlns, Adwaita credit |
+| **B6.2** | Release icon paths | **done** `19e6c93` | After B6.1 | Release-safe icon paths; macOS bundle; license text |
 | **B7** | Manifest + freshness | **done** | After B6.1 | `archive.json`, badges, state labels |
 | **B8** | Dirty warning / Close gate | **done** | After B7 | Replace dirty warning; committed-tree Close |
 | **B9** | Auto-update + prefs | **done** | After B8 | Toggle OFF by default; push/idle/Close triggers |
 | **B10** | Delete redesign | **done** | After B9 | Other-copy checks; always trash |
 | **B11** | Restore redesign | **done** | After B10 | No-active-match only; origin/upstream |
 | **B12** | Clone & Archive | **done** | After B11 | Temp clone for uncloned |
-| **B13** | Docs / close-out | **open** (**proposed**) | After B12 | L4; then `git mv` annex |
+| **B13** | Docs / close-out | **done** | After B12 | Annex archived; Phase 6 complete |
 
 ### Active phase brief
 
@@ -325,7 +326,7 @@ Coder prompt for the Export track: [prompts/A-export.md](./prompts/A-export.md).
 
 ### Later phases (outline)
 
-See slice trackers [a1.md](./a1.md)–[b7.md](./b7.md) (and later `b8.md`–`b13.md` when opened). Fill active briefs when each row becomes `active` on the board. B7–B13 goals are **proposed** until Coding Bot’s plan is confirmed.
+See slice trackers [a1.md](./a1.md)–[b13.md](./b13.md). Phase 6 is complete. This brief is archaeology.
 
 ---
 
@@ -376,6 +377,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.14 | Phase 6 complete. Annex archived (2026-10-06) |
 | 1.0.13 | B12 done. Next is B13. Phase 6 stays open (2026-10-06) |
 | 1.0.12 | B11 done. Next is B12. Phase 6 stays open (2026-10-06) |
 | 1.0.11 | B10 done. Next is B11. Phase 6 stays open (2026-10-06) |

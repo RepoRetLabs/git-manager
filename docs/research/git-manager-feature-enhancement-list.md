@@ -11,7 +11,7 @@ Implementation-ordered backlog for Git Manager. Phases are dependency-first so l
 | 3 | Active file + conflict UX | Complete |
 | 4 | Repository Manager + `.git-mgr/data` | |
 | 5 | Repository icons | |
-| 6 | Archive / export | Active — [archive-export-v1](../plan/archive-export-v1/) (B12 done; B13 remains) |
+| 6 | Archive / export | Complete — [archive-export-v1](../plan/archive/archive-export-v1/) |
 | 7 | Media viewers | |
 | 8 | Bug fix | |
 
@@ -584,7 +584,7 @@ pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
 
 ## Phase 6 — Archive / export
 
-**Status:** Active — program [archive-export-v1](../plan/archive-export-v1/) (B12 shipped; B13 remains)
+**Status:** Complete — program [archive-export-v1](../plan/archive/archive-export-v1/)
 
 **Goal:** Archive a repository; export one portable compressed file.
 
@@ -592,8 +592,8 @@ pub(crate) fn fill_result_from_side(reload: &HistoryReload, ours: bool) {
 
 **Done when:** User can archive and export a portable package.
 
-**Program:** [docs/plan/archive-export-v1/](../plan/archive-export-v1/) — Export A0–A5 and Archive + Center B0–B12 shipped. B13 remains. Do **not** `git mv` the annex yet.  
-**Coder prompts:** [A-export.md](../plan/archive-export-v1/prompts/A-export.md) (Export A0–A3) · [B7.md](../plan/archive-export-v1/prompts/B7.md) (manifest + freshness)
+**Program:** [docs/plan/archive/archive-export-v1/](../plan/archive/archive-export-v1/) — Export A0–A5 and Archive + Center B0–B13 shipped.  
+**Coder prompts:** [A-export.md](../plan/archive/archive-export-v1/prompts/A-export.md) (Export A0–A3) · [B7.md](../plan/archive/archive-export-v1/prompts/B7.md) (manifest + freshness)
 
 ### Repository archive, export
 

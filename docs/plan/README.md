@@ -1,7 +1,7 @@
 ---
 title: "docs/plan/"
 description: Index of Git Manager program annexes. Archaeology lives under archive/; the live board is docs/WORKBOARD.md.
-version: "1.0.99"
+version: "1.0.100"
 status: current
 audience:
   - ai-agents
@@ -24,7 +24,7 @@ Detailed execution plans for AI and humans.
 **Related:** [WORKBOARD.md](../WORKBOARD.md) · [workboard](../../kit/rules/workboard.md) · [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) · [archive/](./archive/README.md)  
 **Live execution:** [docs/WORKBOARD.md](../WORKBOARD.md) — a file in this folder is **active multi-phase work** only if the board’s Optional annex field links it.  
 **Mission:** [PLAN-CONCEPT.md](../concept/PLAN-CONCEPT.md) (no root `PLAN.md`).  
-**Open annex:** [archive-export-v1](./archive-export-v1/) (Phase 6 active — B12 shipped; B13 remains. Do **not** move under `archive/` yet).
+**Open annex:** none. Phase 6 is archaeology at [archive/archive-export-v1](./archive/archive-export-v1/).
 
 ## Conventions
 
@@ -36,7 +36,7 @@ Detailed execution plans for AI and humans.
 
 | Plan | Status | Summary |
 |------|--------|---------|
-| [archive-export-v1](./archive-export-v1/) | active | Phase 6 Archive / Export. A0–A5 and B0–B12 shipped. B13 remains. Do not archive yet. |
+| [archive/archive-export-v1](./archive/archive-export-v1/) | done | Phase 6 Archive / Export. A0–A5 and B0–B13 shipped. Archaeology. |
 | [archive/repo-icons-ux-v1](./archive/repo-icons-ux-v1/) | done | Logo click installs `icon.svg`. **⋯** holds Change icon, Choose SVG…, and Reveal in Files. Files lists `.git-mgr/data/**` only. Archaeology. |
 | [archive/repo-icons-v1](./archive/repo-icons-v1/) | done | Cloned-repo icons, Change icon help, Choose SVG…. Archaeology. |
 | [archive/files-autosave-v1](./archive/files-autosave-v1/) | done | Files auto-save, header Discard removal, per-file undo until commit, uncommitted-name warning color. Archaeology. |
@@ -87,6 +87,7 @@ Detailed execution plans for AI and humans.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.100 | Phase 6 complete. Annex archived (2026-10-06) |
 | 1.0.99 | B12 shipped; B13 remains (2026-10-06) |
 | 1.0.98 | B11 shipped; B12–B13 remain (2026-10-06) |
 | 1.0.97 | B10 shipped; B11–B13 remain (2026-10-06) |

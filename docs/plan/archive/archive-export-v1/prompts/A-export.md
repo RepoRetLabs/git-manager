@@ -14,8 +14,8 @@ related:
   - ../a1.md
   - ../a2.md
   - ../a3.md
-  - ../../../WORKBOARD.md
-  - ../../../research/git-manager-feature-enhancement-list.md
+  - ../../../../WORKBOARD.md
+  - ../../../../research/git-manager-feature-enhancement-list.md
 last_updated: "2026-10-05"
 ---
 
@@ -24,7 +24,7 @@ last_updated: "2026-10-05"
 Summary: Ship **Export** for Git Manager: declare the `zip` crate, build `src/pack/`, add the 24.9 MB size gate + exclude-git + closed-archive copy paths, then wire `win.export-repository` with a Save dialog, off-thread pack, toasts, and errors. Do **not** start Archive + Center (B0–B4).
 
 Repo: `/home/stubb/code/git-manager` (Rust / GTK 4 + Libadwaita).
-Program annex: `docs/plan/archive-export-v1/` (OOO + a0–a3 trackers).
+Program annex: `docs/plan/archive/archive-export-v1/` (OOO + a0–a3 trackers).
 Phase backlog: `docs/research/git-manager-feature-enhancement-list.md` § Phase 6.
 
 ## First step (required)

@@ -1,39 +1,39 @@
 ---
 title: "archive-export-v1 — program annex"
-description: Owns Archive and Export planning for Phase 6. Open while the workboard Optional annex field points here.
-version: "1.0.15"
-status: active
+description: Archived Archive and Export annex for Phase 6. Archaeology. The live board no longer points here.
+version: "1.0.16"
+status: done
 audience:
   - ai-agents
   - developers
 doc_type: plan
 related:
-  - ../../WORKBOARD.md
+  - ../../../WORKBOARD.md
   - ./OOO.md
   - ./prompts/A-export.md
   - ./prompts/B7.md
-  - ../../research/git-manager-feature-enhancement-list.md
-  - ../../concept/PLAN-CONCEPT.md
-  - ../../../kit/rules/workboard.md
-  - ../../project_build/git-mgr-dir.md
+  - ../../../research/git-manager-feature-enhancement-list.md
+  - ../../../concept/PLAN-CONCEPT.md
+  - ../../../../kit/rules/workboard.md
+  - ../../../project_build/git-mgr-dir.md
 last_updated: "2026-10-06"
 ---
 
 # archive-export-v1
 
-**Board:** [docs/WORKBOARD.md](../../WORKBOARD.md) — this pack is active **only** while that board’s **Optional annex** field points here.  
-**Policy:** [kit/rules/workboard.md](../../../kit/rules/workboard.md)  
-**Mission:** [PLAN-CONCEPT.md](../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
-**Layout:** [git-mgr-dir.md](../../project_build/git-mgr-dir.md)  
-**Backlog:** [Phase 6 — Archive / export](../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)
+**Board:** [docs/WORKBOARD.md](../../../WORKBOARD.md) — archaeology. The live board no longer points here.  
+**Policy:** [kit/rules/workboard.md](../../../../kit/rules/workboard.md)  
+**Mission:** [PLAN-CONCEPT.md](../../../concept/PLAN-CONCEPT.md) (no root `PLAN.md`)  
+**Layout:** [git-mgr-dir.md](../../../project_build/git-mgr-dir.md)  
+**Backlog:** [Phase 6 — Archive / export](../../../research/git-manager-feature-enhancement-list.md#phase-6--archive--export)
 
 | Field | Value |
 |-------|--------|
 | **Program id** | `archive-export-v1` |
-| **Status** | `active` |
-| **Next phase** | B13 (docs close-out). Phase 6 is **not** finished — do **not** `git mv` yet |
-| **Pending track** | B13 |
-| **L4 owners to update on ship** | [CLI-GUIDE.md](../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../CHANGELOG.md) · [SECURITY.md](../../../SECURITY.md) · [git-mgr-dir.md](../../project_build/git-mgr-dir.md) |
+| **Status** | `done` |
+| **Next phase** | none |
+| **Ship** | A0 `56dd62d` through B12 `5a5d1a1`. B6.1 `b0c57a2`. B6.2 `19e6c93`. Tracker [b13.md](./b13.md) |
+| **L4 owners** | [CLI-GUIDE.md](../../../../CLI-GUIDE.md) · [CHANGELOG.md](../../../../CHANGELOG.md) · [SECURITY.md](../../../../SECURITY.md) · [git-mgr-dir.md](../../../project_build/git-mgr-dir.md) |
 
 ## Contents of this annex
 
@@ -53,7 +53,8 @@ last_updated: "2026-10-06"
 | [b3.md](./b3.md) | B3 Progress Tracker — row actions (Restore, Export, Show in Files, Delete) |
 | [b4.md](./b4.md) | B4 Progress Tracker — docs / L4 |
 | [b6.md](./b6.md) | B6 Progress Tracker — archive UI polish and Archive & Close order |
-| [b6-1.md](./b6-1.md) | B6.1 Progress Tracker — polish fix pass (`prompt delivered`) |
+| [b6-1.md](./b6-1.md) | B6.1 Progress Tracker — polish fix pass (`b0c57a2`) |
+| [b13.md](./b13.md) | B13 Progress Tracker — Phase 6 close-out (**done**) |
 | [b7.md](./b7.md) | B7 Progress Tracker — manifest + freshness + state-driven labels (**done**) |
 | [b8.md](./b8.md) | B8 Progress Tracker — commit-first close and Update Archive (**done**) |
 | [b9.md](./b9.md) | B9 Progress Tracker — automatic archive updates (**done**) |
@@ -71,24 +72,14 @@ Export follows a worktree symlink and stores the target's bytes under the link's
 ## Rules
 
 1. Do not duplicate the live phase table into PLAN-CONCEPT.  
-2. Do not start a product phase until it is `active` on the workboard.  
-3. Keep **Next phase** matched to the board `active` or `blocked` row.  
-4. Order: **A0 → A5**, then **B0 → B6**, then **B6.1 → B13**. Export ships before Archive + Center. Phase 6 stays open until B13.  
-5. Docs/planning only for this scaffolding change set. Leave unrelated uncommitted icon-README work untouched.  
-6. On program complete: `git mv` this folder to `docs/plan/archive/archive-export-v1/` and promote promises to L4.
-
-## Later slices (proposed B13)
-
-Coding Bot’s transcript was unavailable to the planner. Until confirmed, treat these one-line goals as **proposed** (locked expanded archive model):
-
-| Slice | Goal |
-|-------|------|
-| B13 | Docs / L4 / Phase 6 close-out; then `git mv` annex to `docs/plan/archive/` |
+2. Phase 6 is complete. Product contracts live on CLI-GUIDE, CHANGELOG, and SECURITY.  
+3. This folder is archaeology under `docs/plan/archive/`.
 
 ## Document history
 
 | Version | Notes |
 |---------|--------|
+| 1.0.16 | Phase 6 complete. Annex archived (2026-10-06) |
 | 1.0.15 | B12 shipped. Next is B13. Phase 6 stays open (2026-10-06) |
 | 1.0.14 | B11 shipped. Next is B12. Phase 6 stays open (2026-10-06) |
 | 1.0.13 | B10 shipped. Next is B11. Phase 6 stays open (2026-10-06) |
