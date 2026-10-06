@@ -54,6 +54,8 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     assert_eq!(super::archive_center::archive_dialog_size(), (800, 480));
     assert_eq!(GITHUB_CATALOG_SPLIT_WIDTH, 800);
     assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
+    assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 400);
+    assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 348);
 }
 
 #[test]

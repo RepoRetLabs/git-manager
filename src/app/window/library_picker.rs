@@ -814,7 +814,7 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
 /// Catalog list column width (Properties / Create family).
 pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 400;
 /// About / Open / Clone preview column.
-pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 360;
+pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 348;
 /// List plus preview.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 /// Catalog dialog height. Preparing GitHub uses the same size.

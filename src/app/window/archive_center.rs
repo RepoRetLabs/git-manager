@@ -88,7 +88,6 @@ pub(crate) fn build_archive_center() -> ArchiveCenter {
         .build();
     let preview = gtk::Box::new(gtk::Orientation::Vertical, 12);
     preview.set_margin_top(12);
-    preview.set_margin_end(12);
     preview.set_hexpand(false);
     preview.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
     preview.set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH);
@@ -230,6 +229,8 @@ mod tests {
         let body = &SRC[..SRC.find("mod tests").expect("tests")];
         assert!(body.contains("GITHUB_CATALOG_DIALOG_WIDTH"));
         assert!(body.contains("GITHUB_CATALOG_PREVIEW_WIDTH"));
+        assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 348);
+        assert!(!body.contains("set_margin_end"));
         assert!(body.contains(".title_lines(1)"));
         assert!(body.contains("format_size"));
         assert!(body.contains("APP_ICON_SYMBOLIC"));

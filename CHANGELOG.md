@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- GitHub Center details sit against the dialog edge. The preview column is 348px, and the archives preview has no extra right margin.
 - Phase 6 Archive / Export is complete. The plan annex is archaeology at `docs/plan/archive/archive-export-v1/`.
 - **Clone & Archive**, beside **Clone** on an uncloned GitHub catalog row, clones into a hidden temporary folder, writes `{projects}/archives/{name}.zip`, verifies it, and removes the temporary folder. It is hidden when a local worktree matches that row by slug or remote. The repository is not opened. Cancel removes the temporary folder. A pack, restore, or clone already running refuses another one.
 - **Restore** is shown when no worktree under the projects folder, and no open repository, matches the archive by folder name, slug, or remote. It unpacks off the UI thread into a temporary folder, then renames that folder into place. A name that already exists asks for another name and does not overwrite. A symlink in the zip is written as the target's bytes. When the recorded remote is missing or does not match, **Relink** sets the local origin and the current branch upstream. GitHub is not changed. Delete also counts a renamed worktree when its slug or remote matches the archive.
