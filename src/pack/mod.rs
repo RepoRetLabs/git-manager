@@ -27,7 +27,6 @@ pub enum PackError {
     Io(std::io::Error),
     Git(git2::Error),
     Zip(zip::result::ZipError),
-    Walk(String),
     NotARepository,
     UnsafePath,
     /// The temp zip was removed on purpose before rename.
@@ -40,7 +39,6 @@ impl std::fmt::Display for PackError {
             Self::Io(err) => write!(f, "export failed: {err}"),
             Self::Git(err) => write!(f, "export failed: {err}"),
             Self::Zip(err) => write!(f, "export failed: {err}"),
-            Self::Walk(err) => write!(f, "export failed: {err}"),
             Self::NotARepository => write!(f, "export needs a Git worktree"),
             Self::UnsafePath => write!(f, "export refused an unsafe path"),
             Self::FailedBeforePublish => write!(f, "export did not finish"),
@@ -54,9 +52,7 @@ impl std::error::Error for PackError {
             Self::Io(err) => Some(err),
             Self::Git(err) => Some(err),
             Self::Zip(err) => Some(err),
-            Self::Walk(_) | Self::NotARepository | Self::UnsafePath | Self::FailedBeforePublish => {
-                None
-            }
+            Self::NotARepository | Self::UnsafePath | Self::FailedBeforePublish => None,
         }
     }
 }
@@ -88,7 +84,6 @@ pub(crate) struct Planned {
 
 pub(crate) enum Body {
     File(PathBuf),
-    Link(String),
     Text(String),
 }
 
@@ -115,11 +110,24 @@ pub struct StagedPack {
     temp: PathBuf,
     dest: PathBuf,
     bytes: u64,
+    /// Worktree-relative link paths that were not packed. No absolute paths.
+    skipped_links: Vec<String>,
 }
 
 impl StagedPack {
     pub(crate) fn from_temp(temp: PathBuf, dest: PathBuf, bytes: u64) -> Self {
-        Self { temp, dest, bytes }
+        Self {
+            temp,
+            dest,
+            bytes,
+            skipped_links: Vec::new(),
+        }
+    }
+
+    /// Link paths skipped because they were outside the worktree, broken, or looping.
+    #[must_use]
+    pub fn skipped_links(&self) -> &[String] {
+        &self.skipped_links
     }
 
     /// Decimal byte length of the temp zip.
@@ -208,11 +216,13 @@ pub(crate) fn stage_worktree_scope_plan(
     if repo.is_bare() || repo.workdir().is_none() {
         return Err(PackError::NotARepository);
     }
-    let mut planned = membership::collect(workdir, &repo, dest)?;
+    let (mut planned, skipped) = membership::collect(workdir, &repo, dest)?;
     if scope == PackScope::Full {
         gitdir::collect(&repo, &mut planned)?;
     }
-    write::stage_planned(&planned, dest, plan)
+    let mut staged = write::stage_planned(&planned, dest, plan)?;
+    staged.skipped_links = skipped;
+    Ok(staged)
 }
 
 /// Run [`stage_worktree`] on a background thread.
@@ -291,6 +301,38 @@ pub fn export_dest_path(path: &Path) -> PathBuf {
         .unwrap_or_else(|| std::ffi::OsString::from("repository"));
     name.push(".zip");
     path.with_file_name(name)
+}
+
+/// Success toast. A non-zero skip count is a count only, never a path.
+#[must_use]
+pub fn export_success_toast(dest: &Path, skipped: usize) -> String {
+    let name = dest
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("repository.zip");
+    if skipped == 0 {
+        format!("Exported {name}.")
+    } else if skipped == 1 {
+        format!("Exported {name}. 1 link skipped.")
+    } else {
+        format!("Exported {name}. {skipped} links skipped.")
+    }
+}
+
+/// Stderr detail for skipped links. Paths are worktree-relative with `/`.
+pub fn log_skipped_export_links(links: &[String]) {
+    for rel in links {
+        if rel.is_empty()
+            || rel.starts_with('/')
+            || rel.contains('\\')
+            || rel
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            continue;
+        }
+        eprintln!("git-mgr export: skipped link {rel}");
+    }
 }
 
 /// Failure text for a toast. Secret-shaped git errors become a generic line.

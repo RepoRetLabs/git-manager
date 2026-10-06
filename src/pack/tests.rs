@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use zip::write::SimpleFileOptions;
@@ -52,6 +53,7 @@ struct Names {
 }
 
 fn read_zip(path: &Path) -> Names {
+    assert_no_zip_symlinks(path);
     let file = fs::File::open(path).expect("open zip");
     let mut archive = ZipArchive::new(file).expect("zip");
     let mut rows = Vec::new();
@@ -60,6 +62,25 @@ fn read_zip(path: &Path) -> Names {
         rows.push((entry.name().to_string(), entry.compression()));
     }
     Names { rows }
+}
+
+fn assert_no_zip_symlinks(path: &Path) {
+    let file = fs::File::open(path).expect("open zip");
+    let mut archive = ZipArchive::new(file).expect("zip");
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).expect("entry");
+        let mode = entry.unix_mode().unwrap_or(0);
+        assert_ne!(mode & 0o170000, 0o120000, "symlink entry {}", entry.name());
+    }
+}
+
+fn entry_bytes(path: &Path, name: &str) -> Vec<u8> {
+    let file = fs::File::open(path).expect("open");
+    let mut archive = ZipArchive::new(file).expect("zip");
+    let mut entry = archive.by_name(name).expect(name);
+    let mut buf = Vec::new();
+    entry.read_to_end(&mut buf).expect("read");
+    buf
 }
 
 impl Names {
@@ -376,6 +397,84 @@ fn closed_full_export_matches_bytes() {
     let staged = stage_closed_archive(&src, &dest, PackScope::Full).expect("copy");
     staged.publish().expect("publish");
     assert_eq!(fs::read(&src).expect("src"), fs::read(&dest).expect("dest"));
+    assert_no_zip_symlinks(&dest);
+}
+
+#[test]
+fn export_toast_counts_skipped_links_without_paths() {
+    assert_eq!(
+        export_success_toast(Path::new("/tmp/repo.zip"), 0),
+        "Exported repo.zip."
+    );
+    assert_eq!(
+        export_success_toast(Path::new("/tmp/repo.zip"), 1),
+        "Exported repo.zip. 1 link skipped."
+    );
+    assert_eq!(
+        export_success_toast(Path::new("/tmp/repo.zip"), 3),
+        "Exported repo.zip. 3 links skipped."
+    );
+    assert!(!export_success_toast(Path::new("/tmp/repo.zip"), 2).contains('/'));
+}
+
+#[test]
+fn file_symlink_is_stored_as_target_bytes() {
+    let (tmp, dest) = fixture();
+    symlink("keep.txt", tmp.path().join("alias.txt")).expect("link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert!(staged.skipped_links().is_empty());
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(names.has("alias.txt"));
+    assert_eq!(entry_bytes(&dest, "alias.txt"), b"kept\n");
+}
+
+#[test]
+fn dir_symlink_copies_contents_and_stops_on_a_loop() {
+    let (tmp, dest) = fixture();
+    let real = tmp.path().join("real");
+    fs::create_dir(&real).expect("real");
+    fs::write(real.join("a.txt"), b"alpha").expect("a");
+    symlink(".", real.join("loop")).expect("cycle");
+    symlink("real", tmp.path().join("link")).expect("dir link");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(names.has("link/a.txt"));
+    assert_eq!(entry_bytes(&dest, "link/a.txt"), b"alpha");
+    assert!(!names
+        .rows
+        .iter()
+        .any(|(name, _)| name.contains("loop/loop/loop")));
+}
+
+#[test]
+fn symlink_outside_the_worktree_is_skipped() {
+    let (tmp, dest) = fixture();
+    let outside = tempfile::tempdir().expect("outside");
+    fs::write(outside.path().join("secret.txt"), b"nope").expect("secret");
+    symlink(
+        outside.path().join("secret.txt"),
+        tmp.path().join("leak.txt"),
+    )
+    .expect("leak");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert_eq!(staged.skipped_links(), &["leak.txt".to_string()]);
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.has("leak.txt"));
+    assert!(!secret_in_zip(&dest, "nope"));
+}
+
+#[test]
+fn broken_symlink_is_skipped() {
+    let (tmp, dest) = fixture();
+    symlink("missing-target", tmp.path().join("broken.txt")).expect("broken");
+    let staged = stage_worktree(tmp.path(), &dest).expect("stage");
+    assert_eq!(staged.skipped_links(), &["broken.txt".to_string()]);
+    staged.publish().expect("publish");
+    let names = read_zip(&dest);
+    assert!(!names.has("broken.txt"));
 }
 
 #[test]

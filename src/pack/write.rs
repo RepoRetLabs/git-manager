@@ -87,18 +87,18 @@ fn write_entry<W: Write + io::Seek>(
     let options = SimpleFileOptions::default().compression_method(method);
     match &entry.body {
         Body::File(path) => {
-            let meta = fs::symlink_metadata(path)?;
+            let meta = fs::metadata(path)?;
+            if !meta.is_file() {
+                return Err(PackError::UnsafePath);
+            }
             let options = if meta.len() > u64::from(u32::MAX) {
                 options.large_file(true)
             } else {
                 options
             };
-            writer.start_file(&entry.zip_path, options)?;
+            writer.start_file(entry.zip_path.replace('\\', "/"), options)?;
             let mut input = File::open(path)?;
             io::copy(&mut input, writer)?;
-        }
-        Body::Link(target) => {
-            writer.add_symlink(&entry.zip_path, target, options)?;
         }
         Body::Text(text) => {
             writer.start_file(&entry.zip_path, options)?;

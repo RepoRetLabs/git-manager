@@ -1,7 +1,7 @@
 ---
 title: "archive-export-v1 — order of operations"
 description: Goals, locked decisions, phased order of operations, verification, and risks for Archive and Export (Phase 6).
-version: "1.0.4"
+version: "1.0.5"
 status: active
 audience:
   - ai-agents
@@ -116,6 +116,7 @@ Declared zip crate only; no shell tar/zip/git; no git bundle in v1.
 | Closed archive | No reopen. Full export = byte-copy. Without-git = stream entries excluding `.git/**` (raw copy, no recompress). |
 | Atomic | Temp + rename. |
 | Zip layout | Put `.git-mgr/data/*` first and **STORE** them. |
+| Symlinks | Follow an in-worktree link and store the target bytes under the link path. No zip symlink entries. Skip outside, broken, and looping links. |
 
 ### Identity browse cache
 
@@ -184,6 +185,7 @@ Phase 7 viewers; `.7z`/`.rar`; LFS; submodules (refuse/warn later). Risks: path 
 | **A1** | `src/pack/**`, unit tests, module indexes | Menu actions; size-gate UX; Center |
 | **A2** | Size gate + exclude-git + closed-archive filtered copy in pack/UI helpers | Archive folder; Center stack |
 | **A3** | `win.export-repository`, Save dialog, toasts/errors, L4 Export copy | Archive & Close; Restore |
+| **A4** | Materialize in-worktree symlinks in `src/pack/`; skip count on the toast | Zip symlink entries; B-track |
 | **B0** | `archives/` path helpers; XDG identity cache | Center chrome |
 | **B1** | Center stack/footer/archives view; `win.archives`; Ctrl+O exclude | Archive write; Restore extract |
 | **B2** | Archive + Archive & Close (verify → trash) | External zip import |
@@ -231,6 +233,7 @@ Done  Archive annex
 | **A1** | Pack engine | **done** | Membership before UX | Round-trip fixtures; STORE essentials first; atomic write |
 | **A2** | Size / filter | **done** | Gate before menu | 24.9 MB choices; without-git; closed-archive copy |
 | **A3** | Export UI | **done** | Engine ready | Menu → dialog → toast; errors surfaced |
+| **A4** | Symlink materialize | **done** | Zip must stay cross-platform | In-worktree links stored as bytes; outside and broken links skipped |
 | **B0** | Archives + cache | **pending** | Needs pack | Folder create; cache key hit/miss |
 | **B1** | Center chrome | pending | Needs B0 list | Footer + stack + signed-out; Ctrl+O exclude |
 | **B2** | Archive actions | pending | Needs B0+B1 | Verify then trash; dirty warning |
@@ -278,6 +281,7 @@ QA contracts (product): membership include/exclude; no tokens; STORE order; atom
 | **A1** | Module indexes under `src/pack/`; optional continuity note |
 | **A2** | — |
 | **A3** | CLI-GUIDE · CHANGELOG (Export) |
+| **A4** | CLI-GUIDE · CHANGELOG · git-mgr-dir cross-platform note |
 | **B0** | `git-mgr-dir.md` or projects-folder continuity for `archives/` + XDG cache |
 | **B1–B3** | CLI-GUIDE · CHANGELOG as chrome ships |
 | **B4** | SECURITY cite if needed; annex archive checklist |
@@ -302,6 +306,7 @@ Do not treat this annex as the product contract.
 
 | Version | Notes |
 |---------|--------|
+| 1.0.5 | A4: materialize in-worktree symlinks; no zip symlink entries (2026-10-05) |
 | 1.0.4 | A3 done: Export menu. B0–B4 still pending (2026-10-05) |
 | 1.0.3 | A2 done: size gate and closed-archive copy (2026-10-05) |
 | 1.0.2 | A1 done: `src/pack/` engine (2026-10-05) |

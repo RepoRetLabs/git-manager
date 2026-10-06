@@ -10,6 +10,7 @@ Kit release history is **not** copied here. The adopted kit version lives in [ki
 
 #### Added
 
+- **Export Repository…** follows a symlink inside the worktree and stores that file's bytes under the link's path. A link to a folder copies the folder. A link outside the worktree, a broken link, or a link cycle is left out. The toast says how many links were skipped. The zip does not contain symlink entries.
 - **Export Repository…** in the main menu (`win.export-repository`) saves the open repository as `{name}.zip`. The pack runs off the UI thread. The zip stores `.git-mgr/data/**` first (the icon, About, and README), then the worktree files Git would not ignore, then a sanitized `.git/` (objects, refs, HEAD, packed-refs, index, and a minimal config). Hooks, reflogs, credential helpers, `github/`, `library.json`, `worklist/undo.json`, and tokens stay out. A zip larger than 24.9 MB asks you to cancel, save it anyway, or export without Git history. Cancel and a failed pack do not leave a partial zip.
 - Opening a repository, and **Change icon**, write `{workdir}/.git-mgr/data/README.md` in the background when that file is missing or starts with the Git Manager banner. A README without that banner is left alone. The banner says the app may refresh the file.
 - **Icon AI Prompt**, in the **⋯** menu between **Change icon** and **Icon Info**, copies the prompt text from `{workdir}/.git-mgr/data/README.md` without the fence marks. Each menu row shows an icon beside its name.

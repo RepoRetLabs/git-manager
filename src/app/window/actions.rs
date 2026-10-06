@@ -376,9 +376,13 @@ fn present_size_gate(
 }
 
 fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path) {
-    let toast = exported_toast(dest);
+    let skipped = staged.skipped_links().to_vec();
+    let toast = pack::export_success_toast(dest, skipped.len());
     match staged.publish() {
-        Ok(()) => reload.overlay.add_toast(adw::Toast::new(&toast)),
+        Ok(()) => {
+            pack::log_skipped_export_links(&skipped);
+            reload.overlay.add_toast(adw::Toast::new(&toast));
+        }
         Err(err) => reload
             .overlay
             .add_toast(adw::Toast::new(&pack::export_failure_text(&err))),
@@ -389,14 +393,6 @@ fn publish_staged(reload: &HistoryReload, staged: pack::StagedPack, dest: &Path)
 fn end_export(reload: &HistoryReload) {
     reload.export_busy.set(false);
     sync_repo_chrome(reload);
-}
-
-fn exported_toast(dest: &Path) -> String {
-    let name = dest
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("repository.zip");
-    format!("Exported {name}.")
 }
 
 fn export_ui_error(text: &str) -> String {
