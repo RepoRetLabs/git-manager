@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.301.0"
+version: "1.302.0"
 status: current
 audience:
   - ai-agents
@@ -56,12 +56,12 @@ last_updated: "2026-10-05"
 | B2 | `done` | Archive and Archive & Close after verify. `bbe7037` |
 | B3 | `done` | Restore, Export, Show in Files, Delete Archive. `bbe7037` |
 | B4 | `done` | L4, Phase 6 complete, annex ready to archive |
-| B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged |
+| B5 | `done` | Release-build unused warnings cleared. Locked behavior unchanged. `ed53270` |
 
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. Phase 6 stays complete. Annex is ready to move under `docs/plan/archive/`.
+- 2026-10-05 **B5 release warnings.** Unused archive-export re-exports and test-only helpers are out of the release build. Pending is clear. Phase 6 stays complete. Annex is ready to move under `docs/plan/archive/`. `ed53270`.
 - 2026-10-05 **archive-export-v1 complete.** Export A0–A5 and Archive + Center B0–B4. Phase 6 is complete. Annex is ready to move under `docs/plan/archive/`. It stays here until that `git mv`.
 - 2026-10-05 **B3 row actions.** Restore (jailed, no symlinks), Export, Show in Files, and Delete Archive. Open on GitHub waits for a stored slug. `bbe7037`.
 - 2026-10-05 **B2 Archive.** **Archive** writes `{projects}/archives/{name}.zip` and verifies it. **Archive and Close** trashes the worktree only after that verify. A dirty tree is warned and not committed. `bbe7037`.
