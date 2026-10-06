@@ -10,6 +10,35 @@ use crate::settings::{self, KEY_STYLE_VARIANT};
 
 const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
 
+/// Directories GTK searches for vendored hicolor icons.
+/// Installed builds use a `share/icons` directory beside the executable.
+/// Source builds also use `data/icons` from this crate.
+#[must_use]
+pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            out.push(dir.join("../share/icons"));
+            out.push(dir.join("share/icons"));
+        }
+    }
+    out.push(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons"));
+    out
+}
+
+/// Register vendored icons on the display theme. Dev and installed layouts both apply.
+pub fn install_icons() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let theme = gtk::IconTheme::for_display(&display);
+    for path in vendored_icon_dirs() {
+        if path.is_dir() {
+            theme.add_search_path(&path);
+        }
+    }
+}
+
 /// Bind `style-variant` to `AdwStyleManager:color-scheme` (Text Editor mapping).
 pub fn install(settings: Option<&gio::Settings>) {
     let provider = gtk::CssProvider::new();
@@ -232,5 +261,35 @@ mod tests {
         assert_eq!(vte_bold(true), "#f6f5f4");
         assert_eq!(vte_colorfgbg(false), "0;15");
         assert_eq!(vte_colorfgbg(true), "15;0");
+    }
+
+    #[gtk::test]
+    fn archive_close_icon_is_registered() {
+        install_icons();
+        let display = gtk::gdk::Display::default().expect("display");
+        let theme = gtk::IconTheme::for_display(&display);
+        assert!(theme.has_icon("io.github.gitmanager.archive-close-symbolic"));
+        assert!(theme.has_icon("package-x-generic-symbolic"));
+        assert!(theme.has_icon("document-send-symbolic"));
+        for name in [
+            "io.github.gitmanager.archive-close-symbolic",
+            "package-x-generic-symbolic",
+            "document-send-symbolic",
+        ] {
+            let icon = theme.lookup_icon(
+                name,
+                &[],
+                16,
+                1,
+                gtk::TextDirection::Ltr,
+                gtk::IconLookupFlags::empty(),
+            );
+            let file = icon
+                .file()
+                .unwrap_or_else(|| panic!("{name} did not resolve"));
+            let texture = gtk::gdk::Texture::from_file(&file)
+                .unwrap_or_else(|err| panic!("{name} did not render: {err}"));
+            assert!(texture.width() > 0, "{name} rendered empty");
+        }
     }
 }

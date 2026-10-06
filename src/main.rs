@@ -38,6 +38,7 @@ fn main() -> glib::ExitCode {
 
 fn on_startup(app: &adw::Application) {
     crate::settings::prepare_schema();
+    crate::theme::install_icons();
     crate::theme::install(crate::settings::load().as_ref());
 
     let about = gio::SimpleAction::new("about", None);

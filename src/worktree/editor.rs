@@ -252,6 +252,8 @@ pub(crate) struct EditorPane {
     /// One quiet-period source. A newer edit removes it and arms another.
     autosave_source: Rc<RefCell<Option<glib::SourceId>>>,
     on_autosave: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    /// Archive & Close holds the buffer until the pack finishes.
+    editing_frozen: Rc<Cell<bool>>,
     preview_rebuild_queued: Rc<Cell<bool>>,
     md_index: MdIndex,
     show_index: Rc<Cell<bool>>,
@@ -1146,6 +1148,7 @@ impl EditorPane {
             last_edit: Rc::new(Cell::new(None)),
             autosave_source: Rc::new(RefCell::new(None)),
             on_autosave: Rc::new(RefCell::new(None)),
+            editing_frozen: Rc::new(Cell::new(false)),
             preview_rebuild_queued: Rc::new(Cell::new(false)),
             md_index,
             show_index: Rc::new(Cell::new(show_index)),
@@ -3373,6 +3376,21 @@ impl EditorPane {
         }
     }
 
+    pub(crate) fn editing_frozen(&self) -> bool {
+        self.editing_frozen.get()
+    }
+
+    /// Stop typing, auto-save, and later re-enabling of the view until thawed.
+    pub(crate) fn set_editing_frozen(&self, frozen: bool) {
+        self.editing_frozen.set(frozen);
+        if frozen {
+            self.cancel_autosave();
+            self.set_editable_view(false);
+        } else if self.current_rel.borrow().is_some() {
+            self.set_editable_view(true);
+        }
+    }
+
     pub(crate) fn cancel_autosave(&self) {
         if let Some(id) = self.autosave_source.borrow_mut().take() {
             id.remove();
@@ -3832,7 +3850,11 @@ impl EditorPane {
         } else {
             self.open_top_gen.set(0);
         }
-        self.set_editable_view(true);
+        if self.editing_frozen.get() {
+            self.set_editable_view(false);
+        } else {
+            self.set_editable_view(true);
+        }
         self.media.clear();
         self.media_stamp.set(None);
         self.set_path_header(display_path, abs_tooltip);

@@ -31,6 +31,19 @@ pub fn archive_close_needs_dirty_warning(dirty: bool) -> bool {
     dirty
 }
 
+/// Saving an editor buffer that differs from disk makes a clean tree uncommitted.
+#[cfg(test)]
+#[must_use]
+pub fn archive_close_warns_after_save(git_dirty: bool, editor_differed: bool) -> bool {
+    archive_close_needs_dirty_warning(git_dirty || editor_differed)
+}
+
+/// A verified zip stays on disk, and the worktree stays, when the editor is dirty again.
+#[must_use]
+pub fn archive_close_keeps_open(editor_dirty: bool) -> bool {
+    editor_dirty
+}
+
 /// Pack `workdir` into `{projects}/archives/{name}.zip` and verify it.
 pub fn write_verified_archive(workdir: &Path, projects: &Path) -> Result<PathBuf, PackError> {
     let dir = archives::ensure_archives_dir(projects)?;
@@ -79,6 +92,20 @@ mod tests {
     fn dirty_tree_warns_and_does_not_mean_commit() {
         assert!(archive_close_needs_dirty_warning(true));
         assert!(!archive_close_needs_dirty_warning(false));
+    }
+
+    #[test]
+    fn unsaved_editor_change_on_a_clean_tree_triggers_the_warning() {
+        assert!(archive_close_warns_after_save(false, true));
+        assert!(!archive_close_warns_after_save(false, false));
+        assert!(archive_close_warns_after_save(true, false));
+    }
+
+    #[test]
+    fn dirty_after_pack_aborts_trash_and_leaves_the_worktree() {
+        assert!(archive_close_keeps_open(true));
+        assert!(!archive_close_keeps_open(false));
+        assert!(archive_close_trashes(true));
     }
 
     #[test]

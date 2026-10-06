@@ -938,6 +938,9 @@ fn editor_disk_mtime(repo: &Path, rel: &Path) -> Option<std::time::SystemTime> {
 }
 
 pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
+    if reload.editor.editing_frozen() {
+        return false;
+    }
     reload.editor.cancel_autosave();
     let text = reload.editor.buffer_text();
     let differs = reload
@@ -2073,6 +2076,9 @@ pub(crate) fn show_tree_picks_preview(reload: &HistoryReload) {
 }
 
 pub(crate) fn select_tree_path_apply(reload: &HistoryReload, rel: &Path, activate: bool) {
+    if reload.editor.editing_frozen() {
+        return;
+    }
     let is_dir = reload
         .changes
         .tree_rows

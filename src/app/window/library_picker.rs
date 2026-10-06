@@ -225,7 +225,7 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
         &popover,
         "Archive & Close",
         "win.archive-close",
-        "io.github.gitmanager.archive-close-symbolic",
+        archive_close_icon_name(archive_close_icon_ready()),
     ));
     rows.append(&repo_icon_menu_row(
         &popover,
@@ -244,6 +244,24 @@ pub(crate) fn repo_icon_overflow() -> gtk::MenuButton {
         .build();
     button.update_property(&[gtk::accessible::Property::Label("Repository icon")]);
     button
+}
+
+pub(crate) const ARCHIVE_CLOSE_ICON: &str = "io.github.gitmanager.archive-close-symbolic";
+pub(crate) const ARCHIVE_ICON: &str = "package-x-generic-symbolic";
+
+/// Custom close icon when the theme has it. Otherwise the package icon.
+#[must_use]
+pub(crate) fn archive_close_icon_name(has_custom: bool) -> &'static str {
+    if has_custom {
+        ARCHIVE_CLOSE_ICON
+    } else {
+        ARCHIVE_ICON
+    }
+}
+
+fn archive_close_icon_ready() -> bool {
+    gtk::gdk::Display::default()
+        .is_some_and(|display| gtk::IconTheme::for_display(&display).has_icon(ARCHIVE_CLOSE_ICON))
 }
 
 /// Logo, then ⋯. A leading spacer matches the menu width so the logo stays centered.
@@ -3826,6 +3844,9 @@ pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bo
             .add_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
+    if !save_editor_file(reload) {
+        return;
+    }
     let dirty = git::load_status(&workdir)
         .ok()
         .is_some_and(|status| !status.entries.is_empty());
@@ -3864,6 +3885,9 @@ fn spawn_archive(
     if close_after && !save_editor_file(reload) {
         return;
     }
+    if close_after {
+        reload.editor.set_editing_frozen(true);
+    }
     reload.export_busy.set(true);
     sync_repo_chrome(reload);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -3879,6 +3903,19 @@ fn spawn_archive(
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
                     let closing_open =
                         reload.opened_repo.borrow().as_deref() == Some(workdir.as_path());
+                    if closing_open
+                        && crate::library::archive_write::archive_close_keeps_open(
+                            reload.editor.is_dirty(),
+                        )
+                    {
+                        reload.editor.set_editing_frozen(false);
+                        reload.overlay.add_toast(adw::Toast::new(
+                            "Archived, and left the repository open because of unsaved edits.",
+                        ));
+                        reload.export_busy.set(false);
+                        sync_repo_chrome(&reload);
+                        return glib::ControlFlow::Break;
+                    }
                     if closing_open {
                         unload_repository(&reload);
                     }
@@ -3905,11 +3942,13 @@ fn spawn_archive(
                         .overlay
                         .add_toast(adw::Toast::new(&format!("Archived {name}.")));
                 }
+                reload.editor.set_editing_frozen(false);
                 reload.export_busy.set(false);
                 sync_repo_chrome(&reload);
                 glib::ControlFlow::Break
             }
             Ok((Err(err), _)) => {
+                reload.editor.set_editing_frozen(false);
                 reload.export_busy.set(false);
                 sync_repo_chrome(&reload);
                 reload
@@ -3919,6 +3958,7 @@ fn spawn_archive(
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                reload.editor.set_editing_frozen(false);
                 reload.export_busy.set(false);
                 sync_repo_chrome(&reload);
                 reload.overlay.add_toast(adw::Toast::new("Archive failed."));

@@ -69,6 +69,11 @@ fn repo_action_target_prefers_center_selection() {
         Some(opened)
     );
     assert_eq!(repo_action_target_path(None, None), None);
+    assert_eq!(
+        archive_close_icon_name(true),
+        "io.github.gitmanager.archive-close-symbolic"
+    );
+    assert_eq!(archive_close_icon_name(false), "package-x-generic-symbolic");
 }
 
 #[test]
@@ -90,8 +95,14 @@ fn archive_close_saves_then_unloads_before_trash() {
         .find("fn present_archive_repository")
         .expect("present");
     let warn = &WINDOW[present..start];
+    let saved = warn.find("save_editor_file").expect("save before status");
+    let status = warn.find("load_status").expect("status");
+    assert!(saved < status);
     assert!(warn.contains("Archive & Close"));
     assert!(!warn.contains("ResponseAppearance::Destructive"));
+    assert!(body.contains("set_editing_frozen(true)"));
+    assert!(body.contains("archive_close_keeps_open"));
+    assert!(body.contains("left the repository open because of unsaved edits"));
     assert!(WINDOW.contains("repo_action_target(reload)"));
 }
 

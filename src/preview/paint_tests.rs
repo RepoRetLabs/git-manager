@@ -99,7 +99,7 @@ fn catalog_svg_texture_rejects_oversize_and_invalid() {
         vec![b'<'; usize::try_from(crate::preview::media::REPO_ICON_BYTES_MAX).unwrap() + 1];
     assert!(super::catalog_svg_texture(&oversize).is_none());
     assert!(super::catalog_svg_texture(b"not an svg").is_none());
-    let icon = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#c00"/></svg>"##;
+    let icon = br##"<svg width="16" height="16"><rect width="16" height="16" fill="#c00"/></svg>"##;
     let texture = super::catalog_svg_texture(icon).expect("catalog icon");
     assert_eq!(
         texture.width(),
