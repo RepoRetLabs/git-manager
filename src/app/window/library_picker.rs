@@ -811,11 +811,14 @@ pub(crate) fn library_github_ref(path: &Path) -> Option<github::GithubRepoRef> {
     )
 }
 
-/// Catalog list column. The preview fills the rest of the 800px dialog.
+/// Catalog list column. Fixed. It does not grow when the dialog is wider.
 pub(crate) const GITHUB_CATALOG_DIALOG_WIDTH: i32 = 512;
-/// Details column minimum. `hexpand` grows it into the remaining width.
+/// Details column. Fixed at 252. Surplus width stays empty padding.
 pub(crate) const GITHUB_CATALOG_PREVIEW_WIDTH: i32 = 252;
-/// List plus preview.
+/// List, the 12px gutter, and the preview. Body margins of 12 sit outside this.
+pub(crate) const GITHUB_CATALOG_SHELL_WIDTH: i32 =
+    GITHUB_CATALOG_DIALOG_WIDTH + 12 + GITHUB_CATALOG_PREVIEW_WIDTH;
+/// Dialog content width. The shell is centered inside the 12px body margins.
 pub(crate) const GITHUB_CATALOG_SPLIT_WIDTH: i32 = 800;
 /// Catalog dialog height. Preparing GitHub uses the same size.
 pub(crate) const GITHUB_CATALOG_DIALOG_HEIGHT: i32 = 480;
@@ -1012,6 +1015,31 @@ pub(crate) fn present_github_catalog(reload: &HistoryReload) {
     present_github_catalog_in(reload, None);
 }
 
+/// List column, a 12px gutter with the vertical rule, then the preview.
+///
+/// The row is 776px (`512 + 12 + 252`) and does not grow.
+pub(crate) fn catalog_split_row(
+    list: &impl IsA<gtk::Widget>,
+    preview: &impl IsA<gtk::Widget>,
+) -> gtk::Box {
+    let gutter = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    gutter.set_width_request(12);
+    gutter.set_hexpand(false);
+    gutter.set_halign(gtk::Align::Center);
+    let rule = gtk::Separator::new(gtk::Orientation::Vertical);
+    rule.set_halign(gtk::Align::Center);
+    rule.set_vexpand(true);
+    gutter.append(&rule);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.set_hexpand(false);
+    row.set_vexpand(true);
+    row.set_width_request(GITHUB_CATALOG_SHELL_WIDTH);
+    row.append(list);
+    row.append(&gutter);
+    row.append(preview);
+    row
+}
+
 pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw::Dialog>) {
     hydrate_github_repos_from_disk(reload);
     hydrate_github_catalog_about_from_disk(reload);
@@ -1106,20 +1134,25 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     footer_list.append(&footer_row);
     list_col.append(&footer_list);
     let archives_page = archive_center::build_archive_center();
-    let github_split = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    github_split.set_hexpand(true);
-    github_split.append(&list_col);
-    github_split.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    github_split.append(&preview);
+    let github_split = catalog_split_row(&list_col, &preview);
+    github_split.set_hexpand(false);
     let catalog_stack = gtk::Stack::new();
+    catalog_stack.set_hexpand(false);
+    catalog_stack.set_vexpand(true);
     catalog_stack.add_named(&github_split, Some(archive_center::GITHUB_PAGE));
     catalog_stack.add_named(&archives_page.page, Some(archive_center::ARCHIVE_PAGE));
+    let shell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    shell.set_width_request(GITHUB_CATALOG_SHELL_WIDTH);
+    shell.set_hexpand(false);
+    shell.set_vexpand(true);
+    shell.set_halign(gtk::Align::Center);
+    shell.append(&catalog_stack);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(12);
     body.set_margin_end(12);
     body.set_margin_top(12);
     body.set_margin_bottom(12);
-    body.append(&catalog_stack);
+    body.append(&shell);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(true);
     header.set_title_widget(Some(&archives_page.heading));
@@ -1137,6 +1170,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
     let reuse_host = host.is_some();
     let dialog = if let Some(host) = host {
         host.set_title(github::AccountChrome::GITHUB_CENTER);
+        host.set_presentation_mode(adw::DialogPresentationMode::Floating);
         if let Some(stack) = host
             .child()
             .and_then(|child| child.downcast::<gtk::Stack>().ok())
@@ -1153,6 +1187,7 @@ pub(crate) fn present_github_catalog_in(reload: &HistoryReload, host: Option<adw
             .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
             .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
             .follows_content_size(false)
+            .presentation_mode(adw::DialogPresentationMode::Floating)
             .child(&view)
             .build()
     };
@@ -1778,7 +1813,7 @@ fn build_github_catalog_preview(
         }
     ));
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    page.set_hexpand(true);
+    page.set_hexpand(false);
     page.set_vexpand(true);
     page.set_halign(gtk::Align::Fill);
     page.set_size_request(GITHUB_CATALOG_PREVIEW_WIDTH, -1);
@@ -4099,6 +4134,9 @@ pub(crate) fn refresh_restore_offer(reload: &HistoryReload) {
         })
         .unwrap_or(false);
     center.restore.set_visible(visible);
+    if let Some(row) = center.restore.parent() {
+        row.set_visible(visible);
+    }
     center.restore.set_sensitive(!reload.export_busy.get());
 }
 
@@ -4483,10 +4521,10 @@ pub(crate) fn show_archived_repositories(reload: &HistoryReload, signed_in: bool
     center.back.set_visible(signed_in);
     center.sign_in.set_visible(!signed_in);
     if !signed_in {
-        center.about.set_label(github::GITHUB_CATALOG_SIGNED_OUT);
+        archive_center::set_archive_about(&center.about, github::GITHUB_CATALOG_SIGNED_OUT);
     }
     let projects = settings::load_projects_folder(reload.settings.as_ref());
-    archive_center::fill_archive_list(&center.list, projects.as_deref());
+    archive_center::fill_archive_list(&center, projects.as_deref());
     let count = projects
         .as_ref()
         .map(|path| library::archives::list_archive_zips(path).len())

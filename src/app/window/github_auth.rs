@@ -252,6 +252,7 @@ fn start_github_cache_warmup(reload: &HistoryReload, login: &str, access_token: 
         .content_width(GITHUB_CATALOG_SPLIT_WIDTH)
         .content_height(GITHUB_CATALOG_DIALOG_HEIGHT)
         .follows_content_size(false)
+        .presentation_mode(adw::DialogPresentationMode::Floating)
         .child(&pages)
         .build();
     dialog.present(Some(&reload.overlay));

@@ -56,10 +56,62 @@ fn archive_center_keeps_the_800_by_480_catalog_budget() {
     assert_eq!(GITHUB_CATALOG_DIALOG_HEIGHT, 480);
     assert_eq!(GITHUB_CATALOG_DIALOG_WIDTH, 512);
     assert_eq!(GITHUB_CATALOG_PREVIEW_WIDTH, 252);
+    assert_eq!(GITHUB_CATALOG_SHELL_WIDTH, 776);
+    assert_eq!(
+        GITHUB_CATALOG_DIALOG_WIDTH + 12 + GITHUB_CATALOG_PREVIEW_WIDTH,
+        GITHUB_CATALOG_SHELL_WIDTH
+    );
     let picker = include_str!("library_picker.rs");
-    let archives = include_str!("archive_center.rs");
-    assert!(picker.contains("page.set_hexpand(true)"));
-    assert!(archives.contains("preview.set_hexpand(true)"));
+    let archives_src = include_str!("archive_center.rs");
+    let archives = &archives_src[..archives_src.find("mod tests").expect("archive tests")];
+    let auth = include_str!("github_auth.rs");
+    let present = picker
+        .find("pub(crate) fn present_github_catalog_in")
+        .expect("catalog present");
+    let present_end = picker[present..]
+        .find("pub(crate) fn begin_github_catalog_refresh_progress")
+        .expect("after present");
+    let present_body = &picker[present..present + present_end];
+    assert!(
+        present_body.contains("shell.set_width_request(GITHUB_CATALOG_SHELL_WIDTH)"),
+        "catalog content sits in a 776px shell"
+    );
+    assert!(present_body.contains("shell.set_hexpand(false)"));
+    assert!(present_body.contains("shell.set_halign(gtk::Align::Center)"));
+    assert!(present_body.contains("github_split.set_hexpand(false)"));
+    assert!(present_body.contains("catalog_split_row"));
+    assert!(
+        present_body.contains(".presentation_mode(adw::DialogPresentationMode::Floating)"),
+        "a new GitHub Center dialog stays floating"
+    );
+    assert!(
+        present_body.contains("host.set_presentation_mode(adw::DialogPresentationMode::Floating)"),
+        "a reused Preparing GitHub dialog stays floating"
+    );
+    let built = picker
+        .find("fn build_github_catalog_preview")
+        .expect("preview fn");
+    let built_end = picker[built..]
+        .find("\npub(crate) fn repaint_github_catalog_if_open")
+        .expect("after preview");
+    let built_body = &picker[built..built + built_end];
+    assert!(
+        built_body.contains("page.set_hexpand(false)"),
+        "GitHub details stay 252px"
+    );
+    assert!(built_body.contains("set_width_request(GITHUB_CATALOG_PREVIEW_WIDTH)"));
+    assert!(archives.contains("preview.set_hexpand(false)"));
+    assert!(archives.contains("page.set_hexpand(false)"));
+    assert!(!archives.contains("preview.set_hexpand(true)"));
+    assert!(!archives.contains("page.set_hexpand(true)"));
+    let preparing = auth
+        .find(".title(\"Preparing GitHub\")")
+        .expect("preparing dialog");
+    let preparing_body = &auth[preparing..preparing + 420];
+    assert!(
+        preparing_body.contains(".presentation_mode(adw::DialogPresentationMode::Floating)"),
+        "Preparing GitHub stays floating: {preparing_body}"
+    );
     let local = picker
         .find("fn paint_local_details_primary")
         .expect("local primary");

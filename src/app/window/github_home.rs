@@ -2885,7 +2885,7 @@ fn end_clone_archive(reload: &HistoryReload) {
 fn refresh_archives_after_clone(reload: &HistoryReload) {
     let projects = settings::load_projects_folder(reload.settings.as_ref());
     if let Some(center) = reload.github_archive_center.borrow().clone() {
-        super::archive_center::fill_archive_list(&center.list, projects.as_deref());
+        super::archive_center::fill_archive_list(&center, projects.as_deref());
         let count = projects
             .as_ref()
             .map(|path| library::archives::list_archive_zips(path).len())
