@@ -1,0 +1,188 @@
+//! Zip export of one repository.
+//!
+//! Membership is a sanitized `.git/` directory, the push-parity worktree
+//! (honors `.gitignore` and exclude), and a forced `.git-mgr/data/**`.
+//! Caches, `worklist/undo.json`, and OAuth tokens stay out. Data files are
+//! stored first. The write is a temp file in the destination directory,
+//! then a rename. Call [`stage_worktree_off_thread`] off the GTK thread.
+
+mod gitdir;
+mod membership;
+mod write;
+
+#[cfg(test)]
+mod tests;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+
+use crate::git;
+
+/// Why a pack did not finish. Display text never includes secret values.
+#[derive(Debug)]
+pub enum PackError {
+    Io(std::io::Error),
+    Git(git2::Error),
+    Zip(zip::result::ZipError),
+    Walk(String),
+    NotARepository,
+    UnsafePath,
+    /// The temp zip was removed on purpose before rename.
+    FailedBeforePublish,
+}
+
+impl std::fmt::Display for PackError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(err) => write!(f, "export failed: {err}"),
+            Self::Git(err) => write!(f, "export failed: {err}"),
+            Self::Zip(err) => write!(f, "export failed: {err}"),
+            Self::Walk(err) => write!(f, "export failed: {err}"),
+            Self::NotARepository => write!(f, "export needs a Git worktree"),
+            Self::UnsafePath => write!(f, "export refused an unsafe path"),
+            Self::FailedBeforePublish => write!(f, "export did not finish"),
+        }
+    }
+}
+
+impl std::error::Error for PackError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            Self::Git(err) => Some(err),
+            Self::Zip(err) => Some(err),
+            Self::Walk(_) | Self::NotARepository | Self::UnsafePath | Self::FailedBeforePublish => {
+                None
+            }
+        }
+    }
+}
+
+impl From<std::io::Error> for PackError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<git2::Error> for PackError {
+    fn from(err: git2::Error) -> Self {
+        Self::Git(err)
+    }
+}
+
+impl From<zip::result::ZipError> for PackError {
+    fn from(err: zip::result::ZipError) -> Self {
+        Self::Zip(err)
+    }
+}
+
+/// One file the zip will contain.
+pub(crate) struct Planned {
+    pub(crate) zip_path: String,
+    pub(crate) body: Body,
+    pub(crate) store: bool,
+}
+
+pub(crate) enum Body {
+    File(PathBuf),
+    Link(String),
+    Text(String),
+}
+
+/// Test seam. Production passes [`StagePlan::publish`].
+#[derive(Clone, Copy)]
+pub(crate) struct StagePlan {
+    pub(crate) fail_before_publish: bool,
+}
+
+impl StagePlan {
+    pub(crate) const fn publish() -> Self {
+        Self {
+            fail_before_publish: false,
+        }
+    }
+}
+
+/// A finished zip that is not at `dest` yet.
+///
+/// Dropping this deletes the temp file. [`StagedPack::publish`] renames it
+/// onto `dest`. [`StagedPack::discard`] deletes it.
+#[derive(Debug)]
+pub struct StagedPack {
+    temp: PathBuf,
+    dest: PathBuf,
+    bytes: u64,
+}
+
+impl StagedPack {
+    pub(crate) fn from_temp(temp: PathBuf, dest: PathBuf, bytes: u64) -> Self {
+        Self { temp, dest, bytes }
+    }
+
+    /// Decimal byte length of the temp zip.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// Path the zip will take after [`Self::publish`].
+    #[must_use]
+    pub fn dest(&self) -> &Path {
+        &self.dest
+    }
+
+    /// Rename the temp zip onto the destination. Replaces an existing file.
+    pub fn publish(mut self) -> Result<(), PackError> {
+        fs::rename(&self.temp, &self.dest)?;
+        self.temp.clear();
+        Ok(())
+    }
+
+    /// Delete the temp zip. The destination is left untouched.
+    pub fn discard(mut self) {
+        self.remove_temp();
+    }
+
+    fn remove_temp(&mut self) {
+        if self.temp.as_os_str().is_empty() {
+            return;
+        }
+        let _ = fs::remove_file(&self.temp);
+        self.temp.clear();
+    }
+}
+
+impl Drop for StagedPack {
+    fn drop(&mut self) {
+        self.remove_temp();
+    }
+}
+
+/// Pack `workdir` to a temp zip beside `dest`. Does not rename onto `dest`.
+pub fn stage_worktree(workdir: &Path, dest: &Path) -> Result<StagedPack, PackError> {
+    stage_worktree_plan(workdir, dest, StagePlan::publish())
+}
+
+pub(crate) fn stage_worktree_plan(
+    workdir: &Path,
+    dest: &Path,
+    plan: StagePlan,
+) -> Result<StagedPack, PackError> {
+    let repo = git::open_repository(workdir)?;
+    if repo.is_bare() || repo.workdir().is_none() {
+        return Err(PackError::NotARepository);
+    }
+    let mut planned = membership::collect(workdir, &repo, dest)?;
+    gitdir::collect(&repo, &mut planned)?;
+    write::stage_planned(&planned, dest, plan)
+}
+
+/// Run [`stage_worktree`] on a background thread.
+#[must_use]
+pub fn stage_worktree_off_thread(
+    workdir: PathBuf,
+    dest: PathBuf,
+) -> JoinHandle<Result<StagedPack, PackError>> {
+    std::thread::spawn(move || stage_worktree(&workdir, &dest))
+}

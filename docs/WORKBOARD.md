@@ -1,7 +1,7 @@
 ---
 title: "Git Manager — Active Workboard"
 description: Owns the live multi-phase workboard (open it to start or advance a program). Product vision stays in PLAN-CONCEPT; shipped contracts stay on L4 owners.
-version: "1.299.1"
+version: "1.299.2"
 status: current
 audience:
   - ai-agents
@@ -41,13 +41,13 @@ last_updated: "2026-10-05"
 |-------|--------|
 | **Program** | `archive-export-v1` — Phase 6 Archive / Export |
 | **Optional annex** | [docs/plan/archive-export-v1/](./plan/archive-export-v1/) |
-| **Next** | **A1** — `src/pack/` engine |
-| **Pending** | A2–A3 Export; B0–B4 Archive + Center |
+| **Next** | **A2** — 24.9 MB gate, exclude-git, closed-archive copy |
+| **Pending** | A3 Export; B0–B4 Archive + Center |
 
 | Phase | Status | Notes |
 |-------|--------|-------|
 | A0 | `done` | Declared `zip` 2 (deflate, no default features). `56dd62d` |
-| A1 | `open` | `src/pack/` engine |
+| A1 | `done` | `src/pack/` membership, sanitized git, STORE data first, atomic temp |
 | A2 | `open` | 24.9 MB gate · exclude-git · closed-archive copy |
 | A3 | `open` | `win.export-repository` · Save dialog · toasts |
 | B0 | `deferred` | archives/ + XDG identity cache (after A3) |
@@ -59,6 +59,7 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
+- 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first.
 - 2026-10-05 **A0 zip crate.** Workspace and package depend on `zip` (deflate only). No product pack code yet. `56dd62d`.
 - 2026-10-05 **archive-export-v1 registered.** Phase 6 Annex + locked decisions. Next A0 (`zip` crate). Export coder prompt in annex. Planning only; no product SHA. `1d9a1b1`.
 - 2026-10-05 **Catalog list icons.** Cloned GitHub Center rows and the **On this computer** row paint `icon.svg` at 16px. `828b368`. Not a multi-phase program.

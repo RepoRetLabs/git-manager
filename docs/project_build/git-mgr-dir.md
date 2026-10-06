@@ -1,7 +1,7 @@
 ---
 title: "Worktree .git-mgr directory"
 description: Continuity overlay for the reserved worktree-root .git-mgr app directory (layout, allow/deny, GitHub About cache, Ctrl+O library row cache, Worklist pins and undo). Open before adding files under .git-mgr; trust stays in SECURITY.md.
-version: "1.0.21"
+version: "1.0.22"
 status: current
 audience:
   - ai-agents
@@ -84,6 +84,7 @@ When adding a file: new row in this table, leaf tests, and [SECURITY.md](../../S
 | Atomic JSON write (temp + rename), size-capped read | Silent GitHub sockets (network rules unchanged) |
 | Files lists `.git-mgr`, `.git-mgr/data`, and files under `data/` (`allow_files_rel`). git2 status still omits every `.git-mgr` path. The file watch descends into `data/` only | User Files create/rename/delete of the `.git-mgr` or `data` directory nodes, or any path outside `data/` (`WorkdirError::AppDir`) |
 | Ignore a mismatched `owner/name` or unknown `version` | Writing under `.git/` or outside the worktree |
+| Export packs `.git-mgr/data/**` (icon, About, README) even when untracked or excluded | Export packs `github/`, `library.json`, `worklist/undo.json`, or any token |
 
 Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is in `src/git/status.rs`.
 
@@ -93,6 +94,7 @@ Do not add `.git-mgr/` to the user’s `.gitignore` from the app. Status omit is
 
 | Version | Notes |
 |---------|--------|
+| 1.0.22 | Export packs `.git-mgr/data/**` and omits caches, `worklist/undo.json`, and tokens (2026-10-05) |
 | 1.0.21 | `.git-mgr/data/README.md` is written in the background on open and after **Change icon** unless the file is user-owned (2026-10-05) |
 | 1.0.20 | Deleting `icon.svg` restores themed marks. The Files `.git-mgr` row uses the Git Manager icon; Rename and Delete stay hidden on that folder and on `data/` (2026-10-05) |
 | 1.0.19 | Cloned GitHub Center list rows and the **On this computer** row paint `icon.svg` at 16px (2026-10-05) |

@@ -7,6 +7,7 @@ mod app;
 mod git;
 mod github;
 mod library;
+mod pack;
 mod preview;
 mod tools;
 mod worktree;
