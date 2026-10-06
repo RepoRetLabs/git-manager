@@ -3844,13 +3844,21 @@ pub(crate) fn present_archive_repository(reload: &HistoryReload, close_after: bo
             .add_toast(adw::Toast::new("Choose a projects folder first."));
         return;
     };
-    if !save_editor_file(reload) {
-        return;
-    }
-    let dirty = git::load_status(&workdir)
+    let editor_differed = reload.editor.is_dirty();
+    let git_dirty_before = git::load_status(&workdir)
         .ok()
         .is_some_and(|status| !status.entries.is_empty());
-    if close_after && crate::library::archive_write::archive_close_needs_dirty_warning(dirty) {
+    let save_ok = save_editor_file(reload);
+    let start = crate::library::archive_write::archive_close_after_editor_save(
+        save_ok,
+        close_after,
+        git_dirty_before,
+        editor_differed,
+    );
+    if start == crate::library::archive_write::ArchiveCloseStart::Stop {
+        return;
+    }
+    if start == crate::library::archive_write::ArchiveCloseStart::Warn {
         let dialog = adw::AlertDialog::builder()
             .heading("Archive & Close?")
             .body("This repository has uncommitted changes. Archive & Close does not commit them.")
@@ -3903,21 +3911,23 @@ fn spawn_archive(
                 if close_after && crate::library::archive_write::archive_close_trashes(true) {
                     let closing_open =
                         reload.opened_repo.borrow().as_deref() == Some(workdir.as_path());
-                    if closing_open
-                        && crate::library::archive_write::archive_close_keeps_open(
-                            reload.editor.is_dirty(),
-                        )
-                    {
-                        reload.editor.set_editing_frozen(false);
-                        reload.overlay.add_toast(adw::Toast::new(
-                            "Archived, and left the repository open because of unsaved edits.",
-                        ));
-                        reload.export_busy.set(false);
-                        sync_repo_chrome(&reload);
-                        return glib::ControlFlow::Break;
-                    }
-                    if closing_open {
-                        unload_repository(&reload);
+                    match crate::library::archive_write::verified_close(
+                        closing_open,
+                        reload.editor.is_dirty(),
+                    ) {
+                        crate::library::archive_write::VerifiedClose::KeepOpen => {
+                            reload.editor.set_editing_frozen(false);
+                            reload.overlay.add_toast(adw::Toast::new(
+                                "Archived, and left the repository open because of unsaved edits.",
+                            ));
+                            reload.export_busy.set(false);
+                            sync_repo_chrome(&reload);
+                            return glib::ControlFlow::Break;
+                        }
+                        crate::library::archive_write::VerifiedClose::UnloadThenTrash => {
+                            unload_repository(&reload);
+                        }
+                        crate::library::archive_write::VerifiedClose::TrashOnly => {}
                     }
                     match crate::library::archive_write::trash_path(&workdir) {
                         Ok(()) => {

@@ -10,20 +10,45 @@ use crate::settings::{self, KEY_STYLE_VARIANT};
 
 const THEME_CSS: &str = include_str!("../../data/theme-selector.css");
 
-/// Directories GTK searches for vendored hicolor icons.
-/// Installed builds use a `share/icons` directory beside the executable.
-/// Source builds also use `data/icons` from this crate.
+/// Icon directories implied by an executable path.
+/// Linux prefix, a `share/icons` folder beside the executable, and a macOS bundle.
 #[must_use]
-pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
+pub fn vendored_icon_dirs_for(exe: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            out.push(dir.join("../share/icons"));
-            out.push(dir.join("share/icons"));
-        }
+    let Some(dir) = exe.parent() else {
+        return out;
+    };
+    if let Some(prefix) = dir.parent() {
+        out.push(prefix.join("share").join("icons"));
+        out.push(prefix.join("Resources").join("share").join("icons"));
     }
-    out.push(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/icons"));
+    out.push(dir.join("share").join("icons"));
     out
+}
+
+/// Directories GTK searches for vendored hicolor icons.
+/// Debug builds also search this crate's `data/icons`. Release builds do not.
+#[must_use]
+fn icon_dirs_beside_exe() -> Vec<std::path::PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .map(|exe| vendored_icon_dirs_for(&exe))
+        .unwrap_or_default()
+}
+
+pub fn vendored_icon_dirs() -> Vec<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        let mut out = icon_dirs_beside_exe();
+        out.push(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("data")
+                .join("icons"),
+        );
+        out
+    }
+    #[cfg(not(debug_assertions))]
+    icon_dirs_beside_exe()
 }
 
 /// Register vendored icons on the display theme. Dev and installed layouts both apply.
@@ -214,6 +239,31 @@ fn sync_selector_dark(box_: &gtk::Box, dark: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vendored_icon_dirs_cover_linux_windows_and_macos() {
+        let linux = vendored_icon_dirs_for(std::path::Path::new("/usr/bin/git-mgr"));
+        assert!(linux
+            .iter()
+            .any(|path| path == std::path::Path::new("/usr/share/icons")));
+        assert!(linux
+            .iter()
+            .any(|path| path == std::path::Path::new("/usr/bin/share/icons")));
+
+        let windows = vendored_icon_dirs_for(std::path::Path::new(
+            "/Program Files/Git Manager/git-mgr.exe",
+        ));
+        assert!(windows.iter().any(|path| {
+            path == std::path::Path::new("/Program Files/Git Manager/share/icons")
+        }));
+
+        let macos = vendored_icon_dirs_for(std::path::Path::new(
+            "/Applications/Foo.app/Contents/MacOS/git-mgr",
+        ));
+        assert!(macos.iter().any(|path| {
+            path == std::path::Path::new("/Applications/Foo.app/Contents/Resources/share/icons")
+        }));
+    }
 
     #[test]
     fn follow_maps_to_default_like_text_editor() {

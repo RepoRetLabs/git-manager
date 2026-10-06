@@ -34,14 +34,10 @@ Comment: Original glyphs. Not Adwaita.
 Files: data/icons/hicolor/scalable/actions/package-x-generic-symbolic.svg
  data/icons/hicolor/scalable/actions/document-send-symbolic.svg
 Copyright: GNOME Project
-License: CC-BY-SA-3.0 or LGPL-3
+License: CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0
 Comment: Copied from adwaita-icon-theme symbolic SVGs
  (package-x-generic-symbolic, document-send-symbolic).
- Upstream COPYING says: "This work is licenced under the terms of
- either the GNU LGPL v3 or Creative Commons Attribution-Share Alike
- 3.0 United States License." "When attributing the artwork, using
- \"GNOME Project\" is enough. Please link to http://www.gnome.org
- where available."
+ Attribution: GNOME Project.
 
 Files: data/icons/hicolor/scalable/actions/github.svg
  data/icons/hicolor/scalable/actions/github-symbolic.svg
@@ -73,6 +69,12 @@ License: CC-BY-SA-3.0 or LGPL-3
  Public License can be found in `/usr/share/common-licenses/LGPL-3'.
  The CC-BY-SA-3.0 text is available at
  https://creativecommons.org/licenses/by-sa/3.0/.
+
+License: CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0
+ This work is licenced under the terms of either the GNU LGPL v3 or
+ Creative Commons Attribution-Share Alike 3.0 United States License.
+ .
+ When attributing the artwork, using "GNOME Project" is enough.
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a

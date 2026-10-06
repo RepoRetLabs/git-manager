@@ -938,7 +938,10 @@ fn editor_disk_mtime(repo: &Path, rel: &Path) -> Option<std::time::SystemTime> {
 }
 
 pub(crate) fn save_editor_file(reload: &HistoryReload) -> bool {
-    if reload.editor.editing_frozen() {
+    if let Some(notice) =
+        crate::library::archive_write::archive_hold_notice(reload.editor.editing_frozen())
+    {
+        reload.overlay.add_toast(adw::Toast::new(notice));
         return false;
     }
     reload.editor.cancel_autosave();

@@ -1,7 +1,7 @@
 ---
 title: "data/icons/"
 description: Hicolor ring app icon (full-color, currentColor symbolic, notched busy dial) plus vendored Adwaita copies (Files tree folder-visiting/open; Ctrl+O status selection-mode, help-about, mail-mark-junk; Tools maximize focus-legacy-systray). Open when adding a symbolic; not desktop or gschema.
-version: "1.0.17"
+version: "1.0.18"
 status: current
 audience:
   - developers
@@ -11,7 +11,7 @@ related:
   - ../../kit/rules/files.md
   - ../meson.build
   - ../../packaging/debian/copyright
-last_updated: "2026-10-05"
+last_updated: "2026-10-06"
 ---
 
 # data/icons/
@@ -43,7 +43,8 @@ Copy from `/usr/share/icons/Adwaita/symbolic/<context>/` into the matching hicol
 
 | Version | Notes |
 |---------|--------|
-| 1.0.17 | `package-x-generic-symbolic` and `document-send-symbolic` copied from Adwaita (`COPYING`: LGPL-3 or CC-BY-SA-3.0, attribute GNOME Project). Original `io.github.gitmanager.archive-close-symbolic` (2026-10-05) |
+| 1.0.18 | `package-x-generic-symbolic` and `document-send-symbolic`: License CC-BY-SA-3.0 or LGPL-3, and CC-BY-SA-4.0. Attribution: GNOME Project (2026-10-06) |
+| 1.0.17 | `package-x-generic-symbolic` and `document-send-symbolic` copied from Adwaita. Original `io.github.gitmanager.archive-close-symbolic` (2026-10-05) |
 | 1.0.16 | `github-symbolic` uses currentColor so CSS can recolor (2026-09-19) |
 | 1.0.15 | Official GitHub Mark `github.svg` (Invertocat; regular, not flattened) (2026-09-19) |
 | 1.0.14 | GitHub-tab Push identity `github-symbolic` (Octicons mark-github-16) (2026-09-19) |

@@ -1364,6 +1364,12 @@ pub(crate) fn confirm_commit_body() -> &'static str {
 }
 
 pub(crate) fn confirm_commit(reload: &HistoryReload) {
+    if let Some(notice) =
+        crate::library::archive_write::archive_hold_notice(reload.editor.editing_frozen())
+    {
+        reload.overlay.add_toast(adw::Toast::new(notice));
+        return;
+    }
     let Some(path) = reload.opened_repo.borrow().clone() else {
         return;
     };

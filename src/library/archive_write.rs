@@ -31,17 +31,66 @@ pub fn archive_close_needs_dirty_warning(dirty: bool) -> bool {
     dirty
 }
 
-/// Saving an editor buffer that differs from disk makes a clean tree uncommitted.
-#[cfg(test)]
-#[must_use]
-pub fn archive_close_warns_after_save(git_dirty: bool, editor_differed: bool) -> bool {
-    archive_close_needs_dirty_warning(git_dirty || editor_differed)
+/// What to do after the editor save that runs before the dirty check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveCloseStart {
+    /// The save failed. Do not pack.
+    Stop,
+    /// Close would pack uncommitted work. Ask first.
+    Warn,
+    /// Pack now.
+    Pack,
 }
 
-/// A verified zip stays on disk, and the worktree stays, when the editor is dirty again.
+/// Save first. An unsaved edit on a clean tree is uncommitted after that save.
 #[must_use]
-pub fn archive_close_keeps_open(editor_dirty: bool) -> bool {
-    editor_dirty
+pub fn archive_close_after_editor_save(
+    save_ok: bool,
+    close_after: bool,
+    git_dirty_before: bool,
+    editor_differed: bool,
+) -> ArchiveCloseStart {
+    if !save_ok {
+        return ArchiveCloseStart::Stop;
+    }
+    let uncommitted = git_dirty_before || editor_differed;
+    if close_after && archive_close_needs_dirty_warning(uncommitted) {
+        ArchiveCloseStart::Warn
+    } else {
+        ArchiveCloseStart::Pack
+    }
+}
+
+/// What to do with a verified zip when Archive & Close finishes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerifiedClose {
+    /// Keep the zip. Leave the worktree in place.
+    KeepOpen,
+    /// The target is the open worktree. Unload, then trash.
+    UnloadThenTrash,
+    /// The target is some other folder. Trash it.
+    TrashOnly,
+}
+
+/// A dirty editor after the pack keeps the zip and skips unload and trash.
+#[must_use]
+pub fn verified_close(closing_open: bool, editor_dirty: bool) -> VerifiedClose {
+    if closing_open && editor_dirty {
+        VerifiedClose::KeepOpen
+    } else if closing_open {
+        VerifiedClose::UnloadThenTrash
+    } else {
+        VerifiedClose::TrashOnly
+    }
+}
+
+/// Shown when a save or commit is refused because Archive & Close is packing.
+pub const ARCHIVE_HOLD_NOTICE: &str = "Archiving — save will be available when it finishes";
+
+/// `Some` when the editor is frozen for an archive in progress.
+#[must_use]
+pub fn archive_hold_notice(frozen: bool) -> Option<&'static str> {
+    frozen.then_some(ARCHIVE_HOLD_NOTICE)
 }
 
 /// Pack `workdir` into `{projects}/archives/{name}.zip` and verify it.
@@ -96,16 +145,36 @@ mod tests {
 
     #[test]
     fn unsaved_editor_change_on_a_clean_tree_triggers_the_warning() {
-        assert!(archive_close_warns_after_save(false, true));
-        assert!(!archive_close_warns_after_save(false, false));
-        assert!(archive_close_warns_after_save(true, false));
+        assert_eq!(
+            archive_close_after_editor_save(true, true, false, true),
+            ArchiveCloseStart::Warn
+        );
+        assert_eq!(
+            archive_close_after_editor_save(true, true, false, false),
+            ArchiveCloseStart::Pack
+        );
+        assert_eq!(
+            archive_close_after_editor_save(true, false, false, true),
+            ArchiveCloseStart::Pack
+        );
+        assert_eq!(
+            archive_close_after_editor_save(false, true, false, true),
+            ArchiveCloseStart::Stop
+        );
     }
 
     #[test]
-    fn dirty_after_pack_aborts_trash_and_leaves_the_worktree() {
-        assert!(archive_close_keeps_open(true));
-        assert!(!archive_close_keeps_open(false));
+    fn dirty_after_pack_keeps_the_zip_and_skips_unload_and_trash() {
+        assert_eq!(verified_close(true, true), VerifiedClose::KeepOpen);
+        assert_eq!(verified_close(true, false), VerifiedClose::UnloadThenTrash);
+        assert_eq!(verified_close(false, true), VerifiedClose::TrashOnly);
         assert!(archive_close_trashes(true));
+    }
+
+    #[test]
+    fn archive_hold_notice_is_only_while_frozen() {
+        assert_eq!(archive_hold_notice(true), Some(ARCHIVE_HOLD_NOTICE));
+        assert!(archive_hold_notice(false).is_none());
     }
 
     #[test]

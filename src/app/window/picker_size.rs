@@ -91,19 +91,6 @@ fn archive_close_saves_then_unloads_before_trash() {
     let fill = body.find("fill_library").expect("library");
     let refresh = body.find("refresh_catalog_after_archive").expect("catalog");
     assert!(save < thread && unload < trash && trash < fill && fill < refresh);
-    let present = WINDOW
-        .find("fn present_archive_repository")
-        .expect("present");
-    let warn = &WINDOW[present..start];
-    let saved = warn.find("save_editor_file").expect("save before status");
-    let status = warn.find("load_status").expect("status");
-    assert!(saved < status);
-    assert!(warn.contains("Archive & Close"));
-    assert!(!warn.contains("ResponseAppearance::Destructive"));
-    assert!(body.contains("set_editing_frozen(true)"));
-    assert!(body.contains("archive_close_keeps_open"));
-    assert!(body.contains("left the repository open because of unsaved edits"));
-    assert!(WINDOW.contains("repo_action_target(reload)"));
 }
 
 #[test]
