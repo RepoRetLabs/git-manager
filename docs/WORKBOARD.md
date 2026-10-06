@@ -50,7 +50,7 @@ last_updated: "2026-10-05"
 | A1 | `done` | `src/pack/` membership, sanitized git, STORE data first, atomic temp. `d151756` |
 | A2 | `done` | 24.9 MB gate · exclude-git · closed-archive copy. `558b864` |
 | A3 | `done` | `win.export-repository` · Save dialog · toasts. `44dbf46` |
-| A4 | `done` | Worktree symlinks stored as target bytes. Outside and broken links skipped |
+| A4 | `done` | Worktree symlinks stored as target bytes. Outside and broken links skipped. `6dac562` |
 | B0 | `deferred` | archives/ + XDG identity cache (not started) |
 | B1 | `deferred` | Center stack · footer · `win.archives` · Ctrl+O exclude |
 | B2 | `deferred` | Archive · Archive & Close |
@@ -60,7 +60,7 @@ last_updated: "2026-10-05"
 
 ### Progress log (newest first, max ~15 lines)
 
-- 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending.
+- 2026-10-05 **A4 symlink materialize.** Export follows an in-worktree symlink and stores the target bytes. Outside, broken, and looping links are skipped. The toast counts them. B0 stays pending. `6dac562`.
 - 2026-10-05 **A3 Export menu.** **Export Repository…** saves `{name}.zip` off the UI thread. Over 24.9 MB: Cancel, Save anyway, or Export without Git history. B0–B4 stay pending. `44dbf46`.
 - 2026-10-05 **A2 size gate.** Final zip above 24.9 MB (decimal) offers Cancel, Save anyway, or Export without Git history. A closed archive copies bytes, or streams every entry except `.git/**` without recompressing. `558b864`.
 - 2026-10-05 **A1 pack engine.** `src/pack/` writes a sanitized repo zip off-thread to a temp file, then renames. `.git-mgr/data/**` is stored first. `d151756`.
